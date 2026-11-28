@@ -53,7 +53,8 @@ These foundations do not imply that every advanced effect or AI feature below is
    - Compare reframed variants before rendering.
 3. **Long-form to short-form**
    - **Implemented in Batch 161:** transcript-based highlight suggestions with explainable editorial-fit scores, scene-change marker evidence, pause/filler penalties, selectable 15/30/45/60-second targets, and non-overlapping candidate windows. Creators can select suggested cues and build a reversible, source-preserving Paper Edit track.
-   - **Still to build:** measured audio-energy evidence, semantic story/retention evaluation, subject-aware reframing, automatic short-form timeline variants with source lineage, and verified-content titles/descriptions/chapter markers.
+   - **Implemented in Batch 163:** optional measured one-second RMS/peak audio-energy evidence from FFmpeg media probing, surfaced with source-relative dBFS and median comparison in short-form candidate review. If analysis is unavailable, the ranking clearly falls back to transcript/scene evidence.
+   - **Still to build:** semantic story/retention evaluation, subject-aware reframing, automatic short-form timeline variants with source lineage, and verified-content titles/descriptions/chapter markers.
    - Use the existing campaign format compiler after the Paper Edit to create supported portrait, square and landscape campaign variants; this is a separate explicit step, not automatic short-form reframing.
 4. **Beat and scene assistance**
    - Detect scene changes and music beats as timeline markers.
