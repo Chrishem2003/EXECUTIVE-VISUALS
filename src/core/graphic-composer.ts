@@ -40,7 +40,7 @@ function contrast(a:string,b:string):number {const values=[luminance(a),luminanc
 function wrap(value:string,max:number):string[] {
  const words=value.trim().split(/\s+/).filter(Boolean),lines:string[]=[];let line="";
  for(const word of words){if((line+" "+word).trim().length>max&&line){lines.push(line);line=word;}else line=(line+" "+word).trim();}
- if(line)lines.push(line);return lines.slice(0,4);
+ if(line)lines.push(line);return lines;
 }
 function textBlock(lines:string[],x:number,y:number,size:number,colorValue:string,weight=700,lineHeight=1.12,anchor="start"):string {
  return '<text x="'+x+'" y="'+y+'" fill="'+colorValue+'" font-family="Arial, Helvetica, sans-serif" font-size="'+size+'" font-weight="'+weight+'" text-anchor="'+anchor+'">'+lines.map((line,index)=>'<tspan x="'+x+'" dy="'+(index===0?0:size*lineHeight)+'">'+escapeXml(line)+'</tspan>').join("")+'</text>';
@@ -56,13 +56,13 @@ export function composeGraphic(input:GraphicCompositionInput):GraphicComposition
  const primary=color(brand.colors.primary,"Primary color"),secondary=color(brand.colors.secondary,"Secondary color"),accent=color(brand.colors.accent,"Accent color"),background=color(brand.colors.background,"Background"),foreground=color(brand.colors.text,"Text color");
  const {width,height}=dimensions,margin=Math.round(width*0.085),isTall=height>width*1.25,isWide=width>height*1.4;
  const maxChars=isWide?24:isTall?15:19,titleSize=input.layout==="video-thumbnail"?(isWide?112:90):(isTall?76:isWide?96:84);
- const titleLines=wrap(title,maxChars),subtitleLines=wrap(subtitle,isWide?42:isTall?28:34);
+ const titleLines=wrap(title,maxChars),subtitleLines=wrap(subtitle,isWide?42:isTall?28:34).slice(0,4);
  const titleY=isTall?Math.round(height*0.39):Math.round(height*0.47);
- const titleSvg=textBlock(titleLines,margin,titleY,titleSize,foreground,800,1.04);
+ const titleSvg=textBlock(titleLines.slice(0,4),margin,titleY,titleSize,foreground,800,1.04);
  const subtitleSvg=subtitleLines.length?textBlock(subtitleLines,margin,titleY+titleLines.length*titleSize*1.04+38,isTall?34:30,secondary,500,1.28):"";
  const brandName=escapeXml((brand.name||"YOUR BRAND").trim().slice(0,120));
  const eyebrowSvg=eyebrow?textBlock([eyebrow.toUpperCase()],margin,Math.round(height*0.19),24,accent,700):"";
- const ctaY=Math.round(height*0.84),ctaSvg=cta?'<rect x="'+margin+'" y="'+(ctaY-44)+'" width="'+Math.min(width-margin*2,Math.max(230,cta.length*20+100))+'" height="92" rx="22" fill="'+accent+'"/>'+textBlock([cta],margin+36,ctaY+15,30,contrast(accent,"#FFFFFF")>=4.5?"#FFFFFF":foreground,700,1.1):"";
+ const ctaY=Math.round(height*0.84),ctaSvg=cta?'<rect x="'+margin+'" y="'+(ctaY-44)+'" width="'+Math.min(width-margin*2,Math.max(230,cta.length*20+100))+'" height="92" rx="22" fill="'+accent+'"/>'+textBlock([cta],margin+36,ctaY+15,30,ctaTextColor,700,1.1):"";
  const backgroundShape=input.layout==="quote-card"
   ?'<path d="M0 '+Math.round(height*.72)+' Q '+Math.round(width*.5)+' '+Math.round(height*.45)+' '+width+' '+Math.round(height*.66)+' L '+width+' '+height+' L0 '+height+'Z" fill="'+primary+'" opacity=".09"/>'
   :'<circle cx="'+Math.round(width*.86)+'" cy="'+Math.round(height*.12)+'" r="'+Math.round(Math.min(width,height)*.29)+'" fill="'+accent+'" opacity=".13"/><path d="M0 '+Math.round(height*.82)+' Q '+Math.round(width*.3)+' '+Math.round(height*.67)+' '+Math.round(width*.64)+' '+height+' L0 '+height+'Z" fill="'+primary+'" opacity=".08"/>';
@@ -75,7 +75,8 @@ export function composeGraphic(input:GraphicCompositionInput):GraphicComposition
  const textContrast=contrast(foreground,background),accentContrast=contrast(accent,background),warnings:string[]=[];
  if(textContrast<4.5)warnings.push("Text/background contrast is below WCAG AA 4.5:1.");
  if(accentContrast<3)warnings.push("Accent/background contrast is below 3:1 for graphical elements.");
- if(titleLines.length===4)warnings.push("Title reached the four-line layout limit; shorten it to avoid crowded composition.");
+ if(cta&&contrast(ctaTextColor,accent)<4.5)warnings.push("CTA text contrast is below WCAG AA 4.5:1; choose a darker or lighter accent.");
+ if(titleLines.length>4)warnings.push("Title exceeds the four-line layout limit and has been safely shortened; edit the copy before final export.");
  if(!brand.name?.trim())warnings.push("Brand name is missing; a placeholder label is used.");
  return {svg,width,height,layout:input.layout,format:input.format,contrast:{textOnBackground:Number(textContrast.toFixed(2)),accentOnBackground:Number(accentContrast.toFixed(2)),passesAa:textContrast>=4.5},warnings};
 }
