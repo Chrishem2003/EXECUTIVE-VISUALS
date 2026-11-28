@@ -142,7 +142,8 @@
     "verify:neon-runtime": "node --test server/tests/neon-staging-runtime.test.mjs",
     "test:neon-storage-roundtrip": "node --test server/tests/neon-storage-roundtrip-acceptance.test.mjs",
     "accept:neon-storage-roundtrip": "node scripts/verify-neon-storage-roundtrip.mjs",
-    "test:video-approval-dispatch-selection": "node --test server/tests/video-approval-dispatch-selection.test.mjs"
+    "test:video-approval-dispatch-selection": "node --test server/tests/video-approval-dispatch-selection.test.mjs",
+    "test:embedded-neon-staging-worker": "node --test server/tests/embedded-neon-staging-worker-runtime.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
