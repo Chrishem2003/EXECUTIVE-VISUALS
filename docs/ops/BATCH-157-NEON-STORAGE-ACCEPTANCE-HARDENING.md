@@ -16,7 +16,7 @@ The HTTP client is still instructed not to follow redirects. This prevents the a
 
 ## Cleanup guarantee
 
-The acceptance run now requires the storage adapter to explicitly return `true` when deleting the temporary object. A false or missing deletion confirmation fails the workflow instead of reporting successful cleanup.
+The acceptance run now requires the storage adapter to explicitly return `true` when deleting the temporary object. A false or missing deletion confirmation fails the workflow instead of reporting successful cleanup. It also requires `NEON_STORAGE_BUCKET` explicitly; it no longer silently falls back to a default bucket if the GitHub environment variable is missing.
 
 ## Tests
 
