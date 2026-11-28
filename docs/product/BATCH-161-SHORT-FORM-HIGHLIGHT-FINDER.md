@@ -20,6 +20,7 @@ The deterministic suggestion engine uses:
 - Explicit curiosity/hook phrases, questions and explanatory/payoff phrases.
 - Concrete numbers and direct audience language.
 - Existing scene-change markers that overlap the source-time window.
+- Measured one-second RMS audio-energy samples from the selected source asset, when media probing has produced them. The candidate reports sample count, mean RMS dBFS, peak dBFS and difference from the source median; this is a deliberately small ranking adjustment and a waveform review cue.
 - Long transcript gaps and existing filler/repeated-word flags as review penalties.
 
 The score is an explainable editorial heuristic, not a learned engagement prediction, video-quality score, audience metric or guarantee of social performance. It does not silently remove any dialogue.
@@ -27,7 +28,7 @@ The score is an explainable editorial heuristic, not a learned engagement predic
 ## Safety and data behavior
 
 - No AI provider is called and no provider credit is consumed.
-- No audio-intensity score is inferred. The current pass uses transcript and detected scene-marker evidence only.
+- Audio-energy evidence is read from FFmpeg probing of the selected source asset. If the asset has not been probed or the optional filter is unavailable, ranking transparently falls back to transcript and scene-marker evidence. RMS level is not a measure of emotion, speech quality, audience attention or virality.
 - The selected candidate only checks cue boxes. A human must review the cue selection and explicitly submit the Paper Edit form.
 - The Paper Edit creates a separate editable track that references the original media. The original clip is not cut, moved, overwritten or deleted.
 - Existing timeline history, undo/redo and revision-safe persistence remain in force.
@@ -41,5 +42,5 @@ The core suggestion engine is covered by `server/tests/transcript-paper-edit.tes
 
 - The current UI uses scene-change markers already present on the selected source clip. Run scene detection first if those markers are not present.
 - Transcript timestamps must use source-media time and fit inside the selected clip's source range.
-- The ranking does not use measured audio energy, speaker emotion, visual subject tracking, external engagement analytics or semantic LLM judgments.
+- The ranking does not infer speaker emotion, visual subject tracking, external engagement analytics or semantic LLM judgments.
 - Candidate selections remain dialogue-cue based. They do not yet create an independently reframed 9:16 timeline variant automatically; use the existing campaign format compiler after reviewing the Paper Edit.
