@@ -41,6 +41,8 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
+import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -349,6 +351,9 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const embeddedNeonStagingWorker=process.env.NODE_ENV==="test"
+ ?null
+ :await startEmbeddedNeonStagingWorker({env:process.env});
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
@@ -367,9 +372,11 @@ if(neonWorkflowBridgeEnabled){
   };
  };
 }
-const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
- ?neonStagingApprovalRuntime.dispatch
- :cloudVideoGenerationDispatch;
+const videoApprovalSubmitDispatch=selectVideoApprovalDispatch({
+ neonStagingApprovalRuntime,
+ cloudVideoGenerationDispatch,
+ neonWorkerReleaseReady:process.env.NEON_STAGING_WORKER_RELEASE_READY==="true"
+});
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
@@ -2212,6 +2219,6 @@ if (process.env.NODE_ENV!=="test") {
   const server=createAppServer();
   server.listen(PORT,HOST,()=>process.stdout.write(`Executive Visuals API listening on http://${HOST}:${PORT}\n`));
   let shuttingDown=false;
-  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
+  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}if(embeddedNeonStagingWorker){try{await embeddedNeonStagingWorker.stop();}catch(error){process.stderr.write("Embedded Neon staging worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
   process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
 }
