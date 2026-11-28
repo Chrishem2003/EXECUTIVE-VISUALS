@@ -1825,7 +1825,8 @@ document.addEventListener("click",event=>{
    const sceneChangeSeconds=state.timeline&&sourceClip&&fpsValue>0
     ?state.timeline.markers.filter(marker=>/scene/i.test(marker.name)).map(marker=>sourceStart+(marker.start.value/marker.start.rate-timelineStart)*speed).filter(value=>value>=sourceStart&&value<=sourceStart+sourceClip.sourceRange.duration.value/sourceClip.sourceRange.duration.rate)
     :[];
-   const targetDurationSeconds=Number(form.querySelector<HTMLSelectElement>("#tl-paper-edit-target-duration")?.value||30);\n   const candidates=suggestShortFormHighlights(cues,{targetDurationSeconds,maxCandidates:5,sceneChangeSeconds});
+   const targetDurationSeconds=Number(form.querySelector<HTMLSelectElement>("#tl-paper-edit-target-duration")?.value||30);
+   const candidates=suggestShortFormHighlights(cues,{targetDurationSeconds,maxCandidates:5,sceneChangeSeconds});
    if(!candidates.length){panel.textContent="No suitable candidate windows were found. Try a longer transcript or adjust the transcript timestamps.";return;}
    panel.innerHTML='<strong>'+candidates.length+' ranked editorial suggestions</strong><div style="display:grid;gap:8px;margin-top:8px">'+candidates.map((candidate,index)=>
     '<article style="padding:8px;border:1px solid var(--border);border-radius:8px"><div><strong>Option '+(index+1)+' · '+candidate.score+'/100 editorial fit</strong><small> · '+candidate.durationSeconds.toFixed(1)+'s · source '+candidate.sourceStartSeconds.toFixed(1)+'–'+candidate.sourceEndSeconds.toFixed(1)+'s</small></div><p>'+esc(candidate.excerpt)+'</p><small>'+candidate.reasons.map(esc).join(' · ')+'</small><div style="margin-top:6px"><button type="button" class="secondary" data-tl-paper-highlight-cues="'+candidate.cueIndices.join(',')+'">Select these '+candidate.cueIndices.length+' cues</button></div></article>'
