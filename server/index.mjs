@@ -41,6 +41,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -367,9 +368,11 @@ if(neonWorkflowBridgeEnabled){
   };
  };
 }
-const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
- ?neonStagingApprovalRuntime.dispatch
- :cloudVideoGenerationDispatch;
+const videoApprovalSubmitDispatch=selectVideoApprovalDispatch({
+ neonStagingApprovalRuntime,
+ cloudVideoGenerationDispatch,
+ neonWorkerReleaseReady:process.env.NEON_STAGING_WORKER_RELEASE_READY==="true"
+});
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
