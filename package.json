@@ -143,6 +143,7 @@
     "test:neon-storage-roundtrip": "node --test server/tests/neon-storage-roundtrip-acceptance.test.mjs",
     "accept:neon-storage-roundtrip": "node scripts/verify-neon-storage-roundtrip.mjs",
     "test:campaign-format-compiler": "node --experimental-strip-types --test src/core/campaign-format-compiler.test.ts",
+    "test:campaign-delivery-preflight": "node --experimental-strip-types --test src/core/campaign-delivery-preflight.test.ts",
     "test:asset-tenant-isolation": "node --test server/tests/cloud-asset-tenant-isolation-acceptance.test.mjs",
     "test:video-approval-dispatch-selection": "node --test server/tests/video-approval-dispatch-selection.test.mjs",
     "test:embedded-neon-staging-worker": "node --test server/tests/embedded-neon-staging-worker-runtime.test.mjs",
