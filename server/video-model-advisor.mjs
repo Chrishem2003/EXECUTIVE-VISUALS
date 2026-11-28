@@ -54,7 +54,10 @@ export function adviseVideoModels({
       const priced=report.pricing?.status==="verified_estimate"&&report.pricing.quote?.available===true
         ?report.pricing.quote:null;
       let status=report.status;
-      if(priced&&maxBudget!==null&&(priced.currency!==budgetCurrency||priced.amount>maxBudget))status="over_budget";
+      if(priced&&maxBudget!==null){
+        if(priced.currency!==budgetCurrency)status="budget_currency_mismatch";
+        else if(priced.amount>maxBudget)status="over_budget";
+      }
       candidates.push({
         provider:provider.provider,providerId:provider.id,model:model.id,
         label:String(model.label||model.name||model.id).slice(0,120),
