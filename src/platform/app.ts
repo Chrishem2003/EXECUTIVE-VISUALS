@@ -15,7 +15,7 @@ import { getVideoWorkflowOperationOptions } from "../core/video-workflow-operati
 import { buildModelStoryboardGenerationShots } from "../core/model-storyboard-generation";
 import { buildSeriesProductionPlan, buildEpisodeTimelineDocument, buildEpisodeShotPackage, buildSeriesPlanFromStoryboard, matchGeneratedStoryboardAssets, upsertStoryBibleEntry, setEpisodeDirectionOverrides, setEpisodeStoryBibleBindings, updateEpisodeShotDirection, type SeriesProductionPlan } from "../core/series-production";
 import { renderRuntimeWorkspace, renderAssetLibrary, renderAiUpscaleReadiness, renderEngineStatus, renderRuntimeOverview, renderImageModelOptions, renderImageModelNote, renderReferenceImageOptions, renderVideoModelOptions, renderVideoResolutionOptions, renderVideoAspectRatioOptions, renderVideoDurationOptions, renderVideoModelNote, selectedVideoModel, loadCreativeDraft, getCurrentProjectId, canEditCurrentProject, initRuntime } from "./runtime";
-import { renderGraphicStudio, readGraphicCompositionForm } from "./graphic-studio";
+import { renderGraphicStudio, readGraphicCompositionForm, createGraphicPackFromForm } from "./graphic-studio";
 
 type TimelineWorkspaceModule=typeof import("./timeline-workspace");
 type WorkflowWorkspaceModule=typeof import("./workflow-workspace");
@@ -2046,7 +2046,22 @@ document.addEventListener("submit",event=>{
  }
 });
 document.addEventListener("click",event=>{
- const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-graphic-export]");
+ const target=event.target as HTMLElement;
+ const packButton=target.closest<HTMLButtonElement>("[data-graphic-export-pack]");
+ if(packButton){
+  const form=$<HTMLFormElement>("#graphic-composer-form");
+  if(!form){alert("Graphic composition form is unavailable.");return;}
+  try{
+   const pack=createGraphicPackFromForm(form,state.brandKit);
+   const title=String(new FormData(form).get("title")||"executive-visuals-campaign").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"executive-visuals-campaign";
+   const blob=new Blob([pack.archive.buffer as ArrayBuffer],{type:"application/zip"});
+   const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+   anchor.href=url;anchor.download=title+"-campaign-pack.zip";anchor.click();
+   window.setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(error){alert(error instanceof Error?error.message:"Campaign pack export failed.");}
+  return;
+ }
+ const button=target.closest<HTMLButtonElement>("[data-graphic-export]");
  if(!button)return;
  const source=$<HTMLTextAreaElement>("#graphic-svg-source");
  if(!source?.value){alert("Compose a graphic before exporting.");return;}
