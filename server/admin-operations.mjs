@@ -1,4 +1,5 @@
 import { isPlatformAdministrator } from "./owner-admin-security.mjs";
+export { isPlatformAdministrator } from "./owner-admin-security.mjs";
 const boundedLimit=value=>{const parsed=value===null||value===undefined||value===""?100:Number(value);return Math.max(1,Math.min(200,Number.isFinite(parsed)?Math.trunc(parsed):100));};
 export function getAdminOperationsOverview(db,{authMode="unknown",dataPersistence="unknown",persistentDataRequired=false,now=Date.now()}={}){
  const counts=db.prepare("SELECT (SELECT COUNT(*) FROM users) AS users,(SELECT COUNT(*) FROM projects) AS projects,(SELECT COUNT(*) FROM assets WHERE deleted_at IS NULL) AS assets,(SELECT COUNT(*) FROM jobs) AS jobs").get();
