@@ -10,6 +10,5 @@ export function isPlatformOwner(user,env=process.env){
  return isPlatformOwnerIdentity(user,env)&&user?.assuranceLevel==="aal2";
 }
 export function isPlatformAdministrator(user,env=process.env){
- const allowed=new Set([env.PLATFORM_OWNER_EMAIL,...String(env.ADMIN_EMAILS||"").split(",")].map(normalizedEmail).filter(Boolean));
- return Boolean(user?.emailVerified===true&&user?.assuranceLevel==="aal2"&&allowed.has(normalizedEmail(user.email)));
+ return isPlatformOwner(user,env);
 }
