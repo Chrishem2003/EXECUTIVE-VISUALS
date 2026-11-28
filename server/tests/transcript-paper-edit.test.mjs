@@ -103,7 +103,7 @@ test("rejects malformed, empty and oversized transcript inputs",()=>{
 });
 
 test("suggests explainable non-overlapping short-form highlights using transcript and detected scene evidence",()=>{
- const cues=parseTranscriptWebVtt("WEBVTT\\n\\n00:00:00.000 --> 00:00:04.000\\nMost people make this mistake when they start a business.\\n\\n00:00:04.000 --> 00:00:08.000\\nHere is why the first 30 days matter so much.\\n\\n00:00:08.000 --> 00:00:12.000\\nYou need a clear plan and a way to measure progress.\\n\\n00:00:12.000 --> 00:00:16.000\\nThat is how you turn a small idea into a real result.\\n\\n00:00:16.000 --> 00:00:20.000\\nRemember the takeaway and keep improving every week.\\n");
+ const cues=parseTranscriptWebVtt("WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nMost people make this mistake when they start a business.\n\n00:00:04.000 --> 00:00:08.000\nHere is why the first 30 days matter so much.\n\n00:00:08.000 --> 00:00:12.000\nYou need a clear plan and a way to measure progress.\n\n00:00:12.000 --> 00:00:16.000\nThat is how you turn a small idea into a real result.\n\n00:00:16.000 --> 00:00:20.000\nRemember the takeaway and keep improving every week.\n");
  const candidates=suggestShortFormHighlights(cues,{targetDurationSeconds:15,maxCandidates:3,sceneChangeSeconds:[8,16]});
  assert.ok(candidates.length>0);
  assert.ok(candidates.length<=3);
