@@ -60,7 +60,7 @@ test("personal asset lookup hides another tenant's object as not found", async (
 
 test("project asset lookup denies a non-member even when its metadata row exists", async () => {
   const f = harness({
-    row: { ...harness().repo && {}, id: assetA, owner_id: ownerA, project_id: projectA,
+    row: { id: assetA, owner_id: ownerA, project_id: projectA,
       original_name: "team.png", media_type: "image/png", byte_size: 4,
       sha256: "a".repeat(64), storage_bucket: "executive-visuals-media",
       object_path: projectA + "/" + assetA + "/original.png", derivative_of: null,
