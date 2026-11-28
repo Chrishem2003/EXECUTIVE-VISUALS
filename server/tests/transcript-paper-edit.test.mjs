@@ -160,3 +160,24 @@ test("rejects variable-speed source clips until transcript time mapping is exact
   clipIdPrefix:"speed",startFrame:240,cues:parseTranscriptWebVtt(vtt)
  }),/constant-speed/);
 });
+
+
+test("uses measured source-relative audio energy as a small explainable highlight-ranking signal",()=>{
+ const cues=parseTranscriptWebVtt("WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nMost people make this mistake when they start a business.\n\n00:00:04.000 --> 00:00:08.000\nHere is why the first 30 days matter so much.\n\n00:00:08.000 --> 00:00:12.000\nYou need a clear plan and a way to measure progress.\n\n00:00:12.000 --> 00:00:16.000\nThat is how you turn a small idea into a real result.\n\n00:00:16.000 --> 00:00:20.000\nRemember the takeaway and keep improving every week.\n");
+ const audioEnergySamples=Array.from({length:20},(_,index)=>({timeSeconds:index+0.5,rmsDbfs:index>=8&&index<16?-14:-30,peakDbfs:-5}));
+ const candidates=suggestShortFormHighlights(cues,{targetDurationSeconds:15,maxCandidates:5,audioEnergySamples});
+ assert.ok(candidates.some(candidate=>candidate.audioEnergy));
+ const measured=candidates.find(candidate=>candidate.audioEnergy);
+ assert.ok(measured.audioEnergy.sampleCount>0);
+ assert.ok(measured.audioEnergy.relativeToMedianDb>0);
+ assert.ok(measured.reasons.some(reason=>reason.includes("Measured RMS energy")));
+ assert.ok(measured.score<=100);
+});
+test("does not invent audio-energy evidence when samples are absent or invalid",()=>{
+ const cues=parseTranscriptWebVtt("WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nMost people make this mistake when they start a business.\n\n00:00:04.000 --> 00:00:08.000\nHere is why the first 30 days matter so much.\n\n00:00:08.000 --> 00:00:12.000\nYou need a clear plan and a way to measure progress.\n");
+ const without=suggestShortFormHighlights(cues,{targetDurationSeconds:10});
+ assert.ok(without.every(candidate=>candidate.audioEnergy===undefined));
+ const invalid=suggestShortFormHighlights(cues,{targetDurationSeconds:10,audioEnergySamples:[{timeSeconds:1,rmsDbfs:5},{timeSeconds:-1,rmsDbfs:-10}]});
+ assert.ok(invalid.every(candidate=>candidate.audioEnergy===undefined));
+ assert.throws(()=>suggestShortFormHighlights(cues,{audioEnergySamples:Array.from({length:7201},(_,index)=>({timeSeconds:index,rmsDbfs:-20}))}),/7,200 samples/);
+});
