@@ -19,6 +19,7 @@ import { analyzeCreativeTraceability, readCreativeTrace } from "../core/creative
 import { appendCreativeDecision, readCreativeDecisionHistory } from "../core/creative-decision-ledger";
 import { compareTimelineVariants, createTimelineVariant, type TimelineVariantComparison } from "../core/timeline-variants";
 import { compileCampaignFormatVariants } from "../core/campaign-format-compiler";
+import { assessCampaignDeliveryPreflight } from "../core/campaign-delivery-preflight";
 import { addClip, addMarker, addTrack, createGeneratedVideoClip, createTimeline, evaluateSpeedCurve, integrateSpeedCurve, moveClip, moveTrack, moveSpeedKeyframe, removeClip, removeTrack, normalizeAudioMasteringSettings, rational, splitClip, toOpenTimelineIo, trimClip, validateTimeline, type EditorialTimeline, type TimelineTrack, type SpeedKeyframe } from "../core/timeline";
 import { clampTimelineFrame, frameToTimelineSeconds, getTimelinePlaybackFrame, timelineDurationSeconds, selectTimelinePreviewAsset, isTimelinePreviewUrlFresh, shouldRetryTimelinePreviewUrl, shouldFallbackToTimelineSourcePreview, timelineClipPreviewFilter, timelineClipPreviewEffectValues, directionalVideoTransitionPreviewStyle } from "../core/timeline-playback";
 import { TimelineRecoveryStore, assessTimelineRecovery, checksumTimeline, requestPersistentBrowserStorage, timelineRecoveryKey, type TimelineRecoveryDraft } from "../core/timeline-recovery";
@@ -524,13 +525,20 @@ function campaignDeliveryPanel(){
  const delivery=state.timeline?.metadata?.campaignDelivery as {
   label?:string;formatId?:string;aspectRatio?:string;width?:number;height?:number;
   safeAreaPercent?:{left?:number;right?:number;top?:number;bottom?:number};
-  reframe?:{status?:string;reason?:string};review?:{required?:boolean;status?:string};
+  reframe?:{status?:string;reason?:string};review?:{required?:boolean;status?:string;approvedAt?:string};
   export?:{renderReady?:boolean;status?:string}
  }|undefined;
- if(!delivery)return "";
+ if(!delivery||!state.timeline)return "";
+ const report=assessCampaignDeliveryPreflight(state.timeline);
  const safe=delivery.safeAreaPercent||{};
  const safeText=["left","right","top","bottom"].map(side=>side+" "+Number(safe[side as keyof typeof safe]||0)+"%").join(" · ");
- return '<section class="panel timeline-quality"><div class="timeline-panel-heading"><div><div class="eyebrow">CAMPAIGN FORMAT REVIEW</div><h3>'+esc(delivery.label||delivery.formatId||"Campaign variant")+'</h3></div><span class="job-status running">REVIEW REQUIRED</span></div><div class="creative-plan-meta"><span>'+esc(delivery.width||state.timeline?.width||"—")+' × '+esc(delivery.height||state.timeline?.height||"—")+'</span><span>'+esc(delivery.aspectRatio||"Custom format")+'</span><span>Reframe: '+esc(delivery.reframe?.status||"required")+'</span></div><p class="muted">'+esc(delivery.reframe?.reason||"Review subject framing, captions and overlays before export.")+'</p><small class="muted">Safe-area guide · '+esc(safeText)+'</small><p class="muted">Editorial review: '+esc(delivery.review?.status||"pending")+' · Export ready: '+(delivery.export?.renderReady===true?"Yes":"No")+'</p></section>';
+ const findings=report.findings.map(item=>'<li class="timeline-quality-item '+(item.severity==="error"?"warning":"info")+'"><b>'+esc(item.severity.toUpperCase())+' · '+esc(item.code)+'</b><p>'+esc(item.message)+'</p></li>').join("");
+ const approval=report.canApprove
+  ?'<button type="button" class="primary wide" data-tl-action="approve-campaign-framing">Approve framing for render</button>'
+  :report.canRender
+   ?'<p class="muted">Framing approved · render remains a separate operation.</p>'
+   :'<p class="muted">Resolve delivery errors before framing approval.</p>';
+ return '<section class="panel timeline-quality"><div class="timeline-panel-heading"><div><div class="eyebrow">CAMPAIGN FORMAT REVIEW</div><h3>'+esc(delivery.label||delivery.formatId||"Campaign variant")+'</h3></div><span class="job-status '+(report.passed?"running":"failed")+'">'+(report.passed?"PREFLIGHT PASSED":"PREFLIGHT BLOCKED")+'</span></div><div class="creative-plan-meta"><span>'+esc(delivery.width||state.timeline.width)+' × '+esc(delivery.height||state.timeline.height)+'</span><span>'+esc(delivery.aspectRatio||"Custom format")+'</span><span>'+report.videoClipCount+' video · '+report.audioClipCount+' audio · '+report.captionClipCount+' caption clips</span></div><p class="muted">'+esc(delivery.reframe?.reason||"Review subject framing, captions and overlays before export.")+'</p><small class="muted">Safe-area guide · '+esc(safeText)+'</small><p class="muted">Editorial review: '+esc(delivery.review?.status||"pending")+' · Export ready: No (render not yet verified)</p>'+(findings?'<ul class="timeline-quality-list">'+findings+'</ul>':'<p class="muted">No structural delivery blockers detected.</p>')+approval+'</section>';
 }
 async function loadVariantComparison(){
  state.variantBase=null;state.variantReport=null;state.variantBaseName="";
@@ -1167,7 +1175,27 @@ async function runAction(action:HTMLElement){
   }catch(error){state.message=error instanceof Error?error.message:"Render could not be queued.";}
   paint();return;
  }
- if(type==="duplicate-variant"){try{await duplicateTimelineVariant();}catch(error){state.message=error instanceof Error?error.message:"Could not create timeline variant.";}paint();return;} if(type==="compile-campaign-formats"){try{await createCampaignFormatSet();}catch(error){state.message=error instanceof Error?error.message:"Campaign formats could not be created.";}paint();return;} 
+ if(type==="duplicate-variant"){try{await duplicateTimelineVariant();}catch(error){state.message=error instanceof Error?error.message:"Could not create timeline variant.";}paint();return;} if(type==="approve-campaign-framing"){
+  if(!state.timeline){state.message="Open a campaign timeline before approving framing.";paint();return;}
+  const report=assessCampaignDeliveryPreflight(state.timeline);
+  if(!report.canApprove){state.message=report.findings.find(item=>item.severity==="error")?.message||"Campaign framing is not ready for approval.";paint();return;}
+  const previous=structuredClone(state.timeline);
+  const current=state.timeline.metadata?.campaignDelivery as Record<string,unknown>;
+  const currentReview=(current.review&&typeof current.review==="object"?current.review:{}) as Record<string,unknown>;
+  const currentExport=(current.export&&typeof current.export==="object"?current.export:{}) as Record<string,unknown>;
+  state.timeline.metadata={
+   ...(state.timeline.metadata||{}),
+   campaignDelivery:{
+    ...current,
+    review:{...currentReview,required:true,status:"approved",approvedAt:new Date().toISOString()},
+    export:{...currentExport,renderReady:false,status:"ready_to_render"}
+   }
+  };
+  try{await persist();state.message="Framing approval saved. The timeline is eligible for rendering, but no export has been rendered or certified yet.";}
+  catch(error){state.timeline=previous;state.message=error instanceof Error?error.message:"Framing approval could not be saved.";}
+  paint();return;
+ }
+ if(type==="compile-campaign-formats"){try{await createCampaignFormatSet();}catch(error){state.message=error instanceof Error?error.message:"Campaign formats could not be created.";}paint();return;} 
  if(type==="media-job-check"&&state.mediaJobId){
   try{
    const result=await apiRequest<{job:{status:string;progress?:number;output?:{outputAsset?:{id:string;name?:string;sha256?:string};metadata?:{signalAnalysis?:{sceneChanges?:number[];unavailable?:{check?:string;reason?:string}[]}}};error?:{message?:string}}}>((state.mode==="cloud"?"/api/cloud/jobs/":"/api/jobs/")+state.mediaJobId);
