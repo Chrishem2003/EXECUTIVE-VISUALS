@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { runNeonStorageRoundtrip } from "../verify-neon-storage-roundtrip.mjs";
+import { runNeonStorageRoundtrip } from "../../scripts/verify-neon-storage-roundtrip.mjs";
 
 function fakeStorage({ failVerify = false } = {}) {
   const objects = new Map();
