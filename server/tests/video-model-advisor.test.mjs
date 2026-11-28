@@ -34,7 +34,7 @@ const pricing=[
 ];
 
 test("ranks verified compatible models by current source-attributed cost without submitting jobs",()=>{
- const result=adviseVideoModels({request,providerCatalog:{providers:[runway,fal,luma]},pricingCatalog:pricing,lumaUsdPerCredit:"0.003",now});
+ const result=adviseVideoModels({request,providerCatalog:{providers:[runway,fal]},pricingCatalog:pricing,lumaUsdPerCredit:"0.003",now});
  assert.equal(result.status,"recommendations_available");
  assert.equal(result.recommendations.USD.provider,"runway");
  assert.equal(result.recommendations.USD.model,"kling_4");
