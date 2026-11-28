@@ -15,6 +15,9 @@ Turn one approved editorial timeline into independent, lineage-linked campaign c
 
 ## Behaviour
 
+- Adds a **Create 4 campaign formats** action to the existing Timeline Editor toolbar.
+- Saves independent variants into the current local or cloud project timeline list, leaving the source timeline open and unchanged.
+- Reports partial saves if a later API request fails, so the user can identify already-created variants without accidentally duplicating the source.
 - Creates a deep independent timeline variant for each selected format.
 - Preserves source clip IDs, assets, timing, editorial metadata and root/parent lineage.
 - Changes only the output canvas dimensions and attaches a delivery manifest.
