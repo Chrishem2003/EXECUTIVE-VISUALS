@@ -1807,6 +1807,45 @@ document.addEventListener("click",event=>{
   }
   return;
  }
+ const highlightAction=(event.target as HTMLElement).closest<HTMLElement>("[data-tl-paper-highlights]");
+ if(highlightAction){
+  const form=highlightAction.closest<HTMLFormElement>("#tl-paper-edit");
+  const transcript=form?.querySelector<HTMLTextAreaElement>("#tl-paper-edit-transcript");
+  const panel=form?.querySelector<HTMLElement>("#tl-paper-edit-highlights");
+  if(!form||!transcript||!panel)return;
+  try{
+   const cues=parseTranscriptInput(transcript.value);
+   const clipId=String(new FormData(form).get("clipId")||"");
+   const sourceTrack=state.timeline?.tracks.find(track=>track.kind==="video"&&track.clips.some(clip=>clip.id===clipId));
+   const sourceClip=sourceTrack?.clips.find(clip=>clip.id===clipId);
+   const fpsValue=state.timeline?state.timeline.frameRate.numerator/state.timeline.frameRate.denominator:0;
+   const sourceStart=sourceClip?sourceClip.sourceRange.start.value/sourceClip.sourceRange.start.rate:0;
+   const timelineStart=sourceClip?sourceClip.timelineStart.value/sourceClip.timelineStart.rate:0;
+   const speed=Number(sourceClip?.speed??1);
+   const sceneChangeSeconds=state.timeline&&sourceClip&&fpsValue>0
+    ?state.timeline.markers.filter(marker=>/scene/i.test(marker.name)).map(marker=>sourceStart+(marker.start.value/marker.start.rate-timelineStart)*speed).filter(value=>value>=sourceStart&&value<=sourceStart+sourceClip.sourceRange.duration.value/sourceClip.sourceRange.duration.rate)
+    :[];
+   const candidates=suggestShortFormHighlights(cues,{targetDurationSeconds:30,maxCandidates:5,sceneChangeSeconds});
+   if(!candidates.length){panel.textContent="No suitable candidate windows were found. Try a longer transcript or adjust the transcript timestamps.";return;}
+   panel.innerHTML='<strong>'+candidates.length+' ranked editorial suggestions</strong><div style="display:grid;gap:8px;margin-top:8px">'+candidates.map((candidate,index)=>
+    '<article style="padding:8px;border:1px solid var(--border);border-radius:8px"><div><strong>Option '+(index+1)+' · '+candidate.score+'/100 editorial fit</strong><small> · '+candidate.durationSeconds.toFixed(1)+'s · source '+candidate.sourceStartSeconds.toFixed(1)+'–'+candidate.sourceEndSeconds.toFixed(1)+'s</small></div><p>'+esc(candidate.excerpt)+'</p><small>'+candidate.reasons.map(esc).join(' · ')+'</small><div style="margin-top:6px"><button type="button" class="secondary" data-tl-paper-highlight-cues="'+candidate.cueIndices.join(',')+'">Select these '+candidate.cueIndices.length+' cues</button></div></article>'
+   ).join('')+'</div><small style="display:block;margin-top:8px">Suggestions use transcript wording, cue timing, filler/repetition flags and detected scene markers. No audio-intensity, audience or virality data is inferred. Selecting a suggestion only checks cues; review them before building the new edit track.</small>';
+  }catch(error){panel.textContent=error instanceof Error?error.message:"Short-form suggestions could not be generated.";}
+  return;
+ }
+ const selectedHighlight=(event.target as HTMLElement).closest<HTMLElement>("[data-tl-paper-highlight-cues]");
+ if(selectedHighlight){
+  const form=selectedHighlight.closest<HTMLFormElement>("#tl-paper-edit");
+  const indices=new Set((selectedHighlight.dataset.tlPaperHighlightCues||"").split(",").map(Number).filter(Number.isSafeInteger));
+  if(form){
+   const boxes=Array.from(form.querySelectorAll<HTMLInputElement>("[data-tl-paper-cue]"));
+   boxes.forEach(box=>box.checked=indices.has(Number(box.dataset.tlPaperCue)));
+   const status=form.querySelector<HTMLElement>("#tl-paper-edit-selection-status");
+   if(status)status.textContent=boxes.length+" cues · "+indices.size+" selected from short-form suggestion · review before building";
+   filterPaperEditCueSelection();
+  }
+  return;
+ }
  const paperAction=(event.target as HTMLElement).closest<HTMLElement>("[data-tl-paper-select-all],[data-tl-paper-select-none]");
  if(paperAction){
   const form=paperAction.closest<HTMLFormElement>("#tl-paper-edit");
