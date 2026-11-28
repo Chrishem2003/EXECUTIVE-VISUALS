@@ -32,3 +32,14 @@ test("campaign delivery clearly keeps reframe review and export approval with th
   assert.ok(source.includes("CAMPAIGN FORMAT REVIEW"));
   assert.ok(source.includes("Export ready:"));
 });
+
+test("campaign delivery preflight gates framing approval and persists an undoable review decision", () => {
+  assert.ok(source.includes('import { assessCampaignDeliveryPreflight } from "../core/campaign-delivery-preflight";'));
+  assert.ok(source.includes("assessCampaignDeliveryPreflight(state.timeline)"));
+  assert.ok(source.includes('data-tl-action="approve-campaign-framing"'));
+  assert.ok(source.includes('if(type==="approve-campaign-framing")'));
+  assert.ok(source.includes('commitUndo("Approve campaign framing")'));
+  assert.ok(source.includes('status:"approved",approvedAt:new Date().toISOString()'));
+  assert.ok(source.includes('renderReady:false,status:"ready_to_render"'));
+  assert.ok(source.includes("Framing approval saved."));
+});
