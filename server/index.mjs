@@ -1205,8 +1205,7 @@ export function createAppServer() {
         if(cloudResult){send(res,cloudResult.status,cloudResult.body,cors);return;}
       }
       if(path==="/api/admin/ai-upscale/self-test"&&req.method==="POST"){
-        const allowedAdmins=String(process.env.AI_UPSCALE_ADMIN_EMAILS||"").split(",").map(value=>value.trim().toLowerCase()).filter(Boolean);
-        if(!allowedAdmins.length||!allowedAdmins.includes(String(user.email||"").toLowerCase())){
+        if(!isPlatformAdministrator(user)){
           fail(res,403,"AI_UPSCALE_ADMIN_REQUIRED","An explicitly allowlisted administrator is required to run the worker inference self-test.");return;
         }
         // Rate-limit by authenticated administrator, not shared proxy IP. Anonymous
