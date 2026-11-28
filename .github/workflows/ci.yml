@@ -44,6 +44,8 @@ jobs:
       - run: npm run build
       - name: Verify isolated Neon storage round-trip acceptance contract
         run: npm run test:neon-storage-roundtrip
+      - name: Verify Neon worker release gate for video approval dispatch
+        run: npm run test:video-approval-dispatch-selection
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
