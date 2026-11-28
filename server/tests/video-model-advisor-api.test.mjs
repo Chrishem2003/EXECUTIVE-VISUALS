@@ -67,7 +67,7 @@ test("authenticated video model advisor returns priced options without provider 
    request:{prompt:"A premium product reveal.",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",audioMode:"none",referenceImageCount:0,rightsConfirmed:true}
   })
  });
- assert.equal(response.status,200,await response.text());
+ if(response.status!==200)throw new Error("Advisor endpoint returned "+response.status+": "+await response.text());
  const result=await response.json();
  assert.equal(result.status,"recommendations_available");
  assert.equal(result.recommendations.USD.provider,"runway");
