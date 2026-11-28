@@ -44,6 +44,16 @@ jobs:
       - run: npm run build
       - name: Verify isolated Neon storage round-trip acceptance contract
         run: npm run test:neon-storage-roundtrip
+      - name: Verify campaign format compiler
+        run: npm run test:campaign-format-compiler
+      - name: Verify campaign format editor integration
+        run: npm run test:campaign-format-workspace
+      - name: Verify cloud asset tenant isolation acceptance
+        run: npm run test:asset-tenant-isolation
+      - name: Verify Neon worker release gate for video approval dispatch
+        run: npm run test:video-approval-dispatch-selection
+      - name: Verify opt-in embedded Neon staging worker lifecycle
+        run: npm run test:embedded-neon-staging-worker
 
   asset-publication-postgres:
     runs-on: ubuntu-latest

@@ -12,7 +12,8 @@ export async function runNeonStorageRoundtrip({
 } = {}) {
   if (!storage || typeof storage.checkReadiness !== "function" ||
       typeof storage.upload !== "function" || typeof storage.verifyObject !== "function" ||
-      typeof storage.createSignedUrl !== "function" || typeof storage.remove !== "function") {
+      typeof storage.createSignedUrl !== "function" || typeof storage.remove !== "function" ||
+      typeof storage.endpoint !== "string" || typeof storage.bucket !== "string") {
     throw new Error("A complete Neon Object Storage adapter is required.");
   }
   if (typeof fetchImpl !== "function") throw new Error("A fetch implementation is required.");
@@ -49,9 +50,18 @@ export async function runNeonStorageRoundtrip({
 
     const signedUrl = await storage.createSignedUrl(objectPath, 120);
     const parsed = new URL(signedUrl);
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
-        parsed.searchParams.get("X-Amz-Expires") !== "120") {
-      throw new Error("Neon returned an invalid or unsafe short-lived download URL.");
+    const expectedEndpoint = new URL(storage.endpoint);
+    const expectedPath = "/" + encodeURIComponent(storage.bucket) + "/" + objectPath;
+    const signature = parsed.searchParams.get("X-Amz-Signature") || "";
+    if (expectedEndpoint.protocol !== "https:" || parsed.protocol !== "https:" ||
+        parsed.origin !== expectedEndpoint.origin || parsed.pathname !== expectedPath ||
+        parsed.username || parsed.password || parsed.hash ||
+        parsed.searchParams.get("X-Amz-Algorithm") !== "AWS4-HMAC-SHA256" ||
+        parsed.searchParams.get("X-Amz-Expires") !== "120" ||
+        parsed.searchParams.get("X-Amz-SignedHeaders") !== "host" ||
+        !parsed.searchParams.get("X-Amz-Credential") ||
+        !parsed.searchParams.get("X-Amz-Date") || !/^[a-f0-9]{64}$/i.test(signature)) {
+      throw new Error("Neon returned a signed download URL outside the configured private endpoint, bucket or object path.");
     }
     const response = await fetchImpl(signedUrl, { method: "GET", redirect: "error" });
     if (!response.ok) throw new Error("Presigned download failed (HTTP " + response.status + ").");
@@ -76,8 +86,10 @@ export async function runNeonStorageRoundtrip({
 
   let cleanupError = null;
   if (uploaded) {
-    try { await storage.remove(objectPath); }
-    catch (error) { cleanupError = error; }
+    try {
+      const removed = await storage.remove(objectPath);
+      if (removed !== true) throw new Error("Neon storage did not confirm deletion of the temporary acceptance object.");
+    } catch (error) { cleanupError = error; }
   }
 
   if (primaryError && cleanupError) {
@@ -91,7 +103,8 @@ export async function runNeonStorageRoundtrip({
 async function main() {
   const required = [
     "NEON_STORAGE_ENDPOINT", "NEON_STORAGE_REGION",
-    "NEON_STORAGE_ACCESS_KEY_ID", "NEON_STORAGE_SECRET_ACCESS_KEY"
+    "NEON_STORAGE_ACCESS_KEY_ID", "NEON_STORAGE_SECRET_ACCESS_KEY",
+    "NEON_STORAGE_BUCKET"
   ];
   const missing = required.filter(name => !String(process.env[name] || "").trim());
   if (missing.length) {
@@ -102,7 +115,7 @@ async function main() {
     region: process.env.NEON_STORAGE_REGION,
     accessKeyId: process.env.NEON_STORAGE_ACCESS_KEY_ID,
     secretAccessKey: process.env.NEON_STORAGE_SECRET_ACCESS_KEY,
-    bucket: process.env.NEON_STORAGE_BUCKET || "executive-visuals-media",
+    bucket: process.env.NEON_STORAGE_BUCKET,
     maxBytes: 1024 * 1024
   });
   const result = await runNeonStorageRoundtrip({ storage });

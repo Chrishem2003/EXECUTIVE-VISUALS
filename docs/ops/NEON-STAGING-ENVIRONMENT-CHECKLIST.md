@@ -1,0 +1,110 @@
+# Neon staging environment checklist
+
+This checklist distinguishes GitHub Actions credentials from the runtime configuration used by the deployed Executive Visuals API and worker. GitHub environment secrets are **not automatically copied into Render**.
+
+Never commit secret values or paste them into issues, pull requests, logs or chat. Set secret values directly in the Render staging service's Environment page.
+
+## 1. GitHub Actions — private storage acceptance only
+
+The manual workflow uses the protected GitHub `staging` environment:
+
+| Name | GitHub setting |
+|---|---|
+| `NEON_STORAGE_ENDPOINT` | Secret |
+| `NEON_STORAGE_REGION` | Variable |
+| `NEON_STORAGE_ACCESS_KEY_ID` | Secret |
+| `NEON_STORAGE_SECRET_ACCESS_KEY` | Secret |
+| `NEON_STORAGE_BUCKET` | Variable |
+
+These values allow the workflow to verify one temporary object in the private staging bucket. They do not configure the deployed API.
+
+## 2. Render staging API — application identity and authentication
+
+Set these on the **staging service only**:
+
+| Name | Requirement |
+|---|---|
+| `AUTH_MODE` | `supabase` |
+| `SUPABASE_URL` | Existing Supabase project URL used for authentication and asset metadata |
+| `SUPABASE_PUBLISHABLE_KEY` | Public authentication key |
+| `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` | Server-only metadata and project authorization credential |
+| `NEON_STAGING_RUNTIME_ENABLED` | `true` |
+| `NEON_STAGING_BRANCH_NAME` | `staging` or `executive-visuals-staging` |
+| `NEON_STAGING_PROJECT_ID` | Approved isolated Neon project ID |
+| `NEON_STAGING_BRANCH_ID` | Approved isolated Neon branch ID |
+| `NEON_STAGING_ENDPOINT_ID` | Endpoint ID matching the database URL host |
+| `NEON_STAGING_DATABASE_NAME` | Database name matching the URL path |
+| `NEON_DATABASE_URL` | Pooled PostgreSQL connection URL for that exact staging endpoint and database |
+
+Neon holds the staging queue, approvals and financial ledger. Supabase remains the existing identity and asset-metadata authorization boundary in this hybrid integration.
+
+## 3. Render staging API — private object storage
+
+| Name | Requirement |
+|---|---|
+| `CLOUD_MEDIA_STORAGE_PROVIDER` | `neon` |
+| `NEON_STORAGE_ENDPOINT` | Exact S3-compatible endpoint for the approved private bucket |
+| `NEON_STORAGE_REGION` | Endpoint region |
+| `NEON_STORAGE_ACCESS_KEY_ID` | Branch-scoped storage access key |
+| `NEON_STORAGE_SECRET_ACCESS_KEY` | Matching secret access key |
+| `NEON_STORAGE_BUCKET` | `executive-visuals-media` |
+
+The bucket must remain private. The application intentionally rejects an unexpected bucket name.
+
+## 4. Worker and remote execution — keep disabled until prerequisites pass
+
+For the opt-in same-container staging worker:
+
+| Name | Requirement |
+|---|---|
+| `NEON_STAGING_APPLICATION_DISPATCH_ENABLED` | `true` only after application readiness |
+| `NEON_STAGING_WORKER_PROCESS_ENABLED` | `true` |
+| `NEON_STAGING_WORKER_IN_PROCESS_ENABLED` | `true` |
+| `CLOUD_VIDEO_WORKER_ENABLED` | `true` |
+| `VIDEO_GATEWAY_ENABLED` | `true` |
+| `VIDEO_GATEWAY_ALLOW_REMOTE` | `true` only after provider and billing verification |
+| `NEON_STAGING_WORKER_RELEASE_READY` | Keep unset/false until the worker is observed healthy and the release is explicitly approved |
+
+Do not set the release-ready flag merely because the variables exist. The API fails closed while Neon dispatch is enabled but the worker is not released.
+
+## 5. Provider credentials — choose at least one exact, billing-capable provider
+
+### FAL option
+
+- `FAL_VIDEO_MODEL` — exact model/endpoint identifier.
+- `FAL_KEY` — server-side generation credential.
+- `FAL_BILLING_KEY` — billing usage credential; if the provider account supports the same key for billing, it can use the same secret.
+
+### Runway Model Router option
+
+- `RUNWAY_MODEL_ROUTER_ENABLED=true`
+- `RUNWAY_VIDEO_ALLOW_REMOTE=true`
+- `RUNWAY_VIDEO_ROUTER_CONFIG` — saved router configuration slug.
+- `RUNWAY_API_KEY` or `RUNWAYML_API_SECRET` — server-side credential.
+- `RUNWAY_OUTPUT_HOSTS` — comma-separated allowlist of exact provider output hosts.
+
+At least one provider adapter must be configured. No model fallback is enabled by this checklist.
+
+## 6. Customer credit conversion
+
+- `NEON_CUSTOMER_CREDITS_PER_USD` — required positive integer set from the approved customer-credit and margin policy.
+
+Do not guess this value. It controls the customer credits quoted and settled against verified provider USD costs. Review provider rates, plan allowances, desired gross margin, taxes, refunds and payment fees before choosing it.
+
+## 7. Operational limits
+
+- The embedded worker is a staging evaluation mode, not a production always-on worker.
+- Render Free web services spin down after 15 minutes without inbound HTTP/WebSocket traffic; local files are ephemeral. Do not use local SQLite or local media as durable production storage.
+- Render Free does not include background-worker services. A dedicated production worker requires paid compute or a different always-on host.
+- No production secrets, Render configuration or deployment should be changed as part of this staging checklist.
+
+## Activation order
+
+1. Complete and pass the manual GitHub private-storage round-trip.
+2. Set and verify the staging application identity and Supabase authentication/metadata variables.
+3. Set provider credentials and the reviewed customer-credit conversion.
+4. Enable the staging worker process and verify its startup/readiness logs.
+5. Confirm actual customer-credit quote, provider cost settlement and private output publication.
+6. Only then set the worker release-ready flag and run a controlled staging generation.
+
+Never enable remote generation or customer checkout in production until the complete end-to-end path and recovery controls have been verified.
