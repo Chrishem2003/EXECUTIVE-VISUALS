@@ -20,7 +20,8 @@ test("campaign format action persists independent variants in both local and clo
   assert.ok(action.includes('"/api/timelines"'));
   assert.ok(action.includes("state.cloudTimelines=[result.timeline"));
   assert.ok(action.includes("state.timelines=[result.timeline"));
-  assert.ok(action.includes("structuredClone(state.timeline)"));
+  assert.ok(action.includes("const currentTimeline=state.timeline"));
+  assert.ok(action.includes("structuredClone(currentTimeline)"));
 });
 
 test("campaign delivery clearly keeps reframe review and export approval with the editor", () => {
