@@ -1823,7 +1823,7 @@ document.addEventListener("click",event=>{
    const timelineStart=sourceClip?sourceClip.timelineStart.value/sourceClip.timelineStart.rate:0;
    const speed=Number(sourceClip?.speed??1);
    const sceneChangeSeconds=state.timeline&&sourceClip&&fpsValue>0
-    ?state.timeline.markers.filter(marker=>/scene/i.test(marker.name)).map(marker=>sourceStart+(marker.start.value/marker.start.rate-timelineStart)*speed).filter(value=>value>=sourceStart&&value<=sourceStart+sourceClip.sourceRange.duration.value/sourceClip.sourceRange.duration.rate)
+    ?state.timeline.markers.filter(marker=>marker.name.startsWith("Scene cut ")&&marker.name.endsWith(" · "+sourceClip.name)).map(marker=>sourceStart+(marker.start.value/marker.start.rate-timelineStart)*speed).filter(value=>value>=sourceStart&&value<=sourceStart+sourceClip.sourceRange.duration.value/sourceClip.sourceRange.duration.rate)
     :[];
    const targetDurationSeconds=Number(form.querySelector<HTMLSelectElement>("#tl-paper-edit-target-duration")?.value||30);
    const candidates=suggestShortFormHighlights(cues,{targetDurationSeconds,maxCandidates:5,sceneChangeSeconds});
