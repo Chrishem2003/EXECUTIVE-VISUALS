@@ -103,7 +103,8 @@ export async function runNeonStorageRoundtrip({
 async function main() {
   const required = [
     "NEON_STORAGE_ENDPOINT", "NEON_STORAGE_REGION",
-    "NEON_STORAGE_ACCESS_KEY_ID", "NEON_STORAGE_SECRET_ACCESS_KEY"
+    "NEON_STORAGE_ACCESS_KEY_ID", "NEON_STORAGE_SECRET_ACCESS_KEY",
+    "NEON_STORAGE_BUCKET"
   ];
   const missing = required.filter(name => !String(process.env[name] || "").trim());
   if (missing.length) {
@@ -114,7 +115,7 @@ async function main() {
     region: process.env.NEON_STORAGE_REGION,
     accessKeyId: process.env.NEON_STORAGE_ACCESS_KEY_ID,
     secretAccessKey: process.env.NEON_STORAGE_SECRET_ACCESS_KEY,
-    bucket: process.env.NEON_STORAGE_BUCKET || "executive-visuals-media",
+    bucket: process.env.NEON_STORAGE_BUCKET,
     maxBytes: 1024 * 1024
   });
   const result = await runNeonStorageRoundtrip({ storage });
