@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck} from "../media-signal-analysis.mjs";
+import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck} from "../media-signal-analysis.mjs";
 
 test("parses FFmpeg blackdetect intervals",()=>{
  const events=parseBlackFrameEvents("[blackdetect @ 0x1] black_start:0.500 black_end:2.000 black_duration:1.500");
@@ -127,4 +127,30 @@ test("flags measured true peak near full scale without imposing a delivery targe
  assert.equal(findings.length,1);
  assert.equal(findings[0].code,"AUDIO_TRUE_PEAK_NEAR_CEILING");
  assert.equal(buildAudioMetricFindings({truePeakDbfs:-1.2}).length,0);
+});
+
+
+test("parses timestamped one-second RMS and peak measurements from FFmpeg astats metadata",()=>{
+ const stderr=[
+  "[Parsed_ametadata_3 @ 0x1] frame:0 pts:0 pts_time:0.000",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.RMS_level=-24.5",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-6.0",
+  "[Parsed_ametadata_3 @ 0x1] frame:1 pts:48000 pts_time:1.000",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.RMS_level=-18.0",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-2.5"
+ ].join("\n");
+ assert.deepEqual(parseAudioEnergySamples(stderr),[
+  {frame:0,pts:0,timeSeconds:0,rmsDbfs:-24.5,peakDbfs:-6},
+  {frame:1,pts:48000,timeSeconds:1,rmsDbfs:-18,peakDbfs:-2.5}
+ ]);
+});
+test("ignores invalid, non-finite and out-of-range audio-energy measurements",()=>{
+ const stderr=[
+  "frame:0 pts:0 pts_time:0.000","lavfi.astats.Overall.RMS_level=-inf",
+  "frame:1 pts:48000 pts_time:1.000","lavfi.astats.Overall.RMS_level=2.0",
+  "frame:2 pts:96000 pts_time:2.000","lavfi.astats.Overall.RMS_level=-120.0"
+ ].join("\n");
+ assert.deepEqual(parseAudioEnergySamples(stderr),[
+  {frame:2,pts:96000,timeSeconds:2,rmsDbfs:-120}
+ ]);
 });
