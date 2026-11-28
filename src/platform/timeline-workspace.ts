@@ -1179,7 +1179,8 @@ async function runAction(action:HTMLElement){
   if(!state.timeline){state.message="Open a campaign timeline before approving framing.";paint();return;}
   const report=assessCampaignDeliveryPreflight(state.timeline);
   if(!report.canApprove){state.message=report.findings.find(item=>item.severity==="error")?.message||"Campaign framing is not ready for approval.";paint();return;}
-  const previous=structuredClone(state.timeline);
+  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory;
+  recordUndo();
   const current=state.timeline.metadata?.campaignDelivery as Record<string,unknown>;
   const currentReview=(current.review&&typeof current.review==="object"?current.review:{}) as Record<string,unknown>;
   const currentExport=(current.export&&typeof current.export==="object"?current.export:{}) as Record<string,unknown>;
@@ -1191,8 +1192,9 @@ async function runAction(action:HTMLElement){
     export:{...currentExport,renderReady:false,status:"ready_to_render"}
    }
   };
+  commitUndo("Approve campaign framing");
   try{await persist();state.message="Framing approval saved. The timeline is eligible for rendering, but no export has been rendered or certified yet.";}
-  catch(error){state.timeline=previous;state.message=error instanceof Error?error.message:"Framing approval could not be saved.";}
+  catch(error){state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();state.message=error instanceof Error?error.message:"Framing approval could not be saved.";}
   paint();return;
  }
  if(type==="compile-campaign-formats"){try{await createCampaignFormatSet();}catch(error){state.message=error instanceof Error?error.message:"Campaign formats could not be created.";}paint();return;} 
