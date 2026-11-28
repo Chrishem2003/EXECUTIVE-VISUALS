@@ -136,60 +136,73 @@ export function suggestShortFormHighlights(cues:TranscriptCue[],options:ShortFor
  if(!Number.isFinite(target)||target<10||target>90)throw new Error("Short-form target duration must be between 10 and 90 seconds.");
  if(!Number.isSafeInteger(limit)||limit<1||limit>10)throw new Error("Short-form candidate count must be between 1 and 10.");
  if(!Array.isArray(cues)||!cues.length)return [];
+ if(cues.length>MAX_CUES)throw new Error("Transcript exceeds the 5,000 cue limit.");
  const ordered=[...cues].sort((a,b)=>a.start-b.start||a.index-b.index);
- if(ordered.length>MAX_CUES)throw new Error("Transcript exceeds the 5,000 cue limit.");
  const sceneChanges=(options.sceneChangeSeconds||[]).filter(value=>Number.isFinite(value)&&value>=0).sort((a,b)=>a-b);
  const flags=analyzeTranscriptText(ordered);
- const pauseList=analyzeTranscriptPauses(ordered,0.75);
+ const flagCueIndices=new Set(flags.map(flag=>flag.cueIndex));
+ const pauseAfterCueIndices=new Set(analyzeTranscriptPauses(ordered,0.75).filter(pause=>pause.duration>=1.5).map(pause=>pause.afterCueIndex));
+ const lowerBound=(values:number[],needle:number):number=>{
+  let low=0,high=values.length;
+  while(low<high){const middle=(low+high)>>1;if(values[middle]<needle)low=middle+1;else high=middle;}
+  return low;
+ };
  const candidates:ShortFormHighlightCandidate[]=[];
- const minDuration=Math.min(8,target*0.45),maxDuration=target*1.35;
+ const minDuration=Math.min(8,target*0.45),maxDuration=target*1.35,preferredDuration=target*0.85;
  for(let start=0;start<ordered.length;start++){
-  for(let end=start;end<ordered.length;end++){
-   const first=ordered[start],last=ordered[end],duration=last.end-first.start;
-   if(duration>maxDuration)break;
-   if(duration<minDuration)continue;
-   const window=ordered.slice(start,end+1),text=window.map(cue=>cue.text).join(" ").replace(/\s+/g," ").trim();
-   const words=text.match(/[\p{L}\p{N}']+/gu)||[];
-   if(words.length<8)continue;
-   const lower=text.toLocaleLowerCase();
-   const hook=HOOK_PATTERNS.some(pattern=>pattern.test(text));
-   const payoff=PAYOFF_PATTERNS.some(pattern=>pattern.test(text));
-   const question=/\?/.test(text);
-   const specificity=/\b\d+(?:\.\d+)?%?\b/.test(text);
-   const directAddress=/\b(?:you|your|we|our)\b/i.test(text);
-   const sceneCount=sceneChanges.filter(value=>value>first.start&&value<last.end).length;
-   const pauseCount=pauseList.filter(pause=>pause.start>=first.start&&pause.end<=last.end&&pause.duration>=1.5).length;
-   const flagCount=flags.filter(flag=>window.some(cue=>cue.index===flag.cueIndex)).length;
-   const density=words.length/Math.max(duration,0.1);
-   let score=38;
-   if(hook)score+=18;
-   if(payoff)score+=12;
-   if(question)score+=5;
-   if(specificity)score+=5;
-   if(directAddress)score+=5;
-   score+=Math.max(-8,Math.min(10,10-Math.abs(density-2.2)*6));
-   if(sceneCount>0)score+=Math.min(8,sceneCount*3);
-   score-=Math.min(12,pauseCount*3);
-   score-=Math.min(10,flagCount*2);
-   if(duration<target*0.65)score-=5;
-   if(duration>target*1.2)score-=4;
-   score=Math.max(0,Math.min(100,Math.round(score)));
-   const reasons:string[]=[];
-   if(hook)reasons.push("Contains a strong hook or curiosity cue");
-   if(payoff)reasons.push("Contains an explanatory or takeaway phrase");
-   if(question)reasons.push("Opens a question that can hold attention");
-   if(specificity)reasons.push("Includes a concrete number or measurable detail");
-   if(directAddress)reasons.push("Uses direct audience language");
-   if(sceneCount)reasons.push(sceneCount+" detected scene change"+(sceneCount===1?"":"s")+" inside the moment");
-   if(pauseCount)reasons.push(pauseCount+" long dialogue gap"+(pauseCount===1?"":"s")+" to review");
-   if(flagCount)reasons.push(flagCount+" filler/repetition text flag"+(flagCount===1?"":"s")+" to review");
-   if(!reasons.length)reasons.push("Ranked from dialogue density and clip duration");
-   candidates.push({
-    id:"highlight-"+first.index+"-"+last.index,
-    cueIndices:window.map(cue=>cue.index),sourceStartSeconds:first.start,sourceEndSeconds:last.end,
-    durationSeconds:Number(duration.toFixed(3)),score,excerpt:text.slice(0,360),reasons,sceneChanges:sceneCount
-   });
+  const first=ordered[start];
+  let end=start,duration=first.end-first.start;
+  while(end+1<ordered.length&&duration<preferredDuration){
+   const nextDuration=ordered[end+1].end-first.start;
+   if(nextDuration>maxDuration)break;
+   end++;duration=nextDuration;
   }
+  if(duration<minDuration||duration>maxDuration)continue;
+  const last=ordered[end],window=ordered.slice(start,end+1);
+  const text=window.map(cue=>cue.text).join(" ").replace(/\s+/g," ").trim();
+  const words=text.match(/[\p{L}\p{N}']+/gu)||[];
+  if(words.length<8)continue;
+  const hook=HOOK_PATTERNS.some(pattern=>pattern.test(text));
+  const payoff=PAYOFF_PATTERNS.some(pattern=>pattern.test(text));
+  const question=/\?/.test(text);
+  const specificity=/\b\d+(?:\.\d+)?%?\b/.test(text);
+  const directAddress=/\b(?:you|your|we|our)\b/i.test(text);
+  const sceneStart=lowerBound(sceneChanges,first.start+0.001),sceneEnd=lowerBound(sceneChanges,last.end);
+  const sceneCount=Math.max(0,sceneEnd-sceneStart);
+  let pauseCount=0,flagCount=0;
+  for(const cue of window){
+   if(pauseAfterCueIndices.has(cue.index))pauseCount++;
+   if(flagCueIndices.has(cue.index))flagCount++;
+  }
+  const density=words.length/Math.max(duration,0.1);
+  let score=38;
+  if(hook)score+=18;
+  if(payoff)score+=12;
+  if(question)score+=5;
+  if(specificity)score+=5;
+  if(directAddress)score+=5;
+  score+=Math.max(-8,Math.min(10,10-Math.abs(density-2.2)*6));
+  if(sceneCount>0)score+=Math.min(8,sceneCount*3);
+  score-=Math.min(12,pauseCount*3);
+  score-=Math.min(10,flagCount*2);
+  if(duration<target*0.65)score-=5;
+  if(duration>target*1.2)score-=4;
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  const reasons:string[]=[];
+  if(hook)reasons.push("Contains a strong hook or curiosity cue");
+  if(payoff)reasons.push("Contains an explanatory or takeaway phrase");
+  if(question)reasons.push("Opens a question that can hold attention");
+  if(specificity)reasons.push("Includes a concrete number or measurable detail");
+  if(directAddress)reasons.push("Uses direct audience language");
+  if(sceneCount)reasons.push(sceneCount+" detected scene change"+(sceneCount===1?"":"s")+" inside the moment");
+  if(pauseCount)reasons.push(pauseCount+" long dialogue gap"+(pauseCount===1?"":"s")+" to review");
+  if(flagCount)reasons.push(flagCount+" filler/repetition text flag"+(flagCount===1?"":"s")+" to review");
+  if(!reasons.length)reasons.push("Ranked from dialogue density and clip duration");
+  candidates.push({
+   id:"highlight-"+first.index+"-"+last.index,
+   cueIndices:window.map(cue=>cue.index),sourceStartSeconds:first.start,sourceEndSeconds:last.end,
+   durationSeconds:Number(duration.toFixed(3)),score,excerpt:text.slice(0,360),reasons,sceneChanges:sceneCount
+  });
  }
  candidates.sort((a,b)=>b.score-a.score||Math.abs(a.durationSeconds-target)-Math.abs(b.durationSeconds-target)||a.sourceStartSeconds-b.sourceStartSeconds);
  const selected:ShortFormHighlightCandidate[]=[];
