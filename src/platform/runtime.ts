@@ -18,7 +18,7 @@ type RuntimeCloudUploadRejection={id:string;name:string;reason:string};
 type RuntimeReview={id:string;project_id:string;asset_id?:string|null;timecode_seconds?:number|null;decision:string;body:string;status:string;created_at:string};
 type C2paVerification={status:"trusted"|"valid_untrusted"|"invalid"|"not_present"|"validation_unavailable";present:boolean;valid:boolean;trusted:boolean;assetSha256:string;validationState:string|null;findings:string[];manifest:null|{title:string|null;format:string|null;claimGenerator:string|null;ingredientCount:number;ingredients:Array<{title:string|null;format:string|null;relationship:string|null;hasManifestData:boolean}>};validationStatuses:Array<{code:string;success:boolean|null;explanation:string|null}>};
 type C2paInspectionState={loading:boolean;verification?:C2paVerification;notice?:string;error?:string};
-type ProviderStatus={id:string;provider:string;enabled:boolean;configured:boolean;remote:boolean;model:string|null;selfTestAllowed?:boolean;videoAiUpscaleEnabled?:boolean;videoAiUpscaleWorkerSelfTestPassed?:boolean;videoAiUpscaleReason?:string;flashVsrEnabled?:boolean;flashVsrReady?:boolean;flashVsrReason?:string;availableModels?:Array<{id:string;label:string;minDurationSeconds?:number;maxDurationSeconds?:number;aspectRatios?:string[];resolutions?:string[];inputModes?:string[];readiness?:string;available?:boolean;executionVerified?:boolean;qualityVerified?:boolean;reason?:string}>;status:"ready"|"disabled"|"needs_configuration"|"remote_opt_in_required"|"unavailable"|"unverified";reason:string;capabilities:string[]};
+type ProviderStatus={id:string;provider:string;enabled:boolean;configured:boolean;remote:boolean;model:string|null;selfTestAllowed?:boolean;videoAiUpscaleEnabled?:boolean;videoAiUpscaleWorkerSelfTestPassed?:boolean;videoAiUpscaleReason?:string;flashVsrEnabled?:boolean;flashVsrReady?:boolean;flashVsrReason?:string;availableModels?:Array<{id:string;label:string;minDurationSeconds?:number;maxDurationSeconds?:number;aspectRatios?:string[];resolutions?:string[];inputModes?:string[];readiness?:string;available?:boolean;executionVerified?:boolean;qualityVerified?:boolean;reason?:string}>;modelCapabilities?:{minDurationSeconds?:number;maxDurationSeconds?:number;aspectRatios?:string[];resolutions?:string[];referenceImages?:boolean;maxReferenceImages?:number;audioModes?:string[]};status:"ready"|"disabled"|"needs_configuration"|"remote_opt_in_required"|"unavailable"|"unverified";reason:string;capabilities:string[]};
 type RemoteUsage={window:string;configurationValid:boolean;limit:number|null;used:number;remaining:number|null;projectUsed:number|null;remoteDisabled:boolean};
 let workspaceRevisions=new Map<string,number>();
 let workspaceSaveTimers=new Map<string,ReturnType<typeof setTimeout>>();
@@ -430,9 +430,25 @@ export function renderImageModelNote(){
  if(!provider)return "The image model is configured server-side. Nano Banana Pro appears when the Gemini image adapter is selected by the administrator.";
  return esc(provider.status==="ready"?"Selected Gemini image model "+provider.model+" is configured. Google API charges apply to approved generations.":provider.reason)+" The image workspace now accepts one validated reference asset for image editing.";
 }
+function videoModelEntries(){
+ const providers=state.providers.filter(item=>item.provider==="runway"||item.provider==="google"||item.provider==="luma"||item.provider==="fal");
+ return providers.flatMap(provider=>{
+  const available=provider.availableModels||[];
+  if(available.length)return available.map(model=>({provider,model}));
+  if(provider.provider==="fal"&&provider.status==="ready"&&provider.model){
+   const caps=provider.modelCapabilities||{};
+   return [{provider,model:{
+    id:provider.model,label:provider.model,
+    minDurationSeconds:caps.minDurationSeconds,maxDurationSeconds:caps.maxDurationSeconds,
+    aspectRatios:caps.aspectRatios||[],resolutions:caps.resolutions||[],
+    readiness:"ready",available:true,executionVerified:true
+   }}];
+  }
+  return [];
+ });
+}
 export function renderVideoModelOptions(){
- const providers=state.providers.filter(item=>item.provider==="runway"||item.provider==="google"||item.provider==="luma");
- const models=providers.flatMap(provider=>(provider.availableModels||[]).map(model=>({provider,model})));
+ const models=videoModelEntries();
  const selected=models.find(({provider,model})=>provider.status==="ready"&&model.available===true&&
   model.executionVerified===true&&(model.qualityVerified===true||model.readiness==="ready")&&provider.model===model.id);
  const options=models.map(({provider,model})=>{
@@ -442,15 +458,20 @@ export function renderVideoModelOptions(){
   const duration=Number.isFinite(model.minDurationSeconds)&&Number.isFinite(model.maxDurationSeconds)
    ?" · "+model.minDurationSeconds+"–"+model.maxDurationSeconds+"s":"";
   const selectedModel=selected?.provider===provider&&selected?.model===model;
-  return '<option value="'+esc(model.id)+'" data-provider="'+esc(provider.provider)+'" '+
+  const profile={
+   minDurationSeconds:model.minDurationSeconds??provider.modelCapabilities?.minDurationSeconds,
+   maxDurationSeconds:model.maxDurationSeconds??provider.modelCapabilities?.maxDurationSeconds,
+   aspectRatios:model.aspectRatios?.length?model.aspectRatios:provider.modelCapabilities?.aspectRatios||[],
+   resolutions:model.resolutions?.length?model.resolutions:provider.modelCapabilities?.resolutions||[]
+  };
+  return '<option value="'+esc(model.id)+'" data-provider="'+esc(provider.provider)+'" data-video-profile="'+esc(JSON.stringify(profile))+'" '+
    (selectedModel?"selected ":"")+(ready?"":"disabled ")+
    '>'+esc(model.label)+duration+(ready?"":" · "+esc(reason.slice(0,90)))+'</option>';
  });
  return options.join("")||'<option value="" disabled>No verified video models available</option>';
 }
 export function selectedVideoModel(){
- const providers=state.providers.filter(item=>item.provider==="runway"||item.provider==="google"||item.provider==="luma");
- return providers.flatMap(provider=>(provider.availableModels||[]).map(model=>({provider,model})))
+ return videoModelEntries()
   .find(({provider,model})=>provider.status==="ready"&&model.available===true&&model.executionVerified===true&&
    (model.qualityVerified===true||model.readiness==="ready")&&provider.model===model.id);
 }
@@ -472,6 +493,8 @@ export function renderVideoDurationOptions(){
  return values.map((duration,index)=>'<option value="'+duration+'"'+(duration===5||index===0?' selected':'')+'>'+duration+' seconds</option>').join("");
 }
 export function renderVideoModelNote(){
+ const fal=state.providers.find(item=>item.provider==="fal");
+ if(fal)return esc(fal.status==="ready"?"FAL is configured for the exact server-selected video model "+String(fal.model||"")+". The Video Studio compares it only when the provider adapter, current pricing and shot requirements are verified.":fal.reason)+" No provider request is submitted until the exact quote is approved.";
  const luma=state.providers.find(item=>item.provider==="luma");
  if(luma){
   const note=luma.status==="ready"
