@@ -148,13 +148,14 @@ test("parses timestamped one-second RMS and peak measurements from FFmpeg astats
   {frame:1,pts:48000,timeSeconds:1,rmsDbfs:-18,peakDbfs:-2.5}
  ]);
 });
-test("ignores invalid, non-finite and out-of-range audio-energy measurements",()=>{
+test("maps negative-infinity RMS to a silence floor and ignores out-of-range measurements",()=>{
  const stderr=[
   "frame:0 pts:0 pts_time:0.000","lavfi.astats.Overall.RMS_level=-inf",
   "frame:1 pts:48000 pts_time:1.000","lavfi.astats.Overall.RMS_level=2.0",
   "frame:2 pts:96000 pts_time:2.000","lavfi.astats.Overall.RMS_level=-120.0"
  ].join("\n");
  assert.deepEqual(parseAudioEnergySamples(stderr),[
+  {frame:0,pts:0,timeSeconds:0,rmsDbfs:-120},
   {frame:2,pts:96000,timeSeconds:2,rmsDbfs:-120}
  ]);
 });
