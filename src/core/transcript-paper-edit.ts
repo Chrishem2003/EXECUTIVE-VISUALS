@@ -108,6 +108,103 @@ export function analyzeTranscriptPauses(cues:TranscriptCue[],minimumDuration=0.7
  return pauses;
 }
 
+export interface ShortFormHighlightOptions {
+ targetDurationSeconds?:number;
+ maxCandidates?:number;
+ sceneChangeSeconds?:number[];
+}
+export interface ShortFormHighlightCandidate {
+ id:string;
+ cueIndices:number[];
+ sourceStartSeconds:number;
+ sourceEndSeconds:number;
+ durationSeconds:number;
+ score:number;
+ excerpt:string;
+ reasons:string[];
+ sceneChanges:number;
+}
+const HOOK_PATTERNS=[
+ /\b(?:here(?:'|’)s|this is why|the reason|the secret|the truth|what nobody|most people|you need to|how to|stop doing|the biggest mistake|one thing)\b/i,
+ /\b(?:why|how|what if|did you know|have you ever)\b[^.!?]{0,100}\?/i
+];
+const PAYOFF_PATTERNS=[
+ /\b(?:that(?:'|’)s why|which means|the result|so remember|in short|the takeaway|bottom line|that is how|and that is)\b/i
+];
+export function suggestShortFormHighlights(cues:TranscriptCue[],options:ShortFormHighlightOptions={}):ShortFormHighlightCandidate[]{
+ const target=Number(options.targetDurationSeconds??30),limit=Number(options.maxCandidates??5);
+ if(!Number.isFinite(target)||target<10||target>90)throw new Error("Short-form target duration must be between 10 and 90 seconds.");
+ if(!Number.isSafeInteger(limit)||limit<1||limit>10)throw new Error("Short-form candidate count must be between 1 and 10.");
+ if(!Array.isArray(cues)||!cues.length)return [];
+ const ordered=[...cues].sort((a,b)=>a.start-b.start||a.index-b.index);
+ if(ordered.length>MAX_CUES)throw new Error("Transcript exceeds the 5,000 cue limit.");
+ const sceneChanges=(options.sceneChangeSeconds||[]).filter(value=>Number.isFinite(value)&&value>=0).sort((a,b)=>a-b);
+ const flags=analyzeTranscriptText(ordered);
+ const pauseList=analyzeTranscriptPauses(ordered,0.75);
+ const candidates:ShortFormHighlightCandidate[]=[];
+ const minDuration=Math.min(8,target*0.45),maxDuration=target*1.35;
+ for(let start=0;start<ordered.length;start++){
+  for(let end=start;end<ordered.length;end++){
+   const first=ordered[start],last=ordered[end],duration=last.end-first.start;
+   if(duration>maxDuration)break;
+   if(duration<minDuration)continue;
+   const window=ordered.slice(start,end+1),text=window.map(cue=>cue.text).join(" ").replace(/\s+/g," ").trim();
+   const words=text.match(/[\p{L}\p{N}']+/gu)||[];
+   if(words.length<8)continue;
+   const lower=text.toLocaleLowerCase();
+   const hook=HOOK_PATTERNS.some(pattern=>pattern.test(text));
+   const payoff=PAYOFF_PATTERNS.some(pattern=>pattern.test(text));
+   const question=/\?/.test(text);
+   const specificity=/\b\d+(?:\.\d+)?%?\b/.test(text);
+   const directAddress=/\b(?:you|your|we|our)\b/i.test(text);
+   const sceneCount=sceneChanges.filter(value=>value>first.start&&value<last.end).length;
+   const pauseCount=pauseList.filter(pause=>pause.start>=first.start&&pause.end<=last.end&&pause.duration>=1.5).length;
+   const flagCount=flags.filter(flag=>window.some(cue=>cue.index===flag.cueIndex)).length;
+   const density=words.length/Math.max(duration,0.1);
+   let score=38;
+   if(hook)score+=18;
+   if(payoff)score+=12;
+   if(question)score+=5;
+   if(specificity)score+=5;
+   if(directAddress)score+=5;
+   score+=Math.max(-8,Math.min(10,10-Math.abs(density-2.2)*6));
+   if(sceneCount>0)score+=Math.min(8,sceneCount*3);
+   score-=Math.min(12,pauseCount*3);
+   score-=Math.min(10,flagCount*2);
+   if(duration<target*0.65)score-=5;
+   if(duration>target*1.2)score-=4;
+   score=Math.max(0,Math.min(100,Math.round(score)));
+   const reasons:string[]=[];
+   if(hook)reasons.push("Contains a strong hook or curiosity cue");
+   if(payoff)reasons.push("Contains an explanatory or takeaway phrase");
+   if(question)reasons.push("Opens a question that can hold attention");
+   if(specificity)reasons.push("Includes a concrete number or measurable detail");
+   if(directAddress)reasons.push("Uses direct audience language");
+   if(sceneCount)reasons.push(sceneCount+" detected scene change"+(sceneCount===1?"":"s")+" inside the moment");
+   if(pauseCount)reasons.push(pauseCount+" long dialogue gap"+(pauseCount===1?"":"s")+" to review");
+   if(flagCount)reasons.push(flagCount+" filler/repetition text flag"+(flagCount===1?"":"s")+" to review");
+   if(!reasons.length)reasons.push("Ranked from dialogue density and clip duration");
+   candidates.push({
+    id:"highlight-"+first.index+"-"+last.index,
+    cueIndices:window.map(cue=>cue.index),sourceStartSeconds:first.start,sourceEndSeconds:last.end,
+    durationSeconds:Number(duration.toFixed(3)),score,excerpt:text.slice(0,360),reasons,sceneChanges:sceneCount
+   });
+  }
+ }
+ candidates.sort((a,b)=>b.score-a.score||Math.abs(a.durationSeconds-target)-Math.abs(b.durationSeconds-target)||a.sourceStartSeconds-b.sourceStartSeconds);
+ const selected:ShortFormHighlightCandidate[]=[];
+ for(const candidate of candidates){
+  const overlaps=selected.some(existing=>{
+   const intersection=Math.max(0,Math.min(existing.sourceEndSeconds,candidate.sourceEndSeconds)-Math.max(existing.sourceStartSeconds,candidate.sourceStartSeconds));
+   const shorter=Math.min(existing.durationSeconds,candidate.durationSeconds);
+   return shorter>0&&intersection/shorter>0.5;
+  });
+  if(!overlaps)selected.push(candidate);
+  if(selected.length>=limit)break;
+ }
+ return selected;
+}
+
 export function createTranscriptPaperEditTrack(timeline:EditorialTimeline,input:{
  sourceTrackId:string;sourceClipId:string;newTrackId:string;clipIdPrefix:string;
  startFrame:number;selectedCueIndices?:number[];cues:TranscriptCue[];
