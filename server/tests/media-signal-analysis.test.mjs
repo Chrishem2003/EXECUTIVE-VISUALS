@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck} from "../media-signal-analysis.mjs";
 
 test("parses FFmpeg blackdetect intervals",()=>{
@@ -153,4 +157,24 @@ test("ignores invalid, non-finite and out-of-range audio-energy measurements",()
  assert.deepEqual(parseAudioEnergySamples(stderr),[
   {frame:2,pts:96000,timeSeconds:2,rmsDbfs:-120}
  ]);
+});
+
+
+test("FFmpeg extracts real one-second RMS samples from generated audio media",async()=>{
+ const ffmpeg=process.env.FFMPEG_PATH||"ffmpeg";
+ const available=spawnSync(ffmpeg,["-version"],{encoding:"utf8",timeout:10000});
+ if(available.error?.code==="ENOENT")return;
+ assert.equal(available.status,0,available.stderr||"FFmpeg is unavailable.");
+ const root=await mkdtemp(join(tmpdir(),"ev-audio-energy-"));
+ try{
+  const source=join(root,"tone.wav");
+  const generated=spawnSync(ffmpeg,["-hide_banner","-loglevel","error","-f","lavfi","-i","sine=frequency=440:duration=2","-c:a","pcm_s16le","-y",source],{encoding:"utf8",timeout:15000});
+  assert.equal(generated.status,0,generated.stderr||"Could not create audio fixture.");
+  const analyzed=spawnSync(ffmpeg,["-hide_banner","-i",source,"-map","0:a:0","-af","aresample=48000,asetnsamples=n=48000:p=1,astats=metadata=1:reset=1,ametadata=print","-vn","-f","null","-"],{encoding:"utf8",timeout:15000,maxBuffer:2*1024*1024});
+  assert.equal(analyzed.status,0,analyzed.stderr||"FFmpeg audio-energy analysis failed.");
+  const samples=parseAudioEnergySamples(analyzed.stderr);
+  assert.equal(samples.length,2);
+  assert.deepEqual(samples.map(sample=>sample.timeSeconds),[0,1]);
+  assert.ok(samples.every(sample=>sample.rmsDbfs<0&&sample.rmsDbfs>-120&&sample.peakDbfs<0));
+ }finally{await rm(root,{recursive:true,force:true});}
 });
