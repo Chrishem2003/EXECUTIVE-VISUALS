@@ -597,6 +597,7 @@ async function queueGenerationWorkflow(kind:"image.generate"|"video.generate",pr
  const requestedProvider=String(config.provider||"");
  const googleOmni=requestedProvider==="google"||requestedModel==="gemini-omni-1.1-flash";
  const lumaRay=requestedProvider==="luma"||requestedModel==="ray-3.2";
+ const falVideo=requestedProvider==="fal";
  const lumaOperation=String(config.operation||"generate"),sourceVideoAssetId=String(config.sourceVideoAssetId||"").trim();
  const runwayVideoEdit=requestedProvider==="runway"&&getVideoWorkflowOperationOptions("runway",requestedModel).some(value=>value.id==="video-to-video")&&lumaOperation==="video-to-video";
  if(!lumaRay&&!runwayVideoEdit&&lumaOperation!=="generate")throw new Error("Choose a verified model that supports the selected source-video operation.");
@@ -606,7 +607,7 @@ async function queueGenerationWorkflow(kind:"image.generate"|"video.generate",pr
  const referenceAssetId=String(config.referenceAssetId||"").trim();
  const generationConfig=image?config:{
   ...config,
-  provider:lumaRay?"luma":googleOmni?"google":"runway",
+  provider:lumaRay?"luma":googleOmni?"google":falVideo?"fal":"runway",
   model:requestedModel,
   projectId,
   durationSeconds:config.duration==="auto"?undefined:Number(config.durationSeconds??config.duration??5),
@@ -1698,6 +1699,22 @@ document.addEventListener("change",e=>{const target=e.target as HTMLInputElement
    const prompt=form?.elements.namedItem("prompt") as HTMLTextAreaElement|null;
    if(prompt)prompt.maxLength=profile.prompt;
   }
+ }else if(provider==="fal"){
+  const form=model.closest<HTMLFormElement>("#video-generate");
+  const option=model.selectedOptions[0];
+  let profile:{minDurationSeconds?:number;maxDurationSeconds?:number;aspectRatios?:string[];resolutions?:string[]}={};
+  try{profile=JSON.parse(option?.dataset.videoProfile||"{}");}catch{}
+  const ratios=Array.isArray(profile.aspectRatios)&&profile.aspectRatios.length?profile.aspectRatios:["16:9"];
+  const resolutions=Array.isArray(profile.resolutions)&&profile.resolutions.length?profile.resolutions:["provider_default"];
+  const min=Math.max(1,Math.ceil(Number(profile.minDurationSeconds||1))),max=Math.max(min,Math.min(60,Math.floor(Number(profile.maxDurationSeconds||30))));
+  const ratio=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;
+  if(ratio){ratio.innerHTML=ratios.map(value=>'<option value="'+value+'">'+value+'</option>').join("");ratio.value=ratios[0];}
+  const resolution=form?.elements.namedItem("resolution") as HTMLSelectElement|null;
+  if(resolution){resolution.innerHTML=resolutions.map(value=>'<option value="'+value+'">'+(value==="provider_default"?"Provider default":value.toUpperCase())+'</option>').join("");resolution.value=resolutions[0];}
+  const duration=form?.elements.namedItem("duration") as HTMLSelectElement|null;
+  if(duration){duration.innerHTML=Array.from({length:max-min+1},(_,index)=>min+index).map(value=>'<option value="'+value+'">'+value+' seconds</option>').join("");duration.value=String(Math.min(max,Math.max(min,5)));}
+  const prompt=form?.elements.namedItem("prompt") as HTMLTextAreaElement|null;
+  if(prompt)prompt.maxLength=12000;
  }
  const form=model.closest<HTMLFormElement>("#video-generate");
  const multi=form?.elements.namedItem("multiPrompt") as HTMLTextAreaElement|null;
