@@ -23,3 +23,16 @@ test("Graphic Studio keeps provider billing out of local vector composition",()=
  assert.ok(studio.includes("Download PNG"));
  assert.ok(studio.includes("WCAG text contrast"));
 });
+
+test("Graphic Studio exposes a real five-format SVG ZIP export",async()=>{
+ const studio=await readFile(new URL("../../src/platform/graphic-studio.ts",import.meta.url),"utf8");
+ const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
+ const pack=await readFile(new URL("../../src/core/graphic-svg-pack.ts",import.meta.url),"utf8");
+ assert.ok(studio.includes("createGraphicSvgPack"));
+ assert.ok(studio.includes("data-graphic-export-pack"));
+ assert.ok(studio.includes("createGraphicPackFromForm"));
+ assert.ok(app.includes('closest<HTMLButtonElement>("[data-graphic-export-pack]")'));
+ assert.ok(app.includes('type:"application/zip"'));
+ assert.ok(pack.includes('name:"manifest.json"'));
+ assert.ok(pack.includes('const FORMATS:GraphicFormat[]=["square","portrait","story","landscape","thumbnail"]'));
+});
