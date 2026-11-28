@@ -52,6 +52,8 @@ import { ensureTransformationPlanSchema, createTransformationPlan, approveTransf
 import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
+import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa } from "./supabase-mfa-auth.mjs";
+import { isPlatformOwnerIdentity } from "./owner-admin-security.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
@@ -459,7 +461,7 @@ async function authenticate(req,res) {
   }
   if(!user||user.id!==stored.userId)return null;
   db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(user.id,user.email||user.id+"@supabase.invalid");
-  return {id:user.id,email:user.email||""};
+  return {id:user.id,email:user.email||"",emailVerified:user.emailVerified===true,assuranceLevel:user.assuranceLevel||"aal1",authMethods:user.authMethods||[]};
  }
  const token=cookieValue(req,"ev_session");
  if(!token)return null;
@@ -957,7 +959,44 @@ export function createAppServer() {
           fail(res,status,error.code||"GOOGLE_GCS_MIRROR_FAILED",error.message||"Private asset could not be mirrored to Google Cloud Storage.");return;
         }
       }
-      if(path==="/api/me"&&req.method==="GET"){send(res,200,{user,authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user)}},cors);return;}
+      if(path==="/api/security/owner"&&req.method==="GET"){
+        const ownerIdentity=AUTH_MODE==="supabase"&&isPlatformOwnerIdentity(user);
+        if(!ownerIdentity){send(res,200,{ownerIdentity:false,emailVerified:user.emailVerified===true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:false,factors:[]},cors);return;}
+        const browserToken=cookieValue(req,"ev_supabase_session"),stored=supabaseSessionStore?.get(browserToken);
+        if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
+        const factors=await listSupabaseMfaFactors({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken});
+        const safeFactors=(Array.isArray(factors?.factors)?factors.factors:[]).map(f=>({id:String(f.id||""),factor_type:String(f.factor_type||""),friendly_name:String(f.friendly_name||"Authenticator").slice(0,80),status:String(f.status||"unverified"),created_at:f.created_at||null})).filter(f=>/^[0-9a-f-]{36}$/i.test(f.id));
+        res.setHeader("cache-control","no-store");send(res,200,{ownerIdentity:true,emailVerified:true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:isPlatformAdministrator(user),factors:safeFactors},cors);return;
+      }
+      if(path.startsWith("/api/security/owner/mfa/")){
+        if(AUTH_MODE!=="supabase"||!isPlatformOwnerIdentity(user)){fail(res,403,"OWNER_REQUIRED","Only the verified owner account may manage owner authentication.");return;}
+        if(!supabaseSessionStore){fail(res,503,"MFA_UNAVAILABLE","Supabase session storage is not configured.");return;}
+        try{assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:"https://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
+        const browserToken=cookieValue(req,"ev_supabase_session"),stored=supabaseSessionStore.get(browserToken);
+        if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
+        const mfaConfig={supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken};
+        if(path==="/api/security/owner/mfa/enroll"&&req.method==="POST"){
+          if(!rateAllowed("owner-mfa-enroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator enrollment attempts.");return;}
+          const enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});
+          res.setHeader("cache-control","no-store");send(res,201,{id:enrolled.id,type:enrolled.type,totp:{qr_code:enrolled.totp?.qr_code,secret:enrolled.totp?.secret,uri:enrolled.totp?.uri}},cors);return;
+        }
+        if(path==="/api/security/owner/mfa/challenge"&&req.method==="POST"){
+          if(!rateAllowed("owner-mfa-challenge:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator challenges.");return;}
+          const body=await readJson(req,12*1024),result=await challengeSupabaseMfa({...mfaConfig,factorId:body.factorId});send(res,200,{id:result.id,expires_at:result.expires_at||null},cors);return;
+        }
+        if(path==="/api/security/owner/mfa/verify"&&req.method==="POST"){
+          if(!rateAllowed("owner-mfa-verify:"+user.id,8,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator verification attempts.");return;}
+          const body=await readJson(req,12*1024),result=await verifySupabaseMfa({...mfaConfig,factorId:body.factorId,challengeId:body.challengeId,code:body.code});
+          if(typeof result.access_token!=="string"||typeof result.refresh_token!=="string"){fail(res,502,"MFA_SESSION_UPGRADE_FAILED","Supabase did not return an upgraded MFA session. Sign in again and retry.");return;}
+          const verifiedUser=await getSupabaseUser({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:result.access_token});
+          if(!verifiedUser||verifiedUser.id!==user.id||verifiedUser.assuranceLevel!=="aal2"){fail(res,403,"MFA_ASSURANCE_NOT_CONFIRMED","The identity provider did not confirm second-factor assurance.");return;}
+          if(!supabaseSessionStore.rotate(browserToken,{accessToken:result.access_token,refreshToken:result.refresh_token,expiresIn:result.expires_in||3600})){fail(res,401,"SESSION_ROTATION_FAILED","The owner session expired. Sign in again.");return;}
+          audit(db,user.id,"owner.mfa.verified","user",user.id,{assuranceLevel:"aal2",factorType:"totp"});
+          res.setHeader("cache-control","no-store");send(res,200,{verified:true,assuranceLevel:"aal2",adminAccess:isPlatformAdministrator(verifiedUser)},cors);return;
+        }
+        fail(res,404,"OWNER_MFA_ROUTE_NOT_FOUND","Owner authenticator route not found.");return;
+      }
+      if(path==="/api/me"&&req.method==="GET"){send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
       if(["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal"].includes(path)&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
         const body=await readJson(req,32*1024);
