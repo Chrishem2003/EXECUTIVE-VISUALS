@@ -76,7 +76,7 @@ test("authenticated video model advisor returns priced options without provider 
  assert.equal(result.requestsSubmitted,false);
  assert.equal(result.providerCallsMade,0);
  const invalid=await fetch(base+"/api/video-model-advisor",{
-  method:"POST",headers:{"content-type":"application/json","cookie"},
+  method:"POST",headers:{"content-type":"application/json",cookie},
   body:JSON.stringify({request:{prompt:"A shot.",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",rightsConfirmed:false}})
  });
  assert.equal(invalid.status,400);
