@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
 const studio=await readFile(new URL("../../src/platform/graphic-studio.ts",import.meta.url),"utf8");
 test("Graphic Studio is discoverable and uses the active project brand kit",()=>{
- assert.ok(app.includes('import { renderGraphicStudio, readGraphicCompositionForm } from "./graphic-studio";'));
+ assert.ok(app.includes('import { renderGraphicStudio, readGraphicCompositionForm, createGraphicPackFromForm } from "./graphic-studio";'));
  assert.ok(app.includes('{id:"design",label:"Graphic studio",group:"Create"'));
  assert.ok(app.includes('design:()=>renderGraphicStudio(state.brandKit)'));
  assert.ok(studio.includes("brandInput:GraphicBrandTokens"));
