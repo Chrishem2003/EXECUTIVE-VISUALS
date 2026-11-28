@@ -202,7 +202,7 @@ export function suggestShortFormHighlights(cues:TranscriptCue[],options:ShortFor
   if(energyWindow.length&&medianRms!==null){
    const meanPower=energyWindow.reduce((sum,sample)=>sum+Math.pow(10,sample.rmsDbfs/10),0)/energyWindow.length;
    const meanRmsDbfs=10*Math.log10(Math.max(meanPower,1e-12));
-   const peakDbfs=Math.max(...energyWindow.map(sample=>Number.isFinite(sample.peakDbfs)?sample.peakDbfs:sample.rmsDbfs));
+   const peakDbfs=Math.max(...energyWindow.map(sample=>typeof sample.peakDbfs==="number"&&Number.isFinite(sample.peakDbfs)?sample.peakDbfs:sample.rmsDbfs));
    const relativeToMedianDb=meanRmsDbfs-medianRms;
    if(relativeToMedianDb>=6)score+=4;else if(relativeToMedianDb>=3)score+=2;else if(relativeToMedianDb<=-9)score-=2;
    audioEnergy={sampleCount:energyWindow.length,meanRmsDbfs:Number(meanRmsDbfs.toFixed(1)),peakDbfs:Number(peakDbfs.toFixed(1)),relativeToMedianDb:Number(relativeToMedianDb.toFixed(1))};
