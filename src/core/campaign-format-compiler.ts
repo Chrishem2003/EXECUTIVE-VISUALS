@@ -137,6 +137,8 @@ export function compileCampaignFormatVariants({
         label: format.label,
         channelIntent: format.channelIntent,
         aspectRatio: format.aspectRatio,
+        width: format.width,
+        height: format.height,
         safeAreaPercent: { ...format.safeArea },
         reframe: {
           status: "required",
