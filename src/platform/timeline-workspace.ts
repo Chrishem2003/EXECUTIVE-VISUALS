@@ -569,14 +569,15 @@ async function duplicateTimelineVariant(){
 
 let campaignFormatCompileBusy=false;
 async function createCampaignFormatSet(){
- if(!state.timeline)throw new Error("Load a timeline before compiling campaign formats.");
+ const currentTimeline=state.timeline;
+ if(!currentTimeline)throw new Error("Load a timeline before compiling campaign formats.");
  if(campaignFormatCompileBusy)throw new Error("Campaign format compilation is already running.");
- if(state.mode==="cloud"&&(!state.cloudProjectId||state.timeline.projectId!==state.cloudProjectId))throw new Error("Select the cloud project that owns this timeline before compiling campaign formats.");
+ if(state.mode==="cloud"&&(!state.cloudProjectId||currentTimeline.projectId!==state.cloudProjectId))throw new Error("Select the cloud project that owns this timeline before compiling campaign formats.");
  campaignFormatCompileBusy=true;paint();
  const saved:string[]=[];
  let total=4;
  try{
-  const sourceTimeline=structuredClone(state.timeline);
+  const sourceTimeline=structuredClone(currentTimeline);
   const compiled=compileCampaignFormatVariants({sourceTimeline,createdAt:new Date().toISOString()});
   total=compiled.variants.length;
   for(const variant of compiled.variants){
