@@ -23,7 +23,7 @@ Supported canvases:
 4. Enter the headline, supporting copy, campaign label, call to action and optional quote attribution.
 5. Compose the vector design and inspect the live preview.
 6. Review text and accent contrast warnings.
-7. Export an editable SVG or raster PNG.
+7. Export an editable SVG or raster PNG, or download the five-format SVG campaign ZIP with a JSON manifest (Batch 164).
 
 The vector composer is deterministic and local. It does not call a paid AI provider or consume generation credits. SVG output is editable in compatible vector design tools; PNG export uses the browser's native canvas image conversion.
 
@@ -37,6 +37,10 @@ The vector composer is deterministic and local. It does not call a paid AI provi
 - Flags text contrast below 4.5:1 and graphical accent contrast below 3:1.
 - Flags headline copy that exceeds the four-line composition limit.
 - No external image URL, script, font import or provider-supplied SVG is embedded.
+
+## Campaign pack extension (Batch 164)
+
+The same brief can be exported as five independently composed native-size SVG canvases (square, portrait, story, landscape and video thumbnail) in a bounded, validated ZIP archive with a machine-readable manifest. The archive is editable and local; it is not a publishing integration.
 
 ## Boundaries
 
