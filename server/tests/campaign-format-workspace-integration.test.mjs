@@ -27,4 +27,7 @@ test("campaign delivery clearly keeps reframe review and export approval with th
   assert.ok(source.includes("Each requires manual reframing and review before export"));
   assert.ok(source.includes("no automatic crop or render was performed"));
   assert.ok(source.includes("The original timeline remains unchanged."));
+  assert.ok(source.includes("function campaignDeliveryPanel()"));
+  assert.ok(source.includes("CAMPAIGN FORMAT REVIEW"));
+  assert.ok(source.includes("Export ready:"));
 });
