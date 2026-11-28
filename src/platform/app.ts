@@ -634,7 +634,7 @@ function video(){
  const initialLuma=selected?.provider.provider==="luma",initialRunwayEdit=selected?.provider.provider==="runway"&&getVideoWorkflowOperationOptions("runway",selected.model.id).some(value=>value.id==="video-to-video"),initialKling3=selected?.model.id.startsWith("kling3.0_")===true,initialAudio=selected?.provider.provider==="runway"&&["seedance2_5","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(selected.model.id);
  const initialOperations=initialLuma?'<option value="generate">Generate new video</option><option value="edit">Edit existing video</option><option value="reframe">Reframe existing video</option>':initialRunwayEdit?'<option value="generate">Generate new video</option><option value="video-to-video">Edit private source video</option>':'<option value="generate">Generate new video</option>';
  return header("FRAME-ACCURATE EDITORIAL WORKSPACE","Video studio & editor","Generate new footage, edit an existing private source clip or reframe it for another aspect ratio — then continue in the multitrack timeline.",'<span class="count-pill">GOVERNED GENERATION + EDITOR</span>')+
- '<section class="panel"><div class="eyebrow">AI VIDEO GENERATION & SOURCE EDITING</div><form id="video-generate"><label>Scene, edit direction or reframing instruction</label><textarea name="prompt" rows="5" required maxlength="26000" placeholder="Describe the scene to generate, the changes to make to existing footage, or how to recompose the shot..."></textarea><div class="form-grid"><div><label>Generation model</label><select name="model">'+renderVideoModelOptions()+'</select></div><div><label>Video operation</label><select name="operation" data-luma-operation>'+initialOperations+'</select></div><div><label>Seedance source mode</label><select name="mode" disabled><option value="reference">Reference · create a new conditioned clip</option><option value="extend">Extend · continue the source clip</option><option value="edit">Edit · change the source clip in place</option></select></div><div><label>Private source video · authorized project asset</label><select name="sourceVideoAssetId" data-luma-source disabled ><option value="">Choose a video in this project…</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></div><div><label>Edit strength · Luma edit</label><select name="editStrength" data-luma-edit disabled >'+options(["adhere_1","adhere_2","adhere_3","flex_1","flex_2","flex_3","reimagine_1","reimagine_2","reimagine_3"])+'</select></div><div><label>Reference image / first frame (optional)</label><select name="referenceAssetId">'+renderReferenceImageOptions()+'</select></div><div><label>Duration / source duration (seconds)</label><select name="duration">'+renderVideoDurationOptions()+'</select></div><div><label>Aspect ratio / target reframe</label><select name="aspectRatio">'+renderVideoAspectRatioOptions()+'</select></div><div><label>Resolution</label><select name="resolution">'+renderVideoResolutionOptions()+'</select></div></div><label>Multi-shot prompt segments · Kling 3.0 only<textarea name="multiPrompt" rows="4"'+(initialKling3?'':' disabled')+' placeholder="[{&quot;prompt&quot;:&quot;Wide establishing shot of the scene&quot;,&quot;duration&quot;:5},{&quot;prompt&quot;:&quot;Close-up detail shot&quot;,&quot;duration&quot;:5}]"></textarea></label><label>Multi-shot mode<select name="shotType"'+(initialKling3?'':' disabled')+' ><option value="customize">Customize · each segment controls its own shot</option><option value="intelligence">Intelligence · use the main prompt to direct the sequence</option></select></label><label class="rights-confirm"><input type="checkbox" name="audio"'+(initialAudio?' checked':'')+(initialAudio?'':' disabled')+'> Generate native audio when the selected model supports an audio toggle.</label><label class="rights-confirm"><input type="checkbox" name="rightsConfirmed"> I have the rights to use the selected source/reference media.</label><p class="muted">Kling 3.0 multi-shot accepts up to six 3–512 character shot prompts with a combined duration of 3–15 seconds. Luma Ray 3.2 supports source edit/reframe; Seedance 2.5 and Kling 4 support source-video transformations; Runway Model Router can route source-video edits to eligible models. Choose a private project video for source edits and confirm usage rights. The server verifies asset ownership, source duration, pricing and provider readiness. A non-billable quote identifies the selected route and estimated cost before explicit project-owner approval.</p><button class="primary">Prepare governed video operation →</button></form><p class="muted">'+renderVideoModelNote()+'</p><p class="muted">Provider charges are separate from any Executive Visuals subscription. No provider request is submitted until the exact quote is approved by the project owner.</p></section>'+renderTimelineWorkspacePanel();
+ '<section class="panel"><div class="eyebrow">AI VIDEO GENERATION & SOURCE EDITING</div><form id="video-generate"><label>Scene, edit direction or reframing instruction</label><textarea name="prompt" rows="5" required maxlength="26000" placeholder="Describe the scene to generate, the changes to make to existing footage, or how to recompose the shot..."></textarea><div class="form-grid"><div><label>Generation model</label><select name="model">'+renderVideoModelOptions()+'</select></div><div><label>Video operation</label><select name="operation" data-luma-operation>'+initialOperations+'</select></div><div><label>Seedance source mode</label><select name="mode" disabled><option value="reference">Reference · create a new conditioned clip</option><option value="extend">Extend · continue the source clip</option><option value="edit">Edit · change the source clip in place</option></select></div><div><label>Private source video · authorized project asset</label><select name="sourceVideoAssetId" data-luma-source disabled ><option value="">Choose a video in this project…</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></div><div><label>Edit strength · Luma edit</label><select name="editStrength" data-luma-edit disabled >'+options(["adhere_1","adhere_2","adhere_3","flex_1","flex_2","flex_3","reimagine_1","reimagine_2","reimagine_3"])+'</select></div><div><label>Reference image / first frame (optional)</label><select name="referenceAssetId">'+renderReferenceImageOptions()+'</select></div><div><label>Duration / source duration (seconds)</label><select name="duration">'+renderVideoDurationOptions()+'</select></div><div><label>Aspect ratio / target reframe</label><select name="aspectRatio">'+renderVideoAspectRatioOptions()+'</select></div><div><label>Resolution</label><select name="resolution">'+renderVideoResolutionOptions()+'</select></div></div><label>Multi-shot prompt segments · Kling 3.0 only<textarea name="multiPrompt" rows="4"'+(initialKling3?'':' disabled')+' placeholder="[{&quot;prompt&quot;:&quot;Wide establishing shot of the scene&quot;,&quot;duration&quot;:5},{&quot;prompt&quot;:&quot;Close-up detail shot&quot;,&quot;duration&quot;:5}]"></textarea></label><label>Multi-shot mode<select name="shotType"'+(initialKling3?'':' disabled')+' ><option value="customize">Customize · each segment controls its own shot</option><option value="intelligence">Intelligence · use the main prompt to direct the sequence</option></select></label><label class="rights-confirm"><input type="checkbox" name="audio"'+(initialAudio?' checked':'')+(initialAudio?'':' disabled')+'> Generate native audio when the selected model supports an audio toggle.</label><label class="rights-confirm"><input type="checkbox" name="rightsConfirmed"> I have the rights to use the selected source/reference media.</label><p class="muted">Kling 3.0 multi-shot accepts up to six 3–512 character shot prompts with a combined duration of 3–15 seconds. Luma Ray 3.2 supports source edit/reframe; Seedance 2.5 and Kling 4 support source-video transformations; Runway Model Router can route source-video edits to eligible models. Choose a private project video for source edits and confirm usage rights. The server verifies asset ownership, source duration, pricing and provider readiness. A non-billable quote identifies the selected route and estimated cost before explicit project-owner approval.</p><div class="form-grid"><div><label>Model intelligence</label><button type="button" class="secondary wide" data-video-model-advisor>Compare compatible models & verified cost</button></div></div><div id="video-model-advisor-results" class="panel" hidden aria-live="polite"></div><button class="primary">Prepare governed video operation →</button></form><p class="muted">'+renderVideoModelNote()+'</p><p class="muted">Provider charges are separate from any Executive Visuals subscription. No provider request is submitted until the exact quote is approved by the project owner.</p></section>'+renderTimelineWorkspacePanel();
 }
 function voice(){
  const audioAssets=state.cloudAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("audio/"));
@@ -1923,5 +1923,89 @@ document.addEventListener("click",event=>{
   if(state.activeBrandKitPresetId===id)state.activeBrandKitPresetId="";
   save();render();
  }
+});
+document.addEventListener("click",event=>{
+ const target=event.target as HTMLElement;
+ const choice=target.closest<HTMLElement>("[data-video-model-choice]");
+ if(choice){
+  const form=document.querySelector<HTMLFormElement>("#video-generate");
+  const select=form?.querySelector<HTMLSelectElement>('select[name="model"]');
+  const panel=form?.querySelector<HTMLElement>("#video-model-advisor-results");
+  const option=select?Array.from(select.options).find(item=>item.value===choice.dataset.videoModelChoice&&item.dataset.provider===choice.dataset.videoModelProvider):null;
+  if(!select||!option){if(panel){panel.hidden=false;panel.textContent="This model is not currently available in the generation selector. Refresh provider capabilities and try again.";}return;}
+  select.value=option.value;select.dispatchEvent(new Event("change",{bubbles:true}));
+  if(panel){panel.hidden=false;panel.textContent="Selected "+option.textContent+". Review the prompt and settings, then prepare the governed operation. No generation has been submitted.";}
+  return;
+ }
+ const button=target.closest<HTMLElement>("[data-video-model-advisor]");
+ if(!button)return;
+ const form=document.querySelector<HTMLFormElement>("#video-generate");
+ const panel=form?.querySelector<HTMLElement>("#video-model-advisor-results");
+ if(!form||!panel)return;
+ if(!form.reportValidity())return;
+ const data=new FormData(form);
+ if(data.get("rightsConfirmed")!=="on"){
+  panel.hidden=false;panel.textContent="Confirm that you have the rights to use the prompt and any selected reference media before comparing generation routes.";return;
+ }
+ const operation=String(data.get("operation")||"generate");
+ if(operation!=="generate"){
+  panel.hidden=false;panel.textContent="Model comparison currently evaluates new video generation. Switch the operation to Generate new video; source-edit and reframe routing require operation-specific source validation.";return;
+ }
+ const modelSelect=form.querySelector<HTMLSelectElement>('select[name="model"]');
+ const preferredProvider=String(modelSelect?.selectedOptions[0]?.dataset.provider||"");
+ const request={
+  prompt:String(data.get("prompt")||"").trim(),
+  durationSeconds:Number(data.get("duration")||"5"),
+  aspectRatio:String(data.get("aspectRatio")||"16:9"),
+  resolution:String(data.get("resolution")||"provider_default"),
+  audioMode:data.get("audio")==="on"?"generated":"none",
+  referenceImageCount:data.get("referenceAssetId")?1:0,
+  rightsConfirmed:true
+ };
+ button.setAttribute("disabled","true");
+ const originalLabel=button.textContent||"Compare compatible models & verified cost";
+ button.textContent="Comparing verified routes…";
+ panel.hidden=false;panel.textContent="Checking model compatibility, provider readiness and current source-attributed pricing. No media will be generated.";
+ void apiRequest<{
+  status:string;
+  rankedByCurrency:Record<string,Array<{provider:string;model:string;label:string;status:string;estimatedCost:{amount:number;currency:string}|null;rank:number;recommendation:string;reason:string}>>;
+  candidates:Array<{provider:string;model:string;label:string;status:string;estimatedCost:{amount:number;currency:string}|null;reason:string}>;
+  unavailableProviders:Array<{provider:string;status:string;reason:string}>;
+  disclaimer:string;
+ }>("/api/video-model-advisor",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({request,preferredProvider:preferredProvider||null})}).then(result=>{
+  panel.replaceChildren();
+  const heading=document.createElement("h3");heading.textContent=result.status==="recommendations_available"?"Verified model recommendations":"No verified model route available";panel.append(heading);
+  const currencies=Object.entries(result.rankedByCurrency||{});
+  if(currencies.length){
+   for(const [currency,items] of currencies){
+    const section=document.createElement("section");
+    const title=document.createElement("h4");title.textContent=currency+" · lowest verified cost first";section.append(title);
+    for(const item of items){
+     const row=document.createElement("div");row.className="timeline-quality-item info";
+     const name=document.createElement("b");name.textContent=(item.rank===1?"Recommended · ":"Alternative · ")+item.label+" ("+item.provider+")";row.append(name);
+     const cost=document.createElement("p");cost.textContent=item.estimatedCost?currency+" "+item.estimatedCost.amount.toFixed(4):"Current price unavailable";row.append(cost);
+     const use=document.createElement("button");use.type="button";use.className="secondary";use.textContent="Use this model";use.dataset.videoModelChoice=item.model;use.dataset.videoModelProvider=item.provider;row.append(use);
+     section.append(row);
+    }
+    panel.append(section);
+   }
+  }
+  const blocked=result.candidates.filter(item=>item.status!=="ready_for_approval");
+  if(blocked.length){
+   const section=document.createElement("section");const title=document.createElement("h4");title.textContent="Not recommended / blocked routes";section.append(title);
+   for(const item of blocked.slice(0,8)){
+    const row=document.createElement("p");row.textContent=item.label+" ("+item.provider+") · "+item.status+" · "+item.reason;section.append(row);
+   }
+   panel.append(section);
+  }
+  for(const provider of result.unavailableProviders||[]){
+   const row=document.createElement("p");row.textContent=provider.provider+" is "+provider.status+": "+provider.reason;panel.append(row);
+  }
+  const note=document.createElement("small");note.className="muted";note.textContent=result.disclaimer;panel.append(note);
+ }).catch(error=>{
+  panel.replaceChildren();const message=document.createElement("p");message.textContent=error instanceof Error?error.message:"Model recommendations could not be loaded.";panel.append(message);
+ }).finally(()=>{
+  button.removeAttribute("disabled");button.textContent=originalLabel;
+ });
 });
 render();initNavigation();window.addEventListener("ev:admin-operations-capability",()=>renderNav());void initializeAdminOperationsCapability();void initRuntime();
