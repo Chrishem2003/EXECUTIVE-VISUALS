@@ -50,7 +50,7 @@ test("rejects unsafe paths, duplicate names, too many entries and oversized arch
  assert.throws(()=>buildStoredZip([{name:"../secret.txt",content:"x"}]),/unsafe file path/);
  assert.throws(()=>buildStoredZip([{name:"one.txt",content:"x"},{name:"one.txt",content:"y"}]),/unique/);
  assert.throws(()=>buildStoredZip(Array.from({length:21},(_,index)=>({name:index+".txt",content:"x"}))),/between 1 and 20/);
- assert.throws(()=>buildStoredZip(Array.from({length:4},(_,index)=>({name:"large-"+index+".txt",content:"x".repeat(4*1024*1024)})),/12 MiB/);
+ assert.throws(()=>buildStoredZip(Array.from({length:4},(_,index)=>({name:"large-"+index+".txt",content:"x".repeat(4*1024*1024)}))),/12 MiB/);
 });
 test("rejects invalid campaign timestamps and unsupported graphic briefs",()=>{
  assert.throws(()=>createGraphicSvgPack({brand,layout:"product-ad",format:"portrait",title:"Valid"},"invalid"),/valid timestamp/);
