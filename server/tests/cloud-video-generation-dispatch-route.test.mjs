@@ -16,7 +16,7 @@ test("HTTP submit route is mounted behind verified account authentication and a 
 test("disabled dispatch returns 503 and never creates a provider request",()=>{
  assert.ok(source.includes("VIDEO_GENERATION_DISPATCH_DISABLED"));
  assert.ok(source.includes("Video generation dispatch is disabled. No jobs or provider requests were created."));
- assert.ok(source.includes("const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled"));
+ assert.ok(source.includes("const videoApprovalSubmitDispatch=selectVideoApprovalDispatch({"));
  assert.ok(source.includes("cloudVideoGenerationDispatch,"));
 });
 test("HTTP submission route is rate limited and does not invoke a model adapter",()=>{
