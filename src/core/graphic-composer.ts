@@ -62,6 +62,7 @@ export function composeGraphic(input:GraphicCompositionInput):GraphicComposition
  const subtitleSvg=subtitleLines.length?textBlock(subtitleLines,margin,titleY+titleLines.length*titleSize*1.04+38,isTall?34:30,secondary,500,1.28):"";
  const brandName=escapeXml((brand.name||"YOUR BRAND").trim().slice(0,120));
  const eyebrowSvg=eyebrow?textBlock([eyebrow.toUpperCase()],margin,Math.round(height*0.19),24,accent,700):"";
+ const ctaTextColor=contrast(foreground,accent)>=4.5?foreground:"#FFFFFF";
  const ctaY=Math.round(height*0.84),ctaSvg=cta?'<rect x="'+margin+'" y="'+(ctaY-44)+'" width="'+Math.min(width-margin*2,Math.max(230,cta.length*20+100))+'" height="92" rx="22" fill="'+accent+'"/>'+textBlock([cta],margin+36,ctaY+15,30,ctaTextColor,700,1.1):"";
  const backgroundShape=input.layout==="quote-card"
   ?'<path d="M0 '+Math.round(height*.72)+' Q '+Math.round(width*.5)+' '+Math.round(height*.45)+' '+width+' '+Math.round(height*.66)+' L '+width+' '+height+' L0 '+height+'Z" fill="'+primary+'" opacity=".09"/>'
