@@ -42,7 +42,7 @@
     "start:neon-staging-worker": "node server/neon-staging-worker-process.mjs",
     "verify:series": "node --experimental-strip-types --test server/tests/series-production.test.mjs",
     "verify:shot-readiness": "node --experimental-strip-types --test server/tests/series-production.test.mjs",
-    "verify:video-model-advisor": "node --test server/tests/video-model-advisor.test.mjs",
+    "verify:video-model-advisor": "node --test server/tests/video-model-advisor.test.mjs server/tests/video-model-advisor-api.test.mjs",
     "verify:ai-upscale": "node --test server/tests/ai-upscale-engine.test.mjs",
     "verify:shot-continuity": "node --test server/tests/shot-continuity.test.mjs",
     "verify:upscale-benchmark": "node --test server/tests/upscale-benchmark.test.mjs",
