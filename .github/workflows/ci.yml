@@ -48,6 +48,8 @@ jobs:
         run: npm run test:campaign-format-compiler
       - name: Verify campaign delivery preflight and editor approval gate
         run: npm run test:campaign-delivery-preflight
+      - name: Verify evidence-based multi-model video advisor
+        run: npm run verify:video-model-advisor
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
