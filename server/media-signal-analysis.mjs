@@ -52,13 +52,12 @@ export function parseAudioMetrics(stderr=""){
 }
 export function parseAudioEnergySamples(stderr=""){
  const text=String(stderr||""),samples=[];
- const blocks=text.split(/(?=(?:\\[[^\\]]+\\]\\s*)?frame:\\s*\\d+\\s+pts:)/g);
+ const blocks=text.split(/(?=(?:\[[^\]]+\]\s*)?frame:\s*\d+\s+pts:)/g);
  for(const block of blocks){
-  const frame=block.match(/frame:\\s*(\\d+)\\s+pts:\\s*(-?\\d+)\\s+pts_time:\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+))/);
+  const frame=block.match(/frame:\s*(\d+)\s+pts:\s*(-?\d+)\s+pts_time:\s*(-?(?:\d+(?:\.\d*)?|\.\d+))/);
   if(!frame)continue;
-  const read=key=>{const match=block.match(new RegExp("lavfi\\\\.astats\\\\.Overall\\\\."+key+"\\\\s*=\\\\s*(-?(?:\\\\d+(?:\\\\.\\\\d*)?|\\\\.\\\\d+)|-inf)","i"));return match?(match[1].toLowerCase()==="-inf"?-120:Number(match[1])):null;};
-  const rmsDbfs=read("RMS_level"),peakDbfs=read("Peak_level");
-  const timeSeconds=Number(frame[3]);
+  const read=key=>{const match=block.match(new RegExp("lavfi\\.astats\\.Overall\\."+key+"\\s*=\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|-inf)","i"));return match?(match[1].toLowerCase()==="-inf"?-120:Number(match[1])):null;};
+  const rmsDbfs=read("RMS_level"),peakDbfs=read("Peak_level"),timeSeconds=Number(frame[3]);
   if(!Number.isFinite(timeSeconds)||timeSeconds<0||!Number.isFinite(rmsDbfs)||rmsDbfs>0||rmsDbfs< -120)continue;
   samples.push({frame:Number(frame[1]),pts:Number(frame[2]),timeSeconds,rmsDbfs,...(Number.isFinite(peakDbfs)&&peakDbfs<=0&&peakDbfs>=-120?{peakDbfs}:{})});
   if(samples.length>=7200)break;
