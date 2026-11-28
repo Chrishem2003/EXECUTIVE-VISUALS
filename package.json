@@ -145,7 +145,8 @@
     "test:campaign-format-compiler": "node --experimental-strip-types --test src/core/campaign-format-compiler.test.ts",
     "test:asset-tenant-isolation": "node --test server/tests/cloud-asset-tenant-isolation-acceptance.test.mjs",
     "test:video-approval-dispatch-selection": "node --test server/tests/video-approval-dispatch-selection.test.mjs",
-    "test:embedded-neon-staging-worker": "node --test server/tests/embedded-neon-staging-worker-runtime.test.mjs"
+    "test:embedded-neon-staging-worker": "node --test server/tests/embedded-neon-staging-worker-runtime.test.mjs",
+    "test:campaign-format-workspace": "node --test server/tests/campaign-format-workspace-integration.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
