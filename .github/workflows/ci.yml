@@ -46,6 +46,8 @@ jobs:
         run: npm run test:neon-storage-roundtrip
       - name: Verify campaign format compiler
         run: npm run test:campaign-format-compiler
+      - name: Verify campaign delivery preflight and editor approval gate
+        run: npm run test:campaign-delivery-preflight
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
