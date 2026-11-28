@@ -976,6 +976,7 @@ export function createAppServer() {
         if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
         const mfaConfig={supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken};
         if(path==="/api/security/owner/mfa/enroll"&&req.method==="POST"){
+          if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Sign out and sign in again before enrolling an owner authenticator.");return;}
           if(!rateAllowed("owner-mfa-enroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator enrollment attempts.");return;}
           const enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});
           res.setHeader("cache-control","no-store");send(res,201,{id:enrolled.id,type:enrolled.type,totp:{qr_code:enrolled.totp?.qr_code,secret:enrolled.totp?.secret,uri:enrolled.totp?.uri}},cors);return;
