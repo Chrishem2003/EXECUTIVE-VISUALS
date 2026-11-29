@@ -106,7 +106,7 @@ export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=1
   createdAt:row.created_at||null,durable:true
  }));
  const subscriptionRows=(Array.isArray(subscriptions)?subscriptions:[]).map(row=>({
-  id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:"subscription."+String(row.event_type||"").slice(0,80),
+  id:String(row.id||""),ownerId:String(row.actor_id||""),customerId:String(row.owner_id||""),eventType:"subscription."+String(row.event_type||"").slice(0,80),
   subjectType:"customer_subscription",subjectId:String(row.subscription_id||"").slice(0,180),
   createdAt:row.created_at||null,durable:true
  }));
