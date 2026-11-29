@@ -974,7 +974,7 @@ export function createAppServer() {
         if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
         const factors=await listSupabaseMfaFactors({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken});
         const safeFactors=(Array.isArray(factors?.factors)?factors.factors:[]).map(f=>({id:String(f.id||""),factor_type:String(f.factor_type||""),friendly_name:String(f.friendly_name||"Authenticator").slice(0,80),status:String(f.status||"unverified"),created_at:f.created_at||null})).filter(f=>/^[0-9a-f-]{36}$/i.test(f.id));
-        res.setHeader("cache-control","no-store");send(res,200,{ownerIdentity:true,emailVerified:true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:isPlatformAdministrator(user),factors:safeFactors},cors);return;
+        res.setHeader("cache-control","no-store");send(res,200,{ownerIdentity:true,emailVerified:true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:isPlatformAdministrator(user),activeSessions:supabaseSessionStore.getSessionsForUser(user.id).length,factors:safeFactors},cors);return;
       }
       if(path==="/api/security/owner/sessions/revoke-all"&&req.method==="POST"){
         if(AUTH_MODE!=="supabase"||!isPlatformAdministrator(user)){fail(res,403,"OWNER_REQUIRED","Only the verified owner with AAL2 may revoke owner sessions.");return;}
