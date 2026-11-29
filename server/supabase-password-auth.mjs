@@ -27,9 +27,9 @@ async function request({supabaseUrl,publishableKey,path,method="GET",body,access
   let payload={};try{payload=raw?JSON.parse(raw):{};}catch{throw fail("Identity provider returned invalid JSON.","SUPABASE_AUTH_INVALID_RESPONSE",502);}
   if(response.status===429)throw fail("Too many sign-in attempts. Try again shortly.","AUTH_RATE_LIMITED",429);
   if(!response.ok){
-   if(response.status===400||response.status===401)throw fail("Email or password is incorrect, or the account requires email confirmation.","INVALID_CREDENTIALS",401);
-   if(response.status===422)throw fail(String(payload.msg||payload.message||"The account details were rejected."),"AUTH_INPUT_REJECTED",400);
-   throw fail("Identity provider request failed ("+response.status+").","SUPABASE_AUTH_FAILED",502);
+   if(response.status===400||response.status===401){const error=fail("Email or password is incorrect, or the account requires email confirmation.","INVALID_CREDENTIALS",401);error.upstreamStatus=response.status;throw error;}
+   if(response.status===422){const error=fail(String(payload.msg||payload.message||"The account details were rejected."),"AUTH_INPUT_REJECTED",400);error.upstreamStatus=response.status;throw error;}
+   const error=fail("Identity provider request failed ("+response.status+").","SUPABASE_AUTH_FAILED",502);error.upstreamStatus=response.status;throw error;
   }
   return payload;
  }finally{clearTimeout(timer);}
@@ -72,4 +72,11 @@ export async function getSupabaseUser({supabaseUrl,publishableKey,accessToken,fe
 export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
  if(!accessToken)return;
  try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});}catch{}
+}
+
+export async function revokeSupabaseSessionGlobally({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
+ const token=String(accessToken||"").trim();
+ if(!token||token.length>8192)throw fail("A valid user session is required for global revocation.","SESSION_REVOCATION_TOKEN_REQUIRED",401);
+ try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout?scope=global",method:"POST",accessToken:token,fetchImpl});return {revoked:true,scope:"global",alreadyRevoked:false};}
+ catch(error){if([401,403,404].includes(Number(error?.upstreamStatus??error?.status)))return {revoked:true,scope:"global",alreadyRevoked:true};throw error;}
 }

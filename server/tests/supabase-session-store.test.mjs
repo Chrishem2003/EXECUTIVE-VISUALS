@@ -110,3 +110,21 @@ test("accepts another process's completed rotation when this process sees the si
  assert.equal(result.stored.refreshToken,"other-process-refresh");
  assert.equal(result.user.id,"user-1");
 });
+
+test("session inventory exposes encrypted credentials only to server code and revokes all rows by user",()=>{
+ const {db,store}=setup();
+ try{
+  db.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("user-2","two@example.test");
+  store.create({userId:"user-1",accessToken:"access-one",refreshToken:"refresh-one"});
+  store.create({userId:"user-1",accessToken:"access-two",refreshToken:"refresh-two"});
+  store.create({userId:"user-2",accessToken:"access-other",refreshToken:"refresh-other"});
+  const sessions=store.listUserSessions("user-1");
+  assert.equal(sessions.length,2);assert.equal(sessions[0].userId,"user-1");
+  assert.ok(sessions.every(item=>item.accessToken.startsWith("access-")));
+  assert.equal(store.rotateByHash(sessions[0].tokenHash,{accessToken:"rotated-access",refreshToken:"rotated-refresh"}),true);
+  assert.equal(store.listUserSessions("user-1").some(item=>item.accessToken==="rotated-access"),true);
+  assert.equal(store.deleteAllForUser("user-1"),2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM supabase_sessions WHERE user_id='user-1'").get().count,0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM supabase_sessions WHERE user_id='user-2'").get().count,1);
+ }finally{db.close();}
+});

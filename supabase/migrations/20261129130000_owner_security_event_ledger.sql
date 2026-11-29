@@ -1,0 +1,1 @@
+-- No-op compatibility placeholder. The applied SQL is version-aligned at 20261129002636_owner_security_event_ledger.sql.
