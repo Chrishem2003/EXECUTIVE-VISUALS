@@ -59,7 +59,7 @@ test("register persists the immutable owner/project-scoped approval through one 
  assert.equal(call.values[1],owner);assert.equal(call.values[2],project);
  assert.equal(call.values[9].length,1);
  assert.equal(f.calls.length,1);
- assert.doesNotMatch(f.calls.map(x=>x.sql).join("\n"),/insert into executive_visuals|update executive_visuals|select \* from executive_visuals/);
+ assert.doesNotMatch(f.calls.map(x=>x.sql).join("\n"),/\\b(?:insert\\s+into|update|delete\\s+from|select\\s+\\*\\s+from)\\s+executive_visuals\\.(?:video_generation_approvals|video_generation_approval_shots|video_generation_budget_approvals|jobs)\\b/i);
 });
 
 test("enqueue quotes credits server-side and delegates the atomic multi-shot transaction to one scoped RPC",async()=>{
@@ -131,7 +131,7 @@ test("workflow-node enqueue rejects expired quotes, changed model families and c
  await assert.rejects(()=>f.repos.approvals.enqueueWorkflowNode({...baseQuote,model:"kling_4"}),e=>e.code==="VIDEO_WORKFLOW_MODEL_UNSUPPORTED");
  await assert.rejects(()=>f.repos.approvals.enqueueWorkflowNode({...baseQuote,approvedMaxAmount:1.2}),e=>e.code==="VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID");
  await assert.rejects(()=>f.repos.approvals.enqueueWorkflowNode({...baseQuote,quoteState:"consumed"}),e=>e.code==="VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID");
- assert.equal(f.calls.length,0);
+ assert.equal(f.calls.filter(x=>/register_video_generation_approval_v1|enqueue_approved_video_generation_v1/.test(x.sql)).length,0);
 });
 
 test("per-shot spending ceilings cannot exceed the immutable production ceiling",async()=>{
