@@ -48,3 +48,8 @@ test("combines financial admin and owner security events into a redacted audit f
  const feed=await (await import("../supabase-admin-users.mjs")).listSupabaseAdminAudit({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",limit:20,fetchImpl:async url=>String(url).includes("financial_admin_audit")?response(200,[{id:"finance-1",actor_id:userId,action:"platform_admin.user_suspended",resource_type:"user",resource_id:"target",created_at:"2026-11-29T00:00:00Z"}]):response(200,[{id:"security-1",actor_id:userId,event_type:"owner.mfa.verified",subject_id:"factor-1",created_at:"2026-11-29T00:01:00Z"}])});
  assert.equal(feed.length,2);assert.equal(feed[0].eventType,"owner.mfa.verified");assert.equal(feed[1].eventType,"platform_admin.user_suspended");assert.equal(feed[0].durable,true);
 });
+
+test("does not report an account ban or restoration unless Supabase confirms the state",async()=>{
+ await assert.rejects(()=>setSupabaseUserBan({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"secret",userId,suspended:true,fetchImpl:async()=>response(200,{id:userId,banned_until:null})}),error=>error.code==="SUPABASE_ADMIN_STATUS_UNCONFIRMED");
+ await assert.rejects(()=>setSupabaseUserBan({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"secret",userId,suspended:false,fetchImpl:async()=>response(200,{id:userId,banned_until:"2999-01-01T00:00:00Z"})}),error=>error.code==="SUPABASE_ADMIN_STATUS_UNCONFIRMED");
+});
