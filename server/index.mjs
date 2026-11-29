@@ -971,7 +971,7 @@ export function createAppServer() {
       }
       if(path==="/api/security/owner/sessions/revoke-all"&&req.method==="POST"){
         if(AUTH_MODE!=="supabase"||!isPlatformAdministrator(user)){fail(res,403,"OWNER_AAL2_REQUIRED","Only the verified owner with an AAL2 session may revoke all owner sessions.");return;}
-        if(!supabaseSessionStore||!SUPABASE_SERVER_KEY){fail(res,503,"OWNER_SESSION_REVOCATION_UNAVAILABLE","Encrypted session storage and server-side Supabase audit credentials are required.");return;}
+        if(!supabaseSessionStore||!SUPABASE_SERVER_KEY||!process.env.SUPABASE_PUBLISHABLE_KEY){fail(res,503,"OWNER_SESSION_REVOCATION_UNAVAILABLE","Encrypted session storage and server-side Supabase audit credentials are required.");return;}
         try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
         catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
         if(!rateAllowed("owner-revoke-all:"+user.id,1,300000)){fail(res,429,"RATE_LIMITED","Owner-wide session revocation is limited to one attempt every five minutes.");return;}
@@ -1163,7 +1163,7 @@ export function createAppServer() {
           try{
             const authUsers=await listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY});
             const statusById=new Map(authUsers.map(row=>[row.id,row]));
-            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id);return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()};}),accountControlsReady:true},cors);return;
+            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id);return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()};}),accountControlsReady:Boolean(supabaseSessionStore&&process.env.SUPABASE_PUBLISHABLE_KEY)},cors);return;
           }catch(error){fail(res,503,error.code||"ADMIN_USER_DIRECTORY_UNAVAILABLE","Supabase account status could not be verified. Account controls are temporarily unavailable.");return;}
         }
         if(path==="/api/admin/operations/jobs"&&req.method==="GET"){
@@ -1199,7 +1199,7 @@ export function createAppServer() {
           if(req.method!=="POST"){fail(res,405,"ADMIN_METHOD_NOT_ALLOWED","This administrator account action requires POST.");return;}
           try{const scheme=String(req.headers["x-forwarded-proto"]|| (req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
           catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
-          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!supabaseSessionStore){fail(res,503,"ADMIN_ACCOUNT_CONTROLS_UNAVAILABLE","Supabase admin credentials and encrypted session storage are required for account controls.");return;}
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!supabaseSessionStore||!process.env.SUPABASE_PUBLISHABLE_KEY){fail(res,503,"ADMIN_ACCOUNT_CONTROLS_UNAVAILABLE","Supabase admin credentials and encrypted session storage are required for account controls.");return;}
           if(!rateAllowed("owner-admin-account:"+user.id,6,60000)){fail(res,429,"RATE_LIMITED","Too many account security actions. Try again shortly.");return;}
           const targetId=userAction[1],action=userAction[2],body=await readJson(req,16*1024),reason=String(body.reason||"").trim().slice(0,500);
           if(reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide an audit reason of at least 8 characters.");return;}
