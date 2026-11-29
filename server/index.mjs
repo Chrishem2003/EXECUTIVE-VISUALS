@@ -1122,11 +1122,11 @@ export function createAppServer() {
         }
         if(path==="/api/admin/operations/users"&&req.method==="GET"){
           const rows=listAdminOperationUsers(db,{query:String(url.searchParams.get("q")||""),limit:url.searchParams.get("limit")});
-          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,accountStatus:"unknown"})),accountControlsReady:false},cors);return;}
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,accountStatus:"unknown",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()})),accountControlsReady:false},cors);return;}
           try{
             const authUsers=await listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY});
             const statusById=new Map(authUsers.map(row=>[row.id,row]));
-            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id);return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found"};}),accountControlsReady:true},cors);return;
+            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id);return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()};}),accountControlsReady:true},cors);return;
           }catch(error){fail(res,503,error.code||"ADMIN_USER_DIRECTORY_UNAVAILABLE","Supabase account status could not be verified. Account controls are temporarily unavailable.");return;}
         }
         if(path==="/api/admin/operations/jobs"&&req.method==="GET"){
