@@ -90,9 +90,10 @@ export async function writeSupabaseSecurityEvent({supabaseUrl,serviceRoleKey,act
 }
 export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=100,fetchImpl=fetch}={}){
  const bounded=Math.max(1,Math.min(200,Number.isFinite(Number(limit))?Math.trunc(Number(limit)):100));
- const [financial,security]=await Promise.all([
+ const [financial,security,subscriptions]=await Promise.all([
   request({supabaseUrl,serviceRoleKey,path:"/rest/v1/financial_admin_audit?select=id,actor_id,action,resource_type,resource_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"}),
-  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/owner_security_events?select=id,actor_id,event_type,subject_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"})
+  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/owner_security_events?select=id,actor_id,event_type,subject_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"}),
+  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/subscription_events?select=id,subscription_id,owner_id,actor_id,event_type,source,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"})
  ]);
  const financeRows=(Array.isArray(financial)?financial:[]).map(row=>({
   id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:String(row.action||"").slice(0,100),
@@ -104,7 +105,12 @@ export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=1
   subjectType:"owner_security",subjectId:String(row.subject_id||"").slice(0,180),
   createdAt:row.created_at||null,durable:true
  }));
- return [...financeRows,...securityRows].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,bounded);
+ const subscriptionRows=(Array.isArray(subscriptions)?subscriptions:[]).map(row=>({
+  id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:"subscription."+String(row.event_type||"").slice(0,80),
+  subjectType:"customer_subscription",subjectId:String(row.subscription_id||"").slice(0,180),
+  createdAt:row.created_at||null,durable:true
+ }));
+ return [...financeRows,...securityRows,...subscriptionRows].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,bounded);
 }
 export async function getSupabasePlatformAdminRole({supabaseUrl,serviceRoleKey,userId,fetchImpl=fetch}={}){
  if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
