@@ -16,10 +16,10 @@ test("suspends and restores only a valid Supabase Auth user through the admin AP
  assert.equal(bodies[0].body.ban_duration,"876000h");assert.equal(bodies[1].body.ban_duration,"none");assert.match(bodies[0].url,/\/auth\/v1\/admin\/users\//);
  await assert.rejects(()=>setSupabaseUserBan({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"secret",userId:"not-a-uuid",suspended:true}),error=>error.code==="ADMIN_USER_ID_INVALID");
 });
-test("writes owner security audit events to the private executive_visuals schema",async()=>{
+test("writes owner security audit events through the append-only financial audit RPC",async()=>{
  let captured;
  await writeSupabaseAdminAudit({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",actorId:userId,eventType:"platform_admin.user_suspended",subjectType:"user",subjectId:"target-id",details:{reason:"confirmed abuse"},fetchImpl:async(url,options)=>{captured={url:String(url),options,body:JSON.parse(options.body)};return response(201,{});}});
- assert.match(captured.url,/\/rest\/v1\/audit_events$/);assert.equal(captured.options.headers["content-profile"],"executive_visuals");assert.equal(captured.body.owner_id,userId);assert.equal(captured.body.event_type,"platform_admin.user_suspended");
+ assert.match(captured.url,/\/rest\/v1\/rpc\/write_financial_admin_audit$/);assert.equal(captured.options.headers["content-profile"],"executive_visuals");assert.equal(captured.body.p_actor_id,userId);assert.equal(captured.body.p_action,"platform_admin.user_suspended");
 });
 test("global session revocation refreshes an expired app session, revokes remotely, then clears local sessions",async()=>{
  let deleted=0,rotated=0,revoked=0;
