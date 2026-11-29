@@ -18,6 +18,11 @@ function fixture({allowed=true,actor=owner,rows=[row]}={}){
  const repository=createCloudProjectRepository({url:"https://example.supabase.co",serviceRoleKey:"secret",fetchImpl,authorize:async({ownerId,projectId,action})=>allowed&&ownerId===actor&&(!projectId||projectId===project)&&(action==="read"||action==="write")});
  return{repository,calls};
 }
+test("rejects insecure or credential-bearing cloud project endpoints before network access",()=>{
+ assert.throws(()=>createCloudProjectRepository({url:"http://example.supabase.co",serviceRoleKey:"secret",authorize:async()=>true}),/HTTPS/);
+ assert.throws(()=>createCloudProjectRepository({url:"https://user:password@example.supabase.co",serviceRoleKey:"secret",authorize:async()=>true}),/credentials/);
+});
+
 test("creates projects with verified owner identity and validated metadata",async()=>{
  const f=fixture();const result=await f.repository.create({ownerId:owner,name:"  Production  ",description:"Brief",settings:{aspectRatio:"16:9"}});
  assert.equal(result.ownerId,owner);assert.equal(result.name,"Production");
