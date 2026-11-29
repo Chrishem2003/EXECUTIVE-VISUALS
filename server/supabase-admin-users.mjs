@@ -85,3 +85,11 @@ export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=1
   createdAt:row.created_at||null
  }));
 }
+
+export async function getSupabasePlatformAdminRole({supabaseUrl,serviceRoleKey,userId,fetchImpl=fetch}={}){
+ if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
+ const path="/rest/v1/platform_admins?select=user_id,role&user_id=eq."+encodeURIComponent(userId)+"&limit=1";
+ const rows=await request({supabaseUrl,serviceRoleKey,path,fetchImpl,profile:"executive_visuals"});
+ const row=Array.isArray(rows)?rows[0]:null;
+ return row?String(row.role||""):null;
+}
