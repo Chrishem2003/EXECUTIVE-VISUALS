@@ -21,7 +21,7 @@ The owner can explicitly revoke every owner session, including the current brows
 
 ## Audit and monitoring
 
-The operations workspace shows durable Supabase audit events alongside local runtime audit events. Durable records identify the actor, event type, subject and timestamp. The owner bootstrap event is recorded in `financial_admin_audit`.
+The operations workspace shows durable Supabase audit events alongside local runtime audit events. Durable records identify the actor, event type, subject and timestamp. The owner bootstrap event is recorded in `financial_admin_audit`. MFA enrollment, challenge, verification and denied-admin events are stored in the append-only `owner_security_events` ledger. Both ledgers are visible only to the owner at AAL2 through database RLS; server-side writes use the service-role boundary.
 
 ## Operational safety
 
