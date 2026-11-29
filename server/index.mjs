@@ -124,7 +124,8 @@ const db = openDatabase(DB_FILE);
 const cloudProjectsPostgresEnabled=process.env.CLOUD_PROJECTS_POSTGRES_ENABLED==="true";
 let cloudProjectRepository=null,cloudProjectMirror=null;
 let cloudProjectsPostgresBlocker=!cloudProjectsPostgresEnabled?"CLOUD_PROJECTS_POSTGRES_DISABLED":AUTH_MODE!=="supabase"?"SUPABASE_AUTH_MODE_REQUIRED":!process.env.SUPABASE_URL?"SUPABASE_URL_REQUIRED":!SUPABASE_SERVER_KEY?"SUPABASE_SERVER_KEY_REQUIRED":null;
-if(!cloudProjectsPostgresBlocker){
+if(cloudProjectsPostgresEnabled){
+ if(cloudProjectsPostgresBlocker)throw new Error("CLOUD_PROJECTS_POSTGRES_ENABLED requires verified Supabase staging configuration: "+cloudProjectsPostgresBlocker);
  try{
   cloudProjectRepository=createCloudProjectRepository({
    url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
@@ -134,8 +135,13 @@ if(!cloudProjectsPostgresBlocker){
     return action==="read"||["owner","editor"].includes(access.access_role);
    }
   });
+  const projectDbReadiness=await cloudProjectRepository.checkReadiness();
+  if(projectDbReadiness?.ready!==true)throw new Error("Cloud project Postgres readiness did not pass.");
   cloudProjectMirror=createCloudProjectMirror({db,repository:cloudProjectRepository});
- }catch{cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";}
+ }catch(error){
+  cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";
+  throw new Error("Durable cloud projects were explicitly enabled but Postgres verification failed. Startup is blocked rather than falling back to SQLite.");
+ }
 }
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
