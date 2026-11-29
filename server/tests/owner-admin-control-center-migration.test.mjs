@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();
-const schemaSql=readFileSync(new URL("../../supabase/migrations/20261129123000_owner_admin_schema_usage.sql",import.meta.url),"utf8").toLowerCase();
+const sql=readFileSync(new URL("../../supabase/migrations/20261129002207_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();
+const schemaSql=readFileSync(new URL("../../supabase/migrations/20261129002458_owner_admin_schema_usage.sql",import.meta.url),"utf8").toLowerCase();
 
-const securityLedgerSql=readFileSync(new URL("../../supabase/migrations/20261129130000_owner_security_event_ledger.sql",import.meta.url),"utf8").toLowerCase();
-const ownerOnlySql=readFileSync(new URL("../../supabase/migrations/20261129133000_owner_only_admin_rls.sql",import.meta.url),"utf8").toLowerCase();
+const securityLedgerSql=readFileSync(new URL("../../supabase/migrations/20261129002636_owner_security_event_ledger.sql",import.meta.url),"utf8").toLowerCase();
+const ownerOnlySql=readFileSync(new URL("../../supabase/migrations/20261129004928_owner_only_admin_rls.sql",import.meta.url),"utf8").toLowerCase();
 test("owner admin RLS migration makes self-role visibility AAL2-only and read-only",()=>{
  assert.match(sql,/create policy platform_admins_self_select[\s\S]*?for select[\s\S]*?auth\.uid/);
  assert.match(sql,/create policy platform_admins_self_select[\s\S]*?role = 'owner'/);
