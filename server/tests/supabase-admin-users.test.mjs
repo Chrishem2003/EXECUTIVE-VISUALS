@@ -6,7 +6,7 @@ const userId="56c5ed8b-842d-4a02-b290-e168c00152a9";
 const response=(status,payload)=>({ok:status>=200&&status<300,status,async text(){return JSON.stringify(payload);}});
 test("lists only bounded safe Supabase account fields and derives current ban state",async()=>{
  let calls=0;
- const users=await listSupabaseAdminUsers({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",fetchImpl:async(url,options)=>{calls++;assert.equal(new URL(url).pathname,"/auth/v1/admin/users");assert.equal(new URL(url).searchParams.get("per_page"),"1000");assert.equal(options.redirect,"error");return response(200,{users:[{id:userId,email:"creator@example.test",email_confirmed_at:"2026-01-01T00:00:00Z",created_at:"2026-01-01T00:00:00Z",banned_until:"2999-01-01T00:00:00Z",user_metadata:{secret:"never-return"},app_metadata:{role:"owner"}}]});}});
+ const users=await listSupabaseAdminUsers({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",fetchImpl:async(url,options)=>{calls++;assert.equal(new URL(url).pathname,"/auth/v1/admin/users");assert.equal(new URL(url).searchParams.get("per_page"),"100");assert.equal(options.redirect,"error");return response(200,{users:[{id:userId,email:"creator@example.test",email_confirmed_at:"2026-01-01T00:00:00Z",created_at:"2026-01-01T00:00:00Z",banned_until:"2999-01-01T00:00:00Z",user_metadata:{secret:"never-return"},app_metadata:{role:"owner"}}]});}});
  assert.equal(calls,1);assert.equal(users[0].isSuspended,true);assert.equal(users[0].emailVerified,true);assert.equal(users[0].user_metadata,undefined);assert.equal(JSON.stringify(users).includes("never-return"),false);
 });
 test("suspends and restores only a valid Supabase Auth user through the admin API",async()=>{
