@@ -142,9 +142,9 @@ These facts were checked against the connected Neon and Render staging resources
 | Batch 170 | Migration 0011 is in PR #934; not applied to the connected branch |
 | Render staging API | `executive-visuals-cloud-staging`, Free plan, branch `feat/neon-staging-project-identity-batch-153a-2026-11-28` |
 | Supabase server key | User confirmed `SUPABASE_SECRET_KEY` was added to Render staging; never copy it into Git or chat |
-| Neon storage credentials | Separate active API and worker read/write credentials exist; the worker credential is named `Executive Visuals Render staging worker media 2026-11-29` and expires 27 February 2027 |
+| Neon storage credentials | Separate active API and worker read/write credentials exist; the worker credential is named `Executive Visuals Render staging worker media 2026-11-29` and expires 27 February 2027. Non-secret endpoint, region and bucket values are set in Render; access-key ID and secret values still need to be entered there |
 | Provider credentials | No FAL or Runway generation key has been confirmed in Render staging |
-| Runtime DB URLs | API and worker pooled Neon URLs have not been verified as configured in Render |
+| Runtime DB URLs | Dedicated pooled API and worker URLs set directly in Render staging on 29 November; secret values are not recorded here |
 | Credit conversion | `NEON_CUSTOMER_CREDITS_PER_USD` remains unset/unapproved |
 | Worker release | Embedded worker remains disabled; `NEON_STAGING_WORKER_RELEASE_READY` must remain false |
 
