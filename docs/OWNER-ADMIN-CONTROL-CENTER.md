@@ -51,3 +51,13 @@ The Supabase security advisor reports existing RLS-enabled tables without polici
 11. Verify the staging-only security advisor findings and review all outstanding RLS/no-policy findings separately; do not add broad policies to unrelated tables without checking grants and intended access paths.
 
 No production deployment or production database migration is part of this change.
+
+## Current staging project identity revalidation — 2026-11-29
+
+The historical bootstrap and SQL verification described above were performed against Supabase project ref `bokxljngydmqrmktofwm`. The currently connected Supabase account now lists only project ref `tymqdhwomggtnsjskxuk`; access to the historical `bokxljngydmqrmktofwm` project is denied. The Render service `executive-visuals-pr914-staging` is attached to branch `feat/neon-staging-project-identity-batch-153a-2026-11-28` and its current `SUPABASE_URL` was set to the `tymqdhwomggtnsjskxuk` project.
+
+Therefore the historical owner-role bootstrap, migration application, and RLS test results above MUST NOT be treated as proof for the currently configured Render staging target. Before this PR is rebased, merged, or deployed: verify the target project and schema baseline; apply only reviewed, ordered, idempotent migrations to the confirmed isolated staging project; bootstrap the existing verified owner identity; and rerun the AAL1/AAL2, non-owner denial, append-only audit, suspension/restore, and session-revocation matrix against that exact project. Do not attempt to access or mutate the inaccessible historical project, and do not reuse its owner-row evidence.
+
+## Broader commercial owner controls — implementation boundary
+
+This PR implements owner identity/security and account/session operations. It is not, by itself, a complete commercial billing command centre. Subscription revenue and reconciliation visibility are developed separately (see the owner finance command-centre work); those controls are currently read-only or review-oriented. The following actions require separate audited, idempotent, provider-aware implementation and acceptance before being exposed: time-limited free/trial access grants with hard usage and spend caps; plan and entitlement overrides; credit grants/reversals with source and expiry; Paddle/Pesapal subscription lifecycle operations; provider-confirmed refunds; discounts/coupons; and maker-checker approval for high-risk financial actions. Never implement free access as unlimited generation or bypass existing credit reservation, cost quote, provider budget, and settlement gates.
