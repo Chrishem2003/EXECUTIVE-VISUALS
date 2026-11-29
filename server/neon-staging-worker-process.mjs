@@ -35,9 +35,58 @@ export async function startNeonStagingWorkerProcess({
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging worker requires the explicitly enabled staging runtime.");
   }
-  resolveNeonStagingIdentity({ env });
 
-  const provider = createProviderAdapters({ env, fetchImpl });
+  const workerCredentials = {
+    databaseUrl: String(env.NEON_WORKER_DATABASE_URL || "").trim(),
+    storageEndpoint: String(env.NEON_WORKER_STORAGE_ENDPOINT || "").trim(),
+    storageRegion: String(env.NEON_WORKER_STORAGE_REGION || "").trim(),
+    storageAccessKeyId: String(env.NEON_WORKER_STORAGE_ACCESS_KEY_ID || "").trim(),
+    storageSecretAccessKey: String(env.NEON_WORKER_STORAGE_SECRET_ACCESS_KEY || ""),
+    storageBucket: String(env.NEON_WORKER_STORAGE_BUCKET || "").trim()
+  };
+  const missingWorkerCredentials = [
+    ["NEON_WORKER_DATABASE_URL", workerCredentials.databaseUrl],
+    ["NEON_WORKER_STORAGE_ENDPOINT", workerCredentials.storageEndpoint],
+    ["NEON_WORKER_STORAGE_REGION", workerCredentials.storageRegion],
+    ["NEON_WORKER_STORAGE_ACCESS_KEY_ID", workerCredentials.storageAccessKeyId],
+    ["NEON_WORKER_STORAGE_SECRET_ACCESS_KEY", workerCredentials.storageSecretAccessKey],
+    ["NEON_WORKER_STORAGE_BUCKET", workerCredentials.storageBucket]
+  ].filter(([, value]) => !value).map(([key]) => key);
+  if (missingWorkerCredentials.length) {
+    throw new Error("Neon staging worker requires its own database and private-storage credentials: " + missingWorkerCredentials.join(", ") + ".");
+  }
+  if (workerCredentials.databaseUrl === String(env.NEON_DATABASE_URL || "").trim()) {
+    throw new Error("Neon staging worker database credentials must be separate from the API database credentials.");
+  }
+  if (workerCredentials.storageAccessKeyId === String(env.NEON_STORAGE_ACCESS_KEY_ID || "").trim() ||
+      workerCredentials.storageSecretAccessKey === String(env.NEON_STORAGE_SECRET_ACCESS_KEY || "")) {
+    throw new Error("Neon staging worker storage credentials must be separate from the API storage credentials.");
+  }
+  if (workerCredentials.storageBucket !== "executive-visuals-media") {
+    throw new Error("Neon staging worker must use the canonical private executive-visuals-media bucket.");
+  }
+  let workerDatabase;
+  try { workerDatabase = new URL(workerCredentials.databaseUrl); }
+  catch { throw new Error("NEON_WORKER_DATABASE_URL must be a valid pooled PostgreSQL URL."); }
+  if (workerDatabase.protocol !== "postgres:" && workerDatabase.protocol !== "postgresql:" ||
+      decodeURIComponent(workerDatabase.username) !== "executive_visuals_worker_login" ||
+      !workerDatabase.hostname.includes("-pooler.") ||
+      decodeURIComponent(workerDatabase.pathname.replace(/^\//, "")) !== String(env.NEON_STAGING_DATABASE_NAME || "executive_visuals")) {
+    throw new Error("NEON_WORKER_DATABASE_URL must use the dedicated executive_visuals_worker_login role on the approved pooled staging database.");
+  }
+
+  const workerEnv = Object.freeze({
+    ...env,
+    NEON_DATABASE_URL: workerCredentials.databaseUrl,
+    NEON_STORAGE_ENDPOINT: workerCredentials.storageEndpoint,
+    NEON_STORAGE_REGION: workerCredentials.storageRegion,
+    NEON_STORAGE_ACCESS_KEY_ID: workerCredentials.storageAccessKeyId,
+    NEON_STORAGE_SECRET_ACCESS_KEY: workerCredentials.storageSecretAccessKey,
+    NEON_STORAGE_BUCKET: workerCredentials.storageBucket
+  });
+  resolveNeonStagingIdentity({ env: workerEnv });
+
+  const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
   if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
       !provider.storage || typeof provider.authorizeJob !== "function") {
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
@@ -48,8 +97,8 @@ export async function startNeonStagingWorkerProcess({
   const listeners = [];
   try {
     runtime = await createRuntime({
-      env, Pool, storage: provider.storage, includeStorage: true,
-      quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
+      env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
+      quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env: workerEnv }),
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,

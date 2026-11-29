@@ -34,9 +34,25 @@ Set these on the **staging service only**:
 | `NEON_STAGING_BRANCH_ID` | Approved isolated Neon branch ID |
 | `NEON_STAGING_ENDPOINT_ID` | Endpoint ID matching the database URL host |
 | `NEON_STAGING_DATABASE_NAME` | Database name matching the URL path |
-| `NEON_DATABASE_URL` | Pooled PostgreSQL connection URL for that exact staging endpoint and database |
+| `NEON_DATABASE_URL` | Pooled PostgreSQL connection URL using the least-privilege `executive_visuals_api_login` role |
+| `NEON_STAGING_RUNTIME_ENABLED` | `true` only after the Neon queue, financial and approval schema is verified |
 
-Neon holds the staging queue, approvals and financial ledger. Supabase remains the existing identity and asset-metadata authorization boundary in this hybrid integration.
+Neon holds the staging queue, approvals and financial ledger. Supabase remains the existing identity and asset-metadata authorization boundary in this hybrid integration. The API login must not be the Neon owner role and must not inherit the worker role.
+
+## 2A. Render staging worker — separate least-privilege identity
+
+The worker must never reuse the API database or storage credentials:
+
+| Name | Requirement |
+|---|---|
+| `NEON_WORKER_DATABASE_URL` | Pooled PostgreSQL URL using only `executive_visuals_worker_login` |
+| `NEON_WORKER_STORAGE_ENDPOINT` | Exact private staging branch S3 endpoint |
+| `NEON_WORKER_STORAGE_REGION` | Endpoint region |
+| `NEON_WORKER_STORAGE_ACCESS_KEY_ID` | Separate worker-scoped Neon storage credential ID |
+| `NEON_WORKER_STORAGE_SECRET_ACCESS_KEY` | Matching worker-only secret |
+| `NEON_WORKER_STORAGE_BUCKET` | `executive-visuals-media` |
+
+The worker process maps these worker-only values into its private runtime configuration. It fails closed if any are missing, if the database URL is not pooled or does not use the worker login, or if a worker credential equals the API credential. Do not grant the API login membership in the worker role or the worker login membership in the API role.
 
 ## 3. Render staging API — private object storage
 
