@@ -124,3 +124,36 @@ Do not guess this value. It controls the customer credits quoted and settled aga
 6. Only then set the worker release-ready flag and run a controlled staging generation.
 
 Never enable remote generation or customer checkout in production until the complete end-to-end path and recovery controls have been verified.
+
+
+## Verified account state — 29 November 2026
+
+These facts were checked against the connected Neon and Render staging resources. Secret values are intentionally not recorded here.
+
+| Item | Verified state |
+|---|---|
+| Neon project | `hidden-boat-85273783` — isolated Executive Visuals staging |
+| Neon branch | `staging` / `br-rapid-cherry-bemy096c` |
+| Database | `executive_visuals` |
+| PostgreSQL endpoint | `ep-floral-bird-bew4kq75` in `aws-us-east-2` |
+| API role | `executive_visuals_api_login`; LOGIN enabled; BYPASSRLS disabled |
+| Worker role | `executive_visuals_worker_login`; LOGIN enabled; BYPASSRLS disabled |
+| Batch 169 | Migration 0010 applied to the isolated staging branch; PR #933 merged |
+| Batch 170 | Migration 0011 is in PR #934; not applied to the connected branch |
+| Render staging API | `executive-visuals-cloud-staging`, Free plan, branch `feat/neon-staging-project-identity-batch-153a-2026-11-28` |
+| Supabase server key | User confirmed `SUPABASE_SECRET_KEY` was added to Render staging; never copy it into Git or chat |
+| Neon storage credentials | Separate active API and worker read/write credentials exist; the worker credential is named `Executive Visuals Render staging worker media 2026-11-29` and expires 27 February 2027 |
+| Provider credentials | No FAL or Runway generation key has been confirmed in Render staging |
+| Runtime DB URLs | API and worker pooled Neon URLs have not been verified as configured in Render |
+| Credit conversion | `NEON_CUSTOMER_CREDITS_PER_USD` remains unset/unapproved |
+| Worker release | Embedded worker remains disabled; `NEON_STAGING_WORKER_RELEASE_READY` must remain false |
+
+### Free-tier worker decision
+
+Render's current Free-instance documentation does not include free background-worker services. The supported $0 staging path is the existing, opt-in embedded worker inside the Free staging API service. It shares the API service's compute, can spin down after 15 minutes without inbound traffic, and is for low-volume staging evaluation only. Do not describe it as an always-on production worker.
+
+The embedded worker is already implemented in `server/embedded-neon-staging-worker-runtime.mjs`. It requires all three runtime/dispatch/process gates plus its own worker database and private-storage credentials. Starting it does not set the separate worker release gate.
+
+### Remaining secure configuration
+
+Set any missing secret values directly in the Render staging service Environment page. Never paste database URLs, Neon S3 secret keys, Supabase secret keys, FAL keys or Runway keys into chat, GitHub issues or pull requests. The exact key names are listed above; secret values are not required in this document.
