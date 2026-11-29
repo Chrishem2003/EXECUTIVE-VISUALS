@@ -71,6 +71,8 @@ revoke all on function executive_visuals.list_owned_job_events_v1(uuid,uuid,inte
 revoke all on function executive_visuals.get_job_cancellation_requested_v1(uuid,text,uuid) from public;
 revoke all on function executive_visuals.enqueue_job_v1(uuid,uuid,text,jsonb,text,integer) from public;
 
+grant usage on schema executive_visuals to executive_visuals_api_login, executive_visuals_worker_login;
+
 grant execute on function executive_visuals.get_owned_job_v1(uuid,uuid)
   to executive_visuals_api_login;
 grant execute on function executive_visuals.list_owned_job_events_v1(uuid,uuid,integer)
