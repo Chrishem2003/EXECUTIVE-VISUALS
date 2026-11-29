@@ -981,9 +981,10 @@ export function createAppServer() {
         try{
           await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_requested",details:{reason}});
           const result=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:user.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
+          clearSupabaseSessionCookies(res);
           await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revoked",details:{reason,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked}});
           audit(db,user.id,"platform_admin.owner_sessions_revoked","owner",user.id,{reason,revokedSessions:result.revokedSessions});
-          clearSupabaseSessionCookies(res);send(res,200,{ok:true,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked,reauthenticationRequired:true},cors);return;
+          send(res,200,{ok:true,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked,reauthenticationRequired:true},cors);return;
         }catch(error){
           await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_failed",details:{reason,code:String(error.code||"SESSION_REVOCATION_FAILED").slice(0,100)}}).catch(()=>{});
           fail(res,error.status||503,error.code||"SESSION_REVOCATION_FAILED",String(error.message||"Owner sessions could not be revoked with confirmation.").slice(0,300));return;
