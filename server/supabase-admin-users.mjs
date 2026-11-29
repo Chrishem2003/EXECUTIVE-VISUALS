@@ -25,6 +25,13 @@ async function request({supabaseUrl,serviceRoleKey,path,method="GET",body,fetchI
   return payload;
  }finally{clearTimeout(timer);}
 }
+export async function getSupabaseAdminUser({supabaseUrl,serviceRoleKey,userId,fetchImpl=fetch}={}){
+ if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
+ const user=await request({supabaseUrl,serviceRoleKey,path:"/auth/v1/admin/users/"+encodeURIComponent(userId),fetchImpl});
+ if(String(user?.id||"")!==String(userId))return null;
+ return {id:String(user.id),email:String(user.email||""),emailVerified:Boolean(user.email_confirmed_at),
+  bannedUntil:user.banned_until||null,isSuspended:Boolean(user.banned_until&&Date.parse(user.banned_until)>Date.now())};
+}
 export async function listSupabaseAdminUsers({supabaseUrl,serviceRoleKey,fetchImpl=fetch,maxPages=10}={}){
  const users=[];const perPage=100;
  for(let page=1;page<=Math.max(1,Math.min(10,Number(maxPages)||10));page++){
