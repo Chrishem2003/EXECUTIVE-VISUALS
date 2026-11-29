@@ -14,6 +14,7 @@ import { assessFinancialCloseReadiness } from "./financial-close-readiness.mjs";
 import { canonicalFinancialAuditJson, createFinancialAuditEvent, verifyFinancialAuditChain, FINANCIAL_AUDIT_EVENT_TYPES } from "./financial-audit-ledger.mjs";
 import { exportFinancialAuditBundle } from "./financial-audit-export.mjs";
 import { calculateFinancialScenarioIntelligence } from "./financial-scenario-intelligence.mjs";
+import { resolveSupabaseServerKey, supabaseServerAuthHeaders } from "./supabase-server-credentials.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_PAGE=100;
@@ -33,7 +34,7 @@ function majorToMinor(value,currency){
 
 export function createFinancialIntelligenceApi({
   supabaseUrl=process.env.SUPABASE_URL,
-  serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY,
+  serviceRoleKey=resolveSupabaseServerKey(process.env),
   flutterwaveClientId=process.env.FLW_CLIENT_ID,
   flutterwaveClientSecret=process.env.FLW_CLIENT_SECRET,
   webhookSecretHash=process.env.FLW_SECRET_HASH,
@@ -62,7 +63,7 @@ export function createFinancialIntelligenceApi({
 
   async function dbRequest(path,{method="GET",body=null,prefer="return=representation",allowConflict=false}={}){
     const headers={
-      apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,
+      ...supabaseServerAuthHeaders(serviceRoleKey),
       "accept-profile":"executive_visuals","content-profile":"executive_visuals",
       accept:"application/json",prefer
     };
