@@ -9,8 +9,8 @@ test("assurance parser recognizes only signed-token AAL2 claim and safely defaul
 test("sensitive owner actions require recent AAL2 and reject future auth times",()=>{
  const base={email:"owner@example.test",emailVerified:true,assuranceLevel:"aal2"};
  const now=1_800_000_000_000;
- assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)-120},{now}),true);
- assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)-601},{now}),false);
- assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)+60},{now}),false);
- assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)-10,assuranceLevel:"aal1"},{now}),false);
+ assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)-120},{now,env:{PLATFORM_OWNER_EMAIL:"owner@example.test"}}),true);
+ assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)-601},{now,env:{PLATFORM_OWNER_EMAIL:"owner@example.test"}}),false);
+ assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)+60},{now,env:{PLATFORM_OWNER_EMAIL:"owner@example.test"}}),false);
+ assert.equal(isRecentOwnerAal2({...base,authTime:Math.floor(now/1000)-10,assuranceLevel:"aal1"},{now,env:{PLATFORM_OWNER_EMAIL:"owner@example.test"}}),false);
 });
