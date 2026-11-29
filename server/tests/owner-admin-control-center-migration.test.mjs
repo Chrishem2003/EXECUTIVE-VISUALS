@@ -38,7 +38,7 @@ test("owner security event ledger is append-only and visible only to AAL2 owner"
 });
 
 test("follow-up RLS migration removes delegated admin database reads",()=>{
- assert.match(ownerOnlySql,/create policy platform_admins_owner_select[\\s\\S]*?role = 'owner'/);
+ assert.match(ownerOnlySql,/create policy platform_admins_owner_select[\s\S]*?role = 'owner'/);
  assert.match(ownerOnlySql,/create policy financial_admin_audit_owner_select[\\s\\S]*?role = 'owner'/);
  assert.doesNotMatch(ownerOnlySql,/platform_admin|billing_admin/);
 });
