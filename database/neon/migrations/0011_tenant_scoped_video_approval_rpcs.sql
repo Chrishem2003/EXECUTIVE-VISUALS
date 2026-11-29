@@ -24,7 +24,8 @@ begin
     or pg_catalog.octet_length(p_snapshot::text)>1048576
     or pg_catalog.jsonb_typeof(p_snapshot->'shots')<>'array'
     or pg_catalog.jsonb_array_length(p_snapshot->'shots') not between 1 and 12
-    or p_currency is null or p_currency !~ '^[A-Z]{3}    or p_quoted_amount_micros is null or p_quoted_amount_micros<1
+    or p_currency is null or p_currency !~ '^[A-Z]{3}$'
+    or p_quoted_amount_micros is null or p_quoted_amount_micros<1
     or p_budget_ceiling_micros is null or p_budget_ceiling_micros<p_quoted_amount_micros
     or p_shot_hashes is null or pg_catalog.cardinality(p_shot_hashes)<>pg_catalog.jsonb_array_length(p_snapshot->'shots') then
    raise exception 'VIDEO_APPROVAL_ARGUMENTS_INVALID' using errcode='22023';
@@ -41,7 +42,7 @@ begin
       or coalesce(v_item->>'provider','')=''
       or coalesce(v_item->>'model','')=''
       or coalesce(v_item->>'estimatedCostMicros','') !~ '^[1-9][0-9]*$'
-      or v_hash is null or v_hash !~ '^[a-f0-9]{64}      or ((v_item->>'approvedMaxAmountMicros') is not null and
+       or v_hash is null or v_hash !~ '^[a-f0-9]{64}$'
           ((v_item->>'approvedMaxAmountMicros') !~ '^[1-9][0-9]*$' or
            (v_item->>'approvedMaxAmountMicros')::bigint < (v_item->>'estimatedCostMicros')::bigint)) then
      raise exception 'VIDEO_APPROVAL_SHOT_INVALID' using errcode='22023';
@@ -1595,7 +1596,7 @@ commit;
       or coalesce(v_item->>'provider','')=''
       or coalesce(v_item->>'model','')=''
       or coalesce(v_item->>'estimatedCostMicros','') !~ '^[1-9][0-9]*$'
-      or v_hash is null or v_hash !~ '^[a-f0-9]{64}
+       or v_hash is null or v_hash !~ '^[a-f0-9]{64}$'
       or ((v_item->>'approvedMaxAmountMicros') is not null and
           ((v_item->>'approvedMaxAmountMicros') !~ '^[1-9][0-9]*$' or
            (v_item->>'approvedMaxAmountMicros')::bigint < (v_item->>'estimatedCostMicros')::bigint)) then
@@ -4687,7 +4688,7 @@ commit;
       or coalesce(v_item->>'provider','')=''
       or coalesce(v_item->>'model','')=''
       or coalesce(v_item->>'estimatedCostMicros','') !~ '^[1-9][0-9]*$'
-      or v_hash is null or v_hash !~ '^[a-f0-9]{64}
+       or v_hash is null or v_hash !~ '^[a-f0-9]{64}$'
       or ((v_item->>'approvedMaxAmountMicros') is not null and
           ((v_item->>'approvedMaxAmountMicros') !~ '^[1-9][0-9]*$' or
            (v_item->>'approvedMaxAmountMicros')::bigint < (v_item->>'estimatedCostMicros')::bigint)) then
