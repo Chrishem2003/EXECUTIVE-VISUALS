@@ -86,13 +86,12 @@ export function createNeonPostgresQueue({ pool, schema = SCHEMA } = {}) {
     async cancellationRequested(jobId, workerId, leaseToken) {
       if (!UUID.test(String(jobId || "")) || !UUID.test(String(leaseToken || ""))) throw new Error("Job ID and lease token must be UUIDs.");
       required(workerId, "Worker ID", 128);
-      const result = await query("select cancel_requested_at from executive_visuals.jobs where id=$1::uuid and status='processing' and lease_owner=$2 and lease_token=$3::uuid and lease_expires_at>clock_timestamp()", [jobId, workerId, leaseToken]);
-      if (!result.rows?.length) return false;
-      return result.rows[0].cancel_requested_at !== null && result.rows[0].cancel_requested_at !== undefined;
+      const result = await query("select executive_visuals.get_job_cancellation_requested_v1($1::uuid,$2,$3::uuid) as requested", [jobId, workerId, leaseToken]);
+      return result.rows?.[0]?.requested === true;
     },
     async getOwnedJob(jobId, ownerId) {
       if (!UUID.test(String(jobId || "")) || !UUID.test(String(ownerId || ""))) throw new Error("Job and owner IDs must be UUIDs.");
-      const result = await query("select id,owner_id,project_id,job_type,status,progress,attempt_count,max_attempts,input,output,error,created_at,updated_at,completed_at from executive_visuals.jobs where id=$1::uuid and owner_id=$2::uuid limit 1", [jobId, ownerId]);
+      const result = await query("select * from executive_visuals.get_owned_job_v1($1::uuid,$2::uuid)", [jobId, ownerId]);
       const row = result.rows?.[0];
       if (!row) return null;
       return Object.freeze({
@@ -108,7 +107,7 @@ export function createNeonPostgresQueue({ pool, schema = SCHEMA } = {}) {
     async listOwnedJobEvents(jobId, ownerId, limit = 100) {
       if (!UUID.test(String(jobId || "")) || !UUID.test(String(ownerId || ""))) throw new Error("Job and owner IDs must be UUIDs.");
       if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error("Job event limit must be between 1 and 200.");
-      const result = await query("select e.id,e.event_type,e.event_data,e.created_at from executive_visuals.job_events e inner join executive_visuals.jobs j on j.id=e.job_id where e.job_id=$1::uuid and j.owner_id=$2::uuid and e.owner_id=$2::uuid order by e.id asc limit $3", [jobId, ownerId, limit]);
+      const result = await query("select * from executive_visuals.list_owned_job_events_v1($1::uuid,$2::uuid,$3)", [jobId, ownerId, limit]);
       return Object.freeze((result.rows || []).map(row => Object.freeze({
         id: Number(row.id), type: row.event_type,
         data: row.event_data && typeof row.event_data === "object" && !Array.isArray(row.event_data) ? row.event_data : {},
