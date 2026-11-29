@@ -1021,7 +1021,7 @@ export function createAppServer() {
           audit(db,user.id,"owner.mfa.enrollment_started","mfa_factor",enrolled.id,{factorType:"totp"});
           res.setHeader("cache-control","no-store");send(res,201,{id:enrolled.id,type:enrolled.type,totp:{qr_code:enrolled.totp?.qr_code,secret:enrolled.totp?.secret,uri:enrolled.totp?.uri}},cors);return;
         }
-        const unenrollMatch=path.match(/^\\/api\\/security\\/owner\\/mfa\\/factors\\/([0-9a-f-]{36})$/i);
+        const unenrollMatch=path.match(/^\/api\/security\/owner\/mfa\/factors\/([0-9a-f-]{36})$/i);
         if(unenrollMatch&&req.method==="DELETE"){
           if(!isPlatformAdministrator(user)){fail(res,403,"OWNER_AAL2_REQUIRED","Authenticator removal requires the verified owner with a current AAL2 session.");return;}
           if(!rateAllowed("owner-mfa-unenroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator removal attempts.");return;}
