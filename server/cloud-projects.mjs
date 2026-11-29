@@ -23,11 +23,12 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
  async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;await allowed(ownerId,projectId,"read");return map(row);}
  return Object.freeze({
-  async create({ownerId,projectId=null,name,description="",settings={}}={}){
+  async create({ownerId,projectId=null,name,description="",settings={},revision=1}={}){
    validId(ownerId,"Owner ID");if(projectId!==null)validId(projectId,"Project ID");
    if(typeof name!=="string"||!name.trim()||name.trim().length>160)throw new Error("Project name must contain 1–160 characters.");
    if(typeof description!=="string"||description.length>4000)throw new Error("Project description is too long.");
    if(!settings||typeof settings!=="object"||Array.isArray(settings))throw new Error("Project settings must be an object.");
+   if(!Number.isInteger(revision)||revision<1||revision>2147483647)throw new Error("Project revision must be a positive 32-bit integer.");
    const select="projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at";
    if(projectId){
     const existing=await request(select+"&id=eq."+encodeURIComponent(projectId)+"&limit=1");
@@ -41,7 +42,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    }
    const id=projectId||randomUUID();
    try{
-    const rows=await request(select,{method:"POST",body:{id,owner_id:ownerId,name:name.trim(),description,settings}});
+    const rows=await request(select,{method:"POST",body:{id,owner_id:ownerId,name:name.trim(),description,settings,revision}});
     if(!Array.isArray(rows)||rows.length!==1||rows[0].owner_id!==ownerId||rows[0].id!==id)throw new Error("Cloud project creation returned an invalid record.");
     return map(rows[0]);
    }catch(error){
