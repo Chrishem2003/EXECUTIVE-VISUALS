@@ -49,15 +49,16 @@ import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./prov
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
 import { captureReviewAssetVersion, reviewAssetVersionStatus } from "./review-asset-version.mjs";
 import { ensureTransformationPlanSchema, createTransformationPlan, approveTransformationPlan, listTransformationPlans, getTransformationPlan } from "./transformation-plans.mjs";
-import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
+import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, revokeSupabaseSessionGlobally, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity } from "./owner-admin-security.mjs";
+import { listSupabaseAdminUsers, setSupabaseUserBan, writeSupabaseAdminAudit, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
-import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, buildVideoDispatchReadiness } from "./admin-operations.mjs";
+import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, listAdminOperationSessions, buildVideoDispatchReadiness } from "./admin-operations.mjs";
 import { evaluateReadiness } from "./readiness.mjs";
 import { getStagingLocalAuthPolicy, isStagingLocalAuthEmailAllowed } from "./staging-local-auth.mjs";
 import { createGoogleDriveOAuth } from "./google-drive-oauth.mjs";
