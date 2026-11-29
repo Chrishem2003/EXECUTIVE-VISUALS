@@ -4,10 +4,17 @@ import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validId=(value,label)=>{if(typeof value!=="string"||!UUID.test(value))throw new Error(label+" must be a UUID.");return value;};
 const map=row=>({id:row.id,ownerId:row.owner_id,name:row.name,description:row.description||"",settings:row.settings||{},revision:Number(row.revision),createdAt:row.created_at,updatedAt:row.updated_at,archivedAt:row.archived_at||null});
+function safeBaseUrl(value){
+ let parsed;try{parsed=new URL(value);}catch{throw new Error("Cloud project database URL must be absolute.");}
+ const local=["localhost","127.0.0.1","::1","[::1]"].includes(parsed.hostname.toLowerCase());
+ if((parsed.protocol!=="https:"&&!(local&&parsed.protocol==="http:"))||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("Cloud project database URL must use HTTPS and contain no credentials, query or fragment.");
+ return parsed.origin;
+}
 
 export function createCloudProjectRepository({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,authorize,timeoutMs=12000}={}){
  if(!url||!serviceRoleKey||typeof fetchImpl!=="function"||typeof authorize!=="function")throw new Error("Cloud project repository requires credentials, fetch and authorization.");
- const base=new URL(url).origin;
+ const base=safeBaseUrl(url);
+ if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw new Error("Cloud project repository timeout is invalid.");
  async function request(path,{method="GET",body=null}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
