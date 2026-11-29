@@ -13,6 +13,8 @@ test("creates a single-shot revision with neighboring shots used only as context
   const plan = buildShotRevisionPlan({ shots, shotId: "shot-02", changeRequest: "Make the entrance feel more confident and premium." });
   assert.equal(plan.scope, "single-shot");
   assert.equal(plan.targetShotId, "shot-02");
+  assert.equal(plan.target.action, "Presenter enters through the door");
+  assert.equal(plan.target.durationSeconds, 6);
   assert.deepEqual(plan.contextShotIds, ["shot-01", "shot-03"]);
   assert.deepEqual(plan.unchangedShotIds, ["shot-01", "shot-03", "shot-04"]);
   assert.equal(plan.providerSubmitted, false);
@@ -20,6 +22,8 @@ test("creates a single-shot revision with neighboring shots used only as context
   assert.equal(plan.estimatedCost, null);
   assert.equal(plan.requiresFreshPreflight, true);
   assert.match(plan.prompt, /SINGLE TARGET ONLY/);
+  assert.match(plan.prompt, /TARGET SHOT CURRENT DIRECTION/);
+  assert.match(plan.prompt, /Action: Presenter enters through the door/);
   assert.match(plan.prompt, /Do not rewrite, regenerate, reorder, retime/);
   assert.match(plan.prompt, /PREVIOUS SHOT shot-01/);
   assert.match(plan.prompt, /NEXT SHOT shot-03 \(scene boundary\)/);
