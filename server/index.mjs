@@ -77,6 +77,8 @@ import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEv
 import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./creative-graph-snapshots.mjs";
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
+import { createCloudProjectRepository } from "./cloud-projects.mjs";
+import { createCloudProjectMirror } from "./cloud-project-mirror.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -119,6 +121,22 @@ const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","m
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
+const cloudProjectsPostgresEnabled=process.env.CLOUD_PROJECTS_POSTGRES_ENABLED==="true";
+let cloudProjectRepository=null,cloudProjectMirror=null;
+let cloudProjectsPostgresBlocker=!cloudProjectsPostgresEnabled?"CLOUD_PROJECTS_POSTGRES_DISABLED":AUTH_MODE!=="supabase"?"SUPABASE_AUTH_MODE_REQUIRED":!process.env.SUPABASE_URL?"SUPABASE_URL_REQUIRED":!SUPABASE_SERVER_KEY?"SUPABASE_SERVER_KEY_REQUIRED":null;
+if(!cloudProjectsPostgresBlocker){
+ try{
+  cloudProjectRepository=createCloudProjectRepository({
+   url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
+   authorize:async({ownerId,projectId,action})=>{
+    const access=getProjectAccess(db,ownerId,projectId);
+    if(!access)return false;
+    return action==="read"||["owner","editor"].includes(access.access_role);
+   }
+  });
+  cloudProjectMirror=createCloudProjectMirror({db,repository:cloudProjectRepository});
+ }catch{cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";}
+}
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
