@@ -73,3 +73,10 @@ export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessTo
  if(!accessToken)return;
  try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});}catch{}
 }
+
+export async function revokeSupabaseSessionGlobally({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
+ const token=String(accessToken||"").trim();
+ if(!token||token.length>8192)throw fail("A valid user session is required for global revocation.","SESSION_REVOCATION_TOKEN_REQUIRED",401);
+ await request({supabaseUrl,publishableKey,path:"/auth/v1/logout?scope=global",method:"POST",accessToken:token,fetchImpl});
+ return {revoked:true,scope:"global"};
+}
