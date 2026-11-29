@@ -60,6 +60,14 @@ test("lists owned and shared projects without duplicates and checks membership a
  assert.equal(result.length,1);assert.equal(result[0].id,project);
  assert.equal(f.calls.filter(x=>x.url.includes("projects?")).length,2);
 });
+test("restores owner-owned cloud projects even when no local authorization row exists",async()=>{
+ const f=fixture({allowed:false,rows:[row]});
+ const result=await f.repository.list({ownerId:owner});
+ assert.equal(result.length,1);
+ assert.equal(result[0].id,project);
+ assert.ok(f.calls.some(call=>call.url.includes("owner_id=eq."+owner)));
+});
+
 test("reads shared projects through the authorizer",async()=>{
  const f=fixture({actor:editor});const result=await f.repository.get({ownerId:editor,projectId:project});
  assert.equal(result.id,project);
