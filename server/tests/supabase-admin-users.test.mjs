@@ -71,3 +71,12 @@ test("new Supabase secret keys are sent only as apikey, never as bearer JWTs",as
  assert.equal(headers.apikey,key);
  assert.equal(headers.authorization,undefined);
 });
+
+ 
+test("lists platform-admin roles for UI protection without exposing credential data",async()=>{
+ const roles=await (await import("../supabase-admin-users.mjs")).listSupabasePlatformAdminRoles({
+  supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",
+  fetchImpl:async url=>String(url).includes("platform_admins?select=user_id,role")?response(200,[{user_id:userId,role:"billing_admin"},{user_id:"not-a-uuid",role:"owner"}]):response(200,[])
+ });
+ assert.deepEqual(roles,[{userId,role:"billing_admin"}]);
+});
