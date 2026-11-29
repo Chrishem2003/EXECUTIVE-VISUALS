@@ -81,3 +81,12 @@ test("lists platform-admin roles for UI protection without exposing credential d
  });
  assert.deepEqual(roles,[{userId,role:"billing_admin"}]);
 });
+
+ 
+test("fetches one Supabase Auth account for privileged grant validation",async()=>{
+ const user=await (await import("../supabase-admin-users.mjs")).getSupabaseAdminUser({
+  supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,
+  fetchImpl:async url=>String(url).endsWith("/auth/v1/admin/users/"+userId)?response(200,{id:userId,email:"customer@example.test",email_confirmed_at:"2026-11-29T00:00:00Z",banned_until:null}):response(404,{message:"not found"})
+ });
+ assert.deepEqual(user,{id:userId,email:"customer@example.test",emailVerified:true,bannedUntil:null,isSuspended:false});
+});
