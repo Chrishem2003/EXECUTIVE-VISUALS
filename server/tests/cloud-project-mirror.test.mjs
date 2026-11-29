@@ -144,6 +144,16 @@ test("archives cloud projects without deleting project history and mirrors the a
  assert.equal(result.archived,true);assert.ok(db.rows.get(id).archived_at);assert.ok(cloud.rows.get(id).archivedAt);
 });
 
+test("reconciles a cloud-first archive after the local mirror missed the write",async()=>{
+ const db=database([row(id)]);
+ const cloud=cloudRepo([{...row(id),archivedAt:"2026-11-29T11:00:00.000Z"}]);
+ const mirror=createCloudProjectMirror({db,repository:cloud});
+ const result=await mirror.list({ownerId:owner});
+ assert.deepEqual(result,[]);
+ assert.ok(db.rows.get(id).archived_at);
+ assert.ok(cloud.rows.get(id).archivedAt);
+});
+
 test("refuses cross-tenant local project IDs",async()=>{
  const db=database([row(id,{ownerId:other})]),cloud=cloudRepo();
  const mirror=createCloudProjectMirror({db,repository:cloud});
