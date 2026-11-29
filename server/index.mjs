@@ -1146,6 +1146,13 @@ export function createAppServer() {
           fail(res,502,"D1_STAGING_UNAVAILABLE",error?.name==="TimeoutError"?"The staging Worker did not respond in time.":"The isolated D1 staging Worker could not be reached.");return;
         }
       }
+      if((path.startsWith("/api/admin/")||path.startsWith("/api/finance/"))&&!isPlatformAdministrator(user)){
+        audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
+        if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
+          void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
+        }
+        fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
+      }
       if(path.startsWith("/api/admin/operations/")){
         if(!isPlatformAdministrator(user)){
           audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
