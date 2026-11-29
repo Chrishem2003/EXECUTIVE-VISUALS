@@ -9,6 +9,9 @@ test("platform administrator access requires an explicit case-insensitive allowl
  assert.equal(isPlatformAdministrator({email:"ADMIN@example.com",emailVerified:true,assuranceLevel:"aal2"},{PLATFORM_OWNER_EMAIL:"admin@example.com"}),true);
  assert.equal(isPlatformAdministrator({email:"admin@example.com",emailVerified:true,assuranceLevel:"aal2"},{PLATFORM_OWNER_EMAIL:""}),false);
  assert.equal(isPlatformAdministrator({email:"other@example.com",emailVerified:true,assuranceLevel:"aal2"},{PLATFORM_OWNER_EMAIL:"admin@example.com"}),false);
+ assert.equal(isPlatformAdministrator({email:"admin@example.com",emailVerified:true,assuranceLevel:"aal1"},{PLATFORM_OWNER_EMAIL:"admin@example.com"}),false);
+ assert.equal(isPlatformAdministrator({email:"admin@example.com",emailVerified:false,assuranceLevel:"aal2"},{PLATFORM_OWNER_EMAIL:"admin@example.com"}),false);
+ assert.equal(isPlatformAdministrator({email:"admin@example.com",emailVerified:true,assuranceLevel:"aal2",appMetadata:{role:"owner"}},{PLATFORM_OWNER_EMAIL:"other@example.com"}),false);
 });
 test("overview exposes aggregate operating metrics and configured runtime boundaries",()=>{
  const result=getAdminOperationsOverview(fakeDb(),{authMode:"supabase",dataPersistence:"unverified",persistentDataRequired:true,now:Date.parse("2026-11-11T00:00:00Z")});
