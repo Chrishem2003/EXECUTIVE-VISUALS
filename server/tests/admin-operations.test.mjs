@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isPlatformAdministrator,getAdminOperationsOverview,listAdminOperationUsers,listAdminOperationJobs,listAdminOperationAudit,buildAdminProviderReadiness,buildAdminProviderReadinessSummary,buildVideoDispatchReadiness} from "../admin-operations.mjs";
+import {isPlatformAdministrator,getAdminOperationsOverview,listAdminOperationUsers,listAdminOperationJobs,listAdminOperationAudit,buildAdminProviderReadiness,buildAdminProviderReadinessSummary,buildVideoDispatchReadiness,setAdminUserAccess} from "../admin-operations.mjs";
 function fakeDb(){
  const calls=[];
  return {calls,prepare(sql){return {get(...args){calls.push({sql,args});if(sql.includes("SELECT (SELECT COUNT(*)"))return {users:3,projects:4,assets:5,jobs:6};if(sql.includes("SUM(estimated_cost_micros)"))return {operations:7,estimatedCostMicros:890000};if(sql.includes("FROM jobs"))return {queued:2,running:3,failed24h:1,expiredLeaseJobs:1,missingLeaseJobs:1,oldestQueuedAt:"2026-11-10T10:00:00Z",oldestRunningAt:"2026-11-10T11:00:00Z"};throw new Error("Unexpected get query");},all(...args){calls.push({sql,args});if(sql.includes("GROUP BY status"))return [{status:"queued",count:2},{status:"failed",count:1}];if(sql.includes("FROM users u"))return [{id:"u1",email:"a@example.com",auth_source:"supabase",created_at:"2026-11-01",projects:2,jobs:3,usage30d:4}];if(sql.includes("FROM jobs j"))return [{id:"j1",email:"a@example.com",job_type:"video.generate",status:"queued",progress:0,attempt_count:1,created_at:"2026-11-01",updated_at:"2026-11-01",completed_at:null}];if(sql.includes("FROM audit_events a"))return [{id:1,owner_id:"u1",email:"a@example.com",event_type:"project.created",subject_type:"project",subject_id:"p1",created_at:"2026-11-01"}];throw new Error("Unexpected all query");}};}};
@@ -168,4 +168,16 @@ test("queue health warns on old queued work and reports healthy idle queues",()=
  const healthy=getAdminOperationsOverview(makeDb({queued:0,running:0,failed24h:0,expiredLeaseJobs:0,missingLeaseJobs:0,oldestQueuedAt:null,oldestRunningAt:null}),{now:Date.parse("2026-11-11T12:00:00Z")});
  assert.equal(healthy.queueHealth.status,"healthy");
  assert.equal(healthy.queueHealth.oldestQueuedAgeSeconds,null);
+});
+
+test("account access controls require a distinct owner, explicit state and auditable reason",()=>{
+ const calls=[];
+ const db={prepare(sql){return{get(id){assert.equal(id,"target-user");return{id};},run(...args){calls.push({sql,args});return{changes:1};}};}};
+ const result=setAdminUserAccess(db,{actorId:"owner-user",targetUserId:"target-user",disabled:true,reason:"Confirmed abuse report",now:()=>"2026-11-29T10:00:00.000Z"});
+ assert.deepEqual(result,{userId:"target-user",disabled:true,reason:"Confirmed abuse report",changedAt:"2026-11-29T10:00:00.000Z"});
+ assert.match(calls[0].sql,/ON CONFLICT/);
+ assert.equal(calls[0].args[1],1);
+ assert.throws(()=>setAdminUserAccess(db,{actorId:"owner-user",targetUserId:"owner-user",disabled:true,reason:"self"}),e=>e.code==="ADMIN_SELF_LOCKOUT_DENIED");
+ assert.throws(()=>setAdminUserAccess(db,{actorId:"owner-user",targetUserId:"target-user",disabled:"true",reason:"reason"}),e=>e.code==="ADMIN_ACCESS_STATE_INVALID");
+ assert.throws(()=>setAdminUserAccess(db,{actorId:"owner-user",targetUserId:"target-user",disabled:false,reason:""}),e=>e.code==="ADMIN_ACCESS_REASON_INVALID");
 });
