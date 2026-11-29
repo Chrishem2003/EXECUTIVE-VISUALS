@@ -1000,11 +1000,12 @@ export function createAppServer() {
           if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Sign out and sign in again before enrolling an owner authenticator.");return;}
           if(!rateAllowed("owner-mfa-enroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator enrollment attempts.");return;}
           const enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});
+          audit(db,user.id,"owner.mfa.enrollment_started","user",user.id,{factorType:"totp"});
           res.setHeader("cache-control","no-store");send(res,201,{id:enrolled.id,type:enrolled.type,totp:{qr_code:enrolled.totp?.qr_code,secret:enrolled.totp?.secret,uri:enrolled.totp?.uri}},cors);return;
         }
         if(path==="/api/security/owner/mfa/challenge"&&req.method==="POST"){
           if(!rateAllowed("owner-mfa-challenge:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator challenges.");return;}
-          const body=await readJson(req,12*1024),result=await challengeSupabaseMfa({...mfaConfig,factorId:body.factorId});send(res,200,{id:result.id,expires_at:result.expires_at||null},cors);return;
+          const body=await readJson(req,12*1024),result=await challengeSupabaseMfa({...mfaConfig,factorId:body.factorId});audit(db,user.id,"owner.mfa.challenge_created","user",user.id,{factorType:"totp"});send(res,200,{id:result.id,expires_at:result.expires_at||null},cors);return;
         }
         if(path==="/api/security/owner/mfa/verify"&&req.method==="POST"){
           if(!rateAllowed("owner-mfa-verify:"+user.id,8,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator verification attempts.");return;}
