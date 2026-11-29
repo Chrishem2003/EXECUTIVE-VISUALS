@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();
+test("owner admin RLS migration makes self-role visibility AAL2-only and read-only",()=>{
+ assert.match(sql,/create policy platform_admins_self_select[\s\S]*?for select[\s\S]*?auth\.uid/);
+ assert.match(sql,/create policy platform_admins_require_aal2[\s\S]*?as restrictive[\s\S]*?auth\.jwt\(\)->>'aal'[\s\S]*?aal2/);
+ assert.match(sql,/grant select on executive_visuals\.platform_admins to authenticated/);
+ assert.match(sql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.platform_admins from authenticated, anon/);
+});
+test("financial administrator audit reads require both an administrator role and AAL2",()=>{
+ assert.match(sql,/create policy financial_admin_audit_admin_select[\s\S]*?platform_admins[\s\S]*?role in \('owner', 'platform_admin', 'billing_admin'\)/);
+ assert.match(sql,/create policy financial_admin_audit_require_aal2[\s\S]*?as restrictive[\s\S]*?aal2/);
+ assert.match(sql,/grant select on executive_visuals\.financial_admin_audit to authenticated/);
+ assert.match(sql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.financial_admin_audit from authenticated, anon/);
+});
+test("migration does not grant an administrator identity or embed an owner email",()=>{
+ assert.doesNotMatch(sql,/insert into executive_visuals\.platform_admins/);
+ assert.doesNotMatch(sql,/chrishem242@gmail\.com/);
+});
