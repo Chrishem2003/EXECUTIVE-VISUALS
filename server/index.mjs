@@ -1109,7 +1109,7 @@ export function createAppServer() {
         }
       }
       if(path.startsWith("/api/admin/operations/")){
-        if(!isPlatformAdministrator(user)){fail(res,403,"ADMIN_REQUIRED","An explicitly allowlisted platform administrator is required.");return;}
+        if(!isPlatformAdministrator(user)){fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;}
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
         }
@@ -1207,7 +1207,7 @@ export function createAppServer() {
       }
       if(path==="/api/admin/ai-upscale/self-test"&&req.method==="POST"){
         if(!isPlatformAdministrator(user)){
-          fail(res,403,"AI_UPSCALE_ADMIN_REQUIRED","An explicitly allowlisted administrator is required to run the worker inference self-test.");return;
+          fail(res,403,"AI_UPSCALE_ADMIN_REQUIRED","The verified platform owner must complete MFA before running the worker inference self-test.");return;
         }
         // Rate-limit by authenticated administrator, not shared proxy IP. Anonymous
         // or ordinary-user traffic must not consume an administrator's test budget.
@@ -1406,10 +1406,9 @@ export function createAppServer() {
         const upscaleModels=modelProbes.map(model=>({...model,qualityVerified:qualityEvidence.models[model.model]?.qualityVerified===true,qualityEvidence:qualityEvidence.models[model.model]?.qualityEvidence||null,qualityReason:qualityEvidence.models[model.model]?.reason||qualityEvidence.reason}));
         const aiUpscale={...upscaleModels[0],models:upscaleModels,qualityVerified:upscaleModels[0]?.qualityVerified===true,qualityEvidence:upscaleModels[0]?.qualityEvidence||null};
         const catalog=getProviderCatalog(process.env,{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe"),aiUpscale});
-        const allowlistedAdmins=String(process.env.AI_UPSCALE_ADMIN_EMAILS||"").split(",").map(value=>value.trim().toLowerCase()).filter(Boolean);
         const upscaleProvider=catalog.providers.find(provider=>provider.id==="ai-upscale");
         if(upscaleProvider){
-          upscaleProvider.selfTestAllowed=allowlistedAdmins.includes(String(user.email||"").trim().toLowerCase());
+          upscaleProvider.selfTestAllowed=isPlatformAdministrator(user);
           upscaleProvider.videoAiUpscaleEnabled=process.env.AI_VIDEO_UPSCALE_ENABLED==="true";
           upscaleProvider.videoAiUpscaleWorkerSelfTestPassed=process.env.AI_VIDEO_UPSCALE_WORKER_SELF_TEST_PASSED==="true";
           upscaleProvider.videoAiUpscaleReason=!upscaleProvider.videoAiUpscaleEnabled
