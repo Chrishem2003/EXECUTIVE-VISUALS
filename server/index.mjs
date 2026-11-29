@@ -53,7 +53,7 @@ import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabase
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa } from "./supabase-mfa-auth.mjs";
-import { isPlatformOwnerIdentity, isRecentOwnerAal2 } from "./owner-admin-security.mjs";
+import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
@@ -997,7 +997,7 @@ export function createAppServer() {
         if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
         const mfaConfig={supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken};
         if(path==="/api/security/owner/mfa/enroll"&&req.method==="POST"){
-          if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Sign out and sign in again before enrolling an owner authenticator.");return;}
+          if(!isRecentOwnerIdentityAuth(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Sign out and sign in again before enrolling an owner authenticator.");return;}
           if(!rateAllowed("owner-mfa-enroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator enrollment attempts.");return;}
           const enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});
           audit(db,user.id,"owner.mfa.enrollment_started","user",user.id,{factorType:"totp"});
