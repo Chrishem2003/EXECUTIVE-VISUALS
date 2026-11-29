@@ -9,7 +9,7 @@ The Supabase staging project `bokxljngydmqrmktofwm` now has the initial owner ro
 ## Account controls
 
 - Account directory status is fetched from Supabase Auth Admin API and merged with application usage metadata.
-- Suspension uses Supabase Auth Admin `ban_duration=876000h` and then attempts global session revocation.
+- Suspension uses Supabase Auth Admin `ban_duration=876000h` and then attempts global session revocation. If the ban succeeds but global revocation cannot be confirmed, the API returns an explicit partial state and does not claim full containment; retry the session-revocation action. A previously issued JWT may remain acceptable to stateless database verifiers until its expiry, so the application API also checks the live Supabase user and its encrypted session registry on each request.
 - Restoration clears the ban with `ban_duration=none`; it does not silently recreate sessions. The customer must sign in again.
 - Revoke-all-sessions uses Supabase Auth global sign-out. Local encrypted session rows are removed only after Supabase confirms revocation.
 - The platform owner and every account with any row in `executive_visuals.platform_admins` are protected from customer suspension and customer-session controls.
