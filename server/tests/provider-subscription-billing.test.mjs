@@ -25,6 +25,7 @@ test("provider billing readiness requires both sandbox credentials, callbacks an
   assert.equal(getProviderSubscriptionBillingReadiness(env).ready,true);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PESAPAL_IPN_ID:""}).ready,false);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:""}).ready,false);
+  assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:"",SUPABASE_SECRET_KEY:"sb_"+"secret_"+"fixture"}).ready,true);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PADDLE_PESAPAL_BILLING_ENABLED:"false"}).ready,false);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PADDLE_API_BASE_URL:"https://api.paddle.com",PADDLE_ALLOW_LIVE:"false"}).ready,false);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PESAPAL_API_BASE_URL:"https://pay.pesapal.com/v3",PESAPAL_ALLOW_LIVE:"false"}).ready,false);
@@ -281,4 +282,19 @@ test("subscription database response bodies are streamed with a strict 1 MiB cap
   assert.equal(result.body.error.code,"SUBSCRIPTION_DATABASE_RESPONSE_TOO_LARGE");
   assert.equal(canceled,true);
   assert.equal(providerCalled,false);
+});
+
+ 
+test("new Supabase secret keys authenticate Paddle/Pesapal database requests without Bearer",async()=>{
+ let headers;
+ const key="sb_"+"secret_"+"fixture";
+ const billing=createProviderSubscriptionBilling({
+  supabaseUrl:env.SUPABASE_URL,serviceRoleKey:key,
+  providers:{paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({})},pesapal:{createCheckout:async()=>({}),handleNotification:async()=>({})}},
+  fetchImpl:async(url,options={})=>{headers=options.headers;return json([]);}
+ });
+ const result=await billing.handle({method:"GET",path:"/api/billing/subscription",ownerId:owner});
+ assert.equal(result.status,200);
+ assert.equal(headers.apikey,key);
+ assert.equal(headers.authorization,undefined);
 });
