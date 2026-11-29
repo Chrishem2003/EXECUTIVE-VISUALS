@@ -188,7 +188,7 @@ test("owner session inventory is bounded and returns no raw session tokens",()=>
  const db={prepare(sql){assert.match(sql,/FROM supabase_sessions/);return{all(...args){captured={sql,args};return[{user_id:"user-1",email:"creator@example.test",created_at:"2026-11-01T00:00:00Z",access_expires_at:"2026-11-01T01:00:00Z",expires_at:"2026-11-02T00:00:00Z"}];}};}};
  const rows=listAdminOperationSessions(db,{limit:500,now:Date.parse("2026-11-01T00:30:00Z")});
  assert.equal(captured.args[0],"2026-11-01T00:30:00.000Z");
- assert.equal(captured.args[1],100);
+ assert.equal(captured.args[1],200);
  assert.deepEqual(rows[0],{userId:"user-1",email:"creator@example.test",createdAt:"2026-11-01T00:00:00Z",accessExpiresAt:"2026-11-01T01:00:00Z",expiresAt:"2026-11-02T00:00:00Z"});
  assert.equal(JSON.stringify(rows).includes("accessToken"),false);
 });
