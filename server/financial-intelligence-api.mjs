@@ -308,13 +308,14 @@ export function createFinancialIntelligenceApi({
     return {checked:results.length,results};
   }
 
-  async function requireAdmin(ownerId){
+  async function requireAdmin(ownerId,ownerAdmin=false){
+    if(ownerAdmin===true)return true;
     const result=await dbRequest("platform_admins?select=role&user_id=eq."+encodeURIComponent(ownerId)+"&limit=1");
     const role=Array.isArray(result.data)?result.data[0]?.role:null;
     return ["owner","platform_admin","billing_admin"].includes(role);
   }
 
-  async function handle({method,path,ownerId,body={},query={},idempotencyKey=""}={}){
+  async function handle({method,path,ownerId,ownerAdmin=false,body={},query={},idempotencyKey=""}={}){
     const customerSuccessRoute=String(path||"").startsWith("/api/customer-success/")||String(path||"").startsWith("/api/admin/customer-success/");
     if(!billingEnabled&&!customerSuccessRoute)return error(503,"BILLING_DISABLED","Financial intelligence APIs are disabled until staging verification is complete.");
     if(!UUID.test(String(ownerId||"")))return error(401,"AUTH_REQUIRED","A verified Supabase account is required.");
@@ -386,7 +387,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{events:Array.isArray(events.data)?events.data:[]});
       }
       if(path==="/api/admin/subscriptions/grant"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"SUBSCRIPTION_ADMIN_REQUIRED","A platform owner or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"SUBSCRIPTION_ADMIN_REQUIRED","A platform owner or billing administrator role is required.");
         const customerId=String(body.customerId||"");
         const planCode=String(body.planCode||"").trim().toLowerCase();
         const reason=String(body.reason||"").trim().slice(0,500);
@@ -654,7 +655,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{refunds:Array.isArray(result.data)?result.data:[],limit,offset});
       }
       if(path==="/api/admin/billing/provider-readiness"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
         return response(200,{
           provider:"flutterwave",
           currentIntegrationApiVersion:"v4",
@@ -669,7 +670,7 @@ export function createFinancialIntelligenceApi({
         });
       }
       if(path==="/api/admin/subscriptions/reconciliation/resolve"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"SUBSCRIPTION_ADMIN_REQUIRED","A platform owner or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"SUBSCRIPTION_ADMIN_REQUIRED","A platform owner or billing administrator role is required.");
         const eventId=String(body.eventId||""),subscriptionId=String(body.subscriptionId||""),reason=String(body.reason||"").trim();
         if(!UUID.test(eventId)||!UUID.test(subscriptionId)||reason.length<3||reason.length>500)
           return error(400,"SUBSCRIPTION_RECONCILIATION_INPUT_INVALID","Provide a valid webhook event, exact subscription ID and a 3–500 character review reason.");
@@ -683,7 +684,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{reconciliation});
       }
       if(path==="/api/admin/subscriptions/reconciliation"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"SUBSCRIPTION_ADMIN_REQUIRED","A platform owner or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"SUBSCRIPTION_ADMIN_REQUIRED","A platform owner or billing administrator role is required.");
         const limit=Math.max(1,Math.min(100,Number(query.limit)||25));
         const result=await dbRequest("payment_webhook_events?select=id,event_type,payload_hash,processing_status,payload,received_at&provider=eq.flutterwave&event_type=eq.subscription.cancelled&processing_status=eq.needs_review&order=received_at.asc&limit="+limit);
         const events=(Array.isArray(result.data)?result.data:[]).map(row=>({
@@ -697,7 +698,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{events,limit,automatedEntitlementChanges:false});
       }
       if(path==="/api/admin/billing/recovery"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"BILLING_ADMIN_REQUIRED","A billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"BILLING_ADMIN_REQUIRED","A billing administrator role is required.");
         const limit=Math.max(1,Math.min(100,Number(query.limit)||50));
         const [attempts,notifications]=await Promise.all([
           dbRequest("payment_attempts?select=id,owner_id,payment_transaction_id,tx_ref,amount_minor,currency,status,failure_code,failure_message,attempt_number,next_retry_at,created_at&status=in.(failed,retry_scheduled,exhausted)&order=created_at.desc&limit="+limit),
@@ -714,7 +715,7 @@ export function createFinancialIntelligenceApi({
         });
       }
       if(path==="/api/admin/billing/recovery/expire-grace"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"BILLING_ADMIN_REQUIRED","A billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"BILLING_ADMIN_REQUIRED","A billing administrator role is required.");
         const result=await rpc("expire_due_subscriptions",{p_limit:Math.max(1,Math.min(500,Number(body.limit)||100))});
         return response(200,{...result,action:"expired_only_after_grace_deadline",providerChargesInitiated:false});
       }
@@ -726,17 +727,17 @@ export function createFinancialIntelligenceApi({
         return response(200,{assignment:assignment||{assigned:false,reason:"experiment_not_active"}});
       }
       if(path==="/api/admin/customer-success/growth"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const result=await rpc("customer_growth_admin_overview",{});
         return response(200,{growth:result||{cohorts:[],renewalWatchlist:[],cancellationReasons:[],experiments:[]}});
       }
       if(path==="/api/admin/finance/cashflow-forecast"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const forecast=await rpc("financial_cashflow_forecast_overview",{p_actor_id:ownerId});
         return response(200,{cashflowForecast:forecast||{scenarios:[],items:[],positions:[],limitations:["Cashflow forecast data is not available."]}});
       }
       if(path==="/api/admin/finance/cash-position"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const currency=String(body.currency||"").trim().toUpperCase(),available=Number(body.availableCashMinor),restricted=body.restrictedCashMinor==null?0:Number(body.restrictedCashMinor);
         const asOfDate=String(body.asOfDate||""),sourceType=String(body.sourceType||""),sourceReference=String(body.sourceReference||"").trim(),evidenceNote=String(body.evidenceNote||"").trim(),idempotencyKey=String(body.idempotencyKey||"");
         if(!/^[A-Z]{3}$/.test(currency)||!Number.isSafeInteger(available)||available<0||!Number.isSafeInteger(restricted)||restricted<0||!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)||!Number.isFinite(Date.parse(asOfDate+"T00:00:00Z"))||new Date(asOfDate+"T00:00:00Z").toISOString().slice(0,10)!==asOfDate||asOfDate>new Date().toISOString().slice(0,10)||!["bank_statement","bank_portal","cashbook","manual_attestation","other"].includes(sourceType)||sourceReference.length<3||sourceReference.length>240||evidenceNote.length<3||evidenceNote.length>1000||idempotencyKey.length<8||idempotencyKey.length>160)
@@ -745,7 +746,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{position});
       }
       if(path==="/api/admin/finance/cashflow-items"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const direction=String(body.direction||""),currency=String(body.currency||"").trim().toUpperCase(),amount=Number(body.amountMinor),expectedDate=String(body.expectedDate||"");
         const confidence=body.confidenceBps==null?10000:Number(body.confidenceBps),status=String(body.status||"planned"),sourceType=String(body.sourceType||"other");
         const sourceReference=String(body.sourceReference||"").trim(),description=String(body.description||"").trim(),idempotencyKey=String(body.idempotencyKey||"");
@@ -755,17 +756,17 @@ export function createFinancialIntelligenceApi({
         return response(201,{item});
       }
       if(path==="/api/admin/finance/liquidity-guardrails"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const guardrails=await rpc("financial_liquidity_guardrails_overview",{p_actor_id:ownerId});
         return response(200,{guardrails:guardrails||{policies:[],scenarios:[],limitations:["Liquidity guardrails are not available."]}});
       }
       if(path==="/api/admin/finance/liquidity-stress"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const overview=await rpc("financial_liquidity_stress_overview",{p_actor_id:ownerId});
         return response(200,{stress:overview||{scenarios:[],runs:[],contingencyOptions:[]}});
       }
       if(path==="/api/admin/finance/liquidity-stress-scenarios"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const name=String(body.name||"").trim(),currency=String(body.currency||"").trim().toUpperCase();
         const inflowReductionBps=Number(body.inflowReductionBps),outflowIncreaseBps=Number(body.outflowIncreaseBps),immediateCashShockMinor=Number(body.immediateCashShockMinor);
         const sourceReference=String(body.sourceReference||"").trim(),rationale=String(body.rationale||"").trim(),idempotencyKey=String(body.idempotencyKey||"");
@@ -777,14 +778,14 @@ export function createFinancialIntelligenceApi({
         return response(201,{scenario});
       }
       if(path==="/api/admin/finance/liquidity-stress-runs"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const scenarioId=String(body.scenarioId||"");
         if(!UUID.test(scenarioId))return error(400,"LIQUIDITY_STRESS_SCENARIO_ID_INVALID","A valid saved scenario ID is required.");
         const result=await rpc("run_financial_liquidity_stress_test",{p_actor_id:ownerId,p_scenario_id:scenarioId});
         return response(201,{result});
       }
       if(path==="/api/admin/finance/liquidity-contingency-options"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const currency=String(body.currency||"").trim().toUpperCase(),title=String(body.title||"").trim(),category=String(body.category||"");
         const estimatedCapacityMinor=Number(body.estimatedCapacityMinor),leadTimeHours=Number(body.leadTimeHours),availabilityStatus=String(body.availabilityStatus||"");
         const sourceReference=String(body.sourceReference||"").trim(),rationale=String(body.rationale||"").trim(),idempotencyKey=String(body.idempotencyKey||"");
@@ -798,13 +799,13 @@ export function createFinancialIntelligenceApi({
         return response(201,{option});
       }
       if(path==="/api/admin/finance/liquidity-alerts"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const refresh=await rpc("refresh_financial_liquidity_alerts",{p_actor_id:ownerId});
         const alerts=await rpc("financial_liquidity_alerts_overview",{p_actor_id:ownerId});
         return response(200,{refresh:refresh||{},alerts:alerts||{alerts:[]}});
       }
       if(path==="/api/admin/finance/liquidity-alert-events"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const alertId=String(body.alertId||""),eventType=String(body.eventType||""),note=String(body.note||"").trim();
         const assignedTo=String(body.assignedTo||"").trim(),dueDate=String(body.dueDate||""),idempotencyKey=String(body.idempotencyKey||"");
         const validDate=(value)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
@@ -817,7 +818,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{event});
       }
       if(path==="/api/admin/finance/liquidity-policies"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const currency=String(body.currency||"").trim().toUpperCase(),floor=Number(body.minimumCashFloorMinor),reserve=Number(body.reserveTargetMinor);
         const effectiveFrom=String(body.effectiveFrom||""),sourceReference=String(body.sourceReference||"").trim();
         const rationale=String(body.rationale||"").trim(),idempotencyKey=String(body.idempotencyKey||"");
@@ -830,7 +831,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{policy});
       }
       if(path==="/api/admin/finance/cashflow-reconciliation"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const today=new Date().toISOString().slice(0,10);
         const defaultFrom=new Date(Date.now()-90*86400000).toISOString().slice(0,10);
         const defaultTo=new Date(Date.now()+180*86400000).toISOString().slice(0,10);
@@ -842,7 +843,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{reconciliation:reconciliation||{items:[],currencies:[],limitations:["No reconciliation data is available."]}});
       }
       if(path==="/api/admin/finance/cashflow-actuals"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const cashflowItemId=String(body.cashflowItemId||""),amount=Number(body.amountMinor),actualDate=String(body.actualDate||"");
         const sourceType=String(body.sourceType||""),sourceReference=String(body.sourceReference||"").trim();
         const evidenceNote=String(body.evidenceNote||"").trim(),idempotencyKey=String(body.idempotencyKey||"");
@@ -852,22 +853,22 @@ export function createFinancialIntelligenceApi({
         return response(201,{actual});
       }
       if(path==="/api/admin/finance/predictive-overview"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_predictive_revenue_overview",{p_actor_id:ownerId});
         return response(200,{forecast:result||{currencies:[],limitations:["Forecast data is not yet available."]}});
       }
       if(path==="/api/admin/finance/revenue-movement"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_revenue_movement_overview",{p_actor_id:ownerId});
         return response(200,{movementIntelligence:result||{comparison:{available:false},movement:[],cohorts:[],limitations:["Revenue movement data is not yet available."]}});
       }
       if(path==="/api/admin/finance/revenue-retention"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_revenue_retention_overview",{p_actor_id:ownerId});
         return response(200,{intelligence:result||{retention:[],acquisition:[],forecastAccuracy:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/ai-cost-intelligence"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const month=String(body.periodMonth||"");
         const periodMonth=month||new Date().toISOString().slice(0,7)+"-01";
         if(!/^\d{4}-\d{2}-01$/.test(periodMonth)||!Number.isFinite(Date.parse(periodMonth+"T00:00:00Z"))||new Date(periodMonth+"T00:00:00Z").toISOString().slice(0,10)!==periodMonth)
@@ -876,7 +877,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{intelligence:result||{byProviderModel:[],byCustomer:[],unpricedEvents:0,limitations:[]}});
       }
       if(path==="/api/admin/finance/model-rate-cards"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const provider=query.provider?String(query.provider).trim().toLowerCase():null;
         const model=query.model?String(query.model).trim():null;
         const currency=query.currency?String(query.currency).trim().toUpperCase():null;
@@ -890,7 +891,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{catalog:result||{rateCards:[],count:0,limitations:[]}});
       }
       if(path==="/api/admin/finance/model-rate-cards"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const rate=body.rateCard||{};
         const provider=String(rate.provider||"").trim().toLowerCase();
         const model=String(rate.model||"").trim();
@@ -933,7 +934,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{rateCard:result});
       }
       if(path==="/api/admin/finance/resource-rates"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const provider=String(body.provider||"").trim().toLowerCase();
         const resourceType=String(body.resourceType||"");
         const unit=String(body.unit||"");
@@ -956,7 +957,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{rateCard:result});
       }
       if(path==="/api/admin/finance/resource-usage"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         let event;
         try{event=normalizeResourceUsage(body);}catch(err){return error(400,err.code||"RESOURCE_USAGE_INVALID",err.message||"Resource usage is invalid.");}
         const result=await rpc("record_ai_resource_usage_event",{
@@ -970,7 +971,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{resourceUsage:result});
       }
       if(path==="/api/admin/finance/resource-economics"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const periodMonth=String(query.periodMonth||body.periodMonth||new Date().toISOString().slice(0,7)+"-01");
         if(!/^\d{4}-\d{2}-01$/.test(periodMonth)||!Number.isFinite(Date.parse(periodMonth+"T00:00:00Z"))||
           new Date(periodMonth+"T00:00:00Z").toISOString().slice(0,10)!==periodMonth)
@@ -979,7 +980,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{economics:result||{byResource:[],byCustomer:[],topJobs:[],unpricedEvents:0,limitations:[]}});
       }
       if(path==="/api/admin/finance/model-performance"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         let event;
         try{event=normalizeModelPerformance(body);}catch(err){return error(400,err.code||"MODEL_PERFORMANCE_INVALID",err.message||"Model performance evidence is invalid.");}
         const result=await rpc("record_ai_model_performance_event",{p_actor_id:ownerId,
@@ -990,7 +991,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{performance:result});
       }
       if(path==="/api/admin/finance/model-routing/shadow"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         let request;
         try{request=normalizeShadowRoutingRequest(body);}catch(err){return error(400,err.code||"MODEL_ROUTE_REQUEST_INVALID",err.message||"Shadow routing constraints are invalid.");}
         const result=await rpc("recommend_ai_model_route_shadow",{p_actor_id:ownerId,
@@ -1000,7 +1001,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{recommendation:result||{decisionStatus:"insufficient_evidence",decisionMode:"shadow_only",executionChanged:false,candidates:[]}});
       }
       if(path==="/api/admin/finance/workload-telemetry"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         let event;
         try{event=normalizeWorkloadTelemetry(body);}catch(err){return error(400,err.code||"WORKLOAD_TELEMETRY_INVALID",err.message||"Workload telemetry is invalid.");}
         const result=await rpc("record_ai_workload_telemetry_event",{
@@ -1016,7 +1017,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{telemetry:result});
       }
       if(path==="/api/admin/finance/subscription-economics"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const month=String(query.periodMonth||new Date().toISOString().slice(0,7)+"-01");
         const monthDate=new Date(month+"T00:00:00Z");
         const limit=Number(query.limit||250);
@@ -1027,7 +1028,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{economics:result||{periodMonth:month,customers:[],byCurrency:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/workload-telemetry"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const month=String(query.periodMonth||new Date().toISOString().slice(0,7)+"-01");
         const monthDate=new Date(month+"T00:00:00Z");
         const limit=Number(query.limit||100);
@@ -1038,7 +1039,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{telemetry:result||{periodMonth:month,totals:{},byProviderModelOperation:[]}});
       }
       if(path==="/api/admin/finance/ai-usage"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         let event;
         try{event=normalizeGenAiUsage(body);}catch(err){return error(400,err.code||"AI_USAGE_EVENT_INVALID",err.message||"AI usage event is invalid.");}
         const {occurredAt,provider,requestedModel,responseModel,operation,status,ownerId:attributedOwner,
@@ -1062,7 +1063,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{usage:result});
       }
       if(path==="/api/admin/finance/ai-invoices/import"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const provider=String(body.provider||"").trim().toLowerCase();
         const invoiceReference=String(body.invoiceReference||"").trim();
         const currency=String(body.currency||"").trim().toUpperCase();
@@ -1101,21 +1102,21 @@ export function createFinancialIntelligenceApi({
         return response(200,{invoice:result});
       }
       if(path==="/api/admin/finance/ai-invoices/reconcile"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const importId=String(body.importId||"");
         if(!UUID.test(importId))return error(400,"AI_INVOICE_IMPORT_ID_INVALID","Provide a valid invoice import ID.");
         const result=await rpc("reconcile_ai_provider_invoice",{p_actor_id:ownerId,p_import_id:importId});
         return response(200,{reconciliation:result});
       }
       if(path==="/api/admin/finance/ai-invoices/post-to-ledger"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const importId=String(body.importId||"");
         if(!UUID.test(importId))return error(400,"AI_INVOICE_IMPORT_ID_INVALID","Provide a valid invoice import ID.");
         const result=await rpc("post_verified_ai_invoice_to_service_cost_ledger",{p_actor_id:ownerId,p_import_id:importId});
         return response(200,{posting:result});
       }
       if(path==="/api/admin/finance/ai-cost-anomalies"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const periodMonth=String(body.periodMonth||new Date().toISOString().slice(0,7)+"-01");
         if(!/^\d{4}-\d{2}-01$/.test(periodMonth)||!Number.isFinite(Date.parse(periodMonth+"T00:00:00Z"))||new Date(periodMonth+"T00:00:00Z").toISOString().slice(0,10)!==periodMonth)
           return error(400,"AI_COST_PERIOD_INVALID","Provide a valid reporting month.");
@@ -1124,7 +1125,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{anomalies:result||{spendAnomalies:[],unpricedUsage:[],invoiceExceptions:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/margin-policies"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const scopeType=String(body.scopeType||"");
         const attributedOwner=body.ownerId==null||body.ownerId===""?null:String(body.ownerId);
         const currency=String(body.currency||"").trim().toUpperCase();
@@ -1148,12 +1149,12 @@ export function createFinancialIntelligenceApi({
         return response(200,{policy:result});
       }
       if(path==="/api/admin/finance/margin-alerts/evaluate"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("evaluate_financial_margin_alerts",{p_actor_id:ownerId});
         return response(200,{evaluation:result||{evaluatedCustomers:0,policiesApplied:0,alertsCreated:0,alerts:[]}});
       }
       if(path==="/api/admin/finance/margin-alerts"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const limit=query.limit==null?50:Number(query.limit);
         if(!Number.isSafeInteger(limit)||limit<1||limit>200)
           return error(400,"FINANCIAL_ALERT_LIMIT_INVALID","Alert limit must be an integer between 1 and 200.");
@@ -1161,12 +1162,12 @@ export function createFinancialIntelligenceApi({
         return response(200,{marginAlerts:result||{alerts:[],count:0}});
       }
       if(path==="/api/admin/finance/profitability"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
         return response(200,{profitability:result||{byCurrency:[],customers:[],sharedCosts:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/scenario-baseline"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const month=String(query.periodMonth||new Date().toISOString().slice(0,7)+"-01");
         const monthDate=new Date(month+"T00:00:00Z");
         if(month.length!==10||month.slice(7)!=="-01"||Number.isNaN(monthDate.getTime())||monthDate.toISOString().slice(0,10)!==month)
@@ -1175,14 +1176,14 @@ export function createFinancialIntelligenceApi({
         return response(200,{baseline:baseline||{periodMonth:month,byCurrency:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/scenarios"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const limit=query.limit==null?25:Number(query.limit);
         if(!Number.isSafeInteger(limit)||limit<1||limit>100)return error(400,"FINANCIAL_SCENARIO_LIMIT_INVALID","Scenario snapshot limit must be an integer between 1 and 100.");
         const result=await rpc("list_financial_scenario_snapshots",{p_actor_id:ownerId,p_limit:limit});
         return response(200,{...result,source:"immutable saved scenario snapshots"});
       }
       if(path==="/api/admin/finance/scenarios"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const scenarioName=String(body.scenarioName||"").trim();
         const idempotencyKey=String(body.idempotencyKey||"");
         const rawInput=body.input;
@@ -1217,7 +1218,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/customer-lifetime-acquisition-economics"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const month=String(query.periodMonth||new Date().toISOString().slice(0,7)+"-01");
         const monthDate=new Date(month+"T00:00:00Z");
         const discountRateBps=Number(query.discountRateBps??100);
@@ -1233,7 +1234,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{economics:result||{periodMonth:month,byCurrency:[],channels:[],campaigns:[],customers:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/profitability-trends"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const months=query.months==null?12:Number(query.months);
         if(!Number.isSafeInteger(months)||months<3||months>36)
           return error(400,"FINANCIAL_TREND_RANGE_INVALID","Trend period must be an integer between 3 and 36 months.");
@@ -1241,14 +1242,14 @@ export function createFinancialIntelligenceApi({
         return response(200,{trends:result||{periods:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/close"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const subjectOwnerId=String(query.ownerId||ownerId);
         if(!UUID.test(subjectOwnerId))return error(400,"FINANCIAL_CLOSE_OWNER_INVALID","ownerId must be a verified account UUID.");
         const overview=await rpc("get_financial_close_overview",{p_owner_id:subjectOwnerId});
         return response(200,{close:overview||{periods:[],tasks:[],approvals:[]}});
       }
       if(path==="/api/admin/finance/close/commands"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         try{
           const command=String(body.command||"");
           const eventTypes={
@@ -1285,7 +1286,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/audit/events"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         try{
           const auditKey=String(body.idempotencyKey||idempotencyKey||"");
           const subjectOwnerId=String(body.subjectOwnerId||ownerId);
@@ -1317,7 +1318,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/audit/events"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const subjectOwnerId=String(query.ownerId||ownerId);if(!UUID.test(subjectOwnerId))return error(400,"FINANCIAL_AUDIT_OWNER_INVALID","ownerId must be a verified account UUID.");
         const after=Number(query.afterSequence||0),limit=Math.min(500,Math.max(1,Number(query.limit)||100));
         if(!Number.isSafeInteger(after)||after<0)return error(400,"FINANCIAL_AUDIT_CURSOR_INVALID","afterSequence must be a non-negative integer.");
@@ -1326,7 +1327,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{events:rows.data||[],head:head||{sequence:0,headHash:"0".repeat(64)},pagination:{afterSequence:after,limit,returned:(rows.data||[]).length}});
       }
       if(path==="/api/admin/finance/audit/export"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const subjectOwnerId=String(query.ownerId||ownerId);if(!UUID.test(subjectOwnerId))return error(400,"FINANCIAL_AUDIT_OWNER_INVALID","ownerId must be a verified account UUID.");
         const head=await rpc("get_financial_audit_head",{p_owner_id:subjectOwnerId});
         const rows=[];let offset=0;
@@ -1343,7 +1344,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{bundle});
       }
       if(path==="/api/admin/finance/audit/verify"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const subjectOwnerId=String(query.ownerId||ownerId);if(!UUID.test(subjectOwnerId))return error(400,"FINANCIAL_AUDIT_OWNER_INVALID","ownerId must be a verified account UUID.");
         const head=await rpc("get_financial_audit_head",{p_owner_id:subjectOwnerId});
         const records=[];let offset=0;
@@ -1358,7 +1359,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{verification:{...result,complete,valid:result.valid&&complete,storedHead:head||{sequence:0,headHash:"0".repeat(64)},limitations:[...result.limitations,...(!complete?["The full chain exceeds the 5,000-record verification limit or could not be fully retrieved; this response is not a complete verification."]:[])]}});
       }
       if(path==="/api/admin/finance/close/readiness"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         try{
           const assessment=assessFinancialCloseReadiness({
             period:body.period,asOf:body.asOf,evidence:body.evidence,
@@ -1370,7 +1371,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/reconciliation-preview"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const hasInvoices=Array.isArray(body.invoiceHeaders);
         const hasInvoiceUsage=Array.isArray(body.usageEvents)||(Array.isArray(body.invoiceLines)&&!hasInvoices);
         const hasSettlement=Array.isArray(body.statementRows)||Array.isArray(body.payments);
@@ -1396,7 +1397,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/workload-variance"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         try{
           const variance=analyzeWorkloadCostVariance({
             estimate:body.estimate,actuals:body.actuals,
@@ -1408,7 +1409,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/workload-estimates"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         try{
           const estimate=estimateWorkloadEconomics({
             rateCard:body.rateCard,workload:body.workload,pricing:body.pricing,
@@ -1420,7 +1421,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/model-economics-comparison"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         try{
           const comparison=compareWorkloadCandidates({
             rateCards:body.rateCards,workload:body.workload,pricing:body.pricing,
@@ -1432,7 +1433,7 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/shared-cost-allocations"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const months=query.months==null?12:Number(query.months);
         if(!Number.isSafeInteger(months)||months<1||months>36)
           return error(400,"SHARED_ALLOCATION_RANGE_INVALID","Allocation report period must be an integer between 1 and 36 months.");
@@ -1440,7 +1441,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{allocations:result||{policies:[],batches:[],customers:[],limitations:[]}});
       }
       if(path==="/api/admin/finance/shared-cost-allocation-policies"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const category=String(body.costCategory||"");
         const driverType=String(body.driverType||"");
         const currency=String(body.currency||"").trim().toUpperCase();
@@ -1463,7 +1464,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{policy:result});
       }
       if(path==="/api/admin/finance/shared-cost-allocations/run"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const periodMonth=String(body.periodMonth||"");
         const currency=String(body.currency||"").trim().toUpperCase();
         const category=String(body.costCategory||"");
@@ -1478,7 +1479,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{run:result});
       }
       if(path==="/api/admin/finance/service-cost"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const periodMonth=String(body.periodMonth||"");
         const attributedOwnerId=body.ownerId==null||body.ownerId===""?null:String(body.ownerId);
         const category=String(body.category||"");
@@ -1506,12 +1507,12 @@ export function createFinancialIntelligenceApi({
         return response(200,{cost:result});
       }
       if(path==="/api/admin/finance/revenue-retention/snapshot"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("capture_subscription_revenue_snapshot",{p_actor_id:ownerId});
         return response(200,{snapshot:result});
       }
       if(path==="/api/admin/finance/acquisition-spend"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const periodMonth=String(body.periodMonth||"");
         const channel=String(body.channel||"").trim().toLowerCase();
         const campaign=String(body.campaign||"").trim();
@@ -1530,7 +1531,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{spend:result});
       }
       if(path==="/api/admin/finance/acquisition-attribution"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const attributedOwnerId=String(body.ownerId||"");
         const channel=String(body.channel||"").trim().toLowerCase();
         const campaign=String(body.campaign||"").trim();
@@ -1549,7 +1550,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{attribution:result});
       }
       if(path==="/api/admin/customer-success/experiments"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const experimentKey=String(body.experimentKey||"").trim();
         const name=String(body.name||"").trim();
         const hypothesis=String(body.hypothesis||"").trim();
@@ -1568,7 +1569,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{experiment:result});
       }
       if(path==="/api/admin/customer-success/experiments"&&method==="PATCH"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const experimentId=String(body.experimentId||""),status=String(body.status||"");
         if(!UUID.test(experimentId)||!["draft","running","paused","completed"].includes(status))
           return error(400,"GROWTH_EXPERIMENT_STATUS_INVALID","A valid experiment ID and status are required.");
@@ -1576,12 +1577,12 @@ export function createFinancialIntelligenceApi({
         return response(200,{experiment:result});
       }
       if(path==="/api/admin/customer-success/interventions"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const result=await dbRequest("customer_success_interventions?select=id,owner_id,intervention_type,status,reason,outcome,created_at,updated_at,resolved_at&order=created_at.desc&limit=100");
         return response(200,{interventions:Array.isArray(result.data)?result.data:[]});
       }
       if(path==="/api/admin/customer-success/interventions"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const customerId=String(body.ownerId||""),type=String(body.type||""),reason=String(body.reason||"").trim();
         if(!UUID.test(customerId)||!["onboarding_help","first_value_nudge","usage_guidance","renewal_checkin","payment_recovery","winback"].includes(type)||reason.length<3||reason.length>500)
           return error(400,"CUSTOMER_INTERVENTION_INVALID","A customer, supported intervention type and reason are required.");
@@ -1589,7 +1590,7 @@ export function createFinancialIntelligenceApi({
         return response(201,{intervention:result});
       }
       if(path==="/api/admin/customer-success/interventions"&&method==="PATCH"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const interventionId=String(body.interventionId||""),status=String(body.status||""),outcome=body.outcome==null?null:String(body.outcome);
         const allowedOutcomes=["renewed","reactivated","expanded","engaged","no_change","declined","unreachable","not_applicable"];
         if(!UUID.test(interventionId)||!["approved","dismissed","completed"].includes(status)||
@@ -1599,12 +1600,12 @@ export function createFinancialIntelligenceApi({
         return response(200,{intervention:result});
       }
       if(path==="/api/admin/customer-success/overview"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"CUSTOMER_SUCCESS_ADMIN_REQUIRED","A platform or billing administrator role is required.");
         const result=await rpc("customer_success_admin_overview",{});
         return response(200,{overview:result||{customers:[],totalCustomers:0,healthy:0,watch:0,atRisk:0,critical:0}});
       }
       if(path==="/api/admin/finance/summary"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
         const from=String(query.from||"").slice(0,30),to=String(query.to||"").slice(0,30);
         const validPeriod=from&&to&&/^\d{4}-\d{2}-\d{2}$/.test(from)&&/^\d{4}-\d{2}-\d{2}$/.test(to);
         const paymentDateFilter=validPeriod?"&and=(created_at.gte."+from+"T00:00:00Z,created_at.lte."+to+"T23:59:59Z)":"";
@@ -1628,7 +1629,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{period:validPeriod?{from,to}:null,byCurrency,reconciliationRequired:true,sourceTruncated:paymentRows.length===1000||refundRows.length===1000||disputeRows.length===1000,sourceLimit:1000,source:"provider-backed transaction records"});
       }
       if(path==="/api/admin/finance/disputes"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const limit=Math.max(1,Math.min(200,Number(query.limit)||100));
         const casesResult=await dbRequest("chargeback_cases?select=id,owner_id,payment_transaction_id,provider,provider_case_id,amount_minor,currency,reason,status,stage,response_due_at,outcome_at,provider_reference,created_at,updated_at&order=response_due_at.asc.nullslast&limit="+limit);
         const cases=Array.isArray(casesResult.data)?casesResult.data:[];
@@ -1644,7 +1645,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{cases,evidence,deadlines,limit,source:"provider-backed dispute records"});
       }
       if(path==="/api/admin/finance/disputes/evidence"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const caseId=String(body.caseId||"");
         const evidenceType=String(body.evidenceType||"");
         const status=String(body.status||"");
@@ -1664,7 +1665,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{evidence});
       }
       if(path==="/api/admin/finance/refunds"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
         if(!refundsEnabled)return error(503,"REFUNDS_DISABLED","Refund initiation is disabled.");
         const paymentId=String(body.paymentTransactionId||"");
         const amountMinor=Number(body.amountMinor);
@@ -1713,13 +1714,13 @@ export function createFinancialIntelligenceApi({
         }
       }
       if(path==="/api/admin/finance/reconcile"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
         const result=await reconcilePendingRefunds({limit:100});
         await rpc("write_financial_admin_audit",{p_actor_id:ownerId,p_action:"finance.refunds.reconcile",p_resource_type:"refund_batch",p_resource_id:randomUUID(),p_reason:"Administrator initiated pending refund reconciliation",p_request_id:randomUUID(),p_metadata:{checked:result.checked}});
         return response(200,result);
       }
       if(path==="/api/admin/finance/command-centre"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const from=String(query.from||"").slice(0,30),to=String(query.to||"").slice(0,30);
         const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
         if((from&&!validDate(from))||(to&&!validDate(to))||(from&&to&&to<from))return error(400,"FINANCE_PERIOD_INVALID","Use a valid inclusive date range.");
@@ -1729,7 +1730,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{...data,generatedAt:new Date().toISOString(),source:"verified local payment, refund and subscription records"});
       }
       if(path==="/api/admin/finance/customer"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const customerId=String(query.ownerId||"");
         if(!UUID.test(customerId))return error(400,"CUSTOMER_ID_INVALID","A valid customer ID is required.");
         const [payments,subscriptions,refunds,attempts,disputes]=await Promise.all([
@@ -1744,13 +1745,13 @@ export function createFinancialIntelligenceApi({
         return response(200,{customerId,payments:rows(payments),subscriptions:rows(subscriptions),refunds:rows(refunds),paymentAttempts:rows(attempts),chargebacks:rows(disputes)});
       }
       if(path==="/api/admin/finance/audit"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const limit=Math.max(1,Math.min(200,Number(query.limit)||50));
         const result=await dbRequest("financial_admin_audit?select=id,actor_id,actor_role,action,resource_type,resource_id,reason,request_id,metadata,created_at&order=created_at.desc&limit="+limit);
         return response(200,{events:Array.isArray(result.data)?result.data:[],limit,immutable:true});
       }
       if(path==="/api/admin/finance/export"&&method==="GET"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const kind=String(query.kind||"payments");
         const limit=Math.max(1,Math.min(1000,Number(query.limit)||1000));
         const allowed={
@@ -1767,7 +1768,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{kind,generatedAt:new Date().toISOString(),rows:Array.isArray(data.data)?data.data:[],truncated:Array.isArray(data.data)&&data.data.length===limit});
       }
       if(path==="/api/admin/finance/settlements/reconcile"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const from=String(body.from||"").slice(0,10),to=String(body.to||"").slice(0,10);
         const dateOk=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
         if(!dateOk(from)||!dateOk(to)||to<from)return error(400,"SETTLEMENT_PERIOD_INVALID","Provide a valid settlement date range.");
@@ -1817,7 +1818,7 @@ export function createFinancialIntelligenceApi({
         return response(200,{from,to,checked:results.length,results,truncated,provider:"flutterwave",note:"Settlements without complete provider charge details or exact local charge matches remain review_required; no discrepancy is silently marked as reconciled."});
       }
       if(path==="/api/admin/finance/reconciliation-exceptions/resolve"&&method==="POST"){
-        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!await requireAdmin(ownerId,ownerAdmin))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const exceptionId=String(body.exceptionId||""),status=String(body.status||""),reason=String(body.reason||"").trim();
         if(!UUID.test(exceptionId)||!["investigating","resolved","accepted_difference"].includes(status)||reason.length<3||reason.length>500)
           return error(400,"RECONCILIATION_RESOLUTION_INVALID","Provide an exception, valid status and a reason.");
