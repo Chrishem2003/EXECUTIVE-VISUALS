@@ -39,9 +39,9 @@ begin
    v_item:=p_snapshot->'shots'->v_index;
    v_hash:=p_shot_hashes[v_index+1];
    if pg_catalog.jsonb_typeof(v_item)<>'object'
-      or pg_catalog.coalesce(v_item->>'provider','')=''
-      or pg_catalog.coalesce(v_item->>'model','')=''
-      or pg_catalog.coalesce(v_item->>'estimatedCostMicros','') !~ '^[1-9][0-9]*$'
+      or coalesce(v_item->>'provider','')=''
+      or coalesce(v_item->>'model','')=''
+      or coalesce(v_item->>'estimatedCostMicros','') !~ '^[1-9][0-9]*$'
       or v_hash !~ '^[a-f0-9]{64}$'
       or ((v_item->>'approvedMaxAmountMicros') is not null and
           ((v_item->>'approvedMaxAmountMicros') !~ '^[1-9][0-9]*$' or
@@ -119,7 +119,7 @@ create or replace function executive_visuals.get_video_generation_approval_for_e
 language sql security definer set search_path=''
 as $function$
  select pg_catalog.to_jsonb(a),
-        pg_catalog.coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+        coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
           'approval_id',s.approval_id,'shot_index',s.shot_index,'owner_id',s.owner_id,
           'project_id',s.project_id,'provider',s.provider,'model',s.model,
           'request_hash',s.request_hash,'estimated_cost_micros',s.estimated_cost_micros,
@@ -175,10 +175,10 @@ begin
       or v_item->>'provider' is distinct from v_shot.provider
       or v_item->>'model' is distinct from v_shot.model
       or (v_item->>'estimatedCostMicros')::bigint is distinct from v_shot.estimated_cost_micros
-      or pg_catalog.coalesce(v_reservation->>'reservedCredits','') !~ '^[1-9][0-9]*$' then
+      or coalesce(v_reservation->>'reservedCredits','') !~ '^[1-9][0-9]*$' then
      raise exception 'VIDEO_APPROVAL_SNAPSHOT_MISMATCH' using errcode='22023';
    end if;
-   v_approved_max:=pg_catalog.coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
+   v_approved_max:=coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
    if v_approved_max<v_shot.estimated_cost_micros or v_approved_max>v_approval.budget_ceiling_micros then
      raise exception 'VIDEO_APPROVAL_BUDGET_CEILING_INVALID' using errcode='22023';
    end if;
