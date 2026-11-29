@@ -1221,6 +1221,8 @@ export function createAppServer() {
               result=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:target.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
             }else{
               const status=await setSupabaseUserBan({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:target.id,suspended:action==="suspend"});
+              if(action==="suspend"&&!status.isSuspended)throw Object.assign(new Error("Supabase did not confirm the account ban."),{code:"ADMIN_SUSPENSION_NOT_CONFIRMED",status:502});
+              if(action==="restore"&&status.isSuspended)throw Object.assign(new Error("Supabase did not confirm that the account ban was lifted."),{code:"ADMIN_RESTORATION_NOT_CONFIRMED",status:502});
               result={...status};
               if(action==="suspend"){
                 try{
