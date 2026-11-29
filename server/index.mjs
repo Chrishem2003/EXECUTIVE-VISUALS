@@ -1236,7 +1236,7 @@ export function createAppServer() {
               Promise.resolve(listAdminOperationAudit(db,{limit:200})),
               listSupabaseAdminAudit({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,limit:url.searchParams.get("limit")||100})
             ]);
-            const durable=remoteEvents.map(event=>({id:event.id,ownerId:event.ownerId,email:db.prepare("SELECT email FROM users WHERE id=?").get(event.ownerId)?.email||"Account",eventType:event.eventType,subjectType:event.subjectType,subjectId:event.subjectId,createdAt:event.createdAt,durable:true}));
+            const durable=remoteEvents.map(event=>({id:event.id,ownerId:event.ownerId,customerId:event.customerId||null,email:db.prepare("SELECT email FROM users WHERE id=?").get(event.ownerId)?.email||"Account",eventType:event.eventType,subjectType:event.subjectType,subjectId:event.subjectId,createdAt:event.createdAt,durable:true}));
             const events=[...durable,...localEvents.map(event=>({...event,durable:false}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,200);
             send(res,200,{events,durableEvents:durable.length,localEvents:localEvents.length},cors);return;
           }catch(error){fail(res,503,error.code||"ADMIN_AUDIT_STORE_UNAVAILABLE","Durable administrator audit history could not be loaded.");return;}
