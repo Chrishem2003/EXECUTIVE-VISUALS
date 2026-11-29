@@ -52,7 +52,7 @@ import { ensureTransformationPlanSchema, createTransformationPlan, approveTransf
 import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, revokeSupabaseSessionGlobally, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
-import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor } from "./supabase-mfa-auth.mjs";
+import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity } from "./owner-admin-security.mjs";
 import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
@@ -1027,16 +1027,15 @@ export function createAppServer() {
           if(!rateAllowed("owner-mfa-unenroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator removal attempts.");return;}
           const factorId=unenrollMatch[1],factorResponse=await listSupabaseMfaFactors(mfaConfig);
           const allFactors=Array.isArray(factorResponse?.factors)?factorResponse.factors:[];
-          const targetFactor=allFactors.find(f=>String(f.id||"")===factorId&&f.factor_type==="totp");
-          if(!targetFactor){fail(res,404,"MFA_FACTOR_NOT_FOUND","That authenticator factor is not registered to this owner account.");return;}
-          const verifiedCount=allFactors.filter(f=>f.factor_type==="totp"&&f.status==="verified").length;
-          if(targetFactor.status==="verified"&&verifiedCount<=1){fail(res,409,"MFA_LAST_FACTOR_PROTECTED","Add and verify a backup authenticator before removing the last verified factor.");return;}
+          let removalCheck;try{removalCheck=assertSupabaseMfaFactorRemovalAllowed(allFactors,factorId);}
+          catch(error){fail(res,error.status||400,error.code||"MFA_FACTOR_REMOVAL_DENIED",error.message||"Authenticator removal was denied.");return;}
+          const targetFactor=removalCheck.target,verifiedCount=removalCheck.verifiedCount;
           await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.factor_removal_requested",subjectId:factorId,assuranceLevel:"aal2",details:{factorType:"totp"}});
           try{await unenrollSupabaseMfaFactor({...mfaConfig,factorId});}
           catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.factor_removal_failed",subjectId:factorId,assuranceLevel:"aal2",details:{code:String(error.code||"MFA_UNENROLL_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.factor_removal_failed","mfa_factor",factorId,{code:error.code||"MFA_UNENROLL_FAILED"});fail(res,error.status||502,error.code||"MFA_UNENROLL_FAILED","Supabase could not remove the authenticator factor.");return;}
           await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.factor_removed",subjectId:factorId,assuranceLevel:"aal2",details:{factorType:"totp"}}).catch(()=>{});
           audit(db,user.id,"owner.mfa.factor_removed","mfa_factor",factorId,{factorType:"totp"});
-          send(res,200,{removed:true,remainingVerifiedFactors:verifiedCount-(targetFactor.status==="verified"?1:0)},cors);return;
+          send(res,200,{removed:true,remainingVerifiedFactors:removalCheck.remainingVerifiedFactors},cors);return;
         }
         if(path==="/api/security/owner/mfa/challenge"&&req.method==="POST"){
           if(!rateAllowed("owner-mfa-challenge:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator challenges.");return;}
