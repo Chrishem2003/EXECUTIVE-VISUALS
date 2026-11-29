@@ -75,17 +75,33 @@ export async function revokeSupabaseUserSessions({store,userId,supabaseUrl,publi
  throw failure(lastError?.message||"Supabase could not confirm global session revocation.","SESSION_REVOCATION_UNCONFIRMED",503);
 }
 
+export async function writeSupabaseSecurityEvent({supabaseUrl,serviceRoleKey,actorId,eventType,subjectId="",assuranceLevel="unknown",details={},fetchImpl=fetch}={}){
+ if(!UUID.test(String(actorId||"")))throw failure("A valid security event actor is required.","SECURITY_EVENT_ACTOR_INVALID",400);
+ if(!/^[a-z][a-z0-9_.-]{2,95}$/.test(String(eventType||"")))throw failure("Security event type is invalid.","SECURITY_EVENT_TYPE_INVALID",400);
+ const safeDetails=details&&typeof details==="object"&&!Array.isArray(details)?details:{};
+ return request({supabaseUrl,serviceRoleKey,path:"/rest/v1/owner_security_events",method:"POST",profile:"executive_visuals",body:{
+  actor_id:actorId,event_type:eventType,subject_id:String(subjectId||"").slice(0,180),
+  assurance_level:["aal1","aal2"].includes(assuranceLevel)?assuranceLevel:"unknown",details:safeDetails
+ },fetchImpl});
+}
 export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=100,fetchImpl=fetch}={}){
  const bounded=Math.max(1,Math.min(200,Number.isFinite(Number(limit))?Math.trunc(Number(limit)):100));
- const path="/rest/v1/financial_admin_audit?select=id,actor_id,action,resource_type,resource_id,created_at&order=created_at.desc&limit="+bounded;
- const rows=await request({supabaseUrl,serviceRoleKey,path,fetchImpl,profile:"executive_visuals"});
- return (Array.isArray(rows)?rows:[]).slice(0,bounded).map(row=>({
+ const [financial,security]=await Promise.all([
+  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/financial_admin_audit?select=id,actor_id,action,resource_type,resource_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"}),
+  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/owner_security_events?select=id,actor_id,event_type,subject_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"})
+ ]);
+ const financeRows=(Array.isArray(financial)?financial:[]).map(row=>({
   id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:String(row.action||"").slice(0,100),
   subjectType:String(row.resource_type||"").slice(0,80),subjectId:String(row.resource_id||"").slice(0,180),
-  createdAt:row.created_at||null
+  createdAt:row.created_at||null,durable:true
  }));
+ const securityRows=(Array.isArray(security)?security:[]).map(row=>({
+  id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:String(row.event_type||"").slice(0,100),
+  subjectType:"owner_security",subjectId:String(row.subject_id||"").slice(0,180),
+  createdAt:row.created_at||null,durable:true
+ }));
+ return [...financeRows,...securityRows].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,bounded);
 }
-
 export async function getSupabasePlatformAdminRole({supabaseUrl,serviceRoleKey,userId,fetchImpl=fetch}={}){
  if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
  const path="/rest/v1/platform_admins?select=user_id,role&user_id=eq."+encodeURIComponent(userId)+"&limit=1";
