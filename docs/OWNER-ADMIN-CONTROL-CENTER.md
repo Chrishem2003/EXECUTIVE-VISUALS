@@ -17,7 +17,7 @@ The Supabase staging project `bokxljngydmqrmktofwm` now has the initial owner ro
 
 ## Owner session recovery
 
-The owner can explicitly revoke every owner session, including the current browser. This requires AAL2, a same-origin POST, rate limiting and a reason. On success, all owner sessions are revoked, local session records are removed, and the current browser cookies are cleared. The owner must sign in again and complete MFA.
+The owner can explicitly revoke every owner session, including the current browser. This requires AAL2, a same-origin POST, rate limiting and a reason. On success, all owner sessions are revoked, local session records are removed, and the current browser cookies are cleared. The owner must sign in again and complete MFA. As with all Supabase global sign-outs, already-issued JWT access tokens may remain acceptable to stateless database verifiers until expiry; application APIs additionally require a live Supabase user check and an active encrypted app-session record.
 
 ## Audit and monitoring
 
