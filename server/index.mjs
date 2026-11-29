@@ -969,6 +969,26 @@ export function createAppServer() {
         const safeFactors=(Array.isArray(factors?.factors)?factors.factors:[]).map(f=>({id:String(f.id||""),factor_type:String(f.factor_type||""),friendly_name:String(f.friendly_name||"Authenticator").slice(0,80),status:String(f.status||"unverified"),created_at:f.created_at||null})).filter(f=>/^[0-9a-f-]{36}$/i.test(f.id));
         res.setHeader("cache-control","no-store");send(res,200,{ownerIdentity:true,emailVerified:true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:isPlatformAdministrator(user),factors:safeFactors},cors);return;
       }
+      if(path==="/api/security/owner/sessions/revoke-all"&&req.method==="POST"){
+        if(AUTH_MODE!=="supabase"||!isPlatformAdministrator(user)){fail(res,403,"OWNER_AAL2_REQUIRED","Only the verified owner with an AAL2 session may revoke all owner sessions.");return;}
+        if(!supabaseSessionStore||!SUPABASE_SERVER_KEY){fail(res,503,"OWNER_SESSION_REVOCATION_UNAVAILABLE","Encrypted session storage and server-side Supabase audit credentials are required.");return;}
+        try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+        catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+        if(!rateAllowed("owner-revoke-all:"+user.id,1,300000)){fail(res,429,"RATE_LIMITED","Owner-wide session revocation is limited to one attempt every five minutes.");return;}
+        const body=await readJson(req,12*1024),reason=String(body.reason||"").trim().slice(0,500);
+        if(reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide an audit reason of at least 8 characters.");return;}
+        const auditBase={supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,subjectType:"owner",subjectId:user.id};
+        try{
+          await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_requested",details:{reason}});
+          const result=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:user.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
+          await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revoked",details:{reason,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked}});
+          audit(db,user.id,"platform_admin.owner_sessions_revoked","owner",user.id,{reason,revokedSessions:result.revokedSessions});
+          clearSupabaseSessionCookies(res);send(res,200,{ok:true,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked,reauthenticationRequired:true},cors);return;
+        }catch(error){
+          await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_failed",details:{reason,code:String(error.code||"SESSION_REVOCATION_FAILED").slice(0,100)}}).catch(()=>{});
+          fail(res,error.status||503,error.code||"SESSION_REVOCATION_FAILED",String(error.message||"Owner sessions could not be revoked with confirmation.").slice(0,300));return;
+        }
+      }
       if(path.startsWith("/api/security/owner/mfa/")){
         if(AUTH_MODE!=="supabase"||!isPlatformOwnerIdentity(user)){fail(res,403,"OWNER_REQUIRED","Only the verified owner account may manage owner authentication.");return;}
         if(!supabaseSessionStore){fail(res,503,"MFA_UNAVAILABLE","Supabase session storage is not configured.");return;}
