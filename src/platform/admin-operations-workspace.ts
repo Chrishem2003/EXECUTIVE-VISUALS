@@ -104,7 +104,7 @@ export async function loadAdminOperationsWorkspace(){
 function paint(){const view=document.querySelector<HTMLElement>("#view");if(view?.dataset.adminOperations==="true")view.innerHTML=renderAdminOperationsWorkspace();}
 export function initAdminOperationsWorkspace(){
  document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
- document.addEventListener("submit",event=>{
+ document.addEventListener("submit",async event=>{
   const target=event.target as HTMLElement;
   const accessForm=target.closest<HTMLFormElement>("[data-admin-user-access]");
   if(accessForm){
