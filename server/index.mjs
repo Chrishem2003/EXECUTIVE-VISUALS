@@ -54,7 +54,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity } from "./owner-admin-security.mjs";
-import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
+import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
