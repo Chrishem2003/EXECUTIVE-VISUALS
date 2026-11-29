@@ -9,7 +9,7 @@ function row(id,{ownerId=owner,name="Campaign",description="Launch assets",setti
  return{id,owner_id:ownerId,name,description,settings_json:JSON.stringify(settings),revision,created_at:stamp,updated_at:stamp,archived_at:archivedAt};
 }
 function database(seed=[]){
- const rows=new Map(seed.map(x=>[x.id,{...x}])),events=[];
+ const rows=new Map(seed.map(x=>[x.id,{id:x.id,ownerId:x.ownerId??x.owner_id,name:x.name,description:x.description||"",settings:x.settings??JSON.parse(x.settings_json||"{}"),revision:Number(x.revision||1),createdAt:x.createdAt??x.created_at??stamp,updatedAt:x.updatedAt??x.updated_at??stamp,archivedAt:x.archivedAt??x.archived_at??null}])),events=[];
  return{
   rows,events,
   prepare(sql){
