@@ -44,9 +44,14 @@ export async function startNeonStagingWorkerProcess({
     storageSecretAccessKey: String(env.NEON_WORKER_STORAGE_SECRET_ACCESS_KEY || ""),
     storageBucket: String(env.NEON_WORKER_STORAGE_BUCKET || "").trim()
   };
-  const missingWorkerCredentials = Object.entries(workerCredentials)
-    .filter(([, value]) => !value)
-    .map(([key]) => key);
+  const missingWorkerCredentials = [
+    ["NEON_WORKER_DATABASE_URL", workerCredentials.databaseUrl],
+    ["NEON_WORKER_STORAGE_ENDPOINT", workerCredentials.storageEndpoint],
+    ["NEON_WORKER_STORAGE_REGION", workerCredentials.storageRegion],
+    ["NEON_WORKER_STORAGE_ACCESS_KEY_ID", workerCredentials.storageAccessKeyId],
+    ["NEON_WORKER_STORAGE_SECRET_ACCESS_KEY", workerCredentials.storageSecretAccessKey],
+    ["NEON_WORKER_STORAGE_BUCKET", workerCredentials.storageBucket]
+  ].filter(([, value]) => !value).map(([key]) => key);
   if (missingWorkerCredentials.length) {
     throw new Error("Neon staging worker requires its own database and private-storage credentials: " + missingWorkerCredentials.join(", ") + ".");
   }
