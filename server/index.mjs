@@ -58,7 +58,7 @@ import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRol
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
-import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, listAdminOperationSessions, buildVideoDispatchReadiness, setAdminUserAccess } from "./admin-operations.mjs";
+import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, listAdminOperationSessions, buildVideoDispatchReadiness } from "./admin-operations.mjs";
 import { evaluateReadiness } from "./readiness.mjs";
 import { getStagingLocalAuthPolicy, isStagingLocalAuthEmailAllowed } from "./staging-local-auth.mjs";
 import { createGoogleDriveOAuth } from "./google-drive-oauth.mjs";
