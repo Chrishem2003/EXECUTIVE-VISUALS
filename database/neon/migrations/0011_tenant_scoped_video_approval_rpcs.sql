@@ -15,7 +15,7 @@ as $function$
 declare
  v_approval executive_visuals.video_generation_approvals%rowtype;
  v_shot executive_visuals.video_generation_approval_shots%rowtype;
- v_item jsonb; v_index integer; v_hash text; v_total bigint;
+ v_item jsonb; v_index integer; v_hash text; v_total bigint; v_approved_total bigint;
 begin
  if p_id is null or p_owner_id is null or p_project_id is null
     or p_idempotency_key is null or pg_catalog.char_length(p_idempotency_key) not between 8 and 200
@@ -42,7 +42,8 @@ begin
       or coalesce(v_item->>'provider','')=''
       or coalesce(v_item->>'model','')=''
       or coalesce(v_item->>'estimatedCostMicros','') !~ '^[1-9][0-9]*$'
-       or v_hash is null or v_hash !~ '^[a-f0-9]{64}$'
+      or v_hash is null or v_hash !~ '^[a-f0-9]{64}$'
+      or ((v_item->>'approvedMaxAmountMicros') is not null and
           ((v_item->>'approvedMaxAmountMicros') !~ '^[1-9][0-9]*$' or
            (v_item->>'approvedMaxAmountMicros')::bigint < (v_item->>'estimatedCostMicros')::bigint)) then
      raise exception 'VIDEO_APPROVAL_SHOT_INVALID' using errcode='22023';
