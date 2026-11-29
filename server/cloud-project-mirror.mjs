@@ -104,11 +104,22 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
    const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(100,limit)):50;
    const safeOffset=Number.isInteger(offset)?Math.max(0,Math.min(100000,offset)):0;
    const locals=db.prepare("SELECT id,owner_id,name,description,settings_json,revision,created_at,updated_at,archived_at FROM projects WHERE owner_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?").all(ownerId,safeLimit,safeOffset);
-   for(const row of locals)await ensureExistingLocal(row);
    const cloudRows=await repository.list({ownerId,limit:safeLimit,offset:safeOffset});
-   const owned=cloudRows.filter(row=>row.ownerId===ownerId&&!row.archivedAt);
+   const byId=new Map(cloudRows.filter(row=>row.ownerId===ownerId&&!row.archivedAt).map(row=>[row.id,row]));
+   for(const row of locals){
+    const cloud=byId.get(row.id);
+    if(cloud){
+     if(row.archived_at){
+      await repository.archive({ownerId,projectId:row.id,expectedRevision:cloud.revision});
+      byId.delete(row.id);
+     }else reconcileActiveProject(row,cloud);
+    }else{
+     const created=await ensureExistingLocal(row);
+     if(created)byId.set(created.id,created);
+    }
+   }
    const result=[];
-   for(const row of owned){const hydrated=hydrate(row);if(hydrated)result.push(hydrated);}
+   for(const row of byId.values()){const hydrated=hydrate(row);if(hydrated)result.push(hydrated);}
    return result;
   },
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
