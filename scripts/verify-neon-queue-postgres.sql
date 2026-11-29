@@ -95,3 +95,17 @@ begin
   end if;
 end
 $batch169$;
+
+
+-- Exercise the new RPCs as the actual least-privilege login roles.
+begin;
+set local role executive_visuals_api_login;
+select * from executive_visuals.get_owned_job_v1(:'queue_job_id'::uuid,'dddddddd-dddd-4ddd-8ddd-dddddddddddd'::uuid);
+select * from executive_visuals.list_owned_job_events_v1(:'queue_job_id'::uuid,'dddddddd-dddd-4ddd-8ddd-dddddddddddd'::uuid,10);
+reset role;
+set local role executive_visuals_worker_login;
+select executive_visuals.get_job_cancellation_requested_v1(
+  :'queue_job_id'::uuid,'ci-neon-queue-worker',gen_random_uuid()
+) as stale_lease_cancellation_requested;
+reset role;
+rollback;
