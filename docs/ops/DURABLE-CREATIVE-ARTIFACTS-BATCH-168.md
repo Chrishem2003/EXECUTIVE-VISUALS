@@ -41,7 +41,7 @@ A real S3 PUT/GET round-trip and authenticated cross-tenant upload/download test
 
 ## Current persistence limitation
 
-The application health endpoint still reports the core runtime database as SQLite. The new Postgres artifact store is not active until `CREATIVE_ARTIFACTS_POSTGRES_ENABLED=true` is safely enabled after server-key verification. The cloud timeline/media API also remains behind `CLOUD_TIMELINE_API_ENABLED`.
+The application health endpoint still reports the core runtime database as SQLite. The new Postgres artifact store is not active until `CREATIVE_ARTIFACTS_POSTGRES_ENABLED=true` is safely enabled after server-key verification. If the flag is set without valid configuration, the server now fails closed to SQLite and reports a readiness blocker instead of crashing. The cloud timeline/media API also remains behind `CLOUD_TIMELINE_API_ENABLED`.
 
 Do not enable either flag until the staging server key has been added directly to Render and the live readiness endpoint confirms Supabase access.
 
