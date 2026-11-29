@@ -1034,6 +1034,7 @@ export function createAppServer() {
         const unenrollMatch=path.match(/^\/api\/security\/owner\/mfa\/factors\/([0-9a-f-]{36})$/i);
         if(unenrollMatch&&req.method==="DELETE"){
           if(!isPlatformAdministrator(user)){fail(res,403,"OWNER_AAL2_REQUIRED","Authenticator removal requires the verified owner with a current AAL2 session.");return;}
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before removing an authenticator.");return;}
           if(!rateAllowed("owner-mfa-unenroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator removal attempts.");return;}
           const factorId=unenrollMatch[1],factorResponse=await listSupabaseMfaFactors(mfaConfig);
           const allFactors=Array.isArray(factorResponse?.factors)?factorResponse.factors:[];
@@ -1243,6 +1244,7 @@ export function createAppServer() {
         const userAction=path.match(/^\/api\/admin\/operations\/users\/([0-9a-f-]{36})\/(revoke-sessions|suspend|restore)$/i);
         if(userAction){
           if(req.method!=="POST"){fail(res,405,"ADMIN_METHOD_NOT_ALLOWED","This administrator account action requires POST.");return;}
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before suspending, restoring or revoking another account's sessions.");return;}
           try{const scheme=String(req.headers["x-forwarded-proto"]|| (req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
           catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
           if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!supabaseSessionStore||!process.env.SUPABASE_PUBLISHABLE_KEY){fail(res,503,"ADMIN_ACCOUNT_CONTROLS_UNAVAILABLE","Supabase admin credentials and encrypted session storage are required for account controls.");return;}
