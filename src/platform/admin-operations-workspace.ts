@@ -222,7 +222,7 @@ export function initAdminOperationsWorkspace(){
   if(complimentaryForm){
    event.preventDefault();
    const values=new FormData(complimentaryForm),customerId=String(values.get("customerId")||""),periodDays=Number(values.get("periodDays")||0),reason=String(values.get("reason")||"").trim();
-   const customer=state.users.find(user=>user.id===customerId&&user.authSource==="supabase"&&user.accountStatus==="active"&&!user.isSuspended&&!user.ownerProtected&&!user.platformAdminRole);
+   const customer=state.users.find(user=>user.id===customerId&&user.authSource==="supabase"&&user.accountStatus==="active"&&user.emailVerified===true&&!user.isSuspended&&!user.ownerProtected&&!user.platformAdminRole);
    if(!adminControlsReady||state.billingOps.access==="restricted"){adminAccountActionMessage="Complimentary grants are disabled until Supabase account administration and the staging billing API are ready.";paint();return;}
    if(!customer||!Number.isInteger(periodDays)||periodDays<1||periodDays>366||reason.length<8){adminAccountActionMessage="Choose an active customer, a period from 1 to 366 days, and an audit reason of at least 8 characters.";paint();return;}
    if(!window.confirm("Grant "+periodDays+" days of the Free plan to "+customer.email+"? This plan includes zero AI credits and keeps AI generation disabled."))return;
