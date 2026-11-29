@@ -49,11 +49,20 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
   return cloud;
  }
  async function ensureExistingLocal(localRow){
-  const cloud=await repository.create({
-   ownerId:localRow.owner_id,projectId:localRow.id,name:localRow.name,
-   description:localRow.description||"",settings:parse(localRow.settings_json),
-   revision:Number(localRow.revision)||1
-  });
+  let cloud;
+  try{
+   cloud=await repository.create({
+    ownerId:localRow.owner_id,projectId:localRow.id,name:localRow.name,
+    description:localRow.description||"",settings:parse(localRow.settings_json),
+    revision:Number(localRow.revision)||1
+   });
+  }catch(error){
+   if(localRow.archived_at&&error?.code==="CLOUD_PROJECT_ARCHIVED"){
+    await repository.archive({ownerId:localRow.owner_id,projectId:localRow.id,expectedRevision:Number(localRow.revision)||1});
+    return null;
+   }
+   throw error;
+  }
   assertSameRevision(localRow,cloud);
   if(localRow.archived_at){
    await repository.archive({ownerId:localRow.owner_id,projectId:localRow.id,expectedRevision:cloud.revision});
