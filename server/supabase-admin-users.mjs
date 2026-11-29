@@ -25,6 +25,13 @@ async function request({supabaseUrl,serviceRoleKey,path,method="GET",body,fetchI
   return payload;
  }finally{clearTimeout(timer);}
 }
+export async function getSupabaseAdminUser({supabaseUrl,serviceRoleKey,userId,fetchImpl=fetch}={}){
+ if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
+ const user=await request({supabaseUrl,serviceRoleKey,path:"/auth/v1/admin/users/"+encodeURIComponent(userId),fetchImpl});
+ if(String(user?.id||"")!==String(userId))return null;
+ return {id:String(user.id),email:String(user.email||""),emailVerified:Boolean(user.email_confirmed_at),
+  bannedUntil:user.banned_until||null,isSuspended:Boolean(user.banned_until&&Date.parse(user.banned_until)>Date.now())};
+}
 export async function listSupabaseAdminUsers({supabaseUrl,serviceRoleKey,fetchImpl=fetch,maxPages=10}={}){
  const users=[];const perPage=100;
  for(let page=1;page<=Math.max(1,Math.min(10,Number(maxPages)||10));page++){
@@ -90,9 +97,10 @@ export async function writeSupabaseSecurityEvent({supabaseUrl,serviceRoleKey,act
 }
 export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=100,fetchImpl=fetch}={}){
  const bounded=Math.max(1,Math.min(200,Number.isFinite(Number(limit))?Math.trunc(Number(limit)):100));
- const [financial,security]=await Promise.all([
+ const [financial,security,subscriptions]=await Promise.all([
   request({supabaseUrl,serviceRoleKey,path:"/rest/v1/financial_admin_audit?select=id,actor_id,action,resource_type,resource_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"}),
-  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/owner_security_events?select=id,actor_id,event_type,subject_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"})
+  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/owner_security_events?select=id,actor_id,event_type,subject_id,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"}),
+  request({supabaseUrl,serviceRoleKey,path:"/rest/v1/subscription_events?select=id,subscription_id,owner_id,actor_id,event_type,source,created_at&order=created_at.desc&limit="+bounded,fetchImpl,profile:"executive_visuals"})
  ]);
  const financeRows=(Array.isArray(financial)?financial:[]).map(row=>({
   id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:String(row.action||"").slice(0,100),
@@ -104,8 +112,18 @@ export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=1
   subjectType:"owner_security",subjectId:String(row.subject_id||"").slice(0,180),
   createdAt:row.created_at||null,durable:true
  }));
- return [...financeRows,...securityRows].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,bounded);
+ const subscriptionRows=(Array.isArray(subscriptions)?subscriptions:[]).map(row=>({
+  id:String(row.id||""),ownerId:String(row.actor_id||""),customerId:String(row.owner_id||""),eventType:"subscription."+String(row.event_type||"").slice(0,80),
+  subjectType:"customer_subscription",subjectId:String(row.subscription_id||"").slice(0,180),
+  createdAt:row.created_at||null,durable:true
+ }));
+ return [...financeRows,...securityRows,...subscriptionRows].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,bounded);
 }
+export async function listSupabasePlatformAdminRoles({supabaseUrl,serviceRoleKey,fetchImpl=fetch}={}){
+ const rows=await request({supabaseUrl,serviceRoleKey,path:"/rest/v1/platform_admins?select=user_id,role&order=role.asc&limit=500",fetchImpl,profile:"executive_visuals"});
+ return (Array.isArray(rows)?rows:[]).filter(row=>UUID.test(String(row.user_id||""))).map(row=>({userId:String(row.user_id),role:String(row.role||"").slice(0,64)}));
+}
+
 export async function getSupabasePlatformAdminRole({supabaseUrl,serviceRoleKey,userId,fetchImpl=fetch}={}){
  if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
  const path="/rest/v1/platform_admins?select=user_id,role&user_id=eq."+encodeURIComponent(userId)+"&limit=1";

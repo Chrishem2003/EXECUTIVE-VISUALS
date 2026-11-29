@@ -54,7 +54,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
-import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
+import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
@@ -1206,11 +1206,15 @@ export function createAppServer() {
         }
         if(path==="/api/admin/operations/users"&&req.method==="GET"){
           const rows=listAdminOperationUsers(db,{query:String(url.searchParams.get("q")||""),limit:url.searchParams.get("limit")});
-          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,accountStatus:"unknown",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()})),accountControlsReady:false},cors);return;}
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,emailVerified:null,platformAdminRole:null,accountStatus:"unknown",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()})),accountControlsReady:false},cors);return;}
           try{
-            const authUsers=await listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY});
+            const [authUsers,platformAdmins]=await Promise.all([
+              listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY}),
+              listSupabasePlatformAdminRoles({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY})
+            ]);
             const statusById=new Map(authUsers.map(row=>[row.id,row]));
-            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id);return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()};}),accountControlsReady:Boolean(supabaseSessionStore&&process.env.SUPABASE_PUBLISHABLE_KEY)},cors);return;
+            const roleById=new Map(platformAdmins.map(row=>[row.userId,row.role]));
+            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id),platformAdminRole=roleById.get(row.id)||null,ownerProtected=Boolean(platformAdminRole)||String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase();return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,platformAdminRole,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected};}),accountControlsReady:Boolean(supabaseSessionStore&&process.env.SUPABASE_PUBLISHABLE_KEY)},cors);return;
           }catch(error){fail(res,503,error.code||"ADMIN_USER_DIRECTORY_UNAVAILABLE","Supabase account status could not be verified. Account controls are temporarily unavailable.");return;}
         }
         if(path==="/api/admin/operations/jobs"&&req.method==="GET"){
@@ -1236,7 +1240,7 @@ export function createAppServer() {
               Promise.resolve(listAdminOperationAudit(db,{limit:200})),
               listSupabaseAdminAudit({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,limit:url.searchParams.get("limit")||100})
             ]);
-            const durable=remoteEvents.map(event=>({id:event.id,ownerId:event.ownerId,email:db.prepare("SELECT email FROM users WHERE id=?").get(event.ownerId)?.email||"Account",eventType:event.eventType,subjectType:event.subjectType,subjectId:event.subjectId,createdAt:event.createdAt,durable:true}));
+            const durable=remoteEvents.map(event=>({id:event.id,ownerId:event.ownerId,customerId:event.customerId||null,email:db.prepare("SELECT email FROM users WHERE id=?").get(event.ownerId)?.email||"Account",eventType:event.eventType,subjectType:event.subjectType,subjectId:event.subjectId,createdAt:event.createdAt,durable:true}));
             const events=[...durable,...localEvents.map(event=>({...event,durable:false}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,200);
             send(res,200,{events,durableEvents:durable.length,localEvents:localEvents.length},cors);return;
           }catch(error){fail(res,503,error.code||"ADMIN_AUDIT_STORE_UNAVAILABLE","Durable administrator audit history could not be loaded.");return;}
@@ -1304,6 +1308,26 @@ export function createAppServer() {
       }
       if(financialApi && (path.startsWith("/api/billing/")||path.startsWith("/api/admin/billing/")||path.startsWith("/api/admin/subscriptions/")||path.startsWith("/api/admin/finance/"))){
         const financialBody=req.method==="POST"?await readJson(req,64*1024):{};
+        if(path==="/api/admin/subscriptions/grant"&&req.method==="POST"){
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before granting a customer subscription.");return;}
+          try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+          catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+          if(!rateAllowed("owner-subscription-grant:"+user.id,10,3600000)){fail(res,429,"RATE_LIMITED","Too many complimentary or administrator subscription grants. Try again later.");return;}
+          const customerId=String(financialBody.customerId||"");
+          const rawReason=typeof financialBody.reason==="string"?financialBody.reason.trim():"";
+          const reason=sanitizeAdminAuditReason(rawReason);
+          if(rawReason.length<8||reason.length<8){fail(res,400,"SUBSCRIPTION_GRANT_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
+          financialBody.reason=reason;
+          let customer,customerAdminRole;
+          try{customer=await getSupabaseAdminUser({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
+          catch(error){if(Number(error.status)===404){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}fail(res,503,error.code||"SUBSCRIPTION_GRANT_CUSTOMER_CHECK_FAILED","Customer verification could not be completed. No subscription was granted.");return;}
+          if(!customer){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}
+          try{customerAdminRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
+          catch(error){fail(res,503,error.code||"SUBSCRIPTION_GRANT_ADMIN_ROLE_CHECK_FAILED","Privileged account status could not be verified. No subscription was granted.");return;}
+          if(!customer.emailVerified){fail(res,403,"SUBSCRIPTION_GRANT_EMAIL_UNVERIFIED","Only customers with verified email addresses can receive complimentary access.");return;}
+          if(customer.isSuspended){fail(res,403,"SUBSCRIPTION_GRANT_ACCOUNT_SUSPENDED","Restore the customer account before granting subscription access.");return;}
+          if(customerAdminRole||customer.email.trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()){fail(res,403,"PRIVILEGED_ACCOUNT_PROTECTED","The platform owner and administrator accounts are excluded from customer subscription grants.");return;}
+        }
         const financialResult=await financialApi.handle({method:req.method,path,ownerId:user.id,ownerAdmin:isRecentOwnerAal2(user),body:financialBody,query:Object.fromEntries(url.searchParams.entries()),idempotencyKey:String(req.headers["idempotency-key"]||"")});
         if(financialResult){send(res,financialResult.status,financialResult.body,cors);return;}
       }
