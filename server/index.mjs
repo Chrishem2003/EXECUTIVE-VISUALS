@@ -1133,7 +1133,7 @@ export function createAppServer() {
         if(!isPlatformAdministrator(user)){
           audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
           if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
-            void writeSupabaseAdminAudit({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"platform_admin.access_denied",subjectType:"admin_endpoint",subjectId:path,details:{assuranceLevel:user.assuranceLevel||"aal1"}}).catch(()=>{});
+            void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
         }
