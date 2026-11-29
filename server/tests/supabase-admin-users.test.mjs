@@ -35,7 +35,7 @@ test("does not delete local sessions when Supabase cannot confirm global revocat
 });
 
 test("privileged platform administrator accounts are detected before customer account controls",async()=>{
- const role=await (await import("../supabase-admin-users.mjs")).getSupabasePlatformAdminRole({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,fetchImpl:async(url,options)=>{assert.equal(options.headers["accept-profile"],"executive_visuals");assert.match(String(url),/platform_admins\\?select=user_id,role/);return response(200,[{user_id:userId,role:"owner"}]);}});
+ const role=await (await import("../supabase-admin-users.mjs")).getSupabasePlatformAdminRole({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,fetchImpl:async(url,options)=>{assert.equal(options.headers["accept-profile"],"executive_visuals");assert.match(String(url),/platform_admins\?select=user_id,role/);return response(200,[{user_id:userId,role:"owner"}]);}});
  assert.equal(role,"owner");
 });
 
