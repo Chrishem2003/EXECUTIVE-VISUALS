@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const parse=value=>{try{const parsed=JSON.parse(value||"{}");return object(parsed)?parsed:{};}catch{return {};}};
 const fail=(message,code)=>Object.assign(new Error(message),{code});
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const stable=value=>Array.isArray(value)?"["+value.map(stable).join(",")+"]":object(value)?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stable(value[key])).join(",")+"}":JSON.stringify(value);
+const same=(a,b)=>stable(a)===stable(b);
 const timestamp=value=>value instanceof Date?value.toISOString():new Date(value||Date.now()).toISOString();
 
 /**
