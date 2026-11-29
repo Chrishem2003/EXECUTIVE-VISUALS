@@ -6,7 +6,17 @@ const baseEnv = {
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
   NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
-  NEON_CUSTOMER_CREDITS_PER_USD: "100"
+  NEON_STAGING_DATABASE_NAME: "executive_visuals",
+  NEON_CUSTOMER_CREDITS_PER_USD: "100",
+  NEON_DATABASE_URL: "postgresql://executive_visuals_api_login:api-password@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+  NEON_WORKER_DATABASE_URL: "postgresql://executive_visuals_worker_login:worker-password@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+  NEON_STORAGE_ACCESS_KEY_ID: "api-storage-key-id",
+  NEON_STORAGE_SECRET_ACCESS_KEY: "api-storage-secret-key",
+  NEON_WORKER_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+  NEON_WORKER_STORAGE_REGION: "us-east-2",
+  NEON_WORKER_STORAGE_ACCESS_KEY_ID: "worker-storage-key-id",
+  NEON_WORKER_STORAGE_SECRET_ACCESS_KEY: "worker-storage-secret-key",
+  NEON_WORKER_STORAGE_BUCKET: "executive-visuals-media"
 };
 const provider = {
   adapters: [{ provider: "fal", model: "fal-ai/wan/v2.7/text-to-video" }],
@@ -34,6 +44,16 @@ test("dedicated Neon worker remains inert until its explicit process gate is ena
   assert.equal(providerCalls, 0);
 });
 
+test("fails closed when dedicated worker database or storage credentials are missing", async () => {
+  let providerCalls = 0;
+  await assert.rejects(startNeonStagingWorkerProcess({
+    env: { ...baseEnv, NEON_WORKER_DATABASE_URL: "" },
+    processRef: null,
+    createProviderAdapters() { providerCalls++; return provider; }
+  }), /NEON_WORKER_DATABASE_URL/);
+  assert.equal(providerCalls, 0);
+});
+
 test("starts only after durable Neon worker and private-storage readiness pass", async () => {
   const proc = processStub();
   let received, started = 0, closed = 0;
@@ -49,6 +69,10 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   });
   assert.equal(started, 1);
   assert.equal(received.includeStorage, true);
+  assert.equal(received.env.NEON_DATABASE_URL, baseEnv.NEON_WORKER_DATABASE_URL);
+  assert.equal(received.env.NEON_STORAGE_ACCESS_KEY_ID, baseEnv.NEON_WORKER_STORAGE_ACCESS_KEY_ID);
+  assert.equal(received.env.NEON_STORAGE_SECRET_ACCESS_KEY, baseEnv.NEON_WORKER_STORAGE_SECRET_ACCESS_KEY);
+  assert.equal(received.env.NEON_STORAGE_ACCESS_KEY_ID === baseEnv.NEON_STORAGE_ACCESS_KEY_ID, false);
   assert.equal(received.quoteCustomerCredits({ currency: "USD", amountMicros: 1250000 }), 125);
   assert.deepEqual(received.workerAdapters, provider.adapters);
   assert.equal(received.workerAuthorizeJob, provider.authorizeJob);
