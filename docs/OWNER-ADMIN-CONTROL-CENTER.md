@@ -23,6 +23,10 @@ The owner can explicitly revoke every owner session, including the current brows
 
 The operations workspace shows durable Supabase audit events alongside local runtime audit events. Durable records identify the actor, event type, subject and timestamp. The owner bootstrap event is recorded in `financial_admin_audit`. MFA enrollment, challenge, verification and denied-admin events are stored in the append-only `owner_security_events` ledger. Both ledgers are visible only to the owner at AAL2 through database RLS; server-side writes use the service-role boundary.
 
+## Existing private-schema lint findings
+
+The Supabase security advisor reports existing RLS-enabled tables without policies in the private `executive_visuals` schema. The authenticated table-grant inventory was checked: only `platform_admins`, `financial_admin_audit` and `owner_security_events` have authenticated SELECT grants, and none has authenticated write privileges. The other RLS-enabled/no-policy tables remain default-deny to authenticated users and service-role-only; do not add broad policies just to silence the informational linter finding.
+
 ## Operational safety
 
 - The controls are staging-first and do not change production.
