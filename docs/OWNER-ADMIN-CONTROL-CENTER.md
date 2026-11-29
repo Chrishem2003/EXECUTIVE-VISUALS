@@ -4,7 +4,7 @@
 
 This control centre is available only to the single verified owner configured by the server-side `PLATFORM_OWNER_EMAIL`. Every administrator API request requires a Supabase-authenticated, email-verified owner session with JWT assurance level `aal2`. The browser capability flag is presentation-only; server authorization is authoritative.
 
-The Supabase staging project `bokxljngydmqrmktofwm` now has the initial owner role recorded in `executive_visuals.platform_admins`. The owner row was bootstrapped from the matching verified Auth user, with an audit record in `financial_admin_audit`. The migration adds read-only self-role visibility and restrictive AAL2 policies for administrator-role and financial audit reads. It does not grant authenticated users insert/update/delete privileges.
+The Supabase staging project `bokxljngydmqrmktofwm` now has the initial owner role recorded in `executive_visuals.platform_admins`. The owner row was bootstrapped from the matching verified Auth user, with an audit record in `financial_admin_audit`. The migrations add read-only self-role visibility and restrictive AAL2 policies for administrator-role and financial audit reads. Authenticated users receive schema usage only; table grants remain limited to SELECT on `platform_admins` and `financial_admin_audit`, with no authenticated insert/update/delete/create privileges.
 
 ## Account controls
 
