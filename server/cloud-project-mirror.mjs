@@ -101,9 +101,11 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
   },
   async list({ownerId,limit=50,offset=0}={}){
    if(typeof ownerId!=="string"||!ownerId)throw fail("Authenticated owner is required.","CLOUD_PROJECT_OWNER_REQUIRED");
-   const locals=db.prepare("SELECT id,owner_id,name,description,settings_json,revision,created_at,updated_at,archived_at FROM projects WHERE owner_id=? ORDER BY updated_at DESC").all(ownerId);
+   const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(100,limit)):50;
+   const safeOffset=Number.isInteger(offset)?Math.max(0,Math.min(100000,offset)):0;
+   const locals=db.prepare("SELECT id,owner_id,name,description,settings_json,revision,created_at,updated_at,archived_at FROM projects WHERE owner_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?").all(ownerId,safeLimit,safeOffset);
    for(const row of locals)await ensureExistingLocal(row);
-   const cloudRows=await repository.list({ownerId,limit,offset});
+   const cloudRows=await repository.list({ownerId,limit:safeLimit,offset:safeOffset});
    const owned=cloudRows.filter(row=>row.ownerId===ownerId&&!row.archivedAt);
    const result=[];
    for(const row of owned){const hydrated=hydrate(row);if(hydrated)result.push(hydrated);}
