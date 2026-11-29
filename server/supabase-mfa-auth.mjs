@@ -10,3 +10,14 @@ export function enrollSupabaseTotp(options){return request({...options,path:"/au
 export function challengeSupabaseMfa(options){const id=String(options.factorId||"");if(!/^[0-9a-f-]{36}$/i.test(id))throw fail("A valid authenticator factor is required.","MFA_FACTOR_INVALID",400);return request({...options,path:"/auth/v1/factors/"+id+"/challenge",method:"POST",body:{}});}
 export function verifySupabaseMfa(options){const id=String(options.factorId||""),challenge=String(options.challengeId||""),code=String(options.code||"").replace(/\\s/g,"");if(!/^[0-9a-f-]{36}$/i.test(id)||!/^[0-9a-f-]{36}$/i.test(challenge)||!/^[0-9]{6,8}$/.test(code))throw fail("Enter the current authenticator code.","MFA_CODE_INVALID",400);return request({...options,path:"/auth/v1/factors/"+id+"/verify",method:"POST",body:{challenge_id:challenge,code}});}
 export function unenrollSupabaseMfaFactor(options){const id=String(options.factorId||"");if(!/^[0-9a-f-]{36}$/i.test(id))throw fail("A valid authenticator factor is required.","MFA_FACTOR_INVALID",400);return request({...options,path:"/auth/v1/factors/"+id,method:"DELETE"});}
+
+export function assertSupabaseMfaFactorRemovalAllowed(factors,factorId){
+ const id=String(factorId||"");
+ if(!/^[0-9a-f-]{36}$/i.test(id))throw fail("A valid authenticator factor is required.","MFA_FACTOR_INVALID",400);
+ const all=Array.isArray(factors)?factors:[];
+ const target=all.find(f=>String(f?.id||"")===id&&f?.factor_type==="totp");
+ if(!target)throw fail("That authenticator factor is not registered to this owner account.","MFA_FACTOR_NOT_FOUND",404);
+ const verifiedCount=all.filter(f=>f?.factor_type==="totp"&&f?.status==="verified").length;
+ if(target.status==="verified"&&verifiedCount<=1)throw fail("Add and verify a backup authenticator before removing the last verified factor.","MFA_LAST_FACTOR_PROTECTED",409);
+ return {target,verifiedCount,remainingVerifiedFactors:verifiedCount-(target.status==="verified"?1:0)};
+}
