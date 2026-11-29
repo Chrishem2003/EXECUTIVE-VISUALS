@@ -14,6 +14,14 @@ export type ShotRevisionPlan = {
   scope: "single-shot";
   targetShotId: string;
   targetScene: string;
+  target: {
+    action: string;
+    camera: string;
+    lens: string;
+    movement: string;
+    lighting: string;
+    durationSeconds: number | null;
+  };
   changeRequest: string;
   preserve: string[];
   context: Array<{
@@ -160,6 +168,14 @@ export function buildShotRevisionPlan({
     "Target shot: " + targetId,
     targetScene ? "Scene: " + targetScene : "",
     "",
+    "TARGET SHOT CURRENT DIRECTION",
+    clean(target.action, 700) ? "Action: " + clean(target.action, 700) : "",
+    clean(target.camera, 160) ? "Camera: " + clean(target.camera, 160) : "",
+    clean(target.lens, 100) ? "Lens: " + clean(target.lens, 100) : "",
+    clean(target.movement, 160) ? "Movement: " + clean(target.movement, 160) : "",
+    clean(target.lighting, 160) ? "Lighting: " + clean(target.lighting, 160) : "",
+    Number.isFinite(Number(target.duration)) && Number(target.duration) > 0 ? "Duration: " + Number(target.duration) + "s" : "",
+    "",
     "REQUESTED CHANGE",
     request,
     "",
@@ -183,6 +199,14 @@ export function buildShotRevisionPlan({
     scope: "single-shot",
     targetShotId: targetId,
     targetScene,
+    target: {
+      action: clean(target.action, 700),
+      camera: clean(target.camera, 160),
+      lens: clean(target.lens, 100),
+      movement: clean(target.movement, 160),
+      lighting: clean(target.lighting, 160),
+      durationSeconds: Number.isFinite(Number(target.duration)) && Number(target.duration) > 0 && Number(target.duration) <= 3600 ? Number(target.duration) : null
+    },
     changeRequest: request,
     preserve: preserved,
     context,
