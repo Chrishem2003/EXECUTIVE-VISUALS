@@ -1731,3 +1731,14 @@ test("recent owner AAL2 can access financial administration without a separate p
  assert.equal(ordinaryResult.status,403);
  assert.equal(calls.some(target=>target.includes("/platform_admins?")),true);
 });
+
+ 
+test("new Supabase secret keys authenticate financial database requests without Bearer",async()=>{
+ let headers;
+ const key="sb_"+"secret_"+"fixture";
+ const service=api(async(url,options={})=>{headers=options.headers;return json([]);},{serviceRoleKey:key});
+ const result=await service.handle({method:"GET",path:"/api/billing/plans",ownerId:owner});
+ assert.equal(result.status,200);
+ assert.equal(headers.apikey,key);
+ assert.equal(headers.authorization,undefined);
+});
