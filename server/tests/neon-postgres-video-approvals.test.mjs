@@ -59,7 +59,7 @@ test("register persists the immutable owner/project-scoped approval through one 
  assert.equal(call.values[1],owner);assert.equal(call.values[2],project);
  assert.equal(call.values[9].length,1);
  assert.equal(f.calls.length,1);
- assert.doesNotMatch(f.calls.map(x=>x.sql).join("\n"),/\\b(?:insert\\s+into|update|delete\\s+from|select\\s+\\*\\s+from)\\s+executive_visuals\\.(?:video_generation_approvals|video_generation_approval_shots|video_generation_budget_approvals|jobs)\\b/i);
+ assert.doesNotMatch(f.calls.map(x=>x.sql).join("\n"),/\b(?:insert\s+into|update|delete\s+from|select\s+\*\s+from)\s+executive_visuals\.(?:video_generation_approvals|video_generation_approval_shots|video_generation_budget_approvals|jobs)\b/i);
 });
 
 test("enqueue quotes credits server-side and delegates the atomic multi-shot transaction to one scoped RPC",async()=>{
