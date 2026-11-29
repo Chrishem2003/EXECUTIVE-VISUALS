@@ -9,7 +9,7 @@ create policy platform_admins_self_select
   on executive_visuals.platform_admins
   for select
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id and role = 'owner');
 create policy platform_admins_require_aal2
   on executive_visuals.platform_admins
   as restrictive
@@ -31,7 +31,7 @@ create policy financial_admin_audit_admin_select
       select 1
       from executive_visuals.platform_admins a
       where a.user_id = (select auth.uid())
-        and a.role in ('owner', 'platform_admin', 'billing_admin')
+        and a.role = 'owner'
     )
   );
 create policy financial_admin_audit_require_aal2
