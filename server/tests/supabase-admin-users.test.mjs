@@ -38,3 +38,13 @@ test("privileged platform administrator accounts are detected before customer ac
  const role=await (await import("../supabase-admin-users.mjs")).getSupabasePlatformAdminRole({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,fetchImpl:async(url,options)=>{assert.equal(options.headers["accept-profile"],"executive_visuals");assert.match(String(url),/platform_admins\\?select=user_id,role/);return response(200,[{user_id:userId,role:"owner"}]);}});
  assert.equal(role,"owner");
 });
+
+test("writes owner MFA events to the append-only security ledger without token material",async()=>{
+ let captured;
+ await (await import("../supabase-admin-users.mjs")).writeSupabaseSecurityEvent({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",actorId:userId,eventType:"owner.mfa.verification_failed",subjectId:"factor-1",assuranceLevel:"aal1",details:{code:"MFA_CODE_INVALID"},fetchImpl:async(url,options)=>{captured={url:String(url),body:JSON.parse(options.body)};return response(201,{});}});
+ assert.match(captured.url,/\/rest\/v1\/owner_security_events$/);assert.equal(captured.body.actor_id,userId);assert.equal(captured.body.assurance_level,"aal1");assert.equal(captured.body.event_type,"owner.mfa.verification_failed");assert.equal(JSON.stringify(captured.body).includes("accessToken"),false);
+});
+test("combines financial admin and owner security events into a redacted audit feed",async()=>{
+ const feed=await (await import("../supabase-admin-users.mjs")).listSupabaseAdminAudit({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",limit:20,fetchImpl:async url=>String(url).includes("financial_admin_audit")?response(200,[{id:"finance-1",actor_id:userId,action:"platform_admin.user_suspended",resource_type:"user",resource_id:"target",created_at:"2026-11-29T00:00:00Z"}]):response(200,[{id:"security-1",actor_id:userId,event_type:"owner.mfa.verified",subject_id:"factor-1",created_at:"2026-11-29T00:01:00Z"}])});
+ assert.equal(feed.length,2);assert.equal(feed[0].eventType,"owner.mfa.verified");assert.equal(feed[1].eventType,"platform_admin.user_suspended");assert.equal(feed[0].durable,true);
+});
