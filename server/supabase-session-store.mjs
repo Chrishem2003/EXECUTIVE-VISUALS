@@ -60,6 +60,8 @@ export function createSupabaseSessionStore({ db, encryptionKey, now = () => Date
       return result.changes === 1;
     },
     delete(token) { if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) return false; return remove.run(digest(token)).changes === 1; },
+    getSessionsForUser(userId) { if(typeof userId!=="string"||!userId)return []; return db.prepare("SELECT * FROM supabase_sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC").all(userId,new Date(now()).toISOString()).flatMap(row=>{try{return [{accessToken:unseal(row.access_token_ciphertext,key,row.token_hash+":"+row.user_id+":access"),expiresAt:row.expires_at}];}catch{return [];}}); },
+    deleteAll(userId) { if(typeof userId!=="string"||!userId)return 0; return db.prepare("DELETE FROM supabase_sessions WHERE user_id=?").run(userId).changes; },
     cleanup() { return db.prepare("DELETE FROM supabase_sessions WHERE expires_at<=?").run(new Date(now()).toISOString()).changes; }
   });
 }

@@ -70,6 +70,6 @@ export async function getSupabaseUser({supabaseUrl,publishableKey,accessToken,fe
  }catch(error){if(error?.status===401)return null;throw error;}
 }
 export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
- if(!accessToken)return;
- try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});}catch{}
+ if(!accessToken)return false;
+ try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});return true;}catch{return false;}
 }
