@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const migration=await readFile(new URL("../../supabase/migrations/20261129161000_creative_project_artifacts_postgres.sql",import.meta.url),"utf8");
+const migration=await readFile(new URL("../../supabase/migrations/20261129155826_creative_project_artifacts_postgres.sql",import.meta.url),"utf8");
 
 test("creative artifact storage migration creates revisioned project-scoped records",()=>{
  assert.match(migration,/create table if not exists executive_visuals\.creative_project_artifacts/i);
