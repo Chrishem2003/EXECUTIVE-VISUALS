@@ -41,6 +41,27 @@ function renderAdminSecurityPanel(){
  (owner?.adminAccess?'<form data-owner-revoke-all><label>Emergency sign-out reason<input name="reason" required minlength="8" maxlength="500" placeholder="Why are all owner sessions being revoked?"></label><small>Do not include passwords, tokens or authenticator codes.</small><button type="submit" class="secondary">Revoke all owner sessions and sign out everywhere</button></form>':'')+
  '<small>Session tokens and refresh credentials are never exposed. Session revocation is performed through Supabase Auth and removes local encrypted records only after remote revocation is confirmed.</small></section>';
 }
+function renderComplimentaryAccessPanel(){
+ const customers=state.users.filter(user=>user.authSource==="supabase"&&user.accountStatus==="active"&&!user.isSuspended&&!user.ownerProtected);
+ const ready=adminControlsReady&&state.billingOps.access!=="restricted";
+ const options=customers.map(user=>'<option value="'+esc(user.id)+'">'+esc(user.email)+' · '+esc(user.id.slice(0,8))+'</option>').join("");
+ const status=!adminControlsReady
+  ?"Account directory and server-side Supabase administration are not ready."
+  :state.billingOps.access==="restricted"
+   ?"Billing administration is disabled or unavailable. Verify the server-side Supabase key and enable the staging billing API before granting access."
+   :customers.length===0
+    ?"No active customer accounts are available for a complimentary grant."
+    :"Ready · owner AAL2 required at submission.";
+ return '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">COMPLIMENTARY ACCESS</div><h2>Grant Free plan access</h2></div><span class="readiness-pill '+(ready&&customers.length?"good":"warn")+'">'+(ready&&customers.length?"Ready":"Not yet available")+'</span></div>'+
+ '<p class="muted">The current Free plan includes 3 projects, 1 team seat, timeline editing and 512 MB asset storage. It grants <b>0 AI credits</b> and keeps AI generation disabled, so this grant does not authorize paid model execution.</p>'+
+ '<div class="notice '+(ready&&customers.length?"":"warning")+'">'+esc(status)+'</div>'+
+ '<form class="admin-ops-user-search" data-admin-free-access-grant><label>Customer account<select name="customerId" required '+(!ready||!customers.length?'disabled':'')+'><option value="">Choose an active customer</option>'+options+'</select></label>'+
+ '<label>Complimentary access period (days)<input name="periodDays" type="number" min="1" max="366" step="1" value="30" required '+(!ready||!customers.length?'disabled':'')+'></label>'+
+ '<label>Audit reason<textarea name="reason" required minlength="8" maxlength="500" rows="2" placeholder="Explain why this customer is receiving complimentary access" '+(!ready||!customers.length?'disabled':'')+'></textarea></label>'+
+ '<small>Free plan only · 30-day default · maximum 366 days · no AI generation credits. Every grant requires recent owner MFA and is recorded in the subscription event ledger.</small>'+
+ '<button type="submit" class="secondary" '+(!ready||!customers.length?'disabled':'')+'>Grant complimentary Free access</button></form></section>';
+}
+
 export function renderAdminOperationsWorkspace(){
  if(!isAdminOperationsAllowed())return '<div class="notice warning">Administrator access is required to view this workspace.</div>';
  const o=state.overview;
@@ -63,7 +84,7 @@ export function renderAdminOperationsWorkspace(){
  (state.billingOps.actionMessage?'<div class="notice">'+esc(state.billingOps.actionMessage)+'</div>':'')+
  (state.billingOps.reconciliation?.events?.length?'<div class="admin-ops-grid">'+state.billingOps.reconciliation.events.map((event:any)=>'<article class="admin-ops-provider"><b>'+esc(event.eventType||"subscription.cancelled")+'</b><small>'+esc(event.customerEmail||"Customer email unavailable")+' · provider plan '+esc(event.providerPlanId??"missing")+' · status '+esc(event.providerStatus||"unknown")+'</small><small>Event '+esc(event.id)+' · received '+esc(date(event.receivedAt))+'</small><form data-admin-subscription-reconcile><input type="hidden" name="eventId" value="'+esc(event.id)+'"><label>Exact local subscription ID<input name="subscriptionId" required minlength="36" maxlength="36" placeholder="UUID from the customer subscription record"></label><label>Review reason<textarea name="reason" required minlength="3" maxlength="500" rows="2" placeholder="Explain how the provider plan and customer identity were matched"></textarea></label><button type="submit" class="secondary">Verify match and reconcile cancellation</button></form><small>Requires a configured provider plan ID, exact customer email match and exactly one current subscription. Ambiguous events remain in review.</small></article>').join("")+'</div>':'<div class="empty">No subscription cancellation events are awaiting review.</div>'):'<div class="notice warning">'+esc(state.billingOps.message||"Billing admin endpoints are unavailable.")+' Billing mutations remain in the protected Financial Command Centre and require recent owner AAL2 or an explicitly provisioned finance role.</div>')+
  '</section>'+
-
+ renderComplimentaryAccessPanel()+
  '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">EXECUTION MONITOR</div><h2>Recent processing jobs</h2></div><span class="muted">'+state.jobs.length+' shown</span></div>'+
  (state.jobs.length?'<div class="admin-ops-table-wrap"><table class="admin-ops-table"><thead><tr><th>Job</th><th>Account</th><th>Type</th><th>Status</th><th>Progress</th><th>Attempts</th><th>Created</th></tr></thead><tbody>'+state.jobs.map(j=>'<tr><td><code>'+esc(j.id.slice(0,12))+'</code></td><td>'+esc(j.email)+'</td><td>'+esc(j.jobType)+'</td><td><span class="readiness-pill '+statusClass(j.status)+'">'+esc(j.status)+'</span>'+(j.status==="running"?'<small class="readiness-pill '+(j.leaseState==="active"?"good":"warn")+'">Lease: '+esc(j.leaseState||"unknown")+'</small>'+(j.leaseExpiresAt?'<small class="muted">Expires '+esc(date(j.leaseExpiresAt))+'</small>':''):'')+'</td><td>'+Math.max(0,Math.min(100,Number(j.progress)||0))+'%</td><td>'+j.attempts+'</td><td>'+esc(date(j.createdAt))+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No processing jobs found.</div>')+'</section>'+
  '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">GOVERNANCE</div><h2>Recent audit activity</h2></div><span class="muted">'+state.audit.length+' shown</span></div>'+
@@ -195,6 +216,22 @@ export function initAdminOperationsWorkspace(){
    void apiRequest<any>("/api/admin/operations/users/"+encodeURIComponent(userId)+"/"+action,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reason})})
     .then(result=>{adminAccountActionMessage="Account security action completed: "+action.replaceAll("-"," ")+". "+(action==="restore"?"The customer must sign in again.":"Session revocation: "+(result.result?.remoteRevocationConfirmed===false?"not confirmed":result.result?.remoteRevoked===false?"no active session":"confirmed")+".")+" Refreshing account status.";return loadAdminOperationsWorkspace();})
     .catch(error=>{adminAccountActionMessage=error instanceof Error?error.message:"Account security action failed.";if(submit)submit.disabled=false;paint();});
+   return;
+  }
+  const complimentaryForm=target.closest<HTMLFormElement>("[data-admin-free-access-grant]");
+  if(complimentaryForm){
+   event.preventDefault();
+   const values=new FormData(complimentaryForm),customerId=String(values.get("customerId")||""),periodDays=Number(values.get("periodDays")||0),reason=String(values.get("reason")||"").trim();
+   const customer=state.users.find(user=>user.id===customerId&&user.authSource==="supabase"&&user.accountStatus==="active"&&!user.isSuspended&&!user.ownerProtected);
+   if(!adminControlsReady||state.billingOps.access==="restricted"){adminAccountActionMessage="Complimentary grants are disabled until Supabase account administration and the staging billing API are ready.";paint();return;}
+   if(!customer||!Number.isInteger(periodDays)||periodDays<1||periodDays>366||reason.length<8){adminAccountActionMessage="Choose an active customer, a period from 1 to 366 days, and an audit reason of at least 8 characters.";paint();return;}
+   if(!window.confirm("Grant "+periodDays+" days of the Free plan to "+customer.email+"? This plan includes zero AI credits and keeps AI generation disabled."))return;
+   const submit=complimentaryForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(submit)submit.disabled=true;
+   adminAccountActionMessage="Granting audited complimentary Free access…";paint();
+   const start=new Date(),end=new Date(start.getTime()+periodDays*24*60*60*1000);
+   void apiRequest<any>("/api/admin/subscriptions/grant",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({customerId,planCode:"free",periodStart:start.toISOString(),periodEnd:end.toISOString(),reason})})
+    .then(result=>{adminAccountActionMessage="Granted "+periodDays+" days of complimentary Free access to "+customer.email+". Zero AI credits were issued; AI generation remains disabled. Subscription ID: "+String(result.subscription?.id||"created")+". Refreshing durable audit history.";return loadAdminOperationsWorkspace();})
+    .catch(error=>{adminAccountActionMessage=error instanceof Error?error.message:"Complimentary access could not be granted.";if(submit)submit.disabled=false;paint();});
    return;
   }
   const form=target.closest<HTMLFormElement>("[data-admin-user-search]");
