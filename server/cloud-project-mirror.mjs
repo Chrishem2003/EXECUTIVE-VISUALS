@@ -47,8 +47,7 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
   if(current){
    if(current.owner_id!==cloud.ownerId)throw fail("A cloud project ID conflicts with another local owner.","CLOUD_PROJECT_ACCESS_DENIED");
    if(current.archived_at)return null;
-   assertSameRevision(current,cloud);
-   return cloud;
+   return reconcileActiveProject(current,cloud);
   }
   const created=timestamp(cloud.createdAt||now());
   const updated=timestamp(cloud.updatedAt||now());
