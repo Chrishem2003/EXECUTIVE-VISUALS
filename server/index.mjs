@@ -54,7 +54,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
-import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
+import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
@@ -1206,11 +1206,15 @@ export function createAppServer() {
         }
         if(path==="/api/admin/operations/users"&&req.method==="GET"){
           const rows=listAdminOperationUsers(db,{query:String(url.searchParams.get("q")||""),limit:url.searchParams.get("limit")});
-          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,accountStatus:"unknown",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()})),accountControlsReady:false},cors);return;}
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,platformAdminRole:null,accountStatus:"unknown",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()})),accountControlsReady:false},cors);return;}
           try{
-            const authUsers=await listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY});
+            const [authUsers,platformAdmins]=await Promise.all([
+              listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY}),
+              listSupabasePlatformAdminRoles({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY})
+            ]);
             const statusById=new Map(authUsers.map(row=>[row.id,row]));
-            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id);return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()};}),accountControlsReady:Boolean(supabaseSessionStore&&process.env.SUPABASE_PUBLISHABLE_KEY)},cors);return;
+            const roleById=new Map(platformAdmins.map(row=>[row.userId,row.role]));
+            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id),platformAdminRole=roleById.get(row.id)||null,ownerProtected=Boolean(platformAdminRole)||String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase();return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,platformAdminRole,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected};}),accountControlsReady:Boolean(supabaseSessionStore&&process.env.SUPABASE_PUBLISHABLE_KEY)},cors);return;
           }catch(error){fail(res,503,error.code||"ADMIN_USER_DIRECTORY_UNAVAILABLE","Supabase account status could not be verified. Account controls are temporarily unavailable.");return;}
         }
         if(path==="/api/admin/operations/jobs"&&req.method==="GET"){
