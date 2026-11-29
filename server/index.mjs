@@ -1223,8 +1223,15 @@ export function createAppServer() {
               const status=await setSupabaseUserBan({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:target.id,suspended:action==="suspend"});
               result={...status};
               if(action==="suspend"){
-                const revocation=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:target.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
-                result.sessionsRevoked=revocation.revokedSessions;result.remoteRevocationConfirmed=revocation.remoteRevoked;
+                try{
+                  const revocation=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:target.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
+                  result.sessionsRevoked=revocation.revokedSessions;result.remoteRevocationConfirmed=revocation.remoteRevoked;
+                }catch(error){
+                  const partial={reason,accountSuspended:true,sessionRevocationConfirmed:false,code:String(error.code||"SESSION_REVOCATION_UNCONFIRMED").slice(0,100)};
+                  await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_suspension_partial",details:partial}).catch(()=>{});
+                  audit(db,user.id,"platform_admin.user_suspension_partial","user",target.id,partial);
+                  send(res,503,{error:{code:"ADMIN_SUSPENSION_PARTIAL",message:"The Supabase account ban is active, but global session revocation was not confirmed. Retry Revoke all sessions before treating the account as fully contained."},partial:{accountSuspended:true,sessionRevocationConfirmed:false}},cors);return;
+                }
               }else result.reauthenticationRequired=true;
             }
             await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_"+actionName+"_completed",details:{reason,...result}});
