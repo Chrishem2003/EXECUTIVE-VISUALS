@@ -1310,6 +1310,8 @@ export function createAppServer() {
         const financialBody=req.method==="POST"?await readJson(req,64*1024):{};
         if(path==="/api/admin/subscriptions/grant"&&req.method==="POST"){
           if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before granting a customer subscription.");return;}
+          try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+          catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
           if(!rateAllowed("owner-subscription-grant:"+user.id,10,3600000)){fail(res,429,"RATE_LIMITED","Too many complimentary or administrator subscription grants. Try again later.");return;}
           const customerId=String(financialBody.customerId||"");
           const rawReason=typeof financialBody.reason==="string"?financialBody.reason.trim():"";
