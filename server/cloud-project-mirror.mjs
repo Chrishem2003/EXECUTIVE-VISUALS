@@ -71,6 +71,13 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
   return cloud;
  }
  return Object.freeze({
+  async get({ownerId,projectId}={}){
+   if(typeof ownerId!=="string"||!ownerId||typeof projectId!=="string"||!projectId)throw fail("Authenticated owner and project ID are required.","CLOUD_PROJECT_OWNER_REQUIRED");
+   let cloud=await repository.get({ownerId,projectId});
+   if(!cloud){const current=local(projectId);if(!current||current.owner_id!==ownerId||current.archived_at)return null;cloud=await ensureExistingLocal(current);}
+   if(!cloud||cloud.ownerId!==ownerId||cloud.archivedAt)return null;
+   return hydrate(cloud);
+  },
   async create({ownerId,name,description="",settings={}}={}){
    if(typeof ownerId!=="string"||!ownerId)throw fail("Authenticated owner is required.","CLOUD_PROJECT_OWNER_REQUIRED");
    if(typeof name!=="string"||!name.trim()||name.trim().length>160)throw fail("Project name must contain 1–160 characters.","PROJECT_NAME_REQUIRED");
