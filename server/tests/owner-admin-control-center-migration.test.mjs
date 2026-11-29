@@ -8,6 +8,7 @@ const securityLedgerSql=readFileSync(new URL("../../supabase/migrations/20261129
 const ownerOnlySql=readFileSync(new URL("../../supabase/migrations/20261129133000_owner_only_admin_rls.sql",import.meta.url),"utf8").toLowerCase();
 test("owner admin RLS migration makes self-role visibility AAL2-only and read-only",()=>{
  assert.match(sql,/create policy platform_admins_self_select[\s\S]*?for select[\s\S]*?auth\.uid/);
+ assert.match(sql,/create policy platform_admins_self_select[\s\S]*?role = 'owner'/);
  assert.match(sql,/create policy platform_admins_require_aal2[\s\S]*?as restrictive[\s\S]*?auth\.jwt\(\)->>'aal'[\s\S]*?aal2/);
  assert.match(sql,/grant select on executive_visuals\.platform_admins to authenticated/);
  assert.match(sql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.platform_admins from authenticated, anon/);
