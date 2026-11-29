@@ -58,7 +58,7 @@ function renderComplimentaryAccessPanel(){
  '<form class="admin-ops-user-search" data-admin-free-access-grant><label>Customer account<select name="customerId" required '+(!ready||!customers.length?'disabled':'')+'><option value="">Choose an active customer</option>'+options+'</select></label>'+
  '<label>Complimentary access period (days)<input name="periodDays" type="number" min="1" max="366" step="1" value="30" required '+(!ready||!customers.length?'disabled':'')+'></label>'+
  '<label>Audit reason<textarea name="reason" required minlength="8" maxlength="500" rows="2" placeholder="Explain why this customer is receiving complimentary access" '+(!ready||!customers.length?'disabled':'')+'></textarea></label>'+
- '<small>Free plan only · 30-day default · maximum 366 days · no AI generation credits. Every grant requires recent owner MFA and is recorded in the subscription event ledger.</small>'+
+ '<small>Free plan only · 30-day default · maximum 366 days · no AI generation credits. Every grant requires recent owner MFA and is recorded in the subscription event ledger. Do not include passwords, tokens or authenticator codes in the reason.</small>'+
  '<button type="submit" class="secondary" '+(!ready||!customers.length?'disabled':'')+'>Grant complimentary Free access</button></form></section>';
 }
 
