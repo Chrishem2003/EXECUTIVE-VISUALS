@@ -111,6 +111,17 @@ test("backfills local-only owner projects to cloud without changing IDs or metad
  assert.equal(cloud.rows.get(id).name,"Campaign");
 });
 
+test("repairs the one-revision cloud-first update window after a process interruption",async()=>{
+ const db=database([row(id,{revision:1,name:"Old local name"})]);
+ const cloud=cloudRepo([row(id,{revision:2,name:"New durable name",settings:{aspectRatio:"9:16"}})]);
+ const mirror=createCloudProjectMirror({db,repository:cloud});
+ const result=await mirror.list({ownerId:owner});
+ assert.equal(result.length,1);
+ assert.equal(db.rows.get(id).name,"New durable name");
+ assert.equal(db.rows.get(id).revision,2);
+ assert.deepEqual(JSON.parse(db.rows.get(id).settings_json),{aspectRatio:"9:16"});
+});
+
 test("stops rather than overwriting a divergent project revision",async()=>{
  const db=database([row(id,{revision:3,name:"Local edit"})]);
  const cloud=cloudRepo([row(id,{revision:2,name:"Cloud edit"})]);
