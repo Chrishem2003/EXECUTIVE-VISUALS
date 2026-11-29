@@ -290,6 +290,7 @@ test("new Supabase secret keys authenticate Paddle/Pesapal database requests wit
  const key="sb_"+"secret_"+"fixture";
  const billing=createProviderSubscriptionBilling({
   supabaseUrl:env.SUPABASE_URL,serviceRoleKey:key,
+  paddleReturnUrl:env.PADDLE_RETURN_URL,pesapalCallbackUrl:env.PESAPAL_CALLBACK_URL,pesapalNotificationId:env.PESAPAL_IPN_ID,
   providers:{paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({})},pesapal:{createCheckout:async()=>({}),handleNotification:async()=>({})}},
   fetchImpl:async(url,options={})=>{headers=options.headers;return json([]);}
  });
