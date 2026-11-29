@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {listSupabaseAdminUsers,setSupabaseUserBan,writeSupabaseAdminAudit,revokeSupabaseUserSessions} from "../supabase-admin-users.mjs";
+
+const userId="56c5ed8b-842d-4a02-b290-e168c00152a9";
+const response=(status,payload)=>({ok:status>=200&&status<300,status,async text(){return JSON.stringify(payload);}});
+test("lists only bounded safe Supabase account fields and derives current ban state",async()=>{
+ let calls=0;
+ const users=await listSupabaseAdminUsers({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",fetchImpl:async(url,options)=>{calls++;assert.equal(new URL(url).pathname,"/auth/v1/admin/users");assert.equal(new URL(url).searchParams.get("per_page"),"1000");assert.equal(options.redirect,"error");return response(200,{users:[{id:userId,email:"creator@example.test",email_confirmed_at:"2026-01-01T00:00:00Z",created_at:"2026-01-01T00:00:00Z",banned_until:"2999-01-01T00:00:00Z",user_metadata:{secret:"never-return"},app_metadata:{role:"owner"}}]});}});
+ assert.equal(calls,1);assert.equal(users[0].isSuspended,true);assert.equal(users[0].emailVerified,true);assert.equal(users[0].user_metadata,undefined);assert.equal(JSON.stringify(users).includes("never-return"),false);
+});
+test("suspends and restores only a valid Supabase Auth user through the admin API",async()=>{
+ const bodies=[];
+ await setSupabaseUserBan({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,suspended:true,fetchImpl:async(url,options)=>{bodies.push({url:String(url),body:JSON.parse(options.body)});return response(200,{id:userId,banned_until:"2999-01-01T00:00:00Z"});}});
+ await setSupabaseUserBan({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,suspended:false,fetchImpl:async(url,options)=>{bodies.push({url:String(url),body:JSON.parse(options.body)});return response(200,{id:userId,banned_until:null});}});
+ assert.equal(bodies[0].body.ban_duration,"876000h");assert.equal(bodies[1].body.ban_duration,"none");assert.match(bodies[0].url,/\/auth\/v1\/admin\/users\//);
+ await assert.rejects(()=>setSupabaseUserBan({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"secret",userId:"not-a-uuid",suspended:true}),error=>error.code==="ADMIN_USER_ID_INVALID");
+});
+test("writes owner security audit events to the private executive_visuals schema",async()=>{
+ let captured;
+ await writeSupabaseAdminAudit({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",actorId:userId,eventType:"platform_admin.user_suspended",subjectType:"user",subjectId:"target-id",details:{reason:"confirmed abuse"},fetchImpl:async(url,options)=>{captured={url:String(url),options,body:JSON.parse(options.body)};return response(201,{});}});
+ assert.match(captured.url,/\/rest\/v1\/audit_events$/);assert.equal(captured.options.headers["content-profile"],"executive_visuals");assert.equal(captured.body.owner_id,userId);assert.equal(captured.body.event_type,"platform_admin.user_suspended");
+});
+test("global session revocation refreshes an expired app session, revokes remotely, then clears local sessions",async()=>{
+ let deleted=0,rotated=0,revoked=0;
+ const store={listUserSessions(){return[{tokenHash:"a".repeat(64),accessToken:"expired",refreshToken:"refresh",accessExpiresAt:"2000-01-01T00:00:00Z"}];},rotateByHash(hash,session){rotated++;assert.equal(hash,"a".repeat(64));return true;},deleteAllForUser(id){assert.equal(id,userId);deleted++;return 2;}};
+ const result=await revokeSupabaseUserSessions({store,userId,supabaseUrl:"https://project.supabase.co",publishableKey:"publishable",now:Date.parse("2026-11-29T00:00:00Z"),refreshSession:async()=>({accessToken:"fresh",refreshToken:"rotated",expiresIn:3600}),revokeGlobally:async input=>{revoked++;assert.equal(input.accessToken,"fresh");}});
+ assert.deepEqual(result,{revokedSessions:2,remoteRevoked:true});assert.equal(rotated,1);assert.equal(revoked,1);assert.equal(deleted,1);
+});
+test("does not delete local sessions when Supabase cannot confirm global revocation",async()=>{
+ let deleted=0;
+ const store={listUserSessions(){return[{tokenHash:"a".repeat(64),accessToken:"active",refreshToken:"refresh",accessExpiresAt:"2999-01-01T00:00:00Z"}];},deleteAllForUser(){deleted++;return 1;}};
+ await assert.rejects(()=>revokeSupabaseUserSessions({store,userId,supabaseUrl:"https://project.supabase.co",publishableKey:"publishable",revokeGlobally:async()=>{throw new Error("upstream unavailable");},refreshSession:async()=>null}),error=>error.code==="SESSION_REVOCATION_UNCONFIRMED");
+ assert.equal(deleted,0);
+});
