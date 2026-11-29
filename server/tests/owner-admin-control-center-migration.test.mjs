@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();
+const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();\nconst schemaSql=readFileSync(new URL("../../supabase/migrations/20261129123000_owner_admin_schema_usage.sql",import.meta.url),"utf8").toLowerCase();
 test("owner admin RLS migration makes self-role visibility AAL2-only and read-only",()=>{
  assert.match(sql,/create policy platform_admins_self_select[\s\S]*?for select[\s\S]*?auth\.uid/);
  assert.match(sql,/create policy platform_admins_require_aal2[\s\S]*?as restrictive[\s\S]*?auth\.jwt\(\)->>'aal'[\s\S]*?aal2/);
@@ -17,4 +17,10 @@ test("financial administrator audit reads require both an administrator role and
 test("migration does not grant an administrator identity or embed an owner email",()=>{
  assert.doesNotMatch(sql,/insert into executive_visuals\.platform_admins/);
  assert.doesNotMatch(sql,/chrishem242@gmail\.com/);
+});
+
+test("admin schema usage does not create a broad table-access grant",()=>{
+ assert.match(schemaSql,/grant usage on schema executive_visuals to authenticated/);
+ assert.match(schemaSql,/revoke create on schema executive_visuals from authenticated, anon/);
+ assert.doesNotMatch(schemaSql,/grant all|grant select on all tables|grant usage on schema executive_visuals to anon/);
 });
