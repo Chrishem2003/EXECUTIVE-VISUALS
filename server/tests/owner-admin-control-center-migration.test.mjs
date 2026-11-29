@@ -5,13 +5,14 @@ const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_a
 const schemaSql=readFileSync(new URL("../../supabase/migrations/20261129123000_owner_admin_schema_usage.sql",import.meta.url),"utf8").toLowerCase();
 
 const securityLedgerSql=readFileSync(new URL("../../supabase/migrations/20261129130000_owner_security_event_ledger.sql",import.meta.url),"utf8").toLowerCase();
+const ownerOnlySql=readFileSync(new URL("../../supabase/migrations/20261129133000_owner_only_admin_rls.sql",import.meta.url),"utf8").toLowerCase();
 test("owner admin RLS migration makes self-role visibility AAL2-only and read-only",()=>{
  assert.match(sql,/create policy platform_admins_self_select[\s\S]*?for select[\s\S]*?auth\.uid/);
  assert.match(sql,/create policy platform_admins_require_aal2[\s\S]*?as restrictive[\s\S]*?auth\.jwt\(\)->>'aal'[\s\S]*?aal2/);
  assert.match(sql,/grant select on executive_visuals\.platform_admins to authenticated/);
  assert.match(sql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.platform_admins from authenticated, anon/);
 });
-test("financial administrator audit reads require both an administrator role and AAL2",()=>{
+test("financial administrator audit reads require the owner role and AAL2",()=>{
  assert.match(sql,/create policy financial_admin_audit_admin_select[\s\S]*?platform_admins[\s\S]*?role in \('owner', 'platform_admin', 'billing_admin'\)/);
  assert.match(sql,/create policy financial_admin_audit_require_aal2[\s\S]*?as restrictive[\s\S]*?aal2/);
  assert.match(sql,/grant select on executive_visuals\.financial_admin_audit to authenticated/);
@@ -34,4 +35,10 @@ test("owner security event ledger is append-only and visible only to AAL2 owner"
  assert.match(securityLedgerSql,/create policy owner_security_events_require_aal2[\s\S]*?as restrictive[\s\S]*?aal2/);
  assert.match(securityLedgerSql,/before update or delete on executive_visuals\.owner_security_events/);
  assert.match(securityLedgerSql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.owner_security_events from authenticated, anon/);
+});
+
+test("follow-up RLS migration removes delegated admin database reads",()=>{
+ assert.match(ownerOnlySql,/create policy platform_admins_owner_select[\\s\\S]*?role = 'owner'/);
+ assert.match(ownerOnlySql,/create policy financial_admin_audit_owner_select[\\s\\S]*?role = 'owner'/);
+ assert.doesNotMatch(ownerOnlySql,/platform_admin|billing_admin/);
 });
