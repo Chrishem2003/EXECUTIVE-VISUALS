@@ -58,8 +58,10 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
     revision:Number(localRow.revision)||1
    });
   }catch(error){
-   if(localRow.archived_at&&error?.code==="CLOUD_PROJECT_ARCHIVED"){
+   if(error?.code==="CLOUD_PROJECT_ARCHIVED"){
     await repository.archive({ownerId:localRow.owner_id,projectId:localRow.id,expectedRevision:Number(localRow.revision)||1});
+    if(!localRow.archived_at)db.prepare("UPDATE projects SET archived_at=?,updated_at=? WHERE id=? AND owner_id=? AND archived_at IS NULL")
+     .run(timestamp(now()),timestamp(now()),localRow.id,localRow.owner_id);
     return null;
    }
    throw error;
