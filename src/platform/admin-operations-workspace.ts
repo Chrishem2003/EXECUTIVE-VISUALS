@@ -3,7 +3,7 @@ import { apiRequest } from "../core/api";
 import { isAdminOperationsAllowed } from "./admin-operations-capability";
 
 type Overview={users:number;projects:number;assets:number;jobs:number;jobsByStatus:Record<string,number>;queueHealth:{queued:number;running:number;failed24h:number;expiredLeaseJobs:number;missingLeaseJobs:number;oldestQueuedAt:string|null;oldestRunningAt:string|null;oldestQueuedAgeSeconds:number|null;oldestRunningAgeSeconds:number|null;status:"healthy"|"warning"|"critical"};usage30d:{operations:number;estimatedCostMicros:number};generatedAt:string;runtime:{authMode:string;dataPersistence:string;persistentDataRequired:boolean}};
-type UserRow={id:string;email:string;authSource:string;createdAt:string;projects:number;jobs:number;usage30d:number;isSuspended:boolean|null;bannedUntil:string|null;platformAdminRole:string|null;accountStatus:string;ownerProtected:boolean};
+type UserRow={id:string;email:string;authSource:string;createdAt:string;projects:number;jobs:number;usage30d:number;isSuspended:boolean|null;bannedUntil:string|null;emailVerified:boolean|null;platformAdminRole:string|null;accountStatus:string;ownerProtected:boolean};
 type AdminSessionRow={userId:string;email:string;createdAt:string;accessExpiresAt:string;expiresAt:string};
 type OwnerSecurity={ownerIdentity:boolean;emailVerified:boolean;assuranceLevel:string;adminAccess:boolean;factors:Array<{id:string;factor_type:string;friendly_name:string;status:string;created_at:string|null}>};
 let adminSessions:AdminSessionRow[]=[];let adminControlsReady=false;let adminSessionMessage="";let adminAccountActionMessage="";let ownerSecurity:OwnerSecurity|null=null;
@@ -42,7 +42,7 @@ function renderAdminSecurityPanel(){
  '<small>Session tokens and refresh credentials are never exposed. Session revocation is performed through Supabase Auth and removes local encrypted records only after remote revocation is confirmed.</small></section>';
 }
 function renderComplimentaryAccessPanel(){
- const customers=state.users.filter(user=>user.authSource==="supabase"&&user.accountStatus==="active"&&!user.isSuspended&&!user.ownerProtected&&!user.platformAdminRole);
+ const customers=state.users.filter(user=>user.authSource==="supabase"&&user.accountStatus==="active"&&user.emailVerified===true&&!user.isSuspended&&!user.ownerProtected&&!user.platformAdminRole);
  const ready=adminControlsReady&&state.billingOps.access!=="restricted";
  const options=customers.map(user=>'<option value="'+esc(user.id)+'">'+esc(user.email)+' · '+esc(user.id.slice(0,8))+'</option>').join("");
  const status=!adminControlsReady
