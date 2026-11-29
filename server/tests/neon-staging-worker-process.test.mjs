@@ -56,7 +56,7 @@ test("fails closed when dedicated worker database or storage credentials are mis
 
 test("starts only after durable Neon worker and private-storage readiness pass", async () => {
   const proc = processStub();
-  let received, started = 0, closed = 0;
+  let received, providerEnv, started = 0, closed = 0;
   const runtime = {
     async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging" }; },
     async startVideoWorker() { started++; return { started: true }; },
@@ -64,11 +64,13 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   };
   const worker = await startNeonStagingWorkerProcess({
     env: baseEnv, processRef: proc, workerId: "worker-test",
-    createProviderAdapters() { return provider; },
+    createProviderAdapters({ env }) { providerEnv = env; return provider; },
     async createRuntime(args) { received = args; return runtime; }
   });
   assert.equal(started, 1);
   assert.equal(received.includeStorage, true);
+  assert.equal(providerEnv.NEON_STORAGE_ACCESS_KEY_ID, baseEnv.NEON_WORKER_STORAGE_ACCESS_KEY_ID);
+  assert.equal(providerEnv.NEON_STORAGE_SECRET_ACCESS_KEY, baseEnv.NEON_WORKER_STORAGE_SECRET_ACCESS_KEY);
   assert.equal(received.env.NEON_DATABASE_URL, baseEnv.NEON_WORKER_DATABASE_URL);
   assert.equal(received.env.NEON_STORAGE_ACCESS_KEY_ID, baseEnv.NEON_WORKER_STORAGE_ACCESS_KEY_ID);
   assert.equal(received.env.NEON_STORAGE_SECRET_ACCESS_KEY, baseEnv.NEON_WORKER_STORAGE_SECRET_ACCESS_KEY);
