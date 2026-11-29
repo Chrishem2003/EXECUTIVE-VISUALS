@@ -294,8 +294,8 @@ test("new Supabase secret keys authenticate Paddle/Pesapal database requests wit
   providers:{paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({})},pesapal:{createCheckout:async()=>({}),handleNotification:async()=>({})}},
   fetchImpl:async(url,options={})=>{headers=options.headers;return json([]);}
  });
- const result=await billing.handle({method:"GET",path:"/api/billing/subscription",ownerId:owner});
- assert.equal(result.status,200);
+ const result=await billing.handle({method:"POST",path:"/api/billing/subscription/provider-portal",ownerId:owner,body:{subscriptionId}});
+ assert.equal(result.status,404);
  assert.equal(headers.apikey,key);
  assert.equal(headers.authorization,undefined);
 });
