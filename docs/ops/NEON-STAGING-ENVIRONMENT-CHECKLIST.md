@@ -201,3 +201,18 @@ On 29 November, the Render staging service was configured with the dedicated sta
 This means the current `SUPABASE_SECRET_KEY` is not accepted by the dedicated staging project's Data API (likely a key from the other Supabase project or a stale/disabled key). The public key and URL are now aligned to `Executive Visuals Staging`; the server secret must also be replaced with a matching active secret key from that same project.
 
 **Do not paste the secret into chat or Git.** Replace `SUPABASE_SECRET_KEY` directly in the Render staging Environment page using the secret key from the `Executive Visuals Staging` dashboard. Keep the old `Chrishem Project` and its data untouched. Until the health check reports `creativeArtifacts.ready=true`, durable creative-artifact writes are not accepted.
+
+
+### Latest staging health snapshot — after Render environment updates
+
+The live `/api/health` response currently reports:
+
+- Supabase Auth mode configured; encrypted opaque-cookie sessions enabled.
+- FFmpeg and FFprobe available.
+- Primary application database still SQLite and media storage still local disk.
+- Creative-artifact Postgres flag enabled, but its Supabase REST check is blocked by HTTP 401 from the server secret key.
+- Cloud media/timeline and media-job APIs remain disabled.
+- Embedded video worker remains inactive; remote execution gates are false and no FAL/Luma provider credential is configured.
+- Billing remains disabled; Paddle and Pesapal credentials/webhook configuration are not ready.
+
+This is the current honest release state. Do not mark generation, durable project storage, billing or paid launch as complete based only on the UI loading or the database migrations passing CI.
