@@ -1,11 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 const digest=value=>createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
-const amountFromMicros=value=>Number((Number(value)/1_000_000).toFixed(6));
 
 function validateApproval(input){
  if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("Neon approval registration requires an object.");
@@ -35,19 +34,11 @@ function validateApproval(input){
  * Neon jobs. Customer credits are quoted by an injected server-side policy;
  * browser-supplied credit quantities are never accepted.
  */
-export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCustomerCredits,approvalTtlSeconds=900}={}){
- if(!pool||typeof pool.connect!=="function")throw new Error("Neon approval bridge requires a PostgreSQL pool with transaction clients.");
- if(!videoEnqueue||typeof videoEnqueue.enqueueVideoGenerationJob!=="function")throw new Error("Neon approval bridge requires the atomic video enqueue adapter.");
+export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits,approvalTtlSeconds=900}={}){
+ if(!pool||typeof pool.query!=="function")throw new Error("Neon approval bridge requires a pg-compatible query pool.");
  if(typeof quoteCustomerCredits!=="function")throw new Error("Neon approval bridge requires a server-side customer-credit quote policy.");
  if(!Number.isInteger(approvalTtlSeconds)||approvalTtlSeconds<30||approvalTtlSeconds>900)throw new Error("Neon budget approval TTL must be 30–900 seconds.");
 
- async function transaction(work){
-  const client=await pool.connect();
-  let began=false;
-  try{await client.query("begin");began=true;const value=await work(client);await client.query("commit");began=false;return value;}
-  catch(error){if(began)try{await client.query("rollback");}catch{}throw error;}
-  finally{client.release();}
- }
  function approvalRow(row){
   if(!row)return null;
   return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,requestHash:row.request_hash,
