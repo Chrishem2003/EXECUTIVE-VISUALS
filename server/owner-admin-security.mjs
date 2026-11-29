@@ -20,3 +20,11 @@ export function isRecentOwnerAal2(user,{now=Date.now(),maxAgeSeconds=600,clockSk
  const ageSeconds=now/1000-authTime;
  return ageSeconds>=-clockSkewSeconds&&ageSeconds<=maxAgeSeconds;
 }
+
+export function isRecentOwnerIdentityAuth(user,{now=Date.now(),maxAgeSeconds=600,clockSkewSeconds=30}={}){
+ if(!isPlatformOwnerIdentity(user))return false;
+ const authTime=Number(user?.authTime);
+ if(!Number.isFinite(authTime)||authTime<=0)return false;
+ const ageSeconds=now/1000-authTime;
+ return ageSeconds>=-clockSkewSeconds&&ageSeconds<=maxAgeSeconds;
+}
