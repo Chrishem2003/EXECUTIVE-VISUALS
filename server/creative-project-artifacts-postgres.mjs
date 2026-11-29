@@ -1,3 +1,4 @@
+import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { validateEditedStoryboard } from "./creative-project-artifacts.mjs";
 
@@ -29,7 +30,7 @@ function boundedObject(value,label){
  return value;
 }
 export function createCloudCreativeProjectArtifactRepository({
- url=process.env.SUPABASE_URL,serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY,
+ url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),
  fetchImpl=globalThis.fetch,timeoutMs=15000,restPath="/rest/v1"
 }={}){
  if(!url||!serviceRoleKey||typeof fetchImpl!=="function")throw new Error("Cloud creative artifacts require server-side Supabase credentials and fetch.");

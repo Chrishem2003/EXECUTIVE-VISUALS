@@ -152,3 +152,17 @@ test("backfills legacy SQLite artifact IDs and revisions idempotently",async()=>
  assert.deepEqual(second,{imported:0,alreadyPresent:1,total:1});
  assert.equal(f.calls.filter(call=>call.url.includes("/rpc/append_creative_project_artifact")).length,1);
 });
+
+ 
+test("Postgres artifact repository sends modern Supabase secret keys without Bearer",async()=>{
+ const key="sb_"+"secret_"+"artifact-test";
+ let captured;
+ const repository=createCloudCreativeProjectArtifactRepository({
+  url:"https://project.supabase.co",serviceRoleKey:key,
+  fetchImpl:async(url,options={})=>{captured=options.headers;return {ok:true,status:200,text:async()=>"[]"};}
+ });
+ const readiness=await repository.checkReadiness();
+ assert.equal(readiness.ready,true);
+ assert.equal(captured.apikey,key);
+ assert.equal(captured.authorization,undefined);
+});
