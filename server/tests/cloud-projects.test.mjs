@@ -77,8 +77,8 @@ test("reads shared projects through the authorizer",async()=>{
  const f=fixture({actor:editor});const result=await f.repository.get({ownerId:editor,projectId:project});
  assert.equal(result.id,project);
 });
-test("does not disclose projects when authorization fails",async()=>{
- const f=fixture({allowed:false});await assert.rejects(()=>f.repository.get({ownerId:owner,projectId:project}),e=>e.code==="CLOUD_PROJECT_ACCESS_DENIED");
+test("does not disclose shared projects when authorization fails",async()=>{
+ const f=fixture({allowed:false,rows:[{...row,owner_id:editor}]});await assert.rejects(()=>f.repository.get({ownerId:owner,projectId:project}),e=>e.code==="CLOUD_PROJECT_ACCESS_DENIED");
 });
 test("uses optimistic revision updates and permits authorized editors",async()=>{
  const f=fixture({actor:editor});const result=await f.repository.update({ownerId:editor,projectId:project,expectedRevision:3,name:"Updated"});
