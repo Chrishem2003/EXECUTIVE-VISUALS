@@ -46,11 +46,12 @@ export async function writeSupabaseAdminAudit({supabaseUrl,serviceRoleKey,actorI
  if(!UUID.test(String(actorId||"")))throw failure("A valid administrator identity is required.","ADMIN_AUDIT_ACTOR_INVALID",400);
  if(!/^[a-z][a-z0-9_.-]{2,95}$/.test(String(eventType||"")))throw failure("Audit event type is invalid.","ADMIN_AUDIT_EVENT_INVALID",400);
  const safeDetails=details&&typeof details==="object"&&!Array.isArray(details)?details:{};
- const payload=await request({supabaseUrl,serviceRoleKey,path:"/rest/v1/audit_events",method:"POST",profile:"executive_visuals",body:{
-  owner_id:actorId,project_id:null,event_type:eventType,subject_type:String(subjectType||"platform").slice(0,80),
-  subject_id:String(subjectId||"").slice(0,180),details:safeDetails
+ const reason=String(safeDetails.reason||"Administrator security action").trim().slice(0,500);
+ if(reason.length<3)throw failure("An audit reason is required.","ADMIN_AUDIT_REASON_REQUIRED",400);
+ return request({supabaseUrl,serviceRoleKey,path:"/rest/v1/rpc/write_financial_admin_audit",method:"POST",profile:"executive_visuals",body:{
+  p_actor_id:actorId,p_action:eventType,p_resource_type:String(subjectType||"platform").slice(0,80),
+  p_resource_id:String(subjectId||"").slice(0,180),p_reason:reason,p_request_id:null,p_metadata:safeDetails
  },fetchImpl});
- return payload;
 }
 export async function revokeSupabaseUserSessions({store,userId,supabaseUrl,publishableKey,refreshSession,revokeGlobally,now=Date.now()}={}){
  if(!store||typeof store.listUserSessions!=="function"||typeof store.deleteAllForUser!=="function")throw failure("Supabase session revocation is unavailable.","SESSION_STORE_UNAVAILABLE",503);
@@ -76,11 +77,11 @@ export async function revokeSupabaseUserSessions({store,userId,supabaseUrl,publi
 
 export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=100,fetchImpl=fetch}={}){
  const bounded=Math.max(1,Math.min(200,Number.isFinite(Number(limit))?Math.trunc(Number(limit)):100));
- const path="/rest/v1/audit_events?select=id,owner_id,event_type,subject_type,subject_id,created_at&order=created_at.desc&limit="+bounded;
+ const path="/rest/v1/financial_admin_audit?select=id,actor_id,action,resource_type,resource_id,created_at&order=created_at.desc&limit="+bounded;
  const rows=await request({supabaseUrl,serviceRoleKey,path,fetchImpl,profile:"executive_visuals"});
  return (Array.isArray(rows)?rows:[]).slice(0,bounded).map(row=>({
-  id:String(row.id||""),ownerId:String(row.owner_id||""),eventType:String(row.event_type||"").slice(0,100),
-  subjectType:String(row.subject_type||"").slice(0,80),subjectId:String(row.subject_id||"").slice(0,180),
+  id:String(row.id||""),ownerId:String(row.actor_id||""),eventType:String(row.action||"").slice(0,100),
+  subjectType:String(row.resource_type||"").slice(0,80),subjectId:String(row.resource_id||"").slice(0,180),
   createdAt:row.created_at||null
  }));
 }
