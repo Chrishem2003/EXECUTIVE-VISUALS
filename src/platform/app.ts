@@ -12,6 +12,7 @@ import { createGeneratedVideoClip } from "../core/timeline";
 import { planWorkflowExecution, validateWorkflow, type WorkflowGraph } from "../core/workflow";
 import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard, resolveCreativeDurationSeconds, type CreativeIntentPlan, type CreativeStoryboard } from "../core/creative-intent";
 import { createStoryboardTimeline } from "../core/storyboard-timeline";
+import { buildShotRevisionPlan } from "../core/shot-revision-plan";
 import { getVideoWorkflowOperationOptions } from "../core/video-workflow-operations.mjs";
 import { buildModelStoryboardGenerationShots } from "../core/model-storyboard-generation";
 import { buildSeriesProductionPlan, buildEpisodeTimelineDocument, buildEpisodeShotPackage, buildSeriesPlanFromStoryboard, matchGeneratedStoryboardAssets, upsertStoryBibleEntry, setEpisodeDirectionOverrides, setEpisodeStoryBibleBindings, updateEpisodeShotDirection, type SeriesProductionPlan } from "../core/series-production";
@@ -517,7 +518,7 @@ function buildWorkflowGraph():WorkflowGraph{
 }
 function canvas(){return header("VISUAL WORKFLOW DESIGNER","Workflow canvas","Build typed production graphs, connect media and AI stages, validate dependencies, save revisions and preview partial execution plans.",'<span class="count-pill">TYPED GRAPH</span>')+renderWorkflowWorkspacePanel();}
 function characters(){return header("IDENTITY & CONTINUITY","Characters & voices","Reusable character bibles, presenter profiles, wardrobe references and authorized voice identities.",'<button class="primary" data-action="character">＋ Add character</button>')+'<div class="notice">Real-person likeness, voice cloning and identity transfer require documented permission. A checkbox alone is not proof of consent.</div>'+(state.characters.length?'<div class="project-grid">'+state.characters.map(c=>'<article class="project"><small>CHARACTER PROFILE</small><b>'+esc(c.name)+'</b><p>'+esc(c.description)+'</p><span>Voice: '+esc(c.voice)+' · Permission: '+(c.consent?.kind==="fictional"?"Fictional":c.consent?.kind==="authorized"?"Documented · "+esc(c.consent.scopes.join(", ")):"Not authorized")+'</span></article>').join("")+'</div>':'<div class="empty">No reusable profiles. Add original characters or identities you are authorized to use.</div>')+panel("Continuity data","<p>Appearance, wardrobe, personality, voice, pronunciation, reference images, age range, camera blocking and per-scene continuity notes.</p>");}
-function cinema(){return header("SCENE DESIGN & CAMERA LANGUAGE","Cinematic studio","Plan shot-by-shot framing, lens, camera height, movement, lighting, blocking and continuity.",'<button class="primary" data-action="shot">＋ Add shot</button>')+'<div class="shot-grid">'+(state.shots.length?state.shots.map((s,i)=>'<article class="shot"><div class="shot-art"><span>SHOT '+(i+1)+'</span><b>'+esc(s.camera)+'</b></div><div class="shot-body"><b>'+esc(s.scene)+'</b><p>'+esc(s.action)+'</p><small>'+esc(s.lens)+' · '+esc(s.movement)+' · '+s.duration+' sec</small><button class="quiet" data-edit="'+s.id+'">Edit shot ↗</button></div></article>').join(""):'<div class="empty">Storyboard is empty. Add a shot to start directing.</div>')+'</div>'+panel("Camera controls","<p>Shot size · lens · focal length · camera height · movement · subject blocking · eyeline · key/fill/rim lighting · time of day · depth of field · motion intensity · first/last frame · reference strength · continuity.</p>");}
+function cinema(){return header("SCENE DESIGN & CAMERA LANGUAGE","Cinematic studio","Plan shot-by-shot framing, lens, camera height, movement, lighting, blocking and continuity.",'<button class="primary" data-action="shot">＋ Add shot</button>')+'<div class="notice">Focused revisions change one selected shot only. Adjacent shots are included as continuity context; no provider is called and no credits are spent.</div><div class="shot-grid">'+(state.shots.length?state.shots.map((s,i)=>'<article class="shot"><div class="shot-art"><span>SHOT '+(i+1)+'</span><b>'+esc(s.camera)+'</b></div><div class="shot-body"><b>'+esc(s.scene)+'</b><p>'+esc(s.action)+'</p><small>'+esc(s.lens)+' · '+esc(s.movement)+' · '+s.duration+' sec</small><div class="action-row"><button class="quiet" data-edit="'+esc(s.id)+'">Edit shot ↗</button><button class="secondary" data-shot-revision="'+esc(s.id)+'">Prepare focused revision ↗</button></div></div></article>').join(""):'<div class="empty">Storyboard is empty. Add a shot to start directing.</div>')+'</div>'+panel("Camera controls","<p>Shot size · lens · focal length · camera height · movement · subject blocking · eyeline · key/fill/rim lighting · time of day · depth of field · motion intensity · first/last frame · reference strength · continuity.</p>");}
 async function queueVoiceWorkflow(script:string,config:Record<string,unknown>){
  const approvalId=uid(),voiceId=uid(),projectId=getCurrentProjectId()||"";
  const approvalNode={id:approvalId,kind:"approval",label:"Human approval · voice generation",inputs:[{id:"input",label:"Narration request",type:"any",required:true}],outputs:[{id:"result",label:"Approved narration",type:"any"},{id:"approved",label:"Approval record",type:"structured-data"}],config:{input:script},position:{x:30,y:40}};
@@ -1259,7 +1260,26 @@ function action(a:string){if(a==="publish-brief-cloud"){void publishBriefToCloud
 }if(a==="clip"){const n=prompt("Timeline clip label");if(n)task(n,"Timeline","Timeline record created; source media and render engine required.");}if(a==="clear"&&confirm("Clear browser planning drafts? API-backed projects, assets and jobs will not be deleted.")){localStorage.removeItem(KEY);location.reload();}}
 
 document.addEventListener("click",e=>{
- const t=e.target as HTMLElement,action=t.closest<HTMLElement>("[data-google-drive-action]");
+ const t=e.target as HTMLElement;
+ const revisionButton=t.closest<HTMLElement>("[data-shot-revision]");
+ if(revisionButton){
+  e.preventDefault();
+  const shotId=revisionButton.dataset.shotRevision||"",shot=state.shots.find(item=>item.id===shotId);
+  if(!shot){alert("The selected shot is no longer available.");return;}
+  const changeRequest=prompt("Describe the exact change for "+shot.scene+" — "+shot.action+"\\nOnly this shot will be revised; neighboring shots are continuity context.");
+  if(!changeRequest)return;
+  try{
+   const plan=buildShotRevisionPlan({shots:state.shots,shotId,changeRequest});
+   const copyFallback=()=>window.prompt("Copy this focused revision brief. No generation was submitted.",plan.prompt);
+   if(navigator.clipboard?.writeText){
+    void navigator.clipboard.writeText(plan.prompt).then(()=>alert("Focused revision brief copied. Only "+plan.targetShotId+" is in scope. No provider was called and no credits were spent." )).catch(copyFallback);
+   }else copyFallback();
+   task("Focused revision · "+plan.targetShotId,"Cinematic studio","Prepared a single-shot revision brief with "+plan.contextShotIds.length+" adjacent continuity reference(s). "+plan.unchangedShotIds.length+" other shot(s) remain explicitly out of scope. Fresh model, price and budget preflight is required before paid generation.");
+   save();
+  }catch(error){alert(error instanceof Error?error.message:"Could not prepare the focused revision brief.");}
+  return;
+ }
+ const action=t.closest<HTMLElement>("[data-google-drive-action]");
  const geminiButton=t.closest<HTMLElement>("[data-cloud-gemini-asset]");
  if(geminiButton){void prepareCloudAssetForGemini(geminiButton.dataset.cloudGeminiAsset||"");return;}
  const exportButton=t.closest<HTMLElement>("[data-cloud-export-asset]");
