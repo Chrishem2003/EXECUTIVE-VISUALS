@@ -1651,12 +1651,23 @@ export function createAppServer() {
       }
 
       if(path==="/api/projects"&&req.method==="GET"){
+        if(cloudProjectMirror){
+          const owned=await cloudProjectMirror.list({ownerId:user.id,limit:100,offset:0});
+          const shared=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,m.role AS access_role FROM projects p JOIN project_members m ON m.project_id=p.id WHERE m.member_id=? AND p.owner_id<>? AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id);
+          const durable=owned.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:"owner",settings:p.settings}));
+          send(res,200,{projects:[...durable,...shared.map(x=>({...x,settings:parseJson(x.settings_json)}))]},cors);return;
+        }
         const rows=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,CASE WHEN p.owner_id=? THEN 'owner' ELSE m.role END AS access_role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.member_id=? WHERE (p.owner_id=? OR m.member_id=?) AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id,user.id,user.id);
         send(res,200,{projects:rows.map(x=>({...x,settings:parseJson(x.settings_json)}))},cors);return;
       }
       if(path==="/api/projects"&&req.method==="POST"){
         const body=await readJson(req);const name=String(body.name||"").trim().slice(0,160);
         if(!name){fail(res,400,"PROJECT_NAME_REQUIRED","Project name is required.");return;}
+        if(cloudProjectMirror){
+          const project=await cloudProjectMirror.create({ownerId:user.id,name,description:String(body.description||"").slice(0,4000),settings:body.settings||{}});
+          audit(db,user.id,"project.created","project",project.id,{name,durable:true});
+          send(res,201,{project:{id:project.id,name:project.name,description:project.description,settings:project.settings,revision:project.revision,persistence:"supabase-postgres"}},cors);return;
+        }
         const id=randomUUID();db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json) VALUES(?,?,?,?,?)").run(id,user.id,name,String(body.description||"").slice(0,4000),json(body.settings));
         audit(db,user.id,"project.created","project",id,{name});send(res,201,{project:{id,name,description:body.description||"",revision:1}},cors);return;
       }
