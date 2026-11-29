@@ -29,11 +29,18 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
  function metadata(row){
   return {name:row.name,description:row.description||"",settings:parse(row.settings_json),revision:Number(row.revision)};
  }
- function assertSameRevision(localRow,cloudRow){
+ function reconcileActiveProject(localRow,cloudRow){
+  if(localRow.owner_id!==cloudRow.ownerId)throw fail("A cloud project ID conflicts with another local owner.","CLOUD_PROJECT_ACCESS_DENIED");
   const a=metadata(localRow);
-  if(a.revision!==cloudRow.revision||a.name!==cloudRow.name||a.description!==cloudRow.description||!same(a.settings,cloudRow.settings)){
-   throw fail("Local and cloud project revisions differ. Automatic sync stopped without overwriting either copy.","CLOUD_PROJECT_MIRROR_CONFLICT");
+  if(a.revision===cloudRow.revision&&a.name===cloudRow.name&&a.description===cloudRow.description&&same(a.settings,cloudRow.settings))return cloudRow;
+  // A one-revision cloud lead is the recoverable crash window after a durable
+  // Postgres update committed but before the SQLite mirror was updated.
+  if(cloudRow.revision===a.revision+1&&!localRow.archived_at){
+   const result=db.prepare("UPDATE projects SET name=?,description=?,settings_json=?,revision=?,updated_at=? WHERE id=? AND owner_id=? AND revision=?")
+    .run(cloudRow.name,cloudRow.description||"",JSON.stringify(cloudRow.settings||{}),cloudRow.revision,timestamp(cloudRow.updatedAt||now()),cloudRow.id,cloudRow.ownerId,a.revision);
+   if(Number(result?.changes)===1)return cloudRow;
   }
+  throw fail("Local and cloud project revisions differ. Automatic sync stopped without overwriting either copy.","CLOUD_PROJECT_MIRROR_CONFLICT");
  }
  function hydrate(cloud){
   const current=local(cloud.id);
@@ -66,12 +73,11 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
    }
    throw error;
   }
-  assertSameRevision(localRow,cloud);
   if(localRow.archived_at){
    await repository.archive({ownerId:localRow.owner_id,projectId:localRow.id,expectedRevision:cloud.revision});
    return null;
   }
-  return cloud;
+  return reconcileActiveProject(localRow,cloud);
  }
  return Object.freeze({
   async get({ownerId,projectId}={}){
@@ -89,7 +95,7 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
    const id=randomUUID();
    const cloud=await repository.create({ownerId,projectId:id,name:name.trim(),description,settings,revision:1});
    const existing=local(id);
-   if(existing){assertLocalIdentity(existing,ownerId,id);assertSameRevision(existing,cloud);}
+   if(existing){assertLocalIdentity(existing,ownerId,id);reconcileActiveProject(existing,cloud);}
    else db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
     .run(id,ownerId,cloud.name,cloud.description,JSON.stringify(cloud.settings),cloud.revision,timestamp(cloud.createdAt||now()),timestamp(cloud.updatedAt||now()));
    return cloud;
