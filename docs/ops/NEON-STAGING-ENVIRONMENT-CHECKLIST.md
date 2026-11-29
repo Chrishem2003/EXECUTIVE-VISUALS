@@ -168,3 +168,12 @@ This confirms that the web application is serving a real interface, but it does 
 - Media is written to private object storage and retrieved through the authorized asset service.
 - A real provider job is accepted, processed, billed, published and downloaded.
 - A restore exercise proves project and asset recovery.
+
+
+### Staging owner sign-in finding
+
+The dedicated `Executive Visuals Staging` Supabase project currently has zero `auth.users` rows. The existing confirmed owner account is in the separate `Chrishem Project`; Supabase Auth users do not automatically carry across projects.
+
+The staging project already has one `platform_owner_identity` row matching the configured owner email and an enabled `auth.users` bootstrap trigger named `bootstrap_verified_platform_owner`. The staging login page exposes **Create account** and states that email confirmation is required.
+
+**Owner onboarding action:** create the account from the Executive Visuals staging login page using the same owner email, then confirm the email. The staging trigger is designed to assign the owner role automatically after confirmation. Do not copy users or data from the old project, and do not manually insert a platform-admin row.
