@@ -394,6 +394,15 @@ const now = () => new Date().toISOString();
 const hash = value => createHash("sha256").update(value).digest("hex");
 const stableJson = value => Array.isArray(value) ? "["+value.map(stableJson).join(",")+"]" : value && typeof value==="object" ? "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}" : JSON.stringify(value);
 const safeName = value => basename(String(value || "upload")).replace(/[\u0000-\u001f\u007f]/g,"").replace(/[^\p{L}\p{N}._() -]/gu,"_").slice(0,180) || "upload";
+function sanitizeAdminAuditReason(value){
+ if(typeof value!=="string")return "";
+ return value.trim()
+  .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi,"[redacted]")
+  .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,"[redacted]")
+  .replace(/\b(?:sb_secret_|sk-|pk_live_|rk_live_)[A-Za-z0-9_-]{12,}\b/gi,"[redacted]")
+  .replace(/\b\d{6}\b/g,"[redacted]")
+  .slice(0,500);
+}
 const SECURITY_HEADERS = {
   "x-content-type-options":"nosniff",
   "x-frame-options":"DENY",
@@ -975,8 +984,8 @@ export function createAppServer() {
         try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
         catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
         if(!rateAllowed("owner-revoke-all:"+user.id,1,300000)){fail(res,429,"RATE_LIMITED","Owner-wide session revocation is limited to one attempt every five minutes.");return;}
-        const body=await readJson(req,12*1024),reason=String(body.reason||"").trim().slice(0,500);
-        if(reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide an audit reason of at least 8 characters.");return;}
+        const body=await readJson(req,12*1024),rawReason=typeof body.reason==="string"?body.reason.trim():"",reason=sanitizeAdminAuditReason(rawReason);
+        if(rawReason.length<8||reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
         const auditBase={supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,subjectType:"owner",subjectId:user.id};
         try{
           await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_requested",details:{reason}});
@@ -1210,8 +1219,8 @@ export function createAppServer() {
           catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
           if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!supabaseSessionStore||!process.env.SUPABASE_PUBLISHABLE_KEY){fail(res,503,"ADMIN_ACCOUNT_CONTROLS_UNAVAILABLE","Supabase admin credentials and encrypted session storage are required for account controls.");return;}
           if(!rateAllowed("owner-admin-account:"+user.id,6,60000)){fail(res,429,"RATE_LIMITED","Too many account security actions. Try again shortly.");return;}
-          const targetId=userAction[1],action=userAction[2],body=await readJson(req,16*1024),reason=String(body.reason||"").trim().slice(0,500);
-          if(reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide an audit reason of at least 8 characters.");return;}
+          const targetId=userAction[1],action=userAction[2],body=await readJson(req,16*1024),rawReason=typeof body.reason==="string"?body.reason.trim():"",reason=sanitizeAdminAuditReason(rawReason);
+          if(rawReason.length<8||reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
           const target=db.prepare("SELECT id,email,auth_source FROM users WHERE id=?").get(targetId);
           if(!target||target.auth_source!=="supabase"){fail(res,404,"ADMIN_USER_NOT_FOUND","A matching Supabase application account was not found.");return;}
           let targetAdminRole=null;
