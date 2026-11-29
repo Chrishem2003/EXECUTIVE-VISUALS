@@ -158,7 +158,7 @@ test("Postgres artifact repository sends modern Supabase secret keys without Bea
  const key="sb_"+"secret_"+"artifact-test";
  let captured;
  const repository=createCloudCreativeProjectArtifactRepository({
-  supabaseUrl:"https://project.supabase.co",serviceRoleKey:key,
+  url:"https://project.supabase.co",serviceRoleKey:key,
   fetchImpl:async(url,options={})=>{captured=options.headers;return response(200,[]);}
  });
  const readiness=await repository.checkReadiness();
