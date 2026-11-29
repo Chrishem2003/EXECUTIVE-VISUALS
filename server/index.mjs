@@ -1312,8 +1312,10 @@ export function createAppServer() {
           if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before granting a customer subscription.");return;}
           if(!rateAllowed("owner-subscription-grant:"+user.id,10,3600000)){fail(res,429,"RATE_LIMITED","Too many complimentary or administrator subscription grants. Try again later.");return;}
           const customerId=String(financialBody.customerId||"");
-          const reason=typeof financialBody.reason==="string"?financialBody.reason.trim():"";
-          if(reason.length<8){fail(res,400,"SUBSCRIPTION_GRANT_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters.");return;}
+          const rawReason=typeof financialBody.reason==="string"?financialBody.reason.trim():"";
+          const reason=sanitizeAdminAuditReason(rawReason);
+          if(rawReason.length<8||reason.length<8){fail(res,400,"SUBSCRIPTION_GRANT_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
+          financialBody.reason=reason;
           let customer,customerAdminRole;
           try{customer=await getSupabaseAdminUser({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
           catch(error){if(Number(error.status)===404){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}fail(res,503,error.code||"SUBSCRIPTION_GRANT_CUSTOMER_CHECK_FAILED","Customer verification could not be completed. No subscription was granted.");return;}
