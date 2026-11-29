@@ -105,36 +105,28 @@ test("provider catalog is authenticated, safe and read-only",async()=>{
 });
 
 
-test("provider catalog exposes inference self-test only to allowlisted administrators",async()=>{
+test("provider catalog never grants inference self-test from a legacy email allowlist",async()=>{
   const userCookie=await register("provider-self-test-user@example.test");
   const userCatalog=await (await request("/api/providers",{},userCookie)).json();
   assert.equal(userCatalog.providers.find(item=>item.id==="ai-upscale").selfTestAllowed,false);
   const adminCookie=await register("upscale-admin@example.test");
   const adminCatalog=await (await request("/api/providers",{},adminCookie)).json();
-  assert.equal(adminCatalog.providers.find(item=>item.id==="ai-upscale").selfTestAllowed,true);
+  assert.equal(adminCatalog.providers.find(item=>item.id==="ai-upscale").selfTestAllowed,false);
   assert.equal(JSON.stringify(adminCatalog).includes("upscale-admin@example.test"),false);
 });
 
-test("AI upscale inference self-test rate limit is isolated per allowlisted administrator",async()=>{
+test("AI upscale inference self-test rejects legacy allowlisted local accounts",async()=>{
   const payload={method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sourceAssetId:"not-a-valid-asset"})};
   const anonymous=await fetch(base+"/api/admin/ai-upscale/self-test",payload);
   assert.equal(anonymous.status,401);
-
   const userCookie=await register("upscale-route-user@example.test");
   const forbidden=await request("/api/admin/ai-upscale/self-test",payload,userCookie);
   assert.equal(forbidden.status,403);
   assert.equal((await forbidden.json()).error.code,"AI_UPSCALE_ADMIN_REQUIRED");
-
-  const adminCookie=await register("upscale-route-admin@example.test");
-  const first=await request("/api/admin/ai-upscale/self-test",payload,adminCookie);
-  assert.equal(first.status,400);
-  assert.equal((await first.json()).error.code,"AI_UPSCALE_INVALID_INPUT");
-  const second=await request("/api/admin/ai-upscale/self-test",payload,adminCookie);
-  assert.equal(second.status,400);
-  assert.equal((await second.json()).error.code,"AI_UPSCALE_INVALID_INPUT");
-  const third=await request("/api/admin/ai-upscale/self-test",payload,adminCookie);
-  assert.equal(third.status,429);
-  assert.equal((await third.json()).error.code,"RATE_LIMITED");
+  const legacyAllowlistedCookie=await register("upscale-route-admin@example.test");
+  const legacyAllowlisted=await request("/api/admin/ai-upscale/self-test",payload,legacyAllowlistedCookie);
+  assert.equal(legacyAllowlisted.status,403);
+  assert.equal((await legacyAllowlisted.json()).error.code,"AI_UPSCALE_ADMIN_REQUIRED");
 });
 
 test("video cost estimate API is authenticated, read-only and uses configured model pricing",async()=>{
