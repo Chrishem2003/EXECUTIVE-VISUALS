@@ -30,6 +30,13 @@ test("creates a cloud project using the exact active local project UUID",async()
  assert.equal(JSON.parse(f.calls.at(-1).options.body).id,project);
  assert.equal(f.calls.filter(call=>call.options.method==="POST").length,1);
 });
+test("preserves the local project revision when bootstrapping durable metadata",async()=>{
+ const f=fixture({rows:[]});
+ const result=await f.repository.create({ownerId:owner,projectId:project,name:"Production",description:"Film project",revision:7});
+ assert.equal(result.revision,1);
+ assert.equal(JSON.parse(f.calls.at(-1).options.body).revision,7);
+});
+
 test("links an existing same-owner cloud project idempotently without overwriting it",async()=>{
  const f=fixture();
  const result=await f.repository.create({ownerId:owner,projectId:project,name:"Changed name",description:"Changed description"});
