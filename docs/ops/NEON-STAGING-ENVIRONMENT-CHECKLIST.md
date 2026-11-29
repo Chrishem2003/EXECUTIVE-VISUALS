@@ -157,3 +157,14 @@ The embedded worker is already implemented in `server/embedded-neon-staging-work
 ### Remaining secure configuration
 
 Set any missing secret values directly in the Render staging service Environment page. Never paste database URLs, Neon S3 secret keys, Supabase secret keys, FAL keys or Runway keys into chat, GitHub issues or pull requests. The exact key names are listed above; secret values are not required in this document.
+
+
+## Live application observation — 29 November 2026
+
+The staging homepage was fetched after the Render environment update and returned the actual Executive Visuals creative-production interface. The visible workspace reported zero projects, zero stored assets and zero active jobs; FFmpeg/FFprobe were reported ready. The same page explicitly warned that persistence was not confirmed and identified application-local SQLite plus local media disk.
+
+This confirms that the web application is serving a real interface, but it does **not** prove customer generation or durable project storage. Do not mark the commercial workflow complete until:
+- The primary application database is moved off ephemeral local SQLite to a verified durable PostgreSQL store.
+- Media is written to private object storage and retrieved through the authorized asset service.
+- A real provider job is accepted, processed, billed, published and downloaded.
+- A restore exercise proves project and asset recovery.
