@@ -1,3 +1,4 @@
+import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
 const fail=(message,code,status=502)=>Object.assign(new Error(message),{code,status});
 function endpoint(base,path){
  let url;try{url=new URL(base);}catch{throw fail("Supabase URL is invalid.","SUPABASE_AUTH_CONFIG_INVALID",500);}
@@ -65,10 +66,10 @@ export async function getSupabaseUser({supabaseUrl,publishableKey,accessToken,fe
  if(!accessToken)return null;
  try{
   const payload=await request({supabaseUrl,publishableKey,path:"/auth/v1/user",accessToken,fetchImpl});
-  return payload?.id?{id:String(payload.id),email:String(payload.email||"")}:null;
+  if(!payload?.id)return null;const assurance=decodeSupabaseAssurance(accessToken);return {id:String(payload.id),email:String(payload.email||""),emailVerified:Boolean(payload.email_confirmed_at),...assurance};
  }catch(error){if(error?.status===401)return null;throw error;}
 }
 export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
- if(!accessToken)return;
- try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});}catch{}
+ if(!accessToken)return false;
+ try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});return true;}catch{return false;}
 }

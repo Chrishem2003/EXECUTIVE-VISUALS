@@ -2,6 +2,7 @@ import "./style.css";
 import { buildFinancialGovernanceAssessment } from "./financial-governance";
 import { initNavigation } from "./navigation";
 import { isAdminOperationsAllowed, initializeAdminOperationsCapability } from "./admin-operations-capability";
+import { renderOwnerSecurityWorkspace, initOwnerSecurityWorkspace } from "./owner-security-workspace";
 import { CAPABILITY_ATLAS, type CapabilityDefinition } from "../core/capability-atlas";
 import { apiRequest, ApiError } from "../core/api";
 import { runCloudUploadQueue, validateCloudUploadFiles, type CloudUploadItem } from "./cloud-upload-queue";
@@ -689,6 +690,7 @@ function engines(){return header("ENGINE READINESS","Creative engines","Verified
 
 function settings(){if(!googleDriveStatusLoaded&&!googleDriveStatusLoading)void refreshGoogleDriveStatus();return header("WORKSPACE CONFIGURATION","Project settings","Security, persistence, identity consent and server-side execution controls.",'<button class="secondary" data-action="export">Export browser planning drafts</button>')+
  googleDriveSettings()+
+ renderOwnerSecurityWorkspace()+
  panel("Persistent data","<p>Authenticated projects, source assets, processing jobs, reviews and audit events are stored by the API in SQLite and the configured media volume. Durable production use requires a mounted persistent volume. The cloud database migration is prepared but has not been applied.</p>")+
  panel("Text-model gateway","<p>The text gateway is disabled by default. Enable it only through server environment settings. Text-model workflow nodes require a completed upstream human approval. Credentials must never be entered into browser forms or workflow JSON.</p>")+
  panel("Identity and rights","<ul><li>Use only source media and identities you own or are authorized to use.</li><li>Require documented consent for likeness transfer and voice cloning.</li><li>Require explicit review before publishing, paid execution or destructive actions.</li><li>Preserve original files and record derivative lineage.</li></ul>")+
@@ -1216,7 +1218,7 @@ async function exportFinanceReport(kind:string){
  }catch(error){financeState.error=error instanceof Error?error.message:"Financial export failed.";}render();
 }
 function renderNav(){const groups=["Workspace","Explore","Plan & direct","Create","Refine","Manage"];$<HTMLElement>("#nav").innerHTML=groups.map(g=>'<div class="nav-group"><small>'+g+'</small>'+tabs.filter(t=>t.group===g&&(t.id!=="admin"||isAdminOperationsAllowed())).map(t=>'<button class="nav-item '+(state.tab===t.id?"active":"")+'" data-tab="'+t.id+'"><i>'+t.icon+'</i><span>'+t.label+'</span></button>').join("")+'</div>').join("");}
-function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,design:()=>renderGraphicStudio(state.brandKit),video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
+function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,design:()=>renderGraphicStudio(state.brandKit),video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();if(state.tab==="settings")void initOwnerSecurityWorkspace();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
 function exportData(){const blob=new Blob([JSON.stringify({product:"EXECUTIVE VISUALS",schemaVersion:2,projects:state.projects,tasks:state.tasks,shots:state.shots,characters:state.characters,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates,assets:state.assets,workflow:state.graph,transformationDrafts:state.transformationDrafts},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="executive-visuals-project.json";a.click();URL.revokeObjectURL(url);}
 async function publishBriefToCloud(){
  const project=state.projects.find(item=>item.id===state.activeProject);

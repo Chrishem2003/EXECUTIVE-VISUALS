@@ -1715,3 +1715,19 @@ test("subscription cancellation reconciliation keeps ambiguous provider identity
  assert.equal(result.body.error.code,"SUBSCRIPTION_RECONCILIATION_REQUIRES_REVIEW");
  assert.equal(result.body.reconciliation.reviewRequired,true);
 });
+
+test("recent owner AAL2 can access financial administration without a separate platform_admins row",async()=>{
+ const calls=[];
+ const service=api(async(url,options={})=>{
+  const target=String(url);calls.push(target);
+  if(target.endsWith("/rpc/financial_cashflow_forecast_overview"))return json({scenarios:[],items:[],positions:[]});
+  if(target.includes("/platform_admins?"))return json([]);
+  throw new Error("Unexpected request: "+target);
+ });
+ const ownerResult=await service.handle({method:"GET",path:"/api/admin/finance/cashflow-forecast",ownerId:owner,ownerAdmin:true});
+ assert.equal(ownerResult.status,200);
+ assert.deepEqual(ownerResult.body.cashflowForecast,{scenarios:[],items:[],positions:[]});
+ const ordinaryResult=await service.handle({method:"GET",path:"/api/admin/finance/cashflow-forecast",ownerId:owner,ownerAdmin:false});
+ assert.equal(ordinaryResult.status,403);
+ assert.equal(calls.some(target=>target.includes("/platform_admins?")),true);
+});
