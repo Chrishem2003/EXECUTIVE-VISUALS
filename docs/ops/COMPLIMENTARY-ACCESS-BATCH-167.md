@@ -19,10 +19,10 @@ This is deliberately a product-access tier, not a free AI-generation allowance. 
 
 The administrator workspace offers a **Grant Free plan access** panel.
 
-- Customer choices are restricted to active Supabase customer accounts.
-- Owner and platform-admin accounts are excluded.
+- Customer choices are restricted to active, email-verified Supabase customer accounts.
+- Owner and every platform-admin account are excluded in both the UI and server-side grant validation.
 - Duration defaults to 30 days and is limited to 1–366 days.
-- A meaningful audit reason of at least 8 characters is required.
+- A meaningful audit reason of at least 8 characters is required and secret-like content is sanitized before persistence.
 - The UI only submits the `free` plan code; it does not offer paid tiers in this workflow.
 - The server requires a recent owner AAL2 session and delegates to the database's `grant_customer_subscription` RPC.
 - The database rejects duplicate active subscriptions and writes a durable `subscription_events` record.
