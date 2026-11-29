@@ -177,3 +177,18 @@ The dedicated `Executive Visuals Staging` Supabase project currently has zero `a
 The staging project already has one `platform_owner_identity` row matching the configured owner email and an enabled `auth.users` bootstrap trigger named `bootstrap_verified_platform_owner`. The staging login page exposes **Create account** and states that email confirmation is required.
 
 **Owner onboarding action:** create the account from the Executive Visuals staging login page using the same owner email, then confirm the email. The staging trigger is designed to assign the owner role automatically after confirmation. Do not copy users or data from the old project, and do not manually insert a platform-admin row.
+
+
+### Supabase RLS acceptance evidence — 29 November 2026
+
+Read-only catalog inspection and a rollback-only two-tenant transaction verified:
+
+- All 122 tables in `executive_visuals` have RLS enabled.
+- Anonymous has no SELECT/INSERT/UPDATE/DELETE table privileges on those 122 tables.
+- `anon` and `authenticated` have `BYPASSRLS=false`; `service_role` has `BYPASSRLS=true` and the required server-side table privileges.
+- The 92 RLS-enabled tables without policies are default-deny for authenticated clients.
+- Temporary tenant A and tenant B records were visible only to their respective authenticated JWT subjects across `projects`, `assets` and `jobs`; the transaction was rolled back.
+- The `financial_admin_audit`, `owner_security_events` and `platform_admins` AAL2 policies are catalogued as **RESTRICTIVE**, so they combine with the owner policies using AND semantics.
+- Authenticated users do not have UPDATE or DELETE table privileges on `jobs`; the corresponding older RLS policies are inert. The owner-scoped video-budget approval INSERT policy is intentional: the server-side enqueue function still enforces the customer's budget policy and available credits.
+
+No Supabase schema or data was changed during these verification tests.
