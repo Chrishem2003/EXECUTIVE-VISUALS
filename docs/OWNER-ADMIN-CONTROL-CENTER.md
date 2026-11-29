@@ -12,7 +12,7 @@ The Supabase staging project `bokxljngydmqrmktofwm` now has the initial owner ro
 - Suspension uses Supabase Auth Admin `ban_duration=876000h` and then attempts global session revocation.
 - Restoration clears the ban with `ban_duration=none`; it does not silently recreate sessions. The customer must sign in again.
 - Revoke-all-sessions uses Supabase Auth global sign-out. Local encrypted session rows are removed only after Supabase confirms revocation.
-- The platform owner account is protected from customer suspension and customer-session controls.
+- The platform owner and every account with any row in `executive_visuals.platform_admins` are protected from customer suspension and customer-session controls.
 - Every account action requires an eight-character reason and writes a durable request/completion/failure event to the private `executive_visuals.financial_admin_audit` ledger via the owner-checked SECURITY DEFINER audit function. No access or refresh tokens are returned to the browser.
 
 ## Owner session recovery
