@@ -1181,7 +1181,7 @@ export function createAppServer() {
       }
       if(financialApi && (path.startsWith("/api/billing/")||path.startsWith("/api/admin/billing/")||path.startsWith("/api/admin/subscriptions/")||path.startsWith("/api/admin/finance/"))){
         const financialBody=req.method==="POST"?await readJson(req,64*1024):{};
-        const financialResult=await financialApi.handle({method:req.method,path,ownerId:user.id,body:financialBody,query:Object.fromEntries(url.searchParams.entries()),idempotencyKey:String(req.headers["idempotency-key"]||"")});
+        const financialResult=await financialApi.handle({method:req.method,path,ownerId:user.id,ownerAdmin:isRecentOwnerAal2(user),body:financialBody,query:Object.fromEntries(url.searchParams.entries()),idempotencyKey:String(req.headers["idempotency-key"]||"")});
         if(financialResult){send(res,financialResult.status,financialResult.body,cors);return;}
       }
       if(cloudPublicationAuditApi&&path==="/api/cloud/publication-audit"){
