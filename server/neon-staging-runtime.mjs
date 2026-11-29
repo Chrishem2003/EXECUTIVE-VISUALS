@@ -58,7 +58,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon video approval composition flag must be boolean.");
     }
     const videoApprovals = enableVideoApprovals === true && typeof quoteCustomerCredits === "function"
-      ? createNeonVideoGenerationRepositories({ pool, videoEnqueue, quoteCustomerCredits })
+      ? createNeonVideoGenerationRepositories({ pool, quoteCustomerCredits })
       : null;
     if (enableVideoApprovals === true && typeof quoteCustomerCredits !== "function") {
       throw new Error("Neon video approvals require the server-side customer-credit quote policy.");
