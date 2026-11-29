@@ -23,7 +23,7 @@ export function getAdminOperationsOverview(db,{authMode="unknown",dataPersistenc
 function escapeLikeQuery(value){return String(value||"").trim().slice(0,120).replace(/[\\%_]/g,"\\$&");}
 export function listAdminOperationUsers(db,{query="",limit=100}={}){
  const q=escapeLikeQuery(query),n=boundedLimit(limit);
- return db.prepare(`SELECT u.id,u.email,u.auth_source,u.created_at,
+ return db.prepare(`SELECT u.id,u.email,u.auth_source,u.created_at,COALESCE(c.is_disabled,0) AS is_disabled,c.reason AS access_reason,c.changed_at AS access_changed_at,
  (SELECT COUNT(*) FROM projects p WHERE p.owner_id=u.id) AS projects,
  (SELECT COUNT(*) FROM jobs j WHERE j.owner_id=u.id) AS jobs,
  (SELECT COUNT(*) FROM model_usage_events m WHERE m.owner_id=u.id AND m.created_at>=?) AS usage30d
