@@ -53,7 +53,7 @@ import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabase
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa } from "./supabase-mfa-auth.mjs";
-import { isPlatformOwnerIdentity } from "./owner-admin-security.mjs";
+import { isPlatformOwnerIdentity, isRecentOwnerAal2 } from "./owner-admin-security.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
@@ -978,7 +978,7 @@ export function createAppServer() {
       }
       if(path==="/api/security/owner/sessions/revoke-all"&&req.method==="POST"){
         if(AUTH_MODE!=="supabase"||!isPlatformAdministrator(user)){fail(res,403,"OWNER_REQUIRED","Only the verified owner with AAL2 may revoke owner sessions.");return;}
-        if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before revoking sessions.");return;}
+        if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before revoking sessions.");return;}
         try{assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:"https://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
         const browserToken=cookieValue(req,"ev_supabase_session"),stored=supabaseSessionStore?.get(browserToken);
         if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
@@ -1009,7 +1009,7 @@ export function createAppServer() {
         }
         if(path==="/api/security/owner/mfa/verify"&&req.method==="POST"){
           if(!rateAllowed("owner-mfa-verify:"+user.id,8,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator verification attempts.");return;}
-          const body=await readJson(req,12*1024),result=await verifySupabaseMfa({...mfaConfig,factorId:body.factorId,challengeId:body.challengeId,code:body.code});
+          const body=await readJson(req,12*1024);let result;try{result=await verifySupabaseMfa({...mfaConfig,factorId:body.factorId,challengeId:body.challengeId,code:body.code});}catch(error){audit(db,user.id,"owner.mfa.verification_denied","user",user.id,{reason:String(error?.code||"MFA_VERIFICATION_FAILED").slice(0,80)});throw error;}
           if(typeof result.access_token!=="string"||typeof result.refresh_token!=="string"){fail(res,502,"MFA_SESSION_UPGRADE_FAILED","Supabase did not return an upgraded MFA session. Sign in again and retry.");return;}
           const verifiedUser=await getSupabaseUser({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:result.access_token});
           if(!verifiedUser||verifiedUser.id!==user.id||verifiedUser.assuranceLevel!=="aal2"){fail(res,403,"MFA_ASSURANCE_NOT_CONFIRMED","The identity provider did not confirm second-factor assurance.");return;}
@@ -1134,7 +1134,7 @@ export function createAppServer() {
         if(!isPlatformAdministrator(user)){audit(db,user.id,"admin.access.denied","route",path,{reason:"owner_aal2_required"});fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;}
         const accountAccessMatch=path.match(/^\/api\/admin\/operations\/users\/([^/]+)\/access$/);
         if(accountAccessMatch&&req.method==="POST"){
-          if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before changing account access.");return;}
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before changing account access.");return;}
           try{assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:"https://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
           if(!rateAllowed("admin-account-access:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many account access changes.");return;}
           const body=await readJson(req,8*1024),targetUserId=decodeURIComponent(accountAccessMatch[1]);
