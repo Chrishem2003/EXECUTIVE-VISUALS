@@ -147,7 +147,7 @@ declare
 begin
  if p_id is null or p_owner_id is null or p_shot_reservations is null
     or pg_catalog.jsonb_typeof(p_shot_reservations)<>'array'
-    or p_budget_ttl_seconds is null or p_budget_ttl_seconds not between 60 and 3600 then
+    or p_budget_ttl_seconds is null or p_budget_ttl_seconds not between 30 and 900 then
    raise exception 'VIDEO_APPROVAL_ENQUEUE_ARGUMENTS_INVALID' using errcode='22023';
  end if;
  select * into v_approval from executive_visuals.video_generation_approvals a
