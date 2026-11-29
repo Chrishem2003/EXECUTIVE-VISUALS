@@ -992,6 +992,7 @@ export function createAppServer() {
       if(path.startsWith("/api/security/owner/mfa/")){
         if(AUTH_MODE!=="supabase"||!isPlatformOwnerIdentity(user)){fail(res,403,"OWNER_REQUIRED","Only the verified owner account may manage owner authentication.");return;}
         if(!supabaseSessionStore){fail(res,503,"MFA_UNAVAILABLE","Supabase session storage is not configured.");return;}
+        if(!SUPABASE_SERVER_KEY){fail(res,503,"OWNER_SECURITY_AUDIT_UNAVAILABLE","Server-side audit storage is required for owner MFA changes.");return;}
         try{assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:"https://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
         const browserToken=cookieValue(req,"ev_supabase_session"),stored=supabaseSessionStore.get(browserToken);
         if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
@@ -999,21 +1000,37 @@ export function createAppServer() {
         if(path==="/api/security/owner/mfa/enroll"&&req.method==="POST"){
           if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Sign out and sign in again before enrolling an owner authenticator.");return;}
           if(!rateAllowed("owner-mfa-enroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator enrollment attempts.");return;}
-          const enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});
+          try{await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.enrollment_requested",subjectId:user.id,assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}});}
+          catch(error){fail(res,503,error.code||"OWNER_SECURITY_AUDIT_UNAVAILABLE","Owner MFA enrollment could not be audited; no authenticator was created.");return;}
+          let enrolled;
+          try{enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.enrollment_failed",subjectId:user.id,assuranceLevel:user.assuranceLevel||"aal1",details:{code:String(error.code||"MFA_ENROLLMENT_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.enrollment_failed","user",user.id,{code:error.code||"MFA_ENROLLMENT_FAILED"});fail(res,error.status||502,error.code||"MFA_ENROLLMENT_FAILED","Supabase could not create the owner authenticator.");return;}
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.enrollment_started",subjectId:enrolled.id,assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}}).catch(()=>{});
+          audit(db,user.id,"owner.mfa.enrollment_started","mfa_factor",enrolled.id,{factorType:"totp"});
           res.setHeader("cache-control","no-store");send(res,201,{id:enrolled.id,type:enrolled.type,totp:{qr_code:enrolled.totp?.qr_code,secret:enrolled.totp?.secret,uri:enrolled.totp?.uri}},cors);return;
         }
         if(path==="/api/security/owner/mfa/challenge"&&req.method==="POST"){
           if(!rateAllowed("owner-mfa-challenge:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator challenges.");return;}
-          const body=await readJson(req,12*1024),result=await challengeSupabaseMfa({...mfaConfig,factorId:body.factorId});send(res,200,{id:result.id,expires_at:result.expires_at||null},cors);return;
+          const body=await readJson(req,12*1024);
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.challenge_requested",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}});
+          let result;try{result=await challengeSupabaseMfa({...mfaConfig,factorId:body.factorId});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.challenge_failed",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{code:String(error.code||"MFA_CHALLENGE_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.challenge_failed","mfa_factor",String(body.factorId||"").slice(0,80),{code:error.code||"MFA_CHALLENGE_FAILED"});fail(res,error.status||502,error.code||"MFA_CHALLENGE_FAILED","Supabase could not create the owner MFA challenge.");return;}
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.challenge_created",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{challengeId:String(result.id||"").slice(0,80)}}).catch(()=>{});
+          audit(db,user.id,"owner.mfa.challenge_created","mfa_factor",String(body.factorId||"").slice(0,80),{});
+          send(res,200,{id:result.id,expires_at:result.expires_at||null},cors);return;
         }
         if(path==="/api/security/owner/mfa/verify"&&req.method==="POST"){
           if(!rateAllowed("owner-mfa-verify:"+user.id,8,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator verification attempts.");return;}
-          const body=await readJson(req,12*1024),result=await verifySupabaseMfa({...mfaConfig,factorId:body.factorId,challengeId:body.challengeId,code:body.code});
+          const body=await readJson(req,12*1024);
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.verification_requested",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}});
+          let result;try{result=await verifySupabaseMfa({...mfaConfig,factorId:body.factorId,challengeId:body.challengeId,code:body.code});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.verification_failed",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{code:String(error.code||"MFA_VERIFICATION_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.verification_failed","mfa_factor",String(body.factorId||"").slice(0,80),{code:error.code||"MFA_VERIFICATION_FAILED"});fail(res,error.status||401,error.code||"MFA_VERIFICATION_FAILED","The authenticator code could not be verified.");return;}
           if(typeof result.access_token!=="string"||typeof result.refresh_token!=="string"){fail(res,502,"MFA_SESSION_UPGRADE_FAILED","Supabase did not return an upgraded MFA session. Sign in again and retry.");return;}
           const verifiedUser=await getSupabaseUser({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:result.access_token});
           if(!verifiedUser||verifiedUser.id!==user.id||verifiedUser.assuranceLevel!=="aal2"){fail(res,403,"MFA_ASSURANCE_NOT_CONFIRMED","The identity provider did not confirm second-factor assurance.");return;}
           if(!supabaseSessionStore.rotate(browserToken,{accessToken:result.access_token,refreshToken:result.refresh_token,expiresIn:result.expires_in||3600})){fail(res,401,"SESSION_ROTATION_FAILED","The owner session expired. Sign in again.");return;}
           audit(db,user.id,"owner.mfa.verified","user",user.id,{assuranceLevel:"aal2",factorType:"totp"});
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.verified",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:"aal2",details:{factorType:"totp"}}).catch(()=>{});
           res.setHeader("cache-control","no-store");send(res,200,{verified:true,assuranceLevel:"aal2",adminAccess:isPlatformAdministrator(verifiedUser)},cors);return;
         }
         fail(res,404,"OWNER_MFA_ROUTE_NOT_FOUND","Owner authenticator route not found.");return;
