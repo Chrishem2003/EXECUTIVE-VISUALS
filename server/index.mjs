@@ -1315,11 +1315,11 @@ export function createAppServer() {
           const reason=typeof financialBody.reason==="string"?financialBody.reason.trim():"";
           if(reason.length<8){fail(res,400,"SUBSCRIPTION_GRANT_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters.");return;}
           let customer,customerAdminRole;
-          try{
-            customer=await getSupabaseAdminUser({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});
-            if(customer)customerAdminRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});
-          }catch(error){fail(res,503,error.code||"SUBSCRIPTION_GRANT_CUSTOMER_CHECK_FAILED","Customer verification and administrator-protection checks could not be completed. No subscription was granted.");return;}
+          try{customer=await getSupabaseAdminUser({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
+          catch(error){if(Number(error.status)===404){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}fail(res,503,error.code||"SUBSCRIPTION_GRANT_CUSTOMER_CHECK_FAILED","Customer verification could not be completed. No subscription was granted.");return;}
           if(!customer){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}
+          try{customerAdminRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
+          catch(error){fail(res,503,error.code||"SUBSCRIPTION_GRANT_ADMIN_ROLE_CHECK_FAILED","Privileged account status could not be verified. No subscription was granted.");return;}
           if(!customer.emailVerified){fail(res,403,"SUBSCRIPTION_GRANT_EMAIL_UNVERIFIED","Only customers with verified email addresses can receive complimentary access.");return;}
           if(customer.isSuspended){fail(res,403,"SUBSCRIPTION_GRANT_ACCOUNT_SUSPENDED","Restore the customer account before granting subscription access.");return;}
           if(customerAdminRole||customer.email.trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()){fail(res,403,"PRIVILEGED_ACCOUNT_PROTECTED","The platform owner and administrator accounts are excluded from customer subscription grants.");return;}
