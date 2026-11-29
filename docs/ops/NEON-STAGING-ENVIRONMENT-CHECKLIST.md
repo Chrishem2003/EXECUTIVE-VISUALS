@@ -216,3 +216,6 @@ The live `/api/health` response currently reports:
 - Billing remains disabled; Paddle and Pesapal credentials/webhook configuration are not ready.
 
 This is the current honest release state. Do not mark generation, durable project storage, billing or paid launch as complete based only on the UI loading or the database migrations passing CI.
+
+
+The administrator policy check was also exercised in a separate rollback-only transaction: a temporary owner with AAL2 could read the admin, financial-audit and owner-security rows; the same owner at AAL1 could read none; a non-owner at AAL2 could read none. All temporary users and rows were rolled back.
