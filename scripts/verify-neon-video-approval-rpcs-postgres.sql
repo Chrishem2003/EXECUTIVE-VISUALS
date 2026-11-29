@@ -20,7 +20,7 @@ begin
  end if;
  if (select prosecdef from pg_proc where oid=fn) is not true then raise exception 'NEON_APPROVAL_REGISTER_NOT_SECURITY_DEFINER'; end if;
  if (select proconfig from pg_proc where oid=fn) is null
-    or not exists(select 1 from pg_proc p, unnest(p.proconfig) cfg where p.oid=fn and cfg='search_path=') then
+    or not exists(select 1 from pg_proc p, unnest(p.proconfig) cfg where p.oid=fn and cfg in ('search_path=','search_path=\"\"')) then
    raise exception 'NEON_APPROVAL_REGISTER_SEARCH_PATH_NOT_EMPTY';
  end if;
 end $$;
