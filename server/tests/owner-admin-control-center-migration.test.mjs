@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();\nconst schemaSql=readFileSync(new URL("../../supabase/migrations/20261129123000_owner_admin_schema_usage.sql",import.meta.url),"utf8").toLowerCase();
+const sql=readFileSync(new URL("../../supabase/migrations/20261129120000_owner_admin_control_center_rls.sql",import.meta.url),"utf8").toLowerCase();
+const schemaSql=readFileSync(new URL("../../supabase/migrations/20261129123000_owner_admin_schema_usage.sql",import.meta.url),"utf8").toLowerCase();
 test("owner admin RLS migration makes self-role visibility AAL2-only and read-only",()=>{
  assert.match(sql,/create policy platform_admins_self_select[\s\S]*?for select[\s\S]*?auth\.uid/);
  assert.match(sql,/create policy platform_admins_require_aal2[\s\S]*?as restrictive[\s\S]*?auth\.jwt\(\)->>'aal'[\s\S]*?aal2/);
