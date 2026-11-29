@@ -23,6 +23,10 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
  async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;if(row.owner_id!==ownerId)await allowed(ownerId,projectId,"read");return map(row);}
  return Object.freeze({
+  async checkReadiness(){
+   await request("projects?select=id&limit=0");
+   return {backend:"supabase-postgres",ready:true,durableAcrossDeploys:true};
+  },
   async create({ownerId,projectId=null,name,description="",settings={},revision=1}={}){
    validId(ownerId,"Owner ID");if(projectId!==null)validId(projectId,"Project ID");
    if(typeof name!=="string"||!name.trim()||name.trim().length>160)throw new Error("Project name must contain 1–160 characters.");
