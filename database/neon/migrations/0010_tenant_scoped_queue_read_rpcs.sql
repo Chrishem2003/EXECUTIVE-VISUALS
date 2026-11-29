@@ -14,7 +14,7 @@ create or replace function executive_visuals.get_owned_job_v1(
 )
 language sql
 security definer
-set search_path = pg_catalog, executive_visuals
+set search_path = ''
 as $function$
   select j.id,j.owner_id,j.project_id,j.job_type,j.status,j.progress,
          j.attempt_count,j.max_attempts,j.input,j.output,j.error,
@@ -32,7 +32,7 @@ create or replace function executive_visuals.list_owned_job_events_v1(
 ) returns table(id bigint,event_type text,event_data jsonb,created_at timestamptz)
 language plpgsql
 security definer
-set search_path = pg_catalog, executive_visuals
+set search_path = ''
 as $function$
 begin
   if p_job_id is null or p_owner_id is null or p_limit is null or p_limit not between 1 and 200 then
@@ -55,7 +55,7 @@ create or replace function executive_visuals.get_job_cancellation_requested_v1(
 ) returns boolean
 language sql
 security definer
-set search_path = pg_catalog, executive_visuals
+set search_path = ''
 as $function$
   select exists(
     select 1 from executive_visuals.jobs j
