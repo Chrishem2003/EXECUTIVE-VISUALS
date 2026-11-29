@@ -40,7 +40,9 @@ export async function setSupabaseUserBan({supabaseUrl,serviceRoleKey,userId,susp
  if(!UUID.test(String(userId||"")))throw failure("A valid account ID is required.","ADMIN_USER_ID_INVALID",400);
  const payload=await request({supabaseUrl,serviceRoleKey,path:"/auth/v1/admin/users/"+encodeURIComponent(userId),method:"PUT",body:{ban_duration:suspended?"876000h":"none"},fetchImpl});
  if(String(payload?.id||"")!==userId)throw failure("Supabase did not confirm the requested account status.","SUPABASE_ADMIN_RESPONSE_INVALID");
- return {userId,isSuspended:Boolean(payload.banned_until&&Date.parse(payload.banned_until)>Date.now()),bannedUntil:payload.banned_until||null};
+ const isSuspended=Boolean(payload.banned_until&&Date.parse(payload.banned_until)>Date.now());
+ if(isSuspended!==Boolean(suspended))throw failure("Supabase did not confirm the requested account status.","SUPABASE_ADMIN_STATUS_UNCONFIRMED",502);
+ return {userId,isSuspended,bannedUntil:payload.banned_until||null};
 }
 export async function writeSupabaseAdminAudit({supabaseUrl,serviceRoleKey,actorId,eventType,subjectType,subjectId,details={},fetchImpl=fetch}={}){
  if(!UUID.test(String(actorId||"")))throw failure("A valid administrator identity is required.","ADMIN_AUDIT_ACTOR_INVALID",400);
