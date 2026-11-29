@@ -219,3 +219,6 @@ This is the current honest release state. Do not mark generation, durable projec
 
 
 The administrator policy check was also exercised in a separate rollback-only transaction: a temporary owner with AAL2 could read the admin, financial-audit and owner-security rows; the same owner at AAL1 could read none; a non-owner at AAL2 could read none. All temporary users and rows were rolled back.
+
+
+The final grant-count query confirmed 122/122 tables have RLS, zero tables grant any DML privilege to `anon`, 30 tables grant some client privilege to `authenticated` (guarded by the policies tested above), and the server `service_role` has the expected table privileges where required (116 SELECT, 114 INSERT, 111 UPDATE and 97 DELETE grants).
