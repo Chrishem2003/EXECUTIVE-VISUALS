@@ -945,3 +945,16 @@ test("batch video finishing API authenticates, scopes sources, queues FFmpeg job
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE event_type='job.retry_queued' AND subject_id=?").get(retryBody.job.id).count,1);
   }finally{db.close();}
 });
+
+test("every admin and finance API requires the verified owner AAL2 boundary",async()=>{
+  const cookie=await register("ordinary-customer-admin-boundary@example.test");
+  const operations=await request("/api/admin/operations/overview",{},cookie);
+  assert.equal(operations.status,403);
+  assert.equal((await operations.json()).error.code,"ADMIN_REQUIRED");
+  const billing=await request("/api/admin/billing/provider-readiness",{},cookie);
+  assert.equal(billing.status,403);
+  assert.equal((await billing.json()).error.code,"ADMIN_REQUIRED");
+  const finance=await request("/api/finance/remediations",{},cookie);
+  assert.equal(finance.status,403);
+  assert.equal((await finance.json()).error.code,"ADMIN_REQUIRED");
+});
