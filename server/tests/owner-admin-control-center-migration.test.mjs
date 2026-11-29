@@ -13,7 +13,7 @@ test("owner admin RLS migration makes self-role visibility AAL2-only and read-on
  assert.match(sql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.platform_admins from authenticated, anon/);
 });
 test("financial administrator audit reads require the owner role and AAL2",()=>{
- assert.match(sql,/create policy financial_admin_audit_admin_select[\s\S]*?platform_admins[\s\S]*?role in \('owner', 'platform_admin', 'billing_admin'\)/);
+ assert.match(sql,/create policy financial_admin_audit_admin_select[\s\S]*?platform_admins[\s\S]*?role = 'owner'/);
  assert.match(sql,/create policy financial_admin_audit_require_aal2[\s\S]*?as restrictive[\s\S]*?aal2/);
  assert.match(sql,/grant select on executive_visuals\.financial_admin_audit to authenticated/);
  assert.match(sql,/revoke insert, update, delete, truncate, references, trigger on executive_visuals\.financial_admin_audit from authenticated, anon/);
@@ -39,6 +39,6 @@ test("owner security event ledger is append-only and visible only to AAL2 owner"
 
 test("follow-up RLS migration removes delegated admin database reads",()=>{
  assert.match(ownerOnlySql,/create policy platform_admins_owner_select[\s\S]*?role = 'owner'/);
- assert.match(ownerOnlySql,/create policy financial_admin_audit_owner_select[\\s\\S]*?role = 'owner'/);
+ assert.match(ownerOnlySql,/create policy financial_admin_audit_owner_select[\s\S]*?role = 'owner'/);
  assert.doesNotMatch(ownerOnlySql,/platform_admin|billing_admin/);
 });
