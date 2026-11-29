@@ -147,3 +147,12 @@ export function buildAdminProviderReadinessSummary(providers){
  }
  return summary;
 }
+
+export function listAdminOperationSessions(db,{limit=100,now=Date.now()}={}){
+ return db.prepare(`SELECT s.user_id,u.email,s.created_at,s.access_expires_at,s.expires_at
+ FROM supabase_sessions s LEFT JOIN users u ON u.id=s.user_id
+ WHERE s.expires_at>? ORDER BY s.created_at DESC LIMIT ?`).all(new Date(now).toISOString(),boundedLimit(limit)).map(row=>({
+  userId:String(row.user_id),email:String(row.email||"Unknown account"),
+  createdAt:row.created_at,accessExpiresAt:row.access_expires_at,expiresAt:row.expires_at
+ }));
+}
