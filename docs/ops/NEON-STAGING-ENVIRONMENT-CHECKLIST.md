@@ -152,7 +152,7 @@ These facts were checked against the connected Neon and Render staging resources
 
 Render's current Free-instance documentation does not include free background-worker services. The supported $0 staging path is the existing, opt-in embedded worker inside the Free staging API service. It shares the API service's compute, can spin down after 15 minutes without inbound traffic, and is for low-volume staging evaluation only. Do not describe it as an always-on production worker.
 
-The embedded worker is already implemented in `server/embedded-neon-staging-worker-runtime.mjs`. It requires all three runtime/dispatch/process gates plus its own worker database and private-storage credentials. Starting it does not set the separate worker release gate.
+The embedded worker is already implemented in `server/embedded-neon-staging-worker-runtime.mjs`. It requires all four runtime/dispatch/process gates plus its own worker database and private-storage credentials. Starting it does not set the separate worker release gate.
 
 ### Remaining secure configuration
 
