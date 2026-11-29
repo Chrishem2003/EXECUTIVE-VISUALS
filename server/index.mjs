@@ -400,6 +400,8 @@ function sanitizeAdminAuditReason(value){
   .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi,"[redacted]")
   .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,"[redacted]")
   .replace(/\b(?:sb_secret_|sk-|pk_live_|rk_live_)[A-Za-z0-9_-]{12,}\b/gi,"[redacted]")
+  .replace(/\b(?:password|token|secret|code)\s*[:=]\s*\S+/gi,"[redacted]")
+  .replace(/\b[A-Za-z0-9_-]{40,}\b/g,"[redacted]")
   .replace(/\b\d{6}\b/g,"[redacted]")
   .slice(0,500);
 }
