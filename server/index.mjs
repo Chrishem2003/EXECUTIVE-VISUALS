@@ -1131,7 +1131,7 @@ export function createAppServer() {
       }
       if(path.startsWith("/api/admin/operations/")){
         if(!isPlatformAdministrator(user)){audit(db,user.id,"admin.access.denied","route",path,{reason:"owner_aal2_required"});fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;}
-        const accountAccessMatch=path.match(/^\\/api\\/admin\\/operations\\/users\\/([^/]+)\\/access$/);
+        const accountAccessMatch=path.match(/^\/api\/admin\/operations\/users\/([^/]+)\/access$/);
         if(accountAccessMatch&&req.method==="POST"){
           if(!Number.isFinite(Number(user.authTime))||Math.floor(Date.now()/1000)-Number(user.authTime)>600){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before changing account access.");return;}
           try{assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:"https://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
