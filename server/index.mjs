@@ -1236,12 +1236,16 @@ export function createAppServer() {
                   const revocation=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:target.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
                   result.sessionsRevoked=revocation.revokedSessions;result.remoteRevocationConfirmed=revocation.remoteRevoked;
                 }catch(error){
-                  const partial={reason,accountSuspended:true,sessionRevocationConfirmed:false,code:String(error.code||"SESSION_REVOCATION_UNCONFIRMED").slice(0,100)};
+                  const localSessionsInvalidated=supabaseSessionStore.deleteAllForUser(target.id);
+                  const partial={reason,accountSuspended:true,localSessionsInvalidated,sessionRevocationConfirmed:false,code:String(error.code||"SESSION_REVOCATION_UNCONFIRMED").slice(0,100)};
                   await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_suspension_partial",details:partial}).catch(()=>{});
                   audit(db,user.id,"platform_admin.user_suspension_partial","user",target.id,partial);
-                  send(res,503,{error:{code:"ADMIN_SUSPENSION_PARTIAL",message:"The Supabase account ban is active, but global session revocation was not confirmed. Retry Revoke all sessions before treating the account as fully contained."},partial:{accountSuspended:true,sessionRevocationConfirmed:false}},cors);return;
+                  send(res,503,{error:{code:"ADMIN_SUSPENSION_PARTIAL",message:"The Supabase account ban is active and local app sessions were invalidated, but Supabase global session revocation was not confirmed. Existing JWTs may remain usable by stateless verifiers until expiry; review this account before restoring it."},partial:{accountSuspended:true,localSessionsInvalidated,sessionRevocationConfirmed:false}},cors);return;
                 }
-              }else result.reauthenticationRequired=true;
+              }else{
+                result.localSessionsInvalidated=supabaseSessionStore.deleteAllForUser(target.id);
+                result.reauthenticationRequired=true;
+              }
             }
             await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_"+actionName+"_completed",details:{reason,...result}});
             audit(db,user.id,"platform_admin.user_"+actionName+"_completed","user",target.id,{reason,...result});
