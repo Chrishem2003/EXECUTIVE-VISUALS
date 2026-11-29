@@ -56,6 +56,7 @@ function cloudRepo(seed=[]){
    rows.set(value.id,value);return value;
   },
   async list({ownerId}){return [...rows.values()].filter(x=>x.ownerId===ownerId&&!x.archivedAt);},
+  async get({ownerId,projectId}){const value=rows.get(projectId);return value&&value.ownerId===ownerId&&!value.archivedAt?value:null;},
   async update({ownerId,projectId,expectedRevision,name,description,settings}){
    events.push("cloud:update");const value=rows.get(projectId);
    if(!value||value.ownerId!==ownerId||value.archivedAt)throw Object.assign(new Error("Missing"),{code:"CLOUD_PROJECT_NOT_FOUND"});
@@ -75,6 +76,14 @@ function cloudRepo(seed=[]){
  return repo;
 }
 const id="423e4567-e89b-42d3-a456-426614174000";
+
+
+test("gets a durable cloud project and hydrates the local mirror",async()=>{
+ const db=database(),cloud=cloudRepo([row(id)]);
+ const mirror=createCloudProjectMirror({db,repository:cloud});
+ const result=await mirror.get({ownerId:owner,projectId:id});
+ assert.equal(result.id,id);assert.equal(db.rows.get(id).owner_id,owner);
+});
 
 test("creates the durable cloud record before writing the local operational mirror",async()=>{
  const db=database(),cloud=cloudRepo(),mirror=createCloudProjectMirror({db,repository:cloud});
