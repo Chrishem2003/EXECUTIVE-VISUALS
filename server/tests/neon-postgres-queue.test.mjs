@@ -96,7 +96,7 @@ test("job status and event reads are owner-scoped and expose no lease credential
  assert.deepEqual(calls[0].values,[id,id]);
  const events=await queue.listOwnedJobEvents(id,id);
  assert.deepEqual(events,[{id:1,type:"job.queued",data:{status:"queued"},createdAt:"2026-11-19T12:00:00Z"}]);
- assert.match(calls[1].text,/j.owner_id=\$2::uuid/);
+ assert.match(calls[0].text,/get_owned_job_v1/);\n assert.match(calls[1].text,/list_owned_job_events_v1/);
  assert.deepEqual(calls[1].values,[id,id,100]);
  await assert.rejects(()=>queue.getOwnedJob("bad",id),/UUIDs/);
  await assert.rejects(()=>queue.listOwnedJobEvents(id,"bad"),/UUIDs/);
