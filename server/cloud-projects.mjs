@@ -21,7 +21,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   finally{clearTimeout(timer);}
  }
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
- async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;await allowed(ownerId,projectId,"read");return map(row);}
+ async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;if(row.owner_id!==ownerId)await allowed(ownerId,projectId,"read");return map(row);}
  return Object.freeze({
   async create({ownerId,projectId=null,name,description="",settings={},revision=1}={}){
    validId(ownerId,"Owner ID");if(projectId!==null)validId(projectId,"Project ID");
@@ -36,7 +36,6 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
     if(row){
      if(row.owner_id!==ownerId)throw Object.assign(new Error("Cloud project ID is not available to this account."),{code:"CLOUD_PROJECT_ACCESS_DENIED"});
      if(row.archived_at)throw Object.assign(new Error("An archived cloud project cannot be linked to an active local project."),{code:"CLOUD_PROJECT_ARCHIVED"});
-     await allowed(ownerId,projectId,"read");
      return map(row);
     }
    }
@@ -64,8 +63,10 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    if(ids.length)shared=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=in.("+ids.map(encodeURIComponent).join(",")+")&archived_at=is.null");
    const rows=[...(Array.isArray(owned)?owned:[]),...(Array.isArray(shared)?shared:[])];
    const unique=[...new Map(rows.map(row=>[row.id,row])).values()].sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,limit);
-   const authorized=[];for(const row of unique){if(await authorize({ownerId,projectId:row.id,action:"read"})===true)authorized.push(map(row));}
-   return authorized;
+   // Service-role queries are scoped to projects owned by ownerId or project IDs
+   // present in that same user's membership rows. A local SQLite auth row here
+   // would prevent recovery after a local database replacement.
+   return unique.map(map);
   },
   get,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
