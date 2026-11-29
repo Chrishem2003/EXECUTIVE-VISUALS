@@ -24,7 +24,7 @@ async function request({supabaseUrl,serviceRoleKey,path,method="GET",body,fetchI
  }finally{clearTimeout(timer);}
 }
 export async function listSupabaseAdminUsers({supabaseUrl,serviceRoleKey,fetchImpl=fetch,maxPages=10}={}){
- const users=[];const perPage=1000;
+ const users=[];const perPage=100;
  for(let page=1;page<=Math.max(1,Math.min(10,Number(maxPages)||10));page++){
   const payload=await request({supabaseUrl,serviceRoleKey,path:"/auth/v1/admin/users?page="+page+"&per_page="+perPage,fetchImpl});
   const rows=Array.isArray(payload?.users)?payload.users:[];
