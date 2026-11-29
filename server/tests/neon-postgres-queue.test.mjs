@@ -78,7 +78,7 @@ test("lease operations are parameterized and fail closed on lost ownership",asyn
 
 test("cancellation lookup is fenced to current attempt",async()=>{
  let values;
- const queue=createNeonPostgresQueue({pool:{query:async(_text,v)=>{values=v;return {rows:[{cancel_requested_at:"2026-11-19T12:00:00Z"}]};}}});
+ const queue=createNeonPostgresQueue({pool:{query:async(text,v)=>{values=v;assert.match(text,/get_job_cancellation_requested_v1/);return {rows:[{requested:true}]};}}});
  assert.equal(await queue.cancellationRequested(id,"worker-a",token),true);
  assert.deepEqual(values,[id,"worker-a",token]);
 });
@@ -87,7 +87,7 @@ test("job status and event reads are owner-scoped and expose no lease credential
  const calls=[];
  const queue=createNeonPostgresQueue({pool:{query:async(text,values)=>{
   calls.push({text,values});
-  if(text.includes("inner join executive_visuals.jobs"))return{rows:[{id:1,event_type:"job.queued",event_data:{status:"queued"},created_at:"2026-11-19T12:00:00Z"}]};
+  if(text.includes("list_owned_job_events_v1"))return{rows:[{id:1,event_type:"job.queued",event_data:{status:"queued"},created_at:"2026-11-19T12:00:00Z"}]};
   return{rows:[{id,owner_id:id,project_id:id,job_type:"video.generate",status:"queued",progress:"0",attempt_count:0,max_attempts:2,input:{workflowQuoteId:"723e4567-e89b-42d3-a456-426614174000"},created_at:"2026-11-19T12:00:00Z",updated_at:"2026-11-19T12:00:00Z",completed_at:null,output:null,error:null}]};
  }}});
  const job=await queue.getOwnedJob(id,id);
@@ -140,4 +140,19 @@ test("queue lifecycle migration uses atomic idempotency and fenced state transit
  assert.match(sql,/revoke all on function[\s\S]*from public/i);
  assert.match(sql,/begin;[\s\S]*commit;/i);
  assert.doesNotMatch(sql,/auth\.users|drop table|truncate|delete from/i);
+});
+
+
+test("Batch 169 migration exposes only scoped queue RPCs to dedicated server logins", async () => {
+ const sql=await readFile(new URL("../../database/neon/migrations/0010_tenant_scoped_queue_read_rpcs.sql",import.meta.url),"utf8");
+ assert.match(sql,/get_owned_job_v1/i);
+ assert.match(sql,/j\\.id=p_job_id and j\\.owner_id=p_owner_id/i);
+ assert.match(sql,/list_owned_job_events_v1/i);
+ assert.match(sql,/get_job_cancellation_requested_v1/i);
+ assert.match(sql,/lease_owner=p_worker_id and j\\.lease_token=p_lease_token/i);
+ assert.match(sql,/to executive_visuals_api_login/i);
+ assert.match(sql,/to executive_visuals_worker_login/i);
+ assert.match(sql,/revoke all on function[\\s\\S]*from public/i);
+ assert.doesNotMatch(sql,/grant .* on .* to anon|grant .* on .* to authenticated/i);
+ assert.doesNotMatch(sql,/grant select .* on executive_visuals\\.(jobs|job_events)/i);
 });
