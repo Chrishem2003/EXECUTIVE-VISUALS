@@ -54,7 +54,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity } from "./owner-admin-security.mjs";
-import { listSupabaseAdminUsers, setSupabaseUserBan, writeSupabaseAdminAudit, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
+import { listSupabaseAdminUsers, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
@@ -1188,6 +1188,10 @@ export function createAppServer() {
           if(reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide an audit reason of at least 8 characters.");return;}
           const target=db.prepare("SELECT id,email,auth_source FROM users WHERE id=?").get(targetId);
           if(!target||target.auth_source!=="supabase"){fail(res,404,"ADMIN_USER_NOT_FOUND","A matching Supabase application account was not found.");return;}
+          let targetAdminRole=null;
+          try{targetAdminRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:target.id});}
+          catch(error){fail(res,503,error.code||"ADMIN_ROLE_LOOKUP_UNAVAILABLE","Privileged account status could not be verified. The account action was not performed.");return;}
+          if(targetAdminRole){fail(res,403,"PRIVILEGED_ACCOUNT_PROTECTED","Accounts with platform administrator roles cannot be modified through customer account controls.");return;}
           if(target.id===user.id||String(target.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()){
             fail(res,403,"OWNER_ACCOUNT_PROTECTED","The platform owner account cannot be suspended or remotely revoked from this control.");return;
           }
