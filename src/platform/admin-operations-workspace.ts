@@ -35,6 +35,7 @@ function renderAdminSecurityPanel(){
  '<div class="admin-ops-section"><div><div class="eyebrow">ACTIVE APPLICATION SESSIONS</div><h2>Session inventory</h2></div><span class="muted">'+adminSessions.length+' sessions</span></div>'+
  (adminSessionMessage?'<div class="notice">'+esc(adminSessionMessage)+'</div>':'')+
  (adminSessions.length?'<div class="admin-ops-table-wrap"><table class="admin-ops-table"><thead><tr><th>Account</th><th>Created</th><th>Access token expiry</th><th>Session expiry</th></tr></thead><tbody>'+sessionRows+'</tbody></table></div>':'<div class="empty">No active application sessions were found.</div>')+
+ (owner?.adminAccess?'<form data-owner-revoke-all><label>Emergency sign-out reason<input name="reason" required minlength="8" maxlength="500" placeholder="Why are all owner sessions being revoked?"></label><button type="submit" class="secondary">Revoke all owner sessions and sign out everywhere</button></form>':'')+
  '<small>Session tokens and refresh credentials are never exposed. Session revocation is performed through Supabase Auth and removes local encrypted records only after remote revocation is confirmed.</small></section>';
 }
 export function renderAdminOperationsWorkspace(){
@@ -142,6 +143,19 @@ export function initAdminOperationsWorkspace(){
     if(submitButton)submitButton.disabled=false;
     paint();
    });
+   return;
+  }
+  const ownerRevokeForm=target.closest<HTMLFormElement>("[data-owner-revoke-all]");
+  if(ownerRevokeForm){
+   event.preventDefault();
+   const values=new FormData(ownerRevokeForm),reason=String(values.get("reason")||"").trim();
+   if(reason.length<8){adminAccountActionMessage="Provide an audit reason of at least 8 characters.";paint();return;}
+   if(!window.confirm("This revokes every active owner session, including this browser, and signs you out. Continue?"))return;
+   const submit=ownerRevokeForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(submit)submit.disabled=true;
+   adminAccountActionMessage="Revoking owner sessions globally…";paint();
+   void apiRequest<any>("/api/security/owner/sessions/revoke-all",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reason})})
+    .then(()=>{window.location.reload();})
+    .catch(error=>{adminAccountActionMessage=error instanceof Error?error.message:"Owner sessions could not be revoked.";if(submit)submit.disabled=false;paint();});
    return;
   }
   const accountActionForm=target.closest<HTMLFormElement>("[data-admin-user-action]");
