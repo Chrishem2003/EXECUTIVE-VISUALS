@@ -33,3 +33,8 @@ test("does not delete local sessions when Supabase cannot confirm global revocat
  await assert.rejects(()=>revokeSupabaseUserSessions({store,userId,supabaseUrl:"https://project.supabase.co",publishableKey:"publishable",revokeGlobally:async()=>{throw new Error("upstream unavailable");},refreshSession:async()=>null}),error=>error.code==="SESSION_REVOCATION_UNCONFIRMED");
  assert.equal(deleted,0);
 });
+
+test("privileged platform administrator accounts are detected before customer account controls",async()=>{
+ const role=await (await import("../supabase-admin-users.mjs")).getSupabasePlatformAdminRole({supabaseUrl:"https://project.supabase.co",serviceRoleKey:"server-secret",userId,fetchImpl:async(url,options)=>{assert.equal(options.headers["accept-profile"],"executive_visuals");assert.match(String(url),/platform_admins\\?select=user_id,role/);return response(200,[{user_id:userId,role:"owner"}]);}});
+ assert.equal(role,"owner");
+});
