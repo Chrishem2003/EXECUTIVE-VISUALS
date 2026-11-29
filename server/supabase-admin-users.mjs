@@ -73,3 +73,14 @@ export async function revokeSupabaseUserSessions({store,userId,supabaseUrl,publi
  }
  throw failure(lastError?.message||"Supabase could not confirm global session revocation.","SESSION_REVOCATION_UNCONFIRMED",503);
 }
+
+export async function listSupabaseAdminAudit({supabaseUrl,serviceRoleKey,limit=100,fetchImpl=fetch}={}){
+ const bounded=Math.max(1,Math.min(200,Number.isFinite(Number(limit))?Math.trunc(Number(limit)):100));
+ const path="/rest/v1/audit_events?select=id,owner_id,event_type,subject_type,subject_id,created_at&order=created_at.desc&limit="+bounded;
+ const rows=await request({supabaseUrl,serviceRoleKey,path,fetchImpl,profile:"executive_visuals"});
+ return (Array.isArray(rows)?rows:[]).slice(0,bounded).map(row=>({
+  id:String(row.id||""),ownerId:String(row.owner_id||""),eventType:String(row.event_type||"").slice(0,100),
+  subjectType:String(row.subject_type||"").slice(0,80),subjectId:String(row.subject_id||"").slice(0,180),
+  createdAt:row.created_at||null
+ }));
+}
