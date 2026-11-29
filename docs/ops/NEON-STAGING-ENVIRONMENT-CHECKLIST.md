@@ -192,3 +192,12 @@ Read-only catalog inspection and a rollback-only two-tenant transaction verified
 - Authenticated users do not have UPDATE or DELETE table privileges on `jobs`; the corresponding older RLS policies are inert. The owner-scoped video-budget approval INSERT policy is intentional: the server-side enqueue function still enforces the customer's budget policy and available credits.
 
 No Supabase schema or data was changed during these verification tests.
+
+
+### Supabase API key verification finding
+
+On 29 November, the Render staging service was configured with the dedicated staging project's `SUPABASE_URL` and active publishable key. The creative-artifact Postgres adapter was enabled, but its live REST readiness check returned HTTP 401 using the configured server secret key.
+
+This means the current `SUPABASE_SECRET_KEY` is not accepted by the dedicated staging project's Data API (likely a key from the other Supabase project or a stale/disabled key). The public key and URL are now aligned to `Executive Visuals Staging`; the server secret must also be replaced with a matching active secret key from that same project.
+
+**Do not paste the secret into chat or Git.** Replace `SUPABASE_SECRET_KEY` directly in the Render staging Environment page using the secret key from the `Executive Visuals Staging` dashboard. Keep the old `Chrishem Project` and its data untouched. Until the health check reports `creativeArtifacts.ready=true`, durable creative-artifact writes are not accepted.
