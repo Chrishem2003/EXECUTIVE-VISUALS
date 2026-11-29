@@ -35,6 +35,11 @@ begin
  if v_total is distinct from p_quoted_amount_micros then
    raise exception 'VIDEO_APPROVAL_SHOT_TOTAL_MISMATCH' using errcode='22023';
  end if;
+ select pg_catalog.sum(coalesce((x.value->>'approvedMaxAmountMicros')::bigint,(x.value->>'estimatedCostMicros')::bigint)) into v_approved_total
+ from pg_catalog.jsonb_array_elements(p_snapshot->'shots') x(value);
+ if v_approved_total>p_budget_ceiling_micros then
+   raise exception 'VIDEO_APPROVAL_SHOT_CEILINGS_EXCEED_BUDGET' using errcode='22023';
+ end if;
  for v_index in 0..pg_catalog.jsonb_array_length(p_snapshot->'shots')-1 loop
    v_item:=p_snapshot->'shots'->v_index;
    v_hash:=p_shot_hashes[v_index+1];
