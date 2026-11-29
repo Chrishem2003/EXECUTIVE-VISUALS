@@ -66,7 +66,7 @@ export async function startNeonStagingWorkerProcess({
   if (workerDatabase.protocol !== "postgres:" && workerDatabase.protocol !== "postgresql:" ||
       decodeURIComponent(workerDatabase.username) !== "executive_visuals_worker_login" ||
       !workerDatabase.hostname.includes("-pooler.") ||
-      decodeURIComponent(workerDatabase.pathname.replace(/^\\//, "")) !== String(env.NEON_STAGING_DATABASE_NAME || "executive_visuals")) {
+      decodeURIComponent(workerDatabase.pathname.replace(/^\//, "")) !== String(env.NEON_STAGING_DATABASE_NAME || "executive_visuals")) {
     throw new Error("NEON_WORKER_DATABASE_URL must use the dedicated executive_visuals_worker_login role on the approved pooled staging database.");
   }
 
