@@ -115,3 +115,16 @@ The follow-on implementation adds app-owned persistence and authenticated API su
 ### Still not release-ready
 
 This slice supplies durable storage and authenticated APIs; it does not claim that all media stages are executable. Localization still needs concrete transcription/translation/subtitle/graphics/export handlers and a worker dispatch endpoint. ElevenLabs still needs the production reservation/credit adapter, voice-consent resolver, private audio ingestor and authenticated generation endpoints for speech and SFX; the dubbing task listing is not a generation endpoint. Vector artifacts are persisted and sanitized, but a full interactive vector editor, asset placement workflow and export pipeline remain. Do not enable remote providers or submit paid generation until those connections and isolated staging tests are complete.
+
+
+## Batch 178 worker connection update
+
+The isolated Neon staging video-worker registry now composes the direct Replicate adapter with the existing FAL and Runway adapters. Replicate registration requires all of: `REPLICATE_VIDEO_ENABLED=true`, `REPLICATE_VIDEO_ALLOW_REMOTE=true`, a server-only `REPLICATE_API_TOKEN`, an exact `REPLICATE_VIDEO_MODEL`, a pinned 64-character `REPLICATE_VIDEO_VERSION`, an explicit output-host allowlist, and a current exact `replicate/video.generate` USD rate card in `PROVIDER_OPERATION_RATE_CARDS_JSON`. It reuses the owner-scoped source-asset resolver and private Neon output ingestor, and uses task-reported prediction runtime for actual-cost reconciliation.
+
+The same registry now has guarded composition paths for direct Google Veo 3.1 and HeyGen Avatar IV. They deliberately do not register from the CLI worker until the host injects:
+- Google Veo: a workload-identity access-token provider and a private GCS signed-output URL resolver. A raw `gs://` path is never handed to the unauthenticated downloader.
+- HeyGen: a project-scoped identity/voice consent authorizer. Avatar IV accepts only an owned image asset ID and consent-verified voice/likeness use.
+
+The staging worker process now forwards these resolver dependencies to the provider registry. Their absence is a hard startup/configuration gate, not a fallback to unsafe URLs or unverified identities. All three adapters use exact operation rate cards and the existing private ingestion + Neon financial worker settlement path. Provider execution remains disabled unless the worker, remote gateway and individual provider gates are explicitly enabled.
+
+This connection update does not provision a worker, apply migrations, enable provider gates, create a provider account, or submit a generation request. The default worker command still requires its existing explicit environment and credentials. ElevenLabs speech/SFX/dubbing remains an API-side integration requiring a dedicated audio reservation/settlement contract; the persisted dubbing status API alone is not a generation route.
