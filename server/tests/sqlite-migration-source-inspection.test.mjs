@@ -15,7 +15,7 @@ test("SQLite migration source inspection is read-only and never returns row valu
     db.exec(`
       PRAGMA foreign_keys = ON;
       CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL, password_hash TEXT);
-      CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id), settings_json TEXT NOT NULL DEFAULT '{}');
+      CREATE TABLE projects (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id), settings_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published')));
       CREATE INDEX projects_owner_idx ON projects(owner_id);
       CREATE TRIGGER projects_owner_guard BEFORE UPDATE OF owner_id ON projects
       BEGIN SELECT RAISE(ABORT, 'owner immutable'); END;
@@ -36,8 +36,10 @@ test("SQLite migration source inspection is read-only and never returns row valu
     assert.equal(report.summary.tableCount, 2);
     assert.equal(report.summary.totalRows, 2);
     assert.equal(report.tables.find((table) => table.name === "projects").foreignKeys[0].referencedTable, "users");
+    assert.match(report.tables.find((table) => table.name === "projects").definitionSql, /CHECK\(status IN/);
     assert.equal(report.tables.find((table) => table.name === "projects").indexes.some((index) => index.name === "projects_owner_idx"), true);
     assert.equal(report.triggers.some((trigger) => trigger.name === "projects_owner_guard"), true);
+    assert.match(report.triggers.find((trigger) => trigger.name === "projects_owner_guard").definitionSql, /owner immutable/);
     assert.equal(report.sourceValuesExported, false);
     assert.equal(report.source.fingerprintScope, "main-database-file-only");
     assert.equal(JSON.stringify(report.integrity).includes("rowId"), false);
