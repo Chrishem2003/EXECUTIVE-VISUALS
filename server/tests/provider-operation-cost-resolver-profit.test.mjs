@@ -26,5 +26,6 @@ test("actual usage produces evidence-bound customer credits from the commercial 
 });
 
 test("commercial provider pricing fails closed when credits or target margin are missing",async()=>{
- assert.throws(()=>createProviderOperationCostResolver({pricingRecords,provider:"bfl",model:"flux-2-pro",operation:"image.generate",unit:"images",usageFields:["count"],commercialPolicy:{targetGrossMargin:0.5},creditsPerUsd:null}),error=>error.code==="PROVIDER_PROFIT_POLICY_INVALID");
+ const resolve=createProviderOperationCostResolver({pricingRecords,provider:"bfl",model:"flux-2-pro",operation:"image.generate",unit:"images",usageFields:["count"],commercialPolicy:{targetGrossMargin:0.5},creditsPerUsd:null,now:()=>new Date("2026-11-30T00:00:00Z")});
+ await assert.rejects(()=>resolve({mode:"estimate",input:{count:1}}),error=>error.code==="PROVIDER_PROFIT_POLICY_INVALID");
 });
