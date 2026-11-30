@@ -10,6 +10,7 @@ import { createGoogleVeoCloudVideoAdapter } from "../google-veo-cloud-video-adap
 import { createProviderOperationCostResolver } from "../provider-operation-cost-resolver.mjs";
 import { openDatabase } from "../db.mjs";
 import { createBatch178Persistence } from "../batch-178-persistence.mjs";
+import { createNeonBatch178Repositories } from "../neon-batch178-repositories.mjs";
 
 test("provider operation quote binds exact model, operation, unit and fresh pricing",()=>{
  const pricingRecords=[{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",currency:"USD",sourceUrl:"https://elevenlabs.io/pricing",version:"2026-11",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"characters",amountPerUnit:0.00003,marginFloor:0.25}];
@@ -172,4 +173,11 @@ test("HeyGen Avatar IV uses a project-owned image asset and consent gate",async(
  const submitted=await adapter.submit(prepared,{job:{id:"job-1"}});
  assert.equal(submitted.taskId,"video_task_1");assert.equal(calls[0].url,"https://api.heygen.com/v3/videos");
  assert.equal(JSON.parse(calls[0].init.body).image.asset_id,"image-asset-1");
+});
+
+test("Neon Batch 178 repository exposes explicit migration readiness",async()=>{
+ const pool={query:async sql=>({rows:[{audio:true,localization:true,vectors:true}]}),connect:async()=>{throw new Error("No transaction expected for readiness probe.");}};
+ const repositories=createNeonBatch178Repositories({pool});
+ const status=await repositories.checkReadiness();
+ assert.equal(status.backend,"neon-postgres");assert.equal(status.branch,"executive-visuals-staging");assert.equal(status.ready,true);
 });
