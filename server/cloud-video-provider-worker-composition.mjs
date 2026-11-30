@@ -22,6 +22,7 @@ import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
 import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
 import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
+import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
 
 /**
  * Build the provider-aware worker against the existing Supabase queue,
@@ -197,6 +198,41 @@ export function createProviderAwareCloudVideoWorkerComposition({
     const falConfigured = Boolean(providerEnv.FAL_VIDEO_MODEL && providerEnv.FAL_KEY && providerEnv.FAL_BILLING_KEY);
     if (falConfigured) {
       adapters.push(createFalVideoProviderAdapter({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }));
+    }
+    const replicateRequested = providerEnv.REPLICATE_VIDEO_ENABLED === "true" ||
+      providerEnv.REPLICATE_VIDEO_ALLOW_REMOTE === "true";
+    if (replicateRequested) {
+      if (providerEnv.REPLICATE_VIDEO_ENABLED !== "true" ||
+          providerEnv.REPLICATE_VIDEO_ALLOW_REMOTE !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ENABLED !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("Replicate requires its provider gates and the shared video gateway/remote gates to be explicitly enabled."), { code: "REPLICATE_VIDEO_REMOTE_DISABLED" });
+      }
+      const replicateCostResolver = providerDependencies.resolveReplicateActualCost;
+      if (typeof replicateCostResolver !== "function") {
+        throw Object.assign(new Error("Replicate requires an authoritative actual-cost resolver backed by a verified, versioned rate card."), { code: "VIDEO_BUDGET_COST_UNRESOLVED" });
+      }
+      const replicateHosts = String(providerEnv.REPLICATE_OUTPUT_HOSTS || "replicate.delivery")
+        .split(",").map(value => value.trim()).filter(Boolean);
+      if (replicateHosts.length < 1 || replicateHosts.length > 20 ||
+          replicateHosts.some(host => !allowedOutputHosts.includes(host))) {
+        throw Object.assign(new Error("Every Replicate output hostname must also be present in the worker's private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
+      }
+      adapters.push(createReplicateCloudVideoAdapter({
+        model: providerEnv.REPLICATE_VIDEO_MODEL,
+        version: providerEnv.REPLICATE_VIDEO_VERSION,
+        apiToken: providerEnv.REPLICATE_API_TOKEN,
+        enabled: true,
+        allowRemote: true,
+        webhookUrl: providerEnv.REPLICATE_WEBHOOK_URL || "",
+        outputHosts: replicateHosts,
+        costPerSecond: providerEnv.REPLICATE_COST_PER_SECOND_USD,
+        pricingVersion: providerEnv.REPLICATE_PRICING_VERSION,
+        fetchImpl: providerFetch,
+        ingestOutputs: ingest,
+        resolveActualCost: replicateCostResolver,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      }));
     }
     if (runwayModels.length) {
       const veoOnly = runwayModels.every(model => model === "veo3.1" || model === "veo3.1_fast");
