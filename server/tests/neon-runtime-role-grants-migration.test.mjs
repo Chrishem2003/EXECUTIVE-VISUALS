@@ -5,9 +5,10 @@ import { readFile } from "node:fs/promises";
 const migration=await readFile(new URL("../../database/neon/migrations/0014_runtime_role_rpc_grants.sql",import.meta.url),"utf8");
 
 test("Neon API login receives only readiness and safe cancellation RPCs",()=>{
- assert.match(migration,/get_video_financial_readiness_v1\(\)[\s\S]*?to executive_visuals_api_login/i);
- assert.match(migration,/cancel_queued_video_generation_job_v1\(uuid,uuid\)[\s\S]*?to executive_visuals_api_login/i);
- assert.doesNotMatch(migration,/to executive_visuals_api_login[\s\S]{0,1200}claim_next_job_v2/i);
+ const apiSection=migration.split("-- Both server roles")[0];
+ assert.match(apiSection,/get_video_financial_readiness_v1\(\)[\s\S]*?to executive_visuals_api_login/i);
+ assert.match(apiSection,/cancel_queued_video_generation_job_v1\(uuid,uuid\)[\s\S]*?to executive_visuals_api_login/i);
+ assert.doesNotMatch(apiSection,/claim_next_job_v2/i);
 });
 
 test("Neon worker login receives fenced queue, submission and settlement RPCs",()=>{
@@ -19,8 +20,7 @@ test("Neon worker login receives fenced queue, submission and settlement RPCs",(
   "retry_video_generation_submission_v1","settle_video_generation_customer_credits_v1",
   "finish_video_generation_job_v1"
  ]){
-  const escaped=fn.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
-  assert.match(migration,new RegExp("function executive_visuals\\."+escaped+"\\([\\s\\S]*?to executive_visuals_worker_login","i"),fn+" must be granted to worker");
+  assert.match(migration,new RegExp("grant execute on function executive_visuals\\."+fn+"\\([^)]*\\)\\s+to executive_visuals_worker_login","i"),fn+" must be granted to worker");
  }
 });
 
