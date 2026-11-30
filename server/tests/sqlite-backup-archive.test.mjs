@@ -62,7 +62,7 @@ test("SQLite backup archive rejects missing, duplicate or unsafe entries", () =>
   assert.throws(() => createSqliteBackupArchiveStream([
     { path: "/tmp/a", name: "../snapshot.sqlite" },
     { path: "/tmp/b", name: "snapshot.manifest.json" }
-  ]), /safe archive name/);
+  ]), /Tar entry name is invalid/);
 });
 
 test("SQLite backup archive filenames use stable UTC timestamps", () => {
