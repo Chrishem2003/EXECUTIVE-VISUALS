@@ -31,7 +31,7 @@ function validateApproval(input){
       typeof policy.pricingVersion!=="string"||!policy.pricingVersion.trim()||
       typeof policy.sourceUrl!=="string"||!policy.sourceUrl.startsWith("https://")||
       !Number.isFinite(policy.targetGrossMargin)||policy.targetGrossMargin<0||policy.targetGrossMargin>0.9||
-      !Number.isFinite(policy.paymentFeeRate)||policy.paymentFeeRate<0||policy.paymentFeeRate>0.2||
+      !Number.isFinite(policy.paymentFeeRate)||policy.paymentFeeRate<0||policy.paymentFeeRate>0.2||policy.targetGrossMargin+policy.paymentFeeRate>=0.95||
       !Number.isFinite(policy.paymentFeeFixedUsd)||policy.paymentFeeFixedUsd<0||
       !Number.isFinite(policy.operatingCostUsd)||policy.operatingCostUsd<0||
       !Number.isFinite(policy.minimumMarkup)||policy.minimumMarkup<0||policy.minimumMarkup>10||
