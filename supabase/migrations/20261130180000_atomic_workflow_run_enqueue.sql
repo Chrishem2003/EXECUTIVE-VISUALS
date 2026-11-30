@@ -94,8 +94,6 @@ BEGIN
           FROM executive_visuals.workflow_node_runs r
           WHERE r.run_id = p_run_id
             AND r.node_id = n.value->>'nodeId'
-            AND r.status = n.value->>'status'
-            AND r.output IS NOT DISTINCT FROM NULLIF(n.value->'output','null'::jsonb)
         )
       ) THEN
       RAISE EXCEPTION 'WORKFLOW_RUN_NODE_REPLAY_CONFLICT' USING ERRCODE = '23505';
