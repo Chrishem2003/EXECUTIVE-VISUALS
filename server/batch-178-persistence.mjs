@@ -119,11 +119,12 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    try{
     const row=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);
     if(!row)throw fail("Localization target not found.","LOCALIZATION_TARGET_NOT_FOUND");
+    const items=parse(row.stages_json,[]);
     if(stage==="human_review"){
      if(!reviewerId||approved!==true)throw fail("Human review approval is required.","LOCALIZATION_REVIEW_REQUIRED");
      const reviewIndex=items.findIndex(x=>x.name==="human_review");if(reviewIndex<0||items[reviewIndex].status!=="awaiting_review"||items.slice(0,reviewIndex).some(x=>x.status!=="completed"))throw fail("All localization stages must finish before human review.","LOCALIZATION_REVIEW_REQUIRED");
     }else if(!claim?.token||row.claim_stage!==stage||row.claim_token!==claim.token||Date.parse(row.lease_expires_at||"")<=now().getTime())throw fail("Localization stage lease is stale.","LOCALIZATION_STAGE_LEASE_STALE");
-    const items=parse(row.stages_json,[]),item=items.find(x=>x.name===stage);if(!item)throw fail("Localization stage is invalid.");
+    const item=items.find(x=>x.name===stage);if(!item)throw fail("Localization stage is invalid.");
     item.status="completed";item.completedAt=now().toISOString();if(reviewerId)item.reviewerId=reviewerId;
     const outputs=parse(row.stage_outputs_json,{});outputs[stage]=result??{approved:true};
     db.prepare("UPDATE localization_locales SET stages_json=?,stage_outputs_json=?,claim_stage=NULL,claim_token=NULL,claim_worker=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=? WHERE id=?")
