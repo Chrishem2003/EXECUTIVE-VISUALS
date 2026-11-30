@@ -1,7 +1,8 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 
 function octal(value, width) {
@@ -68,7 +69,10 @@ export function createSqliteBackupArchiveStream(entries) {
     yield Buffer.alloc(1024);
   }
 
-  return Readable.from(tarBytes()).pipe(createGzip({ level: 6 }));
+  const archive = new PassThrough();
+  void pipeline(Readable.from(tarBytes()), createGzip({ level: 6 }), archive)
+    .catch(error => archive.destroy(error));
+  return archive;
 }
 
 export function sqliteBackupArchiveNames(timestamp = new Date()) {
