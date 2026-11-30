@@ -110,7 +110,7 @@ The follow-on implementation adds app-owned persistence and authenticated API su
 - `server/neon-batch178-repositories.mjs` provides PostgreSQL repositories with tenant-scoped reads, idempotent dubbing submission journals, lease-fenced localization stage claims, explicit human review and immutable vector artifact revisions.
 - `server/neon-staging-runtime.mjs` exposes these repositories and reports their migration readiness. Production API requests fail closed unless the explicitly enabled Neon staging runtime and Batch 178 migration are ready.
 - Authenticated routes: `GET/POST /api/projects/:projectId/vector-artifacts`, `GET/POST /api/projects/:projectId/localization`, `POST /api/projects/:projectId/localization/:locale/approve`, `POST /api/projects/:projectId/localization/:locale/retry`, and `GET /api/audio/dubbing?projectId=...`.
-- The ElevenLabs adapter now requires a successful unique durable journal write before it can create a Dubbing v2 project. The first target language is passed in the initial project request, avoiding a billable project with no language target.
+- The ElevenLabs adapter now requires a successful unique durable journal write before it can create a Dubbing v2 project. HeyGen defaults to Avatar IV (`HEYGEN_VIDEO_MODEL=avatar-iv`) while retaining explicit `avatar-v3` compatibility; Avatar IV requires an owned image asset and verified likeness consent. The first target language is passed in the initial project request, avoiding a billable project with no language target.
 
 ### Still not release-ready
 
