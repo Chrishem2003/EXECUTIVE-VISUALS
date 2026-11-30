@@ -227,3 +227,25 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  assert.equal(f.rows[0].status,"blocked");
  assert.equal(f.rows[0].error.code,"WORKFLOW_NODE_ADAPTER_NOT_READY");
 });
+
+test("executes a tenant-scoped private reference through the worker and checkpoints only its internal asset ID",async()=>{
+ const assetId="623e4567-e89b-42d3-a456-426614174000";
+ const objectPath=owner+"/"+project+"/"+assetId+"/reference.png";
+ const asset={id:assetId,ownerId:owner,projectId:project,objectPath,mediaType:"image/png",byteSize:20,sha256:"b".repeat(64),state:"ready"};
+ let verified=0,lookup;
+ const graph={nodes:[{id:"reference",kind:"reference",config:{assetId},outputs:[{id:"image"}]}],edges:[]};
+ const f=fixture({run:{snapshot:graph,snapshotHash:createHash("sha256").update(stableJson(graph)).digest("hex")},
+  checkpoints:[{nodeId:"reference",status:"pending",attempt:0}],
+  executeNode:createNeonWorkflowNodeExecutor({
+   assets:{async get(input){lookup=input;return asset;}},
+   storage:{async verifyObject(path,options){verified++;assert.equal(path,objectPath);assert.equal(options.expectedSha256,asset.sha256);return{size:20,sha256:asset.sha256};}}
+  })});
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(lookup,{assetId,ownerId:owner,projectId:project});
+ assert.equal(verified,1);
+ assert.equal(f.rows[0].output.image,assetId);
+ assert.equal(f.rows[0].output.asset,assetId);
+ assert.equal(Object.hasOwn(f.rows[0].output,"url"),false);
+});
