@@ -7,7 +7,7 @@ function outputDurationSeconds(value){
  if(Array.isArray(value)){for(const item of value){const found=outputDurationSeconds(item);if(found)return found;}}
  else if(value&&typeof value==="object"){
   for(const key of ["durationSeconds","duration_seconds"]){const n=Number(value[key]);if(Number.isFinite(n)&&n>0&&n<=180)return n;}
-  if(typeof value.duration==="string"){const match=value.duration.match(/^([0-9]+(?:\\.[0-9]+)?)s$/);if(match){const n=Number(match[1]);if(n>0&&n<=180)return n;}}
+  if(typeof value.duration==="string"&&value.duration.endsWith("s")){const n=Number(value.duration.slice(0,-1));if(Number.isFinite(n)&&n>0&&n<=180)return n;}
   for(const [key,item] of Object.entries(value))if(key!=="gcsUri"){const found=outputDurationSeconds(item);if(found)return found;}
  }
  return null;
