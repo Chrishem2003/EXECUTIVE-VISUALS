@@ -26,6 +26,8 @@ export function createElevenLabsAudioAdapter({
  recordDubbingSubmission,
  resolveAuthorizedAsset,
  getDubbingTask,
+ claimDubbingCompletion,
+ markDubbingState,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
  rateCard,rateCards=(()=>{try{const records=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));if(!Array.isArray(records))return {};return records.filter(card=>card?.provider==="elevenlabs").reduce((out,card)=>{out[card.operation]??={};out[card.operation][card.model]=card;return out;},{});}catch{return {};}})(),
  timeoutMs=60000
