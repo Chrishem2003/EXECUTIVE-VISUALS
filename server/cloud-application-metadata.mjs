@@ -184,17 +184,38 @@ export function createCloudWorkflowRepository({
     get,
     async list({ ownerId, projectId = null, limit = 100, offset = 0 } = {}) {
       validUuid(ownerId, "Owner ID");
-      if (projectId !== null) await authorizeScope(ownerId, projectId, "read");
       limit = Math.max(1, Math.min(200, Number.isInteger(limit) ? limit : 100));
       offset = Math.max(0, Math.min(100000, Number.isInteger(offset) ? offset : 0));
-      let path = "workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at";
-      path += projectId
-        ? "&project_id=eq." + encodeURIComponent(projectId)
-        : "&owner_id=eq." + encodeURIComponent(ownerId) + "&project_id=is.null";
-      path += "&order=updated_at.desc&limit=" + limit + "&offset=" + offset;
-      const rows = await request(path);
+      let filter;
+      if (projectId !== null) {
+        await authorizeScope(ownerId, projectId, "read");
+        filter = "project_id=eq." + encodeURIComponent(projectId);
+      } else {
+        const [ownedProjects, memberships] = await Promise.all([
+          request("projects?select=id&owner_id=eq." + encodeURIComponent(ownerId) + "&archived_at=is.null"),
+          request("project_members?select=project_id&member_id=eq." + encodeURIComponent(ownerId))
+        ]);
+        if (!Array.isArray(ownedProjects) || !Array.isArray(memberships)) throw fail("Accessible project lookup returned an invalid response.", "CLOUD_WORKFLOW_PROJECT_LOOKUP_INVALID", 502);
+        const candidateIds = [...new Set([
+          ...ownedProjects.map(row => row.id),
+          ...memberships.map(row => row.project_id)
+        ].filter(id => typeof id === "string" && UUID.test(id)))];
+        const accessibleIds = [];
+        for (const candidateId of candidateIds) {
+          try {
+            await authorizeScope(ownerId, candidateId, "read");
+            accessibleIds.push(candidateId);
+          } catch (error) {
+            if (!["CLOUD_METADATA_ACCESS_DENIED", "CLOUD_METADATA_PROJECT_NOT_FOUND"].includes(error?.code)) throw error;
+          }
+        }
+        filter = accessibleIds.length
+          ? "or=(owner_id.eq." + ownerId + ",project_id.in.(" + accessibleIds.join(",") + "))"
+          : "owner_id=eq." + encodeURIComponent(ownerId) + "&project_id=is.null";
+      }
+      const rows = await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&" + filter + "&order=updated_at.desc&limit=" + limit + "&offset=" + offset);
       if (!Array.isArray(rows)) throw fail("Workflow list returned an invalid response.", "CLOUD_WORKFLOW_INVALID_RESPONSE", 502);
-      return rows.filter(row => row.owner_id === ownerId || row.project_id === projectId).map(map);
+      return rows.filter(row => row.owner_id === ownerId || row.project_id !== null).map(map);
     },
     async create({ ownerId, projectId = null, name = "Untitled workflow", graph } = {}) {
       validUuid(ownerId, "Owner ID");
@@ -223,7 +244,7 @@ export function createCloudWorkflowRepository({
       const normalized = normalizeGraph(graph);
       const nextRevision = current.revision + 1;
       const rows = await request(
-        "workflows?id=eq." + encodeURIComponent(workflowId) + "&owner_id=eq." + encodeURIComponent(ownerId) + "&revision=eq." + expectedRevision + "&select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at",
+        "workflows?id=eq." + encodeURIComponent(workflowId) + "&revision=eq." + expectedRevision + "&select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at",
         { method: "PATCH", body: { name: name === undefined ? current.name : name.trim(), revision: nextRevision, graph: normalized.graph, graph_hash: normalized.graphHash, updated_at: new Date().toISOString() } }
       );
       if (!Array.isArray(rows) || rows.length !== 1) throw fail("Workflow revision changed. Refresh and retry.", "CLOUD_WORKFLOW_REVISION_CONFLICT", 409);
