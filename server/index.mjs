@@ -57,7 +57,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
-import { inspectSqliteSchema } from "./sqlite-schema-inspection.mjs";
+import { inspectSqliteSchema, isStagingSqliteInventoryEnabled } from "./sqlite-schema-inspection.mjs";
 import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -1240,8 +1240,7 @@ export function createAppServer() {
         fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
       }
       if(path==="/api/admin/migrations/sqlite-inventory"&&req.method==="GET"){
-        const canonicalStagingServiceId="srv-dbtajsek1f9s73bbe97g";
-        if(process.env.RENDER_SERVICE_ID!==canonicalStagingServiceId||process.env.STAGING_SQLITE_INVENTORY_ENABLED!=="true"){
+        if(!isStagingSqliteInventoryEnabled({serviceId:process.env.RENDER_SERVICE_ID,enabled:process.env.STAGING_SQLITE_INVENTORY_ENABLED})){
           fail(res,404,"SQLITE_INVENTORY_DISABLED","Staging SQLite inventory is not enabled for this service.");return;
         }
         if(AUTH_MODE!=="supabase"||!isPlatformOwnerIdentity(user)||!isRecentOwnerAal2(user)){
