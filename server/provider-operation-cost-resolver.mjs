@@ -36,8 +36,10 @@ export function createProviderOperationCostResolver({
    ?readQuantity({input:input.providerInput||input,usage:args.usage||{}},estimateUsageFields)
    :readQuantity({usage,task},actualUsageFields);
   if(!quantity(amount))throw fail("Provider supplied no verifiable quantity for the exact operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-  const configuredCard=pricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
-  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0});
+  const effectivePricingRecords=args.pricingVersionSnapshot?pricingRecords.filter(card=>card?.version===args.pricingVersionSnapshot):pricingRecords;
+  if(args.pricingVersionSnapshot&&(!effectivePricingRecords.length||typeof args.pricingVersionSnapshot!=="string"))throw fail("The persisted provider rate-card version is no longer available for settlement.","VIDEO_BUDGET_COST_UNRESOLVED");
+  const configuredCard=effectivePricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
+  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords:effectivePricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0});
   if(!quote.available)throw fail(quote.reason||"A current exact-match provider rate card is unavailable.","VIDEO_BUDGET_COST_UNRESOLVED");
   const effectiveCommercialPolicy=args.commercialPolicySnapshot??commercialPolicy;
   if(args.commercialPolicySnapshot&&(
@@ -51,7 +53,7 @@ export function createProviderOperationCostResolver({
    paymentFeeRate:effectiveCommercialPolicy.paymentFeeRate??0,
    paymentFeeFixedUsd:effectiveCommercialPolicy.paymentFeeFixedUsd??0,
    targetGrossMargin:effectiveCommercialPolicy.targetGrossMargin,
-   minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,effectiveCommercialPolicy.minimumMarkup??0),
+   minimumMarkup:args.commercialPolicySnapshot?effectiveCommercialPolicy.minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,effectiveCommercialPolicy.minimumMarkup??0),
    creditsPerUsd:effectiveCommercialPolicy.creditsPerUsd??creditsPerUsd
   }):null;
   const commercial=policySnapshot?priceProviderOperation({
