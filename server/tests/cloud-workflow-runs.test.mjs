@@ -75,7 +75,7 @@ test("workflow run repository requires stable IDs, revision and snapshot hash", 
 
 test("workflow run repository reports persistence readiness", async () => {
   const repository = createCloudWorkflowRunRepository({
-    ...config, fetchImpl: async () => response([])
+    ...config, fetchImpl: async () => response(true)
   });
   assert.deepEqual(await repository.checkReadiness(), {
     backend: "supabase-postgres", ready: true, atomicRunAndQueue: true
