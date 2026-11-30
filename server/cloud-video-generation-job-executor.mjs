@@ -68,6 +68,10 @@ export async function executeCloudVideoGenerationJob({
   if (typeof selectedIngestOutputs !== "function" || typeof selectedResolveActualCost !== "function") {
     throw fail("Provider-specific private output ingestion and authoritative cost resolution are mandatory.", "VIDEO_EXECUTION_GATES_MISSING");
   }
+  if (["replicate","google-veo","heygen"].includes(input.provider) &&
+      (!input.workflowQuoteId || typeof customerCredits?.settleJob !== "function")) {
+    throw fail("This provider requires an approved customer-credit reservation and settlement service before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
+  }
   await ensureLease();
 
   const prepared = await ledger.prepare({
