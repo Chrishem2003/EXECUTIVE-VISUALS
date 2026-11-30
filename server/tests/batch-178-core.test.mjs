@@ -103,6 +103,7 @@ test("ElevenLabs dubbing persists external project and internal project scope se
   authorizeAndReserve:async()=>({approved:true,quoteId:"q1",reservationId:"r1"}),settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"a1"}),
   resolveAuthorizedAsset:async()=>({authorized:true,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
+  recordDubbingSubmission:async()=>({recorded:true}),
   persistDubbingTask:async value=>{persisted=value;},
   getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"owner-1"}),
   fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
