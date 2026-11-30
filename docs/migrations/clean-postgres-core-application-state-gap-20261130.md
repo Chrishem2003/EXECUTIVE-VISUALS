@@ -127,3 +127,16 @@ The cloud-enabled project workspace API now reads and writes `executive_visuals.
 - The legacy SQLite implementation remains only when cloud project persistence is disabled.
 
 Repository tests cover empty-document reads, initial durable writes and stale revision rejection. This does not migrate other project-scoped records such as assets, timeline state, reviews, workflows or creative artifact backfill.
+
+## Batch 8 — unify project identity across cloud media
+
+The cloud Asset Library, timeline and review repositories already use the `executive_visuals` Postgres schema and private storage boundary. The remaining integration risk was duplicated project repository construction: the cloud media service created its own project repository and authorization adapter even when the main API had already initialized the canonical repository for the explicit `CLOUD_PROJECTS_POSTGRES_ENABLED` gate.
+
+This batch removes that split:
+- `createCloudTimelineService` accepts an injected project repository and uses it instead of constructing a second one.
+- `createCloudTimelineApi` accepts the canonical repository and authorization callback.
+- When durable cloud projects are enabled, API startup passes the same repository instance and owner/editor/member authorization callback to cloud media routes.
+- Timeline writes, asset authorization and review context therefore resolve project access through the same canonical Postgres project and membership records used by project CRUD.
+- When the feature gate is disabled, the pre-existing independently configured cloud media behavior is unchanged.
+
+Added service-level contract tests and included them in `verify:cloud-queue`. This is a code integration batch, not proof that the Render staging environment has the required feature flags, private bucket or successful upload round-trip. Existing legacy `/api/assets`, `/api/timelines` and `/api/reviews` SQLite endpoints remain in place pending client migration and acceptance testing; do not enable the durable-project flag for users until those clients use the cloud routes.
