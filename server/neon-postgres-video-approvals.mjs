@@ -21,6 +21,25 @@ function validateApproval(input){
   if(!shot||typeof shot!=="object"||Array.isArray(shot)||typeof shot.provider!=="string"||!shot.provider.trim()||typeof shot.model!=="string"||!shot.model.trim()||!Number.isSafeInteger(shot.estimatedCostMicros)||shot.estimatedCostMicros<1)throw new Error("Neon approval shot "+index+" is missing its provider, model or verified price.");
   const approvedMax=shot.approvedMaxAmountMicros===undefined?shot.estimatedCostMicros:shot.approvedMaxAmountMicros;
   if(!Number.isSafeInteger(approvedMax)||approvedMax<shot.estimatedCostMicros)throw new Error("Neon approval shot "+index+" has an invalid approved spending ceiling.");
+  const governedProviders=new Set(["replicate","google-veo","heygen","elevenlabs"]);
+  if(governedProviders.has(shot.provider)){
+   const policy=shot.commercialPolicySnapshot;
+   if(!policy||typeof policy!=="object"||Array.isArray(policy)||
+      policy.provider!==shot.provider||policy.model!==shot.model||
+      typeof policy.operation!=="string"||!policy.operation.trim()||
+      typeof policy.policyVersion!=="string"||!policy.policyVersion.trim()||
+      typeof policy.pricingVersion!=="string"||!policy.pricingVersion.trim()||
+      typeof policy.sourceUrl!=="string"||!policy.sourceUrl.startsWith("https://")||
+      !Number.isFinite(policy.targetGrossMargin)||policy.targetGrossMargin<0||policy.targetGrossMargin>0.9||
+      !Number.isFinite(policy.paymentFeeRate)||policy.paymentFeeRate<0||policy.paymentFeeRate>0.2||
+      !Number.isFinite(policy.paymentFeeFixedUsd)||policy.paymentFeeFixedUsd<0||
+      !Number.isFinite(policy.operatingCostUsd)||policy.operatingCostUsd<0||
+      !Number.isFinite(policy.minimumMarkup)||policy.minimumMarkup<0||policy.minimumMarkup>10||
+      !Number.isSafeInteger(policy.creditsPerUsd)||policy.creditsPerUsd<1||policy.creditsPerUsd>1000000000||
+      Buffer.byteLength(JSON.stringify(policy),"utf8")>8192){
+    throw new Error("Neon approval shot "+index+" requires a complete, bounded immutable commercial policy and rate-card snapshot.");
+   }
+  }
   return shot;
  });
  if(shots.reduce((sum,shot)=>sum+shot.estimatedCostMicros,0)!==input.quotedAmountMicros)throw new Error("Neon approval shot prices do not sum to the approved quote.");
@@ -98,7 +117,8 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
      }else if(!UUID.test(String(row.budget_approval_id||""))){
       throw fail("Persisted per-shot budget approval is invalid.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
      }
-     reservations.push({shotIndex:Number(row.shot_index),requestHash:row.request_hash,reservedCredits});
+     reservations.push({shotIndex:Number(row.shot_index),requestHash:row.request_hash,reservedCredits,
+      commercialPolicySnapshot:shot.commercialPolicySnapshot||null});
     }
     const result=await pool.query(
      "select executive_visuals.enqueue_approved_video_generation_v1($1::uuid,$2::uuid,$3::jsonb,$4::integer) as receipts",
