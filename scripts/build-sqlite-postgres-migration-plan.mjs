@@ -29,8 +29,7 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
   }
   const allowedTargetSystems = new Set([
     "supabase-auth", "excluded", "supabase-postgres",
-    "supabase-postgres-and-private-object-storage", "neon-postgres-candidate",
-    "neon-postgres", "neon-postgres-financial-ledger-candidate"
+    "supabase-postgres-and-private-object-storage"
   ]);
   if (contract.tables.some(table => !allowedTargetSystems.has(table?.targetSystem))) {
     return fail("CONTRACT_TARGET_SYSTEM_INVALID", "Every source table must resolve to one of the two existing durable data boundaries or an explicit exclusion.");
