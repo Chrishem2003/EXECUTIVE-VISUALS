@@ -45,9 +45,9 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    const boundedLimit=Math.max(1,Math.min(100,Number(limit)||50));
    const r=projectId?await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,boundedLimit]):await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,boundedLimit]);return r.rows.map(audioRow);
   },
-  async markDubbingState({ownerId,projectId,languageId,state,assetId,errorCode}={}){
+  async markDubbingState({ownerId,projectId,projectScopeId,languageId,state,assetId,errorCode}={}){
    if(!["processing","completed","failed","reconciliation_required"].includes(state))throw fail("Dubbing state is invalid.");
-   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 AND ($7::uuid IS NULL OR project_scope_id=$7) RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId,arguments[0]?.projectScopeId||null]);
+   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 AND ($7::uuid IS NULL OR project_scope_id=$7) RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId,projectScopeId||null]);
    if(r.rowCount!==1)throw fail("Dubbing task was not found for this owner.","ELEVENLABS_TASK_NOT_FOUND");return audioRow(r.rows[0]);
   }
  });
