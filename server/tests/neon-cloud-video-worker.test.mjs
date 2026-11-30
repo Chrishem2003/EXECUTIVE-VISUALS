@@ -77,7 +77,7 @@ test("Neon commercial settlement reuses the immutable pre-submit policy snapshot
     operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1,
     targetGrossMargin: 0.55, minimumMarkup: 0.25, creditsPerUsd: 100 };
   f.job.input = { provider: "replicate", model: "owner/video-model", commercialPolicySnapshot: policy };
-  const quoteCustomerCredits = ({ shot }) => ({ credits: 237, commercialPolicySnapshot: shot.commercialPolicySnapshot });
+  const quoteCustomerCredits = ({ shot }) => ({ credits: 237, commercialPolicySnapshot: Object.fromEntries(Object.entries(shot.commercialPolicySnapshot).reverse()) });
   const contracts = createNeonVideoWorkerContracts({ runtime: f.runtime, workerId, quoteCustomerCredits });
   await contracts.queue.claim(workerId, 90, ["video.generate"]);
   await contracts.enqueue.finish({
