@@ -35,6 +35,8 @@ on:
   push:
     branches: ["feat/staging-sqlite-source-preflight"]
     paths:
+      - "server/sqlite-backup-archive.mjs"
+      - "server/tests/sqlite-backup-archive.test.mjs"
       - "scripts/sqlite-consistent-backup.mjs"
       - "server/tests/sqlite-consistent-backup.test.mjs"
       - "server/cloud-evidence-ledger.mjs"
