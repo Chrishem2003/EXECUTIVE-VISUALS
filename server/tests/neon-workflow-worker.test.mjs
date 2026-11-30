@@ -10,7 +10,8 @@ const jobId="423e4567-e89b-42d3-a456-426614174000";
 const lease="523e4567-e89b-42d3-a456-426614174000";
 const workerId="workflow-worker-test";
 const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"}]};
-const hash=createHash("sha256").update(JSON.stringify(graph)).digest("hex");
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const hash=createHash("sha256").update(stableJson(graph)).digest("hex");
 
 function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
@@ -63,7 +64,7 @@ test("quarantines a workflow whose project or snapshot identity differs from the
 
 test("pauses durably at approval nodes and never executes downstream nodes",async()=>{
  const approvalGraph={nodes:[{id:"approve",kind:"approval"},{id:"generate",kind:"video.generate"}],edges:[{sourceNodeId:"approve",targetNodeId:"generate"}]};
- const approvalHash=createHash("sha256").update(JSON.stringify(approvalGraph)).digest("hex");
+ const approvalHash=createHash("sha256").update(stableJson(approvalGraph)).digest("hex");
  const f=fixture();
  f.execution.run.snapshot=approvalGraph;f.execution.run.snapshotHash=approvalHash;
  f.job.input.snapshotHash=approvalHash;
@@ -95,7 +96,7 @@ test("does not persist outputs after the worker loses its fencing lease",async()
 test("rejects cyclic workflow graphs without executing a node",async()=>{
  const cyclic={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"},{sourceNodeId:"b",targetNodeId:"a"}]};
  const f=fixture();
- f.execution.run.snapshot=cyclic;f.execution.run.snapshotHash=createHash("sha256").update(JSON.stringify(cyclic)).digest("hex");
+ f.execution.run.snapshot=cyclic;f.execution.run.snapshotHash=createHash("sha256").update(stableJson(cyclic)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  const result=await f.worker.runCycle();
  assert.equal(result.status,"quarantined");
@@ -122,7 +123,7 @@ test("honors the immutable execution plan instead of executing excluded graph no
  const planned={...graph,runPlan:{executionOrder:["a"]}};
  const f=fixture({checkpoints:[{nodeId:"a",status:"pending",attempt:0}]});
  f.execution.run.snapshot=planned;
- f.execution.run.snapshotHash=createHash("sha256").update(JSON.stringify(planned)).digest("hex");
+ f.execution.run.snapshotHash=createHash("sha256").update(stableJson(planned)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  const executed=[];
  const worker=createNeonWorkflowWorker({workerId,queue:{
