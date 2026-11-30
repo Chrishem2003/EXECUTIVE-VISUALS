@@ -31,7 +31,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    const r=await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) LIMIT 1",[ownerId,projectId,languageId,projectScopeId||null]);return audioRow(r.rows[0]);
   },
   async listDubbingTasks({ownerId,projectId,limit=50}={}){
-   const r=projectId?await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50))]):await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(audioRow);
+   const r=projectId?await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[projectId,Math.max(1,Math.min(100,Number(limit)||50))]):await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(audioRow);
   },
   async markDubbingState({ownerId,projectId,languageId,state,assetId,errorCode}={}){
    if(!["processing","completed","failed","reconciliation_required"].includes(state))throw fail("Dubbing state is invalid.");
@@ -91,8 +91,8 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    return tx(async c=>{await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",[projectId+":"+title.trim()]);const r=await c.query("SELECT coalesce(max(revision),0)+1 AS revision FROM executive_visuals.vector_design_artifacts WHERE project_id=$1 AND title=$2",[projectId,title.trim()]);const id=randomUUID();
     const row=await c.query("INSERT INTO executive_visuals.vector_design_artifacts(id,owner_id,project_id,title,revision,svg_text,content_hash,width,height) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[id,ownerId,projectId,title.trim(),Number(r.rows[0].revision),safeSvg,hash(safeSvg),width,height]);return vectorRow(row.rows[0]);});
   },
-  async list({ownerId,projectId,limit=50}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(vectorRow);},
-  async get({ownerId,projectId,artifactId}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 AND id=$3",[ownerId,projectId,artifactId]);return vectorRow(r.rows[0]);}
+  async list({ownerId,projectId,limit=50}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE project_id=$1 ORDER BY created_at DESC LIMIT $2",[ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(vectorRow);},
+  async get({ownerId,projectId,artifactId}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE project_id=$1 AND id=$2",[projectId,artifactId]);return vectorRow(r.rows[0]);}
  });
  return Object.freeze({audio,localization,vectors,async checkReadiness(){
   const r=await pool.query("SELECT to_regclass('executive_visuals.provider_audio_submissions') IS NOT NULL AS audio,to_regclass('executive_visuals.localization_locales') IS NOT NULL AS localization,to_regclass('executive_visuals.vector_design_artifacts') IS NOT NULL AS vectors");
