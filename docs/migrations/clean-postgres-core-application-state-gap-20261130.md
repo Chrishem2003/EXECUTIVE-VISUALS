@@ -35,3 +35,36 @@ The Render staging API still opens `DB_FILE` through `openDatabase()` and reads/
 7. Keep SQLite fallback disabled for the Neon staging path only after full route and worker acceptance; leave production unchanged.
 
 Do not describe the clean PostgreSQL database as a complete application cutover until this state migration and API routing are complete.
+
+## Existing Supabase staging application database discovered
+
+A separate, already-provisioned Supabase staging project contains the core application schema. It should be used as the durable application-state store rather than duplicating those tables into Neon without a clear reason.
+
+Verified read-only:
+- Project: `Executive Visuals Staging`
+- Project ref: `ceqghiznfcwntvhmtfkm`
+- Organization plan: Free
+- Status: `ACTIVE_HEALTHY`
+- PostgreSQL: 17.12
+- The `executive_visuals` schema has the core projects, memberships, workspace documents, assets, workflows, workflow runs, node runs, jobs, job events, timelines, reviews, consents, video approvals, billing and audit tables.
+- Core project/asset/workflow/timeline tables have RLS policies. `anon` has no schema usage; `authenticated` has table access governed by the policies.
+- The private `executive-visuals-media` Supabase bucket exists with a 50 MiB upload limit.
+- Core user/customer tables are empty; only approved reference/configuration seed rows are present.
+
+The architecture should therefore be hybrid, not a blind copy of all application tables into Neon:
+- Supabase staging: authenticated application state, projects, collaboration, asset metadata, timeline/workspace records and the existing RLS policies.
+- Neon staging: durable worker queue, provider submission lifecycle, financial settlement RPCs and private generated-media object storage.
+- Both systems must use the same authenticated owner/project identities and a single private object-storage target for generated assets.
+
+## Remaining runtime wiring gap
+
+The repository already has Supabase-backed repositories and API adapters, but several paths still depend on the local SQLite database:
+- `CLOUD_PROJECTS_POSTGRES_ENABLED` is disabled unless explicitly enabled, and its current authorization callback still checks local SQLite project membership.
+- `cloudProjectMirror` hydrates owner projects into SQLite and the projects route still reads shared membership from SQLite.
+- Creative-artifact backfill and some workspace/asset operations still read local SQLite project rows.
+- `CLOUD_TIMELINE_API_ENABLED`, `CLOUD_MEDIA_JOBS_API_ENABLED`, `CREATIVE_ARTIFACTS_POSTGRES_ENABLED` and related flags are separate gates; they must be validated as one staging configuration.
+- Neon worker outputs are stored in Neon Object Storage. The cloud timeline API must use `CLOUD_MEDIA_STORAGE_PROVIDER=neon` when the Neon execution path is enabled; otherwise generated outputs can be written to one bucket and read from another.
+
+A source guard now enforces that Neon execution and the API use the same Neon storage provider, endpoint, bucket and region. This does not yet prove an upload/download round-trip.
+
+The Supabase linter reports 92 RLS-enabled tables with no policies (informational, default-deny for authenticated users), three Auth RLS initialization-plan warnings, and unindexed foreign-key/unused-index notices. No critical security finding was returned in this inspection. These admin/financial tables must remain inaccessible to ordinary authenticated users unless a specific policy is reviewed and approved.
