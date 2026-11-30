@@ -68,6 +68,8 @@ test("HeyGen v3 and direct Veo preflight are estimates, never billable receipts"
  const heygen=createHeyGenAvatarVideoAdapter({apiKey:"test",enabled:true,allowRemote:true,outputHosts:["heygen.com"],fetchImpl:async()=>{throw new Error("no network");},
   ingestOutputs:async()=>({assetIds:["a"]}),authorizeAvatar:async()=>({authorized:true,consentVerified:true}),
   resolveActualCost:async()=>({available:true,estimatedUsd:0.4,currency:"USD",pricingVersion:"h1"})});
+ const preparedHeygen=await heygen.prepareInput({provider:"heygen",model:"avatar-v3",requestHash:"c".repeat(64),providerInput:{type:"avatar",avatar_id:"avatar_1",voice_id:"voice_1",script:"Hello",durationSeconds:10}},{job:{id:"job_1"}});
+ assert.equal(preparedHeygen.model,"avatar-v3");
  const h=await heygen.preflight({provider:"heygen",model:"avatar-v3",providerInput:{durationSeconds:10}});
  assert.equal(h.billable,false);
  const veo=createGoogleVeoCloudVideoAdapter({projectId:"project-123",location:"us-central1",model:"veo-3.1-generate-001",outputStorageUri:"gs://executive-visuals-staging/veo-output",enabled:true,allowRemote:true,
@@ -109,4 +111,21 @@ test("ElevenLabs dubbing persists external project and internal project scope se
   fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
  const result=await adapter.createDubbing({sourceAssetId:"asset_1",targetLanguage:"fr",sourceLanguage:"en",ownerId:"owner-1",projectId:"project_1"});
  assert.equal(result.projectId,"proj_123");assert.equal(persisted.projectId,"proj_123");assert.equal(persisted.projectScopeId,"project_1");assert.equal(persisted.sourceAudioSeconds,30);
+});
+
+test("direct Google Veo submits to private GCS and reports output usage for settlement",async()=>{
+ const requests=[];
+ const adapter=createGoogleVeoCloudVideoAdapter({projectId:"project-123",location:"us-central1",model:"veo-3.1-generate-001",outputStorageUri:"gs://executive-visuals-staging/veo-output",enabled:true,allowRemote:true,
+  getAccessToken:async()=>"token",resolveGcsOutputUrl:async({uri})=>"https://storage.googleapis.com/"+uri.slice(5),
+  resolveActualCost:async({mode})=>mode==="estimate"?({available:true,estimatedUsd:0.8,currency:"USD",pricingVersion:"v1"}):({amount:0.8,currency:"USD",evidenceReference:"veo:receipt:op-1"}),
+  ingestOutputs:async()=>({assetIds:["v"]}),outputHosts:["storage.googleapis.com"],
+  fetchImpl:async(url,init)=>{requests.push({url,init});return {ok:true,status:200,json:async()=>init.method==="POST"?({name:"projects/project-123/locations/us-central1/operations/op-1"}):({done:true,response:{predictions:[{videos:[{gcsUri:"gs://executive-visuals-staging/veo-output/clip.mp4",duration:"8s"}]}]}})};}});
+ const input={provider:"google-veo",model:"veo-3.1-generate-001",requestHash:"d".repeat(64),providerInput:{prompt:"A cinematic mountain sunrise",durationSeconds:8,resolution:"1080p"}};
+ const prepared=await adapter.prepareInput(input);
+ const submitted=await adapter.submit(prepared);
+ assert.match(requests[0].init.body,/storageUri/);
+ assert.match(requests[0].init.body,/gs:\\/\\/executive-visuals-staging/);
+ const status=await adapter.getStatus(submitted.taskId);
+ assert.equal(status.status,"succeeded");assert.equal(status.usage.durationSeconds,8);
+ assert.deepEqual(status.outputUrls,["https://storage.googleapis.com/executive-visuals-staging/veo-output/clip.mp4"]);
 });
