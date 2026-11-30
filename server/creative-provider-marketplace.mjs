@@ -78,7 +78,7 @@ function resolveProvider(definition, records) {
   if ([...capabilitySet].some(value => value.startsWith("image."))) connectedModalities.push("image");
   if ([...capabilitySet].some(value => value.startsWith("audio.") || value.startsWith("voice."))) connectedModalities.push("audio");
   if ([...capabilitySet].some(value => value.startsWith("text."))) connectedModalities.push("text");
-  if ([...capabilitySet].some(value => value.includes("transcrib") || value.includes("speech."))) connectedModalities.push("speech");
+  if ([...capabilitySet].some(value => value.includes("transcrib") || value.includes("speech.") || value.includes("voice."))) connectedModalities.push("speech");
   return {id:definition.id,name:definition.name,modalities:[...definition.modalities],connectedModalities,route,status,selectable,
     modelCount:models.length,models,modelExamples:[...definition.examples],description:definition.description,reason};
 }
