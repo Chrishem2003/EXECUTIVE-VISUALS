@@ -91,7 +91,7 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
-    const workflowWorker = workerRequested && typeof workflowNodeExecutor === "function"
+    const workflowWorker = workerRequested && env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof workflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({ workerId, queue, repository: workflowExecutions,
           authorizeJob: workerAuthorizeJob, executeNode: workflowNodeExecutor,
           leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
@@ -137,12 +137,12 @@ export async function createNeonStagingRuntime({
           dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && Boolean(workflowWorker && workflowWorkerProcess),
           roleKind: workflowExecutionStatus.roleKind,
           blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
-            : !workflowWorker ? (workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED")
+            : !workflowWorker ? (env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED")
             : env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "NEON_WORKFLOW_DISPATCH_DISABLED" : null,
           blockers: Object.freeze(workflowExecutionStatus.ready !== true
             ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
             : [...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
-              ...(workflowWorker ? [] : [workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED"]),
+              ...(workflowWorker ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED"]),
               "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
               ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?[]:["NEON_WORKFLOW_DISPATCH_DISABLED"])]),
           repository: workflowExecutionStatus
