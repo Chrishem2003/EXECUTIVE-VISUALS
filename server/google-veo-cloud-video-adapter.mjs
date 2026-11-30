@@ -39,7 +39,7 @@ export function createGoogleVeoCloudVideoAdapter({
   async preflight(input){
    const quote=await resolveActualCost({mode:"estimate",provider:"google-veo",model,input});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("A current model/resolution/audio-specific Veo rate card is required.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true};
+   return {estimatedUsd:quote.estimatedUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
   },
   async submit(prepared,{signal}={}){
    assertEnabled();if(prepared?.provider!=="google-veo"||prepared.model!==model)throw fail("Veo prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
