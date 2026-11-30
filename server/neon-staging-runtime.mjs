@@ -11,6 +11,7 @@ import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
+import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -94,6 +95,9 @@ export async function createNeonStagingRuntime({
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
+    if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor();
+    }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
         env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
