@@ -28,3 +28,53 @@ test("requires a bounded explicit positive conversion rate", () => {
     }), /NEON_CUSTOMER_CREDITS_PER_USD/);
   }
 });
+
+
+test("prices Neon commercial provider reserves with margin, overhead and payment fees", () => {
+  const quote = createNeonCustomerCreditQuotePolicy({ env: {
+    NEON_CUSTOMER_CREDITS_PER_USD: "100",
+    PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON: JSON.stringify([{
+      provider: "replicate", model: "owner/video-model", operation: "video.generate",
+      targetGrossMargin: 0.5, operatingCostUsd: 0.01, paymentFeeRate: 0.03,
+      paymentFeeFixedUsd: 0.1, minimumMarkup: 0.25, creditsPerUsd: 100
+    }])
+  }});
+  const result = quote({ currency: "USD", amountMicros: 2_000_000, provider: "replicate", model: "owner/video-model" });
+  assert.equal(result.credits, 449);
+  assert.equal(result.commercialPolicySnapshot.targetGrossMargin, 0.5);
+  assert.equal(result.commercialPolicySnapshot.model, "owner/video-model");
+});
+
+test("reuses the persisted Neon pricing snapshot after environment policy changes", () => {
+  const first = createNeonCustomerCreditQuotePolicy({ env: {
+    NEON_CUSTOMER_CREDITS_PER_USD: "100",
+    PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON: JSON.stringify([{
+      provider: "replicate", model: "owner/video-model", operation: "video.generate",
+      targetGrossMargin: 0.5, operatingCostUsd: 0.01, paymentFeeRate: 0.03,
+      paymentFeeFixedUsd: 0.1, minimumMarkup: 0.25, creditsPerUsd: 100
+    }])
+  }});
+  const reserved = first({ currency: "USD", amountMicros: 2_000_000, provider: "replicate", model: "owner/video-model" });
+  const restarted = createNeonCustomerCreditQuotePolicy({ env: {
+    NEON_CUSTOMER_CREDITS_PER_USD: "500",
+    PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON: JSON.stringify([{
+      provider: "replicate", model: "owner/video-model", operation: "video.generate",
+      targetGrossMargin: 0.8, operatingCostUsd: 0.2, paymentFeeRate: 0.1,
+      paymentFeeFixedUsd: 0.5, minimumMarkup: 0.5, creditsPerUsd: 500
+    }])
+  }});
+  const settled = restarted({
+    currency: "USD", amountMicros: 1_000_000, provider: "replicate", model: "owner/video-model",
+    shot: { commercialPolicySnapshot: reserved.commercialPolicySnapshot }
+  });
+  assert.equal(reserved.credits, 449);
+  assert.equal(settled.credits, 237);
+  assert.deepEqual(settled.commercialPolicySnapshot, reserved.commercialPolicySnapshot);
+});
+
+test("blocks premium Neon providers when their exact-model commercial policy is missing", () => {
+  const quote = createNeonCustomerCreditQuotePolicy({ env: { NEON_CUSTOMER_CREDITS_PER_USD: "100" } });
+  assert.throws(() => quote({
+    currency: "USD", amountMicros: 1_000_000, provider: "google-veo", model: "veo-3.1-generate-001"
+  }), error => error.code === "PROVIDER_PROFIT_POLICY_REQUIRED");
+});
