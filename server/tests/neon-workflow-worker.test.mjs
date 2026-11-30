@@ -97,7 +97,9 @@ test("rejects cyclic workflow graphs without executing a node",async()=>{
  const f=fixture();
  f.execution.run.snapshot=cyclic;f.execution.run.snapshotHash=createHash("sha256").update(JSON.stringify(cyclic)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
- await assert.rejects(f.worker.runCycle(),error=>error.code==="WORKFLOW_GRAPH_CYCLE");
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"quarantined");
+ assert.equal(result.code,"WORKFLOW_GRAPH_CYCLE");
 });
 
 test("retries a node left running by a crashed worker with the same stable idempotency key",async()=>{
