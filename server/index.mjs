@@ -26,6 +26,8 @@ import { createCloudQueue } from "./cloud-queue.mjs";
 import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
 import { importResearchUrl } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
+import { quoteProviderOperation } from "./provider-operation-pricing.mjs";
+import { recommendCreativeModels } from "./creative-model-router.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
@@ -697,7 +699,7 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    const ratePath=path==="/api/provider-operation-quote"&&req.method==="POST"?"/provider-operation-quote":path==="/api/creative/model-recommendations"&&req.method==="POST"?"/creative-model-recommendations":path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
     if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
@@ -1328,6 +1330,25 @@ export function createAppServer() {
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
         const catalog=getProviderCatalog(process.env);
         const result=preflightVideoProduction({shots:body.shots,providerCatalog:catalog,pricingCatalog:pricing,lumaUsdPerCredit:process.env.LUMA_USD_PER_CREDIT});
+        send(res,200,result,cors);return;
+      }
+      if(path==="/api/provider-operation-quote"&&req.method==="POST"){
+        if(!rateAllowed("provider-operation-quote:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many provider quote requests. Try again shortly.");return;}
+        const body=await readJson(req,8*1024);
+        let pricingRecords=[];
+        try{pricingRecords=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));}catch{fail(res,503,"PROVIDER_COST_CONFIGURATION_INVALID","Server-side provider rate cards are not valid JSON.");return;}
+        if(!Array.isArray(pricingRecords)){fail(res,503,"PROVIDER_COST_CONFIGURATION_INVALID","Server-side provider rate cards must be a JSON array.");return;}
+        const quote=quoteProviderOperation({provider:body.provider,model:body.model,operation:body.operation,quantity:body.quantity,unit:body.unit,pricingRecords,marginMarkup:body.marginMarkup});
+        audit(db,user.id,"provider.operation.quote.created","provider_quote",String(body.provider||"unknown"),{provider:body.provider||null,model:body.model||null,operation:body.operation||null,quantity:Number(body.quantity)||null,unit:body.unit||null,available:quote.available===true,rateCardVersion:quote.rateCard?.version||null});
+        send(res,quote.available?200:422,{...quote,executionStarted:false,settlementAllowed:false},cors);return;
+      }
+      if(path==="/api/creative/model-recommendations"&&req.method==="POST"){
+        if(!rateAllowed("creative-model-recommendations:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many model recommendation requests. Try again shortly.");return;}
+        const body=await readJson(req,12*1024);
+        let evidence={};
+        try{evidence=JSON.parse(String(process.env.CREATIVE_MODEL_EVIDENCE_JSON||"{}"));}catch{fail(res,503,"CREATIVE_MODEL_EVIDENCE_INVALID","Server-side model evidence is not valid JSON.");return;}
+        const result=recommendCreativeModels({request:body.request,providers:Array.isArray(evidence.providers)?evidence.providers:[],benchmarks:Array.isArray(evidence.benchmarks)?evidence.benchmarks:[],policy:evidence.policy&&typeof evidence.policy==="object"?evidence.policy:{}});
+        audit(db,user.id,"creative.model_recommendations.generated","creative_model_recommendation",String(body.request?.operation||"unknown"),{status:result.status,recommendationCount:result.recommendations.length,executionStarted:false});
         send(res,200,result,cors);return;
       }
       if(path==="/api/capabilities"&&req.method==="GET"){
