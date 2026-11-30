@@ -172,3 +172,20 @@ test("restores reused skipped-node outputs outside the selected execution order"
  assert.equal(context.dependencies[0].sourceNodeId,"b");
  assert.equal(context.dependencies[0].output.asset,"asset-b");
 });
+
+test("accepts the same immutable snapshot after PostgreSQL JSONB key-order normalization",async()=>{
+ const original={nodes:[{id:"a",kind:"prompt",config:{z:1,a:2}}],edges:[]};
+ const reordered={edges:[],nodes:[{config:{a:2,z:1},kind:"prompt",id:"a"}]};
+ const f=fixture({checkpoints:[{nodeId:"a",status:"pending",attempt:0}]});
+ f.execution.run.snapshot=reordered;
+ f.execution.run.snapshotHash=createHash("sha256").update(stableJson(original)).digest("hex");
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:{
+  get:async()=>f.execution,setRunState:async()=>true,
+  setNodeState:async()=>true
+ },authorizeJob:async()=>true,executeNode:async()=>({ok:true})});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+});
