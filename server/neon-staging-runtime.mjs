@@ -90,7 +90,8 @@ export async function createNeonStagingRuntime({
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
-        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null)
+        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
+        batch178.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -105,7 +106,8 @@ export async function createNeonStagingRuntime({
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
-        storage: storageStatus,\n        batch178:batch178Status,
+        storage: storageStatus,
+        batch178:batch178Status,
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -124,6 +126,7 @@ export async function createNeonStagingRuntime({
       videoApprovals,
       customerCredits: financials,
       storage,
+      batch178,
       videoWorker,
       checkReadiness,
       async startVideoWorker() {
