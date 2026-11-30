@@ -2265,6 +2265,7 @@ export function createAppServer() {
         const snapshot={...graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
         const snapshotJson=json(snapshot),snapshotHash=hash(snapshotJson);
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          if(!cloudWorkflowRepository){fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition repository. No SQLite definition was dispatched.");return;}
           const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
           if(!durable){fail(res,503,"NEON_WORKFLOW_DISPATCH_UNAVAILABLE","The durable workflow application boundary is not configured. No workflow was queued.");return;}
           const executionOrder=new Set(plan.executionOrder);
