@@ -46,7 +46,7 @@ export async function inspectSqliteMigrationSource(filename) {
     const foreignKeyViolations = db.prepare("PRAGMA foreign_key_check").all();
 
     const objects = db.prepare(
-      "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+      "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
     ).all();
     const tables = objects.filter((item) => item.type === "table").map((item) => {
       const table = item.name;
@@ -75,14 +75,18 @@ export async function inspectSqliteMigrationSource(filename) {
         onDelete: key.on_delete
       }));
       const count = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get().count;
-      return { name: table, rowCount: Number(count), columns, indexes, foreignKeys };
+      return { name: table, rowCount: Number(count), columns, indexes, foreignKeys, definitionSql: objects.find((object) => object.type === "table" && object.name === table)?.sql ?? null };
     });
 
     const triggers = objects.filter((item) => item.type === "trigger").map((item) => ({
       name: item.name,
-      table: item.tbl_name
+      table: item.tbl_name,
+      definitionSql: item.sql
     }));
-    const views = objects.filter((item) => item.type === "view").map((item) => item.name);
+    const views = objects.filter((item) => item.type === "view").map((item) => ({
+      name: item.name,
+      definitionSql: item.sql
+    }));
 
     const report = {
       reportVersion: 1,
