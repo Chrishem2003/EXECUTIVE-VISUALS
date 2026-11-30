@@ -35,6 +35,15 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
   if (contract.tables.some(table => !allowedTargetSystems.has(table?.targetSystem))) {
     return fail("CONTRACT_TARGET_SYSTEM_INVALID", "Every source table must resolve to one of the two existing durable data boundaries or an explicit exclusion.");
   }
+  const bySourceTable = new Map(contract.tables.map(table => [table.sourceTable, table]));
+  if (bySourceTable.get("users")?.disposition !== "identity_mapping_only" ||
+      bySourceTable.get("users")?.targetSystem !== "supabase-auth" ||
+      bySourceTable.get("sessions")?.disposition !== "exclude_security_material" ||
+      bySourceTable.get("sessions")?.targetSystem !== "excluded" ||
+      bySourceTable.get("sessions")?.destination !== null ||
+      contract.tables.some(table => table.sourceTable !== "sessions" && table.disposition === "exclude_security_material")) {
+    return fail("CONTRACT_IDENTITY_POLICY_INVALID", "Local users may only map to Supabase Auth identities and local sessions must be explicitly excluded.");
+  }
   const sourceNames = inventory.tables?.map(table => table?.name);
   if (!Array.isArray(sourceNames) || sourceNames.some(name => typeof name !== "string")) {
     return fail("INVENTORY_TABLES_INVALID", "The inventory must contain named table metadata.");
