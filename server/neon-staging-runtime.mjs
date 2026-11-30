@@ -5,6 +5,7 @@ import { createNeonVideoSubmissionLedger } from "./neon-postgres-video-submissio
 import { createNeonVideoFinancials } from "./neon-postgres-video-financials.mjs";
 import { createNeonVideoEnqueue } from "./neon-postgres-video-enqueue.mjs";
 import { createNeonVideoGenerationRepositories } from "./neon-postgres-video-approvals.mjs";
+import { createNeonBatch178Repositories } from "./neon-batch178-repositories.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
@@ -23,6 +24,7 @@ export async function createNeonStagingRuntime({
   includeStorage = false,
   quoteCustomerCredits = null,
   enableVideoApprovals = false,
+  enableBatch178Persistence = true,
   workerAdapters = null,
   workerAuthorizeJob = null,
   workerId = null,
@@ -53,6 +55,8 @@ export async function createNeonStagingRuntime({
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
+    if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
+    const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
     const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
@@ -83,12 +87,13 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
-        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null)
+        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
+        batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null)
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -107,6 +112,7 @@ export async function createNeonStagingRuntime({
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
+        batch178Persistence: batch178Status || { configured: false, ready: false },
         storage: storageStatus,
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
@@ -125,6 +131,7 @@ export async function createNeonStagingRuntime({
       financials,
       videoEnqueue,
       videoApprovals,
+      batch178Repositories,
       customerCredits: financials,
       storage,
       videoWorker,
