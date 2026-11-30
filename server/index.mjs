@@ -1370,6 +1370,16 @@ export function createAppServer() {
         audit(db,user.id,"creative.vector_artifact.created","vector_design_artifact",artifact.id,{revision:artifact.revision,contentHash:artifact.contentHash},projectId);
         send(res,201,{...artifact,svg:undefined},cors);return;
       }
+      if(vectorRoute&&req.method==="PUT"&&vectorRoute[2]){
+        const projectId=vectorRoute[1],artifactId=vectorRoute[2];
+        if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
+        const body=await readJson(req,2_100_000),store=await resolveBatch178Store();
+        const parent=await store.vectors.get({ownerId:user.id,projectId,artifactId});
+        if(!parent){fail(res,404,"VECTOR_ARTIFACT_NOT_FOUND","Vector design artifact not found.");return;}
+        const revision=await store.vectors.create({ownerId:user.id,projectId,title:parent.title,svg:body.svg,width:body.width??parent.width,height:body.height??parent.height});
+        audit(db,user.id,"creative.vector_artifact.revised","vector_design_artifact",revision.id,{parentArtifactId:artifactId,revision:revision.revision,contentHash:revision.contentHash},projectId);
+        send(res,201,{...revision,svg:undefined,parentArtifactId:artifactId},cors);return;
+      }
       const localizationRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/localization(?:\/([A-Za-z0-9-]{2,35})\/(approve|retry))?$/);
       if(localizationRoute&&req.method==="GET"&&!localizationRoute[2]){
         const projectId=localizationRoute[1];
