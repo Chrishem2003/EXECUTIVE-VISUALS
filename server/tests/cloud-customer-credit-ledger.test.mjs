@@ -67,3 +67,22 @@ test("customer credit reservation rejects invalid amounts before making a reques
  await assert.rejects(()=>ledger.reserveJob({jobId:"job",ownerId:"owner",credits:0,idempotencyKey:"key"}));
  assert.equal(called,false);
 });
+
+
+test("customer credit reservation replays preserve the same job-scoped reservation identity",async()=>{
+ let count=0;
+ const ledger=createCloudCustomerCreditLedger({
+  url:"https://example.supabase.co",serviceRoleKey:"sb_secret_modern",
+  fetchImpl:async(_url,options)=>{
+   count++;
+   assert.equal(JSON.parse(options.body).p_idempotency_key,"video-generation:video-job-1");
+   return new Response(JSON.stringify([{reservation_id:"reservation-1",balance:940,replayed:count>1}]),{status:200});
+  }
+ });
+ const first=await ledger.reserveJob({jobId:"video-job-1",ownerId:"owner-1",credits:60,idempotencyKey:"video-generation:video-job-1"});
+ const retry=await ledger.reserveJob({jobId:"video-job-1",ownerId:"owner-1",credits:60,idempotencyKey:"video-generation:video-job-1"});
+ assert.equal(first.reservationId,retry.reservationId);
+ assert.equal(first.replayed,false);
+ assert.equal(retry.replayed,true);
+ assert.equal(count,2);
+});
