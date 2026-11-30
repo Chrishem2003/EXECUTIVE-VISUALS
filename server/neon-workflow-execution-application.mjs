@@ -46,10 +46,10 @@ export function createNeonWorkflowExecutionApplication({
   }
   async function create(input={}){
     const {runId,workflowId,actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts=3}=input;
-    if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||
-       !UUID.test(String(actorId||""))||!UUID.test(String(projectId||""))){
-      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow, run, account and project identifiers are required."}}};
+    if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||!UUID.test(String(actorId||""))){
+      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow, run and account identifiers are required."}}};
     }
+    if(!UUID.test(String(projectId||"")))return {status:422,body:{error:{code:"WORKFLOW_PROJECT_REQUIRED",message:"Durable workflow execution requires a canonical project identity."}}};
     if(!await allowed(authorizeProjectWrite,{actorId,projectId}))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     if(await isDispatchReady()!==true){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
