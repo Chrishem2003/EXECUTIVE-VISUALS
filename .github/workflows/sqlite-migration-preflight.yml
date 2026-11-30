@@ -10,6 +10,7 @@ on:
       - "supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql"
       - "server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs"
       - "docs/migrations/sqlite-postgres-table-dispositions.v1.json"
+      - "docs/migrations/supabase-staging-target-observation-20261130.json"
       - "server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs"
       - "server/index.mjs"
       - "server/staging-sqlite-inspection-policy.mjs"
