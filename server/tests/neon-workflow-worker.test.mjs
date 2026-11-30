@@ -189,3 +189,19 @@ test("accepts the same immutable snapshot after PostgreSQL JSONB key-order norma
  const result=await worker.runCycle();
  assert.equal(result.status,"completed");
 });
+
+test("completes a no-op run when every included node is already reused",async()=>{
+ const reused={nodes:[{id:"a",kind:"source"}],edges:[],runPlan:{executionOrder:[],includedNodeIds:["a"]}};
+ const f=fixture({checkpoints:[{nodeId:"a",status:"skipped",attempt:0,output:{asset:"already-published"}}]});
+ f.execution.run.snapshot=reused;
+ f.execution.run.snapshotHash=createHash("sha256").update(stableJson(reused)).digest("hex");
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ let executed=0;
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:{get:async()=>f.execution,setRunState:async()=>true,setNodeState:async()=>true},
+ authorizeJob:async()=>true,executeNode:async()=>{executed++;return{};}});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(executed,0);
+});
