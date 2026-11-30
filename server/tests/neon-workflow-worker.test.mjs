@@ -145,3 +145,30 @@ test("persists cancellation and exits without executing any node",async()=>{
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
  assert.equal(f.calls.nodeStates.length,0);
 });
+
+test("restores reused skipped-node outputs outside the selected execution order",async()=>{
+ const reusedGraph={nodes:[{id:"a",kind:"source"},{id:"b",kind:"transform"},{id:"c",kind:"render"}],
+  edges:[{sourceNodeId:"a",targetNodeId:"b"},{sourceNodeId:"b",targetNodeId:"c"}],
+  runPlan:{executionOrder:["c"],includedNodeIds:["a","b","c"]}};
+ const f=fixture({checkpoints:[
+  {nodeId:"a",status:"skipped",attempt:0,output:{asset:"asset-a"}},
+  {nodeId:"b",status:"skipped",attempt:0,output:{asset:"asset-b"}},
+  {nodeId:"c",status:"pending",attempt:0}
+ ]});
+ f.execution.run.snapshot=reusedGraph;
+ f.execution.run.snapshotHash=createHash("sha256").update(stableJson(reusedGraph)).digest("hex");
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ let context;
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:{
+  get:async()=>f.execution,
+  setRunState:async()=>true,
+  setNodeState:async x=>{f.calls.nodeStates.push(x);const row=f.rows.find(y=>y.nodeId===x.nodeId);row.status=x.status;row.attempt=x.attempt;row.output=x.output;return true;}
+ },authorizeJob:async()=>true,executeNode:async input=>{context=input;return{asset:"asset-c"};}});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(context.node.id,"c");
+ assert.equal(context.dependencies[0].sourceNodeId,"b");
+ assert.equal(context.dependencies[0].output.asset,"asset-b");
+});
