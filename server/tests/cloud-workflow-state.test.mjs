@@ -116,6 +116,10 @@ test("lease-fenced workflow migration locks the job, checks attempt token and ap
   assert.ok(sql.includes("p_expected_status"));
   assert.ok(sql.includes("v_run.status NOT IN ('queued','running','blocked','awaiting_approval')"));
   assert.ok(sql.includes("'workflow.run.status'"));
+  assert.ok(sql.includes("IF p_status IN ('completed','partial','failed','cancelled') THEN"));
+  assert.ok(sql.includes("WHEN 'completed' THEN 'succeeded'"));
+  assert.ok(sql.includes("lease_token = NULL"));
+  assert.ok(sql.includes("'job.finished'"));
   assert.ok(sql.includes("'workflow.node.status'"));
   assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.set_workflow_node_state_v1"));
   assert.ok(sql.includes("TO service_role"));
