@@ -353,6 +353,15 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const batch178Store=neonStagingApprovalRuntime.enabled?neonStagingApprovalRuntime.runtime.batch178:batch178Persistence;
+async function resolveBatch178Store(){
+ if(process.env.NODE_ENV==="production"&&!neonStagingApprovalRuntime.enabled)throw Object.assign(new Error("Batch 178 production persistence is disabled; configure the isolated Neon staging runtime first."),{status:503,code:"BATCH178_NEON_STAGING_REQUIRED"});
+ if(neonStagingApprovalRuntime.enabled){
+  const readiness=await batch178Store.checkReadiness();
+  if(readiness?.ready!==true)throw Object.assign(new Error("Batch 178 Neon tables are not ready; apply and verify migration 0010 on the isolated staging branch."),{status:503,code:"BATCH178_NEON_MIGRATION_REQUIRED"});
+ }
+ return batch178Store;
+}
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
@@ -1346,18 +1355,18 @@ export function createAppServer() {
       }
       const vectorRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/vector-artifacts(?:\/([A-Za-z0-9_-]{1,100}))?$/);
       if(vectorRoute&&req.method==="GET"){
-        const projectId=vectorRoute[1],access=getProjectAccess(db,user.id,projectId);
+        const projectId=vectorRoute[1],access=getProjectAccess(db,user.id,projectId),store=await resolveBatch178Store();
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         const items=vectorRoute[2]
-          ?batch178Persistence.vectors.get({ownerId:user.id,projectId,artifactId:vectorRoute[2]})
-          :batch178Persistence.vectors.list({ownerId:user.id,projectId,limit:Number(url.searchParams.get("limit")||50)});
+          ?await store.vectors.get({ownerId:user.id,projectId,artifactId:vectorRoute[2]})
+          :await store.vectors.list({ownerId:user.id,projectId,limit:Number(url.searchParams.get("limit")||50)});
         send(res,200,items,cors);return;
       }
       if(vectorRoute&&req.method==="POST"&&!vectorRoute[2]){
         const projectId=vectorRoute[1];
         if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
-        const body=await readJson(req,2_100_000);
-        const artifact=batch178Persistence.vectors.create({ownerId:user.id,projectId,title:body.title,svg:body.svg,width:body.width,height:body.height});
+        const body=await readJson(req,2_100_000),store=await resolveBatch178Store();
+        const artifact=await store.vectors.create({ownerId:user.id,projectId,title:body.title,svg:body.svg,width:body.width,height:body.height});
         audit(db,user.id,"creative.vector_artifact.created","vector_design_artifact",artifact.id,{revision:artifact.revision,contentHash:artifact.contentHash},projectId);
         send(res,201,{...artifact,svg:undefined},cors);return;
       }
@@ -1365,12 +1374,13 @@ export function createAppServer() {
       if(localizationRoute&&req.method==="GET"&&!localizationRoute[2]){
         const projectId=localizationRoute[1];
         if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        send(res,200,{projectId,locales:batch178Persistence.localization.listLocales({ownerId:user.id,projectId})},cors);return;
+        const store=await resolveBatch178Store();
+        send(res,200,{projectId,locales:await store.localization.listLocales({ownerId:user.id,projectId})},cors);return;
       }
       if(localizationRoute&&req.method==="POST"&&!localizationRoute[2]){
         const projectId=localizationRoute[1];
         if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
-        const body=await readJson(req,24*1024),asset=getAccessibleAsset(db,user.id,String(body.sourceAssetId||""),false);
+        const body=await readJson(req,24*1024),store=await resolveBatch178Store(),asset=getAccessibleAsset(db,user.id,String(body.sourceAssetId||""),false);
         if(!asset||asset.project_id!==projectId||!["video/mp4","video/webm","video/quicktime","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg"].includes(asset.media_type)){fail(res,422,"LOCALIZATION_SOURCE_INVALID","Choose an audio or video asset from this project.");return;}
         if(typeof body.glossaryVersion!=="string"||!body.glossaryVersion.trim()||body.glossaryVersion.length>100||!Array.isArray(body.targetLocales)||body.targetLocales.length<1||body.targetLocales.length>30){fail(res,422,"LOCALIZATION_INPUT_INVALID","A versioned glossary and 1–30 target locales are required.");return;}
         const localePattern=/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
@@ -1378,23 +1388,23 @@ export function createAppServer() {
         if(new Set(body.targetLocales).size!==body.targetLocales.length||body.targetLocales.includes(body.sourceLocale)){fail(res,422,"LOCALIZATION_LOCALE_DUPLICATE","Target locales must be unique and cannot equal the source locale.");return;}
         const consent=body.voiceConsentRef?db.prepare("SELECT id FROM consents WHERE id=? AND owner_id=? AND project_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))").get(body.voiceConsentRef,user.id,projectId):null;
         if(!consent){fail(res,422,"LOCALIZATION_VOICE_CONSENT_REQUIRED","A current project voice-consent record is required before dubbing can be queued.");return;}
-        const locales=body.targetLocales.map(targetLocale=>batch178Persistence.localization.createLocale({ownerId:user.id,projectId,sourceAssetId:asset.id,sourceLocale:body.sourceLocale||null,targetLocale,glossaryVersion:body.glossaryVersion.trim(),voiceConsentRef:consent.id,stages:["transcribe","translate","glossary_review","dub","subtitle_timing","graphics_localize","human_review","export"].map(name=>({name,status:"queued"}))}));
+        const locales=await Promise.all(body.targetLocales.map(targetLocale=>store.localization.createLocale({ownerId:user.id,projectId,sourceAssetId:asset.id,sourceLocale:body.sourceLocale||null,targetLocale,glossaryVersion:body.glossaryVersion.trim(),voiceConsentRef:consent.id,stages:["transcribe","translate","glossary_review","dub","subtitle_timing","graphics_localize","human_review","export"].map(name=>({name,status:name==="human_review"?"awaiting_review":"queued"}))})));
         audit(db,user.id,"creative.localization.created","localization_workflow",projectId,{sourceAssetId:asset.id,targetLocales:locales.map(item=>item.targetLocale),voiceConsentVerified:true},projectId);
         send(res,201,{projectId,locales,executionStarted:false,requiresHumanReview:true},cors);return;
       }
       if(localizationRoute&&req.method==="POST"&&localizationRoute[2]){
         const projectId=localizationRoute[1],targetLocale=localizationRoute[2],action=localizationRoute[3];
         if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
-        const body=await readJson(req,8*1024),row=batch178Persistence.localization.getLocale({ownerId:user.id,projectId,targetLocale});
+        const body=await readJson(req,8*1024),store=await resolveBatch178Store(),row=await store.localization.getLocale({ownerId:user.id,projectId,targetLocale});
         if(!row){fail(res,404,"LOCALIZATION_TARGET_NOT_FOUND","Localization target not found.");return;}
         if(action==="approve"){
-          const approved=batch178Persistence.localization.finishStage({ownerId:user.id,projectId,targetLocale,stage:"human_review",reviewerId:user.id,approved:body.approved===true,result:{approved:true,notes:typeof body.notes==="string"?body.notes.slice(0,1000):""}});
+          const approved=await store.localization.finishStage({ownerId:user.id,projectId,targetLocale,stage:"human_review",reviewerId:user.id,approved:body.approved===true,result:{approved:true,notes:typeof body.notes==="string"?body.notes.slice(0,1000):""}});
           audit(db,user.id,"creative.localization.review_approved","localization_locale",approved.id,{targetLocale},projectId);
           send(res,200,{locale:approved},cors);return;
         }
         if(action==="retry"){
           const failed=row.stages.filter(item=>item.status==="failed").map(item=>item.name);
-          const retried=batch178Persistence.localization.requeueFailedStages({ownerId:user.id,projectId,targetLocale,stages:failed});
+          const retried=await store.localization.requeueFailedStages({ownerId:user.id,projectId,targetLocale,stages:failed});
           audit(db,user.id,"creative.localization.retry_requested","localization_locale",row.id,{targetLocale,stages:failed},projectId);
           send(res,200,{locale:retried,retried:failed.length>0},cors);return;
         }
@@ -1402,7 +1412,8 @@ export function createAppServer() {
       if(path==="/api/audio/dubbing"&&req.method==="GET"){
         const projectId=url.searchParams.get("projectId");
         if(projectId&&!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        const tasks=batch178Persistence.audio.listDubbingTasks({ownerId:user.id,projectId,limit:50}).map(({id,projectId:scope,sourceAssetId,targetLanguage,sourceLanguage,state,providerProjectId,providerLanguageId,outputAssetId,errorCode,createdAt,updatedAt})=>({id,projectId:scope,sourceAssetId,targetLanguage,sourceLanguage,state,providerProjectId,providerLanguageId,outputAssetId,errorCode,createdAt,updatedAt}));
+        const store=await resolveBatch178Store();
+        const tasks=(await store.audio.listDubbingTasks({ownerId:user.id,projectId,limit:50})).map(({id,projectId:scope,sourceAssetId,targetLanguage,sourceLanguage,state,providerProjectId,providerLanguageId,outputAssetId,errorCode,createdAt,updatedAt})=>({id,projectId:scope,sourceAssetId,targetLanguage,sourceLanguage,state,providerProjectId,providerLanguageId,outputAssetId,errorCode,createdAt,updatedAt}));
         send(res,200,{tasks},cors);return;
       }
       if(path==="/api/creative/model-recommendations"&&req.method==="POST"){
