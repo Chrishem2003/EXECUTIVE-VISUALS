@@ -74,7 +74,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    const result=db.prepare(`UPDATE provider_audio_submissions SET state=?,output_asset_id=COALESCE(?,output_asset_id),error_code=?,updated_at=?
     WHERE owner_id=? AND provider='elevenlabs' AND provider_project_id=? AND provider_language_id=?`).run(state,assetId||null,errorCode||null,now().toISOString(),ownerId,projectId,languageId);
    if(result.changes!==1)throw fail("Dubbing task was not found for this owner.","ELEVENLABS_TASK_NOT_FOUND");
-   return this.getDubbingTask({ownerId,projectId,languageId});
+   const row=db.prepare("SELECT * FROM provider_audio_submissions WHERE owner_id=? AND provider='elevenlabs' AND provider_project_id=? AND provider_language_id=?").get(ownerId,projectId,languageId);return row?mapAudio(row):null;
   }
  });
  function mapAudio(row){return {id:row.id,ownerId:row.owner_id,projectId:row.project_scope_id,provider:row.provider,operation:row.operation,requestHash:row.request_hash,sourceAssetId:row.source_asset_id,targetLanguage:row.target_language,sourceLanguage:row.source_language,sourceAudioSeconds:row.source_audio_seconds,quoteId:row.quote_id,reservationId:row.reservation_id,rateCardVersion:row.rate_card_version,state:row.state,providerProjectId:row.provider_project_id,providerLanguageId:row.provider_language_id,outputAssetId:row.output_asset_id,errorCode:row.error_code,createdAt:row.created_at,updatedAt:row.updated_at};}
@@ -125,7 +125,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
     const outputs=parse(row.stage_outputs_json,{});outputs[stage]=result??{approved:true};
     db.prepare("UPDATE localization_locales SET stages_json=?,stage_outputs_json=?,claim_stage=NULL,claim_token=NULL,claim_worker=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=? WHERE id=?")
      .run(json(items),json(outputs),now().toISOString(),row.id);
-    db.exec("COMMIT");return this.getLocale({ownerId,projectId,targetLocale});
+    db.exec("COMMIT");const updated=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);return mapLocale(updated);
    }catch(error){try{db.exec("ROLLBACK");}catch{}throw error;}
   },
   failStage({ownerId,projectId,targetLocale,stage,claim,reasonCode}={}){
@@ -135,7 +135,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    item.status="failed";item.errorCode=String(reasonCode||"LOCALIZATION_STAGE_FAILED").slice(0,100);
    db.prepare("UPDATE localization_locales SET stages_json=?,claim_stage=NULL,claim_token=NULL,claim_worker=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=? WHERE id=?")
     .run(json(items),now().toISOString(),row.id);
-   return this.getLocale({ownerId,projectId,targetLocale});
+   const updated=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);return updated?mapLocale(updated):null;
   },
   requeueFailedStages({ownerId,projectId,targetLocale,stages:failed}={}){
    const row=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);
