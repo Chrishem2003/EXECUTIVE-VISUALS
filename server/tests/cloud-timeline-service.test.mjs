@@ -18,9 +18,9 @@ test("cloud timeline service reuses the canonical project repository and authori
  });
  assert.strictEqual(service.projects,projectRepository);
  const timelines=await service.timelines.list({ownerId,projectId});
- const assets=await service.assets.list({ownerId,projectId});
+ const assetRows=await service.assets.list({ownerId,projectId});
  assert.deepEqual(timelines,[]);
- assert.deepEqual(assets,[]);
+ assert.deepEqual(assetRows,[]);
  assert.deepEqual(authorizationCalls,[
   {ownerId,projectId,action:"read"},
   {ownerId,projectId,action:"read"}
