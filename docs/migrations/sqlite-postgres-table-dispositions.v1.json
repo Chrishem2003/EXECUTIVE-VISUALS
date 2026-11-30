@@ -277,8 +277,8 @@
       "disposition": "financial_reconciliation_required",
       "rationale": "Supabase ai_usage_cost_events exists, but this is not a column-for-column equivalent. Reconcile provider, model, operation, token/usage units, currency and estimated_cost_micros to cost_minor with a documented FX/precision policy; preserve source event identity and idempotency before import.",
       "targetSystem": "supabase-postgres",
-      "targetSchemaStatus": "exists",
-      "targetRepositoryStatus": "adapter-not-found",
+      "targetSchemaStatus": "candidate-existing",
+      "targetRepositoryStatus": "financial-adapter-not-verified",
       "targetRowsObserved": 0,
       "targetObservedColumns": [
         "id",
