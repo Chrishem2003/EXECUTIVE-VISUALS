@@ -39,6 +39,8 @@ test("SQLite migration source inspection is read-only and never returns row valu
     assert.equal(report.tables.find((table) => table.name === "projects").indexes.some((index) => index.name === "projects_owner_idx"), true);
     assert.equal(report.triggers.some((trigger) => trigger.name === "projects_owner_guard"), true);
     assert.equal(report.sourceValuesExported, false);
+    assert.equal(report.source.fingerprintScope, "main-database-file-only");
+    assert.equal(JSON.stringify(report.integrity).includes("rowId"), false);
     assert.equal(report.sourceMutated, false);
     const serialized = JSON.stringify(report);
     assert.equal(serialized.includes("private@example.test"), false);
