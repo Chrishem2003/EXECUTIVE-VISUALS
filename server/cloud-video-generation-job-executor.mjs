@@ -68,9 +68,10 @@ export async function executeCloudVideoGenerationJob({
   if (typeof selectedIngestOutputs !== "function" || typeof selectedResolveActualCost !== "function") {
     throw fail("Provider-specific private output ingestion and authoritative cost resolution are mandatory.", "VIDEO_EXECUTION_GATES_MISSING");
   }
-  if (["replicate","google-veo","heygen"].includes(input.provider) &&
-      (!input.workflowQuoteId || typeof customerCredits?.settleJob !== "function")) {
-    throw fail("This provider requires an approved customer-credit reservation and settlement service before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
+  const commercialCreditProvider = ["replicate","google-veo","heygen"].includes(input.provider);
+  if (commercialCreditProvider &&
+      (typeof customerCredits?.reserveJob !== "function" || typeof customerCredits?.settleJob !== "function")) {
+    throw fail("This provider requires atomic customer-credit reservation and settlement services before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
   }
   await ensureLease();
 
@@ -111,6 +112,21 @@ export async function executeCloudVideoGenerationJob({
             !Number.isFinite(preflightQuote.customerAmountUsd) || preflightQuote.customerAmountUsd <= preflightQuote.estimatedUsd ||
             !Number.isFinite(preflightQuote.grossMargin) || preflightQuote.grossMargin <= 0))) {
         throw fail("Provider preflight quote is invalid, lacks a profitable customer-credit estimate or exceeds the approved provider-cost reservation; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
+      }
+    }
+    if (commercialCreditProvider) {
+      // Reserve the customer's selling-price credits before the provider can
+      // incur a charge. The job-scoped idempotency key makes worker retries safe.
+      try {
+        await ensureLease();
+        await customerCredits.reserveJob({
+          jobId: job.id,
+          ownerId: job.owner_id,
+          credits: preflightQuote.estimatedCredits,
+          idempotencyKey: "video-generation:" + job.id
+        });
+      } catch {
+        throw fail("Customer credits could not be atomically reserved; no paid provider task was submitted.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_FAILED");
       }
     }
     await ensureLease();
@@ -227,7 +243,7 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Actual provider cost does not match the approved reservation or lacks evidence.", "VIDEO_BUDGET_COST_UNRESOLVED");
   }
   let customerCreditSettlement = null;
-  if (input.workflowQuoteId) {
+  if (input.workflowQuoteId || commercialCreditProvider) {
     if (!customerCredits || typeof customerCredits.settleJob !== "function") {
       throw fail("Workflow generation completed without a customer-credit settlement service.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNAVAILABLE");
     }
