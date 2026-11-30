@@ -148,16 +148,12 @@ Like the workspace/workflow repositories, the evidence adapter is implemented bu
 
 ## Protected staging backup export
 
+> **Critical current-state warning (2026-11-30):** the canonical Render staging service is on the Free plan and reports ephemeral local storage; Free web services do not support Shell/SSH. A redeploy, restart, or free-instance spin-down can discard the local SQLite file. **Do not merge-and-deploy this branch to the canonical staging service in an attempt to unlock the export route.** That would risk replacing the source before the new route exists. The route now additionally refuses to export unless the runtime positively reports an operator-confirmed persistent volume and `REQUIRE_PERSISTENT_DATA_DIR=true`; this is a safety guard, not a way to recover an already-ephemeral source. No verified source backup has been found. Do not provision paid compute or a disk without explicit cost approval.
+
 The canonical staging API has an optional owner-only download route:
 `GET /api/admin/operations/sqlite-source-backup`.
 
-It is deliberately hidden (404) unless all of these are true:
-- The request is served by the canonical staging Render service ID.
-- `STAGING_SQLITE_BACKUP_EXPORT_ENABLED=true` is explicitly set on that service.
-- The signed-in user is the verified platform owner with a fresh Supabase AAL2 session (10-minute maximum).
-- Supabase durable security-event auditing is configured.
-- The request includes a locally generated `x-sqlite-backup-fingerprint-key` of at least 32 bytes.
-- The per-owner export rate limit has not been used in the previous 30 minutes.
+It remains hidden (404) unless the request is served by the canonical staging Render service, `STAGING_SQLITE_BACKUP_EXPORT_ENABLED=true`, the verified platform owner has a fresh Supabase AAL2 session (10-minute maximum), durable Supabase security-event auditing is configured, a local `x-sqlite-backup-fingerprint-key` of at least 32 bytes is supplied, and the per-owner 30-minute rate limit is clear. **It additionally returns HTTP 409 and refuses to export unless `DATA_DIR_PERSISTENCE` resolves to `operator-confirmed-volume` and `REQUIRE_PERSISTENT_DATA_DIR=true`.** This prevents a fresh/empty database on an ephemeral service from being mistaken for the original source.
 
 The endpoint creates a SQLite Online Backup API snapshot, verifies SQLite integrity and foreign keys, writes a manifest with per-table HMAC fingerprints, and streams the database plus manifest as a gzip TAR download. It does not return row values in an API response, store the fingerprint key, or write a backup into the repository. The temporary files are removed after streaming. The export is audited before the download begins.
 
@@ -170,8 +166,8 @@ The endpoint creates a SQLite Online Backup API snapshot, verifies SQLite integr
 $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 ```
 
-3. After the route has been deployed to the canonical staging service, enable only `STAGING_SQLITE_BACKUP_EXPORT_ENABLED=true` in that staging service's environment. Do not change production. This is a deliberate operator switch because Render environment updates can trigger a deploy.
-4. While signed in to the staging app, open the browser developer console on the staging origin and run the following, replacing the placeholder with the locally generated key:
+3. **Only if a durable source volume was already in place before deployment** and the service reports `operator-confirmed-volume`, deploy the reviewed code to canonical staging and enable only `STAGING_SQLITE_BACKUP_EXPORT_ENABLED=true`. Do not do this on the current Free/ephemeral service.
+4. While signed in to the staging app, open the browser developer console on the staging origin and run the following:
 
 ```js
 const key = window.prompt("Paste your locally generated SQLite fingerprint key. It will be sent only to this staging origin.");
@@ -202,7 +198,11 @@ console.info("Downloaded verified SQLite backup", {
 5. Extract the TAR.GZ locally. Set the same key in your local PowerShell session and run `node scripts/sqlite-consistent-backup.mjs verify <extracted-database-file>`. This verifies the manifest and performs a disposable scratch restore/parity check.
 6. Keep the key separately for later per-table source/target parity checks. Do not upload the backup or key into chat. The next migration phase should use the verified local backup and a separate reviewed data-transfer procedure.
 
-If the staging service is still on Render Free, do not attempt SSH or dashboard Shell; those are not supported for Free web services. This route is the intended free-plan source access path. Keep the feature flag off until the reviewed staging deployment is live.
+If the staging service is still on Render Free, do not attempt SSH or dashboard Shell; those are not supported for Free web services. Keep the feature flag off until the source is safely preserved and durable storage is confirmed.
+### Current Free-plan recovery blocker
+
+The current canonical service cannot safely use the route above: Render's Free web-service tier has no dashboard Shell/SSH, and the service has no confirmed persistent disk. A code deploy would replace the runtime before the new route could read the prior container's ephemeral file. There is no supported connector action that can read that private container filesystem. Until an independently preserved SQLite file is available, or the owner explicitly authorizes a priced temporary access path, the source backup and data backfill remain blocked. Keep the current staging service undeployed; do not change its branch, restart it, or change its environment in an attempt to retrieve the database.
+
 
 ## WAL-consistent source backup and restore proof
 
