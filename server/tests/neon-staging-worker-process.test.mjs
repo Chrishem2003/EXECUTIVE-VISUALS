@@ -118,12 +118,12 @@ test("requires a registered durable node executor before enabling the workflow w
   env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
   createProviderAdapters(){return provider;},
   async createRuntime(){created=true;return{};}
- }),/registered durable workflow node executor/);
+ }),/registered durable workflow node executor factory/);
  assert.equal(created,false);
 });
 
 test("starts the workflow worker only after its dedicated runtime confirms durable executor readiness",async()=>{
- let received,videoStarted=0,workflowStarted=0;
+ let received,factoryContext,videoStarted=0,workflowStarted=0;
  const runtime={
   async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
   async startVideoWorker(){videoStarted++;return{started:true};},
@@ -133,10 +133,14 @@ test("starts the workflow worker only after its dedicated runtime confirms durab
  const worker=await startNeonStagingWorkerProcess({
   env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
   createProviderAdapters(){return provider;},
-  createWorkflowNodeExecutor:async()=>async()=>({ok:true}),
+  createWorkflowNodeExecutor:async context=>{factoryContext=context;return async()=>({ok:true});},
   async createRuntime(args){received=args;return runtime;}
  });
- assert.equal(typeof received.workflowNodeExecutor,"function");
+ assert.equal(typeof received.createWorkflowNodeExecutor,"function");
+ const queueContext={name:"durable-queue"},repositoryContext={name:"workflow-repository"};
+ const executor=await received.createWorkflowNodeExecutor({queue:queueContext,repository:repositoryContext,storage:provider.storage});
+ assert.equal(typeof executor,"function");
+ assert.equal(factoryContext,undefined);
  assert.equal(videoStarted,1);
  assert.equal(workflowStarted,1);
  await worker.close();
