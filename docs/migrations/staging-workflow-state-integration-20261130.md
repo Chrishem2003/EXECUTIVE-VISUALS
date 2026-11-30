@@ -35,3 +35,14 @@ The next implementation must define one asynchronous repository covering the com
 3. Verify approval, cancellation, retries, recovery and worker death.
 4. Verify tenant isolation and private asset publication.
 5. Run exact-head CI and canonical staging acceptance before any activation decision.
+
+## Canonical staging schema compatibility inspection
+
+A read-only inspection of the existing Supabase staging catalog confirmed that the transition RPCs' referenced columns exist:
+
+- `jobs`: `id`, `owner_id`, `job_type`, `status`, `input`, `lease_owner`, `lease_token`, `lease_expires_at`, `lease_heartbeat_at`, `progress`, `output`, `error`, `updated_at`, `completed_at`.
+- `workflow_runs`: `id`, `job_id`, `owner_id`, `status`, `error`, `updated_at`, `completed_at`.
+- `workflow_node_runs`: `run_id`, `node_id`, `status`, `attempt`, `input`, `output`, `error`, `started_at`, `completed_at`.
+- `job_events`: `job_id`, `owner_id`, `event_type`, `event_data`, `created_at`.
+
+This was catalog-only inspection. The migration has not been applied and no rows were inserted, updated or deleted. The disposable PostgreSQL CI job is intended to exercise the SQL semantics independently before any canonical staging application.
