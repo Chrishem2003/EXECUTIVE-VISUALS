@@ -87,6 +87,7 @@ export function createNeonVideoWorkerContracts({ runtime, workerId, quoteCustome
           currency: output.currency,
           amountMicros,
           shot: job.input && typeof job.input === "object" ? job.input : {},
+          commercialPolicySnapshot: job.input?.commercialPolicySnapshot,
           approvalId: job.input?.approvalId,
           shotIndex: job.input?.shotIndex
         });
