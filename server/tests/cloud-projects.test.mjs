@@ -10,7 +10,10 @@ function fixture({allowed=true,actor=owner,rows=[row]}={}){
  const calls=[];
  const fetchImpl=async(url,options)=>{
   calls.push({url,options});
+  if(url.includes("/auth/v1/admin/users?"))return{ok:true,status:200,async text(){return JSON.stringify({users:[{id:editor,email:"editor@example.com"}]});}};
   if(url.includes("/auth/v1/admin/users/")){const id=url.split("/").at(-1);return{ok:true,status:200,async text(){return JSON.stringify({id,email:id===owner?"owner@example.com":"editor@example.com"});}};}
+  if(url.includes("/rest/v1/rpc/manage_project_membership"))return{ok:true,status:200,async text(){return JSON.stringify({ok:true,changed:true,memberId:editor,role:"editor",action:JSON.parse(options.body).p_action});}};
+  if(url.includes("/rest/v1/audit_events"))return{ok:true,status:201,async text(){return JSON.stringify([]);}};
   if(url.includes("project_members?"))return{ok:true,status:200,async text(){return JSON.stringify(url.includes("select=role")?(allowed?[{role:actor===owner?"owner":"editor"}]:[]):url.includes("select=member_id")?[{member_id:editor,role:"editor",created_at:"2026-11-01T00:00:00Z"}]:[{project_id:project,role:actor===owner?"owner":"editor"}]);}};
   if(options.method==="POST")return{ok:true,status:201,async text(){return JSON.stringify([{...JSON.parse(options.body),created_at:row.created_at,updated_at:row.updated_at,revision:1,archived_at:null}]);}};
   if(options.method==="PATCH")return{ok:true,status:200,async text(){return JSON.stringify([{...row,...JSON.parse(options.body)}]);}};
@@ -117,4 +120,24 @@ test("lists durable project members using Supabase Auth identities",async()=>{
  assert.deepEqual(result.members,[{id:editor,email:"editor@example.com",role:"editor",createdAt:"2026-11-01T00:00:00Z"}]);
  assert.ok(f.calls.some(call=>call.url.includes("/auth/v1/admin/users/"+owner)));
  assert.ok(f.calls.some(call=>call.url.includes("/auth/v1/admin/users/"+editor)));
+});
+
+test("finds an exact Supabase Auth email match without exposing Auth schema",async()=>{
+ const f=fixture();const user=await f.repository.findAuthUserByEmail(" EDITOR@example.com ");
+ assert.deepEqual(user,{id:editor,email:"editor@example.com"});
+ const call=f.calls.find(x=>x.url.includes("/auth/v1/admin/users?"));
+ assert.ok(call.url.includes("filter=editor%40example.com"));
+ assert.equal(call.options.headers.apikey,"secret");
+});
+test("validates membership role and calls the atomic database RPC",async()=>{
+ const f=fixture();const result=await f.repository.mutateMembership({actorId:owner,projectId:project,memberId:editor,role:"editor",action:"upsert"});
+ assert.equal(result.ok,true);assert.equal(result.changed,true);
+ const call=f.calls.find(x=>x.url.includes("/rpc/manage_project_membership"));
+ assert.deepEqual(JSON.parse(call.options.body),{p_actor_id:owner,p_project_id:project,p_member_id:editor,p_role:"editor",p_action:"upsert"});
+ await assert.rejects(()=>f.repository.mutateMembership({actorId:owner,projectId:project,memberId:editor,role:"owner",action:"upsert"}));
+});
+test("records durable audit events through the protected application schema",async()=>{
+ const f=fixture();await f.repository.recordAudit({ownerId:owner,projectId:project,eventType:"project.updated",subjectType:"project",subjectId:project,details:{revision:4}});
+ const call=f.calls.find(x=>x.url.includes("/rest/v1/audit_events"));
+ assert.equal(JSON.parse(call.options.body).event_type,"project.updated");
 });
