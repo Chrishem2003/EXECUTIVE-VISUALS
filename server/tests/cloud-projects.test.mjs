@@ -10,7 +10,8 @@ function fixture({allowed=true,actor=owner,rows=[row]}={}){
  const calls=[];
  const fetchImpl=async(url,options)=>{
   calls.push({url,options});
-  if(url.includes("project_members?"))return{ok:true,status:200,async text(){return JSON.stringify(url.includes("select=role")?(allowed?[{role:actor===owner?"owner":"editor"}]:[]):[{project_id:project,role:actor===owner?"owner":"editor"}]);}};
+  if(url.includes("/auth/v1/admin/users/")){const id=url.split("/").at(-1);return{ok:true,status:200,async text(){return JSON.stringify({id,email:id===owner?"owner@example.com":"editor@example.com"});}};}
+  if(url.includes("project_members?"))return{ok:true,status:200,async text(){return JSON.stringify(url.includes("select=role")?(allowed?[{role:actor===owner?"owner":"editor"}]:[]):url.includes("select=member_id")?[{member_id:editor,role:"editor",created_at:"2026-11-01T00:00:00Z"}]:[{project_id:project,role:actor===owner?"owner":"editor"}]);}};
   if(options.method==="POST")return{ok:true,status:201,async text(){return JSON.stringify([{...JSON.parse(options.body),created_at:row.created_at,updated_at:row.updated_at,revision:1,archived_at:null}]);}};
   if(options.method==="PATCH")return{ok:true,status:200,async text(){return JSON.stringify([{...row,...JSON.parse(options.body)}]);}};
   return{ok:true,status:200,async text(){return JSON.stringify(rows)}};
@@ -107,4 +108,13 @@ test("reads owner and membership access from durable project records",async()=>{
  assert.deepEqual(shared,{projectId:project,ownerId:owner,accessRole:"editor"});
  const denied=await fixture({allowed:false}).repository.getAccess({ownerId:editor,projectId:project});
  assert.equal(denied,null);
+});
+
+test("lists durable project members using Supabase Auth identities",async()=>{
+ const f=fixture({actor:editor});
+ const result=await f.repository.listMembers({ownerId:editor,projectId:project});
+ assert.deepEqual(result.owner,{id:owner,email:"owner@example.com"});
+ assert.deepEqual(result.members,[{id:editor,email:"editor@example.com",role:"editor",createdAt:"2026-11-01T00:00:00Z"}]);
+ assert.ok(f.calls.some(call=>call.url.includes("/auth/v1/admin/users/"+owner)));
+ assert.ok(f.calls.some(call=>call.url.includes("/auth/v1/admin/users/"+editor)));
 });
