@@ -55,7 +55,7 @@ export function createHeyGenAvatarVideoAdapter({
   async preflight(input,{job}={}){
    const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("HeyGen requires a verified duration/engine rate card before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
+   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,maximumGrossMargin:quote.maximumGrossMargin??null,commercialPolicySnapshot:quote.commercialPolicySnapshot??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
   },
   async submit(prepared,{job,signal}={}){
    assertEnabled();if(prepared?.provider!=="heygen"||prepared.model!==model||!prepared.providerInput)throw fail("HeyGen prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
