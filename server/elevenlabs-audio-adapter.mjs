@@ -162,7 +162,7 @@ export function createElevenLabsAudioAdapter({
    ]);
    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
    if(state.status!=="completed"||!state.outputs?.lossless_audio){
-    if(["failed","error"].includes(state.status))await markDubbingState({ownerId,projectId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
+    if(["failed","error"].includes(state.status))await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
     return Object.freeze({status:state.status,projectId,languageId});
    }
    const completionClaim=await claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId});
@@ -183,10 +183,10 @@ export function createElevenLabsAudioAdapter({
     if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
     const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create","dubbing_v2")});
     if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
-    await markDubbingState({ownerId,projectId,languageId,state:"completed",assetId:asset.assetId});
+    await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"completed",assetId:asset.assetId});
     return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:asset.assetId,settled:true});
    }catch(error){
-    try{await markDubbingState({ownerId,projectId,languageId,state:"reconciliation_required",errorCode:error?.code||"ELEVENLABS_COMPLETION_UNRESOLVED"});}catch{}
+    try{await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"reconciliation_required",errorCode:error?.code||"ELEVENLABS_COMPLETION_UNRESOLVED"});}catch{}
     throw error;
    }
   }
