@@ -36,14 +36,16 @@ export function createProviderOperationCostResolver({
    ?readQuantity({input:input.providerInput||input,usage:args.usage||{}},estimateUsageFields)
    :readQuantity({usage,task},actualUsageFields);
   if(!quantity(amount))throw fail("Provider supplied no verifiable quantity for the exact operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-  const effectivePricingRecords=args.pricingVersionSnapshot?pricingRecords.filter(card=>card?.version===args.pricingVersionSnapshot):pricingRecords;
-  if(args.pricingVersionSnapshot&&(!effectivePricingRecords.length||typeof args.pricingVersionSnapshot!=="string"))throw fail("The persisted provider rate-card version is no longer available for settlement.","VIDEO_BUDGET_COST_UNRESOLVED");
+  const requestedPricingVersion=args.pricingVersionSnapshot||args.commercialPolicySnapshot?.pricingVersion||null;
+  const effectivePricingRecords=requestedPricingVersion?pricingRecords.filter(card=>card?.version===requestedPricingVersion):pricingRecords;
+  if(requestedPricingVersion&&(!effectivePricingRecords.length||typeof requestedPricingVersion!=="string"))throw fail("The persisted provider rate-card version is no longer available for settlement.","VIDEO_BUDGET_COST_UNRESOLVED");
   const configuredCard=effectivePricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
-  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords:effectivePricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0,allowExpiredRateCard:mode==="actual"&&Boolean(args.pricingVersionSnapshot)});
+  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords:effectivePricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0,allowExpiredRateCard:mode==="actual"&&Boolean(requestedPricingVersion)});
   if(!quote.available)throw fail(quote.reason||"A current exact-match provider rate card is unavailable.","VIDEO_BUDGET_COST_UNRESOLVED");
   const effectiveCommercialPolicy=args.commercialPolicySnapshot??commercialPolicy;
   if(args.commercialPolicySnapshot&&(
     args.commercialPolicySnapshot.provider!==provider||args.commercialPolicySnapshot.model!==model||
+    args.commercialPolicySnapshot.sourceUrl!==quote.rateCard.sourceUrl||
     args.commercialPolicySnapshot.operation!==operation||!Number.isFinite(args.commercialPolicySnapshot.targetGrossMargin)||
     !Number.isSafeInteger(args.commercialPolicySnapshot.creditsPerUsd)||
     typeof args.commercialPolicySnapshot.policyVersion!=="string"||!args.commercialPolicySnapshot.policyVersion||
