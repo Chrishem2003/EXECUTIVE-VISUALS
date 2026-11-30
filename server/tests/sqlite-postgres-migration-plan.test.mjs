@@ -97,7 +97,7 @@ test("migration plan rejects contract changes that weaken credential or environm
 
   const unknownTarget = {
     ...contract,
-    tables: contract.tables.map((table, index) => index === 0 ? { ...table, targetSystem: "third-app-database" } : table)
+    tables: contract.tables.map((table, index) => index === 0 ? { ...table, targetSystem: "neon-postgres" } : table)
   };
   assert.equal((await buildSqlitePostgresMigrationPlan({ inventory: inventory(), contract: unknownTarget })).code, "CONTRACT_TARGET_SYSTEM_INVALID");
 });
