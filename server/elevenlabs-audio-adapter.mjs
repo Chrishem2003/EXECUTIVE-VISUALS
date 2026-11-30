@@ -150,38 +150,40 @@ export function createElevenLabsAudioAdapter({
   },
   async completeDubbing({projectId,languageId,ownerId,projectScopeId}={}){
    assertEnabled();
-   if(typeof getDubbingTask!=="function")throw fail("Dubbing completion requires a durable task lookup.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   if(typeof getDubbingTask!=="function"||typeof claimDubbingCompletion!=="function"||typeof markDubbingState!=="function")throw fail("Dubbing completion requires durable lookup, atomic claim and state persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const task=await getDubbingTask({projectId,languageId,ownerId,projectScopeId});
    if(!task||task.provider!=="elevenlabs"||!task.reservationId||task.ownerId!==ownerId)throw fail("Dubbing task is not authorized for this owner.","ELEVENLABS_TASK_FORBIDDEN");
    if(task.state==="completed"&&task.outputAssetId)return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:task.outputAssetId,settled:true,replayed:true});
-   if(typeof persistDubbingTask!=="function"||typeof getDubbingTask!=="function")throw fail("Dubbing completion requires durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
-   if(typeof task.state==="string"&&task.state!=="submitted")throw fail("Dubbing completion is already running or requires reconciliation.","ELEVENLABS_COMPLETION_NOT_CLAIMABLE");
-   if(typeof claimDubbingCompletion!=="function"||typeof markDubbingState!=="function")throw fail("Dubbing completion requires atomic durable claim and state persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
-   const completionClaim=await claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId});
-   if(!completionClaim?.claimed)throw fail("Dubbing completion has already been claimed; reconcile the existing task instead of downloading or settling it twice.","ELEVENLABS_COMPLETION_ALREADY_CLAIMED");
+   if(task.state!=="submitted")throw fail("Dubbing completion is already running or requires reconciliation.","ELEVENLABS_COMPLETION_NOT_CLAIMABLE");
    const [projectState,languageState]=await Promise.all([
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId)),{}),
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId))+"/language/"+encodeURIComponent(safeId(languageId)),{})
    ]);
    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
-   if(state.status!=="completed"||!state.outputs?.lossless_audio)return Object.freeze({status:state.status,projectId,languageId});
-   const audioUrl=new URL(state.outputs.lossless_audio);
-   if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.port||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
-   const downloadController=new AbortController(),downloadTimer=setTimeout(()=>downloadController.abort(),timeoutMs);
-   let bytes;
+   if(state.status!=="completed"||!state.outputs?.lossless_audio){
+    if(["failed","error"].includes(state.status))await markDubbingState({ownerId,projectId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
+    return Object.freeze({status:state.status,projectId,languageId});
+   }
+   const completionClaim=await claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId});
+   if(!completionClaim?.claimed)throw fail("Dubbing completion has already been claimed; reconcile the existing task instead of downloading or settling it twice.","ELEVENLABS_COMPLETION_ALREADY_CLAIMED");
    try{
-    const response=await fetchImpl(audioUrl.toString(),{redirect:"error",signal:downloadController.signal});
-    if(!response.ok)throw fail("Dubbed audio download failed.","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
-    const data=new Uint8Array(await response.arrayBuffer());
-    if(data.byteLength<1||data.byteLength>512*1024*1024)throw fail("Dubbed audio is empty or exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
-    bytes=data;
-   }finally{clearTimeout(downloadTimer);}
-   const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType:"audio/wav",metadata:{projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
-   if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
-   const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create","dubbing_v2")});
-   if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
-   await markDubbingState({ownerId,projectId,languageId,state:"completed",assetId:asset.assetId});
-   return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:asset.assetId,settled:true});
+    const audioUrl=new URL(state.outputs.lossless_audio);
+    if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.port||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
+    const downloadController=new AbortController(),downloadTimer=setTimeout(()=>downloadController.abort(),timeoutMs);
+    let bytes;
+    try{
+     const response=await fetchImpl(audioUrl.toString(),{redirect:"error",signal:downloadController.signal});
+     if(!response.ok)throw fail("Dubbed audio download failed.","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
+     const data=new Uint8Array(await response.arrayBuffer());
+     if(data.byteLength<1||data.byteLength>512*1024*1024)throw fail("Dubbed audio is empty or exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+     bytes=data;
+    }finally{clearTimeout(downloadTimer);}
+    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType:"audio/wav",metadata:{projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
+    if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
+    const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create","dubbing_v2")});
+    if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
+    await markDubbingState({ownerId,projectId,languageId,state:"completed",assetId:asset.assetId});
+    return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:asset.assetId,settled:true});
    }catch(error){
     try{await markDubbingState({ownerId,projectId,languageId,state:"reconciliation_required",errorCode:error?.code||"ELEVENLABS_COMPLETION_UNRESOLVED"});}catch{}
     throw error;
