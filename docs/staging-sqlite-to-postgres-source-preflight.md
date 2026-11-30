@@ -123,6 +123,17 @@ The source `model_usage_events` has no exact target table. `ai_usage_cost_events
 
 The 27-table migration therefore targets the existing Supabase staging application schema. Neon remains the separate specialized provider/worker financial subsystem; do not duplicate legacy Supabase application queue rows into Neon. No Supabase migration or data write was applied during this inspection.
 
+## Atomic workflow execution persistence foundation
+
+The first workflow execution persistence batch now includes:
+
+- `server/cloud-workflow-runs.mjs`: a Supabase service-role repository for atomic run creation, with owner/project authorization, stable UUID checks, snapshot hash checks and initial node-state validation.
+- `supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql`: a server-only RPC that locks on run ID, validates the current workflow revision and project editor access, then inserts the job, workflow run, node-run rows and initial job event in one transaction. Repeated requests with the same run ID replay the original receipt; mismatched replays fail.
+- A separate readiness RPC proves that the atomic enqueue function is installed before the repository reports ready.
+- Focused tests verify RPC arguments, access denial, invalid node states, idempotency safeguards, migration privileges and the transaction contract.
+
+This foundation is **not yet connected to the HTTP run route or the worker**. The current workflow executor still reads and updates SQLite. Do not enable this repository until the cloud worker can claim the queued job and update workflow/run/node state in the same durable PostgreSQL boundary. That avoids creating queued jobs that no worker can execute.
+
 ## Required next migration gates
 
 1. Capture the inventory from a verified staging-only source backup.
