@@ -117,3 +117,30 @@ test("retries a node left running by a crashed worker with the same stable idemp
  assert.deepEqual(keys,["workflow:"+runId+":a","workflow:"+runId+":b"]);
  assert.equal(f.calls.nodeStates.find(x=>x.nodeId==="a"&&x.status==="running").attempt,2);
 });
+
+test("honors the immutable execution plan instead of executing excluded graph nodes",async()=>{
+ const planned={...graph,runPlan:{executionOrder:["a"]}};
+ const f=fixture({checkpoints:[{nodeId:"a",status:"pending",attempt:0}]});
+ f.execution.run.snapshot=planned;
+ f.execution.run.snapshotHash=createHash("sha256").update(JSON.stringify(planned)).digest("hex");
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ const executed=[];
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:{
+  get:async()=>f.execution,
+  setRunState:async x=>{f.calls.runStates.push(x);return true;},
+  setNodeState:async x=>{f.calls.nodeStates.push(x);f.rows[0].status=x.status;f.rows[0].attempt=x.attempt;f.rows[0].output=x.output;return true;}
+ },authorizeJob:async()=>true,executeNode:async({node})=>{executed.push(node.id);return{ok:true};}});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(executed,["a"]);
+});
+
+test("persists cancellation and exits without executing any node",async()=>{
+ const f=fixture({cancelled:true});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"cancelled");
+ assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+ assert.equal(f.calls.nodeStates.length,0);
+});
