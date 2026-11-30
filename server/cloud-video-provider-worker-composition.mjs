@@ -281,6 +281,7 @@ export function createProviderAwareCloudVideoWorkerComposition({
         projectId: providerEnv.GOOGLE_CLOUD_PROJECT,
         location: providerEnv.GOOGLE_CLOUD_LOCATION || "us-central1",
         model: providerEnv.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+        outputStorageUri:providerEnv.GOOGLE_VEO_OUTPUT_GCS_URI,
         enabled: true, allowRemote: true,
         getAccessToken: providerDependencies.getGoogleCloudAccessToken,
         resolveGcsOutputUrl: providerDependencies.resolveGoogleVeoOutputUrl,
