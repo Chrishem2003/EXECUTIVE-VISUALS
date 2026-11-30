@@ -124,7 +124,10 @@ export async function executeCloudVideoGenerationJob({
             !Number.isFinite(preflightQuote.maximumCustomerAmountUsd) || preflightQuote.maximumCustomerAmountUsd <= reservedAmount ||
             !Number.isFinite(preflightQuote.customerAmountUsd) || preflightQuote.customerAmountUsd <= preflightQuote.estimatedUsd ||
             !Number.isFinite(preflightQuote.grossMargin) || preflightQuote.grossMargin <= 0 ||
-            !Number.isFinite(preflightQuote.maximumGrossMargin) || preflightQuote.maximumGrossMargin <= 0))) {
+            !Number.isFinite(preflightQuote.maximumGrossMargin) || preflightQuote.maximumGrossMargin <= 0 ||
+            !preflightQuote.commercialPolicySnapshot || preflightQuote.commercialPolicySnapshot.provider !== input.provider ||
+            preflightQuote.commercialPolicySnapshot.model !== input.model || preflightQuote.commercialPolicySnapshot.operation !== "video.generate" ||
+            !Number.isSafeInteger(preflightQuote.commercialPolicySnapshot.creditsPerUsd)))) {
         throw fail("Provider preflight quote is invalid, lacks a profitable customer-credit estimate or exceeds the approved provider-cost reservation; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
       }
     }
@@ -184,7 +187,7 @@ export async function executeCloudVideoGenerationJob({
       if (Buffer.byteLength(metadataText) > 7000) {
         throw fail("Provider submission metadata exceeded the durable ledger limit.", "VIDEO_SUBMISSION_METADATA_INVALID");
       }
-      recordMetadata = { acceptedStatus: submitted.status || "queued", ...(preflightQuote ? { preflightQuote: { configId: preflightQuote.configId, model: preflightQuote.model, provider: preflightQuote.provider, estimatedCredits: preflightQuote.estimatedCredits, maximumCustomerCredits: preflightQuote.maximumCustomerCredits, maximumCustomerAmountUsd: preflightQuote.maximumCustomerAmountUsd, maximumProviderCostUsd: preflightQuote.maximumProviderCostUsd, maximumGrossMargin: preflightQuote.maximumGrossMargin, customerAmountUsd: preflightQuote.customerAmountUsd, grossMargin: preflightQuote.grossMargin, estimatedUsd: preflightQuote.estimatedUsd, currency: preflightQuote.currency } } : {}), ...submittedMetadata };
+      recordMetadata = { acceptedStatus: submitted.status || "queued", ...(preflightQuote ? { preflightQuote: { configId: preflightQuote.configId, model: preflightQuote.model, provider: preflightQuote.provider, estimatedCredits: preflightQuote.estimatedCredits, maximumCustomerCredits: preflightQuote.maximumCustomerCredits, maximumCustomerAmountUsd: preflightQuote.maximumCustomerAmountUsd, maximumProviderCostUsd: preflightQuote.maximumProviderCostUsd, maximumGrossMargin: preflightQuote.maximumGrossMargin, commercialPolicySnapshot: preflightQuote.commercialPolicySnapshot, customerAmountUsd: preflightQuote.customerAmountUsd, grossMargin: preflightQuote.grossMargin, estimatedUsd: preflightQuote.estimatedUsd, currency: preflightQuote.currency } } : {}), ...submittedMetadata };
       if (Buffer.byteLength(JSON.stringify(recordMetadata)) > 7000) throw fail("Durable provider submission metadata exceeded the ledger limit.", "VIDEO_SUBMISSION_METADATA_INVALID");
       await ensureLease();
       const recorded = await ledger.record(job.id, workerId, submitted.taskId, recordMetadata, job.lease_token);
@@ -245,7 +248,7 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Provider completed without a bounded output collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
   }
   let cost;
-  try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
+  try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata, commercialPolicySnapshot: submissionMetadata.preflightQuote?.commercialPolicySnapshot }); }
   catch { throw fail("Actual provider cost could not be verified; budget remains reserved for review.", "VIDEO_BUDGET_COST_UNRESOLVED"); }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   const approved = job.estimated_cost;
