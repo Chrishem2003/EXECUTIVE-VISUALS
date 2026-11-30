@@ -122,7 +122,7 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_node_runs"));
  assert.ok(sql.includes("node_index integer NOT NULL"));
  assert.ok(sql.includes("WITH ORDINALITY"));
- assert.ok(sql.includes("jsonb_typeof(p_snapshot->'nodes') <> 'array'"));
+ assert.ok(sql.includes("jsonb_typeof(p_snapshot->'nodes') IS DISTINCT FROM 'array'"));
  assert.ok(sql.includes("graph_node.value->>'id'=item.value->>'nodeId'"));
  assert.ok(sql.includes("enqueue_job_v1"));
  assert.ok(sql.includes("lease_token=p_lease_token"));
