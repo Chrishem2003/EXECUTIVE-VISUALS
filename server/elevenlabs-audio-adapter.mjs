@@ -27,7 +27,7 @@ export function createElevenLabsAudioAdapter({
  resolveAuthorizedAsset,
  getDubbingTask,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
- rateCard,
+ rateCard,rateCards=(()=>{try{return JSON.parse(String(process.env.ELEVENLABS_RATE_CARDS_JSON||"{}"));}catch{return {};}})(),
  timeoutMs=60000
 }={}){
  if(typeof fetchImpl!=="function"||typeof authorizeAndReserve!=="function"||
@@ -47,14 +47,16 @@ export function createElevenLabsAudioAdapter({
    return responseType==="bytes"?new Uint8Array(await response.arrayBuffer()):await response.json();
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
+ const rateCardFor=operation=>rateCards?.[operation]||rateCard;
  async function execute({operation,input,estimate,run,usageFromResponse}){
   assertEnabled();
-  if(!rateCard||typeof rateCard.version!=="string"||!rateCard.version.trim()||typeof rateCard.sourceUrl!=="string"||!rateCard.sourceUrl.startsWith("https://"))
-   throw fail("A verified, versioned ElevenLabs rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
-  const requestHash=sha({provider:"elevenlabs",operation,input,rateCardVersion:rateCard.version});
+  const selectedRateCard=rateCardFor(operation);
+  if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
+   throw fail("A verified, versioned exact-operation ElevenLabs rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
+  const requestHash=sha({provider:"elevenlabs",operation,input,rateCardVersion:selectedRateCard.version});
   let reservation,providerCompleted=false;
   try{
-   reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,input,estimate,rateCard});
+   reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,input,estimate,rateCard:selectedRateCard});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    const result=await run(reservation);
@@ -62,7 +64,7 @@ export function createElevenLabsAudioAdapter({
    const usage=usageFromResponse(result);
    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation,bytes:result.bytes,mimeType:result.mimeType,metadata:{model:result.model,voiceId:result.voiceId||null,usage,requestHash,reservationId:reservation.reservationId}});
    if(!asset||typeof asset.assetId!=="string"||!asset.assetId)throw fail("Private audio ingestion did not return an internal asset ID.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
-   const settled=await settleActualCost({reservationId:reservation.reservationId,provider:"elevenlabs",operation,usage,providerReceipt:result.receipt||null,rateCard});
+   const settled=await settleActualCost({reservationId:reservation.reservationId,provider:"elevenlabs",operation,usage,providerReceipt:result.receipt||null,rateCard:selectedRateCard});
    if(!settled||settled.settled!==true)throw fail("ElevenLabs actual cost settlement is unresolved; output is quarantined for reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
    return Object.freeze({provider:"elevenlabs",operation,assetId:asset.assetId,model:result.model,usage,settlement: Object.freeze({settled:true,reference:settled.reference||null})});
   }catch(error){
@@ -113,14 +115,14 @@ export function createElevenLabsAudioAdapter({
    const sourceAudioSeconds=Number(sourceAsset.durationSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
     throw fail("Dubbing requires verified source-media duration from private asset metadata.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
-   if(!rateCard||typeof rateCard.version!=="string"||!rateCard.version.trim())throw fail("A verified, versioned ElevenLabs dubbing rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
+   const selectedRateCard=rateCardFor("dubbing.create");\n   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))throw fail("A verified, versioned ElevenLabs dubbing rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
    const input={sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,ownerId,projectId,sourceAudioSeconds};
-   const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,rateCardVersion:rateCard.version});
-   const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,input,estimate,rateCard});
+   const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,rateCardVersion:selectedRateCard.version});
+   const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,input,estimate,rateCard:selectedRateCard});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)throw fail("An approved quote and both reservations are required before dubbing.","ELEVENLABS_APPROVAL_REQUIRED");
    let providerCreated=false;
    try{
-    const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:rateCard.version,state:"submitting"});\n    if(!journal?.created)throw fail("Dubbing request was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
+    const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version,state:"submitting"});\n    if(!journal?.created)throw fail("Dubbing request was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
     const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
     providerCreated=true;
