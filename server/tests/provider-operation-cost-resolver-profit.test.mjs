@@ -61,3 +61,22 @@ test("commercial resolver does not invent a maximum reserve without an approved 
   assert.equal(quote.maximumCustomerCredits,undefined);
   assert.equal(quote.maximumProviderCostUsd,undefined);
 });
+
+
+test("actual settlement honors the persisted commercial policy snapshot after worker restart", async () => {
+  const pricingRecords=[{provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}];
+  const resolve=createProviderOperationCostResolver({
+    pricingRecords,provider:"replicate",model:"owner/video-model",operation:"video.generate",unit:"seconds",
+    usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd:100,
+    commercialPolicy:{targetGrossMargin:0.5,operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,minimumMarkup:0.25,creditsPerUsd:100},
+    now:()=>new Date("2026-11-30T00:00:00Z")
+  });
+  const actual=await resolve({
+    mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}},
+    commercialPolicySnapshot:{provider:"replicate",model:"owner/video-model",operation:"video.generate",
+      operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,
+      targetGrossMargin:0.7,minimumMarkup:0.25,creditsPerUsd:100}
+  });
+  assert.equal(actual.actualCredits,115);
+  assert.equal(actual.grossMargin,0.7);
+});
