@@ -5,7 +5,7 @@ import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-const EXPECTED_APPLICATION_TABLES = [
+export const EXPECTED_APPLICATION_TABLES = [
   "users", "sessions", "projects", "project_workspace_documents", "project_members",
   "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs", "job_events",
   "video_generation_approvals", "model_usage_events", "evidence_records",
