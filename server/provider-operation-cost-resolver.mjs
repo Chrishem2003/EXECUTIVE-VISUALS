@@ -39,31 +39,47 @@ export function createProviderOperationCostResolver({
   const configuredCard=pricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
   const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0});
   if(!quote.available)throw fail(quote.reason||"A current exact-match provider rate card is unavailable.","VIDEO_BUDGET_COST_UNRESOLVED");
-  const commercial=commercialPolicy?priceProviderOperation({
+  const effectiveCommercialPolicy=args.commercialPolicySnapshot??commercialPolicy;
+  if(args.commercialPolicySnapshot&&(
+    args.commercialPolicySnapshot.provider!==provider||args.commercialPolicySnapshot.model!==model||
+    args.commercialPolicySnapshot.operation!==operation||!Number.isFinite(args.commercialPolicySnapshot.targetGrossMargin)||
+    !Number.isSafeInteger(args.commercialPolicySnapshot.creditsPerUsd)
+  ))throw fail("Persisted commercial policy snapshot does not match the provider operation.","PROVIDER_PROFIT_POLICY_INVALID");
+  const policySnapshot=effectiveCommercialPolicy?Object.freeze({
+   provider,model,operation,
+   operatingCostUsd:effectiveCommercialPolicy.operatingCostUsd??0,
+   paymentFeeRate:effectiveCommercialPolicy.paymentFeeRate??0,
+   paymentFeeFixedUsd:effectiveCommercialPolicy.paymentFeeFixedUsd??0,
+   targetGrossMargin:effectiveCommercialPolicy.targetGrossMargin,
+   minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,effectiveCommercialPolicy.minimumMarkup??0),
+   creditsPerUsd:effectiveCommercialPolicy.creditsPerUsd??creditsPerUsd
+  }):null;
+  const commercial=policySnapshot?priceProviderOperation({
    providerCostUsd:quote.providerCost,currency:quote.currency,
-   operatingCostUsd:commercialPolicy.operatingCostUsd??0,
-   paymentFeeRate:commercialPolicy.paymentFeeRate??0,
-   paymentFeeFixedUsd:commercialPolicy.paymentFeeFixedUsd??0,
-   targetGrossMargin:commercialPolicy.targetGrossMargin,
-   minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,commercialPolicy.minimumMarkup??0),
-   creditsPerUsd:commercialPolicy.creditsPerUsd??creditsPerUsd
+   operatingCostUsd:policySnapshot.operatingCostUsd,
+   paymentFeeRate:policySnapshot.paymentFeeRate,
+   paymentFeeFixedUsd:policySnapshot.paymentFeeFixedUsd,
+   targetGrossMargin:policySnapshot.targetGrossMargin,
+   minimumMarkup:policySnapshot.minimumMarkup,
+   creditsPerUsd:policySnapshot.creditsPerUsd
   }):null;
   if(mode==="estimate"){
    const maximumProviderCost=Number(args.maxProviderCostUsd);
-   const maximumCommercial=commercialPolicy&&Number.isFinite(maximumProviderCost)&&maximumProviderCost>0
+   const maximumCommercial=policySnapshot&&Number.isFinite(maximumProviderCost)&&maximumProviderCost>0
     ?priceProviderOperation({
       providerCostUsd:maximumProviderCost,currency:quote.currency,
-      operatingCostUsd:commercialPolicy.operatingCostUsd??0,
-      paymentFeeRate:commercialPolicy.paymentFeeRate??0,
-      paymentFeeFixedUsd:commercialPolicy.paymentFeeFixedUsd??0,
-      targetGrossMargin:commercialPolicy.targetGrossMargin,
-      minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,commercialPolicy.minimumMarkup??0),
-      creditsPerUsd:commercialPolicy.creditsPerUsd??creditsPerUsd
+      operatingCostUsd:policySnapshot.operatingCostUsd,
+      paymentFeeRate:policySnapshot.paymentFeeRate,
+      paymentFeeFixedUsd:policySnapshot.paymentFeeFixedUsd,
+      targetGrossMargin:policySnapshot.targetGrossMargin,
+      minimumMarkup:policySnapshot.minimumMarkup,
+      creditsPerUsd:policySnapshot.creditsPerUsd
      }):null;
    return Object.freeze({
     available:true,estimatedUsd:quote.providerCost,
     ...(commercial?{customerAmountUsd:commercial.customerAmountUsd,estimatedCustomerCredits:commercial.customerCredits,grossMargin:commercial.grossMargin}:{}),
     ...(maximumCommercial?{maximumProviderCostUsd:maximumProviderCost,maximumCustomerAmountUsd:maximumCommercial.customerAmountUsd,maximumCustomerCredits:maximumCommercial.customerCredits,maximumGrossMargin:maximumCommercial.grossMargin}:{}),
+    ...(policySnapshot?{commercialPolicySnapshot:policySnapshot}:{}),
     currency:quote.currency,pricingVersion:quote.rateCard.version,sourceUrl:quote.rateCard.sourceUrl,billable:false
    });
   }
