@@ -2220,7 +2220,9 @@ export function createAppServer() {
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
           const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
           if(!durable){fail(res,503,"NEON_WORKFLOW_DISPATCH_UNAVAILABLE","The durable workflow application boundary is not configured. No workflow was queued.");return;}
-          const initialNodes=plan.includedNodeIds.map(nodeId=>{
+          const executionOrder=new Set(plan.executionOrder);
+          const checkpointOrder=[...plan.executionOrder,...plan.includedNodeIds.filter(nodeId=>!executionOrder.has(nodeId))];
+          const initialNodes=checkpointOrder.map(nodeId=>{
             const node=graph.nodes.find(item=>item.id===nodeId),reused=plan.reusedNodeIds.includes(nodeId);
             return {nodeId,status:reused?"skipped":"pending",...(reused?{output:{lockedOutputIds:node?.lockedOutputIds||[]}}:{})};
           });
