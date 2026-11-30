@@ -68,7 +68,7 @@ test("ElevenLabs fails closed before voice lookup when disabled",async()=>{
 });
 
 test("HeyGen v3 and direct Veo preflight are estimates, never billable receipts",async()=>{
- const heygen=createHeyGenAvatarVideoAdapter({apiKey:"test",enabled:true,allowRemote:true,outputHosts:["heygen.com"],fetchImpl:async()=>{throw new Error("no network");},
+ const heygen=createHeyGenAvatarVideoAdapter({apiKey:"test",model:"avatar-v3",enabled:true,allowRemote:true,outputHosts:["heygen.com"],fetchImpl:async()=>{throw new Error("no network");},
   ingestOutputs:async()=>({assetIds:["a"]}),authorizeAvatar:async()=>({authorized:true,consentVerified:true}),
   resolveActualCost:async()=>({available:true,estimatedUsd:0.4,currency:"USD",pricingVersion:"h1"})});
  const preparedHeygen=await heygen.prepareInput({provider:"heygen",model:"avatar-v3",requestHash:"c".repeat(64),providerInput:{type:"avatar",avatar_id:"avatar_1",voice_id:"voice_1",script:"Hello",durationSeconds:10}},{job:{id:"job_1"}});
