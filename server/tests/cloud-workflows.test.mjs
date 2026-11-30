@@ -67,8 +67,10 @@ test("replays the same workflow creation idempotently but rejects a conflicting 
 test("rejects invalid graph hashes and unauthorized writes before mutation",async()=>{
  const f=fixture({rows:[]});
  await assert.rejects(f.repository.create({actorId:owner,workflowId:workflow,ownerId:owner,projectId:project,name:"Film",graph,graphHash:"a".repeat(64)}),e=>e.code==="WORKFLOW_HASH_MISMATCH");
- await assert.rejects(f.repository.create({actorId:editor,workflowId:workflow,ownerId:owner,projectId:project,name:"Film",graph,graphHash:hash}),e=>e.code==="CLOUD_WORKFLOW_ACCESS_DENIED");
+ const denied=fixture({rows:[],allow:false});
+ await assert.rejects(denied.repository.create({actorId:editor,workflowId:workflow,ownerId:owner,projectId:project,name:"Film",graph,graphHash:hash}),e=>e.code==="CLOUD_WORKFLOW_ACCESS_DENIED");
  assert.equal(f.calls.filter(x=>x.options.method==="POST").length,0);
+ assert.equal(denied.calls.filter(x=>x.options.method==="POST").length,0);
 });
 
 test("supports owner-only personal workflows without granting project access",async()=>{
