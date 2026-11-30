@@ -5,6 +5,10 @@ import { createFalVideoProviderAdapter } from "./fal-video-provider-registration
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
+import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
+import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
+import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
+import { createProviderOperationCostResolver } from "./provider-operation-cost-resolver.mjs";
 
 /**
  * Build the production-shaped Neon staging provider registry.
@@ -23,7 +27,10 @@ export function createNeonStagingProviderAdapters({
   allowedOutputHosts = ["fal.media", "*.fal.media"],
   maxBytesPerOutput = 250 * 1024 * 1024,
   maxTotalBytes = 500 * 1024 * 1024,
-  timeoutMs = 30000
+  timeoutMs = 30000,
+  authorizeAvatar = null,
+  getGoogleAccessToken = null,
+  resolveGcsOutputUrl = null
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true" ||
       env.NEON_STAGING_BRANCH_NAME !== "executive-visuals-staging") {
@@ -49,7 +56,41 @@ export function createNeonStagingProviderAdapters({
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
+  const replicateRequested = Boolean(String(env.REPLICATE_VIDEO_MODEL || "").trim() || env.REPLICATE_API_TOKEN);
+  const veoRequested = Boolean(String(env.GOOGLE_VEO_MODEL || "").trim() || env.GOOGLE_VEO_VIDEO_ENABLED === "true");
+  const heygenRequested = Boolean(String(env.HEYGEN_API_KEY || "").trim() || env.HEYGEN_VIDEO_ENABLED === "true");
+  let operationPricing = [];
+  try { operationPricing = JSON.parse(String(env.PROVIDER_OPERATION_RATE_CARDS_JSON || "[]")); } catch {}
+  if (!Array.isArray(operationPricing)) operationPricing = [];
+  const operationResolver = (provider, model, usageFields) => {
+    if (!operationPricing.some(card => card?.provider === provider && card?.model === model && card?.operation === "video.generate" && card?.unit === "seconds")) {
+      throw new Error("A current exact-model video.generate USD rate card is required for " + provider + ":" + model + ".");
+    }
+    return createProviderOperationCostResolver({
+      pricingRecords: operationPricing, provider, model, operation: "video.generate", unit: "seconds",
+      usageFields, creditsPerUsd: Number(env.NEON_CUSTOMER_CREDITS_PER_USD) || null
+    });
+  };
   let runwayOutputHosts = [];
+  if (replicateRequested) {
+    if (env.REPLICATE_VIDEO_ENABLED !== "true" || env.REPLICATE_VIDEO_ALLOW_REMOTE !== "true" ||
+        !String(env.REPLICATE_API_TOKEN || "").trim() || !String(env.REPLICATE_VIDEO_MODEL || "").trim() ||
+        !/^[a-f0-9]{64}$/i.test(String(env.REPLICATE_VIDEO_VERSION || ""))) {
+      throw new Error("Replicate requires its explicit enable/remote gates, API token, exact model and pinned 64-character version.");
+    }
+  }
+  if (veoRequested) {
+    if (env.GOOGLE_VEO_VIDEO_ENABLED !== "true" || env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true" ||
+        typeof getGoogleAccessToken !== "function" || typeof resolveGcsOutputUrl !== "function") {
+      throw new Error("Google Veo requires explicit enable/remote gates and workload-identity plus private GCS signed-output resolvers.");
+    }
+  }
+  if (heygenRequested) {
+    if (env.HEYGEN_VIDEO_ENABLED !== "true" || env.HEYGEN_VIDEO_ALLOW_REMOTE !== "true" ||
+        typeof authorizeAvatar !== "function") {
+      throw new Error("HeyGen requires explicit enable/remote gates and a project-scoped identity/voice-consent resolver.");
+    }
+  }
   if (runwayRouterRequested) {
     if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
         !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
@@ -111,6 +152,44 @@ export function createNeonStagingProviderAdapters({
       env, fetchImpl, ingestOutputs
     }));
   }
+  if (replicateRequested) {
+    const model = String(env.REPLICATE_VIDEO_MODEL).trim();
+    const cost = operationResolver("replicate", model, ["input.durationSeconds", "usage.predictTimeSeconds"]);
+    const sourceResolver = createRunwaySourceAssetResolver({
+      assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
+      storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
+      neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
+    });
+    adapters.push(createReplicateCloudVideoAdapter({
+      model, version: env.REPLICATE_VIDEO_VERSION, apiToken: env.REPLICATE_API_TOKEN,
+      enabled: true, allowRemote: true, fetchImpl, ingestOutputs,
+      prepareInput: sourceResolver.prepare, resolveActualCost: cost,
+      outputHosts: String(env.REPLICATE_OUTPUT_HOSTS || "replicate.delivery").split(",").map(x => x.trim()).filter(Boolean),
+      webhookUrl: env.REPLICATE_WEBHOOK_URL || "", timeoutMs
+    }));
+  }
+  if (veoRequested) {
+    const model = env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001";
+    const cost = operationResolver("google-veo", model, ["input.durationSeconds", "usage.durationSeconds"]);
+    adapters.push(createGoogleVeoCloudVideoAdapter({
+      projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+      model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
+      getAccessToken: getGoogleAccessToken, resolveGcsOutputUrl, resolveActualCost: cost,
+      ingestOutputs, fetchImpl,
+      outputHosts: String(env.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(x => x.trim()).filter(Boolean),
+      timeoutMs
+    }));
+  }
+  if (heygenRequested) {
+    const model = env.HEYGEN_VIDEO_MODEL || "avatar-iv";
+    const cost = operationResolver("heygen", model, ["input.durationSeconds", "usage.durationSeconds"]);
+    adapters.push(createHeyGenAvatarVideoAdapter({
+      apiKey: env.HEYGEN_API_KEY, model, enabled: true, allowRemote: true,
+      fetchImpl, ingestOutputs, resolveActualCost: cost, authorizeAvatar,
+      outputHosts: String(env.HEYGEN_OUTPUT_HOSTS || "").split(",").map(x => x.trim()).filter(Boolean),
+      timeoutMs
+    }));
+  }
   if (runwayRouterRequested) {
     const sourceResolver = createRunwaySourceAssetResolver({
       assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
@@ -149,12 +228,14 @@ export function createNeonStagingProviderAdapters({
       model: adapters.length === 1 ? adapters[0].model : null,
       providers: Object.freeze(adapters.map(adapter => Object.freeze({
         provider: adapter.provider, model: adapter.model,
-        billing: adapter.provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost"
+        billing: adapter.provider === "fal" ? "fal-task-usage"
+          : adapter.provider === "runway" ? "runway-model-router-task-cost"
+          : "exact-operation-rate-card-and-task-usage"
       }))),
       storage: "neon-private",
       metadata: "supabase",
       billing: adapters.length === 1
-        ? (adapters[0].provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost")
+        ? (adapters[0].provider === "fal" ? "fal-task-usage" : adapters[0].provider === "runway" ? "runway-model-router-task-cost" : "exact-operation-rate-card-and-task-usage")
         : "provider-specific-task-cost"
     })
   });
