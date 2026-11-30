@@ -1,5 +1,5 @@
--- Bind the immutable commercial policy and provider rate-card identity to
--- each approved shot before any governed provider execution.
+-- Bind immutable commercial pricing policy and rate-card identity to each
+-- approved shot before governed provider execution.
 begin;
 
 alter table executive_visuals.video_generation_approval_shots
@@ -14,10 +14,8 @@ begin
   ) then
     alter table executive_visuals.video_generation_approval_shots
       add constraint video_generation_approval_shots_commercial_policy_snapshot_check
-      check (
-        commercial_policy_snapshot is null or
-        (jsonb_typeof(commercial_policy_snapshot)='object' and octet_length(commercial_policy_snapshot::text)<=8192)
-      );
+      check (commercial_policy_snapshot is null or
+        (jsonb_typeof(commercial_policy_snapshot)='object' and octet_length(commercial_policy_snapshot::text)<=8192));
   end if;
 end $$;
 
@@ -32,8 +30,7 @@ as $function$
           'project_id',s.project_id,'provider',s.provider,'model',s.model,
           'request_hash',s.request_hash,'estimated_cost_micros',s.estimated_cost_micros,
           'reserved_credits',s.reserved_credits,'budget_approval_id',s.budget_approval_id,
-          'commercial_policy_snapshot',s.commercial_policy_snapshot,
-          'job_id',s.job_id
+          'job_id',s.job_id,'commercial_policy_snapshot',s.commercial_policy_snapshot
         ) order by s.shot_index) filter (where s.approval_id is not null),'[]'::jsonb)
  from executive_visuals.video_generation_approvals a
  left join executive_visuals.video_generation_approval_shots s
@@ -84,7 +81,7 @@ begin
       or v_item->>'provider' is distinct from v_shot.provider
       or v_item->>'model' is distinct from v_shot.model
       or (v_item->>'estimatedCostMicros')::bigint is distinct from v_shot.estimated_cost_micros
-      or coalesce(v_reservation->>'reservedCredits','') !~ '^[1-9][0-9]*
+      or coalesce(v_reservation->>'reservedCredits','') !~ '^[1-9][0-9]*$' then
      raise exception 'VIDEO_APPROVAL_SNAPSHOT_MISMATCH' using errcode='22023';
    end if;
    v_approved_max:=coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
@@ -93,14 +90,35 @@ begin
    end if;
    v_reserved_credits:=(v_reservation->>'reservedCredits')::bigint;
    v_policy:=v_reservation->'commercialPolicySnapshot';
+   if v_shot.provider in ('replicate','google-veo','heygen','elevenlabs') and
+      (pg_catalog.jsonb_typeof(v_policy)<>'object' or pg_catalog.octet_length(v_policy::text)>8192) then
+     raise exception 'VIDEO_COMMERCIAL_POLICY_SNAPSHOT_REQUIRED' using errcode='22023';
+   end if;
    if v_policy is not null and (
       v_policy->>'provider' is distinct from v_shot.provider
       or v_policy->>'model' is distinct from v_shot.model
       or coalesce(v_policy->>'operation','')=''
-      or coalesce(v_policy->>'pricingVersion','')=''
-      or coalesce(v_policy->>'sourceUrl','') !~ '^https://'
       or coalesce(v_policy->>'policyVersion','')=''
-      or coalesce(v_policy->>'targetGrossMargin','') !~ '^(0(\\.[0-9]+)?|1(\\.0+)?)
+      or coalesce(v_policy->>'pricingVersion','')=''
+      or coalesce(v_policy->>'sourceUrl','') not like 'https://%'
+      or pg_catalog.jsonb_typeof(v_policy->'targetGrossMargin')<>'number'
+      or (v_policy->>'targetGrossMargin')::numeric<0
+      or (v_policy->>'targetGrossMargin')::numeric>0.9
+      or pg_catalog.jsonb_typeof(v_policy->'paymentFeeRate')<>'number'
+      or (v_policy->>'paymentFeeRate')::numeric<0
+      or (v_policy->>'paymentFeeRate')::numeric>0.2
+      or pg_catalog.jsonb_typeof(v_policy->'paymentFeeFixedUsd')<>'number'
+      or (v_policy->>'paymentFeeFixedUsd')::numeric<0
+      or pg_catalog.jsonb_typeof(v_policy->'operatingCostUsd')<>'number'
+      or (v_policy->>'operatingCostUsd')::numeric<0
+      or pg_catalog.jsonb_typeof(v_policy->'minimumMarkup')<>'number'
+      or (v_policy->>'minimumMarkup')::numeric<0
+      or (v_policy->>'minimumMarkup')::numeric>10
+      or pg_catalog.jsonb_typeof(v_policy->'creditsPerUsd')<>'number'
+      or (v_policy->>'creditsPerUsd')::numeric<1
+      or (v_policy->>'creditsPerUsd')::numeric>1000000000
+      or (v_policy->>'creditsPerUsd')::numeric<>pg_catalog.trunc((v_policy->>'creditsPerUsd')::numeric)
+   ) then raise exception 'VIDEO_COMMERCIAL_POLICY_SNAPSHOT_INVALID' using errcode='22023'; end if;
    if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
 
    if v_shot.reserved_credits is not null and v_shot.commercial_policy_snapshot is distinct from v_policy then
@@ -126,376 +144,7 @@ begin
 
    v_input:=v_item||pg_catalog.jsonb_build_object(
      'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'commercialPolicySnapshot',v_policy,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_shot.provider in ('replicate','google-veo','heygen','elevenlabs') and
-          (pg_catalog.jsonb_typeof(v_reservation->'commercialPolicySnapshot')<>'object' or
-           pg_catalog.octet_length((v_reservation->'commercialPolicySnapshot')::text)>8192)) then
-     raise exception 'VIDEO_APPROVAL_SNAPSHOT_MISMATCH' using errcode='22023';
-   end if;
-   v_approved_max:=coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
-   if v_approved_max<v_shot.estimated_cost_micros or v_approved_max>v_approval.budget_ceiling_micros then
-     raise exception 'VIDEO_APPROVAL_BUDGET_CEILING_INVALID' using errcode='22023';
-   end if;
-   v_reserved_credits:=(v_reservation->>'reservedCredits')::bigint;
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_policy->>'targetGrossMargin')::numeric>0.9
-      or coalesce(v_policy->>'paymentFeeRate','') !~ '^(0(\\.[0-9]+)?|1(\\.0+)?)
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_shot.provider in ('replicate','google-veo','heygen','elevenlabs') and
-          (pg_catalog.jsonb_typeof(v_reservation->'commercialPolicySnapshot')<>'object' or
-           pg_catalog.octet_length((v_reservation->'commercialPolicySnapshot')::text)>8192)) then
-     raise exception 'VIDEO_APPROVAL_SNAPSHOT_MISMATCH' using errcode='22023';
-   end if;
-   v_approved_max:=coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
-   if v_approved_max<v_shot.estimated_cost_micros or v_approved_max>v_approval.budget_ceiling_micros then
-     raise exception 'VIDEO_APPROVAL_BUDGET_CEILING_INVALID' using errcode='22023';
-   end if;
-   v_reserved_credits:=(v_reservation->>'reservedCredits')::bigint;
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_policy->>'paymentFeeRate')::numeric>0.2
-      or coalesce(v_policy->>'creditsPerUsd','') !~ '^[1-9][0-9]*
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_shot.provider in ('replicate','google-veo','heygen','elevenlabs') and
-          (pg_catalog.jsonb_typeof(v_reservation->'commercialPolicySnapshot')<>'object' or
-           pg_catalog.octet_length((v_reservation->'commercialPolicySnapshot')::text)>8192)) then
-     raise exception 'VIDEO_APPROVAL_SNAPSHOT_MISMATCH' using errcode='22023';
-   end if;
-   v_approved_max:=coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
-   if v_approved_max<v_shot.estimated_cost_micros or v_approved_max>v_approval.budget_ceiling_micros then
-     raise exception 'VIDEO_APPROVAL_BUDGET_CEILING_INVALID' using errcode='22023';
-   end if;
-   v_reserved_credits:=(v_reservation->>'reservedCredits')::bigint;
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_policy->>'creditsPerUsd')::numeric>1000000000
-   ) then raise exception 'VIDEO_COMMERCIAL_POLICY_SNAPSHOT_INVALID' using errcode='22023'; end if;
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
-     'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
-   select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
-     p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
-     v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
-   if v_enqueue.job_id is null or v_enqueue.budget_reservation_id is null or v_enqueue.credit_reservation_id is null then
-     raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
-   end if;
-   update executive_visuals.video_generation_approval_shots s
-     set job_id=v_enqueue.job_id,updated_at=pg_catalog.clock_timestamp()
-     where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id
-       and (s.job_id is null or s.job_id=v_enqueue.job_id);
-   if not found then raise exception 'VIDEO_APPROVAL_JOB_LINK_CONFLICT' using errcode='23505'; end if;
-   v_receipts:=v_receipts||pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-     'jobId',v_enqueue.job_id,'shotIndex',v_index,'status',v_enqueue.job_status,
-     'idempotentReplay',v_enqueue.idempotent_replay));
- end loop;
- update executive_visuals.video_generation_approvals a
-   set status='processing',updated_at=pg_catalog.clock_timestamp()
-   where a.id=p_id and a.owner_id=p_owner_id;
- return v_receipts;
-end
-$function$;
-      or (v_shot.provider in ('replicate','google-veo','heygen','elevenlabs') and
-          (pg_catalog.jsonb_typeof(v_reservation->'commercialPolicySnapshot')<>'object' or
-           pg_catalog.octet_length((v_reservation->'commercialPolicySnapshot')::text)>8192)) then
-     raise exception 'VIDEO_APPROVAL_SNAPSHOT_MISMATCH' using errcode='22023';
-   end if;
-   v_approved_max:=coalesce(nullif(v_item->>'approvedMaxAmountMicros','')::bigint,v_shot.estimated_cost_micros);
-   if v_approved_max<v_shot.estimated_cost_micros or v_approved_max>v_approval.budget_ceiling_micros then
-     raise exception 'VIDEO_APPROVAL_BUDGET_CEILING_INVALID' using errcode='22023';
-   end if;
-   v_reserved_credits:=(v_reservation->>'reservedCredits')::bigint;
-   if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
-
-   if v_shot.reserved_credits is null then
-     v_budget_id:=pg_catalog.gen_random_uuid();
-     insert into executive_visuals.video_generation_budget_approvals(
-       id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at
-     ) values(v_budget_id,p_owner_id,v_approval.project_id,v_shot.provider,v_shot.model,v_shot.request_hash,
-       v_approval.currency,v_approved_max::numeric/1000000,
-       'Approved production '||p_id::text||' shot '||v_index,
-       pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>p_budget_ttl_seconds));
-     update executive_visuals.video_generation_approval_shots s
-       set reserved_credits=v_reserved_credits,budget_approval_id=v_budget_id,updated_at=pg_catalog.clock_timestamp()
-       where s.approval_id=p_id and s.shot_index=v_index and s.owner_id=p_owner_id;
-   else
-     if v_shot.reserved_credits<>v_reserved_credits or v_shot.budget_approval_id is null then
-       raise exception 'VIDEO_APPROVAL_RESERVATION_CONFLICT' using errcode='23505';
-     end if;
-     v_budget_id:=v_shot.budget_approval_id;
-   end if;
-
-   v_input:=v_item||pg_catalog.jsonb_build_object(
-     'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
+     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,'commercialPolicySnapshot',v_policy,
      'estimated_cost',pg_catalog.jsonb_build_object(
        'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
    select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
