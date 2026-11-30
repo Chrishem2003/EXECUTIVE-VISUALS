@@ -18,6 +18,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null}=
  const calls=[];
  const repository={
   async create(input){calls.push(["create",input]);return{runId,jobId:job,status:"queued",replayed:false};},
+  async list(input){calls.push(["list",input]);return[];},
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
   async resumeAfterApproval(input){calls.push(["resume",input]);return{jobId,status:"queued",replayed:false};}
