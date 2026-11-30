@@ -58,7 +58,7 @@ test("workflow run repository rejects invalid nodes and unauthorized project exe
 });
 
 test("workflow run repository requires stable IDs, revision and snapshot hash", async () => {
-  const repository = createCloudWorkflowRunRepository({ ...config, fetchImpl: async () => response([]) });
+  const repository = createCloudWorkflowRunRepository({ ...config, fetchImpl: async () => response(true) });
   await assert.rejects(
     repository.create({ ...ids, runId: "not-a-uuid", workflowRevision: 1, snapshot, snapshotHash: "a".repeat(64), nodes }),
     error => error.code === "CLOUD_WORKFLOW_RUN_INVALID_ID"
