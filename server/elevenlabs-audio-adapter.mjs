@@ -136,11 +136,15 @@ export function createElevenLabsAudioAdapter({
    if(state.status!=="completed"||!state.outputs?.lossless_audio)return Object.freeze({status:state.status,projectId,languageId});
    const audioUrl=new URL(state.outputs.lossless_audio);
    if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
-   const bytes=await request(audioUrl.toString().replace(ORIGIN,""),{responseType:"bytes"}).catch(async()=>{
-    const response=await fetchImpl(audioUrl.toString(),{redirect:"error"});
+   const downloadController=new AbortController(),downloadTimer=setTimeout(()=>downloadController.abort(),timeoutMs);
+   let bytes;
+   try{
+    const response=await fetchImpl(audioUrl.toString(),{redirect:"error",signal:downloadController.signal});
     if(!response.ok)throw fail("Dubbed audio download failed.","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
-    const data=new Uint8Array(await response.arrayBuffer());if(data.byteLength>512*1024*1024)throw fail("Dubbed audio exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");return data;
-   });
+    const data=new Uint8Array(await response.arrayBuffer());
+    if(data.byteLength<1||data.byteLength>512*1024*1024)throw fail("Dubbed audio is empty or exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+    bytes=data;
+   }finally{clearTimeout(downloadTimer);}
    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType:"audio/wav",metadata:{projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
    if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
    const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.complete",usage:{sourceAudioSeconds:task.sourceAudioSeconds,targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard});
