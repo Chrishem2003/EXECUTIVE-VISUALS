@@ -1,5 +1,8 @@
 name: Clean Neon staging migration acceptance
 on:
+  pull_request:
+    branches:
+      - feat/clean-postgres-staging-bootstrap-2026-11-30
   push:
     branches:
       - feat/clean-postgres-staging-bootstrap-2026-11-30
