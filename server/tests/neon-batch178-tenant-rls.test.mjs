@@ -11,8 +11,8 @@ test("Batch 178 persistence tables enforce forced owner-scoped RLS",()=>{
   assert.ok(migration.includes("using(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid)"));
   assert.ok(migration.includes("with check(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid)"));
  }
- assert.match(migration,/grant select,insert,update on executive_visuals\.provider_audio_submissions to executive_visuals_api_login/i);
- assert.match(migration,/grant select,insert,update on executive_visuals\.localization_locales to executive_visuals_api_login/i);
- assert.match(migration,/grant select,insert,update on executive_visuals\.vector_design_artifacts to executive_visuals_api_login/i);
+ assert.match(migration,/grant select,insert,update on executive_visuals\.provider_audio_submissions to executive_visuals_api_login,executive_visuals_worker_login/i);
+ assert.match(migration,/grant select,insert,update on executive_visuals\.localization_locales to executive_visuals_api_login,executive_visuals_worker_login/i);
+ assert.match(migration,/grant select,insert,update on executive_visuals\.vector_design_artifacts to executive_visuals_api_login,executive_visuals_worker_login/i);
  assert.doesNotMatch(migration,/grant .*delete/i);
 });
