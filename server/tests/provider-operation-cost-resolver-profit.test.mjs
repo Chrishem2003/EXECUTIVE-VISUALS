@@ -29,3 +29,20 @@ test("commercial provider pricing fails closed when credits or target margin are
  const resolve=createProviderOperationCostResolver({pricingRecords,provider:"bfl",model:"flux-2-pro",operation:"image.generate",unit:"images",usageFields:["count"],commercialPolicy:{targetGrossMargin:0.5},creditsPerUsd:null,now:()=>new Date("2026-11-30T00:00:00Z")});
  await assert.rejects(()=>resolve({mode:"estimate",input:{count:1}}),error=>error.code==="PROVIDER_PROFIT_POLICY_INVALID");
 });
+
+
+test("commercial resolver returns maximum customer credits for the approved provider cap", async () => {
+  const pricingRecords=[{provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}];
+  const resolve=createProviderOperationCostResolver({
+    pricingRecords,provider:"replicate",model:"owner/video-model",operation:"video.generate",unit:"seconds",
+    usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd:100,
+    commercialPolicy:{targetGrossMargin:0.5,operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,minimumMarkup:0.25,creditsPerUsd:100},
+    now:()=>new Date("2026-11-30T00:00:00Z")
+  });
+  const quote=await resolve({mode:"estimate",input:{providerInput:{durationSeconds:4}},maxProviderCostUsd:2});
+  assert.equal(quote.estimatedUsd,0.4);
+  assert.equal(quote.maximumProviderCostUsd,2);
+  assert.equal(quote.maximumCustomerAmountUsd,4.34);
+  assert.equal(quote.maximumCustomerCredits,434);
+  assert.ok(quote.maximumCustomerCredits>=quote.estimatedCustomerCredits);
+});
