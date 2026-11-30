@@ -124,3 +124,101 @@ Do not guess this value. It controls the customer credits quoted and settled aga
 6. Only then set the worker release-ready flag and run a controlled staging generation.
 
 Never enable remote generation or customer checkout in production until the complete end-to-end path and recovery controls have been verified.
+
+
+## Verified account state — 29 November 2026
+
+These facts were checked against the connected Neon and Render staging resources. Secret values are intentionally not recorded here.
+
+| Item | Verified state |
+|---|---|
+| Neon project | `hidden-boat-85273783` — isolated Executive Visuals staging |
+| Neon branch | `staging` / `br-rapid-cherry-bemy096c` |
+| Database | `executive_visuals` |
+| PostgreSQL endpoint | `ep-floral-bird-bew4kq75` in `aws-us-east-2` |
+| API role | `executive_visuals_api_login`; LOGIN enabled; BYPASSRLS disabled |
+| Worker role | `executive_visuals_worker_login`; LOGIN enabled; BYPASSRLS disabled |
+| Batch 169 | Migration 0010 applied to the isolated staging branch; PR #933 merged |
+| Batch 170 | Migration 0011 is in PR #934; not applied to the connected branch |
+| Render staging API | `executive-visuals-cloud-staging`, Free plan, branch `feat/neon-staging-project-identity-batch-153a-2026-11-28` |
+| Supabase server key | User confirmed `SUPABASE_SECRET_KEY` was added to Render staging; never copy it into Git or chat |
+| Neon storage credentials | Separate active API and worker read/write credentials exist; the worker credential is named `Executive Visuals Render staging worker media 2026-11-29` and expires 27 February 2027. Non-secret endpoint, region and bucket values are set in Render; access-key ID and secret values still need to be entered there |
+| Provider credentials | No FAL or Runway generation key has been confirmed in Render staging |
+| Runtime DB URLs | Dedicated pooled API and worker URLs set directly in Render staging on 29 November; secret values are not recorded here |
+| Credit conversion | `NEON_CUSTOMER_CREDITS_PER_USD` remains unset/unapproved |
+| Worker release | Embedded worker remains disabled; `NEON_STAGING_WORKER_RELEASE_READY` must remain false |
+
+### Free-tier worker decision
+
+Render's current Free-instance documentation does not include free background-worker services. The supported $0 staging path is the existing, opt-in embedded worker inside the Free staging API service. It shares the API service's compute, can spin down after 15 minutes without inbound traffic, and is for low-volume staging evaluation only. Do not describe it as an always-on production worker.
+
+The embedded worker is already implemented in `server/embedded-neon-staging-worker-runtime.mjs`. It requires all four runtime/dispatch/process gates plus its own worker database and private-storage credentials. Starting it does not set the separate worker release gate.
+
+### Remaining secure configuration
+
+Set any missing secret values directly in the Render staging service Environment page. Never paste database URLs, Neon S3 secret keys, Supabase secret keys, FAL keys or Runway keys into chat, GitHub issues or pull requests. The exact key names are listed above; secret values are not required in this document.
+
+
+## Live application observation — 29 November 2026
+
+The staging homepage was fetched after the Render environment update and returned the actual Executive Visuals creative-production interface. The visible workspace reported zero projects, zero stored assets and zero active jobs; FFmpeg/FFprobe were reported ready. The same page explicitly warned that persistence was not confirmed and identified application-local SQLite plus local media disk.
+
+This confirms that the web application is serving a real interface, but it does **not** prove customer generation or durable project storage. Do not mark the commercial workflow complete until:
+- The primary application database is moved off ephemeral local SQLite to a verified durable PostgreSQL store.
+- Media is written to private object storage and retrieved through the authorized asset service.
+- A real provider job is accepted, processed, billed, published and downloaded.
+- A restore exercise proves project and asset recovery.
+
+
+### Staging owner sign-in finding
+
+The dedicated `Executive Visuals Staging` Supabase project currently has zero `auth.users` rows. The existing confirmed owner account is in the separate `Chrishem Project`; Supabase Auth users do not automatically carry across projects.
+
+The staging project already has one `platform_owner_identity` row matching the configured owner email and an enabled `auth.users` bootstrap trigger named `bootstrap_verified_platform_owner`. The staging login page exposes **Create account** and states that email confirmation is required.
+
+**Owner onboarding action:** create the account from the Executive Visuals staging login page using the same owner email, then confirm the email. The staging trigger is designed to assign the owner role automatically after confirmation. Do not copy users or data from the old project, and do not manually insert a platform-admin row.
+
+
+### Supabase RLS acceptance evidence — 29 November 2026
+
+Read-only catalog inspection and a rollback-only two-tenant transaction verified:
+
+- All 122 tables in `executive_visuals` have RLS enabled.
+- Anonymous has no SELECT/INSERT/UPDATE/DELETE table privileges on those 122 tables.
+- `anon` and `authenticated` have `BYPASSRLS=false`; `service_role` has `BYPASSRLS=true` and the required server-side table privileges.
+- The 92 RLS-enabled tables without policies are default-deny for authenticated clients.
+- Temporary tenant A and tenant B records were visible only to their respective authenticated JWT subjects across `projects`, `assets` and `jobs`; the transaction was rolled back.
+- The `financial_admin_audit`, `owner_security_events` and `platform_admins` AAL2 policies are catalogued as **RESTRICTIVE**, so they combine with the owner policies using AND semantics.
+- Authenticated users do not have UPDATE or DELETE table privileges on `jobs`; the corresponding older RLS policies are inert. The owner-scoped video-budget approval INSERT policy is intentional: the server-side enqueue function still enforces the customer's budget policy and available credits.
+
+No Supabase schema or data was changed during these verification tests.
+
+
+### Supabase API key verification finding
+
+On 29 November, the Render staging service was configured with the dedicated staging project's `SUPABASE_URL` and active publishable key. The creative-artifact Postgres adapter was enabled, but its live REST readiness check returned HTTP 401 using the configured server secret key.
+
+This means the current `SUPABASE_SECRET_KEY` is not accepted by the dedicated staging project's Data API (likely a key from the other Supabase project or a stale/disabled key). The public key and URL are now aligned to `Executive Visuals Staging`; the server secret must also be replaced with a matching active secret key from that same project.
+
+**Do not paste the secret into chat or Git.** Replace `SUPABASE_SECRET_KEY` directly in the Render staging Environment page using the secret key from the `Executive Visuals Staging` dashboard. Keep the old `Chrishem Project` and its data untouched. Until the health check reports `creativeArtifacts.ready=true`, durable creative-artifact writes are not accepted.
+
+
+### Latest staging health snapshot — after Render environment updates
+
+The live `/api/health` response currently reports:
+
+- Supabase Auth mode configured; encrypted opaque-cookie sessions enabled.
+- FFmpeg and FFprobe available.
+- Primary application database still SQLite and media storage still local disk.
+- Creative-artifact Postgres flag enabled, but its Supabase REST check is blocked by HTTP 401 from the server secret key.
+- Cloud media/timeline and media-job APIs remain disabled.
+- Embedded video worker remains inactive; remote execution gates are false and no FAL/Luma provider credential is configured.
+- Billing remains disabled; Paddle and Pesapal credentials/webhook configuration are not ready.
+
+This is the current honest release state. Do not mark generation, durable project storage, billing or paid launch as complete based only on the UI loading or the database migrations passing CI.
+
+
+The administrator policy check was also exercised in a separate rollback-only transaction: a temporary owner with AAL2 could read the admin, financial-audit and owner-security rows; the same owner at AAL1 could read none; a non-owner at AAL2 could read none. All temporary users and rows were rolled back.
+
+
+The final grant-count query confirmed 122/122 tables have RLS, zero tables grant any DML privilege to `anon`, 30 tables grant some client privilege to `authenticated` (guarded by the policies tested above), and the server `service_role` has the expected table privileges where required (116 SELECT, 114 INSERT, 111 UPDATE and 97 DELETE grants).
