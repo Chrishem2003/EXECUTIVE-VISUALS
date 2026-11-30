@@ -187,7 +187,25 @@ export function getProviderCatalog(env=process.env,media={ffmpeg:false,ffprobe:f
   alternate.availableModels=[];
   alternateVideoProviders.push(alternate);
  }
- const providers=[text,image,video,...alternateVideoProviders,luma,voice,transcription,runwayAudio,localMedia,aiUpscale];
+ const workerReady=env.CLOUD_WORKER_ENABLED==="true"&&env.CLOUD_VIDEO_WORKER_ENABLED==="true";
+ const privateVideoReady=env.PRIVATE_VIDEO_OUTPUT_INGESTION_READY==="true";
+ const replicateModel=String(env.REPLICATE_VIDEO_MODEL||"").trim();
+ const replicateVersion=String(env.REPLICATE_VIDEO_VERSION||"").trim();
+ const replicateConfigured=Boolean(env.REPLICATE_API_TOKEN&&replicateModel&&/^[a-f0-9]{64}$/i.test(replicateVersion)&&env.REPLICATE_RATE_CARD_READY==="true"&&privateVideoReady&&workerReady);
+ const replicate=gatewayState({id:"video-replicate",enabled:env.REPLICATE_VIDEO_ENABLED==="true",configured:replicateConfigured,url:"https://api.replicate.com",allowRemote:env.REPLICATE_VIDEO_ALLOW_REMOTE==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",model:replicateModel,provider:"replicate",capabilities:["video.generate"],reasonIfMissing:"Configure a pinned Replicate model version, API token, current exact-model rate card, private output ingestion and cloud worker."});
+ replicate.availableModels=replicateConfigured?[{id:replicateModel,label:replicateModel,available:replicate.status==="ready",executionVerified:replicate.status==="ready",readiness:replicate.status,reason:replicate.reason}]:[];
+ const veoModel=String(env.GOOGLE_VEO_MODEL||"veo-3.1-generate-001").trim();
+ const veoConfigured=Boolean(env.GOOGLE_CLOUD_PROJECT&&env.GOOGLE_VEO_OUTPUT_GCS_URI&&env.GOOGLE_VEO_IDENTITY_READY==="true"&&env.GOOGLE_VEO_RATE_CARD_READY==="true"&&privateVideoReady&&workerReady);
+ const googleVeo=gatewayState({id:"video-google-veo",enabled:env.GOOGLE_VEO_VIDEO_ENABLED==="true",configured:veoConfigured,url:"https://aiplatform.googleapis.com",allowRemote:env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",model:veoModel,provider:"google-veo",capabilities:["video.generate"],reasonIfMissing:"Configure a Vertex AI project/region, workload identity, private GCS output handoff, current Veo rate card and cloud worker."});
+ googleVeo.availableModels=veoConfigured?[{id:veoModel,label:veoModel,available:googleVeo.status==="ready",executionVerified:googleVeo.status==="ready",readiness:googleVeo.status,reason:googleVeo.reason}]:[];
+ const heygenModel=String(env.HEYGEN_VIDEO_MODEL||"avatar-iv").trim();
+ const heygenConfigured=Boolean(env.HEYGEN_API_KEY&&env.HEYGEN_OUTPUT_HOSTS&&env.HEYGEN_RATE_CARD_READY==="true"&&env.HEYGEN_AVATAR_CONSENT_READY==="true"&&privateVideoReady&&workerReady);
+ const heygen=gatewayState({id:"video-heygen",enabled:env.HEYGEN_VIDEO_ENABLED==="true",configured:heygenConfigured,url:"https://api.heygen.com",allowRemote:env.HEYGEN_VIDEO_ALLOW_REMOTE==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",model:heygenModel,provider:"heygen",capabilities:["video.generate"],reasonIfMissing:"Configure HeyGen API access, exact model, duration-based rate card, project-scoped avatar/voice consent and private output ingestion."});
+ heygen.availableModels=heygenConfigured?[{id:heygenModel,label:heygenModel,available:heygen.status==="ready",executionVerified:heygen.status==="ready",readiness:heygen.status,reason:heygen.reason}]:[];
+ const elevenConfigured=Boolean(env.ELEVENLABS_API_KEY&&env.ELEVENLABS_AUDIO_SERVICE_READY==="true"&&env.ELEVENLABS_RATE_CARDS_READY==="true"&&env.ELEVENLABS_PRIVATE_AUDIO_STORAGE_READY==="true");
+ const elevenlabs=gatewayState({id:"audio-elevenlabs",enabled:env.ELEVENLABS_AUDIO_ENABLED==="true",configured:elevenConfigured,url:"https://api.elevenlabs.io",allowRemote:env.ELEVENLABS_AUDIO_ALLOW_REMOTE==="true",model:"eleven_multilingual_v2 / eleven_text_to_sound_v3 / dubbing_v2",provider:"elevenlabs",capabilities:["voice.generate","audio.generate","voice.dub","voice.transcribe"],reasonIfMissing:"Connect ElevenLabs server credentials, authenticated audio service routes, operation-specific rate cards and private audio storage."});
+ elevenlabs.availableModels=elevenConfigured?[{id:"eleven_multilingual_v2",label:"ElevenLabs Speech",available:elevenlabs.status==="ready",executionVerified:elevenlabs.status==="ready",readiness:elevenlabs.status,reason:elevenlabs.reason}]:[];
+ const providers=[text,image,video,...alternateVideoProviders,replicate,googleVeo,heygen,elevenlabs,luma,voice,transcription,runwayAudio,localMedia,aiUpscale];
  const counts=providers.reduce((out,item)=>{out[item.status]=(out[item.status]||0)+1;return out;},{});
  return {version:1,providers,summary:{total:providers.length,ready:providers.filter(x=>x.status==="ready").length,disabled:counts.disabled||0,unverified:counts.unverified||0,needsConfiguration:counts.needs_configuration||0,remoteOptInRequired:counts.remote_opt_in_required||0,unavailable:counts.unavailable||0},policy:{remoteCallsRequireExplicitOptIn:true,credentialsExposed:false,pricesEstimated:false,pricingSchedulesConfigured:pricingCatalog.configured,requestsSubmitted:false}};
 }
