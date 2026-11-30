@@ -50,7 +50,7 @@ export function createGoogleVeoCloudVideoAdapter({
   async preflight(input,{job}={}){
    const quote=await resolveActualCost({mode:"estimate",provider:"google-veo",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("A current model/resolution/audio-specific Veo rate card is required.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
+   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,maximumGrossMargin:quote.maximumGrossMargin??null,commercialPolicySnapshot:quote.commercialPolicySnapshot??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
   },
   async submit(prepared,{signal}={}){
    assertEnabled();if(prepared?.provider!=="google-veo"||prepared.model!==model)throw fail("Veo prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
