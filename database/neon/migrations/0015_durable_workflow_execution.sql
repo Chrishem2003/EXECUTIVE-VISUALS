@@ -69,6 +69,7 @@ BEGIN
     OR p_workflow_revision IS NULL OR p_workflow_revision < 1
     OR p_snapshot_hash IS NULL OR p_snapshot_hash !~ '^[a-f0-9]{64}$'
     OR p_snapshot IS NULL OR jsonb_typeof(p_snapshot) <> 'object'
+    OR jsonb_typeof(p_snapshot->'nodes') <> 'array' OR jsonb_typeof(p_snapshot->'edges') <> 'array'
     OR octet_length(p_snapshot::text) > 1048576
     OR p_nodes IS NULL OR jsonb_typeof(p_nodes) <> 'array'
     OR jsonb_array_length(p_nodes) < 1 OR jsonb_array_length(p_nodes) > 500
@@ -78,8 +79,10 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM jsonb_array_elements(p_nodes) AS item(value)
     WHERE jsonb_typeof(item.value) <> 'object'
-      OR coalesce(item.value->>'nodeId','') = ''
+      OR coalesce(item.value->>'nodeId','') = '' OR char_length(btrim(item.value->>'nodeId')) = 0
       OR char_length(item.value->>'nodeId') > 256
+      OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_snapshot->'nodes') AS graph_node(value)
+        WHERE graph_node.value->>'id'=item.value->>'nodeId')
       OR coalesce(item.value->>'status','pending') NOT IN ('pending','skipped')
       OR (item.value ? 'output' AND item.value->'output' <> 'null'::jsonb AND jsonb_typeof(item.value->'output') <> 'object')
   ) THEN
