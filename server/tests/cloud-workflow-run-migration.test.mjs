@@ -24,6 +24,7 @@ test("workflow enqueue validates owner/editor scope, source revision and duplica
 });
 
 test("workflow enqueue is idempotent and restricted to the server service role", () => {
+  assert.match(sql, /pg_advisory_xact_lock\(hashtextextended\(p_run_id::text, 0\)\)/);
   assert.match(sql, /idempotency_key = 'workflow-run:'/);
   assert.match(sql, /WORKFLOW_RUN_IDEMPOTENCY_CONFLICT/);
   assert.match(sql, /WORKFLOW_RUN_NODE_REPLAY_CONFLICT/);
