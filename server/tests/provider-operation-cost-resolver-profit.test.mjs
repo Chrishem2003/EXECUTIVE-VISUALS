@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createProviderOperationCostResolver} from "../provider-operation-cost-resolver.mjs";
+
+const pricingRecords=[{provider:"bfl",model:"flux-2-pro",operation:"image.generate",currency:"USD",sourceUrl:"https://bfl.ai/pricing",version:"bfl-test-v1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"images",amountPerUnit:0.4,marginFloor:0.25}];
+const commercialPolicy={targetGrossMargin:0.5,operatingCostUsd:0.02,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,creditsPerUsd:100};
+
+test("provider quote exposes protected customer price and credits separately from provider cost",async()=>{
+ const resolve=createProviderOperationCostResolver({pricingRecords,provider:"bfl",model:"flux-2-pro",operation:"image.generate",unit:"images",usageFields:["count"],commercialPolicy,now:()=>new Date("2026-11-30T00:00:00Z")});
+ const estimate=await resolve({mode:"estimate",input:{count:1}});
+ assert.equal(estimate.estimatedUsd,0.4);
+ assert.ok(estimate.customerAmountUsd>estimate.estimatedUsd);
+ assert.ok(estimate.grossMargin>=0.5);
+ assert.equal(estimate.estimatedCustomerCredits,Math.ceil(estimate.customerAmountUsd*100-1e-9));
+ assert.equal(estimate.billable,false);
+});
+
+test("actual usage produces evidence-bound customer credits from the commercial price",async()=>{
+ const resolve=createProviderOperationCostResolver({pricingRecords,provider:"bfl",model:"flux-2-pro",operation:"image.generate",unit:"images",usageFields:["count"],commercialPolicy,now:()=>new Date("2026-11-30T00:00:00Z")});
+ const actual=await resolve({task:{id:"bfl-task-1",usage:{count:1}}});
+ assert.equal(actual.amount,0.4);
+ assert.ok(actual.actualCredits>40);
+ assert.ok(actual.grossMargin>=0.5);
+ assert.match(actual.evidenceReference,/bfl:flux-2-pro:bfl-task-1:bfl-test-v1/);
+ assert.equal(actual.estimated,false);
+});
+
+test("commercial provider pricing fails closed when credits or target margin are missing",async()=>{
+ assert.throws(()=>createProviderOperationCostResolver({pricingRecords,provider:"bfl",model:"flux-2-pro",operation:"image.generate",unit:"images",usageFields:["count"],commercialPolicy:{targetGrossMargin:0.5},creditsPerUsd:null}),error=>error.code==="PROVIDER_PROFIT_POLICY_INVALID");
+});
