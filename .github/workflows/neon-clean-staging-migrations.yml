@@ -12,6 +12,9 @@ on:
       - "server/tests/neon-staging-runtime.test.mjs"
       - "server/neon-staging-runtime.mjs"
       - "server/tests/neon-staging-storage-compatibility.test.mjs"
+      - "server/neon-workflow-execution-repository.mjs"
+      - "server/tests/neon-workflow-execution-repository.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
       - "server/neon-staging-storage-compatibility.mjs"
       - "server/index.mjs"
       - "server/neon-staging-identity.mjs"
@@ -65,7 +68,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Test migration runner and runtime role grant contracts
-        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs
       - name: Wait for disposable PostgreSQL
         run: |
           for attempt in $(seq 1 30); do
