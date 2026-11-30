@@ -79,6 +79,36 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   }catch(error){if(error?.name==="AbortError"){const timeout=new Error("Supabase Auth user search timed out.");timeout.code="CLOUD_PROJECT_TIMEOUT";throw timeout;}throw error;}
   finally{clearTimeout(timer);}
  }
+ async function getWorkspaceDocument({ownerId,projectId}={}){
+  const access=await getAccess({ownerId,projectId});
+  if(!access)return null;
+  const rows=await request("project_workspace_documents?select=project_id,revision,document,updated_at&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
+  const row=Array.isArray(rows)?rows[0]:null;
+  return row?{projectId:row.project_id,revision:Number(row.revision),document:row.document||{},updatedAt:row.updated_at}: {projectId,revision:0,document:{},updatedAt:null};
+ }
+ async function saveWorkspaceDocument({ownerId,projectId,expectedRevision,document}={}){
+  const access=await getAccess({ownerId,projectId});
+  if(!access)throw Object.assign(new Error("Project not found or not accessible."),{code:"CLOUD_PROJECT_ACCESS_DENIED"});
+  if(!["owner","editor"].includes(access.accessRole))throw Object.assign(new Error("Owner or editor access is required to save project workspace data."),{code:"CLOUD_PROJECT_ACCESS_DENIED"});
+  if(!Number.isInteger(expectedRevision)||expectedRevision<0||expectedRevision>2147483646)throw Object.assign(new Error("Workspace revision is invalid."),{code:"CLOUD_WORKSPACE_REVISION_INVALID"});
+  if(!document||typeof document!=="object"||Array.isArray(document))throw Object.assign(new Error("Workspace document must be a JSON object."),{code:"INVALID_WORKSPACE_DOCUMENT"});
+  const current=await getWorkspaceDocument({ownerId,projectId});
+  if(!current||current.revision!==expectedRevision)throw Object.assign(new Error("Creative workspace changed since it was loaded. Refresh and retry."),{code:"CLOUD_WORKSPACE_REVISION_CONFLICT"});
+  const nextRevision=expectedRevision+1,updatedAt=new Date().toISOString();
+  let rows;
+  try{
+   if(expectedRevision===0){
+    rows=await request("project_workspace_documents",{method:"POST",body:{project_id:projectId,revision:nextRevision,document,updated_at:updatedAt}});
+   }else{
+    rows=await request("project_workspace_documents?project_id=eq."+encodeURIComponent(projectId)+"&revision=eq."+expectedRevision,{method:"PATCH",body:{revision:nextRevision,document,updated_at:updatedAt}});
+   }
+  }catch(error){
+   if(error?.status===409||error?.status===412)throw Object.assign(new Error("Creative workspace changed while saving. Refresh and retry."),{code:"CLOUD_WORKSPACE_REVISION_CONFLICT"});
+   throw error;
+  }
+  if(!Array.isArray(rows)||rows.length!==1)throw Object.assign(new Error("Creative workspace changed while saving. Refresh and retry."),{code:"CLOUD_WORKSPACE_REVISION_CONFLICT"});
+  return {projectId,revision:nextRevision,document,updatedAt:rows[0].updated_at||updatedAt};
+ }
  async function recordAudit({ownerId,projectId,eventType,subjectType="project",subjectId,details={}}={}){
   validId(ownerId,"Audit owner ID");if(projectId!==null&&projectId!==undefined)validId(projectId,"Audit project ID");
   if(typeof eventType!=="string"||!/^[a-z][a-z0-9_.-]{2,95}$/.test(eventType))throw new Error("Audit event type is invalid.");
@@ -164,6 +194,8 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   findAuthUserByEmail,
   mutateMembership,
   recordAudit,
+  getWorkspaceDocument,
+  saveWorkspaceDocument,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}
    await allowed(ownerId,projectId,"write");if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}
