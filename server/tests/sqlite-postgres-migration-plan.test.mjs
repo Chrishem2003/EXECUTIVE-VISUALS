@@ -82,3 +82,17 @@ test("migration contract explicitly excludes local password and session credenti
   assert.equal(contract.rules.executeMigration, false);
   assert.equal(contract.rules.requireVerifiedSourceBackup, true);
 });
+
+test("migration plan rejects contract changes that weaken credential or environment safeguards", async () => {
+  const unsafe = {
+    ...contract,
+    rules: { ...contract.rules, executeMigration: true }
+  };
+  assert.equal((await buildSqlitePostgresMigrationPlan({ inventory: inventory(), contract: unsafe })).code, "CONTRACT_SAFETY_POLICY_INVALID");
+
+  const unknownTarget = {
+    ...contract,
+    tables: contract.tables.map((table, index) => index === 0 ? { ...table, targetSystem: "third-app-database" } : table)
+  };
+  assert.equal((await buildSqlitePostgresMigrationPlan({ inventory: inventory(), contract: unknownTarget })).code, "CONTRACT_TARGET_SYSTEM_INVALID");
+});
