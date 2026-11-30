@@ -85,3 +85,22 @@ test("actual settlement honors the persisted commercial policy snapshot after wo
   assert.equal(actual.actualCredits,115);
   assert.equal(actual.grossMargin,0.7);
 });
+
+
+test("pinned preflight rate cards remain valid for settlement after their quote expiry", async () => {
+  const pricingRecords=[{provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}];
+  const policy={provider:"replicate",model:"owner/video-model",operation:"video.generate",operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,targetGrossMargin:0.55,minimumMarkup:0.25,creditsPerUsd:100};
+  const resolve=createProviderOperationCostResolver({
+    pricingRecords,provider:"replicate",model:"owner/video-model",operation:"video.generate",unit:"seconds",
+    usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd:100,
+    commercialPolicy:{targetGrossMargin:0.5,operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,minimumMarkup:0.25,creditsPerUsd:100},
+    now:()=>new Date("2027-01-01T00:00:00Z")
+  });
+  const actual=await resolve({mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}},pricingVersionSnapshot:"r1",commercialPolicySnapshot:policy});
+  assert.equal(actual.pricingVersion,"r1");
+  assert.equal(actual.grossMargin,0.55);
+  await assert.rejects(
+    ()=>resolve({mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}}}),
+    error=>error.code==="VIDEO_BUDGET_COST_UNRESOLVED"
+  );
+});
