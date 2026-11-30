@@ -22,12 +22,12 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150}={}){
    }
    if(sql.includes("select * from executive_visuals.video_generation_approvals where id="))return{rows:[storedApproval||{...base,id:approval,owner_id:owner,project_id:project,idempotency_key:base.idempotencyKey,request_hash:base.requestHash,snapshot_json:snapshot,currency:"USD",quoted_amount_micros:"1250000",budget_ceiling_micros:"2000000",status:"approved_pending_submission"}]};
    if(sql.includes("insert into executive_visuals.video_generation_approval_shots")){
-    storedShots.push({approval_id:values[0],shot_index:values[1],owner_id:values[2],project_id:values[3],provider:values[4],model:values[5],request_hash:values[6],estimated_cost_micros:String(values[7]),reserved_credits:null,budget_approval_id:null});
+    storedShots.push({approval_id:values[0],shot_index:values[1],owner_id:values[2],project_id:values[3],provider:values[4],model:values[5],request_hash:values[6],estimated_cost_micros:String(values[7]),reserved_credits:null,budget_approval_id:null,commercial_policy_snapshot:null});
     return{rows:[]};
    }
    if(sql.includes("select * from executive_visuals.video_generation_approval_shots"))return{rows:storedShots.length?storedShots:[{approval_id:approval,shot_index:0,owner_id:owner,project_id:project,provider:"runway",model:"gen4.5",request_hash:"b".repeat(64),estimated_cost_micros:"1250000",reserved_credits:null,budget_approval_id:null}]};
    if(sql.includes("insert into executive_visuals.video_generation_budget_approvals"))return{rows:[]};
-   if(sql.includes("update executive_visuals.video_generation_approval_shots set reserved_credits"))return{rows:[]};
+   if(sql.includes("update executive_visuals.video_generation_approval_shots set reserved_credits")){if(storedShots[0]){storedShots[0].reserved_credits=values[2];storedShots[0].budget_approval_id=values[3];storedShots[0].commercial_policy_snapshot=values[4]?JSON.parse(values[4]):null;}return{rows:[]};}
    if(sql.includes("enqueue_video_generation_job_v1")){if(failAt==="enqueue")throw new Error("insufficient credits");return{rows:[{job_id:job,job_status:"queued",idempotent_replay:false,budget_reservation_id:budget,credit_reservation_id:credit,available_credits:"850"}]};}
    if(sql.includes("update executive_visuals.video_generation_approval_shots set job_id"))return{rows:[]};
    if(sql.includes("update executive_visuals.video_generation_approvals set status"))return{rows:[]};
@@ -58,6 +58,21 @@ test("enqueue quotes credits server-side and atomically admits the approved shot
  assert.equal(enqueue.values[0],owner);assert.equal(enqueue.values[1],project);
  assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");
  assert.equal(f.calls.at(-1).sql,"commit");
+});
+
+test("Neon approval persists exact-model commercial pricing snapshot with maximum credit reservation",async()=>{
+ const policy={provider:"replicate",model:"owner/video-model",operation:"video.generate",operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,targetGrossMargin:0.55,minimumMarkup:0.25,creditsPerUsd:100};
+ const replicateBase={...base,snapshotJson:{shots:[{id:"shot-1",provider:"replicate",model:"owner/video-model",prompt:"A clip",estimatedCostMicros:1250000,approvedMaxAmountMicros:2000000}]}};
+ const f=fixture({quoteCustomerCredits:()=>({credits:449,commercialPolicySnapshot:policy})});
+ await f.repos.approvals.register(replicateBase);
+ const jobs=await f.repos.approvals.enqueue(approval,owner);
+ assert.equal(jobs[0].jobId,job);
+ const enqueue=f.calls.find(x=>x.sql.includes("enqueue_video_generation_job_v1"));
+ const input=JSON.parse(enqueue.values[3]);
+ assert.deepEqual(input.commercialPolicySnapshot,policy);
+ const update=f.calls.find(x=>x.sql.includes("set reserved_credits"));
+ assert.deepEqual(JSON.parse(update.values[4]),policy);
+ assert.equal(enqueue.values[6],449);
 });
 
 test("failed shot reservation rolls back the entire multi-shot transaction",async()=>{
