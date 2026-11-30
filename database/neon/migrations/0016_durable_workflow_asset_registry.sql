@@ -8,7 +8,8 @@ CREATE TABLE executive_visuals.workflow_assets (
   project_id uuid NOT NULL,
   object_path text NOT NULL UNIQUE CHECK (
     char_length(object_path) BETWEEN 1 AND 1024
-    AND object_path !~ '(^/|\\\\|(^|/)\\.\\.?(/|$))'
+    AND position(chr(92) in object_path)=0
+    AND object_path !~ '(^/|//|(^|/)\\.\\.?(/|$))'
   ),
   media_type text NOT NULL CHECK (media_type IN (
     'image/jpeg','image/png','image/webp','image/gif',
@@ -45,6 +46,7 @@ SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_existing executive_visuals.workflow_assets%ROWTYPE;
+  v_inserted integer;
 BEGIN
   IF p_asset_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL
     OR p_object_path IS NULL OR char_length(p_object_path) NOT BETWEEN 1 AND 1024
@@ -68,6 +70,7 @@ BEGIN
   ) VALUES (
     p_asset_id,p_owner_id,p_project_id,p_object_path,p_media_type,p_byte_size,p_sha256,p_original_name,coalesce(p_metadata,'{}'::jsonb)
   ) ON CONFLICT(id) DO NOTHING;
+  GET DIAGNOSTICS v_inserted = ROW_COUNT;
 
   SELECT * INTO v_existing FROM executive_visuals.workflow_assets WHERE id=p_asset_id FOR UPDATE;
   IF NOT FOUND OR v_existing.owner_id<>p_owner_id OR v_existing.project_id<>p_project_id
@@ -76,7 +79,7 @@ BEGIN
     OR v_existing.original_name<>p_original_name OR v_existing.state<>'ready' THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
   END IF;
-  RETURN QUERY SELECT v_existing.id,(v_existing.created_at < clock_timestamp()-interval '1 millisecond');
+  RETURN QUERY SELECT v_existing.id,(v_inserted=0);
 END;
 $function$;
 
