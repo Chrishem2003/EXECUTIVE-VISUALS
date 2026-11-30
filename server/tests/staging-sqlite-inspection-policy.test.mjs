@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CANONICAL_STAGING_RENDER_SERVICE_ID,
-  evaluateStagingSqliteInspectionAccess
+  evaluateStagingSqliteInspectionAccess,
+  evaluateStagingSqliteBackupExportAccess
 } from "../staging-sqlite-inspection-policy.mjs";
 
 const now = Date.parse("2026-11-30T18:00:00.000Z");
@@ -78,4 +79,54 @@ test("SQLite source inspection rejects future-dated authentication outside clock
     env
   });
   assert.deepEqual(result, { allowed: false, reason: "recent_owner_mfa_required" });
+});
+
+
+test("SQLite backup export refuses ephemeral or unverified source storage", () => {
+  const common = {
+    serviceId: CANONICAL_STAGING_RENDER_SERVICE_ID,
+    enabled: true,
+    user: owner,
+    now,
+    env
+  };
+  assert.deepEqual(evaluateStagingSqliteBackupExportAccess({
+    ...common,
+    sourcePersistence: "ephemeral",
+    requirePersistentDataDir: false
+  }), { allowed: false, reason: "source_persistence_unverified" });
+  assert.deepEqual(evaluateStagingSqliteBackupExportAccess({
+    ...common,
+    sourcePersistence: "unverified",
+    requirePersistentDataDir: true
+  }), { allowed: false, reason: "source_persistence_unverified" });
+  assert.deepEqual(evaluateStagingSqliteBackupExportAccess({
+    ...common,
+    sourcePersistence: "operator-confirmed-volume",
+    requirePersistentDataDir: false
+  }), { allowed: false, reason: "source_persistence_unverified" });
+});
+
+test("SQLite backup export requires canonical staging, explicit enablement, fresh owner AAL2 and persistent storage", () => {
+  const common = {
+    serviceId: CANONICAL_STAGING_RENDER_SERVICE_ID,
+    enabled: true,
+    sourcePersistence: "operator-confirmed-volume",
+    requirePersistentDataDir: true,
+    user: owner,
+    now,
+    env
+  };
+  assert.deepEqual(evaluateStagingSqliteBackupExportAccess(common), {
+    allowed: true,
+    reason: "authorized"
+  });
+  assert.deepEqual(evaluateStagingSqliteBackupExportAccess({
+    ...common,
+    serviceId: "srv-production"
+  }), { allowed: false, reason: "not_canonical_staging" });
+  assert.deepEqual(evaluateStagingSqliteBackupExportAccess({
+    ...common,
+    enabled: false
+  }), { allowed: false, reason: "feature_disabled" });
 });
