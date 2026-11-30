@@ -7,6 +7,7 @@ on:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
       - "scripts/apply-neon-postgres-migrations.test.mjs"
+      - "server/tests/neon-runtime-role-grants-migration.test.mjs"
       - ".github/workflows/neon-clean-staging-migrations.yml"
   pull_request:
     paths:
