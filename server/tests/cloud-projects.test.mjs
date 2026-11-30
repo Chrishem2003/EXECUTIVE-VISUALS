@@ -98,3 +98,13 @@ test("prevents project editors from archiving the owner's project",async()=>{
  await assert.rejects(()=>f.repository.archive({ownerId:editor,projectId:project,expectedRevision:3}),e=>e.code==="CLOUD_PROJECT_ACCESS_DENIED");
  assert.equal(f.calls.filter(x=>x.options.method==="PATCH").length,0);
 });
+
+test("reads owner and membership access from durable project records",async()=>{
+ const f=fixture();
+ const owned=await f.repository.getAccess({ownerId:owner,projectId:project});
+ assert.deepEqual(owned,{projectId:project,ownerId:owner,accessRole:"owner"});
+ const shared=await f.repository.getAccess({ownerId:editor,projectId:project});
+ assert.deepEqual(shared,{projectId:project,ownerId:owner,accessRole:"editor"});
+ const denied=await fixture({allowed:false}).repository.getAccess({ownerId:editor,projectId:project});
+ assert.equal(denied,null);
+});
