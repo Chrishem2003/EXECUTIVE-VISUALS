@@ -104,7 +104,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
      if(reservedCredits===null){
       const quote=quoteCustomerCredits({ownerId,projectId:approval.project_id,provider:row.provider,model:row.model,currency:approval.currency,amountMicros:approvedMaxAmountMicros,shot,approvalId:id,shotIndex:Number(row.shot_index)});
       if(quote&&typeof quote.then==="function")throw new Error("Customer-credit quote policy must be synchronous and deterministic.");
-      if(Number.isSafeInteger(quote))reservedCredits=quote;
+      if(Number.isSafeInteger(quote)&&quote>=1&&quote<=100000000)reservedCredits=quote;
       else if(quote&&typeof quote==="object"&&Number.isSafeInteger(quote.credits)&&quote.credits>=1&&quote.credits<=100000000&&quote.commercialPolicySnapshot&&typeof quote.commercialPolicySnapshot==="object") {
        reservedCredits=quote.credits;commercialPolicySnapshot=quote.commercialPolicySnapshot;
       } else throw fail("Server-side customer-credit quote is unavailable or outside the supported bounds.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
