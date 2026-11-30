@@ -78,3 +78,22 @@ test("blocks premium Neon providers when their exact-model commercial policy is 
     currency: "USD", amountMicros: 1_000_000, provider: "google-veo", model: "veo-3.1-generate-001"
   }), error => error.code === "PROVIDER_PROFIT_POLICY_REQUIRED");
 });
+
+
+test("ignores browser/approval-shot supplied pricing snapshots when establishing the reservation", () => {
+  const quote = createNeonCustomerCreditQuotePolicy({ env: {
+    NEON_CUSTOMER_CREDITS_PER_USD: "100",
+    PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON: JSON.stringify([{
+      provider: "replicate", model: "owner/video-model", operation: "video.generate",
+      targetGrossMargin: 0.5, operatingCostUsd: 0.01, paymentFeeRate: 0.03,
+      paymentFeeFixedUsd: 0.1, minimumMarkup: 0.25, creditsPerUsd: 100
+    }])
+  }});
+  const untrusted = { provider: "replicate", model: "owner/video-model", operation: "video.generate",
+    operatingCostUsd: 0, paymentFeeRate: 0, paymentFeeFixedUsd: 0,
+    targetGrossMargin: 0.01, minimumMarkup: 0, creditsPerUsd: 1 };
+  const result = quote({ currency: "USD", amountMicros: 2_000_000,
+    provider: "replicate", model: "owner/video-model", shot: { commercialPolicySnapshot: untrusted } });
+  assert.equal(result.credits, 449);
+  assert.notDeepEqual(result.commercialPolicySnapshot, untrusted);
+});
