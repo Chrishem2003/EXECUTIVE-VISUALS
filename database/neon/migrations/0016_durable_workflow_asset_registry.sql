@@ -9,7 +9,7 @@ CREATE TABLE executive_visuals.workflow_assets (
   object_path text NOT NULL UNIQUE CHECK (
     char_length(object_path) BETWEEN 1 AND 1024
     AND position(chr(92) in object_path)=0
-    AND object_path !~ '(^/|//|(^|/)\\.\\.?(/|$))'
+    AND object_path !~ '(^/|//|(^|/)[.][.]?(/|$))'
   ),
   media_type text NOT NULL CHECK (media_type IN (
     'image/jpeg','image/png','image/webp','image/gif',
