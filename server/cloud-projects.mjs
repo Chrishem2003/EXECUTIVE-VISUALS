@@ -28,6 +28,16 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   finally{clearTimeout(timer);}
  }
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
+ async function getAccess({ownerId,projectId}={}){
+  validId(ownerId,"Owner ID");validId(projectId,"Project ID");
+  const rows=await request("projects?select=id,owner_id&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");
+  const project=Array.isArray(rows)?rows[0]:null;if(!project)return null;
+  if(project.owner_id===ownerId)return {projectId,ownerId:project.owner_id,accessRole:"owner"};
+  const memberships=await request("project_members?select=role&project_id=eq."+encodeURIComponent(projectId)+"&member_id=eq."+encodeURIComponent(ownerId)+"&limit=1");
+  const role=Array.isArray(memberships)?memberships[0]?.role:null;
+  if(!["owner","editor","reviewer","viewer"].includes(role))return null;
+  return {projectId,ownerId:project.owner_id,accessRole:role};
+ }
  async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;if(row.owner_id!==ownerId)await allowed(ownerId,projectId,"read");return map(row);}
  return Object.freeze({
   async checkReadiness(){
@@ -67,7 +77,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    validId(ownerId,"Owner ID");limit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:50));offset=Math.max(0,Math.min(100000,Number.isInteger(offset)?offset:0));
    const [owned,memberships]=await Promise.all([
     request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&owner_id=eq."+encodeURIComponent(ownerId)+"&archived_at=is.null&order=updated_at.desc&limit="+limit+"&offset="+offset),
-    request("project_members?select=project_id&member_id=eq."+encodeURIComponent(ownerId)+"&order=created_at.desc&limit="+limit+"&offset="+offset)
+    request("project_members?select=project_id,role&member_id=eq."+encodeURIComponent(ownerId)+"&order=created_at.desc&limit="+limit+"&offset="+offset)
    ]);
    const ids=[...new Set((Array.isArray(memberships)?memberships:[]).map(x=>x.project_id).filter(x=>UUID.test(x)))];
    let shared=[];
@@ -77,9 +87,11 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    // Service-role queries are scoped to projects owned by ownerId or project IDs
    // present in that same user's membership rows. A local SQLite auth row here
    // would prevent recovery after a local database replacement.
-   return unique.map(map);
+   const roleByProject=new Map((Array.isArray(memberships)?memberships:[]).map(row=>[row.project_id,row.role]));
+   return unique.map(row=>({...map(row),accessRole:row.owner_id===ownerId?"owner":roleByProject.get(row.id)||null}));
   },
   get,
+  getAccess,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}
    await allowed(ownerId,projectId,"write");if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}
