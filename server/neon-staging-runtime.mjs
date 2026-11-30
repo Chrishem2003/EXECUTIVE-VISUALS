@@ -32,6 +32,7 @@ export async function createNeonStagingRuntime({
   workerId = null,
   workerProcessOptions = {},
   workflowNodeExecutor = null,
+  createWorkflowNodeExecutor = null,
   workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
@@ -92,12 +93,18 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
-    if (workflowWorkerRequested && (typeof workflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
+    let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
+    if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
+      resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
+        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits
+      });
+    }
+    if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
       throw new Error("Neon workflow worker requires an explicit node executor, project authorization contract and worker identity.");
     }
-    const workflowWorker = workflowWorkerRequested && typeof workflowNodeExecutor === "function"
+    const workflowWorker = workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({ workerId, queue, repository: workflowExecutions,
-          authorizeJob: workerAuthorizeJob, executeNode: workflowNodeExecutor,
+          authorizeJob: workerAuthorizeJob, executeNode: resolvedWorkflowNodeExecutor,
           leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
           heartbeatIntervalMs: workflowWorkerProcessOptions.heartbeatIntervalMs || 15000 })
       : null;
