@@ -56,7 +56,7 @@ export function createReplicateCloudVideoAdapter({
    if(!input||input.provider!=="replicate"||input.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
    const seconds=Number(input.durationSeconds),rate=Number(costPerSecond);
    if(!Number.isFinite(seconds)||seconds<=0||seconds>180||!Number.isFinite(rate)||rate<=0||!pricingVersion)throw fail("Replicate requires a bounded duration and current versioned cost schedule before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return Object.freeze({estimatedUsd:Math.round(seconds*rate*1e6)/1e6,currency:"USD",model:selectedModel,pricingVersion,estimated:true});
+   return Object.freeze({estimatedUsd:Math.round(seconds*rate*1e6)/1e6,currency:"USD",model:selectedModel,pricingVersion,estimated:true,billable:false});
   },
   async submit(input,{signal}={}){
    if(!enabled)throw fail("Replicate execution is disabled.","VIDEO_GATEWAY_DISABLED");
@@ -90,7 +90,7 @@ export function createReplicateCloudVideoAdapter({
    const usage=Number(args?.task?.usage?.predictTimeSeconds??args?.task?.predictTimeSeconds);
    const rate=Number(costPerSecond);
    if(!Number.isFinite(usage)||usage<=0||!Number.isFinite(rate)||rate<=0||!pricingVersion)throw fail("Replicate actual cost cannot be resolved from verified usage and a versioned rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return resolveActualCost({...args,provider:"replicate",model:selectedModel,usage:{predictTimeSeconds:usage},pricing:{costPerSecondUsd:rate,version:pricingVersion}});
+   return resolveActualCost({...args,provider:"replicate",model:selectedModel,mode:"actual",usage:{predictTimeSeconds:usage},pricing:{costPerSecondUsd:rate,version:pricingVersion}});
   }
  });
 }
