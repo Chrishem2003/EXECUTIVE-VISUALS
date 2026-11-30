@@ -52,3 +52,17 @@ test("shared project authorization denies timeline reads before any Postgres que
  await assert.rejects(()=>service.timelines.list({ownerId,projectId}),error=>error.code==="CLOUD_TIMELINE_ACCESS_DENIED");
  assert.equal(databaseRequests,0);
 });
+
+test("shared project authorization denies private asset listing before database access",async()=>{
+ let databaseRequests=0;
+ const projectRepository={getAccess:async()=>null};
+ const service=createCloudTimelineService({
+  url:"https://example.supabase.co",serviceRoleKey:"service-secret",
+  fetchImpl:async()=>{databaseRequests++;return{ok:true,status:200,async text(){return"[]";}};},
+  storage:{upload:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({url:"https://example.supabase.co/private"})},
+  projects:projectRepository,
+  authorize:async({action})=>action==="read"&&false
+ });
+ await assert.rejects(()=>service.assets.list({ownerId,projectId}),error=>error.code==="CLOUD_ASSET_ACCESS_DENIED");
+ assert.equal(databaseRequests,0);
+});
