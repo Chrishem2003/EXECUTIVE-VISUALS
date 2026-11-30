@@ -34,7 +34,7 @@ The staging runtime can compose the worker only when all of these are supplied:
 - An explicitly registered `workflowNodeExecutor`
 - The Neon worker database role with the migration's worker-only state-transition grants
 
-The worker process factory can receive `createWorkflowNodeExecutor`; it must return the complete production node adapter. No default or mock adapter is supplied.
+The worker process factory can receive `createWorkflowNodeExecutor`; the runtime calls it only after composing the live Neon queue, workflow repository and private storage, and it must return the complete production node adapter. No default or mock adapter is supplied.
 
 ## Acceptance tests
 
