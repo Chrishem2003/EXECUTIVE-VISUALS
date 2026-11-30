@@ -127,7 +127,7 @@ test("commercial provider reserves customer credits against the full approved pr
     assert.equal(context.job.estimated_cost.amount, 2);
     return {
       billable: false, estimatedUsd: 0.4, currency: "USD", model: "owner/video-model",
-      estimatedCredits: 300, customerAmountUsd: 0.3, grossMargin: 0.5,
+      estimatedCredits: 80, customerAmountUsd: 0.8, grossMargin: 0.5,
       maximumProviderCostUsd: 2, maximumCustomerAmountUsd: 3,
       maximumCustomerCredits: 3000, maximumGrossMargin: 0.5
     };
