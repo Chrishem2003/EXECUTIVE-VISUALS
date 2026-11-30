@@ -93,7 +93,7 @@ export function createElevenLabsAudioAdapter({
   async generateSoundEffect({prompt,durationSeconds,modelId="eleven_text_to_sound_v3",promptInfluence=0.3,estimate,signal}={}){
    assertEnabled();
    const text=bounded(prompt,2000,"Sound-effect prompt");
-   if(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30)throw fail("Sound-effect duration must be between 0.1 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
+   if(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30)throw fail("Sound-effect duration must be between 0.5 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
    if(modelId!=="eleven_text_to_sound_v3")throw fail("Only the current SFX v3 model is enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
    if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
    return execute({operation:"sound_effect.generate",input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async()=>{
@@ -141,6 +141,7 @@ export function createElevenLabsAudioAdapter({
   },
   async getDubbingStatus(projectId,languageId,{signal}={}){
    assertEnabled();const project=safeId(projectId),language=safeId(languageId);
+   try{
    const [projectState,languageState]=await Promise.all([
     request("/v1/dubbing/project/"+encodeURIComponent(project),{signal}),
     request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language/"+encodeURIComponent(language),{signal})
@@ -152,6 +153,12 @@ export function createElevenLabsAudioAdapter({
    if(typeof getDubbingTask!=="function")throw fail("Dubbing completion requires a durable task lookup.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const task=await getDubbingTask({projectId,languageId,ownerId,projectScopeId});
    if(!task||task.provider!=="elevenlabs"||!task.reservationId||task.ownerId!==ownerId)throw fail("Dubbing task is not authorized for this owner.","ELEVENLABS_TASK_FORBIDDEN");
+   if(task.state==="completed"&&task.outputAssetId)return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:task.outputAssetId,settled:true,replayed:true});
+   if(typeof persistDubbingTask!=="function"||typeof getDubbingTask!=="function")throw fail("Dubbing completion requires durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   if(typeof task.state==="string"&&task.state!=="submitted")throw fail("Dubbing completion is already running or requires reconciliation.","ELEVENLABS_COMPLETION_NOT_CLAIMABLE");
+   if(typeof claimDubbingCompletion!=="function"||typeof markDubbingState!=="function")throw fail("Dubbing completion requires atomic durable claim and state persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   const completionClaim=await claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId});
+   if(!completionClaim?.claimed)throw fail("Dubbing completion has already been claimed; reconcile the existing task instead of downloading or settling it twice.","ELEVENLABS_COMPLETION_ALREADY_CLAIMED");
    const [projectState,languageState]=await Promise.all([
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId)),{}),
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId))+"/language/"+encodeURIComponent(safeId(languageId)),{})
@@ -173,7 +180,12 @@ export function createElevenLabsAudioAdapter({
    if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
    const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create","dubbing_v2")});
    if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
+   await markDubbingState({ownerId,projectId,languageId,state:"completed",assetId:asset.assetId});
    return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:asset.assetId,settled:true});
+   }catch(error){
+    try{await markDubbingState({ownerId,projectId,languageId,state:"reconciliation_required",errorCode:error?.code||"ELEVENLABS_COMPLETION_UNRESOLVED"});}catch{}
+    throw error;
+   }
   }
  });
 }
