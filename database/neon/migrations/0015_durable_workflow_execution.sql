@@ -69,7 +69,7 @@ BEGIN
     OR p_workflow_revision IS NULL OR p_workflow_revision < 1
     OR p_snapshot_hash IS NULL OR p_snapshot_hash !~ '^[a-f0-9]{64}$'
     OR p_snapshot IS NULL OR jsonb_typeof(p_snapshot) <> 'object'
-    OR jsonb_typeof(p_snapshot->'nodes') <> 'array' OR jsonb_typeof(p_snapshot->'edges') <> 'array'
+    OR jsonb_typeof(p_snapshot->'nodes') IS DISTINCT FROM 'array' OR jsonb_typeof(p_snapshot->'edges') IS DISTINCT FROM 'array'
     OR octet_length(p_snapshot::text) > 1048576
     OR p_nodes IS NULL OR jsonb_typeof(p_nodes) <> 'array'
     OR jsonb_array_length(p_nodes) < 1 OR jsonb_array_length(p_nodes) > 500
