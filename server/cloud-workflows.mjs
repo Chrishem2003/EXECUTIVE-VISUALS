@@ -99,7 +99,7 @@ export function createCloudWorkflowRepository({
   const existing=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1");
   if(Array.isArray(existing)&&existing.length){
    const row=existing[0];
-   if(row.owner_id!==ownerId||row.project_id!==projectId||row.graph_hash!==actualHash||JSON.stringify(row.graph)!==JSON.stringify(graph))
+   if(row.owner_id!==ownerId||row.project_id!==projectId||row.name!==name.trim()||Number(row.revision)!==revision||row.graph_hash!==actualHash||JSON.stringify(row.graph)!==JSON.stringify(graph))
     throw fail("Workflow ID already exists with different content or ownership.","CLOUD_WORKFLOW_IDEMPOTENCY_CONFLICT");
    return map(row);
   }
