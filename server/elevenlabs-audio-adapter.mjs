@@ -146,7 +146,7 @@ export function createElevenLabsAudioAdapter({
   async completeDubbing({projectId,languageId,ownerId,projectScopeId}={}){
    assertEnabled();
    if(typeof getDubbingTask!=="function")throw fail("Dubbing completion requires a durable task lookup.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
-   const task=await getDubbingTask({projectId,languageId,ownerId,projectIdScope:projectScopeId});
+   const task=await getDubbingTask({projectId,languageId,ownerId,projectScopeId});
    if(!task||task.provider!=="elevenlabs"||!task.reservationId||task.ownerId!==ownerId)throw fail("Dubbing task is not authorized for this owner.","ELEVENLABS_TASK_FORBIDDEN");
    const [projectState,languageState]=await Promise.all([
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId)),{}),
