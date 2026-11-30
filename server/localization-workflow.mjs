@@ -24,9 +24,12 @@ export function createLocalizationWorkflow({repository,stages={},authorizeProjec
   async runNext({ownerId,projectId,locale:targetLocale,workerId}={}){
    await authorize({ownerId,projectId});const target=locale(targetLocale);
    const row=await repository.getLocale({ownerId,projectId,targetLocale:target});if(!row)throw fail("Localization target does not exist.","LOCALIZATION_TARGET_NOT_FOUND");
-   const stage=STAGES.find(name=>row.stages?.find(s=>s.name===name)?.status==="queued");
+   const stage=STAGES.find(name=>row.stages?.find(s=>s.name===name)?.status!=="completed");
    if(!stage)return Object.freeze({status:"idle",targetLocale:target,completed:row.stages?.filter(s=>s.status==="completed").length||0});
+   const stageState=row.stages?.find(s=>s.name===stage)?.status;
+   if(stage==="human_review"&&stageState==="awaiting_review")return Object.freeze({status:"awaiting_review",targetLocale:target,stage});
    if(stage==="human_review")return Object.freeze({status:"awaiting_review",targetLocale:target,stage});
+   if(stageState!=="queued")return Object.freeze({status:stageState==="running"?"already_claimed":"stage_blocked",targetLocale:target,stage});
    const claim=await repository.claimStage({ownerId,projectId,targetLocale:target,stage,workerId});
    if(!claim?.claimed)return Object.freeze({status:"already_claimed",targetLocale:target,stage});
    try{
