@@ -358,6 +358,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
    assert.equal(typeof context.queue.claim,"function");
    assert.equal(typeof context.repository.setNodeState,"function");
    assert.equal(typeof context.storage.checkReadiness,"function");
+   assert.equal(typeof context.workflowAssets.get,"function");
    assert.equal(typeof context.financials.settleJob,"function");
    assert.equal(typeof context.authorizeJob,"function");
    return async()=>({ok:true});
