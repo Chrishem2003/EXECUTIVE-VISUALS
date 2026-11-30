@@ -45,10 +45,15 @@ export function createProviderOperationCostResolver({
   if(args.commercialPolicySnapshot&&(
     args.commercialPolicySnapshot.provider!==provider||args.commercialPolicySnapshot.model!==model||
     args.commercialPolicySnapshot.operation!==operation||!Number.isFinite(args.commercialPolicySnapshot.targetGrossMargin)||
-    !Number.isSafeInteger(args.commercialPolicySnapshot.creditsPerUsd)
+    !Number.isSafeInteger(args.commercialPolicySnapshot.creditsPerUsd)||
+    typeof args.commercialPolicySnapshot.policyVersion!=="string"||!args.commercialPolicySnapshot.policyVersion||
+    typeof args.commercialPolicySnapshot.pricingVersion!=="string"||!args.commercialPolicySnapshot.pricingVersion||
+    typeof args.commercialPolicySnapshot.sourceUrl!=="string"||!args.commercialPolicySnapshot.sourceUrl.startsWith("https://")
   ))throw fail("Persisted commercial policy snapshot does not match the provider operation.","PROVIDER_PROFIT_POLICY_INVALID");
   const policySnapshot=effectiveCommercialPolicy?Object.freeze({
    provider,model,operation,
+   policyVersion:String(effectiveCommercialPolicy.policyVersion||effectiveCommercialPolicy.version||"commercial-v1"),
+   pricingVersion:quote.rateCard.version,sourceUrl:quote.rateCard.sourceUrl,
    operatingCostUsd:effectiveCommercialPolicy.operatingCostUsd??0,
    paymentFeeRate:effectiveCommercialPolicy.paymentFeeRate??0,
    paymentFeeFixedUsd:effectiveCommercialPolicy.paymentFeeFixedUsd??0,
