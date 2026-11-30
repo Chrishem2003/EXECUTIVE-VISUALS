@@ -11,53 +11,60 @@ function vectorRow(r){return r?{id:r.id,projectId:r.project_id,title:r.title,rev
 function assertUuid(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","BATCH178_ID_INVALID");}
 export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
  if(!pool||typeof pool.query!=="function")throw new TypeError("A Neon PostgreSQL query pool is required.");
- async function tx(work){if(typeof pool.connect!=="function")throw new TypeError("A Neon PostgreSQL pool with transaction connections is required for writes.");const client=await pool.connect();try{await client.query("BEGIN");const result=await work(client);await client.query("COMMIT");return result;}catch(error){try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}}
+ async function tx(ownerId,work){
+  assertUuid(ownerId,"Owner ID");
+  if(typeof pool.connect!=="function")throw new TypeError("A Neon PostgreSQL pool with transaction connections is required for owner-scoped access.");
+  const client=await pool.connect();
+  try{await client.query("BEGIN");await client.query("select pg_catalog.set_config('app.owner_id',$1,true)",[ownerId]);const result=await work(client);await client.query("COMMIT");return result;}
+  catch(error){try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}
+ }
+ async function scopedQuery(ownerId,sql,values=[]){return tx(ownerId,client=>client.query(sql,values));}
  const audio=Object.freeze({
   async recordDubbingSubmission(a={}){
    assertUuid(a.ownerId,"Owner ID");if(a.projectScopeId)assertUuid(a.projectScopeId,"Project ID");
-   try{const r=await pool.query(`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,state)
+   try{const r=await scopedQuery(a.ownerId,`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,state)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'submitting') RETURNING id,state`,
     [randomUUID(),a.ownerId,a.projectScopeId||null,a.provider,a.operation||"dubbing.create",a.requestHash,a.sourceAssetId,a.targetLanguage,a.sourceLanguage||null,a.sourceAudioSeconds,a.quoteId,a.reservationId,a.rateCardVersion]);
     return {created:true,id:r.rows[0].id,state:r.rows[0].state};
    }catch(error){if(error.code==="23505")throw fail("This exact dubbing request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");throw error;}
   },
   async persistDubbingTask(a={}){
-   const r=await pool.query(`UPDATE executive_visuals.provider_audio_submissions SET provider_project_id=$1,provider_language_id=$2,state='submitted',updated_at=clock_timestamp()
+   const r=await scopedQuery(a.ownerId,`UPDATE executive_visuals.provider_audio_submissions SET provider_project_id=$1,provider_language_id=$2,state='submitted',updated_at=clock_timestamp()
     WHERE owner_id=$3 AND provider='elevenlabs' AND request_hash=$4 AND state='submitting' RETURNING *`,[a.projectId,a.languageId,a.ownerId,a.requestHash]);
    if(r.rowCount!==1)throw fail("Dubbing task could not be linked to its durable pre-submission journal.","ELEVENLABS_TASK_PERSISTENCE_FAILED");
    return audioRow(r.rows[0]);
   },
   async getDubbingTask({projectId,languageId,ownerId,projectScopeId}={}){
-   const r=await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) LIMIT 1",[ownerId,projectId,languageId,projectScopeId||null]);return audioRow(r.rows[0]);
+   const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) LIMIT 1",[ownerId,projectId,languageId,projectScopeId||null]);return audioRow(r.rows[0]);
   },
   async claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId}={}){
-   const r=await pool.query("UPDATE executive_visuals.provider_audio_submissions SET state='processing',updated_at=clock_timestamp() WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) AND state='submitted' RETURNING id",[ownerId,projectId,languageId,projectScopeId||null]);
+   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state='processing',updated_at=clock_timestamp() WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) AND state='submitted' RETURNING id",[ownerId,projectId,languageId,projectScopeId||null]);
    return {claimed:r.rowCount===1,reason:r.rowCount===1?null:"already_claimed_or_terminal"};
   },
   async listDubbingTasks({ownerId,projectId,limit=50}={}){
    const boundedLimit=Math.max(1,Math.min(100,Number(limit)||50));
-   const r=projectId?await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,boundedLimit]):await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,boundedLimit]);return r.rows.map(audioRow);
+   const r=projectId?await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,boundedLimit]):await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,boundedLimit]);return r.rows.map(audioRow);
   },
   async markDubbingState({ownerId,projectId,languageId,state,assetId,errorCode}={}){
    if(!["processing","completed","failed","reconciliation_required"].includes(state))throw fail("Dubbing state is invalid.");
-   const r=await pool.query("UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId]);
+   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId]);
    if(r.rowCount!==1)throw fail("Dubbing task was not found for this owner.","ELEVENLABS_TASK_NOT_FOUND");return audioRow(r.rows[0]);
   }
  });
  const localization=Object.freeze({
   async createLocale(a={}){
    for(const [v,l] of [[a.ownerId,"Owner ID"],[a.projectId,"Project ID"],[a.sourceAssetId,"Source asset ID"]])assertUuid(v,l);
-   const r=await pool.query(`INSERT INTO executive_visuals.localization_locales(id,owner_id,project_id,source_asset_id,source_locale,target_locale,glossary_version,voice_consent_ref,stages_json)
+   const r=await scopedQuery(a.ownerId,`INSERT INTO executive_visuals.localization_locales(id,owner_id,project_id,source_asset_id,source_locale,target_locale,glossary_version,voice_consent_ref,stages_json)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(project_id,target_locale) DO NOTHING RETURNING *`,
     [randomUUID(),a.ownerId,a.projectId,a.sourceAssetId,a.sourceLocale||null,a.targetLocale,a.glossaryVersion,a.voiceConsentRef||null,JSON.stringify(a.stages||[])]);
-   const row=r.rows[0]|| (await pool.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[a.ownerId,a.projectId,a.targetLocale])).rows[0];
+   const row=r.rows[0]|| (await scopedQuery(a.ownerId,"SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[a.ownerId,a.projectId,a.targetLocale])).rows[0];
    if(!row||row.source_asset_id!==a.sourceAssetId||row.glossary_version!==a.glossaryVersion||row.voice_consent_ref!==(a.voiceConsentRef||null))throw fail("A localization target already exists with different source, glossary or consent inputs.","LOCALIZATION_TARGET_CONFLICT");
    return localeRow(row);
   },
-  async getLocale({ownerId,projectId,targetLocale}={}){const r=await pool.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[ownerId,projectId,targetLocale]);return localeRow(r.rows[0]);},
-  async listLocales({ownerId,projectId}={}){const r=await pool.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at,target_locale",[ownerId,projectId]);return r.rows.map(localeRow);},
+  async getLocale({ownerId,projectId,targetLocale}={}){const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[ownerId,projectId,targetLocale]);return localeRow(r.rows[0]);},
+  async listLocales({ownerId,projectId}={}){const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at,target_locale",[ownerId,projectId]);return r.rows.map(localeRow);},
   async claimStage({ownerId,projectId,targetLocale,stage,workerId}={}){
-   return tx(async c=>{
+   return tx(ownerId,async c=>{
     const q=await c.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3 FOR UPDATE",[ownerId,projectId,targetLocale]);const row=q.rows[0];if(!row)return {claimed:false,reason:"not_found"};
     const items=parseJson(row.stages_json)||[];if(row.claim_stage&&row.lease_expires_at&&new Date(row.lease_expires_at)<=now()){const expired=items.find(x=>x.name===row.claim_stage);if(expired?.status==="running")expired.status="queued";}
     const item=items.find(x=>x.name===stage);if(!item||item.status!=="queued")return {claimed:false,reason:"not_queued"};
@@ -67,7 +74,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    });
   },
   async finishStage({ownerId,projectId,targetLocale,stage,claim,reviewerId,approved,result}={}){
-   return tx(async c=>{
+   return tx(ownerId,async c=>{
     const q=await c.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3 FOR UPDATE",[ownerId,projectId,targetLocale]);const row=q.rows[0];if(!row)throw fail("Localization target not found.","LOCALIZATION_TARGET_NOT_FOUND");
     const items=parseJson(row.stages_json)||[];
     if(stage==="human_review"){const i=items.findIndex(x=>x.name==="human_review");if(!reviewerId||approved!==true||i<0||items[i].status!=="awaiting_review"||items.slice(0,i).some(x=>x.status!=="completed"))throw fail("All localization stages must finish before explicit human review approval.","LOCALIZATION_REVIEW_REQUIRED");}
@@ -78,14 +85,14 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    });
   },
   async failStage({ownerId,projectId,targetLocale,stage,claim,reasonCode}={}){
-   return tx(async c=>{const q=await c.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3 FOR UPDATE",[ownerId,projectId,targetLocale]);const row=q.rows[0];if(!row||row.claim_stage!==stage||row.claim_token!==claim?.token||!row.lease_expires_at||new Date(row.lease_expires_at)<=now())throw fail("Localization stage lease is stale.","LOCALIZATION_STAGE_LEASE_STALE");
+   return tx(ownerId,async c=>{const q=await c.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3 FOR UPDATE",[ownerId,projectId,targetLocale]);const row=q.rows[0];if(!row||row.claim_stage!==stage||row.claim_token!==claim?.token||!row.lease_expires_at||new Date(row.lease_expires_at)<=now())throw fail("Localization stage lease is stale.","LOCALIZATION_STAGE_LEASE_STALE");
     const items=parseJson(row.stages_json)||[],item=items.find(x=>x.name===stage);if(!item)throw fail("Localization stage is invalid.");item.status="failed";item.errorCode=String(reasonCode||"LOCALIZATION_STAGE_FAILED").slice(0,100);
     const updated=await c.query("UPDATE executive_visuals.localization_locales SET stages_json=$1::jsonb,claim_stage=NULL,claim_token=NULL,claim_worker=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=clock_timestamp() WHERE id=$2 RETURNING *",[JSON.stringify(items),row.id]);return localeRow(updated.rows[0]);});
   },
   async requeueFailedStages({ownerId,projectId,targetLocale,stages:failed}={}){
-   const q=await pool.query("SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[ownerId,projectId,targetLocale]);const row=q.rows[0];if(!row)return null;
+   const q=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[ownerId,projectId,targetLocale]);const row=q.rows[0];if(!row)return null;
    const items=parseJson(row.stages_json)||[];for(const name of failed){const item=items.find(x=>x.name===name);if(item?.status==="failed"){item.status="queued";delete item.errorCode;}}
-   const u=await pool.query("UPDATE executive_visuals.localization_locales SET stages_json=$1::jsonb,revision=revision+1,updated_at=clock_timestamp() WHERE id=$2 RETURNING *",[JSON.stringify(items),row.id]);return localeRow(u.rows[0]);
+   const u=await scopedQuery(ownerId,"UPDATE executive_visuals.localization_locales SET stages_json=$1::jsonb,revision=revision+1,updated_at=clock_timestamp() WHERE id=$2 RETURNING *",[JSON.stringify(items),row.id]);return localeRow(u.rows[0]);
   }
  });
  const vectors=Object.freeze({
@@ -93,11 +100,11 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    assertUuid(ownerId,"Owner ID");assertUuid(projectId,"Project ID");
    if(typeof title!=="string"||!title.trim()||title.length>160)throw fail("Vector design title is invalid.","VECTOR_ARTIFACT_INVALID");
    const safeSvg=sanitizeSvg(svg);if([width,height].some(n=>!Number.isInteger(n)||n<1||n>10000))throw fail("Vector dimensions must be between 1 and 10000 pixels.","VECTOR_ARTIFACT_INVALID");
-   return tx(async c=>{await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",[projectId+":"+title.trim()]);const r=await c.query("SELECT coalesce(max(revision),0)+1 AS revision FROM executive_visuals.vector_design_artifacts WHERE project_id=$1 AND title=$2",[projectId,title.trim()]);const id=randomUUID();
+   return tx(ownerId,async c=>{await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",[projectId+":"+title.trim()]);const r=await c.query("SELECT coalesce(max(revision),0)+1 AS revision FROM executive_visuals.vector_design_artifacts WHERE project_id=$1 AND title=$2",[projectId,title.trim()]);const id=randomUUID();
     const row=await c.query("INSERT INTO executive_visuals.vector_design_artifacts(id,owner_id,project_id,title,revision,svg_text,content_hash,width,height) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[id,ownerId,projectId,title.trim(),Number(r.rows[0].revision),safeSvg,hash(safeSvg),width,height]);return vectorRow(row.rows[0]);});
   },
-  async list({ownerId,projectId,limit=50}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(vectorRow);},
-  async get({ownerId,projectId,artifactId}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 AND id=$3",[ownerId,projectId,artifactId]);return vectorRow(r.rows[0]);}
+  async list({ownerId,projectId,limit=50}={}){const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(vectorRow);},
+  async get({ownerId,projectId,artifactId}={}){const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 AND id=$3",[ownerId,projectId,artifactId]);return vectorRow(r.rows[0]);}
  });
  return Object.freeze({audio,localization,vectors,async checkReadiness(){
   const r=await pool.query("SELECT to_regclass('executive_visuals.provider_audio_submissions') IS NOT NULL AS audio,to_regclass('executive_visuals.localization_locales') IS NOT NULL AS localization,to_regclass('executive_visuals.vector_design_artifacts') IS NOT NULL AS vectors");
