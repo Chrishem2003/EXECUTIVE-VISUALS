@@ -68,6 +68,17 @@ test("rejects partial-run checkpoint mismatch, duplicate nodes and snapshot hash
  assert.equal(f.calls.length,0);
 });
 
+test("lists durable workflow history only after project read authorization",async()=>{
+ const f=fixture();
+ const result=await f.app.list({workflowId:workflow,actorId:owner,projectId:project});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.runs,[]);
+ assert.deepEqual(f.calls[0],["list",{workflowId:workflow,ownerId:owner}]);
+ const denied=fixture({read:false});
+ assert.equal((await denied.app.list({workflowId:workflow,actorId:owner,projectId:project})).status,404);
+ assert.equal(denied.calls.length,0);
+});
+
 test("reads durable execution only after project read authorization and owner scoping",async()=>{
  const f=fixture({read:false});
  assert.equal((await f.app.get({runId,actorId:owner,projectId:project})).status,404);
