@@ -29,15 +29,28 @@ export async function createNeonStagingReadinessProbe({
     throw new Error("Neon staging readiness probe requires NEON_STAGING_RUNTIME_ENABLED=true.");
   }
 
-  const runtime = await createRuntime({
-    env,
-    includeStorage: true,
-    enableVideoApprovals: false,
-    enableBatch178Persistence: true
-  });
+  let runtime = null;
+  let initializationError = null;
+  try {
+    runtime = await createRuntime({
+      env,
+      includeStorage: true,
+      enableVideoApprovals: false,
+      enableBatch178Persistence: true
+    });
+  } catch (error) {
+    initializationError = error;
+  }
   let closed = false;
   async function checkReadiness() {
     if (closed) throw new Error("Neon staging readiness probe is closed.");
+    if (initializationError) {
+      return Object.freeze({
+        enabled: true,
+        ready: false,
+        errorCode: initializationError?.code || "NEON_STAGING_RUNTIME_INITIALIZATION_FAILED"
+      });
+    }
     const result = await runtime.checkReadiness();
     const checks = Object.freeze({
       queue: result.queue?.ready === true,
@@ -65,7 +78,7 @@ export async function createNeonStagingReadinessProbe({
     async close() {
       if (closed) return;
       closed = true;
-      await runtime.close();
+      if (runtime) await runtime.close();
     }
   });
 }
