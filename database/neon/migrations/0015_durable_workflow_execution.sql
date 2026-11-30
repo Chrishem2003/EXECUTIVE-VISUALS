@@ -284,13 +284,90 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.resume_workflow_after_approval_v1(
+  p_run_id uuid,p_owner_id uuid,p_node_id text,p_approver_id uuid,
+  p_approval_key text,p_approval_output jsonb,p_max_attempts integer DEFAULT 3
+)
+RETURNS TABLE(job_id uuid,status text,replayed boolean)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+DECLARE
+  v_run executive_visuals.workflow_runs%ROWTYPE;
+  v_node executive_visuals.workflow_node_runs%ROWTYPE;
+  v_enqueue record;
+  v_input jsonb;
+  v_key text;
+BEGIN
+  IF p_run_id IS NULL OR p_owner_id IS NULL OR p_approver_id IS NULL
+    OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
+    OR p_approval_key IS NULL OR char_length(p_approval_key) NOT BETWEEN 8 AND 180
+    OR p_approval_output IS NULL OR jsonb_typeof(p_approval_output)<>'object'
+    OR octet_length(p_approval_output::text)>65536
+    OR p_approval_output->>'approved'<>'true'
+    OR p_approval_output->>'approvedBy' IS DISTINCT FROM p_approver_id::text
+    OR p_max_attempts IS NULL OR p_max_attempts NOT BETWEEN 1 AND 10 THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND owner_id=p_owner_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  SELECT * INTO v_node FROM executive_visuals.workflow_node_runs
+  WHERE run_id=p_run_id AND node_id=p_node_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  -- A lost HTTP response can safely replay the same approval request.
+  IF v_run.status='queued' AND v_node.status='completed'
+    AND v_node.output->>'approvalKey'=p_approval_key THEN
+    RETURN QUERY SELECT v_run.job_id,v_run.status,true;
+    RETURN;
+  END IF;
+  IF v_run.status<>'awaiting_approval' OR v_node.status<>'awaiting_approval' THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_NOT_PENDING' USING ERRCODE='40001';
+  END IF;
+
+  v_key:='workflow-resume:'||p_run_id::text||':'||p_node_id||':'||p_approval_key;
+  v_input:=jsonb_build_object('runId',p_run_id,'workflowId',v_run.workflow_id,
+    'snapshotHash',v_run.snapshot_hash,'resumeNodeId',p_node_id);
+  SELECT * INTO v_enqueue FROM executive_visuals.enqueue_job_v1(
+    p_owner_id,v_run.project_id,'workflow.execute',v_input,v_key,p_max_attempts
+  );
+  IF v_enqueue.job_id IS NULL OR v_enqueue.status IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_QUEUE_RECEIPT_INVALID' USING ERRCODE='P0001';
+  END IF;
+
+  UPDATE executive_visuals.workflow_node_runs SET status='completed',
+    output=p_approval_output||jsonb_build_object('approvalKey',p_approval_key),
+    error=NULL,completed_at=clock_timestamp()
+  WHERE run_id=p_run_id AND node_id=p_node_id AND status='awaiting_approval';
+  IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_APPROVAL_RACE' USING ERRCODE='40001'; END IF;
+
+  UPDATE executive_visuals.workflow_runs SET status='queued',job_id=v_enqueue.job_id,
+    error=NULL,updated_at=clock_timestamp(),completed_at=NULL
+  WHERE id=p_run_id AND owner_id=p_owner_id AND status='awaiting_approval';
+  IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_APPROVAL_RACE' USING ERRCODE='40001'; END IF;
+
+  INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
+  VALUES(v_enqueue.job_id,p_owner_id,'workflow.execution.resumed',
+    jsonb_build_object('runId',p_run_id,'nodeId',p_node_id,'approvedBy',p_approver_id,
+      'approvalKey',p_approval_key,'previousJobId',v_run.job_id));
+
+  RETURN QUERY SELECT v_enqueue.job_id,'queued'::text,v_enqueue.replayed;
+END;
+$function$;
+
 -- API role can create/read executions; worker role alone can mutate leased state.
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_execution_v1(uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_execution_v1(uuid,uuid) TO executive_visuals_api_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) TO executive_visuals_worker_login;
 
