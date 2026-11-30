@@ -81,6 +81,7 @@ import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEv
 import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./creative-graph-snapshots.mjs";
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
+import { resolveDurableCreativeArtifactProject } from "./creative-artifact-project-access.mjs";
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
@@ -286,15 +287,7 @@ const creativeArtifactPersistence=()=>creativeArtifactsPostgres
  :{backend:"sqlite",runtimeStorage:DATA_DIR_PERSISTENCE,durableAcrossDeploys:false};
 const creativeArtifactBackfillProjects=new Set();
 async function resolveCreativeArtifactProject(projectId,actorId,{write=false}={}){
- if(cloudProjectsPostgresEnabled){
-  if(!cloudProjectRepository)throw Object.assign(new Error("Durable project repository is unavailable."),{code:"CLOUD_PROJECT_DATABASE_UNAVAILABLE"});
-  const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
-  if(!access)throw Object.assign(new Error("Project not found or not accessible."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
-  if(write&&!["owner","editor"].includes(access.accessRole))throw Object.assign(new Error("Owner or editor access is required."),{code:"CREATIVE_ARTIFACT_EDITOR_REQUIRED"});
-  const project=await cloudProjectRepository.get({ownerId:actorId,projectId});
-  if(!project)throw Object.assign(new Error("Durable project was not found."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
-  return {id:project.id,owner_id:project.ownerId,name:project.name,description:project.description||"",access_role:access.accessRole};
- }
+ if(cloudProjectsPostgresEnabled)return resolveDurableCreativeArtifactProject({projectId,actorId,repository:cloudProjectRepository,write});
  const project=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
  if(!project||!getProjectAccess(db,actorId,projectId))throw Object.assign(new Error("Project not found or not accessible."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
  if(write&&!canWriteProject(db,actorId,projectId))throw Object.assign(new Error("Owner or editor access is required."),{code:"CREATIVE_ARTIFACT_EDITOR_REQUIRED"});
