@@ -310,6 +310,12 @@ async function ensureCreativeArtifactWriter(projectId,createdBy){
  if(creativeArtifactsPostgres)await creativeArtifactsPostgres.assertWriter({projectId,ownerId:project.owner_id,createdBy,projectName:project.name,projectDescription:project.description});
  return project;
 }
+async function recordCreativeArtifactAudit({actorId,projectId,projectContext,eventType,subjectType,subjectId,details}={}){
+ if(cloudProjectRepository&&projectContext){
+  return cloudProjectRepository.recordAudit({ownerId:projectContext.owner_id,projectId,eventType,subjectType,subjectId,details});
+ }
+ return audit(db,actorId,eventType,subjectType,subjectId,details,projectId);
+}
 let neonWorkflowNodeDispatch=null;
 let neonWorkflowJobLookup=null;
 let neonWorkflowJobCancel=null;
@@ -1160,12 +1166,12 @@ export function createAppServer() {
             ?await creativeArtifactsPostgres.save({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,createdBy:user.id,type:"creative_direction",input:body.input,content:result.plan,inputHash:result.plan.inputHash,model:result.model,usage:result.usage})
             :saveCreativeProjectArtifact(db,{projectId,createdBy:user.id,type:"creative_direction",input:body.input,content:result.plan,inputHash:result.plan.inputHash,model:result.model,usage:result.usage})):null;
           const recordId=artifact?.id||randomUUID();
-          audit(db,user.id,"creative.director.generated","creative_plan",recordId,{
+          await recordCreativeArtifactAudit({actorId:user.id,projectId,projectContext,eventType:"creative.director.generated",subjectType:"creative_plan",subjectId:recordId,details:{
             model:result.model,inputHash:result.plan.inputHash,
             promptTokens:result.usage?.promptTokens??null,completionTokens:result.usage?.completionTokens??null,
             totalTokens:result.usage?.totalTokens??null,outputSchemaVersion:result.plan.schemaVersion,
             ...(artifact?{artifactRevision:artifact.revision,contentHash:artifact.contentHash}:{})
-          },projectId);
+          }});
           send(res,200,{...result,recordId,persistence:artifact
             ?{saved:true,artifactId:artifact.id,revision:artifact.revision,contentHash:artifact.contentHash,...creativeArtifactPersistence()}
             :{saved:false,reason:"project_required",...creativeArtifactPersistence()}},cors);return;
@@ -1193,7 +1199,7 @@ export function createAppServer() {
             ?await creativeArtifactsPostgres.save({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,createdBy:user.id,type:"storyboard",input:body.input,content:result.storyboard,inputHash:result.storyboard.inputHash,model:result.model,usage:result.usage})
             :saveCreativeProjectArtifact(db,{projectId,createdBy:user.id,type:"storyboard",input:body.input,content:result.storyboard,inputHash:result.storyboard.inputHash,model:result.model,usage:result.usage})):null;
           const recordId=artifact?.id||randomUUID();
-          audit(db,user.id,"creative.storyboard.generated","storyboard",recordId,{
+          await recordCreativeArtifactAudit({actorId:user.id,projectId,projectContext,eventType:"creative.storyboard.generated",subjectType:"storyboard",subjectId:recordId,details:{
             model:result.model,inputHash:result.storyboard.inputHash,
             promptTokens:result.usage?.promptTokens??null,completionTokens:result.usage?.completionTokens??null,
             totalTokens:result.usage?.totalTokens??null,outputSchemaVersion:result.storyboard.schemaVersion,
@@ -1201,7 +1207,7 @@ export function createAppServer() {
             shotCount:result.storyboard.scenes.reduce((sum,scene)=>sum+scene.shots.length,0),
             durationSeconds:result.storyboard.durationSeconds,
             ...(artifact?{artifactRevision:artifact.revision,contentHash:artifact.contentHash}:{})
-          },projectId);
+          }});
           send(res,200,{...result,recordId,persistence:artifact
             ?{saved:true,artifactId:artifact.id,revision:artifact.revision,contentHash:artifact.contentHash,...creativeArtifactPersistence()}
             :{saved:false,reason:"project_required",...creativeArtifactPersistence()}},cors);return;
@@ -1990,7 +1996,7 @@ export function createAppServer() {
           const artifact=creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.appendRevision({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,artifactId,createdBy:user.id,content:body.content})
             :appendCreativeProjectArtifactRevision(db,{projectId,artifactId,createdBy:user.id,content:body.content});
-          audit(db,user.id,"creative.storyboard.revision_saved","storyboard",artifact.id,{revision:artifact.revision,parentArtifactId:artifactId,inputHash:artifact.inputHash,contentHash:artifact.contentHash},projectId);
+          await recordCreativeArtifactAudit({actorId:user.id,projectId,projectContext,eventType:"creative.storyboard.revision_saved",subjectType:"storyboard",subjectId:artifact.id,details:{revision:artifact.revision,parentArtifactId:artifactId,inputHash:artifact.inputHash,contentHash:artifact.contentHash}});
           send(res,artifact.unchanged?200:201,{artifact,unchanged:artifact.unchanged===true,persistence:creativeArtifactPersistence()},cors);return;
         }catch(error){
           const code=error.code||"CREATIVE_ARTIFACT_REVISION_FAILED";
