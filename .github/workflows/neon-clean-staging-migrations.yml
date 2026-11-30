@@ -85,5 +85,7 @@ jobs:
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select version, filename, checksum_sha256 from executive_visuals_meta.schema_migrations order by version"
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select count(*) as application_tables from information_schema.tables where table_schema='executive_visuals' and table_type='BASE TABLE'"
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select c.relname as tablename, c.relrowsecurity as rowsecurity, c.relforcerowsecurity as forcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='executive_visuals' and c.relkind='r' order by c.relname"
+      - name: Verify workflow execution creation, fencing, checkpoints and role grants
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
       - name: Verify idempotent rerun and checksum lock
         run: node scripts/apply-neon-postgres-migrations.mjs
