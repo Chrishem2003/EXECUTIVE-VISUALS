@@ -31,6 +31,9 @@ export function resolveNeonStagingIdentity({ env = process.env, requireEndpointB
   if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname || !url.hostname.endsWith(".us-east-2.aws.neon.tech") || !url.hostname.split(".")[0].endsWith("-pooler") || url.searchParams.get("sslmode") === "disable") {
     throw new Error("Neon staging application traffic must use the pooled endpoint.");
   }
+  if (decodeURIComponent(url.username) !== "executive_visuals_api_login") {
+    throw new Error("NEON_DATABASE_URL must use the dedicated executive_visuals_api_login role.");
+  }
   const hostnameEndpointId = url.hostname.split(".")[0].replace(/-pooler$/, "");
   if (hostnameEndpointId !== endpointId) {
     throw new Error("NEON_DATABASE_URL endpoint does not match NEON_STAGING_ENDPOINT_ID.");
