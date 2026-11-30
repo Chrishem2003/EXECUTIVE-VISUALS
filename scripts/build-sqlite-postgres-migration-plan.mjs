@@ -74,6 +74,7 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
       rowCount: source.rowCount,
       columnCount: source.columns.length,
       foreignKeyCount: source.foreignKeys.length,
+      targetSystem: disposition.targetSystem ?? null,
       destination: disposition.destination,
       disposition: disposition.disposition,
       rationale: disposition.rationale
