@@ -13,6 +13,16 @@ export function createNeonWorkflowAssetRepository({pool}={}){
   catch(error){throw fail(String(error?.message||"Neon workflow asset request failed.").slice(0,300),"NEON_WORKFLOW_ASSET_DATABASE_ERROR");}
  }
  return Object.freeze({
+  async checkReadiness(){
+   const result=await query(`select
+    to_regclass('executive_visuals.workflow_assets') is not null as table_ready,
+    to_regprocedure('executive_visuals.register_workflow_asset_v1(uuid,uuid,uuid,text,text,bigint,text,text,jsonb)') is not null as register_ready,
+    to_regprocedure('executive_visuals.get_workflow_asset_v1(uuid,uuid,uuid)') is not null as get_ready,
+    to_regprocedure('executive_visuals.quarantine_workflow_asset_v1(uuid,uuid,uuid,text)') is not null as quarantine_ready`);
+   const row=result.rows?.[0]||{};
+   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true;
+   return Object.freeze({configured:true,ready:schemaReady,schemaReady,roleKind:"rpc"});
+  },
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
    text(objectPath,"Private object path",1024);text(mediaType,"Media type",100);
