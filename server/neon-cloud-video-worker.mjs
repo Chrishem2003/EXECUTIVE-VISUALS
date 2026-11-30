@@ -77,9 +77,9 @@ export function createNeonVideoWorkerContracts({ runtime, workerId, quoteCustome
       if (!Number.isSafeInteger(amountMicros) || amountMicros < 1) {
         throw fail("Verified provider cost cannot be represented in customer-credit micros.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
       }
-      let actualCredits;
+      let actualCreditQuote;
       try {
-        actualCredits = quoteCustomerCredits({
+        actualCreditQuote = quoteCustomerCredits({
           ownerId: job.owner_id,
           projectId: job.project_id,
           provider: output.provider,
@@ -93,8 +93,16 @@ export function createNeonVideoWorkerContracts({ runtime, workerId, quoteCustome
       } catch {
         throw fail("Verified provider cost could not be converted using the approved server-side customer-credit policy.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
       }
-      if ((actualCredits && typeof actualCredits.then === "function") ||
-          !Number.isSafeInteger(actualCredits) || actualCredits < 1 || actualCredits > 100000000) {
+      if (actualCreditQuote && typeof actualCreditQuote.then === "function") {
+        throw fail("Server-side customer-credit settlement quote must be synchronous and deterministic.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+      }
+      const commercialCreditProvider = ["replicate","google-veo","heygen"].includes(output.provider);
+      const actualCredits = Number.isSafeInteger(actualCreditQuote) ? actualCreditQuote : actualCreditQuote?.credits;
+      if (commercialCreditProvider && (!job.input?.commercialPolicySnapshot ||
+          JSON.stringify(actualCreditQuote?.commercialPolicySnapshot) !== JSON.stringify(job.input.commercialPolicySnapshot))) {
+        throw fail("Neon provider settlement does not match the immutable pre-submission commercial pricing snapshot.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+      }
+      if (!Number.isSafeInteger(actualCredits) || actualCredits < 1 || actualCredits > 100000000) {
         throw fail("Server-side customer-credit settlement quote is invalid.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
       }
       const evidence = {
