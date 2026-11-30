@@ -45,6 +45,7 @@ test("creates immutable run snapshots only after project write authorization and
   revision:1,snapshotHash,snapshot,nodes});
  assert.equal(result.status,202);
  assert.equal(result.body.backend,"neon-postgres");
+ assert.equal((await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:null,revision:1,snapshotHash,snapshot,nodes})).status,422);
  assert.equal(f.calls[0][0],"create");
  assert.equal(f.calls[0][1].ownerId,owner);
  assert.equal(f.calls[0][1].snapshotHash,snapshotHash);
