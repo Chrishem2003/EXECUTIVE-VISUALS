@@ -23,6 +23,7 @@ export function createElevenLabsAudioAdapter({
  resolveVoice,
  ingestPrivateAudio,
  persistDubbingTask,
+ recordDubbingSubmission,
  resolveAuthorizedAsset,
  getDubbingTask,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
@@ -90,7 +91,7 @@ export function createElevenLabsAudioAdapter({
   async generateSoundEffect({prompt,durationSeconds,modelId="eleven_text_to_sound_v3",promptInfluence=0.3,estimate,signal}={}){
    assertEnabled();
    const text=bounded(prompt,2000,"Sound-effect prompt");
-   if(!Number.isFinite(durationSeconds)||durationSeconds<0.1||durationSeconds>30)throw fail("Sound-effect duration must be between 0.1 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
+   if(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30)throw fail("Sound-effect duration must be between 0.1 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
    if(modelId!=="eleven_text_to_sound_v3")throw fail("Only the current SFX v3 model is enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
    if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
    return execute({operation:"sound_effect.generate",input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async()=>{
@@ -102,7 +103,7 @@ export function createElevenLabsAudioAdapter({
    assertEnabled();
    const assetId=bounded(sourceAssetId,160,"Source asset ID"),target=bounded(targetLanguage,20,"Target language");
    const source=sourceLanguage?bounded(sourceLanguage,20,"Source language"):undefined;
-   if(typeof persistDubbingTask!=="function"||typeof resolveAuthorizedAsset!=="function")throw fail("Dubbing requires an authorized source resolver and durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   if(typeof persistDubbingTask!=="function"||typeof recordDubbingSubmission!=="function"||typeof resolveAuthorizedAsset!=="function")throw fail("Dubbing requires an authorized source resolver and durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const sourceAsset=await resolveAuthorizedAsset({assetId,ownerId,projectId,action:"dubbing_source"});
    if(!sourceAsset||sourceAsset.authorized!==true||!sourceAsset.downloadUrl)throw fail("Dubbing source must be an authorized private project asset.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
    const sourceUrl=new URL(sourceAsset.downloadUrl);
@@ -119,6 +120,7 @@ export function createElevenLabsAudioAdapter({
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)throw fail("An approved quote and both reservations are required before dubbing.","ELEVENLABS_APPROVAL_REQUIRED");
    let providerCreated=false;
    try{
+    await recordDubbingSubmission({provider:"elevenlabs",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:rateCard.version,state:"submitting"});
     const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);if(source)form.append("source_language",source);
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
     providerCreated=true;
