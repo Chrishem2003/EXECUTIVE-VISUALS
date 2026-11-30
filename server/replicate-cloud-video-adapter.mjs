@@ -23,7 +23,6 @@ export function createReplicateCloudVideoAdapter({
  apiToken=process.env.REPLICATE_API_TOKEN,enabled=process.env.REPLICATE_VIDEO_ENABLED==="true",
  allowRemote=process.env.REPLICATE_VIDEO_ALLOW_REMOTE==="true",webhookUrl=process.env.REPLICATE_WEBHOOK_URL||"",
  outputHosts=String(process.env.REPLICATE_OUTPUT_HOSTS||"replicate.delivery").split(",").map(x=>x.trim()).filter(Boolean),
- costPerSecond=process.env.REPLICATE_COST_PER_SECOND_USD,pricingVersion=process.env.REPLICATE_PRICING_VERSION,
  fetchImpl=globalThis.fetch,ingestOutputs,resolveActualCost,prepareInput,timeoutMs=30000
 }={}){
  const selectedModel=String(model||"").trim();
@@ -91,9 +90,8 @@ export function createReplicateCloudVideoAdapter({
   async ingestOutputs(args){return ingestOutputs({...args,provider:"replicate",model:selectedModel});},
   async resolveActualCost(args){
    const usage=Number(args?.task?.usage?.predictTimeSeconds??args?.task?.predictTimeSeconds);
-   const rate=Number(costPerSecond);
-   if(!Number.isFinite(usage)||usage<=0||!Number.isFinite(rate)||rate<=0||!pricingVersion)throw fail("Replicate actual cost cannot be resolved from verified usage and a versioned rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return resolveActualCost({...args,provider:"replicate",model:selectedModel,mode:"actual",usage:{predictTimeSeconds:usage},pricing:{costPerSecondUsd:rate,version:pricingVersion}});
+   if(!Number.isFinite(usage)||usage<=0)throw fail("Replicate actual cost cannot be resolved without provider-reported prediction runtime.","VIDEO_BUDGET_COST_UNRESOLVED");
+   return resolveActualCost({...args,provider:"replicate",model:selectedModel,mode:"actual",usage:{predictTimeSeconds:usage}});
   }
  });
 }
