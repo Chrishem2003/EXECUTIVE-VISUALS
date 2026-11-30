@@ -305,7 +305,7 @@ BEGIN
     OR p_approval_key IS NULL OR char_length(p_approval_key) NOT BETWEEN 8 AND 180
     OR p_approval_output IS NULL OR jsonb_typeof(p_approval_output)<>'object'
     OR octet_length(p_approval_output::text)>65536
-    OR p_approval_output->>'approved'<>'true'
+    OR p_approval_output->>'approved' IS DISTINCT FROM 'true'
     OR p_approval_output->>'approvedBy' IS DISTINCT FROM p_approver_id::text
     OR p_max_attempts IS NULL OR p_max_attempts NOT BETWEEN 1 AND 10 THEN
     RAISE EXCEPTION 'WORKFLOW_APPROVAL_INPUT_INVALID' USING ERRCODE='22023';
