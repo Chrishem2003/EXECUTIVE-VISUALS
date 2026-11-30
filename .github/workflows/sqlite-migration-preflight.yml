@@ -5,6 +5,12 @@ on:
     paths:
       - "scripts/inspect-sqlite-migration-source.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
+      - "server/sqlite-schema-inspection.mjs"
+      - "server/tests/sqlite-schema-inspection.test.mjs"
+      - "server/index.mjs"
+      - "server/sqlite-schema-inspection.mjs"
+      - "server/tests/sqlite-schema-inspection.test.mjs"
+      - "server/index.mjs"
       - ".github/workflows/sqlite-migration-preflight.yml"
   push:
     branches: ["feat/staging-sqlite-source-preflight"]
