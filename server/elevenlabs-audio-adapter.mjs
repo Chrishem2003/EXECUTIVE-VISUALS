@@ -70,6 +70,7 @@ export function createElevenLabsAudioAdapter({
  return Object.freeze({
   provider:"elevenlabs",
   async generateSpeech({text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={},estimate,signal}={}){
+   assertEnabled();
    const content=bounded(text,50000,"Speech text");
    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(String(voiceId||"")))throw fail("A valid voice ID is required.","ELEVENLABS_VOICE_INVALID");
    const voice=await resolveVoice({voiceId,action:"text_to_speech"});
@@ -83,6 +84,7 @@ export function createElevenLabsAudioAdapter({
    },usageFromResponse:()=>({inputCharacters:content.length,billingUnit:"characters",modelId})});
   },
   async generateSoundEffect({prompt,durationSeconds,modelId="eleven_text_to_sound_v3",promptInfluence=0.3,estimate,signal}={}){
+   assertEnabled();
    const text=bounded(prompt,2000,"Sound-effect prompt");
    if(!Number.isFinite(durationSeconds)||durationSeconds<0.1||durationSeconds>30)throw fail("Sound-effect duration must be between 0.1 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
    if(modelId!=="eleven_text_to_sound_v3")throw fail("Only the current SFX v3 model is enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
