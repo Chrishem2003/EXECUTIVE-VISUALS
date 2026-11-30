@@ -136,11 +136,35 @@ access. Consequently, the live SQLite file cannot be safely copied or opened
 through the available Render access on this plan. No disk, paid plan, new
 service, or production change was made.
 
-The read-only inspector is ready for a verified staging-only SQLite backup.
-Exact live row counts and the source file fingerprint remain **unverified**;
-they must not be guessed from the schema initializer or Neon table counts.
-To obtain those facts without paid infrastructure, the next implementation
-must provide a narrowly scoped, authenticated, owner-plus-recent-MFA staging
-inspection path, or the operator must export a verified staging backup using
-an access method supported by the service plan. Any diagnostic endpoint must
-return schema metadata and counts only, never row values or secrets.
+The read-only inspector is now wired to a protected diagnostic route:
+
+```
+GET /api/admin/operations/sqlite-source-inspection
+```
+
+The route fails closed unless all conditions hold:
+
+- `RENDER_SERVICE_ID` exactly matches the canonical staging service ID
+  `srv-dbtajsek1f9s73bbe97g`;
+- `STAGING_SQLITE_INSPECTION_ENABLED=true` is explicitly set on that staging
+  service;
+- the authenticated account is the verified platform owner with a current
+  Supabase AAL2 session and authentication no older than ten minutes;
+- the per-owner inspection rate limit allows the request.
+
+The route reads the configured `DB_FILE` using SQLite read-only/query-only
+mode and returns schema metadata, per-table row counts, integrity results and
+a source fingerprint. It never returns row values, passwords, session tokens,
+asset content or the absolute filesystem path. Responses are marked
+`Cache-Control: no-store`; repeated inspections are rate limited. Access
+attempts are recorded through the Supabase security-event audit path.
+
+The route is deliberately disabled by default and returns 404 on every other
+Render service. It has **not** been enabled in Render or deployed. Enable the
+feature flag only on the canonical staging service after reviewing this PR;
+do not set it on production.
+
+Exact live row counts and the source file fingerprint remain **unverified**
+until this PR is deployed to canonical staging and an owner performs the
+inspection. They must not be guessed from the schema initializer or Neon
+table counts.
