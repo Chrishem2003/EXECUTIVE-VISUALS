@@ -117,7 +117,7 @@ begin
       or (v_policy->>'minimumMarkup')::numeric>10
       or pg_catalog.jsonb_typeof(v_policy->'creditsPerUsd') is distinct from 'number'
       or (v_policy->>'creditsPerUsd')::numeric<1
-      or (v_policy->>'creditsPerUsd')::numeric>1000000000
+      or (v_policy->>'creditsPerUsd')::numeric>1000000
       or (v_policy->>'creditsPerUsd')::numeric<>pg_catalog.trunc((v_policy->>'creditsPerUsd')::numeric)
    ) then raise exception 'VIDEO_COMMERCIAL_POLICY_SNAPSHOT_INVALID' using errcode='22023'; end if;
    if v_reserved_credits>100000000 then raise exception 'VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID' using errcode='22023'; end if;
