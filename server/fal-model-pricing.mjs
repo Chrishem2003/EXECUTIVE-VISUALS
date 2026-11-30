@@ -1,5 +1,32 @@
 const API_ORIGIN = "https://api.fal.ai";
 const fail = (message, code) => Object.assign(new Error(message), { code });
+async function readBoundedText(response, maxBytes = 256 * 1024) {
+  const declared = Number(response.headers?.get?.("content-length") || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    try { await response.body?.cancel?.(); } catch {}
+    throw fail("FAL pricing response is oversized.", "FAL_PRICING_INVALID_RESPONSE");
+  }
+  const reader = response.body?.getReader?.();
+  if (!reader) throw fail("FAL pricing response is not stream-readable.", "FAL_PRICING_INVALID_RESPONSE");
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw fail("FAL pricing response is oversized.", "FAL_PRICING_INVALID_RESPONSE");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
+}
+
 
 /**
  * Fetch the current published price for one exact fal model endpoint.
@@ -37,8 +64,7 @@ export async function resolveFalModelPricing({ model, apiKey = process.env.FAL_K
     if (response.status === 404) throw fail("FAL has no published pricing record for this model endpoint.", "FAL_PRICING_NOT_FOUND");
     if (response.status === 429) throw fail("FAL pricing API rate limit reached.", "FAL_PRICING_RATE_LIMITED");
     if (!response.ok) throw fail("FAL pricing lookup failed (HTTP " + response.status + ").", "FAL_PRICING_LOOKUP_FAILED");
-    const raw = await response.text();
-    if (Buffer.byteLength(raw, "utf8") > 256 * 1024) throw fail("FAL pricing response is oversized.", "FAL_PRICING_INVALID_RESPONSE");
+    const raw = await readBoundedText(response);
     let payload;
     try { payload = JSON.parse(raw); } catch { throw fail("FAL pricing API returned invalid JSON.", "FAL_PRICING_INVALID_RESPONSE"); }
     if (!payload || !Array.isArray(payload.prices)) throw fail("FAL pricing API returned an invalid price collection.", "FAL_PRICING_INVALID_RESPONSE");
