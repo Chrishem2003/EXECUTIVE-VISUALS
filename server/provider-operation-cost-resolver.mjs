@@ -1,0 +1,44 @@
+import { quoteProviderOperation } from "./provider-operation-pricing.mjs";
+
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+const quantity=(value,min=0.000001,max=1e9)=>typeof value==="number"&&Number.isFinite(value)&&value>=min&&value<=max;
+const taskIdentity=args=>String(args?.providerTaskId||args?.task?.taskId||args?.task?.id||"").trim();
+
+/**
+ * Binds provider task usage to the same versioned, source-backed operation
+ * rate cards used by preflight. Estimates are never settlement receipts.
+ */
+export function createProviderOperationCostResolver({
+ pricingRecords,provider,model,operation="video.generate",unit="seconds",
+ usageFields=["durationSeconds"],creditsPerUsd=Number(process.env.NEON_CUSTOMER_CREDITS_PER_USD)||null,
+ now=()=>new Date()
+}={}){
+ if(!Array.isArray(pricingRecords)||!provider||!model||!operation||!unit||
+    !Array.isArray(usageFields)||!usageFields.length||
+    (creditsPerUsd!==null&&(!Number.isSafeInteger(creditsPerUsd)||creditsPerUsd<1||creditsPerUsd>1000000000)))
+  throw fail("Provider operation cost resolver configuration is invalid.","PROVIDER_COST_CONFIGURATION_INVALID");
+ const readQuantity=(source)=>{
+  for(const field of usageFields){
+   const value=field.split(".").reduce((current,key)=>current?.[key],source);
+   if(quantity(value))return value;
+  }
+  return null;
+ };
+ return async function resolve(args={}){
+  const mode=args.mode==="estimate"?"estimate":"actual";
+  const input=args.input||{};
+  const task=args.task||{};
+  const usage=args.usage||task.usage||{};
+  const amount=mode==="estimate"
+   ?readQuantity({input:input.providerInput||input,usage:args.usage||{}})
+   :readQuantity({usage,task});
+  if(!quantity(amount))throw fail("Provider supplied no verifiable quantity for the exact operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
+  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords,now:now(),marginMarkup:0});
+  if(!quote.available)throw fail(quote.reason||"A current exact-match provider rate card is unavailable.","VIDEO_BUDGET_COST_UNRESOLVED");
+  if(mode==="estimate")return Object.freeze({available:true,estimatedUsd:quote.providerCost,currency:quote.currency,pricingVersion:quote.rateCard.version,sourceUrl:quote.rateCard.sourceUrl,billable:false});
+  const evidenceId=taskIdentity(args);
+  if(!evidenceId)throw fail("Actual provider settlement requires the provider task receipt identifier.","VIDEO_BUDGET_COST_UNRESOLVED");
+  const actualCredits=creditsPerUsd===null?null:Math.ceil(quote.providerCost*creditsPerUsd);
+  return Object.freeze({amount:quote.providerCost,currency:quote.currency,model,evidenceReference:provider+":"+model+":"+evidenceId+":"+quote.rateCard.version,actualCredits,usage:{[usageFields[0]]:amount,unit},pricingVersion:quote.rateCard.version,estimated:false});
+ };
+}
