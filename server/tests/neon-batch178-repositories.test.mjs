@@ -62,3 +62,15 @@ test("localization cannot be created without a project-bound voice consent refer
  }),/Voice consent reference must be a UUID/);
  assert.equal(pool.calls.length,0);
 });
+
+
+test("localization repository rejects incomplete or reordered stage plans before database access",async()=>{
+ const pool=mockPool();
+ const repos=createNeonBatch178Repositories({pool});
+ await assert.rejects(()=>repos.localization.createLocale({
+  ownerId,projectId,sourceAssetId:"44444444-4444-4444-8444-444444444444",
+  voiceConsentRef:"55555555-5555-4555-8555-555555555555",
+  targetLocale:"fr-FR",glossaryVersion:"g1",stages:[{name:"export",status:"queued"}]
+ }),error=>error.code==="LOCALIZATION_STAGE_PLAN_INVALID");
+ assert.equal(pool.calls.length,0);
+});
