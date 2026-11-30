@@ -65,7 +65,7 @@ export async function createNeonStagingRuntime({
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
-    const workflowAssets = createNeonWorkflowAssetRepository({ pool });
+    const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
     const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
     const workerRequested = workerAdapters !== null;
