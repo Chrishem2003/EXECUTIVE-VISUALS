@@ -90,7 +90,8 @@ export async function inspectSqliteMigrationSource(filename) {
       source: {
         fileName: basename(absolutePath),
         sizeBytes: fileStat.size,
-        sha256: sourceSha256
+        sha256: sourceSha256,
+        fingerprintScope: "main-database-file-only"
       },
       sqlite: { version: sqliteVersion, userVersion, journalMode },
       inspectionSnapshot: "single-read-transaction",
