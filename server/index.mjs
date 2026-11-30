@@ -83,6 +83,7 @@ import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeP
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
 import { resolveDurableCreativeArtifactProject } from "./creative-artifact-project-access.mjs";
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
+import { createCloudWorkflowRepository } from "./cloud-workflows.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -144,6 +145,27 @@ if(cloudProjectsPostgresEnabled){
  }catch(error){
   cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";
   throw new Error("Durable cloud projects were explicitly enabled but Postgres verification failed. Startup is blocked rather than falling back to SQLite.");
+ }
+}
+let cloudWorkflowRepository=null;
+let cloudWorkflowPostgresBlocker=!cloudProjectsPostgresEnabled?"CLOUD_PROJECTS_POSTGRES_DISABLED":!cloudProjectRepository?"CLOUD_PROJECT_REPOSITORY_REQUIRED":null;
+if(cloudProjectsPostgresEnabled){
+ if(cloudWorkflowPostgresBlocker)throw new Error("Durable workflow definitions require the verified Supabase project repository: "+cloudWorkflowPostgresBlocker);
+ try{
+  cloudWorkflowRepository=createCloudWorkflowRepository({
+   url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
+   authorize:async({actorId,ownerId,projectId,action})=>{
+    if(!projectId)return actorId===ownerId;
+    const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+    if(!access)return false;
+    return action==="read"||["owner","editor"].includes(access.accessRole);
+   }
+  });
+  const workflowDbReadiness=await cloudWorkflowRepository.checkReadiness();
+  if(workflowDbReadiness?.ready!==true)throw new Error("Cloud workflow Postgres readiness did not pass.");
+ }catch(error){
+  cloudWorkflowPostgresBlocker="CLOUD_WORKFLOW_POSTGRES_CONFIG_INVALID";
+  throw new Error("Durable workflow definitions were explicitly enabled but Supabase verification failed. Startup is blocked rather than falling back to SQLite.");
  }
 }
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
