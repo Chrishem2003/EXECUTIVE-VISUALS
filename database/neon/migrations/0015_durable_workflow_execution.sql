@@ -27,6 +27,7 @@ CREATE TABLE executive_visuals.workflow_node_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   run_id uuid NOT NULL REFERENCES executive_visuals.workflow_runs(id) ON DELETE CASCADE,
   node_id text NOT NULL CHECK (char_length(node_id) BETWEEN 1 AND 256),
+  node_index integer NOT NULL CHECK (node_index >= 0 AND node_index < 500),
   status text NOT NULL CHECK (status IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')),
   attempt integer NOT NULL DEFAULT 0 CHECK (attempt >= 0 AND attempt <= 1000),
   input jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(input) = 'object'),
@@ -34,7 +35,8 @@ CREATE TABLE executive_visuals.workflow_node_runs (
   error jsonb CHECK (error IS NULL OR jsonb_typeof(error) = 'object'),
   started_at timestamptz,
   completed_at timestamptz,
-  UNIQUE(run_id,node_id)
+  UNIQUE(run_id,node_id),
+  UNIQUE(run_id,node_index)
 );
 CREATE INDEX ev_workflow_node_runs_run ON executive_visuals.workflow_node_runs(run_id,node_id);
 
@@ -57,7 +59,7 @@ AS $function$
 DECLARE
   v_enqueue record;
   v_existing executive_visuals.workflow_runs%ROWTYPE;
-  v_node jsonb;
+  v_node record;
   v_count integer;
   v_idempotency_key text;
   v_input jsonb;
@@ -115,12 +117,12 @@ BEGIN
   END IF;
 
   IF NOT v_enqueue.replayed THEN
-    FOR v_node IN SELECT value FROM jsonb_array_elements(p_nodes)
+    FOR v_node IN SELECT item.value,item.ordinality FROM jsonb_array_elements(p_nodes) WITH ORDINALITY AS item(value,ordinality)
     LOOP
-      INSERT INTO executive_visuals.workflow_node_runs(run_id,node_id,status,output)
+      INSERT INTO executive_visuals.workflow_node_runs(run_id,node_id,node_index,status,output)
       VALUES (
-        p_run_id,v_node->>'nodeId',coalesce(v_node->>'status','pending'),
-        CASE WHEN v_node ? 'output' AND v_node->'output'<>'null'::jsonb THEN v_node->'output' ELSE NULL END
+        p_run_id,v_node.value->>'nodeId',(v_node.ordinality-1)::integer,coalesce(v_node.value->>'status','pending'),
+        CASE WHEN v_node.value ? 'output' AND v_node.value->'output'<>'null'::jsonb THEN v_node.value->'output' ELSE NULL END
       );
     END LOOP;
     INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
@@ -153,9 +155,9 @@ AS $function$
     ),
     'nodes',coalesce((
       SELECT jsonb_agg(jsonb_build_object(
-        'nodeId',n.node_id,'status',n.status,'attempt',n.attempt,'input',n.input,
+        'nodeId',n.node_id,'nodeIndex',n.node_index,'status',n.status,'attempt',n.attempt,'input',n.input,
         'output',n.output,'error',n.error,'startedAt',n.started_at,'completedAt',n.completed_at
-      ) ORDER BY n.node_id)
+      ) ORDER BY n.node_index)
       FROM executive_visuals.workflow_node_runs n WHERE n.run_id=r.id
     ),'[]'::jsonb)
   )
