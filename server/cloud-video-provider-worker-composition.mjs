@@ -23,6 +23,7 @@ import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
 import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
 import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
 import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
+import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
 
 /**
  * Build the provider-aware worker against the existing Supabase queue,
@@ -231,6 +232,24 @@ export function createProviderAwareCloudVideoWorkerComposition({
         fetchImpl: providerFetch,
         ingestOutputs: ingest,
         resolveActualCost: replicateCostResolver,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      }));
+    }
+    const heygenRequested = providerEnv.HEYGEN_VIDEO_ENABLED === "true" || providerEnv.HEYGEN_VIDEO_ALLOW_REMOTE === "true";
+    if (heygenRequested) {
+      if (providerEnv.HEYGEN_VIDEO_ENABLED !== "true" || providerEnv.HEYGEN_VIDEO_ALLOW_REMOTE !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ENABLED !== "true" || providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("HeyGen requires provider and shared video remote gates."), { code: "HEYGEN_REMOTE_DISABLED" });
+      }
+      const heygenHosts = String(providerEnv.HEYGEN_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+      if (!heygenHosts.length || heygenHosts.length > 20 || heygenHosts.some(host => !allowedOutputHosts.includes(host))) {
+        throw Object.assign(new Error("HeyGen output hosts must be included in the private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
+      }
+      adapters.push(createHeyGenAvatarVideoAdapter({
+        apiKey: providerEnv.HEYGEN_API_KEY, enabled: true, allowRemote: true,
+        outputHosts: heygenHosts, fetchImpl: providerFetch, ingestOutputs: ingest,
+        resolveActualCost: providerDependencies.resolveHeyGenActualCost,
+        authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
     }
