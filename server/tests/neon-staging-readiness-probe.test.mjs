@@ -114,3 +114,23 @@ test("probe does not create a duplicate runtime when application dispatch owns N
   assert.equal(probe.reason, "APPLICATION_DISPATCH_OWNS_NEON_RUNTIME");
   assert.equal(created, false);
 });
+
+test("probe reports missing runtime credentials without taking the staging API down", async () => {
+  const probe = await createNeonStagingReadinessProbe({
+    env: {
+      NEON_STAGING_RUNTIME_PROBE_ENABLED: "true",
+      NEON_STAGING_RUNTIME_ENABLED: "true"
+    },
+    createRuntime: async () => {
+      throw Object.assign(new Error("secret connection detail must not be exposed"), {
+        code: "NEON_DATABASE_URL_INVALID"
+      });
+    }
+  });
+  const result = await probe.checkReadiness();
+  assert.equal(result.enabled, true);
+  assert.equal(result.ready, false);
+  assert.equal(result.errorCode, "NEON_DATABASE_URL_INVALID");
+  assert.equal(JSON.stringify(result).includes("secret connection detail"), false);
+  await probe.close();
+});
