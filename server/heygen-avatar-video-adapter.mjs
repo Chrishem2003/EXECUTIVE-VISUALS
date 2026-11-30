@@ -1,0 +1,69 @@
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+const ORIGIN="https://api.heygen.com";
+const ID=/^[A-Za-z0-9_-]{1,160}$/;
+function safeOutput(raw,hosts){
+ let url;try{url=new URL(raw);}catch{throw fail("HeyGen returned an invalid video URL.","VIDEO_OUTPUT_URL_REJECTED");}
+ if(url.protocol!=="https:"||url.username||url.password||url.port||url.hash||!hosts.some(h=>url.hostname===h||url.hostname.endsWith("."+h)))throw fail("HeyGen output host is not in the configured private-ingestion allowlist.","VIDEO_OUTPUT_URL_REJECTED");
+ return url.toString();
+}
+/** HeyGen v3 avatar video adapter for the shared durable, leased video worker. */
+export function createHeyGenAvatarVideoAdapter({
+ apiKey=process.env.HEYGEN_API_KEY,model="avatar-v3",
+ enabled=process.env.HEYGEN_VIDEO_ENABLED==="true",allowRemote=process.env.HEYGEN_VIDEO_ALLOW_REMOTE==="true",
+ outputHosts=String(process.env.HEYGEN_OUTPUT_HOSTS||"").split(",").map(x=>x.trim()).filter(Boolean),
+ fetchImpl=globalThis.fetch,ingestOutputs,resolveActualCost,authorizeAvatar,timeoutMs=30000
+}={}){
+ if(!apiKey||typeof fetchImpl!=="function"||typeof ingestOutputs!=="function"||typeof resolveActualCost!=="function"||typeof authorizeAvatar!=="function")throw fail("HeyGen requires server credentials, private ingestion, cost reconciliation and avatar consent authorization.","HEYGEN_CONFIGURATION_REQUIRED");
+ if(model!=="avatar-v3"||!outputHosts.length||outputHosts.some(h=>!/^[a-z0-9.-]{1,253}$/i.test(h)))throw fail("HeyGen v3 model or output-host allowlist is invalid.","HEYGEN_CONFIGURATION_INVALID");
+ const assertEnabled=()=>{if(!enabled)throw fail("HeyGen avatar generation is disabled.","HEYGEN_DISABLED");if(!allowRemote)throw fail("HeyGen remote execution requires explicit opt-in.","HEYGEN_REMOTE_DISABLED");};
+ const request=async(path,{method="GET",body,headers={},signal}={})=>{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});
+  try{
+   let response;try{response=await fetchImpl(ORIGIN+path,{method,headers:{"x-api-key":apiKey,"content-type":"application/json",...headers},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal,redirect:"error"});}
+   catch(e){if(e?.name==="AbortError")throw fail("HeyGen request timed out; submission outcome requires reconciliation.","VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");throw fail("HeyGen is temporarily unreachable.","VIDEO_PROVIDER_SUBMISSION_RETRYABLE");}
+   if(response.status===429){const retry=Number(response.headers?.get?.("retry-after"))||30;throw Object.assign(fail("HeyGen concurrency or rate limit reached.","VIDEO_PROVIDER_SUBMISSION_RETRYABLE"),{retryAfterSeconds:Math.max(5,Math.min(900,retry))});}
+   if(response.status>=500)throw fail("HeyGen returned a temporary server error.","VIDEO_PROVIDER_SUBMISSION_RETRYABLE");
+   if(!response.ok)throw fail("HeyGen rejected the request ("+response.status+").","VIDEO_PROVIDER_REQUEST_REJECTED");
+   return response.status===204?{}:await response.json();
+  }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
+ };
+ const unwrap=p=>p?.data&&typeof p.data==="object"?p.data:p;
+ return Object.freeze({
+  provider:"heygen",model,minimumPollIntervalMs:15000,
+  async prepareInput(input,context){
+   if(input?.provider!=="heygen"||input?.model!==model||!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("HeyGen requires a server-validated v3 providerInput object.","VIDEO_JOB_INPUT_MISMATCH");
+   const identity=await authorizeAvatar({job:context?.job,avatarId:input.providerInput.avatar_id,voiceId:input.providerInput.voice_id,operation:"avatar_video"});
+   if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
+   return Object.freeze({provider:"heygen",model,providerInput:input.providerInput,requestHash:input.requestHash,jobId:context?.job?.id});
+  },
+  async preflight(input){
+   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input});
+   if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("HeyGen requires a verified duration/engine rate card before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
+   return {estimatedUsd:quote.estimatedUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true};
+  },
+  async submit(prepared,{job,signal}={}){
+   assertEnabled();if(prepared?.provider!=="heygen"||prepared.model!==model||!prepared.providerInput)throw fail("HeyGen prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
+   const idempotencyKey=String(prepared.requestHash||job?.id||"").slice(0,200);if(!/^[a-f0-9]{64}$/.test(idempotencyKey))throw fail("HeyGen requires a canonical SHA-256 request hash for idempotent submission.","VIDEO_JOB_INPUT_INVALID");
+   const payload=await request("/v3/videos",{method:"POST",body:prepared.providerInput,headers:{"Idempotency-Key":idempotencyKey},signal});
+   const data=unwrap(payload),id=data.video_id||data.id;
+   if(typeof id!=="string"||!ID.test(id))throw fail("HeyGen returned an invalid video task ID.","VIDEO_PROVIDER_TASK_INVALID");
+   return {taskId:id,status:"queued"};
+  },
+  async getStatus(taskId,{signal}={}){
+   assertEnabled();if(typeof taskId!=="string"||!ID.test(taskId))throw fail("HeyGen video task ID is invalid.","VIDEO_PROVIDER_TASK_INVALID");
+   const payload=unwrap(await request("/v3/videos/"+encodeURIComponent(taskId),{signal}));
+   const status=String(payload.status||"").toLowerCase();
+   if(["queued","pending","waiting"].includes(status))return {status:"queued"};
+   if(["processing","rendering","running"].includes(status))return {status:"running"};
+   if(["failed","error"].includes(status))return {status:"failed",failure:String(payload.error?.message||payload.error||"HeyGen rendering failed.").slice(0,500),failureCode:"HEYGEN_VIDEO_FAILED"};
+   if(["completed","succeeded","success"].includes(status)){
+    const url=payload.video_url||payload.download_url;
+    if(typeof url!=="string")throw fail("HeyGen completed without a downloadable video URL.","VIDEO_OUTPUT_COLLECTION_INVALID");
+    return {status:"succeeded",taskId,outputUrls:[safeOutput(url,outputHosts)],provider:"heygen",model,usage:{durationSeconds:Number(payload.duration)||null}};
+   }
+   return {status:"running"};
+  },
+  async ingestOutputs(args){return ingestOutputs({...args,provider:"heygen",model});},
+  async resolveActualCost(args){return resolveActualCost({...args,provider:"heygen",model,mode:"actual"});}
+ });
+}
