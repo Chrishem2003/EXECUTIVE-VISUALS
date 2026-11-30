@@ -176,7 +176,7 @@ DECLARE v_job executive_visuals.jobs%ROWTYPE; v_run executive_visuals.workflow_r
 BEGIN
   IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
     OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
-    OR p_status NOT IN ('running','awaiting_approval','completed','partial','failed','blocked','cancelled')
+    OR p_status IS NULL OR p_status NOT IN ('running','awaiting_approval','completed','partial','failed','blocked','cancelled')
     OR (p_error IS NOT NULL AND jsonb_typeof(p_error)<>'object') THEN
     RAISE EXCEPTION 'WORKFLOW_STATE_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
@@ -200,7 +200,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'WORKFLOW_STATE_TRANSITION_INVALID' USING ERRCODE='22023'; END IF;
 
   UPDATE executive_visuals.workflow_runs SET status=p_status,error=p_error,updated_at=clock_timestamp(),
-    completed_at=CASE WHEN p_status IN ('completed','partial','failed','blocked','cancelled','awaiting_approval') THEN clock_timestamp() ELSE NULL END
+    completed_at=CASE WHEN p_status IN ('completed','partial','failed','blocked','cancelled') THEN clock_timestamp() ELSE NULL END
   WHERE id=p_run_id AND job_id=p_job_id;
   INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
   VALUES(p_job_id,v_job.owner_id,'workflow.run.status',
@@ -242,9 +242,9 @@ BEGIN
   IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
     OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
     OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
-    OR p_expected_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
-    OR p_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
-    OR p_attempt NOT BETWEEN 0 AND 1000
+    OR p_expected_status IS NULL OR p_expected_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
+    OR p_status IS NULL OR p_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
+    OR p_attempt IS NULL OR p_attempt NOT BETWEEN 0 AND 1000
     OR (p_input IS NOT NULL AND jsonb_typeof(p_input)<>'object')
     OR (p_output IS NOT NULL AND jsonb_typeof(p_output)<>'object')
     OR (p_error IS NOT NULL AND jsonb_typeof(p_error)<>'object') THEN
