@@ -98,6 +98,8 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  const sql=await readFile(new URL("../../database/neon/migrations/0015_durable_workflow_execution.sql",import.meta.url),"utf8");
  assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_runs"));
  assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_node_runs"));
+ assert.ok(sql.includes("node_index integer NOT NULL"));
+ assert.ok(sql.includes("WITH ORDINALITY"));
  assert.ok(sql.includes("enqueue_job_v1"));
  assert.ok(sql.includes("lease_token=p_lease_token"));
  assert.ok(sql.includes("lease_expires_at>clock_timestamp()"));
