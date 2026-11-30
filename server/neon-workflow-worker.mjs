@@ -38,8 +38,8 @@ function orderGraph(snapshot){
     selected=planned;
     const position=new Map(selected.map((id,index)=>[id,index]));
     for(const id of selected)for(const edge of incoming.get(id)){
-      if(position.has(edge.sourceNodeId)&&position.get(edge.sourceNodeId)>=position.get(id)){
-        throw fail("Workflow run plan violates a dependency edge.","WORKFLOW_RUN_PLAN_INVALID");
+      if(!position.has(edge.sourceNodeId)||position.get(edge.sourceNodeId)>=position.get(id)){
+        throw fail("Workflow run plan omits or reorders a required dependency.","WORKFLOW_RUN_PLAN_INVALID");
       }
     }
   }else{
