@@ -153,7 +153,9 @@
     "test:shot-revision": "node --experimental-strip-types --test src/core/shot-revision-plan.test.ts",
     "verify:project-mirror": "node --test server/tests/cloud-project-mirror.test.mjs server/tests/cloud-projects.test.mjs",
     "verify:batch-178-staging": "node --test --test-concurrency=1 server/tests/batch-178-core.test.mjs server/tests/provider-profit-pricing.test.mjs server/tests/provider-operation-cost-resolver-profit.test.mjs server/tests/neon-commercial-policy-snapshot-migration.test.mjs server/tests/neon-commercial-policy-approval.test.mjs server/tests/neon-batch178-repositories.test.mjs server/tests/neon-batch178-tenant-rls.test.mjs server/tests/localization-workflow.test.mjs",
-    "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs"
+    "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs",
+    "migrate:neon-postgres": "node scripts/apply-neon-postgres-migrations.mjs",
+    "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
