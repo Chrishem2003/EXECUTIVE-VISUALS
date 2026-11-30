@@ -10,7 +10,7 @@ A PostgreSQL transaction cannot atomically update Supabase and Neon. Therefore w
 
 - Neon `workflow_runs` and `workflow_node_runs` tables beside the actual Neon queue, with immutable snapshot and original node order.
 - Atomic `create_workflow_execution_v1` RPC, which invokes the existing idempotent queue enqueue RPC and persists the immutable snapshot, node checkpoints and event in the same transaction.
-- Owner-scoped execution read RPC.
+- Owner-scoped execution read and bounded history-list RPCs.
 - Run and node state RPCs that verify the active Neon queue lease owner, per-attempt lease token and unexpired lease while holding row locks.
 - Server repository with strict IDs, hashes, JSON object limits, unique node IDs, bounded attempts and fail-closed receipts.
 - Unit/contract tests and migration security assertions.
