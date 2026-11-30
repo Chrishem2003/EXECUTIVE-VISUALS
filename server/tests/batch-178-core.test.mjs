@@ -8,6 +8,8 @@ import { createElevenLabsAudioAdapter } from "../elevenlabs-audio-adapter.mjs";
 import { createHeyGenAvatarVideoAdapter } from "../heygen-avatar-video-adapter.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "../google-veo-cloud-video-adapter.mjs";
 import { createProviderOperationCostResolver } from "../provider-operation-cost-resolver.mjs";
+import { openDatabase } from "../db.mjs";
+import { createBatch178Persistence } from "../batch-178-persistence.mjs";
 
 test("provider operation quote binds exact model, operation, unit and fresh pricing",()=>{
  const pricingRecords=[{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",currency:"USD",sourceUrl:"https://elevenlabs.io/pricing",version:"2026-11",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"characters",amountPerUnit:0.00003,marginFloor:0.25}];
@@ -128,4 +130,31 @@ test("direct Google Veo submits to private GCS and reports output usage for sett
  const status=await adapter.getStatus(submitted.taskId);
  assert.equal(status.status,"succeeded");assert.equal(status.usage.durationSeconds,8);
  assert.deepEqual(status.outputUrls,["https://storage.googleapis.com/executive-visuals-staging/veo-output/clip.mp4"]);
+});
+
+test("Batch 178 audio and localization repositories persist tenant-scoped idempotent work",()=>{
+ const db=openDatabase(":memory:");
+ try{
+  db.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("owner-1","owner@example.test");
+  db.prepare("INSERT INTO projects(id,owner_id,name) VALUES(?,?,?)").run("project-1","owner-1","Staging project");
+  db.prepare("INSERT INTO assets(id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_path) VALUES(?,?,?,?,?,?,?,?)")
+   .run("asset-1","owner-1","project-1","source.mp4","video/mp4",1024,"a".repeat(64),"/private/source.mp4");
+  const store=createBatch178Persistence({db});
+  const journal=store.audio.recordDubbingSubmission({ownerId:"owner-1",projectScopeId:"project-1",provider:"elevenlabs",operation:"dubbing.create",requestHash:"b".repeat(64),sourceAssetId:"asset-1",targetLanguage:"fr",sourceLanguage:"en",sourceAudioSeconds:30,quoteId:"quote-1",reservationId:"reservation-1",rateCardVersion:"rate-v1"});
+  assert.equal(journal.created,true);
+  assert.throws(()=>store.audio.recordDubbingSubmission({ownerId:"owner-1",projectScopeId:"project-1",provider:"elevenlabs",operation:"dubbing.create",requestHash:"b".repeat(64),sourceAssetId:"asset-1",targetLanguage:"fr",sourceAudioSeconds:30,quoteId:"quote-2",reservationId:"reservation-2",rateCardVersion:"rate-v1"}),{code:"ELEVENLABS_SUBMISSION_REPLAY"});
+  const task=store.audio.persistDubbingTask({ownerId:"owner-1",projectScopeId:"project-1",requestHash:"b".repeat(64),projectId:"proj_external",languageId:"lang_external"});
+  assert.equal(task.providerProjectId,"proj_external");
+  assert.equal(store.audio.getDubbingTask({ownerId:"owner-1",projectId:"proj_external",languageId:"lang_external",projectScopeId:"project-1"}).state,"submitted");
+  const locale=store.localization.createLocale({ownerId:"owner-1",projectId:"project-1",sourceAssetId:"asset-1",sourceLocale:"en",targetLocale:"fr",glossaryVersion:"glossary-v1",voiceConsentRef:"consent-1",stages:[{name:"transcribe",status:"queued"},{name:"translate",status:"queued"},{name:"human_review",status:"awaiting_review"}]});
+  assert.equal(locale.targetLocale,"fr");
+  const claim=store.localization.claimStage({ownerId:"owner-1",projectId:"project-1",targetLocale:"fr",stage:"transcribe",workerId:"worker-1"});
+  assert.equal(claim.claimed,true);
+  store.localization.finishStage({ownerId:"owner-1",projectId:"project-1",targetLocale:"fr",stage:"transcribe",claim,result:{transcriptAssetId:"transcript-1"}});
+  assert.equal(store.localization.getLocale({ownerId:"owner-1",projectId:"project-1",targetLocale:"fr"}).stages[0].status,"completed");
+  assert.throws(()=>store.localization.finishStage({ownerId:"owner-1",projectId:"project-1",targetLocale:"fr",stage:"human_review",reviewerId:"owner-1",approved:true}),{code:"LOCALIZATION_REVIEW_REQUIRED"});
+  const vector=store.vectors.create({ownerId:"owner-1",projectId:"project-1",title:"Logo",svg:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#fff"/></svg>',width:100,height:100});
+  assert.equal(vector.revision,1);assert.equal(store.vectors.list({ownerId:"owner-1",projectId:"project-1"}).length,1);
+  assert.throws(()=>store.vectors.create({ownerId:"owner-1",projectId:"project-1",title:"Unsafe",svg:'<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>'}),{code:"SVG_ARTIFACT_REJECTED"});
+ }finally{db.close();}
 });
