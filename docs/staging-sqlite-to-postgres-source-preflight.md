@@ -12,6 +12,62 @@ SQLite file used by the **canonical staging service**. The source must be read
 from a verified staging backup/export, not from production and not from a
 developer's unrelated local database.
 
+## Confirmed SQLite application schema inventory
+
+At the current staging integration commit, `server/db.mjs` initializes exactly
+**27 application tables**. This confirms the 27-table scope from the migration
+plan. The list below is taken from the actual schema initializer, not inferred
+from the separate Neon queue schema:
+
+1. `users`
+2. `sessions`
+3. `projects`
+4. `project_workspace_documents`
+5. `project_members`
+6. `assets`
+7. `workflows`
+8. `jobs`
+9. `workflow_runs`
+10. `workflow_node_runs`
+11. `job_events`
+12. `video_generation_approvals`
+13. `model_usage_events`
+14. `evidence_records`
+15. `evidence_record_events`
+16. `creative_project_artifacts`
+17. `creative_graph_snapshots`
+18. `audit_events`
+19. `timelines`
+20. `reviews`
+21. `consents`
+22. `video_pipeline_checkpoints`
+23. `transformation_plans`
+24. `control_remediation_actions`
+25. `control_remediation_evidence`
+26. `control_remediation_history`
+27. `user_access_controls`
+
+This is a **schema inventory only**. It does not establish that all 27 tables
+currently contain rows or that every table must be copied verbatim. The source
+inventory command will report exact row counts and foreign-key relationships.
+Every table must receive an explicit disposition: migrate, map to an existing
+durable repository, archive after verified reconciliation, or retain only as
+an explicitly approved compatibility table.
+
+Known existing repository boundaries:
+
+- Supabase Auth remains the identity authority. Do not migrate password hashes,
+  local browser sessions, or bearer/refresh tokens into Neon.
+- Cloud project and creative artifact PostgreSQL repositories already exist,
+  but the application can still fall back to SQLite. Their presence is not
+  proof that the SQLite mirror has been reconciled or retired.
+- Neon queue, video financial, approval, and Batch 178 tables are specialized
+  persistence domains. Similar table names do not prove equivalent semantics
+  or allow blindly copying the legacy `jobs`, `job_events`, or approval rows.
+- The remaining workflow, timeline, review, evidence, consent, checkpoint,
+  transformation and control-remediation records need explicit repository
+  mapping and tenant-isolation tests before cutover.
+
 ## Run the read-only inventory
 
 Use Node.js matching the repository engine range:
@@ -36,15 +92,14 @@ can still reveal operational information.
 ## Required next migration gates
 
 1. Capture the inventory from a verified staging-only source backup.
-2. Reconcile the exact source table set against the application repositories
-   and the target PostgreSQL schema; identify every source table, including
-   empty tables and legacy/unused tables.
+2. Reconcile all 27 source tables against application repositories and the
+   target PostgreSQL schema; identify every source table, including empty and
+   legacy/unused tables.
 3. Define explicit conversions for SQLite-specific defaults, integer
    autoincrement keys, case-insensitive email uniqueness, JSON text, triggers,
    timestamps, and foreign keys.
-4. Preserve Supabase Auth as the identity authority. Never copy password
-   hashes or browser/session tokens into Neon. Map rows only through verified
-   Supabase auth subjects and explicit ownership reconciliation.
+4. Preserve Supabase Auth as the identity authority. Map rows only through
+   verified Supabase auth subjects and explicit ownership reconciliation.
 5. Backfill only into an isolated target namespace/branch. Compare per-table
    row counts and deterministic checksums, validate foreign keys, and test
    cross-tenant access with the least-privilege API role.
