@@ -142,7 +142,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    if(!row)return null;const items=parse(row.stages_json,[]);
    for(const name of failed){const item=items.find(x=>x.name===name);if(item?.status==="failed"){item.status="queued";delete item.errorCode;}}
    db.prepare("UPDATE localization_locales SET stages_json=?,revision=revision+1,updated_at=? WHERE id=?").run(json(items),now().toISOString(),row.id);
-   return this.getLocale({ownerId,projectId,targetLocale});
+   const updated=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);return updated?mapLocale(updated):null;
   }
  });
  function mapLocale(row){return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,sourceAssetId:row.source_asset_id,sourceLocale:row.source_locale,targetLocale:row.target_locale,glossaryVersion:row.glossary_version,voiceConsentRef:row.voice_consent_ref,stages:parse(row.stages_json,[]),stageOutputs:parse(row.stage_outputs_json,{}),revision:row.revision,createdAt:row.created_at,updatedAt:row.updated_at};}
