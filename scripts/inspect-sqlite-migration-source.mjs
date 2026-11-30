@@ -100,7 +100,6 @@ export async function inspectSqliteMigrationSource(filename) {
         foreignKeyViolationCount: foreignKeyViolations.length,
         foreignKeyViolations: foreignKeyViolations.slice(0, 100).map((row) => ({
           table: row.table,
-          rowId: row.rowid,
           referencedTable: row.parent,
           foreignKeyId: row.fkid
         })),
