@@ -74,9 +74,10 @@ test("rejects invalid graph hashes and unauthorized writes before mutation",asyn
 test("supports owner-only personal workflows without granting project access",async()=>{
  const f=fixture({rows:[]});
  const personal={nodes:[{id:"n1",kind:"prompt"}],edges:[]};
- const result=await f.repository.create({actorId:owner,workflowId,ownerId:owner,projectId:null,name:"Personal",graph:personal});
+ const personalWorkflow="523e4567-e89b-42d3-a456-426614174000";
+ const result=await f.repository.create({actorId:owner,workflowId:personalWorkflow,ownerId:owner,projectId:null,name:"Personal",graph:personal});
  assert.equal(result.project_id,null);
- await assert.rejects(f.repository.create({actorId:editor,workflowId,ownerId:owner,projectId:null,name:"Private",graph:personal}),e=>e.code==="CLOUD_WORKFLOW_ACCESS_DENIED");
+ await assert.rejects(f.repository.create({actorId:editor,workflowId:personalWorkflow,ownerId:owner,projectId:null,name:"Private",graph:personal}),e=>e.code==="CLOUD_WORKFLOW_ACCESS_DENIED");
 });
 
 test("reads project workflows only after the project authorizer approves access",async()=>{
