@@ -1283,7 +1283,7 @@ export function createAppServer() {
               details:{tableCount:report.summary.tableCount,totalRows:report.summary.totalRows,sourceSha256:report.source.sha256}
             }).catch(()=>{});
             res.setHeader("cache-control","no-store");
-            send(res,200,{ok:true,environment:"canonical-staging",database:"sqlite",report},cors);return;
+            send(res,200,{ok:true,environment:"canonical-staging",database:"sqlite",sourcePersistence:"unverified-ephemeral",report},cors);return;
           }catch(error){
             fail(res,503,error.code||"SQLITE_SOURCE_INSPECTION_FAILED","The staging SQLite source could not be inspected safely.");return;
           }
