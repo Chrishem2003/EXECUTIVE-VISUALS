@@ -10,8 +10,8 @@ function localeRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_i
 function vectorRow(r){return r?{id:r.id,projectId:r.project_id,title:r.title,revision:Number(r.revision),svg:r.svg_text,contentHash:r.content_hash,width:Number(r.width),height:Number(r.height),createdAt:r.created_at}:null;}
 function assertUuid(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","BATCH178_ID_INVALID");}
 export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
- if(!pool||typeof pool.query!=="function"||typeof pool.connect!=="function")throw new TypeError("A Neon PostgreSQL pool is required.");
- async function tx(work){const client=await pool.connect();try{await client.query("BEGIN");const result=await work(client);await client.query("COMMIT");return result;}catch(error){try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}}
+ if(!pool||typeof pool.query!=="function")throw new TypeError("A Neon PostgreSQL query pool is required.");
+ async function tx(work){if(typeof pool.connect!=="function")throw new TypeError("A Neon PostgreSQL pool with transaction connections is required for writes.");const client=await pool.connect();try{await client.query("BEGIN");const result=await work(client);await client.query("COMMIT");return result;}catch(error){try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}}
  const audio=Object.freeze({
   async recordDubbingSubmission(a={}){
    assertUuid(a.ownerId,"Owner ID");if(a.projectScopeId)assertUuid(a.projectScopeId,"Project ID");
