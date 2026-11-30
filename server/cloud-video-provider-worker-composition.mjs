@@ -215,31 +215,36 @@ export function createProviderAwareCloudVideoWorkerComposition({
           providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
         throw Object.assign(new Error("Replicate requires its provider gates and the shared video gateway/remote gates to be explicitly enabled."), { code: "REPLICATE_VIDEO_REMOTE_DISABLED" });
       }
-      const replicateCostResolver = providerDependencies.resolveReplicateActualCost || createProviderOperationCostResolver({
-        pricingRecords:operationRateCards,provider:"replicate",model:providerEnv.REPLICATE_VIDEO_MODEL,
-        operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd
-      });
+      let replicateProfiles=[];
+      try{replicateProfiles=JSON.parse(String(providerEnv.REPLICATE_VIDEO_MODELS_JSON||"[]"));}catch{throw Object.assign(new Error("REPLICATE_VIDEO_MODELS_JSON must be a valid JSON array."),{code:"REPLICATE_CONFIGURATION_INVALID"});}
+      if(!Array.isArray(replicateProfiles))throw Object.assign(new Error("Replicate model profiles must be a JSON array."),{code:"REPLICATE_CONFIGURATION_INVALID"});
+      if(!replicateProfiles.length&&providerEnv.REPLICATE_VIDEO_MODEL&&providerEnv.REPLICATE_VIDEO_VERSION){
+        replicateProfiles=[{model:providerEnv.REPLICATE_VIDEO_MODEL,version:providerEnv.REPLICATE_VIDEO_VERSION}];
+      }
+      if(!replicateProfiles.length||replicateProfiles.length>30)throw Object.assign(new Error("Configure 1–30 pinned Replicate model/version profiles."),{code:"REPLICATE_CONFIGURATION_INVALID"});
       const replicateHosts = String(providerEnv.REPLICATE_OUTPUT_HOSTS || "replicate.delivery")
         .split(",").map(value => value.trim()).filter(Boolean);
       if (replicateHosts.length < 1 || replicateHosts.length > 20 ||
           replicateHosts.some(host => !allowedOutputHosts.includes(host))) {
         throw Object.assign(new Error("Every Replicate output hostname must also be present in the worker's private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
       }
-      adapters.push(createReplicateCloudVideoAdapter({
-        model: providerEnv.REPLICATE_VIDEO_MODEL,
-        version: providerEnv.REPLICATE_VIDEO_VERSION,
-        apiToken: providerEnv.REPLICATE_API_TOKEN,
-        enabled: true,
-        allowRemote: true,
-        webhookUrl: providerEnv.REPLICATE_WEBHOOK_URL || "",
-        outputHosts: replicateHosts,
-        costPerSecond: providerEnv.REPLICATE_COST_PER_SECOND_USD,
-        pricingVersion: providerEnv.REPLICATE_PRICING_VERSION,
-        fetchImpl: providerFetch,
-        ingestOutputs: ingest,
-        resolveActualCost: replicateCostResolver,
-        timeoutMs: Math.min(timeoutMs, 30000)
-      }));
+      for(const profile of replicateProfiles){
+        if(!profile||typeof profile.model!=="string"||typeof profile.version!=="string")throw Object.assign(new Error("Every Replicate model profile requires an exact model slug and pinned version hash."),{code:"REPLICATE_CONFIGURATION_INVALID"});
+        const replicateCostResolver = providerDependencies.resolveReplicateActualCost || createProviderOperationCostResolver({
+          pricingRecords:operationRateCards,provider:"replicate",model:profile.model,
+          operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd
+        });
+        adapters.push(createReplicateCloudVideoAdapter({
+          model: profile.model, version: profile.version,
+          apiToken: providerEnv.REPLICATE_API_TOKEN, enabled: true, allowRemote: true,
+          webhookUrl: providerEnv.REPLICATE_WEBHOOK_URL || "", outputHosts: replicateHosts,
+          costPerSecond: providerEnv.REPLICATE_COST_PER_SECOND_USD,
+          pricingVersion: providerEnv.REPLICATE_PRICING_VERSION,
+          fetchImpl: providerFetch, ingestOutputs: ingest, resolveActualCost: replicateCostResolver,
+          prepareInput: providerDependencies.prepareReplicateInput,
+          timeoutMs: Math.min(timeoutMs, 30000)
+        }));
+      }
     }
     const heygenRequested = providerEnv.HEYGEN_VIDEO_ENABLED === "true" || providerEnv.HEYGEN_VIDEO_ALLOW_REMOTE === "true";
     if (heygenRequested) {
