@@ -20,7 +20,7 @@ test("Neon approval bridge persists and reuses the immutable policy snapshot", (
   assert.match(repository, /commercialPolicySnapshot/);
   assert.match(repository, /commercialPolicySnapshot\?JSON\.stringify\(commercialPolicySnapshot\):null/);
   assert.match(repository, /Persisted Neon provider reservation is missing its immutable commercial pricing snapshot/);
-  assert.match(quotePolicy, /const persisted = shot\?\.commercialPolicySnapshot/);
+  assert.match(quotePolicy, /const persisted = persistedSnapshot/);
   assert.match(quotePolicy, /const policy = persisted \|\| configured/);
   assert.match(quotePolicy, /priceProviderOperation/);
 });
