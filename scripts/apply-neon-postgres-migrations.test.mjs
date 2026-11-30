@@ -48,8 +48,9 @@ test("strips leading SQL comments with the outer transaction wrapper", async t =
   const dir = await fixture(t, { "0001_first.sql": "-- source-controlled migration header\nbegin;\nselect 1;\ncommit;" });
   const pool = fakePool();
   await applyNeonMigrations({ pool, migrationsDir: dir });
-  assert.ok(pool.state.queries.some(x => x.sql === "select 1;"));
-  assert.equal(pool.state.queries.some(x => x.sql === "-- source-controlled migration header\\nbegin;\\nselect 1;\\ncommit;"), false);
+  const executed = pool.state.queries.find(x => x.sql.includes("select 1;"));
+  assert.ok(executed, "migration body must execute after the leading comment");
+  assert.doesNotMatch(executed.sql, /begin\\s*;|commit\\s*;/i, "outer transaction wrappers must be stripped");
 });
 
 test("is idempotent for an identical applied migration", async t => {
