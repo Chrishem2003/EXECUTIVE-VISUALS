@@ -112,14 +112,28 @@ test("validates worker polling and recovery limits before starting", async () =>
   assert.equal(runtimeCreated, false);
 });
 
-test("requires a registered durable node executor before enabling the workflow worker process",async()=>{
- let created=false;
- await assert.rejects(startNeonStagingWorkerProcess({
+test("uses the built-in fail-closed Neon node adapter when no custom provider adapter is registered",async()=>{
+ let received,workflowStarted=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async startVideoWorker(){return{started:true};},
+  async startWorkflowWorker(){workflowStarted++;return{started:true};},
+  async close(){}
+ };
+ const worker=await startNeonStagingWorkerProcess({
   env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
   createProviderAdapters(){return provider;},
-  async createRuntime(){created=true;return{};}
- }),/registered durable workflow node executor factory/);
- assert.equal(created,false);
+  async createRuntime(args){received=args;return runtime;}
+ });
+ assert.equal(typeof received.createWorkflowNodeExecutor,"function");
+ const execute=await received.createWorkflowNodeExecutor({env:baseEnv,provider});
+ assert.equal(typeof execute,"function");
+ const output=await execute({node:{id:"prompt-1",kind:"prompt",config:{prompt:"staging-safe"},outputs:[{id:"text"}]}});
+ assert.deepEqual(output,{text:"staging-safe"});
+ await assert.rejects(()=>execute({node:{id:"video-1",kind:"video.generate"}}),
+  error=>error.code==="WORKFLOW_NODE_ADAPTER_NOT_READY"&&error.blocked===true);
+ assert.equal(workflowStarted,1);
+ await worker.close();
 });
 
 test("starts the workflow worker only after its dedicated runtime confirms durable executor readiness",async()=>{
