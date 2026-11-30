@@ -1,0 +1,141 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { basename, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+
+function quoteIdentifier(value) {
+  return '"' + String(value).replaceAll('"', '""') + '"';
+}
+
+async function sha256File(filename) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(filename)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+/**
+ * Read-only preflight for a SQLite database before an isolated PostgreSQL
+ * migration. It never exports row values or changes the source database.
+ */
+export async function inspectSqliteMigrationSource(filename) {
+  if (typeof filename !== "string" || !filename.trim() || filename === ":memory:" || filename.startsWith("file:")) {
+    throw new Error("Provide a filesystem path to an existing SQLite database file.");
+  }
+
+  const absolutePath = resolve(filename);
+  const fileStat = await stat(absolutePath);
+  if (!fileStat.isFile()) throw new Error("SQLite migration source must be a regular file.");
+
+  const sourceSha256 = await sha256File(absolutePath);
+  const db = new DatabaseSync(absolutePath, { readOnly: true });
+  try {
+    db.exec("PRAGMA query_only = ON;");
+    db.exec("PRAGMA foreign_keys = ON;");
+
+    const sqliteVersion = db.prepare("SELECT sqlite_version() AS version").get().version;
+    const userVersion = db.prepare("PRAGMA user_version").get().user_version;
+    const integrityRows = db.prepare("PRAGMA quick_check").all();
+    const integrityOk = integrityRows.length === 1 && integrityRows[0].quick_check === "ok";
+    const foreignKeyViolations = db.prepare("PRAGMA foreign_key_check").all();
+
+    const objects = db.prepare(
+      "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+    ).all();
+    const tables = objects.filter((item) => item.type === "table").map((item) => {
+      const table = item.name;
+      const quoted = quoteIdentifier(table);
+      const columns = db.prepare(`PRAGMA table_info(${quoted})`).all().map((column) => ({
+        name: column.name,
+        type: column.type,
+        notNull: column.notnull === 1,
+        primaryKeyPosition: column.pk,
+        defaultValue: column.dflt_value
+      }));
+      const indexes = db.prepare(`PRAGMA index_list(${quoted})`).all().map((index) => ({
+        name: index.name,
+        unique: index.unique === 1,
+        origin: index.origin,
+        partial: index.partial === 1,
+        columns: db.prepare(`PRAGMA index_info(${quoteIdentifier(index.name)})`).all().map((entry) => entry.name)
+      }));
+      const foreignKeys = db.prepare(`PRAGMA foreign_key_list(${quoted})`).all().map((key) => ({
+        id: key.id,
+        sequence: key.seq,
+        referencedTable: key.table,
+        from: key.from,
+        to: key.to,
+        onUpdate: key.on_update,
+        onDelete: key.on_delete
+      }));
+      const count = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get().count;
+      return { name: table, rowCount: Number(count), columns, indexes, foreignKeys };
+    });
+
+    const triggers = objects.filter((item) => item.type === "trigger").map((item) => ({
+      name: item.name,
+      table: item.tbl_name
+    }));
+    const views = objects.filter((item) => item.type === "view").map((item) => item.name);
+
+    return {
+      reportVersion: 1,
+      inspectedAt: new Date().toISOString(),
+      source: {
+        fileName: basename(absolutePath),
+        sizeBytes: fileStat.size,
+        sha256: sourceSha256
+      },
+      sqlite: { version: sqliteVersion, userVersion },
+      integrity: {
+        quickCheck: integrityOk ? "ok" : "failed",
+        quickCheckMessages: integrityRows.map((row) => row.quick_check),
+        foreignKeyViolationCount: foreignKeyViolations.length,
+        foreignKeyViolations: foreignKeyViolations.slice(0, 100).map((row) => ({
+          table: row.table,
+          rowId: row.rowid,
+          referencedTable: row.parent,
+          foreignKeyId: row.fkid
+        })),
+        foreignKeyViolationsTruncated: foreignKeyViolations.length > 100
+      },
+      summary: {
+        tableCount: tables.length,
+        viewCount: views.length,
+        triggerCount: triggers.length,
+        totalRows: tables.reduce((sum, table) => sum + table.rowCount, 0)
+      },
+      tables,
+      views,
+      triggers,
+      sourceValuesExported: false,
+      sourceMutated: false
+    };
+  } finally {
+    db.close();
+  }
+}
+
+async function main() {
+  const filename = process.argv[2] || process.env.SQLITE_MIGRATION_SOURCE;
+  if (!filename) {
+    process.stderr.write("Usage: node scripts/inspect-sqlite-migration-source.mjs <path-to-sqlite-file>\n");
+    process.exitCode = 2;
+    return;
+  }
+  try {
+    const report = await inspectSqliteMigrationSource(filename);
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    if (report.integrity.quickCheck !== "ok" || report.integrity.foreignKeyViolationCount > 0) {
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    process.stderr.write(`SQLite source inspection failed: ${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await main();
+}
