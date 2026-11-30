@@ -73,6 +73,38 @@ create table if not exists executive_visuals.vector_design_artifacts (
 );
 create index if not exists ev_vector_artifact_project_idx on executive_visuals.vector_design_artifacts(owner_id,project_id,created_at desc);
 
+-- All tenant data is owner-scoped at the database boundary. Repositories set
+-- app.owner_id transaction-locally before touching these tables.
+alter table executive_visuals.provider_audio_submissions enable row level security;
+alter table executive_visuals.provider_audio_submissions force row level security;
+alter table executive_visuals.localization_locales enable row level security;
+alter table executive_visuals.localization_locales force row level security;
+alter table executive_visuals.vector_design_artifacts enable row level security;
+alter table executive_visuals.vector_design_artifacts force row level security;
+
+do $
+begin
+ if not exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='provider_audio_submissions' and policyname='provider_audio_owner_scope') then
+  create policy provider_audio_owner_scope on executive_visuals.provider_audio_submissions
+   using(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid)
+   with check(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid);
+ end if;
+ if not exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='localization_locales' and policyname='localization_owner_scope') then
+  create policy localization_owner_scope on executive_visuals.localization_locales
+   using(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid)
+   with check(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid);
+ end if;
+ if not exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='vector_design_artifacts' and policyname='vector_artifact_owner_scope') then
+  create policy vector_artifact_owner_scope on executive_visuals.vector_design_artifacts
+   using(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid)
+   with check(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid);
+ end if;
+end $;
+
+grant select,insert,update on executive_visuals.provider_audio_submissions to executive_visuals_api_login;
+grant select,insert,update on executive_visuals.localization_locales to executive_visuals_api_login;
+grant select,insert,update on executive_visuals.vector_design_artifacts to executive_visuals_api_login;
+
 revoke all on executive_visuals.provider_audio_submissions from public;
 revoke all on executive_visuals.localization_locales from public;
 revoke all on executive_visuals.vector_design_artifacts from public;
