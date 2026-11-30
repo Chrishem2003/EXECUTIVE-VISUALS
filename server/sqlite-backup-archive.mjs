@@ -44,6 +44,8 @@ export function createSqliteBackupArchiveStream(entries) {
     if (!entry || typeof entry.path !== "string" || typeof entry.name !== "string") {
       throw new TypeError("Tar archive entries require a source path and safe archive name.");
     }
+    // Validate names eagerly so callers cannot defer unsafe paths into a live stream.
+    tarHeader(entry.name, 0, 0);
     return { path: entry.path, name: entry.name };
   });
   if (new Set(normalized.map(entry => entry.name)).size !== normalized.length ||
