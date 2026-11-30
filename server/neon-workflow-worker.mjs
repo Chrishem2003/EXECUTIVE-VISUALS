@@ -145,7 +145,7 @@ export function createNeonWorkflowWorker({
           if(!finished)throw fail("Could not finalize blocked workflow.","WORKFLOW_LEASE_LOST");
           return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id});
         }
-        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge}))};
+        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
         const attempt=(checkpoint.attempt||0)+1;
         const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
           expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput});
