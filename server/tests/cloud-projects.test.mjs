@@ -100,7 +100,7 @@ test("prevents project editors from archiving the owner's project",async()=>{
 });
 
 test("reads owner and membership access from durable project records",async()=>{
- const f=fixture();
+ const f=fixture({actor:editor});
  const owned=await f.repository.getAccess({ownerId:owner,projectId:project});
  assert.deepEqual(owned,{projectId:project,ownerId:owner,accessRole:"owner"});
  const shared=await f.repository.getAccess({ownerId:editor,projectId:project});
