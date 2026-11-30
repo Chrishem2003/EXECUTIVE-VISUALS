@@ -11,10 +11,13 @@ const asset={id:assetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+a
 
 test("registers immutable owner/project-scoped asset metadata through the SQL RPC",async()=>{
  let call;
- const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{asset_id:assetId,replayed:false}]};}}});
+ let verified;
+ const repository=createNeonWorkflowAssetRepository({storage:{async verifyObject(path,options){verified={path,options};}},
+  pool:{async query(sql,values){call={sql,values};return{rows:[{asset_id:assetId,replayed:false}]};}}});
  const receipt=await repository.register({assetId,ownerId,projectId,objectPath:asset.objectPath,mediaType:asset.mediaType,
   byteSize:asset.byteSize,sha256,originalName:asset.originalName});
  assert.deepEqual(receipt,{assetId,replayed:false});
+ assert.deepEqual(verified,{path:asset.objectPath,options:{expectedSize:12,expectedSha256:sha256,contentType:"image/png"}});
  assert.match(call.sql,/register_workflow_asset_v1/);
  assert.equal(call.values[0],assetId);
  assert.equal(call.values[1],ownerId);
@@ -23,7 +26,7 @@ test("registers immutable owner/project-scoped asset metadata through the SQL RP
 
 test("rejects an invalid object identity before reaching PostgreSQL",async()=>{
  let called=false;
- const repository=createNeonWorkflowAssetRepository({pool:{async query(){called=true;return{rows:[]};}}});
+ const repository=createNeonWorkflowAssetRepository({storage:{async verifyObject(){throw new Error("must not be called");}},pool:{async query(){called=true;return{rows:[]};}}});
  await assert.rejects(()=>repository.register({assetId,ownerId,projectId,objectPath:"other-owner/"+projectId+"/"+assetId+"/source.png",
   mediaType:"image/png",byteSize:12,sha256,originalName:"source.png"}),/invalid|private object path|bounded/i);
  assert.equal(called,false);
@@ -45,4 +48,12 @@ test("rejects cross-tenant or malformed database receipts",async()=>{
 test("reports the registry schema and required RPC readiness",async()=>{
  const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
+});
+
+test("refuses to register an object unless private byte verification is configured",async()=>{
+ let called=false;
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){called=true;return{rows:[]};}}});
+ await assert.rejects(()=>repository.register({assetId,ownerId,projectId,objectPath:asset.objectPath,mediaType:"image/png",
+  byteSize:12,sha256,originalName:"source.png"}),error=>error.code==="NEON_WORKFLOW_ASSET_STORAGE_NOT_CONFIGURED");
+ assert.equal(called,false);
 });
