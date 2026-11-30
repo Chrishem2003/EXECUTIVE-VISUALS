@@ -22,7 +22,7 @@ The platform's existing Supabase authentication boundary remains in place. Local
 
 ## Why this is a launch blocker
 
-The Render staging API still opens `DB_FILE` through `openDatabase()` and reads/writes SQLite-backed projects, memberships, workspace documents, assets, workflows, timelines and approval records. A clean Neon queue database alone does not remove the Free Render ephemeral-filesystem risk for those records.
+The Render staging API still opens `DB_FILE` through `openDatabase()` for local session/auth compatibility and legacy endpoints. With the cloud project gate enabled, project CRUD, membership and workspace-document paths now use Supabase, but assets, creative-artifact backfill, workflows, timelines, reviews, approvals and other legacy operations still require durable-path acceptance. A clean Neon queue database alone does not remove the Free Render ephemeral-filesystem risk for those remaining records.
 
 ## Required next batch
 
@@ -59,9 +59,9 @@ The architecture should therefore be hybrid, not a blind copy of all application
 ## Remaining runtime wiring gap
 
 The repository already has Supabase-backed repositories and API adapters, but several paths still depend on the local SQLite database:
-- `CLOUD_PROJECTS_POSTGRES_ENABLED` is disabled unless explicitly enabled, and its current authorization callback still checks local SQLite project membership.
-- `cloudProjectMirror` hydrates owner projects into SQLite and the projects route still reads shared membership from SQLite.
-- Creative-artifact backfill and some workspace/asset operations still read local SQLite project rows.
+- `CLOUD_PROJECTS_POSTGRES_ENABLED` remains an explicit gate. When enabled, its authorization callback now reads durable Supabase project ownership and membership.
+- Project collection/detail CRUD and member-management routes now bypass SQLite project and membership rows. The legacy `cloudProjectMirror` remains instantiated for other consumers and must be audited before it can be removed.
+- Workspace documents and research imports now use Supabase. Creative-artifact backfill, asset listing/upload, workflow/timeline/review state, approvals and other project-scoped routes still need end-to-end persistence review.
 - `CLOUD_TIMELINE_API_ENABLED`, `CLOUD_MEDIA_JOBS_API_ENABLED`, `CREATIVE_ARTIFACTS_POSTGRES_ENABLED` and related flags are separate gates; they must be validated as one staging configuration.
 - Neon worker outputs are stored in Neon Object Storage. The cloud timeline API must use `CLOUD_MEDIA_STORAGE_PROVIDER=neon` when the Neon execution path is enabled; otherwise generated outputs can be written to one bucket and read from another.
 
