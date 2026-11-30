@@ -87,3 +87,31 @@ The project-members endpoint now reads membership records from Supabase and reso
 Until the durable membership write/audit path is implemented, POST and DELETE membership mutations are explicitly blocked when cloud projects are enabled. The API returns `CLOUD_PROJECT_MEMBERSHIP_WRITE_NOT_READY` rather than silently changing only SQLite. The legacy local path remains unchanged when cloud projects are disabled.
 
 The server key resolver prefers the modern `SUPABASE_SECRET_KEY` and retains `SUPABASE_SERVICE_ROLE_KEY` only for transition compatibility. The key remains server-only.
+
+## Batch 4 — direct durable project lifecycle
+
+The cloud-enabled project collection and detail API paths now use the Supabase project repository directly rather than hydrating or authorizing through the SQLite project mirror:
+- Collection GET lists owned and shared projects from Supabase.
+- Collection POST creates a project in Supabase and records a durable audit event.
+- Detail GET resolves project ownership/membership and reads the durable record.
+- Detail PUT uses the Postgres optimistic revision check and records an audit event.
+- Detail DELETE uses soft archival in Postgres and records an audit event.
+- Legacy local behavior remains available only when the cloud project repository is disabled.
+
+This removes the SQLite project-row dependency from those cloud-enabled routes. Other project-scoped routes (workspace documents, research import, assets, creative artifacts, timelines, reviews and workflow operations) remain separate migration work and are not represented as complete.
+
+## Batch 5 — atomic durable membership management
+
+Added `supabase/migrations/20261130110000_atomic_project_membership_management.sql` and applied the additive migration to the canonical free Supabase staging project only.
+
+The new `executive_visuals.manage_project_membership` RPC:
+- Locks the active project row before validating ownership and changing membership.
+- Restricts operations to the project owner, supported roles and non-owner members.
+- Supports idempotent add/role-change/remove operations.
+- Writes the corresponding `audit_events` row in the same database transaction.
+- Is `SECURITY DEFINER` with a pinned search path and explicit schema-qualified table references.
+- Revokes execution from PUBLIC, anon and authenticated; grants execution only to service_role.
+
+Staging introspection verified the function owner is postgres, SECURITY DEFINER is enabled, service_role can execute, and authenticated/anon cannot. No customer or project rows were created or modified during this verification.
+
+The API resolves an existing registered member through the server-only Supabase Auth Admin list-users endpoint, checks an exact case-insensitive email match, and calls the atomic RPC. It does not create Auth users or send invitations; unregistered addresses receive a not-found response. Email invitation delivery remains future work.
