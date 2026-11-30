@@ -172,10 +172,10 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    }catch(error){try{db.exec("ROLLBACK");}catch{}throw error;}
   },
   list({ownerId,projectId,limit=50}={}){
-   return db.prepare("SELECT * FROM vector_design_artifacts WHERE project_id=? ORDER BY created_at DESC LIMIT ?").all(projectId,Math.max(1,Math.min(100,Number(limit)||50))).map(mapVector);
+   return db.prepare("SELECT * FROM vector_design_artifacts WHERE owner_id=? AND project_id=? ORDER BY created_at DESC LIMIT ?").all(ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50))).map(mapVector);
   },
   get({ownerId,projectId,artifactId}={}){
-   const row=db.prepare("SELECT * FROM vector_design_artifacts WHERE project_id=? AND id=?").get(projectId,artifactId);return row?mapVector(row):null;
+   const row=db.prepare("SELECT * FROM vector_design_artifacts WHERE owner_id=? AND project_id=? AND id=?").get(ownerId,projectId,artifactId);return row?mapVector(row):null;
   }
  });
  function mapVector(row){return {id:row.id,projectId:row.project_id,title:row.title,revision:row.revision,svg:row.svg_text,contentHash:row.content_hash,width:row.width,height:row.height,createdAt:row.created_at};}
