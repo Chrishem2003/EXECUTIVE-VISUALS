@@ -60,7 +60,7 @@ import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refr
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
 import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
-import { evaluateStagingSqliteInspectionAccess } from "./staging-sqlite-inspection-policy.mjs";
+import { evaluateStagingSqliteInspectionAccess, evaluateStagingSqliteBackupExportAccess } from "./staging-sqlite-inspection-policy.mjs";
 import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -1251,14 +1251,19 @@ export function createAppServer() {
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
         }
         if(path==="/api/admin/operations/sqlite-source-backup"&&req.method==="GET"){
-          const access=evaluateStagingSqliteInspectionAccess({
+          const access=evaluateStagingSqliteBackupExportAccess({
             serviceId:process.env.RENDER_SERVICE_ID||"",
             enabled:process.env.STAGING_SQLITE_BACKUP_EXPORT_ENABLED==="true",
+            sourcePersistence:DATA_DIR_PERSISTENCE,
+            requirePersistentDataDir:REQUIRE_PERSISTENT_DATA_DIR,
             user
           });
           if(!access.allowed){
             if(access.reason==="recent_owner_mfa_required"){
               fail(res,403,"OWNER_REAUTH_REQUIRED","Complete owner MFA again before exporting the staging database backup.");return;
+            }
+            if(access.reason==="source_persistence_unverified"){
+              fail(res,409,"SQLITE_SOURCE_PERSISTENCE_UNVERIFIED","Backup export is blocked because this service does not confirm a persistent SQLite source volume. Do not redeploy or restart the service until the existing source has been preserved through an approved method.");return;
             }
             fail(res,404,"NOT_FOUND","API route not found.");return;
           }
