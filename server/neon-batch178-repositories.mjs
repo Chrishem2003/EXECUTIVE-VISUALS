@@ -54,9 +54,16 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
  const localization=Object.freeze({
   async createLocale(a={}){
    for(const [v,l] of [[a.ownerId,"Owner ID"],[a.projectId,"Project ID"],[a.sourceAssetId,"Source asset ID"],[a.voiceConsentRef,"Voice consent reference"]])assertUuid(v,l);
+   if(typeof a.targetLocale!=="string"||!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(a.targetLocale))throw fail("Localization target locale is invalid.","LOCALIZATION_TARGET_INVALID");
+   if(typeof a.glossaryVersion!=="string"||!a.glossaryVersion.trim()||a.glossaryVersion.length>100)throw fail("A bounded glossary version is required.","LOCALIZATION_GLOSSARY_REQUIRED");
+   if(!Array.isArray(a.stages)||a.stages.length!==stages.length||a.stages.some((item,index)=>!item||item.name!==stages[index]||
+      (index===stages.indexOf("human_review")?!["awaiting_review","completed"].includes(item.status):item.status!=="queued"))){
+    throw fail("Localization stages must follow the complete ordered workflow and start in a safe queued/review state.","LOCALIZATION_STAGE_PLAN_INVALID");
+   }
+   const initialStages=a.stages.map(item=>({name:item.name,status:item.status}));
    const r=await scopedQuery(a.ownerId,`INSERT INTO executive_visuals.localization_locales(id,owner_id,project_id,source_asset_id,source_locale,target_locale,glossary_version,voice_consent_ref,stages_json)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(project_id,target_locale) DO NOTHING RETURNING *`,
-    [randomUUID(),a.ownerId,a.projectId,a.sourceAssetId,a.sourceLocale||null,a.targetLocale,a.glossaryVersion,a.voiceConsentRef||null,JSON.stringify(a.stages||[])]);
+    [randomUUID(),a.ownerId,a.projectId,a.sourceAssetId,a.sourceLocale||null,a.targetLocale,a.glossaryVersion,a.voiceConsentRef||null,JSON.stringify(initialStages)]);
    const row=r.rows[0]|| (await scopedQuery(a.ownerId,"SELECT * FROM executive_visuals.localization_locales WHERE owner_id=$1 AND project_id=$2 AND target_locale=$3",[a.ownerId,a.projectId,a.targetLocale])).rows[0];
    if(!row||row.source_asset_id!==a.sourceAssetId||row.glossary_version!==a.glossaryVersion||row.voice_consent_ref!==(a.voiceConsentRef||null))throw fail("A localization target already exists with different source, glossary or consent inputs.","LOCALIZATION_TARGET_CONFLICT");
    return localeRow(row);
