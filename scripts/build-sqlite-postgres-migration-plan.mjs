@@ -99,6 +99,10 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
       columnCount: source.columns.length,
       foreignKeyCount: source.foreignKeys.length,
       targetSystem: disposition.targetSystem ?? null,
+      targetSchemaStatus: disposition.targetSchemaStatus ?? "unverified",
+      targetRepositoryStatus: disposition.targetRepositoryStatus ?? "unverified",
+      targetRowsObserved: disposition.targetRowsObserved ?? null,
+      targetObservedColumns: disposition.targetObservedColumns ?? [],
       destination: disposition.destination,
       disposition: disposition.disposition,
       rationale: disposition.rationale
@@ -146,6 +150,9 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
     dispositionSummary: {
       total: planTables.length,
       excludedSecurityMaterial: excluded.length,
+      existingTargetSchemas: planTables.filter(table => table.targetSchemaStatus === "exists").length,
+      missingTargetSchemas: planTables.filter(table => table.targetSchemaStatus === "missing").length,
+      repositoriesStillRequired: planTables.filter(table => ["adapter-not-found", "schema-and-repository-required", "identity-mapping-only"].includes(table.targetRepositoryStatus)).length,
       requiringMigrationOrReconciliation: blockers.length
     },
     tables: planTables,
