@@ -99,21 +99,26 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
      if(!shot||shot.provider!==row.provider||shot.model!==row.model||shot.estimatedCostMicros!==Number(row.estimated_cost_micros)||!HASH.test(row.request_hash))throw fail("Neon shot ledger does not match the immutable approval.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
      const approvedMaxAmountMicros=Number.isSafeInteger(shot.approvedMaxAmountMicros)?shot.approvedMaxAmountMicros:Number(row.estimated_cost_micros);
      let reservedCredits=row.reserved_credits===null?null:Number(row.reserved_credits);
+     let commercialPolicySnapshot=row.commercial_policy_snapshot&&typeof row.commercial_policy_snapshot==="object"?row.commercial_policy_snapshot:null;
      let budgetApprovalId=row.budget_approval_id||null;
      if(reservedCredits===null){
       const quote=quoteCustomerCredits({ownerId,projectId:approval.project_id,provider:row.provider,model:row.model,currency:approval.currency,amountMicros:approvedMaxAmountMicros,shot,approvalId:id,shotIndex:Number(row.shot_index)});
       if(quote&&typeof quote.then==="function")throw new Error("Customer-credit quote policy must be synchronous and deterministic.");
-      if(!Number.isSafeInteger(quote)||quote<1||quote>100000000)throw fail("Server-side customer-credit quote is unavailable or outside the supported bounds.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
-      reservedCredits=quote;budgetApprovalId=randomUUID();
+      if(Number.isSafeInteger(quote))reservedCredits=quote;
+      else if(quote&&typeof quote==="object"&&Number.isSafeInteger(quote.credits)&&quote.credits>=1&&quote.credits<=100000000&&quote.commercialPolicySnapshot&&typeof quote.commercialPolicySnapshot==="object") {
+       reservedCredits=quote.credits;commercialPolicySnapshot=quote.commercialPolicySnapshot;
+      } else throw fail("Server-side customer-credit quote is unavailable or outside the supported bounds.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+      budgetApprovalId=randomUUID();
       await client.query("insert into executive_visuals.video_generation_budget_approvals(id,owner_id,project_id,provider,model,request_hash,currency,approved_max_amount,approval_note,expires_at) values($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8::numeric,$9,clock_timestamp()+make_interval(secs=>$10))",[
        budgetApprovalId,ownerId,approval.project_id,row.provider,row.model,row.request_hash,approval.currency,amountFromMicros(approvedMaxAmountMicros),"Approved production "+id+" shot "+row.shot_index,approvalTtlSeconds
       ]);
-      await client.query("update executive_visuals.video_generation_approval_shots set reserved_credits=$3::bigint,budget_approval_id=$4::uuid,updated_at=clock_timestamp() where approval_id=$1::uuid and shot_index=$2",[
-       id,row.shot_index,reservedCredits,budgetApprovalId
+      await client.query("update executive_visuals.video_generation_approval_shots set reserved_credits=$3::bigint,budget_approval_id=$4::uuid,commercial_policy_snapshot=$5::jsonb,updated_at=clock_timestamp() where approval_id=$1::uuid and shot_index=$2",[
+       id,row.shot_index,reservedCredits,budgetApprovalId,commercialPolicySnapshot?JSON.stringify(commercialPolicySnapshot):null
       ]);
      }else if(!UUID.test(String(budgetApprovalId||"")))throw fail("Persisted per-shot budget approval is invalid.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
+     if(["replicate","google-veo","heygen"].includes(row.provider)&&!commercialPolicySnapshot)throw fail("Persisted Neon provider reservation is missing its immutable commercial pricing snapshot.","PROVIDER_PROFIT_POLICY_REQUIRED");
      const idempotencyKey="video-shot:"+id+":"+row.shot_index;
-     const input={...shot,provider:row.provider,model:row.model,requestHash:row.request_hash,approvalId:id,approvalRequestHash:approval.request_hash,shotIndex:Number(row.shot_index),estimated_cost:{amount:amountFromMicros(row.estimated_cost_micros),currency:approval.currency}};
+     const input={...shot,...(commercialPolicySnapshot?{commercialPolicySnapshot}:{}),provider:row.provider,model:row.model,requestHash:row.request_hash,approvalId:id,approvalRequestHash:approval.request_hash,shotIndex:Number(row.shot_index),estimated_cost:{amount:amountFromMicros(row.estimated_cost_micros),currency:approval.currency}};
      const enqueued=await client.query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8)",[
       ownerId,approval.project_id,idempotencyKey,JSON.stringify(input),budgetApprovalId,amountFromMicros(approvedMaxAmountMicros),reservedCredits,2
      ]);
