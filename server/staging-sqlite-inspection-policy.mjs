@@ -20,3 +20,25 @@ export function evaluateStagingSqliteInspectionAccess({
   }
   return { allowed: true, reason: "authorized" };
 }
+
+/**
+ * Backup export additionally requires a positively configured persistent
+ * data directory. An ephemeral SQLite file must never be exported after a
+ * redeploy and mistaken for the previous live source.
+ */
+export function evaluateStagingSqliteBackupExportAccess({
+  serviceId,
+  enabled,
+  sourcePersistence,
+  requirePersistentDataDir,
+  user,
+  now = Date.now(),
+  env = process.env
+} = {}) {
+  const base = evaluateStagingSqliteInspectionAccess({ serviceId, enabled, user, now, env });
+  if (!base.allowed) return base;
+  if (sourcePersistence !== "operator-confirmed-volume" || requirePersistentDataDir !== true) {
+    return { allowed: false, reason: "source_persistence_unverified" };
+  }
+  return { allowed: true, reason: "authorized" };
+}
