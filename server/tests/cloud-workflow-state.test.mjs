@@ -76,7 +76,7 @@ test("workflow state rejects invalid identities, states and payloads before netw
   await assert.rejects(repository.setRunState({ ...ids, runId: "bad", status: "running" }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_ID");
   await assert.rejects(repository.setRunState({ ...ids, status: "queued" }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_STATUS");
   await assert.rejects(repository.setRunState({ ...ids, status: "failed", error: [] }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_ERROR");
-  await assert.rejects(repository.setNodeState({ ...ids, nodeId: "n1", expectedStatus: "pending", status: "completed", attempt: 0 }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_STATUS");
+  await assert.rejects(repository.setNodeState({ ...ids, nodeId: "n1", expectedStatus: "queued", status: "completed", attempt: 0 }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_STATUS");
   await assert.rejects(repository.setNodeState({ ...ids, nodeId: "n1", expectedStatus: "running", status: "completed", attempt: -1 }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_ATTEMPT");
   await assert.rejects(repository.setNodeState({ ...ids, nodeId: "n1", expectedStatus: "running", status: "completed", attempt: 1, output: [] }), error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_OUTPUT");
   assert.equal(calls, 0);
