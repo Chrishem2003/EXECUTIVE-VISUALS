@@ -17,7 +17,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
  const rows=(checkpoints||graph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
  const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash:hash,snapshot:graph,status:"queued",...(run||{})},nodes:rows};
- const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,snapshotHash:hash}};
+ const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,workflowId:owner,snapshotHash:hash}};
  const queue={
   async claim(id,seconds,types){calls.claims++;assert.equal(id,workerId);assert.deepEqual(types,["workflow.execute"]);return job;},
   async renew(){return leaseValid;},async assertLease(){return leaseValid;},
