@@ -395,7 +395,20 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
 }):null;
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
- audit:(ownerId,...args)=>audit(db,ownerId,...args),
+ authorizeProjectWrite:async({ownerId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId,projectId});
+   return ["owner","editor"].includes(access?.accessRole);
+  }
+  return canWriteProject(db,ownerId,projectId);
+ },
+ audit:async(ownerId,eventType,subjectType,subjectId,details,projectId)=>{
+  if(cloudProjectsPostgresEnabled&&cloudProjectRepository&&projectId){
+   return cloudProjectRepository.recordAudit({ownerId,projectId,eventType,subjectType,subjectId,details});
+  }
+  return audit(db,ownerId,eventType,subjectType,subjectId,details,projectId);
+ },
  runtimeOptions:{
   includeStorage:true,
   storageOptions:{
