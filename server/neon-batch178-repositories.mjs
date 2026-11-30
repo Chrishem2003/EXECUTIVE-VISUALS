@@ -30,6 +30,10 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async getDubbingTask({projectId,languageId,ownerId,projectScopeId}={}){
    const r=await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) LIMIT 1",[ownerId,projectId,languageId,projectScopeId||null]);return audioRow(r.rows[0]);
   },
+  async claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId}={}){
+   const r=await pool.query("UPDATE executive_visuals.provider_audio_submissions SET state='processing',updated_at=clock_timestamp() WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) AND state='submitted' RETURNING id",[ownerId,projectId,languageId,projectScopeId||null]);
+   return {claimed:r.rowCount===1,reason:r.rowCount===1?null:"already_claimed_or_terminal"};
+  },
   async listDubbingTasks({ownerId,projectId,limit=50}={}){
    const r=projectId?await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[projectId,Math.max(1,Math.min(100,Number(limit)||50))]):await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,Math.max(1,Math.min(100,Number(limit)||50))]);return r.rows.map(audioRow);
   },
