@@ -1,0 +1,202 @@
+import { createHash } from "node:crypto";
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+function orderGraph(snapshot){
+  if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)||
+     snapshot.nodes.length<1||snapshot.nodes.length>500||snapshot.edges.length>5000){
+    throw fail("Workflow snapshot graph is malformed or exceeds its execution bounds.","WORKFLOW_GRAPH_INVALID");
+  }
+  const nodes=new Map();
+  for(const node of snapshot.nodes){
+    if(!object(node)||typeof node.id!=="string"||!node.id.trim()||node.id.length>256||nodes.has(node.id)){
+      throw fail("Workflow graph contains an invalid or duplicate node identifier.","WORKFLOW_GRAPH_INVALID");
+    }
+    nodes.set(node.id,node);
+  }
+  const incoming=new Map([...nodes.keys()].map(id=>[id,[]]));
+  const outgoing=new Map([...nodes.keys()].map(id=>[id,[]]));
+  for(const edge of snapshot.edges){
+    if(!object(edge)||!nodes.has(edge.sourceNodeId)||!nodes.has(edge.targetNodeId)||edge.sourceNodeId===edge.targetNodeId){
+      throw fail("Workflow graph contains an invalid edge.","WORKFLOW_GRAPH_INVALID");
+    }
+    incoming.get(edge.targetNodeId).push(edge);
+    outgoing.get(edge.sourceNodeId).push(edge.targetNodeId);
+  }
+  const indegree=new Map([...incoming].map(([id,edges])=>[id,edges.length]));
+  const ready=[...nodes.keys()].filter(id=>indegree.get(id)===0);
+  const ordered=[];
+  while(ready.length){
+    const id=ready.shift();ordered.push(nodes.get(id));
+    for(const next of outgoing.get(id)){
+      indegree.set(next,indegree.get(next)-1);
+      if(indegree.get(next)===0)ready.push(next);
+    }
+  }
+  if(ordered.length!==nodes.size)throw fail("Workflow graph contains a dependency cycle.","WORKFLOW_GRAPH_CYCLE");
+  return {ordered,incoming};
+}
+
+function checkpointMap(nodes){
+  if(!Array.isArray(nodes))throw fail("Durable workflow checkpoints are missing.","WORKFLOW_CHECKPOINTS_INVALID");
+  const map=new Map();
+  for(const row of nodes){
+    if(!object(row)||typeof row.nodeId!=="string"||map.has(row.nodeId))throw fail("Durable workflow checkpoints contain duplicate or invalid nodes.","WORKFLOW_CHECKPOINTS_INVALID");
+    map.set(row.nodeId,row);
+  }
+  return map;
+}
+
+/**
+ * Durable workflow worker. The executor is deliberately injected: production
+ * node adapters must own provider idempotency, asset authorization and budget
+ * reservation. This coordinator owns only fenced claims and PostgreSQL state.
+ */
+export function createNeonWorkflowWorker({
+  workerId,queue,repository,authorizeJob,executeNode,
+  leaseSeconds=90,heartbeatIntervalMs=15000
+}={}){
+  if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Neon workflow worker requires a bounded worker identity.");
+  for(const [name,service,methods] of [
+    ["queue",queue,["claim","renew","assertLease","quarantine","recover","cancellationRequested"]],
+    ["repository",repository,["get","setRunState","setNodeState"]]
+  ])for(const method of methods)if(typeof service?.[method]!=="function")throw new Error("Neon workflow worker requires "+name+"."+method+".");
+  if(typeof authorizeJob!=="function"||typeof executeNode!=="function")throw new Error("Neon workflow worker requires project authorization and a registered node executor.");
+  if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow worker lease duration is outside supported bounds.");
+  if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)throw new Error("Workflow worker heartbeat interval must be shorter than its lease.");
+
+  async function runCycle(){
+    const job=await queue.claim(workerId,leaseSeconds,["workflow.execute"]);
+    if(!job)return Object.freeze({claimed:false,finished:false,status:"idle"});
+    const jobId=job.id,leaseToken=job.lease_token;
+    const quarantine=async(code,message)=>{
+      await queue.quarantine(jobId,workerId,leaseToken,{code,message});
+      return Object.freeze({claimed:true,finished:true,status:"quarantined",code});
+    };
+    if(!UUID.test(String(jobId||""))||!UUID.test(String(leaseToken||""))||
+       !UUID.test(String(job.owner_id||""))||!UUID.test(String(job.project_id||""))||
+       job.job_type!=="workflow.execute"||!object(job.input)||!UUID.test(String(job.input.runId||""))){
+      return quarantine("WORKFLOW_JOB_SCOPE_INVALID","Workflow execution job has invalid identity, project scope or payload.");
+    }
+    let authorized=false;
+    try{authorized=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId});}catch{}
+    if(authorized!==true)return quarantine("WORKFLOW_TENANT_AUTHORIZATION_DENIED","Worker could not verify the workflow owner and project membership.");
+    const execution=await repository.get({runId:job.input.runId,ownerId:job.owner_id});
+    if(!execution||execution.run.jobId!==jobId||execution.run.projectId!==job.project_id||
+       execution.run.snapshotHash!==job.input.snapshotHash||!HASH.test(String(execution.run.snapshotHash||""))||
+       digest(execution.run.snapshot)!==execution.run.snapshotHash){
+      return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
+    }
+    const {ordered,incoming}=orderGraph(execution.run.snapshot);
+    const checkpoints=checkpointMap(execution.nodes);
+    if(checkpoints.size!==ordered.length||ordered.some(node=>!checkpoints.has(node.id))){
+      return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
+    }
+    const outputs=new Map();
+    for(const [nodeId,row] of checkpoints)if(row.status==="completed"&&object(row.output))outputs.set(nodeId,row.output);
+    const abortController=new AbortController();
+    let leaseLost=false,heartbeatError=null;
+    const heartbeat=setInterval(async()=>{
+      try{
+        const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
+        if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));}
+      }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
+    },heartbeatIntervalMs);
+    heartbeat.unref?.();
+    const assertLease=async()=>{
+      if(leaseLost)throw fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST");
+      if(await queue.assertLease(jobId,workerId,leaseToken)!==true){
+        leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));
+        throw fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST");
+      }
+      if(heartbeatError)throw fail("Workflow worker lease renewal failed.","WORKFLOW_LEASE_LOST");
+      if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
+        const changed=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"cancelled"});
+        if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
+        throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
+      }
+    };
+    try{
+      await assertLease();
+      const started=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"running"});
+      if(!started)throw fail("Workflow run could not enter running state under the current lease.","WORKFLOW_LEASE_LOST");
+      for(const node of ordered){
+        await assertLease();
+        const checkpoint=checkpoints.get(node.id);
+        if(checkpoint.status==="completed"||checkpoint.status==="skipped")continue;
+        if(checkpoint.status==="awaiting_approval"){
+          const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
+          if(!paused)throw fail("Approval pause lost its lease fence.","WORKFLOW_LEASE_LOST");
+          return Object.freeze({claimed:true,finished:true,status:"awaiting_approval",runId:execution.run.id,nodeId:node.id});
+        }
+        const dependencies=incoming.get(node.id).map(edge=>({
+          edge,sourceNodeId:edge.sourceNodeId,output:outputs.get(edge.sourceNodeId)||null
+        }));
+        if(dependencies.some(item=>item.output===null)){
+          const error={code:"WORKFLOW_DEPENDENCY_OUTPUT_MISSING",message:"A required upstream workflow node has no durable output."};
+          const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,error});
+          if(!changed)throw fail("Could not persist blocked workflow checkpoint.","WORKFLOW_LEASE_LOST");
+          const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"blocked",error});
+          if(!finished)throw fail("Could not finalize blocked workflow.","WORKFLOW_LEASE_LOST");
+          return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id});
+        }
+        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge}))};
+        const attempt=(checkpoint.attempt||0)+1;
+        const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+          expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput});
+        if(!marked)throw fail("Workflow node checkpoint could not be claimed under the current lease.","WORKFLOW_LEASE_LOST");
+        if(node.kind==="approval"){
+          const approvalOutput=outputs.get(node.id);
+          if(!approvalOutput||approvalOutput.approved!==true){
+            const waiting=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+              expectedStatus:"running",status:"awaiting_approval",attempt,input:nodeInput});
+            if(!waiting)throw fail("Approval checkpoint could not be persisted.","WORKFLOW_LEASE_LOST");
+            const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
+            if(!paused)throw fail("Approval pause could not be persisted.","WORKFLOW_LEASE_LOST");
+            return Object.freeze({claimed:true,finished:true,status:"awaiting_approval",runId:execution.run.id,nodeId:node.id});
+          }
+        }
+        try{
+          const output=await executeNode({
+            node,snapshot:execution.run.snapshot,run:execution.run,job,
+            dependencies,outputs:Object.freeze(Object.fromEntries(outputs)),
+            idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
+            signal:abortController.signal,assertLease
+          });
+          await assertLease();
+          if(!object(output))throw fail("Workflow node executor must return a JSON object output.","WORKFLOW_NODE_OUTPUT_INVALID");
+          const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:"running",status:"completed",attempt,input:nodeInput,output});
+          if(!saved)throw fail("Workflow node output could not be checkpointed under the current lease.","WORKFLOW_LEASE_LOST");
+          outputs.set(node.id,output);
+        }catch(error){
+          if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
+          const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
+            message:String(error?.message||"Workflow node failed.").slice(0,500)};
+          const status=error?.blocked===true?"blocked":"failed";
+          const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:"running",status,attempt,input:nodeInput,error:detail});
+          if(!saved)throw fail("Workflow node failure could not be checkpointed under the current lease.","WORKFLOW_LEASE_LOST");
+          const finalStatus=status==="blocked"?"blocked":"failed";
+          const finalized=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:finalStatus,error:detail});
+          if(!finalized)throw fail("Workflow failure could not be finalized under the current lease.","WORKFLOW_LEASE_LOST");
+          return Object.freeze({claimed:true,finished:true,status:finalStatus,runId:execution.run.id,nodeId:node.id,code:detail.code});
+        }
+      }
+      await assertLease();
+      const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"completed"});
+      if(!finished)throw fail("Workflow completion could not be committed under the current lease.","WORKFLOW_LEASE_LOST");
+      return Object.freeze({claimed:true,finished:true,status:"completed",runId:execution.run.id});
+    }finally{clearInterval(heartbeat);}
+  }
+
+  return Object.freeze({
+    runCycle,
+    async recoverExpired(limit=100){return queue.recover(limit);}
+  });
+}
