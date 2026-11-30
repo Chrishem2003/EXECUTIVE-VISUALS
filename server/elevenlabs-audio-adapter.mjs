@@ -143,7 +143,6 @@ export function createElevenLabsAudioAdapter({
   },
   async getDubbingStatus(projectId,languageId,{signal}={}){
    assertEnabled();const project=safeId(projectId),language=safeId(languageId);
-   try{
    const [projectState,languageState]=await Promise.all([
     request("/v1/dubbing/project/"+encodeURIComponent(project),{signal}),
     request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language/"+encodeURIComponent(language),{signal})
