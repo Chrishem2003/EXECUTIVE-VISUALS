@@ -1696,9 +1696,9 @@ export function createAppServer() {
       }
 
       if(path==="/api/projects"&&req.method==="GET"){
-        if(cloudProjectMirror){
-          const durable=await cloudProjectMirror.list({ownerId:user.id,limit:100,offset:0});
-          send(res,200,{projects:durable.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:p.accessRole||"owner",settings:p.settings,persistence:"supabase-postgres"}))},cors);return;
+        if(cloudProjectRepository){
+          const projects=await cloudProjectRepository.list({ownerId:user.id,limit:100,offset:0});
+          send(res,200,{projects:projects.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:p.accessRole||"owner",settings:p.settings,persistence:"supabase-postgres"}))},cors);return;
         }
         const rows=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,CASE WHEN p.owner_id=? THEN 'owner' ELSE m.role END AS access_role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.member_id=? WHERE (p.owner_id=? OR m.member_id=?) AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id,user.id,user.id);
         send(res,200,{projects:rows.map(x=>({...x,settings:parseJson(x.settings_json)}))},cors);return;
@@ -1706,13 +1706,14 @@ export function createAppServer() {
       if(path==="/api/projects"&&req.method==="POST"){
         const body=await readJson(req);const name=String(body.name||"").trim().slice(0,160);
         if(!name){fail(res,400,"PROJECT_NAME_REQUIRED","Project name is required.");return;}
-        if(cloudProjectMirror){
-          const project=await cloudProjectMirror.create({ownerId:user.id,name,description:String(body.description||"").slice(0,4000),settings:body.settings||{}});
-          audit(db,user.id,"project.created","project",project.id,{name,durable:true});
+        const description=String(body.description||"").slice(0,4000),settings=body.settings??{};
+        if(cloudProjectRepository){
+          const project=await cloudProjectRepository.create({ownerId:user.id,name,description,settings});
+          await cloudProjectRepository.recordAudit({ownerId:user.id,projectId:project.id,eventType:"project.created",subjectType:"project",subjectId:project.id,details:{name,durable:true}});
           send(res,201,{project:{id:project.id,name:project.name,description:project.description,settings:project.settings,revision:project.revision,persistence:"supabase-postgres"}},cors);return;
         }
-        const id=randomUUID();db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json) VALUES(?,?,?,?,?)").run(id,user.id,name,String(body.description||"").slice(0,4000),json(body.settings));
-        audit(db,user.id,"project.created","project",id,{name});send(res,201,{project:{id,name,description:body.description||"",revision:1}},cors);return;
+        const id=randomUUID();db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json) VALUES(?,?,?,?,?)").run(id,user.id,name,description,json(settings));
+        audit(db,user.id,"project.created","project",id,{name});send(res,201,{project:{id,name,description,revision:1}},cors);return;
       }
       const membersMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
       if(membersMatch){
@@ -1730,7 +1731,23 @@ export function createAppServer() {
           const members=db.prepare("SELECT u.id,u.email,m.role,m.created_at FROM project_members m JOIN users u ON u.id=m.member_id WHERE m.project_id=? ORDER BY m.created_at").all(projectId);
           send(res,200,{owner:{id:access.owner_id},members:members.map(m=>({id:m.id,email:m.email,role:m.role,createdAt:m.created_at}))},cors);return;
         }
-        if(cloudProjectRepository){fail(res,503,"CLOUD_PROJECT_MEMBERSHIP_WRITE_NOT_READY","Durable membership changes are not enabled yet; no local-only change was made.");return;}
+        if(cloudProjectRepository){
+          if(access.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can manage membership.");return;}
+          if(req.method==="POST"&&!membersMatch[2]){
+            const body=await readJson(req),email=String(body.email||"").trim().toLowerCase(),role=String(body.role||"viewer");
+            if(!["editor","reviewer","viewer"].includes(role)){fail(res,400,"INVALID_ROLE","Choose editor, reviewer or viewer.");return;}
+            const member=await cloudProjectRepository.findAuthUserByEmail(email);
+            if(!member){fail(res,404,"USER_NOT_FOUND","This email has no registered account. Ask the person to register first.");return;}
+            if(member.id===access.owner_id){fail(res,409,"OWNER_MEMBERSHIP","The owner already has full access.");return;}
+            const result=await cloudProjectRepository.mutateMembership({actorId:user.id,projectId,memberId:member.id,role,action:"upsert"});
+            send(res,201,{member:{id:member.id,email:member.email,role,changed:result.changed}},cors);return;
+          }
+          if(req.method==="DELETE"&&membersMatch[2]){
+            const result=await cloudProjectRepository.mutateMembership({actorId:user.id,projectId,memberId:membersMatch[2],action:"remove"});
+            send(res,200,{ok:true,changed:result.changed},cors);return;
+          }
+          fail(res,405,"METHOD_NOT_ALLOWED","Unsupported project membership operation.");return;
+        }
         if(access.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can manage membership.");return;}
         if(req.method==="POST"&&!membersMatch[2]){
           const body=await readJson(req),email=String(body.email||"").trim().toLowerCase(),role=String(body.role||"viewer");
@@ -1752,29 +1769,46 @@ export function createAppServer() {
       const projectMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)$/i);
       if(projectMatch){
         const id=projectMatch[1];
-        if(req.method==="GET"&&cloudProjectMirror)await cloudProjectMirror.get({ownerId:user.id,projectId:id});
+        if(cloudProjectRepository){
+          const access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId:id});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          const project=await cloudProjectRepository.get({ownerId:user.id,projectId:id});
+          if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(req.method==="GET"){send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:project.settings,revision:project.revision,accessRole:access.accessRole,persistence:"supabase-postgres"}},cors);return;}
+          if(req.method==="PUT"){
+            if(access.accessRole!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can change project settings.");return;}
+            const body=await readJson(req);
+            if(Number(body.revision)!==project.revision){fail(res,409,"REVISION_CONFLICT","Project changed since it was loaded. Refresh and retry.");return;}
+            const name=String(body.name??project.name).trim().slice(0,160);
+            const description=String(body.description??project.description).slice(0,4000);
+            const settings=body.settings??project.settings;
+            const updated=await cloudProjectRepository.update({ownerId:user.id,projectId:id,expectedRevision:project.revision,name,description,settings});
+            await cloudProjectRepository.recordAudit({ownerId:user.id,projectId:id,eventType:"project.updated",subjectType:"project",subjectId:id,details:{revision:updated.revision,durable:true}});
+            send(res,200,{ok:true,revision:updated.revision,persistence:"supabase-postgres"},cors);return;
+          }
+          if(req.method==="DELETE"){
+            if(access.accessRole!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can archive this project.");return;}
+            const result=await cloudProjectRepository.archive({ownerId:user.id,projectId:id,expectedRevision:project.revision});
+            await cloudProjectRepository.recordAudit({ownerId:user.id,projectId:id,eventType:"project.archived",subjectType:"project",subjectId:id,details:{durable:true,revision:result.revision}});
+            send(res,200,{ok:true,persistence:"supabase-postgres"},cors);return;
+          }
+        }
+        if(req.method==="GET"){
+          const project=getProjectAccess(db,user.id,id);if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:parseJson(project.settings_json),revision:project.revision,accessRole:project.access_role,persistence:"local"}},cors);return;
+        }
         const project=getProjectAccess(db,user.id,id);if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        if(req.method==="GET"){send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:parseJson(project.settings_json),revision:project.revision,accessRole:project.access_role,persistence:cloudProjectMirror&&project.access_role==="owner"?"supabase-postgres":"local"}},cors);return;}
         if(req.method==="PUT"){
           if(project.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can change project settings.");return;}
           const body=await readJson(req);if(Number(body.revision)!==project.revision){fail(res,409,"REVISION_CONFLICT","Project changed since it was loaded. Refresh and retry.");return;}
           const name=String(body.name||project.name).trim().slice(0,160);
           const description=String(body.description??project.description).slice(0,4000);
           const settings=body.settings??parseJson(project.settings_json);
-          if(cloudProjectMirror){
-            const updated=await cloudProjectMirror.update({ownerId:user.id,projectId:id,expectedRevision:project.revision,name,description,settings});
-            audit(db,user.id,"project.updated","project",id,{revision:updated.revision,durable:true});send(res,200,{ok:true,revision:updated.revision,persistence:"supabase-postgres"},cors);return;
-          }
-          db.prepare("UPDATE projects SET name=?,description=?,settings_json=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?")
-            .run(name,description,json(settings),now(),id,user.id);
+          db.prepare("UPDATE projects SET name=?,description=?,settings_json=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?").run(name,description,json(settings),now(),id,user.id);
           audit(db,user.id,"project.updated","project",id,{revision:project.revision+1});send(res,200,{ok:true,revision:project.revision+1},cors);return;
         }
         if(req.method==="DELETE"){
           if(project.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can archive this project.");return;}
-          if(cloudProjectMirror){
-            const result=await cloudProjectMirror.archive({ownerId:user.id,projectId:id,expectedRevision:project.revision});
-            audit(db,user.id,"project.archived","project",id,{durable:true,revision:result.revision});send(res,200,{ok:true,persistence:"supabase-postgres"},cors);return;
-          }
           db.prepare("UPDATE projects SET archived_at=?,updated_at=? WHERE id=? AND owner_id=?").run(now(),now(),id,user.id);
           audit(db,user.id,"project.archived","project",id,{});send(res,200,{ok:true},cors);return;
         }
