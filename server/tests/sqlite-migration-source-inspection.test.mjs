@@ -31,6 +31,7 @@ test("SQLite migration source inspection is read-only and never returns row valu
     assert.equal(report.source.sha256, before);
     assert.equal(before, after);
     assert.equal(report.integrity.quickCheck, "ok");
+    assert.equal(report.inspectionSnapshot, "single-read-transaction");
     assert.equal(report.integrity.foreignKeyViolationCount, 0);
     assert.equal(report.summary.tableCount, 2);
     assert.equal(report.summary.totalRows, 2);
