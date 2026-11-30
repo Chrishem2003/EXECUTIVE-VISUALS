@@ -82,7 +82,7 @@ export function sqliteBackupArchiveNames(timestamp = new Date()) {
   const stamp = iso.replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
   return Object.freeze({
     database: "executive-visuals-staging-" + stamp + ".sqlite",
-    manifest: "executive-visuals-staging-" + stamp + ".manifest.json",
+    manifest: "executive-visuals-staging-" + stamp + ".sqlite.manifest.json",
     archive: "executive-visuals-staging-" + stamp + ".tar.gz"
   });
 }
