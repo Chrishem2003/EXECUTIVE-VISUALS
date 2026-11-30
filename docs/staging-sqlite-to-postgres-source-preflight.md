@@ -112,3 +112,35 @@ can still reveal operational information.
 This preflight is an enabling migration-safety step, not a data migration and
 not a cutover. It creates no Neon resources, applies no schema changes, and
 does not enable paid providers, workers, or generation.
+
+
+## Live canonical staging checks (2026-11-30)
+
+The canonical staging Render service was checked without changing its
+configuration or deploying code:
+
+- `GET /api/health` returned HTTP 200.
+- The top-level application database still reports `sqlite`.
+- `persistence.dataDirectory` reports `unverified`; the application does
+  not assert a verified persistent volume.
+- The Neon subsystem reports ready for its queue, financial ledger, video
+  enqueue, Batch 178 persistence and private storage checks.
+- Cloud projects and creative artifacts report Supabase PostgreSQL and
+  durable-across-deploys readiness.
+- `GET /api/ready` returned HTTP 503 because the persistent-volume check is
+  blocked. The Neon subsystem being ready does not override this blocker.
+
+The staging Render service is currently on the Free plan. Render documents
+that Free web services do not support persistent disks or dashboard/SSH shell
+access. Consequently, the live SQLite file cannot be safely copied or opened
+through the available Render access on this plan. No disk, paid plan, new
+service, or production change was made.
+
+The read-only inspector is ready for a verified staging-only SQLite backup.
+Exact live row counts and the source file fingerprint remain **unverified**;
+they must not be guessed from the schema initializer or Neon table counts.
+To obtain those facts without paid infrastructure, the next implementation
+must provide a narrowly scoped, authenticated, owner-plus-recent-MFA staging
+inspection path, or the operator must export a verified staging backup using
+an access method supported by the service plan. Any diagnostic endpoint must
+return schema metadata and counts only, never row values or secrets.
