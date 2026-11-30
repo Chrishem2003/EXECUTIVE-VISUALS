@@ -3,11 +3,13 @@ import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, statSync } from "node:fs";
-import { mkdir, unlink, open, readFile, stat, realpath } from "node:fs/promises";
+import { mkdir, unlink, open, readFile, stat, realpath, mkdtemp, rm } from "node:fs/promises";
 import { dirname, extname, join, resolve, basename, sep, relative, isAbsolute } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { tmpdir } from "node:os";
+import { createSqliteConsistentBackup } from "../scripts/sqlite-consistent-backup.mjs";
+import { createSqliteBackupArchiveStream, sqliteBackupArchiveNames } from "./sqlite-backup-archive.mjs";
 import { evaluateLocalAssetUploadPolicy } from "./local-asset-upload-policy.mjs";
 import { openDatabase, audit, addJobEvent, getOwnedProject, getOwnedAsset, getProjectAccess, canWriteProject, getAccessibleAsset, json, parseJson } from "./db.mjs";
 import { executeMediaJob, executableAvailable } from "./media.mjs";
@@ -1247,6 +1249,88 @@ export function createAppServer() {
             void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
+        }
+        if(path==="/api/admin/operations/sqlite-source-backup"&&req.method==="GET"){
+          const access=evaluateStagingSqliteInspectionAccess({
+            serviceId:process.env.RENDER_SERVICE_ID||"",
+            enabled:process.env.STAGING_SQLITE_BACKUP_EXPORT_ENABLED==="true",
+            user
+          });
+          if(!access.allowed){
+            if(access.reason==="recent_owner_mfa_required"){
+              fail(res,403,"OWNER_REAUTH_REQUIRED","Complete owner MFA again before exporting the staging database backup.");return;
+            }
+            fail(res,404,"NOT_FOUND","API route not found.");return;
+          }
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){
+            fail(res,503,"STAGING_BACKUP_AUDIT_UNAVAILABLE","The staging backup export requires Supabase authentication and durable security-event auditing.");return;
+          }
+          const fingerprintKey=String(req.headers["x-sqlite-backup-fingerprint-key"]||"");
+          if(Buffer.byteLength(fingerprintKey,"utf8")<32||Buffer.byteLength(fingerprintKey,"utf8")>256){
+            fail(res,400,"SQLITE_BACKUP_FINGERPRINT_KEY_REQUIRED","Supply a locally generated fingerprint key of 32 to 256 bytes in the x-sqlite-backup-fingerprint-key header. The key is never stored or logged.");return;
+          }
+          if(!rateAllowed("sqlite-source-backup:"+user.id,1,30*60*1000)){
+            fail(res,429,"RATE_LIMITED","A staging database backup was exported recently. Wait 30 minutes before retrying.");return;
+          }
+          let temporaryDirectory="";
+          try{
+            temporaryDirectory=await mkdtemp(join(tmpdir(),"executive-visuals-staging-sqlite-backup-"));
+            const names=sqliteBackupArchiveNames(new Date());
+            const backupPath=join(temporaryDirectory,names.database);
+            const result=await createSqliteConsistentBackup({
+              sourcePath:DB_FILE,
+              destinationPath:backupPath,
+              fingerprintKey
+            });
+            const manifest=result.manifest;
+            await writeSupabaseSecurityEvent({
+              supabaseUrl:process.env.SUPABASE_URL,
+              serviceRoleKey:SUPABASE_SERVER_KEY,
+              actorId:user.id,
+              eventType:"staging.sqlite_source_backup_exported",
+              subjectId:"canonical-staging-sqlite",
+              assuranceLevel:user.assuranceLevel||"aal2",
+              details:{
+                tableCount:manifest.summary.tableCount,
+                totalRows:manifest.summary.totalRows,
+                backupSha256:manifest.backup.sha256,
+                backupSizeBytes:manifest.backup.sizeBytes,
+                integrity:manifest.integrity,
+                fingerprintKeyId:manifest.fingerprint.keyId,
+                exportFormat:"tar-gzip",
+                sourcePersistence:DATA_DIR_PERSISTENCE
+              }
+            });
+            audit(db,user.id,"staging.sqlite_source_backup_exported","database","canonical-staging-sqlite",{
+              tableCount:manifest.summary.tableCount,
+              totalRows:manifest.summary.totalRows,
+              backupSha256:manifest.backup.sha256,
+              backupSizeBytes:manifest.backup.sizeBytes,
+              fingerprintKeyId:manifest.fingerprint.keyId
+            });
+            const archiveStream=createSqliteBackupArchiveStream([
+              {path:backupPath,name:names.database},
+              {path:result.manifestPath,name:names.manifest}
+            ]);
+            res.statusCode=200;
+            res.setHeader("content-type","application/gzip");
+            res.setHeader("content-disposition",'attachment; filename="'+names.archive+'"');
+            res.setHeader("cache-control","no-store, private, max-age=0");
+            res.setHeader("pragma","no-cache");
+            res.setHeader("x-content-type-options","nosniff");
+            res.setHeader("content-security-policy","default-src 'none'");
+            res.setHeader("x-sqlite-backup-sha256",manifest.backup.sha256);
+            res.setHeader("x-sqlite-backup-table-count",String(manifest.summary.tableCount));
+            res.setHeader("x-sqlite-backup-row-count",String(manifest.summary.totalRows));
+            res.setHeader("x-sqlite-backup-integrity",manifest.integrity.quickCheck);
+            await pipeline(archiveStream,res);
+            return;
+          }catch(error){
+            if(res.headersSent){res.destroy(error);return;}
+            fail(res,503,error.code||"SQLITE_BACKUP_EXPORT_FAILED","The staging SQLite backup could not be exported safely. No migration was attempted.");return;
+          }finally{
+            if(temporaryDirectory)await rm(temporaryDirectory,{recursive:true,force:true}).catch(()=>{});
+          }
         }
         if(path==="/api/admin/operations/sqlite-source-inspection"&&req.method==="GET"){
           const access=evaluateStagingSqliteInspectionAccess({
