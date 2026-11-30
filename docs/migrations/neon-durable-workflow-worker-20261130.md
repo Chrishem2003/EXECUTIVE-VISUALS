@@ -1,0 +1,41 @@
+# Neon durable workflow worker — 2026-11-30
+
+## Scope
+
+This batch adds a lease-fenced worker coordinator for `workflow.execute` jobs. It consumes only that job type, verifies owner/project authorization, checks the immutable snapshot hash against the durable execution record, validates the graph and checkpoints, and persists each node transition through the PostgreSQL workflow repository.
+
+The coordinator is deliberately separate from the existing provider/video worker. It does not claim video jobs, invoke providers itself, publish media, or settle customer credits.
+
+## Safety and recovery contract
+
+- Claims are filtered to `workflow.execute`.
+- Every execution is scoped to the claimed job's owner and canonical project.
+- The snapshot SHA-256 is recomputed before any node runs.
+- Cyclic, malformed, or mismatched graphs are quarantined.
+- Node state is checkpointed before and after execution.
+- A stable `workflow:<runId>:<nodeId>` idempotency key is supplied to every node adapter. Adapters must pass it through to provider/asset operations before they are eligible for staging enablement.
+- Lease renewal runs during node execution; the worker checks the fencing token before and after each node and refuses to checkpoint after lease loss.
+- Cancellation is checked between node operations.
+- Approval nodes persist `awaiting_approval` and terminate the current queue job. The existing approval RPC creates the next idempotent queue job after a valid approval.
+- A node left in `running` after a worker crash can be retried with the same stable idempotency key.
+
+## Explicit limitations
+
+The coordinator accepts an injected `executeNode` adapter. The existing local `workflow-executor.mjs` is SQLite-bound and is not silently reused. A production-ready Neon node adapter still needs to port workspace/asset context, media input/output publication, provider cost evidence, customer-credit reservation/settlement and per-node policy validation.
+
+Therefore `NEON_WORKFLOW_WORKER_ENABLED` remains `false` by default. Enabling it without an explicitly registered node executor fails startup. `NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED` also remains `false`. No production or staging environment variables are changed by this PR.
+
+## Runtime composition
+
+The staging runtime can compose the worker only when all of these are supplied:
+
+- `NEON_WORKFLOW_WORKER_ENABLED=true`
+- Dedicated worker identity and project authorization callback
+- An explicitly registered `workflowNodeExecutor`
+- The Neon worker database role with the migration's worker-only state-transition grants
+
+The worker process factory can receive `createWorkflowNodeExecutor`; it must return the complete production node adapter. No default or mock adapter is supplied.
+
+## Acceptance tests
+
+The new tests cover ordered execution, durable outputs flowing to downstream nodes, stable idempotency keys, unauthorized tenant quarantine, job/snapshot scope mismatch, approval pause, lease loss fencing, cycle quarantine and recovery of an interrupted running checkpoint.
