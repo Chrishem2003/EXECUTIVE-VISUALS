@@ -38,6 +38,7 @@ The Neon migration CI workflow applies numbered migrations to disposable Postgre
 The isolated Neon staging runtime now composes the durable workflow execution repository and exposes its readiness independently from video-generation readiness.
 
 - `workflowExecutions` exposes create, owner-scoped read, approval resume, and lease-fenced run/node transition operations.
+- Readiness verifies the live PostgreSQL role identity and checks both positive and negative function grants: API login must create/read/resume but cannot mutate worker checkpoints; worker login can mutate lease-fenced state but cannot create/read/resume API executions.
 - Runtime readiness probes all seven workflow tables/RPC contracts without making workflow dispatch available.
 - `workflowExecution.storageReady` reports whether migration 0015 and all required RPCs exist.
 - `workflowExecution.runtimeReady` and `dispatchReady` remain false until the application API and worker executor are ported from SQLite.
