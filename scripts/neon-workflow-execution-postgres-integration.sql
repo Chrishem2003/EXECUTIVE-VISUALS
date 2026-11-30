@@ -117,16 +117,21 @@ SELECT * FROM executive_visuals.resume_workflow_after_approval_v1(
   \echo 'Approval resume replay was not idempotent'
   \quit 1
 \endif
-\if :resume_job_id = :job_id
+SELECT (:'resume_job_id'::uuid=:'job_id'::uuid) AS replay_same \gset
+\if :replay_same
 \else
   \echo 'Approval resume replay returned a different queue job'
   \quit 1
 \endif
 RESET ROLE;
 
-SELECT (status='queued' AND lease_token IS NULL) AS job_finalized
-
-FROM executive_visuals.jobs WHERE id=:'workflow_job_id'::uuid \gset
+SELECT (status='blocked' AND lease_token IS NULL) AS previous_job_released FROM executive_visuals.jobs WHERE id=:'workflow_job_id'::uuid \gset
+\if :previous_job_released
+\else
+  \\echo 'Approval wait did not atomically block and release the previous queue lease'
+  \\quit 1
+\\endif
+SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive_visuals.jobs WHERE id=:'resume_job_id'::uuid \\gset
 \if :job_finalized
 \else
   \echo 'Approval wait did not atomically block and release the queue lease'
