@@ -20,6 +20,21 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
   if (contract.contractVersion !== 1) {
     return fail("CONTRACT_VERSION_UNSUPPORTED", "The SQLite migration contract version is not supported.");
   }
+  const requiredSensitiveColumns = ["users.password_hash", "users.password_salt", "sessions.token_hash"];
+  if (contract.rules?.executeMigration !== false ||
+      contract.rules?.preserveProduction !== true ||
+      contract.rules?.requireVerifiedSourceBackup !== true ||
+      JSON.stringify([...(contract.rules?.sensitiveColumnsNeverCopied ?? [])].sort()) !== JSON.stringify([...requiredSensitiveColumns].sort())) {
+    return fail("CONTRACT_SAFETY_POLICY_INVALID", "The migration contract must prohibit execution, protect production, require a verified backup and exclude local credentials.");
+  }
+  const allowedTargetSystems = new Set([
+    "supabase-auth", "excluded", "supabase-postgres",
+    "supabase-postgres-and-private-object-storage", "neon-postgres-candidate",
+    "neon-postgres", "neon-postgres-financial-ledger-candidate"
+  ]);
+  if (contract.tables.some(table => !allowedTargetSystems.has(table?.targetSystem))) {
+    return fail("CONTRACT_TARGET_SYSTEM_INVALID", "Every source table must resolve to one of the two existing durable data boundaries or an explicit exclusion.");
+  }
   const sourceNames = inventory.tables?.map(table => table?.name);
   if (!Array.isArray(sourceNames) || sourceNames.some(name => typeof name !== "string")) {
     return fail("INVENTORY_TABLES_INVALID", "The inventory must contain named table metadata.");
