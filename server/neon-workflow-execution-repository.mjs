@@ -56,6 +56,23 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       }
       return Object.freeze({run:Object.freeze(value.run),nodes:Object.freeze(value.nodes.map(node=>Object.freeze(node)))});
     },
+    async resumeAfterApproval({runId,ownerId,nodeId,approverId,approvalKey,approvalOutput,maxAttempts=3}={}){
+      requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");requiredId(approverId,"Approver ID");
+      requiredText(nodeId,"Workflow node ID");
+      requiredText(approvalKey,"Approval idempotency key",180);
+      if(approvalKey.length<8)throw new Error("Approval idempotency key must contain at least 8 characters.");
+      boundedObject(approvalOutput,"Workflow approval output",64*1024);
+      if(approvalOutput.approved!==true||approvalOutput.approvedBy!==approverId)throw new Error("Approval output must explicitly identify the authenticated approver.");
+      if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
+      const result=await query("select * from executive_visuals.resume_workflow_after_approval_v1($1::uuid,$2::uuid,$3,$4::uuid,$5,$6::jsonb,$7)",
+        [runId,ownerId,nodeId,approverId,approvalKey,JSON.stringify(approvalOutput),maxAttempts]);
+      const row=result.rows?.[0];
+      if(!row)return null;
+      if(!UUID.test(String(row.job_id||""))||row.status!=="queued"||typeof row.replayed!=="boolean"){
+        throw fail("Neon workflow approval returned an invalid resume receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze({jobId:row.job_id,status:row.status,replayed:row.replayed});
+    },
     async setRunState({jobId,workerId,leaseToken,runId,status,error=null}={}){
       requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);
       if(!["running","awaiting_approval","completed","partial","failed","blocked","cancelled"].includes(status))throw new Error("Workflow run status is invalid.");
