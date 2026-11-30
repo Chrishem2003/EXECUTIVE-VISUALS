@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { applyNeonMigrations } from "./apply-neon-postgres-migrations.mjs";
+
+async function fixture(t, files) {
+  const dir = await mkdtemp(join(tmpdir(), "ev-neon-migrations-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const [name, content] of Object.entries(files)) await writeFile(join(dir, name), content);
+  return dir;
+}
+function fakePool({ applied = [] } = {}) {
+  const state = { applied: new Map(applied.map(x => [x.version, x])), queries: [], released: false };
+  const client = {
+    async query(sql, params = []) {
+      state.queries.push({ sql: String(sql), params });
+      if (String(sql).includes("select filename, checksum_sha256")) {
+        const row = state.applied.get(params[0]);
+        return { rows: row ? [row] : [] };
+      }
+      if (String(sql).startsWith("insert into executive_visuals_meta.schema_migrations")) {
+        state.applied.set(params[0], { filename: params[1], checksum_sha256: params[2] });
+      }
+      return { rows: [] };
+    },
+    release() { state.released = true; }
+  };
+  return { state, connect: async () => client };
+}
+
+test("applies numbered migrations in order and records checksums", async t => {
+  const dir = await fixture(t, {
+    "0002_second.sql": "begin; select 2; commit;",
+    "0001_first.sql": "begin; select 1; commit;"
+  });
+  const pool = fakePool();
+  const result = await applyNeonMigrations({ pool, migrationsDir: dir });
+  assert.deepEqual(result.map(x => x.version), [1, 2]);
+  assert.equal(result.filter(x => x.status === "applied").length, 2);
+  assert.equal(pool.state.applied.size, 2);
+  assert.ok(pool.state.queries.some(x => x.sql === "begin"));
+  assert.equal(pool.state.released, true);
+});
+
+test("is idempotent for an identical applied migration", async t => {
+  const dir = await fixture(t, { "0001_first.sql": "begin; select 1; commit;" });
+  const { createHash } = await import("node:crypto");
+  const source = "begin; select 1; commit;";
+  const pool = fakePool({ applied: [{
+    version: 1, filename: "0001_first.sql",
+    checksum_sha256: createHash("sha256").update(source).digest("hex")
+  }] });
+  const result = await applyNeonMigrations({ pool, migrationsDir: dir });
+  assert.equal(result[0].status, "already_applied");
+  assert.equal(pool.state.queries.some(x => x.sql === "select 1"), false);
+});
+
+test("refuses checksum drift instead of silently changing applied history", async t => {
+  const dir = await fixture(t, { "0001_first.sql": "begin; select 9; commit;" });
+  const pool = fakePool({ applied: [{ version: 1, filename: "0001_first.sql", checksum_sha256: "a".repeat(64) }] });
+  await assert.rejects(() => applyNeonMigrations({ pool, migrationsDir: dir }), /checksum mismatch/);
+  assert.equal(pool.state.released, true);
+});
+
+test("rejects gaps and nested transaction statements", async t => {
+  const gap = await fixture(t, { "0001_first.sql": "select 1;", "0003_third.sql": "select 3;" });
+  await assert.rejects(() => applyNeonMigrations({ pool: fakePool(), migrationsDir: gap }), /sequence gap/);
+  const nested = await fixture(t, { "0001_bad.sql": "begin; select 1; begin; select 2; commit;" });
+  await assert.rejects(() => applyNeonMigrations({ pool: fakePool(), migrationsDir: nested }), /nested transaction control/);
+});
