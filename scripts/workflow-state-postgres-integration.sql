@@ -79,7 +79,7 @@ BEGIN
 END $$;
 RESET ROLE;
 
-DO $
+DO $$
 DECLARE
   j executive_visuals.jobs%ROWTYPE;
   r executive_visuals.workflow_runs%ROWTYPE;
