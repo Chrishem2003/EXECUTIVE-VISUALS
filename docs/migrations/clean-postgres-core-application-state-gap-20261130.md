@@ -140,3 +140,17 @@ This batch removes that split:
 - When the feature gate is disabled, the pre-existing independently configured cloud media behavior is unchanged.
 
 Added service-level contract tests and included them in `verify:cloud-queue`. This is a code integration batch, not proof that the Render staging environment has the required feature flags, private bucket or successful upload round-trip. The timeline workspace already uses `/api/cloud/assets`, `/api/cloud/timelines` and `/api/cloud/reviews` when its Cloud mode is selected; its Local mode continues to use the legacy SQLite endpoints. The cloud-mode path must be the supported path for durable project production, and the UI must not imply that Local mode survives a Render restart.
+
+## Batch 9 — make creative artifacts work with cloud-only projects
+
+The first artifact persistence implementation still assumed every project had a matching local SQLite `projects` row. That assumption breaks the intended recovery model: after moving the canonical project record to PostgreSQL, creative direction and storyboard endpoints could reject the project or attempt to save into ephemeral SQLite.
+
+This batch closes that split:
+- Added `resolveDurableCreativeArtifactProject`, which resolves project owner, metadata and access role from the canonical cloud project repository.
+- Creative direction and storyboard generation now resolve owner/editor access from PostgreSQL when `CLOUD_PROJECTS_POSTGRES_ENABLED=true`.
+- Creative artifact revision writes and artifact history reads use the same durable project identity.
+- Legacy artifact backfill imports only matching local project artifacts when they exist. A cloud-only project with no SQLite project row is a valid empty-backfill case; no local project row is required.
+- When durable cloud projects are enabled but the PostgreSQL creative-artifact store is not configured, artifact operations fail closed with `CREATIVE_ARTIFACT_POSTGRES_REQUIRED`; they do not silently write to SQLite.
+- Added role/identity tests for owner, editor, reviewer, viewer, missing membership and mismatched project identity. Included them in `verify:creative-artifacts`.
+
+This is application routing and authorization integration, not evidence of a completed live data migration. Existing SQLite-only projects still need controlled artifact backfill after their project records are represented in the canonical cloud database. The Render staging feature flags must remain disabled until the matching Supabase server key and private-storage checks are verified. Production remains untouched.
