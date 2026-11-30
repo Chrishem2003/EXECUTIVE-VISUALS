@@ -106,3 +106,24 @@ test("Runway fails closed unless its approved workflow quote already reserved cu
   );
   assert.equal(f.calls.includes("submit"), false);
 });
+
+
+test("already-submitted FAL jobs can still be polled without a new preflight or second reservation", async () => {
+  const f = fixture();
+  f.job.input.provider = "fal";
+  f.job.input.model = "fal-ai/test";
+  f.adapter.provider = "fal";
+  f.adapter.model = "fal-ai/test";
+  f.adapter.preflight = undefined;
+  f.ledger.prepare = async () => ({ state: "submitted", provider_task_id: "fal-task-1", metadata: {} });
+  f.adapter.getStatus = async () => ({ status: "running" });
+  await assert.rejects(
+    () => executeCloudVideoGenerationJob({
+      job: f.job, workerId: "worker-1", ledger: f.ledger, adapter: f.adapter,
+      customerCredits: f.customerCredits, assertLease: async () => true
+    }),
+    error => error.code === "VIDEO_PROVIDER_POLL_DEFERRED"
+  );
+  assert.equal(f.calls.some(x => Array.isArray(x) && x[0] === "reserve"), false);
+  assert.equal(f.calls.includes("submit"), false);
+});
