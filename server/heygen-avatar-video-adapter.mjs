@@ -32,7 +32,11 @@ export function createHeyGenAvatarVideoAdapter({
   provider:"heygen",model,minimumPollIntervalMs:15000,
   async prepareInput(input,context){
    if(input?.provider!=="heygen"||input?.model!==model||!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("HeyGen requires a server-validated v3 providerInput object.","VIDEO_JOB_INPUT_MISMATCH");
-   const identity=await authorizeAvatar({job:context?.job,avatarId:input.providerInput.avatar_id,voiceId:input.providerInput.voice_id,operation:"avatar_video"});
+   const p=input.providerInput;
+   if(p.type!=="avatar"||typeof p.avatar_id!=="string"||!ID.test(p.avatar_id)||typeof p.voice_id!=="string"||!ID.test(p.voice_id)||
+      (typeof p.script!=="string"&&!p.audio_url&&!p.audio_asset_id)||typeof p.script==="string"&&(!p.script.trim()||p.script.length>50000))
+    throw fail("HeyGen requires a valid avatar type, authorized avatar and voice IDs, and script or audio input.","VIDEO_JOB_INPUT_INVALID");
+   const identity=await authorizeAvatar({job:context?.job,avatarId:p.avatar_id,voiceId:p.voice_id,operation:"avatar_video"});
    if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
    return Object.freeze({provider:"heygen",model,providerInput:input.providerInput,requestHash:input.requestHash,jobId:context?.job?.id});
   },
