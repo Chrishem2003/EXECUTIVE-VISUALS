@@ -233,3 +233,27 @@ test("Neon staging runtime rejects an injected noncanonical object bucket", asyn
     storage: { bucket: "custom-media", async checkReadiness() { return { ready: true }; } }
   }), /canonical executive-visuals-media bucket/);
 });
+
+test("dedicated worker runtime accepts only the separate worker login URL", async () => {
+  let poolOptions;
+  class FakePool {
+    constructor(options) { poolOptions = options; }
+    async query() { return { rows: [] }; }
+    async end() {}
+  }
+  const workerUrl = "postgresql://executive_visuals_worker_login:worker-secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals_clean?sslmode=require";
+  const workerEnv = {
+    ...env,
+    NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
+    NEON_STAGING_BRANCH_NAME: "staging",
+    NEON_STAGING_PROJECT_ID: "hidden-boat-85273783",
+    NEON_STAGING_BRANCH_ID: "br-rapid-cherry-bemy096c",
+    NEON_STAGING_ENDPOINT_ID: "ep-floral-bird-bew4kq75",
+    NEON_STAGING_DATABASE_NAME: "executive_visuals_clean",
+    NEON_DATABASE_URL: workerUrl
+  };
+  const runtime = await createNeonStagingRuntime({ env: workerEnv, Pool: FakePool });
+  assert.equal(new URL(poolOptions.connectionString).username, "executive_visuals_worker_login");
+  assert.equal(runtime.identity.databaseName, "executive_visuals_clean");
+  await runtime.close();
+});
