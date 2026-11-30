@@ -2247,7 +2247,19 @@ export function createAppServer() {
           .get(workflowRunsMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         const runs=db.prepare("SELECT id,workflow_id,workflow_revision,snapshot_hash,status,job_id,error_json,created_at,updated_at,completed_at FROM workflow_runs WHERE workflow_id=? ORDER BY created_at DESC LIMIT 50").all(workflow.id);
-        send(res,200,{runs:runs.map(run=>({...run,error:parseJson(run.error_json,null)}))},cors);return;
+        let responseRuns=runs.map(run=>({...run,error:parseJson(run.error_json,null)}));
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&workflow.project_id){
+          const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+          if(!durable){fail(res,503,"NEON_WORKFLOW_LIST_UNAVAILABLE","Durable workflow history is enabled but its application boundary is unavailable.");return;}
+          const result=await durable.list({workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id});
+          if(result.status!==200){send(res,result.status,result.body,cors);return;}
+          const durableRuns=result.body.runs.map(run=>({id:run.id,workflow_id:run.workflowId,workflow_revision:run.revision,
+            snapshot_hash:run.snapshotHash,status:run.status,job_id:run.jobId,error:run.error,
+            created_at:run.createdAt,updated_at:run.updatedAt,completed_at:run.completedAt,backend:"neon-postgres"}));
+          const seen=new Set(durableRuns.map(run=>run.id));
+          responseRuns=[...durableRuns,...responseRuns.filter(run=>!seen.has(run.id))].slice(0,50);
+        }
+        send(res,200,{runs:responseRuns},cors);return;
       }
       const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve))?$/i);
       if(workflowRunDetail){
