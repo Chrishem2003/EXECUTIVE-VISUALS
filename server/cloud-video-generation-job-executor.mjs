@@ -73,6 +73,9 @@ export async function executeCloudVideoGenerationJob({
       (typeof customerCredits?.reserveJob !== "function" || typeof customerCredits?.settleJob !== "function")) {
     throw fail("This provider requires atomic customer-credit reservation and settlement services before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
   }
+  if (commercialCreditProvider && typeof selectedAdapter.preflight !== "function") {
+    throw fail("This provider requires an exact-model commercial preflight quote before customer credits can be reserved.", "VIDEO_PREFLIGHT_REQUIRED");
+  }
   await ensureLease();
 
   const prepared = await ledger.prepare({
