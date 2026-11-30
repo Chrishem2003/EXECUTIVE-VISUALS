@@ -238,8 +238,6 @@ export function createProviderAwareCloudVideoWorkerComposition({
           model: profile.model, version: profile.version,
           apiToken: providerEnv.REPLICATE_API_TOKEN, enabled: true, allowRemote: true,
           webhookUrl: providerEnv.REPLICATE_WEBHOOK_URL || "", outputHosts: replicateHosts,
-          costPerSecond: providerEnv.REPLICATE_COST_PER_SECOND_USD,
-          pricingVersion: providerEnv.REPLICATE_PRICING_VERSION,
           fetchImpl: providerFetch, ingestOutputs: ingest, resolveActualCost: replicateCostResolver,
           prepareInput: providerDependencies.prepareReplicateInput,
           timeoutMs: Math.min(timeoutMs, 30000)
