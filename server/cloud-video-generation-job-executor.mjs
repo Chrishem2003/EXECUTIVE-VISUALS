@@ -226,10 +226,13 @@ export async function executeCloudVideoGenerationJob({
     if (!Number.isSafeInteger(cost.actualCredits) || cost.actualCredits < 0 || cost.actualCredits > 1000000000) {
       throw fail("Provider cost evidence did not include an authoritative integer customer-credit amount.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
     }
+    await ensureLease();
     try {
       customerCreditSettlement = await customerCredits.settleJob({
         jobId: job.id,
         ownerId: job.owner_id,
+        workerId,
+        leaseToken: job.lease_token,
         provider: input.provider,
         actualCredits: cost.actualCredits,
         evidence: {
@@ -240,11 +243,16 @@ export async function executeCloudVideoGenerationJob({
         }
       });
     } catch {
-      throw fail("Provider cost is known but customer-credit settlement could not be durably confirmed; job requires reconciliation.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+      throw fail("Provider cost is known but lease-fenced customer-credit settlement could not be durably confirmed; job requires reconciliation.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
     }
+    await ensureLease();
   }
   let ingested;
-  try { ingested = await selectedIngestOutputs({ job, input, task, providerTaskId }); }
+  try {
+    await ensureLease();
+    ingested = await selectedIngestOutputs({ job, input, task, providerTaskId, signal, assertLease });
+    await ensureLease();
+  }
   catch (error) {
     const cleanupPending = error?.cleanupPending === true;
     const held = fail(
