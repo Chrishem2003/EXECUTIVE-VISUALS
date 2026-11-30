@@ -44,6 +44,30 @@ test("reads only an owner-scoped execution and rejects malformed database data",
  await assert.rejects(invalid.get({runId,ownerId:id}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });
 
+test("approval resume requires explicit approver evidence and returns idempotent queue receipts",async()=>{
+ let call;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{job_id:projectId,status:"queued",replayed:false}]};}}});
+ assert.deepEqual(await repository.resumeAfterApproval({
+  runId,ownerId:id,nodeId:"approval",approverId:id,approvalKey:"approve-request-001",
+  approvalOutput:{approved:true,approvedBy:id,approvedAt:"2026-11-30T20:00:00.000Z"}
+ }),{jobId:projectId,status:"queued",replayed:false});
+ assert.match(call.sql,/resume_workflow_after_approval_v1/);
+ assert.deepEqual(call.values,[runId,id,"approval",id,"approve-request-001",JSON.stringify({approved:true,approvedBy:id,approvedAt:"2026-11-30T20:00:00.000Z"}),3]);
+ const replay=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{job_id:projectId,status:"queued",replayed:true}]})}});
+ assert.equal((await replay.resumeAfterApproval({runId,ownerId:id,nodeId:"approval",approverId:id,approvalKey:"approve-request-001",approvalOutput:{approved:true,approvedBy:id}})).replayed,true);
+ const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[]})}});
+ assert.equal(await missing.resumeAfterApproval({runId,ownerId:id,nodeId:"approval",approverId:id,approvalKey:"approve-request-001",approvalOutput:{approved:true,approvedBy:id}}),null);
+});
+
+test("approval resume rejects missing approval evidence and invalid idempotency keys before database access",async()=>{
+ let calls=0;const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ const base={runId,ownerId:id,nodeId:"approval",approverId:id,approvalKey:"approve-request-001"};
+ await assert.rejects(repository.resumeAfterApproval({...base,approvalOutput:{approved:false,approvedBy:id}}),/explicitly identify/);
+ await assert.rejects(repository.resumeAfterApproval({...base,approvalOutput:{approved:true,approvedBy:projectId}}),/explicitly identify/);
+ await assert.rejects(repository.resumeAfterApproval({...base,approvalKey:"short",approvalOutput:{approved:true,approvedBy:id}}),/at least 8/);
+ assert.equal(calls,0);
+});
+
 test("run and node writes carry the exact job, worker and attempt lease token",async()=>{
  const calls=[];
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{calls.push({sql,values});return{rows:[{changed:true}]};}}});
@@ -64,9 +88,9 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
 });
 
 test("readiness requires execution tables and every lease-fenced RPC",async()=>{
- const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:true,run_state_ready:true,node_state_ready:true}]})}});
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true}]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
- const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:false,run_state_ready:true,node_state_ready:true}]})}});
+ const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:false,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true}]})}});
  assert.equal((await missing.checkReadiness()).ready,false);
 });
 
@@ -80,5 +104,7 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("FOR UPDATE"));
  assert.ok(sql.includes("SET search_path = pg_catalog, executive_visuals, pg_temp"));
  assert.ok(sql.includes("TO executive_visuals_api_login"));
+ assert.ok(sql.includes("resume_workflow_after_approval_v1"));
+ assert.ok(sql.includes("approvalKey",));
  assert.ok(sql.includes("TO executive_visuals_worker_login"));
 });
