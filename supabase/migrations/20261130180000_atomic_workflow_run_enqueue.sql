@@ -35,6 +35,9 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_RUN_NODES_INVALID' USING ERRCODE = '22023';
   END IF;
 
+  -- Serialize retries sharing the same run ID so concurrent requests replay cleanly.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_run_id::text, 0));
+
   SELECT count(*), count(DISTINCT n.value->>'nodeId')
   INTO v_node_count, v_distinct_node_count
   FROM jsonb_array_elements(p_nodes) AS n(value);
