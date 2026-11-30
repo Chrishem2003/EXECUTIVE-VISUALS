@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSqliteConsistentBackup, verifySqliteConsistentBackup } from "../../scripts/sqlite-consistent-backup.mjs";
@@ -44,6 +44,8 @@ test("online backup captures committed WAL state, validates it and does not muta
   const verified = await verifySqliteConsistentBackup({ backupPath: f.destination, fingerprintKey: key });
   assert.equal(verified.ok, true);
   assert.equal(verified.totalRows, 3);
+  assert.deepEqual(verified.restoreProof, { ok: true, method: "sqlite-online-backup-api", scratchDatabaseRemoved: true });
+  assert.equal((await readdir(f.dir)).some(name => name.startsWith(".sqlite-restore-proof-")), false);
   f.db.close();
 });
 
