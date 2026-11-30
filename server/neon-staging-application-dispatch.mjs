@@ -42,7 +42,7 @@ function safeError(error){
  * credit quote policy was configured server-side.
  */
 export function createNeonStagingApplicationDispatch({
-  db,runtime,canWriteProject,audit=()=>{}
+  db,runtime,canWriteProject,authorizeProjectWrite=null,audit=()=>{}
 }={}){
   if(typeof db?.prepare!=="function")throw new Error("Neon staging dispatch requires the application's approval database.");
   if(runtime?.backend!=="neon-postgres"||!["staging","executive-visuals-staging"].includes(runtime?.branch)||
@@ -50,7 +50,11 @@ export function createNeonStagingApplicationDispatch({
      typeof runtime?.videoApprovals?.approvals?.enqueue!=="function"){
     throw new Error("Neon staging dispatch requires a ready, approval-enabled executive-visuals-staging runtime.");
   }
-  if(typeof canWriteProject!=="function")throw new Error("Neon staging dispatch requires the authenticated project authorization boundary.");
+  if(typeof canWriteProject!=="function"&&typeof authorizeProjectWrite!=="function")throw new Error("Neon staging dispatch requires the authenticated project authorization boundary.");
+  async function canActorWriteProject(ownerId,projectId){
+    if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId,projectId})===true;
+    return await canWriteProject(ownerId,projectId)===true;
+  }
 
   async function submit({approvalId,ownerId}={}){
     if(!UUID.test(String(approvalId||""))||!UUID.test(String(ownerId||""))){
@@ -60,7 +64,7 @@ export function createNeonStagingApplicationDispatch({
     if(!local)return {status:404,body:{error:{code:"VIDEO_APPROVAL_NOT_FOUND",message:"Production approval not found."}}};
     if(!local.project_id)return {status:422,body:{error:{code:"VIDEO_APPROVAL_PROJECT_REQUIRED",message:"Neon staging generation requires an approved production attached to a project."}}};
     let allowed=false;
-    try{allowed=canWriteProject(ownerId,local.project_id)===true;}catch{}
+    try{allowed=await canActorWriteProject(ownerId,local.project_id);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     const replay=local.status==="consumed";
     if(!replay&&local.status!=="approved_pending_submission"){
@@ -104,7 +108,7 @@ export function createNeonStagingApplicationDispatch({
       }
       const changed=db.prepare("UPDATE video_generation_approvals SET status='consumed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND owner_id=? AND status='approved_pending_submission'").run(local.id,ownerId);
       if(changed.changes===1){
-        audit(ownerId,"video_generation.neon_staging_jobs_enqueued","video_generation_approval",local.id,
+        await audit(ownerId,"video_generation.neon_staging_jobs_enqueued","video_generation_approval",local.id,
           {jobCount:jobs.length,jobIds:jobs.map(job=>job.jobId),requestHash:local.request_hash},local.project_id);
       }
       return {status:replay?200:202,body:{
@@ -136,7 +140,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:409,body:{error:{code:"VIDEO_JOB_NOT_CANCELLABLE",message:"Only project-scoped video generation jobs can be cancelled here."}}};
     }
     let allowed=false;
-    try{allowed=await canWriteProject(ownerId,job.projectId)===true;}catch{}
+    try{allowed=await canActorWriteProject(ownerId,job.projectId);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     let receipt;
     try{receipt=await runtime.queue.cancelQueuedVideoJob(jobId,ownerId);}
