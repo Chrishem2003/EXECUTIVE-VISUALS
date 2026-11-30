@@ -39,7 +39,7 @@ export function createNeonWorkflowExecutionApplication({
     if(!fn)throw new Error("Neon workflow application requires "+name+".");
   }
   if(typeof repository.create!=="function"||typeof repository.get!=="function"||
-     typeof repository.resumeAfterApproval!=="function")throw new Error("Neon workflow repository is incomplete.");
+     typeof repository.resumeAfterApproval!=="function"||typeof repository.list!=="function")throw new Error("Neon workflow repository is incomplete.");
 
   async function allowed(fn,args){
     try{return await fn(args)===true;}catch{return false;}
@@ -65,6 +65,21 @@ export function createNeonWorkflowExecutionApplication({
         snapshotHash,idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
     }catch(error){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_CREATE_FAILED",message:"Durable workflow creation could not be confirmed. Retry with the same run ID."}}};
+    }
+  }
+
+  async function list({workflowId,actorId,projectId}={}){
+    if(!UUID.test(String(workflowId||""))||!UUID.test(String(actorId||""))||
+       (projectId!==undefined&&projectId!==null&&!UUID.test(String(projectId)))){
+      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow and account identifiers are required."}}};
+    }
+    if(!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
+    try{
+      const runs=await repository.list({workflowId,ownerId:actorId});
+      if(runs.some(run=>projectId&&run.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
+      return {status:200,body:{runs,backend:"neon-postgres"}};
+    }catch{
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_LIST_FAILED",message:"Durable workflow history could not be verified."}}};
     }
   }
 
@@ -110,5 +125,5 @@ export function createNeonWorkflowExecutionApplication({
       return {status:503,body:{error:{code:"NEON_WORKFLOW_APPROVAL_FAILED",message:"Approval resume could not be confirmed. Retry using the same approval key."}}};
     }
   }
-  return Object.freeze({create,get,approve});
+  return Object.freeze({create,list,get,approve});
 }
