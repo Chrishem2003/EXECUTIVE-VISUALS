@@ -31,6 +31,14 @@ test("rejects malformed, ambiguous and missing pricing evidence", async () => {
   await assert.rejects(() => resolveFalModelPricing({ model, apiKey: "x", fetchImpl: async () => response({ prices: [{ ...payload.prices[0], unit_price: "0.12" }] }) }), e => e.code === "FAL_PRICING_INVALID_RESPONSE");
 });
 
+test("bounds provider pricing response bodies before JSON parsing", async () => {
+  const oversized = new Response(" ".repeat(256 * 1024 + 1), { status: 200 });
+  await assert.rejects(
+    () => resolveFalModelPricing({ model, apiKey: "x", fetchImpl: async () => oversized }),
+    error => error.code === "FAL_PRICING_INVALID_RESPONSE"
+  );
+});
+
 test("fails closed for missing credentials and provider errors", async () => {
   await assert.rejects(() => resolveFalModelPricing({ model, apiKey: "", fetchImpl: async () => response(payload) }), e => e.code === "FAL_PRICING_CONFIG_INVALID");
   await assert.rejects(() => resolveFalModelPricing({ model, apiKey: "x", fetchImpl: async () => response({}, 403) }), e => e.code === "FAL_PRICING_ACCESS_DENIED");
