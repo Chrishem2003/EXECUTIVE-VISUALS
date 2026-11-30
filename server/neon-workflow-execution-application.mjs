@@ -69,13 +69,13 @@ export function createNeonWorkflowExecutionApplication({
   }
 
   async function get({runId,actorId,projectId}={}){
-    if(!UUID.test(String(runId||""))||!UUID.test(String(actorId||""))||!UUID.test(String(projectId||""))){
-      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid run, account and project identifiers are required."}}};
+    if(!UUID.test(String(runId||""))||!UUID.test(String(actorId||""))||(projectId!==undefined&&projectId!==null&&!UUID.test(String(projectId)))){
+      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid run and account identifiers are required."}}};
     }
-    if(!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
     try{
       const execution=await repository.get({runId,ownerId:actorId});
-      if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      if(!execution||!UUID.test(String(execution.run.projectId||""))||(projectId&&execution.run.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      if(!await allowed(authorizeProjectRead,{actorId,projectId:execution.run.projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       return {status:200,body:{...execution,backend:"neon-postgres"}};
     }catch{
       return {status:503,body:{error:{code:"NEON_WORKFLOW_READ_FAILED",message:"The durable workflow state could not be verified."}}};
