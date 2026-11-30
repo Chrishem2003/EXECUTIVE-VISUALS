@@ -118,7 +118,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.equal(typeof runtime.batch178Repositories.audio.recordDubbingSubmission, "function");
   assert.equal(status.batch178Persistence.ready, false, "Batch 178 persistence remains gated until its owner-RLS migration is applied and verified");
 
@@ -372,11 +372,13 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  await runtime.close();
 });
 
-test("refuses workflow worker composition without an injected node executor",async()=>{
+test("composes the built-in fail-closed Neon node executor without a custom factory",async()=>{
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
- await assert.rejects(createNeonStagingRuntime({env:workerEnv,pool,workerId:"worker",workerAuthorizeJob:async()=>true}),
-  /explicit node executor/);
+ const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"worker",workerAuthorizeJob:async()=>true});
+ assert.equal(typeof runtime.workflowWorker.runCycle,"function");
+ assert.equal(typeof runtime.workflowAssets.get,"function");
+ await runtime.close();
 });
 
 test("API dispatch readiness requires the explicit external worker release assertion",async()=>{
