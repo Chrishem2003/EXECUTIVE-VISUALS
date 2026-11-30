@@ -51,8 +51,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Test migration runner safety
-        run: node --test scripts/apply-neon-postgres-migrations.test.mjs
+      - name: Test migration runner and runtime role grant contracts
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs
       - name: Wait for disposable PostgreSQL
         run: |
           for attempt in $(seq 1 30); do
