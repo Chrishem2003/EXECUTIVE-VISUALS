@@ -286,6 +286,28 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.list_workflow_executions_v1(
+  p_workflow_id uuid,p_owner_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'id',r.id,'workflowId',r.workflow_id,'ownerId',r.owner_id,'projectId',r.project_id,
+    'revision',r.workflow_revision,'snapshotHash',r.snapshot_hash,'snapshot',r.snapshot,
+    'status',r.status,'jobId',r.job_id,'error',r.error,'createdAt',r.created_at,
+    'updatedAt',r.updated_at,'completedAt',r.completed_at
+  ) ORDER BY r.created_at DESC),'[]'::jsonb)
+  FROM (
+    SELECT * FROM executive_visuals.workflow_runs
+    WHERE workflow_id=p_workflow_id AND owner_id=p_owner_id
+    ORDER BY created_at DESC LIMIT 50
+  ) r;
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals.resume_workflow_after_approval_v1(
   p_run_id uuid,p_owner_id uuid,p_node_id text,p_approver_id uuid,
   p_approval_key text,p_approval_output jsonb,p_max_attempts integer DEFAULT 3
@@ -364,11 +386,13 @@ $function$;
 -- API role can create/read executions; worker role alone can mutate leased state.
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_execution_v1(uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.list_workflow_executions_v1(uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_execution_v1(uuid,uuid) TO executive_visuals_api_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.list_workflow_executions_v1(uuid,uuid) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) TO executive_visuals_worker_login;
