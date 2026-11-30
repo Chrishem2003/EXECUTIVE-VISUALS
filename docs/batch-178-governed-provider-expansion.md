@@ -66,15 +66,15 @@ Use the exact 64-character version hash from the model version page. Configure `
 - `ELEVENLABS_AUDIO_ALLOW_REMOTE=true`
 - `ELEVENLABS_API_KEY`
 - `ELEVENLABS_RATE_CARD_VERSION`, `ELEVENLABS_RATE_CARD_SOURCE`
-- Adapter callbacks for approval/reservation, settlement, voice consent, source-asset authorization, private audio ingestion and durable dubbing task persistence
+- Adapter callbacks for approval/reservation, settlement, voice consent, source-asset authorization, private audio ingestion, a pre-submission durable dubbing journal and durable task persistence
 - Dubbing source metadata must include verified duration; the source download hostname must be allowlisted
 - Dubbing project creation is billable. Reserve the first target language before the provider POST; do not release the reservation after an ambiguous or accepted submission
 
 ### Google Veo 3.1
 - `GOOGLE_VEO_VIDEO_ENABLED=true`
 - `GOOGLE_VEO_VIDEO_ALLOW_REMOTE=true`
-- `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, stable model ID
-- Workload identity token provider, private GCS output URL resolver, exact current rate card and private ingestion
+- `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, stable model ID and a server-owned private `GOOGLE_VEO_OUTPUT_GCS_URI` prefix
+- Workload identity token provider, private GCS output prefix and signed output URL resolver, exact current rate card and private ingestion
 - Veo operation duration must be present in the provider task result for usage settlement; missing usage is held for reconciliation
 
 ### HeyGen
