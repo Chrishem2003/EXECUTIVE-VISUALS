@@ -49,3 +49,37 @@ test("governed provider approval rejects missing commercial policy before databa
     /complete, bounded immutable commercial policy and rate-card snapshot/);
   assert.equal(pool.calls.length,0);
 });
+
+
+function enqueuePool(){
+ const calls=[];
+ const shot=approval().snapshotJson.shots[0];
+ return {calls,query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(String(sql).includes("get_video_generation_approval_for_enqueue_v1")){
+   return {rows:[{approval:{id,owner_id:ownerId,project_id:projectId,request_hash:requestHash,
+    snapshot_json:{shots:[shot]},currency:"USD",budget_ceiling_micros:"1200000"},
+    shots:[{shot_index:0,provider:"replicate",model:"test-video-model",request_hash:requestHash,
+      estimated_cost_micros:"1000000",reserved_credits:null,budget_approval_id:null}]}]};
+  }
+  return {rows:[{receipts:[{jobId:"44444444-4444-4444-8444-444444444444",shotIndex:0,status:"queued",idempotentReplay:false}]}]};
+ }};
+}
+
+test("governed enqueue rejects a credit conversion that is not bound to the server policy",async()=>{
+ const pool=enqueuePool();
+ const repositories=createNeonVideoGenerationRepositories({pool,quoteCustomerCredits:()=>100});
+ await assert.rejects(()=>repositories.approvals.enqueue(id,ownerId),
+  error=>error.code==="VIDEO_COMMERCIAL_CREDIT_POLICY_MISMATCH");
+ assert.equal(pool.calls.length,1,"no reservation RPC may run when credit conversion differs");
+});
+
+test("governed enqueue forwards the immutable policy snapshot only when credit conversion matches",async()=>{
+ const pool=enqueuePool();
+ const quote=()=>100;quote.creditsPerUsd=100;
+ const repositories=createNeonVideoGenerationRepositories({pool,quoteCustomerCredits:quote});
+ const receipts=await repositories.approvals.enqueue(id,ownerId);
+ assert.equal(receipts.length,1);
+ const reservations=JSON.parse(pool.calls[1].values[2]);
+ assert.deepEqual(reservations[0].commercialPolicySnapshot,policy);
+});
