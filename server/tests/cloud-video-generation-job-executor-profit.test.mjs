@@ -28,7 +28,7 @@ function fixture({ reserve = async () => ({ reservationId: "reservation-1" }) } 
       return { provider: "replicate", model: "owner/video-model", billable: false, estimatedUsd: 0.2,
         customerAmountUsd: 0.6, grossMargin: 0.55, estimatedCredits: 60,
         maximumProviderCostUsd: 1, maximumCustomerAmountUsd: 2.65,
-        maximumCustomerCredits: 265, maximumGrossMargin: 0.55, currency: "USD" };
+        maximumCustomerCredits: 265, maximumGrossMargin: 0.55, commercialPolicySnapshot: { provider: "replicate", model: "owner/video-model", operation: "video.generate", operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1, targetGrossMargin: 0.55, minimumMarkup: 0.25, creditsPerUsd: 100 }, currency: "USD" };
     },
     async submit() { calls.push("submit"); return { taskId: "replicate-task-1", status: "queued" }; },
     async getStatus() { return { status: "succeeded", outputUrls: ["https://replicate.delivery/output.mp4"] }; },
