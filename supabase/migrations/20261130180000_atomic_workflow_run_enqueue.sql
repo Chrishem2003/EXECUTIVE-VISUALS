@@ -188,4 +188,16 @@ $function$;
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_run_v1(uuid,uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_run_v1(uuid,uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb) TO service_role;
 
+CREATE OR REPLACE FUNCTION executive_visuals.workflow_run_enqueue_readiness_v1()
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals
+AS $function$
+  SELECT to_regprocedure('executive_visuals.create_workflow_run_v1(uuid,uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb)') IS NOT NULL;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.workflow_run_enqueue_readiness_v1() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION executive_visuals.workflow_run_enqueue_readiness_v1() TO service_role;
+
 COMMIT;
