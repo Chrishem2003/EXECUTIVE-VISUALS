@@ -28,12 +28,13 @@ function fixture({ reserve = async () => ({ reservationId: "reservation-1" }) } 
       return { provider: "replicate", model: "owner/video-model", billable: false, estimatedUsd: 0.2,
         customerAmountUsd: 0.6, grossMargin: 0.55, estimatedCredits: 60,
         maximumProviderCostUsd: 1, maximumCustomerAmountUsd: 2.65,
-        maximumCustomerCredits: 265, maximumGrossMargin: 0.55, commercialPolicySnapshot: { provider: "replicate", model: "owner/video-model", operation: "video.generate", operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1, targetGrossMargin: 0.55, minimumMarkup: 0.25, creditsPerUsd: 100 }, currency: "USD" };
+        maximumCustomerCredits: 265, maximumGrossMargin: 0.55, pricingVersion: "rate-v1", commercialPolicySnapshot: { provider: "replicate", model: "owner/video-model", operation: "video.generate", operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1, targetGrossMargin: 0.55, minimumMarkup: 0.25, creditsPerUsd: 100 }, currency: "USD" };
     },
     async submit() { calls.push("submit"); return { taskId: "replicate-task-1", status: "queued" }; },
     async getStatus() { return { status: "succeeded", outputUrls: ["https://replicate.delivery/output.mp4"] }; },
     async ingestOutputs() { return { assetIds: ["private-asset-1"] }; },
-    async resolveActualCost() {
+    async resolveActualCost(args) {
+      calls.push(["cost", args.commercialPolicySnapshot, args.pricingVersionSnapshot]);
       return { amount: 0.2, currency: "USD", model: "owner/video-model", actualCredits: 55,
         evidenceReference: "replicate:owner/video-model:replicate-task-1:rate-v1" };
     }
@@ -57,6 +58,9 @@ test("premium provider reserves customer selling-price credits before submission
   assert.equal(f.calls[reserveIndex][1].credits, 265, "reserve the customer price at the full approved provider spend ceiling, not only the expected usage");
   assert.equal(f.calls[reserveIndex][1].idempotencyKey, "video-generation:video-job-1");
   assert.equal(f.calls[settleIndex][1].actualCredits, 55);
+  const costCall = f.calls.find(x => Array.isArray(x) && x[0] === "cost");
+  assert.equal(costCall[2], "rate-v1", "settlement must use the exact rate card approved before provider submission");
+  assert.equal(costCall[1].targetGrossMargin, 0.55, "settlement must use the immutable policy approved before provider submission");
   assert.equal(result.customerCreditSettlement.balance, 940);
   assert.equal(result.actualCredits, 55);
 });
