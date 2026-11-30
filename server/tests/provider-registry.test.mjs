@@ -420,15 +420,15 @@ test("direct provider families require credentials, exact rate cards, private in
   VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
   CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",PRIVATE_VIDEO_OUTPUT_INGESTION_READY:"true"
  };
- const replicate=getProviderCatalog({...base,REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",REPLICATE_API_TOKEN:"secret",REPLICATE_VIDEO_MODEL:"owner/model",REPLICATE_VIDEO_VERSION:"a".repeat(64),REPLICATE_RATE_CARD_READY:"true"}).providers.find(x=>x.provider==="replicate");
+ const replicate=getProviderCatalog({...base,REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",REPLICATE_API_TOKEN:"secret",REPLICATE_VIDEO_MODEL:"owner/model",REPLICATE_VIDEO_VERSION:"a".repeat(64),REPLICATE_RATE_CARD_READY:"true",REPLICATE_VIDEO_STAGING_ACCEPTED:"true"}).providers.find(x=>x.provider==="replicate");
  assert.equal(replicate.status,"ready");assert.equal(replicate.availableModels[0].available,true);
  const noPricing=getProviderCatalog({...base,REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",REPLICATE_API_TOKEN:"secret",REPLICATE_VIDEO_MODEL:"owner/model",REPLICATE_VIDEO_VERSION:"a".repeat(64)}).providers.find(x=>x.provider==="replicate");
  assert.equal(noPricing.status,"needs_configuration");
- const veo=getProviderCatalog({...base,GOOGLE_VEO_VIDEO_ENABLED:"true",GOOGLE_VEO_VIDEO_ALLOW_REMOTE:"true",GOOGLE_CLOUD_PROJECT:"staging-project",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://private-bucket/outputs",GOOGLE_VEO_IDENTITY_READY:"true",GOOGLE_VEO_RATE_CARD_READY:"true"}).providers.find(x=>x.provider==="google-veo");
+ const veo=getProviderCatalog({...base,GOOGLE_VEO_VIDEO_ENABLED:"true",GOOGLE_VEO_VIDEO_ALLOW_REMOTE:"true",GOOGLE_CLOUD_PROJECT:"staging-project",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://private-bucket/outputs",GOOGLE_VEO_IDENTITY_READY:"true",GOOGLE_VEO_RATE_CARD_READY:"true",GOOGLE_VEO_VIDEO_STAGING_ACCEPTED:"true"}).providers.find(x=>x.provider==="google-veo");
  assert.equal(veo.status,"ready");
- const heygen=getProviderCatalog({...base,HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",HEYGEN_API_KEY:"secret",HEYGEN_OUTPUT_HOSTS:"files.heygen.ai",HEYGEN_RATE_CARD_READY:"true",HEYGEN_AVATAR_CONSENT_READY:"true"}).providers.find(x=>x.provider==="heygen");
+ const heygen=getProviderCatalog({...base,HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",HEYGEN_API_KEY:"secret",HEYGEN_OUTPUT_HOSTS:"files.heygen.ai",HEYGEN_RATE_CARD_READY:"true",HEYGEN_AVATAR_CONSENT_READY:"true",HEYGEN_VIDEO_STAGING_ACCEPTED:"true"}).providers.find(x=>x.provider==="heygen");
  assert.equal(heygen.status,"ready");
- const audio=getProviderCatalog({ELEVENLABS_AUDIO_ENABLED:"true",ELEVENLABS_AUDIO_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret",ELEVENLABS_AUDIO_SERVICE_READY:"true",ELEVENLABS_RATE_CARDS_READY:"true",ELEVENLABS_PRIVATE_AUDIO_STORAGE_READY:"true"}).providers.find(x=>x.provider==="elevenlabs");
- assert.equal(audio.status,"ready");
- for(const result of [replicate,veo,heygen,audio])assert.equal(JSON.stringify(result).includes("secret"),false);
+ const audio=getProviderCatalog({ELEVENLABS_AUDIO_ENABLED:"true",ELEVENLABS_AUDIO_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret"}).providers.find(x=>x.provider==="elevenlabs");
+ assert.equal(audio,undefined,"ElevenLabs stays non-selectable until its audio service and authenticated routes are actually composed");
+ for(const result of [replicate,veo,heygen])assert.equal(JSON.stringify(result).includes("secret"),false);
 });
