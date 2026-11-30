@@ -65,7 +65,8 @@ test("reuses the persisted Neon pricing snapshot after environment policy change
   }});
   const settled = restarted({
     currency: "USD", amountMicros: 1_000_000, provider: "replicate", model: "owner/video-model",
-    shot: { commercialPolicySnapshot: reserved.commercialPolicySnapshot }
+    shot: { commercialPolicySnapshot: reserved.commercialPolicySnapshot },
+    commercialPolicySnapshot: reserved.commercialPolicySnapshot
   });
   assert.equal(reserved.credits, 449);
   assert.equal(settled.credits, 237);
