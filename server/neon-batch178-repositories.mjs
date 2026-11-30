@@ -107,7 +107,17 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async get({ownerId,projectId,artifactId}={}){const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 AND id=$3",[ownerId,projectId,artifactId]);return vectorRow(r.rows[0]);}
  });
  return Object.freeze({audio,localization,vectors,async checkReadiness(){
-  const r=await pool.query("SELECT to_regclass('executive_visuals.provider_audio_submissions') IS NOT NULL AS audio,to_regclass('executive_visuals.localization_locales') IS NOT NULL AS localization,to_regclass('executive_visuals.vector_design_artifacts') IS NOT NULL AS vectors");
-  const row=r.rows[0]||{};return {backend:"neon-postgres",branch:"executive-visuals-staging",ready:row.audio===true&&row.localization===true&&row.vectors===true,checks:row};
+  const r=await pool.query(`SELECT
+   to_regclass('executive_visuals.provider_audio_submissions') IS NOT NULL AS audio,
+   to_regclass('executive_visuals.localization_locales') IS NOT NULL AS localization,
+   to_regclass('executive_visuals.vector_design_artifacts') IS NOT NULL AS vectors,
+   coalesce((select relrowsecurity and relforcerowsecurity from pg_class where oid=to_regclass('executive_visuals.provider_audio_submissions')),false) AS audio_forced_rls,
+   coalesce((select relrowsecurity and relforcerowsecurity from pg_class where oid=to_regclass('executive_visuals.localization_locales')),false) AS localization_forced_rls,
+   coalesce((select relrowsecurity and relforcerowsecurity from pg_class where oid=to_regclass('executive_visuals.vector_design_artifacts')),false) AS vectors_forced_rls,
+   exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='provider_audio_submissions' and policyname='provider_audio_owner_scope') AS audio_owner_policy,
+   exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='localization_locales' and policyname='localization_owner_scope') AS localization_owner_policy,
+   exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='vector_design_artifacts' and policyname='vector_artifact_owner_scope') AS vectors_owner_policy`);
+  const row=r.rows[0]||{};const ready=["audio","localization","vectors","audio_forced_rls","localization_forced_rls","vectors_forced_rls","audio_owner_policy","localization_owner_policy","vectors_owner_policy"].every(key=>row[key]===true);
+  return {backend:"neon-postgres",branch:"executive-visuals-staging",ready,checks:row};
  }});
 }
