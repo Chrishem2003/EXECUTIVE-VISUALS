@@ -1371,7 +1371,7 @@ export function createAppServer() {
         const projectId=localizationRoute[1];
         if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
         const body=await readJson(req,24*1024),asset=getAccessibleAsset(db,user.id,String(body.sourceAssetId||""),false);
-        if(!asset||asset.project_id!==projectId||!["video/mp4","video/webm","video/quicktime","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg"].includes(asset.mime_type)){fail(res,422,"LOCALIZATION_SOURCE_INVALID","Choose an audio or video asset from this project.");return;}
+        if(!asset||asset.project_id!==projectId||!["video/mp4","video/webm","video/quicktime","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg"].includes(asset.media_type)){fail(res,422,"LOCALIZATION_SOURCE_INVALID","Choose an audio or video asset from this project.");return;}
         if(typeof body.glossaryVersion!=="string"||!body.glossaryVersion.trim()||body.glossaryVersion.length>100||!Array.isArray(body.targetLocales)||body.targetLocales.length<1||body.targetLocales.length>30){fail(res,422,"LOCALIZATION_INPUT_INVALID","A versioned glossary and 1–30 target locales are required.");return;}
         const localePattern=/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
         if(body.sourceLocale!==undefined&&body.sourceLocale!==null&&!localePattern.test(String(body.sourceLocale))||body.targetLocales.some(value=>typeof value!=="string"||!localePattern.test(value))){fail(res,422,"LOCALIZATION_LOCALE_INVALID","Use valid BCP-47 locale tags.");return;}
