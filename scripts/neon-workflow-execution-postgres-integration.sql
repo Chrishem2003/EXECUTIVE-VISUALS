@@ -160,6 +160,8 @@ SELECT (
   AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE')
+  AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
@@ -173,6 +175,8 @@ SELECT (
     'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
 ) AS grants_valid \gset
