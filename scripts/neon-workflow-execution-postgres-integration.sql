@@ -128,10 +128,10 @@ RESET ROLE;
 SELECT (status='blocked' AND lease_token IS NULL) AS previous_job_released FROM executive_visuals.jobs WHERE id=:'workflow_job_id'::uuid \gset
 \if :previous_job_released
 \else
-  \\echo 'Approval wait did not atomically block and release the previous queue lease'
-  \\quit 1
-\\endif
-SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive_visuals.jobs WHERE id=:'resume_job_id'::uuid \\gset
+  \echo 'Approval wait did not atomically block and release the previous queue lease'
+  \quit 1
+\endif
+SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive_visuals.jobs WHERE id=:'resume_job_id'::uuid \gset
 \if :job_finalized
 \else
   \echo 'Approval wait did not atomically block and release the queue lease'
@@ -141,6 +141,8 @@ SELECT (NOT has_function_privilege('executive_visuals_api_login',
   'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
   'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
+  AND has_function_privilege('executive_visuals_api_login',
+  'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
   AND has_function_privilege('executive_visuals_worker_login',
   'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
 ) AS grants_valid \gset
