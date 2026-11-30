@@ -1,0 +1,113 @@
+import { createHash } from "node:crypto";
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+function validateSnapshot({snapshot,snapshotHash,nodes}={}){
+  if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
+    throw fail("Workflow execution snapshot must contain a graph with nodes and edges.","WORKFLOW_SNAPSHOT_INVALID");
+  }
+  if(!HASH.test(String(snapshotHash||""))||digest(snapshot)!==snapshotHash.toLowerCase()){
+    throw fail("Workflow execution snapshot hash does not match its immutable JSON.","WORKFLOW_SNAPSHOT_HASH_MISMATCH");
+  }
+  if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500){
+    throw fail("Workflow execution requires 1–500 initial node checkpoints.","WORKFLOW_NODES_INVALID");
+  }
+  const graphIds=new Set(snapshot.nodes.map(node=>node?.id).filter(id=>typeof id==="string"));
+  const nodeIds=new Set();
+  for(const node of nodes){
+    if(!object(node)||typeof node.nodeId!=="string"||!graphIds.has(node.nodeId)||nodeIds.has(node.nodeId)){
+      throw fail("Initial workflow checkpoints must map uniquely to nodes in the immutable snapshot.","WORKFLOW_NODES_INVALID");
+    }
+    nodeIds.add(node.nodeId);
+  }
+  if(nodeIds.size!==graphIds.size){
+    throw fail("Every node in the immutable workflow snapshot requires an initial checkpoint.","WORKFLOW_NODES_INVALID");
+  }
+}
+
+export function createNeonWorkflowExecutionApplication({
+  repository,authorizeProjectWrite,authorizeProjectRead=authorizeProjectWrite,
+  authorizeProjectApproval=authorizeProjectWrite,audit=async()=>{},isDispatchReady=()=>false,clock=()=>new Date()
+}={}){
+  for(const [name,fn] of [["repository",repository],["authorizeProjectWrite",authorizeProjectWrite],
+    ["authorizeProjectRead",authorizeProjectRead],["authorizeProjectApproval",authorizeProjectApproval]]){
+    if(!fn)throw new Error("Neon workflow application requires "+name+".");
+  }
+  if(typeof repository.create!=="function"||typeof repository.get!=="function"||
+     typeof repository.resumeAfterApproval!=="function")throw new Error("Neon workflow repository is incomplete.");
+
+  async function allowed(fn,args){
+    try{return await fn(args)===true;}catch{return false;}
+  }
+  async function create(input={}){
+    const {runId,workflowId,actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts=3}=input;
+    if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||
+       !UUID.test(String(actorId||""))||!UUID.test(String(projectId||""))){
+      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow, run, account and project identifiers are required."}}};
+    }
+    if(isDispatchReady()!==true){
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
+    }
+    try{validateSnapshot({snapshot,snapshotHash,nodes});}
+    catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
+    if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
+    if(!await allowed(authorizeProjectWrite,{actorId,projectId}))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
+    try{
+      const receipt=await repository.create({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts});
+      await audit(actorId,"workflow.neon_execution_created","workflow_run",runId,
+        {workflowId,revision,snapshotHash,jobId:receipt.jobId,replayed:receipt.replayed},projectId);
+      return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
+        snapshotHash,idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
+    }catch(error){
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_CREATE_FAILED",message:"Durable workflow creation could not be confirmed. Retry with the same run ID."}}};
+    }
+  }
+
+  async function get({runId,actorId,projectId}={}){
+    if(!UUID.test(String(runId||""))||!UUID.test(String(actorId||""))||!UUID.test(String(projectId||""))){
+      return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid run, account and project identifiers are required."}}};
+    }
+    if(!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+    try{
+      const execution=await repository.get({runId,ownerId:actorId});
+      if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      return {status:200,body:{...execution,backend:"neon-postgres"}};
+    }catch{
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_READ_FAILED",message:"The durable workflow state could not be verified."}}};
+    }
+  }
+
+  async function approve({runId,actorId,ownerId,projectId,nodeId,approvalKey}={}){
+    if(!UUID.test(String(runId||""))||!UUID.test(String(actorId||""))||
+       !UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
+       typeof nodeId!=="string"||!nodeId.trim()||nodeId.length>256||
+       typeof approvalKey!=="string"||approvalKey.length<8||approvalKey.length>180){
+      return {status:400,body:{error:{code:"WORKFLOW_APPROVAL_INPUT_INVALID",message:"Valid workflow, approver, owner, project, node and idempotency identifiers are required."}}};
+    }
+    if(isDispatchReady()!==true)return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
+    if(!await allowed(authorizeProjectApproval,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+    try{
+      const execution=await repository.get({runId,ownerId});
+      if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      const waiting=execution.nodes.find(node=>node.nodeId===nodeId);
+      if(execution.run.status!=="awaiting_approval"||waiting?.status!=="awaiting_approval"){
+        return {status:409,body:{error:{code:"APPROVAL_NOT_PENDING",message:"This workflow node is not waiting for approval."}}};
+      }
+      const approvalOutput={approved:true,approvedBy:actorId,approvedAt:clock().toISOString()};
+      const receipt=await repository.resumeAfterApproval({runId,ownerId,nodeId,approverId:actorId,
+        approvalKey,approvalOutput});
+      if(!receipt)return {status:409,body:{error:{code:"APPROVAL_STATE_CHANGED",message:"The approval state changed. Refresh the workflow before retrying."}}};
+      await audit(actorId,"workflow.neon_approval_resumed","workflow_run",runId,
+        {nodeId,jobId:receipt.jobId,replayed:receipt.replayed},projectId);
+      return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
+        idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
+    }catch{
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_APPROVAL_FAILED",message:"Approval resume could not be confirmed. Retry using the same approval key."}}};
+    }
+  }
+  return Object.freeze({create,get,approve});
+}
