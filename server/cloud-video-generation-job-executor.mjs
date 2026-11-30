@@ -127,7 +127,8 @@ export async function executeCloudVideoGenerationJob({
             !Number.isFinite(preflightQuote.maximumGrossMargin) || preflightQuote.maximumGrossMargin <= 0 ||
             !preflightQuote.commercialPolicySnapshot || preflightQuote.commercialPolicySnapshot.provider !== input.provider ||
             preflightQuote.commercialPolicySnapshot.model !== input.model || preflightQuote.commercialPolicySnapshot.operation !== "video.generate" ||
-            !Number.isSafeInteger(preflightQuote.commercialPolicySnapshot.creditsPerUsd)))) {
+            !Number.isSafeInteger(preflightQuote.commercialPolicySnapshot.creditsPerUsd) ||
+            typeof preflightQuote.pricingVersion !== "string" || !preflightQuote.pricingVersion.trim()))) {
         throw fail("Provider preflight quote is invalid, lacks a profitable customer-credit estimate or exceeds the approved provider-cost reservation; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
       }
     }
@@ -187,7 +188,7 @@ export async function executeCloudVideoGenerationJob({
       if (Buffer.byteLength(metadataText) > 7000) {
         throw fail("Provider submission metadata exceeded the durable ledger limit.", "VIDEO_SUBMISSION_METADATA_INVALID");
       }
-      recordMetadata = { acceptedStatus: submitted.status || "queued", ...(preflightQuote ? { preflightQuote: { configId: preflightQuote.configId, model: preflightQuote.model, provider: preflightQuote.provider, estimatedCredits: preflightQuote.estimatedCredits, maximumCustomerCredits: preflightQuote.maximumCustomerCredits, maximumCustomerAmountUsd: preflightQuote.maximumCustomerAmountUsd, maximumProviderCostUsd: preflightQuote.maximumProviderCostUsd, maximumGrossMargin: preflightQuote.maximumGrossMargin, commercialPolicySnapshot: preflightQuote.commercialPolicySnapshot, customerAmountUsd: preflightQuote.customerAmountUsd, grossMargin: preflightQuote.grossMargin, estimatedUsd: preflightQuote.estimatedUsd, currency: preflightQuote.currency } } : {}), ...submittedMetadata };
+      recordMetadata = { acceptedStatus: submitted.status || "queued", ...(preflightQuote ? { preflightQuote: { configId: preflightQuote.configId, model: preflightQuote.model, provider: preflightQuote.provider, estimatedCredits: preflightQuote.estimatedCredits, maximumCustomerCredits: preflightQuote.maximumCustomerCredits, maximumCustomerAmountUsd: preflightQuote.maximumCustomerAmountUsd, maximumProviderCostUsd: preflightQuote.maximumProviderCostUsd, maximumGrossMargin: preflightQuote.maximumGrossMargin, commercialPolicySnapshot: preflightQuote.commercialPolicySnapshot, pricingVersion: preflightQuote.pricingVersion, customerAmountUsd: preflightQuote.customerAmountUsd, grossMargin: preflightQuote.grossMargin, estimatedUsd: preflightQuote.estimatedUsd, currency: preflightQuote.currency } } : {}), ...submittedMetadata };
       if (Buffer.byteLength(JSON.stringify(recordMetadata)) > 7000) throw fail("Durable provider submission metadata exceeded the ledger limit.", "VIDEO_SUBMISSION_METADATA_INVALID");
       await ensureLease();
       const recorded = await ledger.record(job.id, workerId, submitted.taskId, recordMetadata, job.lease_token);
