@@ -109,15 +109,16 @@ export function createNeonWorkflowWorker({
     };
     if(!UUID.test(String(jobId||""))||!UUID.test(String(leaseToken||""))||
        !UUID.test(String(job.owner_id||""))||!UUID.test(String(job.project_id||""))||
-       job.job_type!=="workflow.execute"||!object(job.input)||!UUID.test(String(job.input.runId||""))){
+       job.job_type!=="workflow.execute"||!object(job.input)||!UUID.test(String(job.input.runId||""))||!UUID.test(String(job.input.workflowId||""))||!HASH.test(String(job.input.snapshotHash||""))){
       return quarantine("WORKFLOW_JOB_SCOPE_INVALID","Workflow execution job has invalid identity, project scope or payload.");
     }
     let authorized=false;
     try{authorized=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId});}catch{}
     if(authorized!==true)return quarantine("WORKFLOW_TENANT_AUTHORIZATION_DENIED","Worker could not verify the workflow owner and project membership.");
     const execution=await repository.get({runId:job.input.runId,ownerId:job.owner_id});
-    if(!execution||execution.run.jobId!==jobId||execution.run.projectId!==job.project_id||
-       execution.run.snapshotHash!==job.input.snapshotHash||!HASH.test(String(execution.run.snapshotHash||""))||
+    if(!execution||execution.run.id!==job.input.runId||execution.run.jobId!==jobId||
+       execution.run.ownerId!==job.owner_id||execution.run.projectId!==job.project_id||
+       execution.run.workflowId!==job.input.workflowId||execution.run.snapshotHash!==job.input.snapshotHash||!HASH.test(String(execution.run.snapshotHash||""))||
        digest(execution.run.snapshot)!==execution.run.snapshotHash){
       return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
     }
