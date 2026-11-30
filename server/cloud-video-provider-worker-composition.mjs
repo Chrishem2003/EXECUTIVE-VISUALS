@@ -25,6 +25,7 @@ import { createLumaProviderFileService } from "./luma-provider-file-service.mjs"
 import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
 import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
+import { createProviderOperationCostResolver } from "./provider-operation-cost-resolver.mjs";
 
 /**
  * Build the provider-aware worker against the existing Supabase queue,
@@ -197,6 +198,10 @@ export function createProviderAwareCloudVideoWorkerComposition({
   }
   const adapterFactory = createAdapters || (({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }) => {
     const adapters = [];
+    let operationRateCards=[];
+    try{operationRateCards=JSON.parse(String(providerEnv.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));}catch{throw Object.assign(new Error("PROVIDER_OPERATION_RATE_CARDS_JSON must contain valid server-side JSON rate-card records."),{code:"PROVIDER_COST_CONFIGURATION_INVALID"});}
+    if(!Array.isArray(operationRateCards))throw Object.assign(new Error("Provider operation rate cards must be a JSON array."),{code:"PROVIDER_COST_CONFIGURATION_INVALID"});
+    const creditsPerUsd=Number(providerEnv.NEON_CUSTOMER_CREDITS_PER_USD)||null;
     const falConfigured = Boolean(providerEnv.FAL_VIDEO_MODEL && providerEnv.FAL_KEY && providerEnv.FAL_BILLING_KEY);
     if (falConfigured) {
       adapters.push(createFalVideoProviderAdapter({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }));
@@ -210,10 +215,10 @@ export function createProviderAwareCloudVideoWorkerComposition({
           providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
         throw Object.assign(new Error("Replicate requires its provider gates and the shared video gateway/remote gates to be explicitly enabled."), { code: "REPLICATE_VIDEO_REMOTE_DISABLED" });
       }
-      const replicateCostResolver = providerDependencies.resolveReplicateActualCost;
-      if (typeof replicateCostResolver !== "function") {
-        throw Object.assign(new Error("Replicate requires an authoritative actual-cost resolver backed by a verified, versioned rate card."), { code: "VIDEO_BUDGET_COST_UNRESOLVED" });
-      }
+      const replicateCostResolver = providerDependencies.resolveReplicateActualCost || createProviderOperationCostResolver({
+        pricingRecords:operationRateCards,provider:"replicate",model:providerEnv.REPLICATE_VIDEO_MODEL,
+        operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd
+      });
       const replicateHosts = String(providerEnv.REPLICATE_OUTPUT_HOSTS || "replicate.delivery")
         .split(",").map(value => value.trim()).filter(Boolean);
       if (replicateHosts.length < 1 || replicateHosts.length > 20 ||
@@ -249,7 +254,10 @@ export function createProviderAwareCloudVideoWorkerComposition({
       adapters.push(createHeyGenAvatarVideoAdapter({
         apiKey: providerEnv.HEYGEN_API_KEY, enabled: true, allowRemote: true,
         outputHosts: heygenHosts, fetchImpl: providerFetch, ingestOutputs: ingest,
-        resolveActualCost: providerDependencies.resolveHeyGenActualCost,
+        resolveActualCost: providerDependencies.resolveHeyGenActualCost || createProviderOperationCostResolver({
+          pricingRecords:operationRateCards,provider:"heygen",model:"avatar-v3",
+          operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.durationSeconds"],creditsPerUsd
+        }),
         authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
@@ -271,7 +279,10 @@ export function createProviderAwareCloudVideoWorkerComposition({
         enabled: true, allowRemote: true,
         getAccessToken: providerDependencies.getGoogleCloudAccessToken,
         resolveGcsOutputUrl: providerDependencies.resolveGoogleVeoOutputUrl,
-        resolveActualCost: providerDependencies.resolveGoogleVeoActualCost,
+        resolveActualCost: providerDependencies.resolveGoogleVeoActualCost || createProviderOperationCostResolver({
+          pricingRecords:operationRateCards,provider:"google-veo",model:providerEnv.GOOGLE_VEO_MODEL||"veo-3.1-generate-001",
+          operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.durationSeconds"],creditsPerUsd
+        }),
         ingestOutputs: ingest, fetchImpl: providerFetch, outputHosts: veoHosts,
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
