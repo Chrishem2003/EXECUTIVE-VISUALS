@@ -27,18 +27,19 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
   const legacyRate = parseCreditRate(env.NEON_CUSTOMER_CREDITS_PER_USD);
   const policies = parsePolicies(env.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON);
   return Object.freeze(({ currency, amountMicros, provider, model, shot = {}, commercialPolicySnapshot: persistedSnapshot = null } = {}) => {
-    if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 1 ||
-        typeof provider !== "string" || !provider.trim() || typeof model !== "string" || !model.trim()) {
+    if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 1) {
       const error = new Error("Neon staging customer-credit policy requires a verified USD amount and exact provider/model.");
       error.code = "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID";
       throw error;
     }
 
     const persisted = persistedSnapshot;
-    const configured = policies.find(policy => policy?.provider === provider && policy?.model === model &&
-      policy?.operation === "video.generate");
+    const exactProvider = typeof provider === "string" && provider.trim() ? provider : null;
+    const exactModel = typeof model === "string" && model.trim() ? model : null;
+    const configured = exactProvider && exactModel ? policies.find(policy => policy?.provider === exactProvider && policy?.model === exactModel &&
+      policy?.operation === "video.generate") : null;
     const policy = persisted || configured;
-    const requiresCommercialPolicy = ["replicate", "google-veo", "heygen"].includes(provider);
+    const requiresCommercialPolicy = ["replicate", "google-veo", "heygen"].includes(exactProvider);
 
     if (!policy && requiresCommercialPolicy) {
       const error = new Error("An exact-model commercial pricing policy is required before Neon provider execution.");
