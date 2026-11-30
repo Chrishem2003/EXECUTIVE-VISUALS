@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { inspectSqliteSchema } from "../sqlite-schema-inspection.mjs";
+import { CANONICAL_STAGING_SERVICE_ID, inspectSqliteSchema, isStagingSqliteInventoryEnabled } from "../sqlite-schema-inspection.mjs";
 
 test("SQLite schema inspection returns schema metadata and counts without row values", async () => {
   const directory = await mkdtemp(join(tmpdir(), "ev-schema-inspection-"));
@@ -61,4 +61,13 @@ test("SQLite schema inspection enforces bounded schema size and valid connection
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+
+test("SQLite inventory endpoint gate is bound to the canonical staging service and explicit opt-in", () => {
+  assert.equal(isStagingSqliteInventoryEnabled({ serviceId: CANONICAL_STAGING_SERVICE_ID, enabled: "true" }), true);
+  assert.equal(isStagingSqliteInventoryEnabled({ serviceId: CANONICAL_STAGING_SERVICE_ID, enabled: "false" }), false);
+  assert.equal(isStagingSqliteInventoryEnabled({ serviceId: "srv-production", enabled: "true" }), false);
+  assert.equal(isStagingSqliteInventoryEnabled({ serviceId: "", enabled: "true" }), false);
+  assert.equal(isStagingSqliteInventoryEnabled({ serviceId: CANONICAL_STAGING_SERVICE_ID, enabled: true }), false);
 });
