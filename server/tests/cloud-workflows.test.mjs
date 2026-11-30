@@ -55,6 +55,15 @@ test("creates durable workflow definitions with server-side schema headers and a
  const body=JSON.parse(call.options.body);assert.equal(body.owner_id,owner);assert.equal(body.project_id,project);
 });
 
+test("replays the same workflow creation idempotently but rejects a conflicting reuse of its UUID",async()=>{
+ const f=fixture({rows:[]});
+ const created=await f.repository.create({actorId:owner,workflowId:workflow,ownerId:owner,projectId:project,name:"Launch film",graph,graphHash:hash});
+ const replay=await f.repository.create({actorId:owner,workflowId:workflow,ownerId:owner,projectId:project,name:"Launch film",graph,graphHash:hash});
+ assert.equal(replay.id,created.id);
+ await assert.rejects(f.repository.create({actorId:owner,workflowId:workflow,ownerId:owner,projectId:project,name:"Different name",graph,graphHash:hash}),e=>e.code==="CLOUD_WORKFLOW_IDEMPOTENCY_CONFLICT");
+ assert.equal(f.calls.filter(x=>x.options.method==="POST").length,1);
+});
+
 test("rejects invalid graph hashes and unauthorized writes before mutation",async()=>{
  const f=fixture({rows:[]});
  await assert.rejects(f.repository.create({actorId:owner,workflowId:workflow,ownerId:owner,projectId:project,name:"Film",graph,graphHash:"a".repeat(64)}),e=>e.code==="WORKFLOW_HASH_MISMATCH");
