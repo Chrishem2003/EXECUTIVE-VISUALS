@@ -17,7 +17,7 @@ export function createLocalizationWorkflow({repository,stages={},authorizeProjec
    if(!glossaryVersion||typeof glossaryVersion!=="string"||glossaryVersion.length>100)throw fail("A versioned glossary is required.");
    const rows=[];
    for(const targetLocale of unique){
-    rows.push(await repository.createLocale({ownerId,projectId,sourceAssetId,sourceLocale:sourceLocale||null,targetLocale,glossaryVersion,voiceConsentRef:voiceConsentRef||null,stages:STAGES.map(name=>({name,status:name==="human_review"&&requireHumanApproval?"awaiting_review":"queued"}))}));
+    rows.push(await repository.createLocale({ownerId,projectId,sourceAssetId,sourceLocale:sourceLocale||null,targetLocale,glossaryVersion,voiceConsentRef:voiceConsentRef||null,stages:STAGES.map(name=>({name,status:name==="human_review"?(requireHumanApproval?"awaiting_review":"completed"):"queued"}))}));
    }
    return Object.freeze({projectId,locales:Object.freeze(rows),requiresHumanApproval:requireHumanApproval});
   },
