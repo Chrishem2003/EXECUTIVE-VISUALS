@@ -106,6 +106,7 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
    const locals=db.prepare("SELECT id,owner_id,name,description,settings_json,revision,created_at,updated_at,archived_at FROM projects WHERE owner_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?").all(ownerId,safeLimit,safeOffset);
    const cloudRows=await repository.list({ownerId,limit:safeLimit,offset:safeOffset});
    const byId=new Map(cloudRows.filter(row=>row.ownerId===ownerId&&!row.archivedAt).map(row=>[row.id,row]));
+   const sharedRows=cloudRows.filter(row=>row.ownerId!==ownerId&&!row.archivedAt);
    for(const row of locals){
     const cloud=byId.get(row.id);
     if(cloud){
@@ -120,7 +121,7 @@ export function createCloudProjectMirror({db,repository,now=()=>new Date()}={}){
    }
    const result=[];
    for(const row of byId.values()){const hydrated=hydrate(row);if(hydrated)result.push(hydrated);}
-   return result;
+   return [...result,...sharedRows];
   },
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=local(projectId);
