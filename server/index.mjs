@@ -1380,6 +1380,16 @@ export function createAppServer() {
         audit(db,user.id,"creative.vector_artifact.revised","vector_design_artifact",revision.id,{parentArtifactId:artifactId,revision:revision.revision,contentHash:revision.contentHash},projectId);
         send(res,201,{...revision,svg:undefined,parentArtifactId:artifactId},cors);return;
       }
+      const vectorExportRoute=path.match(/^\\/api\\/projects\\/([A-Za-z0-9_-]{1,100})\\/vector-artifacts\\/([A-Za-z0-9_-]{1,100})\\/export$/);
+      if(vectorExportRoute&&req.method==="GET"){
+        const projectId=vectorExportRoute[1],artifactId=vectorExportRoute[2];
+        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        const store=await resolveBatch178Store(),artifact=await store.vectors.get({ownerId:user.id,projectId,artifactId});
+        if(!artifact){fail(res,404,"VECTOR_ARTIFACT_NOT_FOUND","Vector design artifact not found.");return;}
+        audit(db,user.id,"creative.vector_artifact.exported","vector_design_artifact",artifact.id,{format:"svg",revision:artifact.revision,contentHash:artifact.contentHash},projectId);
+        res.writeHead(200,{"content-type":"image/svg+xml; charset=utf-8","content-disposition":"attachment; filename=\\""+safeName(artifact.title)+".svg\\"","cache-control":"no-store",...SECURITY_HEADERS,...cors});
+        res.end(artifact.svg);return;
+      }
       const localizationRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/localization(?:\/([A-Za-z0-9-]{2,35})\/(approve|retry))?$/);
       if(localizationRoute&&req.method==="GET"&&!localizationRoute[2]){
         const projectId=localizationRoute[1];
