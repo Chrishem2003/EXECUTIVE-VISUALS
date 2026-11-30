@@ -12,7 +12,7 @@ function normalizeMigrationSql(source, filename) {
   let sql = String(source).replace(/^\uFEFF/, "").trim();
   sql = sql.replace(/^((?:\s*--[^\n]*(?:\n|$))*)begin\s*;/i, "$1").replace(/commit\s*;\s*$/i, "").trim();
   if (!sql) throw new Error(`Migration ${filename} is empty.`);
-  if (/^(begin|commit)\s*;/im.test(sql)) {
+  if (/(?:^|;)\s*(?:begin|commit)\s*;/i.test(sql)) {
     throw new Error(`Migration ${filename} contains nested transaction control; split it into a single top-level transaction.`);
   }
   return sql;
