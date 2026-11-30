@@ -91,7 +91,7 @@ begin
    v_reserved_credits:=(v_reservation->>'reservedCredits')::bigint;
    v_policy:=v_reservation->'commercialPolicySnapshot';
    if v_shot.provider in ('replicate','google-veo','heygen','elevenlabs') and
-      (pg_catalog.jsonb_typeof(v_policy)<>'object' or pg_catalog.octet_length(v_policy::text)>8192) then
+      (pg_catalog.jsonb_typeof(v_policy) is distinct from 'object' or pg_catalog.octet_length(v_policy::text)>8192) then
      raise exception 'VIDEO_COMMERCIAL_POLICY_SNAPSHOT_REQUIRED' using errcode='22023';
    end if;
    if v_policy is not null and (
@@ -101,20 +101,20 @@ begin
       or coalesce(v_policy->>'policyVersion','')=''
       or coalesce(v_policy->>'pricingVersion','')=''
       or coalesce(v_policy->>'sourceUrl','') not like 'https://%'
-      or pg_catalog.jsonb_typeof(v_policy->'targetGrossMargin')<>'number'
+      or pg_catalog.jsonb_typeof(v_policy->'targetGrossMargin') is distinct from 'number'
       or (v_policy->>'targetGrossMargin')::numeric<0
       or (v_policy->>'targetGrossMargin')::numeric>0.9
-      or pg_catalog.jsonb_typeof(v_policy->'paymentFeeRate')<>'number'
+      or pg_catalog.jsonb_typeof(v_policy->'paymentFeeRate') is distinct from 'number'
       or (v_policy->>'paymentFeeRate')::numeric<0
       or (v_policy->>'paymentFeeRate')::numeric>0.2
-      or pg_catalog.jsonb_typeof(v_policy->'paymentFeeFixedUsd')<>'number'
+      or pg_catalog.jsonb_typeof(v_policy->'paymentFeeFixedUsd') is distinct from 'number'
       or (v_policy->>'paymentFeeFixedUsd')::numeric<0
-      or pg_catalog.jsonb_typeof(v_policy->'operatingCostUsd')<>'number'
+      or pg_catalog.jsonb_typeof(v_policy->'operatingCostUsd') is distinct from 'number'
       or (v_policy->>'operatingCostUsd')::numeric<0
-      or pg_catalog.jsonb_typeof(v_policy->'minimumMarkup')<>'number'
+      or pg_catalog.jsonb_typeof(v_policy->'minimumMarkup') is distinct from 'number'
       or (v_policy->>'minimumMarkup')::numeric<0
       or (v_policy->>'minimumMarkup')::numeric>10
-      or pg_catalog.jsonb_typeof(v_policy->'creditsPerUsd')<>'number'
+      or pg_catalog.jsonb_typeof(v_policy->'creditsPerUsd') is distinct from 'number'
       or (v_policy->>'creditsPerUsd')::numeric<1
       or (v_policy->>'creditsPerUsd')::numeric>1000000000
       or (v_policy->>'creditsPerUsd')::numeric<>pg_catalog.trunc((v_policy->>'creditsPerUsd')::numeric)
