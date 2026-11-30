@@ -2,6 +2,11 @@ import { createProviderAwareCloudVideoWorker } from "./cloud-video-provider-work
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (message, code) => Object.assign(new Error(message), { code });
+const COMMERCIAL_POLICY_FIELDS = ["provider","model","operation","operatingCostUsd","paymentFeeRate","paymentFeeFixedUsd","targetGrossMargin","minimumMarkup","creditsPerUsd"];
+function sameCommercialPolicySnapshot(actual, expected) {
+  return Boolean(actual && expected && typeof actual === "object" && typeof expected === "object" &&
+    COMMERCIAL_POLICY_FIELDS.every(field => actual[field] === expected[field]));
+}
 
 function requireFunction(value, name) {
   if (typeof value !== "function") throw new Error("Neon video worker requires " + name + ".");
@@ -100,7 +105,7 @@ export function createNeonVideoWorkerContracts({ runtime, workerId, quoteCustome
       const commercialCreditProvider = ["replicate","google-veo","heygen"].includes(output.provider);
       const actualCredits = Number.isSafeInteger(actualCreditQuote) ? actualCreditQuote : actualCreditQuote?.credits;
       if (commercialCreditProvider && (!job.input?.commercialPolicySnapshot ||
-          JSON.stringify(actualCreditQuote?.commercialPolicySnapshot) !== JSON.stringify(job.input.commercialPolicySnapshot))) {
+          !sameCommercialPolicySnapshot(actualCreditQuote?.commercialPolicySnapshot, job.input.commercialPolicySnapshot))) {
         throw fail("Neon provider settlement does not match the immutable pre-submission commercial pricing snapshot.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
       }
       if (!Number.isSafeInteger(actualCredits) || actualCredits < 1 || actualCredits > 100000000) {
