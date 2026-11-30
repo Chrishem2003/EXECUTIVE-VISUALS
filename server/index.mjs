@@ -1269,6 +1269,10 @@ export function createAppServer() {
               res.setHeader("cache-control","no-store");
               send(res,409,{code:"SQLITE_SOURCE_INTEGRITY_FAILED",message:"The staging SQLite source failed its read-only integrity checks. No migration should proceed.",report},cors);return;
             }
+            if(report.summary.missingApplicationTables.length>0){
+              res.setHeader("cache-control","no-store");
+              send(res,409,{code:"SQLITE_SOURCE_SCHEMA_MISMATCH",message:"The staging SQLite source does not contain the complete expected 27-table application schema. Reconcile the schema before planning a backfill.",report},cors);return;
+            }
             void writeSupabaseSecurityEvent({
               supabaseUrl:process.env.SUPABASE_URL,
               serviceRoleKey:SUPABASE_SERVER_KEY,
