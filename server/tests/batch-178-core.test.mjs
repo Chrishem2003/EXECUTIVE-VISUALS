@@ -192,3 +192,31 @@ test("Neon Batch 178 repository exposes explicit migration readiness and atomic 
  assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId:"owner-1",projectId:"provider-project",languageId:"language-1"}),{claimed:true,reason:null});
  assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId:"owner-1",projectId:"provider-project",languageId:"language-1"}),{claimed:false,reason:"already_claimed_or_terminal"});
 });
+
+test("ElevenLabs dubbing completion is atomically claimed, privately ingested and settled once",async()=>{
+ let task={provider:"elevenlabs",ownerId:"owner-1",reservationId:"reservation-1",state:"submitted",sourceAssetId:"source-1",requestHash:"f".repeat(64),sourceAudioSeconds:30};
+ let claimCount=0,downloadCount=0,settlementCount=0,assetCount=0;
+ const adapter=createElevenLabsAudioAdapter({
+  apiKey:"test-key",enabled:true,allowRemote:true,
+  rateCards:{"dubbing.create":{"dubbing_v2":{version:"eleven-dub-v1",sourceUrl:"https://elevenlabs.io/pricing"}}},
+  authorizeAndReserve:async()=>({approved:true,reservationId:"reservation-1",quoteId:"quote-1"}),
+  settleActualCost:async()=>{settlementCount++;return {settled:true,reference:"receipt-1"};},
+  releaseReservation:async()=>({released:true}),
+  resolveVoice:async()=>({authorized:true,consentVerified:true}),
+  ingestPrivateAudio:async({bytes})=>{assetCount++;assert.equal(bytes.byteLength,4);return {assetId:"private-audio-1"};},
+  getDubbingTask:async()=>({...task}),
+  claimDubbingCompletion:async()=>{claimCount++;if(task.state!=="submitted")return {claimed:false};task.state="processing";return {claimed:true};},
+  markDubbingState:async({state,assetId})=>{task={...task,state,outputAssetId:assetId||task.outputAssetId};return task;},
+  fetchImpl:async(url)=>{
+   if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};}
+   return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language/lang-1")
+    ?{status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.wav"}}
+    :{status:"completed"}};
+  }
+ });
+ const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"owner-1"});
+ assert.equal(first.status,"completed");assert.equal(first.assetId,"private-audio-1");
+ const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"owner-1"});
+ assert.equal(replay.replayed,true);assert.equal(replay.assetId,"private-audio-1");
+ assert.equal(claimCount,1);assert.equal(downloadCount,1);assert.equal(assetCount,1);assert.equal(settlementCount,1);
+});
