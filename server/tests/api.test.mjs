@@ -93,7 +93,7 @@ test("provider catalog is authenticated, safe and read-only",async()=>{
   assert.equal(response.status,200);
   const catalog=await response.json();
   assert.equal(catalog.version,1);
-  assert.equal(catalog.providers.length,9);
+  assert.equal(catalog.providers.length,12);
   assert.ok(catalog.providers.some(item=>item.id==="runway-audio"),"Runway audio provider readiness must be visible without exposing credentials");
   assert.equal(catalog.policy.requestsSubmitted,false);
   assert.equal(catalog.policy.credentialsExposed,false);
