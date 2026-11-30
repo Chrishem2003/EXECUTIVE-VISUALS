@@ -8,13 +8,13 @@ function safeOutput(raw,hosts){
 }
 /** HeyGen v3 avatar video adapter for the shared durable, leased video worker. */
 export function createHeyGenAvatarVideoAdapter({
- apiKey=process.env.HEYGEN_API_KEY,model="avatar-v3",
+ apiKey=process.env.HEYGEN_API_KEY,model=process.env.HEYGEN_VIDEO_MODEL||"avatar-iv",
  enabled=process.env.HEYGEN_VIDEO_ENABLED==="true",allowRemote=process.env.HEYGEN_VIDEO_ALLOW_REMOTE==="true",
  outputHosts=String(process.env.HEYGEN_OUTPUT_HOSTS||"").split(",").map(x=>x.trim()).filter(Boolean),
  fetchImpl=globalThis.fetch,ingestOutputs,resolveActualCost,authorizeAvatar,timeoutMs=30000
 }={}){
  if(!apiKey||typeof fetchImpl!=="function"||typeof ingestOutputs!=="function"||typeof resolveActualCost!=="function"||typeof authorizeAvatar!=="function")throw fail("HeyGen requires server credentials, private ingestion, cost reconciliation and avatar consent authorization.","HEYGEN_CONFIGURATION_REQUIRED");
- if(model!=="avatar-v3"||!outputHosts.length||outputHosts.some(h=>!/^[a-z0-9.-]{1,253}$/i.test(h)))throw fail("HeyGen v3 model or output-host allowlist is invalid.","HEYGEN_CONFIGURATION_INVALID");
+ if(!["avatar-v3","avatar-iv"].includes(model)||!outputHosts.length||outputHosts.some(h=>!/^[a-z0-9.-]{1,253}$/i.test(h)))throw fail("HeyGen v3 model or output-host allowlist is invalid.","HEYGEN_CONFIGURATION_INVALID");
  const assertEnabled=()=>{if(!enabled)throw fail("HeyGen avatar generation is disabled.","HEYGEN_DISABLED");if(!allowRemote)throw fail("HeyGen remote execution requires explicit opt-in.","HEYGEN_REMOTE_DISABLED");};
  const request=async(path,{method="GET",body,headers={},signal}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});
@@ -33,12 +33,24 @@ export function createHeyGenAvatarVideoAdapter({
   async prepareInput(input,context){
    if(input?.provider!=="heygen"||input?.model!==model||!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("HeyGen requires a server-validated v3 providerInput object.","VIDEO_JOB_INPUT_MISMATCH");
    const p=input.providerInput;
-   if(p.type!=="avatar"||typeof p.avatar_id!=="string"||!ID.test(p.avatar_id)||typeof p.voice_id!=="string"||!ID.test(p.voice_id)||
-      (typeof p.script!=="string"&&!p.audio_url&&!p.audio_asset_id)||typeof p.script==="string"&&(!p.script.trim()||p.script.length>50000))
-    throw fail("HeyGen requires a valid avatar type, authorized avatar and voice IDs, and script or audio input.","VIDEO_JOB_INPUT_INVALID");
-   const identity=await authorizeAvatar({job:context?.job,avatarId:p.avatar_id,voiceId:p.voice_id,operation:"avatar_video"});
-   if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
-   return Object.freeze({provider:"heygen",model,providerInput:input.providerInput,requestHash:input.requestHash,jobId:context?.job?.id});
+   if(typeof p.voice_id!=="string"||!ID.test(p.voice_id)||(typeof p.script!=="string"&&!p.audio_url&&!p.audio_asset_id)||typeof p.script==="string"&&(!p.script.trim()||p.script.length>50000))
+    throw fail("HeyGen requires a valid voice ID and script or authorized audio input.","VIDEO_JOB_INPUT_INVALID");
+   let providerInput;
+   let identity;
+   if(model==="avatar-iv"){
+    if(p.type!=="image"||typeof p.image_asset_id!=="string"||!ID.test(p.image_asset_id)||p.audio_url||p.audio_asset_id)
+     throw fail("Avatar IV requires a project-owned image asset ID, script and voice ID; external image URLs are not accepted.","VIDEO_JOB_INPUT_INVALID");
+    identity=await authorizeAvatar({job:context?.job,avatarId:null,imageAssetId:p.image_asset_id,voiceId:p.voice_id,operation:"avatar_iv",requireImageConsent:true});
+    providerInput={type:"image",image:{type:"asset_id",asset_id:p.image_asset_id},script:p.script,voice_id:p.voice_id,resolution:p.resolution||"1080p",aspect_ratio:p.aspect_ratio||"auto",...(p.motion_prompt?{motion_prompt:String(p.motion_prompt).slice(0,1000)}:{}),expressiveness:p.expressiveness||"low"};
+   }else{
+    if(p.type!=="avatar"||typeof p.avatar_id!=="string"||!ID.test(p.avatar_id))
+     throw fail("Legacy HeyGen avatar videos require a valid avatar ID.","VIDEO_JOB_INPUT_INVALID");
+    identity=await authorizeAvatar({job:context?.job,avatarId:p.avatar_id,voiceId:p.voice_id,operation:"avatar_video"});
+    providerInput=input.providerInput;
+   }
+   if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Image/avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
+   if(model==="avatar-iv"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","1:1"].includes(providerInput.aspect_ratio)||!["low","medium","high"].includes(providerInput.expressiveness)))throw fail("Avatar IV resolution, aspect ratio or expressiveness is invalid.","VIDEO_JOB_INPUT_INVALID");
+   return Object.freeze({provider:"heygen",model,providerInput,requestHash:input.requestHash,jobId:context?.job?.id});
   },
   async preflight(input){
    const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input});
