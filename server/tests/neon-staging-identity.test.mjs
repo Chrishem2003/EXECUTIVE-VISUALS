@@ -8,7 +8,7 @@ const base = {
   NEON_STAGING_BRANCH_ID: "br-rapid-cherry-bemy096c",
   NEON_STAGING_ENDPOINT_ID: "ep-floral-bird-bew4kq75",
   NEON_STAGING_DATABASE_NAME: "executive_visuals",
-  NEON_DATABASE_URL: "postgresql://app:secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require"
+  NEON_DATABASE_URL: "postgresql://executive_visuals_api_login:secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require"
 };
 
 test("accepts the actual isolated Neon staging branch and endpoint identity", () => {
@@ -46,4 +46,17 @@ test("rejects unapproved branch labels", () => {
   assert.throws(() => resolveNeonStagingIdentity({
     env: { ...base, NEON_STAGING_BRANCH_NAME: "production" }
   }), /approved staging branch name/);
+});
+
+test("rejects the privileged database owner role for application runtime traffic", () => {
+  assert.throws(() => resolveNeonStagingIdentity({
+    env: {
+      ...base,
+      NEON_DATABASE_URL: base.NEON_DATABASE_URL.replace(
+        "executive_visuals_api_login",
+        "executive_visuals_owner"
+      )
+    },
+    requireEndpointBinding: true
+  }), /dedicated executive_visuals_api_login role/);
 });
