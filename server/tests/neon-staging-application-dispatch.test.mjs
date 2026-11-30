@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,branch="executive-visuals-staging",cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,registerError=null,jobs=null,branch="executive-visuals-staging",cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -42,7 +42,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
   }}};
-  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,audit:(...args)=>calls.push(["audit",...args])});
+  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,authorizeProjectWrite,audit:(...args)=>calls.push(["audit",...args])});
   return{dispatch,calls,row};
 }
 
@@ -166,4 +166,29 @@ test("workflow-node dispatch rejects unauthorized projects before contacting the
  const result=await f.dispatch.submitWorkflowNode({quoteId:approval,ownerId:owner,projectId:project});
  assert.equal(result.status,404);
  assert.equal(f.calls.some(x=>x[0]==="enqueueWorkflowNode"),false);
+});
+
+test("awaits canonical asynchronous project membership before registering an approval",async()=>{
+ const authorizationCalls=[];
+ const f=fixture({authorizeProjectWrite:async input=>{authorizationCalls.push(input);return true;}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);
+ assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
+ assert.ok(f.calls.some(x=>x[0]==="register"));
+});
+test("fails closed when canonical asynchronous project authorization rejects access",async()=>{
+ let registered=false;
+ const f=fixture({authorizeProjectWrite:async()=>false});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ registered=f.calls.some(x=>x[0]==="register");
+ assert.equal(result.status,404);
+ assert.equal(registered,false);
+});
+test("awaits canonical asynchronous project membership before queued cancellation",async()=>{
+ const authorizationCalls=[];
+ const f=fixture({authorizeProjectWrite:async input=>{authorizationCalls.push(input);return true;}});
+ const result=await f.dispatch.cancelJob({jobId:job,ownerId:owner});
+ assert.equal(result.status,200);
+ assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
+ assert.ok(f.calls.some(x=>x[0]==="cancelQueuedVideoJob"));
 });
