@@ -85,7 +85,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    const id=randomUUID(),timestamp=now().toISOString();
    db.prepare(`INSERT OR IGNORE INTO localization_locales(id,owner_id,project_id,source_asset_id,source_locale,target_locale,glossary_version,voice_consent_ref,stages_json,stage_outputs_json,created_at,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,'{}',?,?)`).run(id,args.ownerId,args.projectId,args.sourceAssetId,args.sourceLocale||null,args.targetLocale,args.glossaryVersion,args.voiceConsentRef||null,json(args.stages),timestamp,timestamp);
-   const existing=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(args.ownerId,args.projectId,args.targetLocale);\n   if(existing.source_asset_id!==args.sourceAssetId||existing.glossary_version!==args.glossaryVersion)throw fail("A localization target already exists with different source or glossary inputs.","LOCALIZATION_TARGET_CONFLICT");\n   return mapLocale(existing);
+   const existing=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(args.ownerId,args.projectId,args.targetLocale);\n   if(existing.source_asset_id!==args.sourceAssetId||existing.source_locale!==(args.sourceLocale||null)||existing.glossary_version!==args.glossaryVersion||existing.voice_consent_ref!==(args.voiceConsentRef||null))throw fail("A localization target already exists with different source, glossary or consent inputs.","LOCALIZATION_TARGET_CONFLICT");\n   return mapLocale(existing);
   },
   getLocale({ownerId,projectId,targetLocale}={}){
    const row=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);
