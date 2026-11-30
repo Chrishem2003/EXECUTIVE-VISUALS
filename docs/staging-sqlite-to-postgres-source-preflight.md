@@ -144,3 +144,52 @@ must provide a narrowly scoped, authenticated, owner-plus-recent-MFA staging
 inspection path, or the operator must export a verified staging backup using
 an access method supported by the service plan. Any diagnostic endpoint must
 return schema metadata and counts only, never row values or secrets.
+
+
+## Next batch: owner-gated staging inventory API
+
+A narrowly scoped API endpoint has been added at
+`GET /api/admin/migrations/sqlite-inventory`. It returns SQLite engine and
+schema metadata, exact per-table row counts, columns, indexes, foreign keys,
+views, triggers, quick-check status and foreign-key violation count. It never
+returns row values, password hashes, session tokens, SQL trigger bodies or the
+absolute database path.
+
+The endpoint is fail-closed and is available only when all of these hold:
+
+- Render's documented `RENDER_SERVICE_ID` equals the canonical staging service
+  ID `srv-dbtajsek1f9s73bbe97g`;
+- `STAGING_SQLITE_INVENTORY_ENABLED=true` is explicitly set on that staging
+  service;
+- Supabase authentication is active and the caller is the verified platform
+  owner with a recent AAL2/MFA session (maximum age 10 minutes);
+- server-side Supabase security-audit storage is configured and the access
+  event is successfully recorded;
+- the caller has not exceeded one request per ten minutes.
+
+If any condition fails, the endpoint returns an error without exposing the
+inventory. It is not enabled by default. Do not set the feature flag on
+production. Do not add the flag to a shared Render environment group.
+
+### Enable only after staging deploy approval
+
+After this branch has passed CI and is reviewed, the operator can deploy the
+verified commit to the existing canonical staging service (auto-deploy remains
+off). Then set `STAGING_SQLITE_INVENTORY_ENABLED=true` for that service only
+and apply the environment change through the reviewed staging deploy. Render
+sets `RENDER_SERVICE_ID` automatically; the endpoint also checks its exact
+value against the canonical staging service ID. No new service, disk, plan
+upgrade or secret is required.
+
+The endpoint is intentionally not called as part of deploy or health checks.
+After a successful authenticated request, store the returned JSON as a
+restricted migration artifact and use it to build the explicit 27-table
+migration/disposition matrix. Disable the feature flag after capturing the
+inventory. The API does not export customer rows and is not a database backup.
+
+### Current implementation boundary
+
+The new route and inventory helper are implemented in the staging-only feature
+branch with unit tests. It has not been deployed, the feature flag has not been
+set, and no live inventory has yet been collected. The main app database is
+still SQLite; this batch only provides a safe inspection path.

@@ -5,12 +5,18 @@ on:
     paths:
       - "scripts/inspect-sqlite-migration-source.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
+      - "server/sqlite-schema-inspection.mjs"
+      - "server/tests/sqlite-schema-inspection.test.mjs"
+      - "server/index.mjs"
       - ".github/workflows/sqlite-migration-preflight.yml"
   push:
-    branches: ["feat/staging-sqlite-source-preflight"]
+    branches: ["feat/staging-sqlite-source-preflight", "feat/staging-sqlite-inventory-api"]
     paths:
       - "scripts/inspect-sqlite-migration-source.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
+      - "server/sqlite-schema-inspection.mjs"
+      - "server/tests/sqlite-schema-inspection.test.mjs"
+      - "server/index.mjs"
       - ".github/workflows/sqlite-migration-preflight.yml"
 jobs:
   read-only-source-inspection:
@@ -21,4 +27,6 @@ jobs:
         with:
           node-version: 22.23.4
       - name: Verify read-only SQLite migration source inspection
-        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs
+        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/sqlite-schema-inspection.test.mjs
+      - name: Check API server syntax
+        run: node --check server/index.mjs
