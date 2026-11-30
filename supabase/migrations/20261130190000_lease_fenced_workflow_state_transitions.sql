@@ -23,7 +23,7 @@ DECLARE
 BEGIN
   IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
     OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
-    OR p_status NOT IN ('running','awaiting_approval','completed','partial','failed','blocked','cancelled')
+    OR p_status IS NULL OR p_status NOT IN ('running','awaiting_approval','completed','partial','failed','blocked','cancelled')
     OR (p_error IS NOT NULL AND jsonb_typeof(p_error) <> 'object') THEN
     RAISE EXCEPTION 'WORKFLOW_STATE_INPUT_INVALID' USING ERRCODE = '22023';
   END IF;
@@ -110,8 +110,8 @@ BEGIN
   IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
     OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
     OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
-    OR p_expected_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
-    OR p_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
+    OR p_expected_status IS NULL OR p_expected_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
+    OR p_status IS NULL OR p_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
     OR p_attempt IS NULL OR p_attempt NOT BETWEEN 0 AND 1000
     OR (p_input IS NOT NULL AND jsonb_typeof(p_input) <> 'object')
     OR (p_output IS NOT NULL AND jsonb_typeof(p_output) <> 'object')
