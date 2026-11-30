@@ -1659,7 +1659,9 @@ export function createAppServer() {
         }catch(error){
           const status=error?.code==="FAL_PRICING_NOT_FOUND"?404:
             error?.code==="FAL_PRICING_RATE_LIMITED"?429:
-            error?.code==="FAL_PRICING_ACCESS_DENIED"?503:502;
+            ["FAL_PRICING_ACCESS_DENIED","FAL_PRICING_CONFIG_INVALID"].includes(error?.code)?503:
+            error?.code==="FAL_PRICING_TIMEOUT"?504:
+            error?.code==="FAL_PRICING_INPUT_INVALID"?400:502;
           fail(res,status,error?.code||"FAL_PRICING_UNAVAILABLE",error?.message||"Live provider pricing is temporarily unavailable.");return;
         }
       }
