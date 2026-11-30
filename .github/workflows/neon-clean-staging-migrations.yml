@@ -1,5 +1,13 @@
 name: Clean Neon staging migration acceptance
 on:
+  push:
+    branches:
+      - feat/clean-postgres-staging-bootstrap-2026-11-30
+    paths:
+      - "database/neon/migrations/**"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
+      - ".github/workflows/neon-clean-staging-migrations.yml"
   pull_request:
     paths:
       - "database/neon/migrations/**"
