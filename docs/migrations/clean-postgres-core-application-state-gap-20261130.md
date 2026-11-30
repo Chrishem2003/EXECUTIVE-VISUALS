@@ -154,3 +154,6 @@ This batch closes that split:
 - Added role/identity tests for owner, editor, reviewer, viewer, missing membership and mismatched project identity. Included them in `verify:creative-artifacts`.
 
 This is application routing and authorization integration, not evidence of a completed live data migration. Existing SQLite-only projects still need controlled artifact backfill after their project records are represented in the canonical cloud database. The Render staging feature flags must remain disabled until the matching Supabase server key and private-storage checks are verified. Production remains untouched.
+
+- Creative direction, storyboard creation and storyboard revision events now write audit records through the canonical cloud project audit repository when cloud projects are enabled; they no longer rely solely on ephemeral SQLite audit rows.
+- Artifact append and audit append are still separate HTTP/database operations, not one atomic transaction. A future hardening pass must add a transactional artifact-plus-audit RPC or an outbox before claiming atomic audit completeness.
