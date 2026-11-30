@@ -68,7 +68,7 @@ test("SQLite backup archive rejects missing, duplicate or unsafe entries", () =>
 test("SQLite backup archive filenames use stable UTC timestamps", () => {
   assert.deepEqual(sqliteBackupArchiveNames(new Date("2026-11-30T21:07:08.123Z")), {
     database: "executive-visuals-staging-20261130T210708Z.sqlite",
-    manifest: "executive-visuals-staging-20261130T210708Z.manifest.json",
+    manifest: "executive-visuals-staging-20261130T210708Z.sqlite.manifest.json",
     archive: "executive-visuals-staging-20261130T210708Z.tar.gz"
   });
 });
