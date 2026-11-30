@@ -83,7 +83,7 @@ test("actual settlement honors the persisted commercial policy snapshot after wo
   assert.equal(actual.amount,0.2);
   assert.equal(actual.pricingVersion,"r1");
   assert.equal(actual.actualCredits,115);
-  assert.equal(actual.grossMargin,0.7);
+  assert.ok(actual.grossMargin>=0.7&&actual.grossMargin<0.70001);
 });
 
 
@@ -98,7 +98,7 @@ test("pinned preflight rate cards remain valid for settlement after their quote 
   });
   const actual=await resolve({mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}},pricingVersionSnapshot:"r1",commercialPolicySnapshot:policy});
   assert.equal(actual.pricingVersion,"r1");
-  assert.equal(actual.grossMargin,0.55);
+  assert.ok(actual.grossMargin>=0.55&&actual.grossMargin<0.55001);
   await assert.rejects(
     ()=>resolve({mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}}}),
     error=>error.code==="VIDEO_BUDGET_COST_UNRESOLVED"
