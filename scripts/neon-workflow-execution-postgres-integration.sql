@@ -78,6 +78,11 @@ SELECT (
   AND jsonb_array_length(executive_visuals.get_workflow_execution_v1(
     'dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   )->'nodes')=2
+  AND executive_visuals.get_workflow_execution_v1('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')->'nodes'->0->>'nodeIndex'='0'
+  AND executive_visuals.get_workflow_execution_v1('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')->'nodes'->1->>'nodeIndex'='1'
+  AND jsonb_array_length(executive_visuals.list_workflow_executions_v1(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  ))=1
 ) AS read_valid \gset
 \if :read_valid
 \else
