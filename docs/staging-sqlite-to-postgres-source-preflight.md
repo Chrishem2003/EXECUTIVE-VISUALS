@@ -150,7 +150,7 @@ Like the workspace/workflow repositories, the evidence adapter is implemented bu
 
 The repository now includes `scripts/sqlite-consistent-backup.mjs`, which uses Node's SQLite Online Backup API rather than copying the live `.db` file or trying to pair it manually with `-wal` and `-shm` files.
 
-It opens the source read-only, writes a new backup without overwriting an existing file, runs `PRAGMA quick_check` and `PRAGMA foreign_key_check`, records schema/index/foreign-key metadata and row counts, and computes per-table HMAC-SHA-256 fingerprints. The fingerprint key is never written to the manifest; its short key ID is recorded so a later verification can reject the wrong key. Backup and manifest are published atomically with no-overwrite hard links.
+It opens the source read-only, writes a new backup without overwriting an existing file, runs `PRAGMA quick_check` and `PRAGMA foreign_key_check`, records schema/index/foreign-key metadata and row counts, and computes per-table HMAC-SHA-256 fingerprints. The fingerprint key is never written to the manifest; its short key ID is recorded so a later verification can reject the wrong key. Backup and manifest are published atomically with no-overwrite hard links. The `verify` command reopens the backup, validates its file hash and keyed table fingerprints, then performs a second Online Backup API copy into a temporary scratch database and compares schema, row counts and HMAC fingerprints before removing the scratch copy.
 
 Use it only against a source file obtained through an approved staging-only access path. Do not copy the live database file directly from a running WAL-mode service.
 
@@ -161,7 +161,7 @@ $env:SQLITE_BACKUP_FINGERPRINT_KEY = node -e "process.stdout.write(require('node
 # Create a new snapshot. The destination and its .manifest.json must not already exist.
 node scripts/sqlite-consistent-backup.mjs create D:\\path\\to\\app.db D:\\backups\\executive-visuals-staging.sqlite
 
-# Verify the exact backup and manifest with the same key.
+# Verify the exact backup and manifest, including a scratch restore/parity test.
 node scripts/sqlite-consistent-backup.mjs verify D:\\backups\\executive-visuals-staging.sqlite
 ```
 
