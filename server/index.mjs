@@ -2000,7 +2000,7 @@ export function createAppServer() {
             ["CREATIVE_ARTIFACT_TYPE_INVALID","CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH","CREATIVE_ARTIFACT_IMPORT_CONFLICT"].includes(code)?409:
             code==="CREATIVE_ARTIFACT_IMPORT_INVALID"?400:
             code==="CREATIVE_ARTIFACT_EDITOR_REQUIRED"?403:
-            code.startsWith("CREATIVE_ARTIFACT_DATABASE")||code==="CREATIVE_ARTIFACT_PERSISTENCE_FAILED"?503:500;
+            code.startsWith("CREATIVE_ARTIFACT_DATABASE")||code==="CREATIVE_ARTIFACT_PERSISTENCE_FAILED"||code==="CREATIVE_ARTIFACT_POSTGRES_REQUIRED"?503:500;
           fail(res,status,code,error.message||"Storyboard revision could not be saved.");return;
         }
       }
