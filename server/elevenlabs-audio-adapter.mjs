@@ -47,12 +47,13 @@ export function createElevenLabsAudioAdapter({
   if(!rateCard||typeof rateCard.version!=="string"||!rateCard.version.trim()||typeof rateCard.sourceUrl!=="string"||!rateCard.sourceUrl.startsWith("https://"))
    throw fail("A verified, versioned ElevenLabs rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
   const requestHash=sha({provider:"elevenlabs",operation,input,rateCardVersion:rateCard.version});
-  let reservation;
+  let reservation,providerCompleted=false;
   try{
    reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,input,estimate,rateCard});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    const result=await run(reservation);
+   providerCompleted=true;
    const usage=usageFromResponse(result);
    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation,bytes:result.bytes,mimeType:result.mimeType,metadata:{model:result.model,voiceId:result.voiceId||null,usage,requestHash,reservationId:reservation.reservationId}});
    if(!asset||typeof asset.assetId!=="string"||!asset.assetId)throw fail("Private audio ingestion did not return an internal asset ID.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
@@ -60,7 +61,7 @@ export function createElevenLabsAudioAdapter({
    if(!settled||settled.settled!==true)throw fail("ElevenLabs actual cost settlement is unresolved; output is quarantined for reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
    return Object.freeze({provider:"elevenlabs",operation,assetId:asset.assetId,model:result.model,usage,settlement: Object.freeze({settled:true,reference:settled.reference||null})});
   }catch(error){
-   if(reservation?.reservationId){
+   if(reservation?.reservationId&&!providerCompleted&&error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){
     try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_OPERATION_FAILED"});}catch{}
    }
    throw error;
