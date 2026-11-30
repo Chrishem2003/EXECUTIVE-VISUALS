@@ -79,6 +79,14 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   }catch(error){if(error?.name==="AbortError"){const timeout=new Error("Supabase Auth user search timed out.");timeout.code="CLOUD_PROJECT_TIMEOUT";throw timeout;}throw error;}
   finally{clearTimeout(timer);}
  }
+ async function recordAudit({ownerId,projectId,eventType,subjectType="project",subjectId,details={}}={}){
+  validId(ownerId,"Audit owner ID");if(projectId!==null&&projectId!==undefined)validId(projectId,"Audit project ID");
+  if(typeof eventType!=="string"||!/^[a-z][a-z0-9_.-]{2,95}$/.test(eventType))throw new Error("Audit event type is invalid.");
+  if(typeof subjectType!=="string"||!subjectType.trim()||subjectType.length>80)throw new Error("Audit subject type is invalid.");
+  if(typeof subjectId!=="string"||!subjectId.trim()||subjectId.length>180)throw new Error("Audit subject ID is invalid.");
+  if(!details||typeof details!=="object"||Array.isArray(details))throw new Error("Audit details must be an object.");
+  await request("audit_events",{method:"POST",body:{owner_id:ownerId,project_id:projectId||null,event_type:eventType,subject_type:subjectType,subject_id:subjectId,details}});
+ }
  async function mutateMembership({actorId,projectId,memberId,role=null,action}={}){
   validId(actorId,"Actor ID");validId(projectId,"Project ID");validId(memberId,"Member ID");
   if(!["upsert","remove"].includes(action))throw new Error("Membership action is invalid.");
@@ -155,6 +163,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   listMembers,
   findAuthUserByEmail,
   mutateMembership,
+  recordAudit,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}
    await allowed(ownerId,projectId,"write");if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}
