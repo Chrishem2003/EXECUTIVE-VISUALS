@@ -57,6 +57,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
+import { inspectSqliteSchema } from "./sqlite-schema-inspection.mjs";
 import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -1237,6 +1238,37 @@ export function createAppServer() {
           void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
         }
         fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
+      }
+      if(path==="/api/admin/migrations/sqlite-inventory"&&req.method==="GET"){
+        const canonicalStagingServiceId="srv-dbtajsek1f9s73bbe97g";
+        if(process.env.RENDER_SERVICE_ID!==canonicalStagingServiceId||process.env.STAGING_SQLITE_INVENTORY_ENABLED!=="true"){
+          fail(res,404,"SQLITE_INVENTORY_DISABLED","Staging SQLite inventory is not enabled for this service.");return;
+        }
+        if(AUTH_MODE!=="supabase"||!isPlatformOwnerIdentity(user)||!isRecentOwnerAal2(user)){
+          fail(res,403,"OWNER_MFA_REAUTH_REQUIRED","Only the verified platform owner with a recent AAL2 session may inspect staging database metadata.");return;
+        }
+        if(!SUPABASE_SERVER_KEY){
+          fail(res,503,"SQLITE_INVENTORY_AUDIT_UNAVAILABLE","Server-side security audit storage is required before database inspection.");return;
+        }
+        if(!rateAllowed("staging-sqlite-inventory:"+user.id,1,10*60*1000)){
+          fail(res,429,"SQLITE_INVENTORY_RATE_LIMITED","Staging database inventory can be requested once every ten minutes.");return;
+        }
+        let report;
+        try{report=inspectSqliteSchema(db,{maxTables:100});}
+        catch(error){
+          fail(res,error.status||503,error.code||"SQLITE_INVENTORY_FAILED","Staging SQLite metadata could not be inspected safely.");return;
+        }
+        try{
+          await writeSupabaseSecurityEvent({
+            supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,
+            actorId:user.id,eventType:"owner.sqlite_inventory.read",subjectId:"canonical-staging-sqlite",
+            assuranceLevel:"aal2",
+            details:{tableCount:report.summary.tableCount,totalRows:report.summary.totalRows,quickCheck:report.integrity.quickCheck,foreignKeyViolationCount:report.integrity.foreignKeyViolationCount}
+          });
+        }catch{
+          fail(res,503,"SQLITE_INVENTORY_AUDIT_FAILED","The inspection could not be recorded in the security audit log; no inventory was returned.");return;
+        }
+        send(res,200,report,cors);return;
       }
       if(path.startsWith("/api/admin/operations/")){
         if(!isPlatformAdministrator(user)){
