@@ -18,6 +18,7 @@ on:
       - "server/staging-sqlite-inspection-policy.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
       - "server/tests/staging-sqlite-inspection-policy.test.mjs"
+      - "docs/staging-sqlite-to-postgres-source-preflight.md"
       - ".github/workflows/sqlite-migration-preflight.yml"
 jobs:
   read-only-source-inspection:
