@@ -129,6 +129,8 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("SET search_path = pg_catalog, executive_visuals, pg_temp"));
  assert.ok(sql.includes("TO executive_visuals_api_login"));
  assert.ok(sql.includes("resume_workflow_after_approval_v1"));
+ assert.ok(sql.includes("list_workflow_executions_v1"));
+ assert.ok(sql.includes("ORDER BY created_at DESC LIMIT 50"));
  assert.ok(sql.includes("approvalKey"));
  assert.ok(sql.includes("TO executive_visuals_worker_login"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1"));
