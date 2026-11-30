@@ -40,4 +40,4 @@ The customer price is rounded upward to USD micros, then converted to credits us
 - Subscription and promotional allowances remain separate entitlements; they do not change the unit economics of a generation.
 - Add spend caps, per-job limits, rolling limits and admin-only policy changes before live generation.
 - Keep BFL disabled until official endpoint/model billing units, current rate evidence, private output ingestion, failure/replay tests and staging acceptance are complete.
-- No production migration, deployment, provider secret, or paid infrastructure change is part of this batch.
+- No production migration, deployment, provider secret, or paid infrastructure change is part of this batch. Neon migration 0011 is source-controlled and included in disposable PostgreSQL CI only; it has not been applied to the connected Neon branch.
