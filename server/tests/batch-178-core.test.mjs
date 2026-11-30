@@ -105,10 +105,10 @@ test("ElevenLabs dubbing persists external project and internal project scope se
   authorizeAndReserve:async()=>({approved:true,quoteId:"q1",reservationId:"r1"}),settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"a1"}),
   resolveAuthorizedAsset:async()=>({authorized:true,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
-  recordDubbingSubmission:async()=>({recorded:true}),
+  recordDubbingSubmission:async()=>({created:true}),
   persistDubbingTask:async value=>{persisted=value;},
   getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"owner-1"}),
-  fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
+  fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");assert.equal(init.body.get("target_language"),"fr");assert.equal(init.body.get("model_id"),"dubbing_v2");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
  const result=await adapter.createDubbing({sourceAssetId:"asset_1",targetLanguage:"fr",sourceLanguage:"en",ownerId:"owner-1",projectId:"project_1"});
  assert.equal(result.projectId,"proj_123");assert.equal(persisted.projectId,"proj_123");assert.equal(persisted.projectScopeId,"project_1");assert.equal(persisted.sourceAudioSeconds,30);
 });
