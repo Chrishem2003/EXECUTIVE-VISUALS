@@ -97,9 +97,35 @@ SELECT * FROM executive_visuals.create_workflow_execution_v1(
   \echo 'Workflow execution replay was not idempotent'
   \quit 1
 \endif
+SELECT * FROM executive_visuals.resume_workflow_after_approval_v1(
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'approval','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approve-request-001',
+  '{"approved":true,"approvedBy":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","approvedAt":"2026-11-30T20:00:00Z"}'::jsonb,3
+) \gset
+\if :replayed
+  \echo 'First approval resume unexpectedly replayed'
+  \quit 1
+\endif
+\set resume_job_id :job_id
+SELECT * FROM executive_visuals.resume_workflow_after_approval_v1(
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'approval','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approve-request-001',
+  '{"approved":true,"approvedBy":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","approvedAt":"2026-11-30T20:00:00Z"}'::jsonb,3
+) \gset
+\if :replayed
+\else
+  \echo 'Approval resume replay was not idempotent'
+  \quit 1
+\endif
+\if :resume_job_id = :job_id
+\else
+  \echo 'Approval resume replay returned a different queue job'
+  \quit 1
+\endif
 RESET ROLE;
 
-SELECT (status='blocked' AND lease_token IS NULL) AS job_finalized
+SELECT (status='queued' AND lease_token IS NULL) AS job_finalized
+
 FROM executive_visuals.jobs WHERE id=:'workflow_job_id'::uuid \gset
 \if :job_finalized
 \else
