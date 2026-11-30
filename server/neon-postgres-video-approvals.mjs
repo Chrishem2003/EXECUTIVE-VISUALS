@@ -35,7 +35,7 @@ function validateApproval(input){
       !Number.isFinite(policy.paymentFeeFixedUsd)||policy.paymentFeeFixedUsd<0||
       !Number.isFinite(policy.operatingCostUsd)||policy.operatingCostUsd<0||
       !Number.isFinite(policy.minimumMarkup)||policy.minimumMarkup<0||policy.minimumMarkup>10||
-      !Number.isSafeInteger(policy.creditsPerUsd)||policy.creditsPerUsd<1||policy.creditsPerUsd>1000000000||
+      !Number.isSafeInteger(policy.creditsPerUsd)||policy.creditsPerUsd<1||policy.creditsPerUsd>1000000||
       Buffer.byteLength(JSON.stringify(policy),"utf8")>8192){
     throw new Error("Neon approval shot "+index+" requires a complete, bounded immutable commercial policy and rate-card snapshot.");
    }
@@ -101,6 +101,11 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
      const shot=snapshot.shots[Number(row.shot_index)];
      if(!shot||shot.provider!==row.provider||shot.model!==row.model||shot.estimatedCostMicros!==Number(row.estimated_cost_micros)||!HASH.test(row.request_hash)){
       throw fail("Neon shot ledger does not match the immutable approval.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
+     }
+     if(["replicate","google-veo","heygen","elevenlabs"].includes(shot.provider) &&
+        (!Number.isSafeInteger(quoteCustomerCredits.creditsPerUsd) ||
+         shot.commercialPolicySnapshot?.creditsPerUsd!==quoteCustomerCredits.creditsPerUsd)){
+      throw fail("Commercial policy credit conversion does not match the server-side reservation policy.","VIDEO_COMMERCIAL_CREDIT_POLICY_MISMATCH");
      }
      const approvedMaxAmountMicros=Number.isSafeInteger(shot.approvedMaxAmountMicros)?shot.approvedMaxAmountMicros:Number(row.estimated_cost_micros);
      if(approvedMaxAmountMicros<Number(row.estimated_cost_micros)||approvedMaxAmountMicros>Number(approvalRecord.budget_ceiling_micros)){
