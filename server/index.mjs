@@ -403,6 +403,22 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
   return canWriteProject(db,ownerId,projectId);
  },
+ authorizeProjectRead:async({actorId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+   return ["owner","editor","reviewer","viewer"].includes(access?.accessRole);
+  }
+  return Boolean(getProjectAccess(db,actorId,projectId)?.access_role);
+ },
+ authorizeProjectApproval:async({actorId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+   return ["owner","editor","reviewer"].includes(access?.accessRole);
+  }
+  return ["owner","editor","reviewer"].includes(getProjectAccess(db,actorId,projectId)?.access_role||"");
+ },
  audit:async(ownerId,eventType,subjectType,subjectId,details,projectId)=>{
   if(cloudProjectsPostgresEnabled&&cloudProjectRepository&&projectId){
    return cloudProjectRepository.recordAudit({ownerId,projectId,eventType,subjectType,subjectId,details});
