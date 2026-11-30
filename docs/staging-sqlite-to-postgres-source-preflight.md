@@ -174,7 +174,8 @@ $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::
 4. While signed in to the staging app, open the browser developer console on the staging origin and run the following, replacing the placeholder with the locally generated key:
 
 ```js
-const key = "PASTE-YOUR-LOCAL-KEY-HERE";
+const key = window.prompt("Paste your locally generated SQLite fingerprint key. It will be sent only to this staging origin.");
+if (!key || new TextEncoder().encode(key).length < 32) throw new Error("A 32-byte-or-longer local fingerprint key is required.");
 const response = await fetch("/api/admin/operations/sqlite-source-backup", {
   method: "GET",
   credentials: "same-origin",
