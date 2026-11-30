@@ -301,6 +301,7 @@ async function resolveCreativeArtifactProject(projectId,actorId,{write=false}={}
  return project;
 }
 async function ensureCreativeArtifactBackfill(projectId,actorId,projectContext=null){
+ if(cloudProjectsPostgresEnabled&&!creativeArtifactsPostgres)throw Object.assign(new Error("Durable cloud projects require the PostgreSQL creative-artifact store; SQLite fallback is disabled."),{code:"CREATIVE_ARTIFACT_POSTGRES_REQUIRED"});
  if(!creativeArtifactsPostgres||creativeArtifactBackfillProjects.has(projectId))return;
  await creativeArtifactsPostgres.checkReadiness();
  const project=projectContext||await resolveCreativeArtifactProject(projectId,actorId);
@@ -311,6 +312,7 @@ async function ensureCreativeArtifactBackfill(projectId,actorId,projectContext=n
  creativeArtifactBackfillProjects.add(projectId);
 }
 async function ensureCreativeArtifactWriter(projectId,createdBy){
+ if(cloudProjectsPostgresEnabled&&!creativeArtifactsPostgres)throw Object.assign(new Error("Durable cloud projects require the PostgreSQL creative-artifact store; SQLite fallback is disabled."),{code:"CREATIVE_ARTIFACT_POSTGRES_REQUIRED"});
  const project=await resolveCreativeArtifactProject(projectId,createdBy,{write:true});
  if(creativeArtifactsPostgres)await creativeArtifactsPostgres.assertWriter({projectId,ownerId:project.owner_id,createdBy,projectName:project.name,projectDescription:project.description});
  return project;
