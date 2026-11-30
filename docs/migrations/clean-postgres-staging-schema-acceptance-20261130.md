@@ -92,4 +92,4 @@ The application runtime now selects the expected database role explicitly:
 
 This fixes a worker startup identity mismatch where the shared runtime previously validated the worker's dedicated URL as if it were the API role. Unit coverage now checks both identity selection and worker-runtime composition.
 
-The corrected PostgreSQL 17/18 fresh-install workflow has passed all migration-runner, role-grant, schema verification, RLS metadata, and idempotent-rerun steps on PostgreSQL 17. PostgreSQL 18 is still running at the time of this update. An earlier run failed only because the workflow queried a nonexistent `pg_tables.forcerowsecurity` column; the workflow now reads `pg_class.relforcerowsecurity`.
+The corrected PostgreSQL 17 and PostgreSQL 18 fresh-install matrix has passed all migration-runner, role-grant, schema verification, RLS metadata, and idempotent-rerun steps on both versions. An earlier run failed only because the workflow queried a nonexistent `pg_tables.forcerowsecurity` column; the workflow now reads `pg_class.relforcerowsecurity`.
