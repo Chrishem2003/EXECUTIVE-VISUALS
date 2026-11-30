@@ -119,6 +119,44 @@ test("cloud executor refuses provider quote above the approved reservation witho
   assert.equal(f.calls.some(call => call[0] === "submit"), false);
 });
 
+test("commercial provider reserves customer credits against the full approved provider-spend ceiling", async () => {
+  const f = fixture();
+  f.adapter.provider = "replicate";
+  f.adapter.model = "owner/video-model";
+  f.adapter.preflight = async (_input, context) => {
+    assert.equal(context.job.estimated_cost.amount, 2);
+    return {
+      billable: false, estimatedUsd: 0.4, currency: "USD", model: "owner/video-model",
+      estimatedCredits: 300, customerAmountUsd: 0.3, grossMargin: 0.5,
+      maximumProviderCostUsd: 2, maximumCustomerAmountUsd: 3,
+      maximumCustomerCredits: 3000, maximumGrossMargin: 0.5
+    };
+  };
+  const replicateJob = { ...job, input: { ...job.input, provider: "replicate", model: "owner/video-model" } };
+  await executeCloudVideoGenerationJob({ job: replicateJob, workerId: "worker-1", ...f });
+  const reservation = f.calls.find(call => call[0] === "reserveCredits")[1];
+  assert.equal(reservation.credits, 3000);
+  const recorded = f.calls.find(call => call[0] === "record")[4];
+  assert.equal(recorded.preflightQuote.maximumCustomerCredits, 3000);
+});
+
+test("commercial provider fails closed if maximum exposure credit quote is missing", async () => {
+  const f = fixture();
+  f.adapter.provider = "replicate";
+  f.adapter.model = "owner/video-model";
+  f.adapter.preflight = async () => ({
+    billable: false, estimatedUsd: 0.4, currency: "USD", model: "owner/video-model",
+    estimatedCredits: 300, customerAmountUsd: 0.3, grossMargin: 0.5
+  });
+  const replicateJob = { ...job, input: { ...job.input, provider: "replicate", model: "owner/video-model" } };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job: replicateJob, workerId: "worker-1", ...f }),
+    error => error.code === "VIDEO_PREFLIGHT_REJECTED"
+  );
+  assert.equal(f.calls.some(call => call[0] === "reserveCredits"), false);
+  assert.equal(f.calls.some(call => call[0] === "submit"), false);
+});
+
 test("cloud executor resumes submitted task without a second provider POST", async () => {
   const f = fixture({ state: "submitted" });
   const result = await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
