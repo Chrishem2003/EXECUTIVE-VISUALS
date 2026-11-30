@@ -1,3 +1,9 @@
+export const CANONICAL_STAGING_SERVICE_ID = "srv-dbtajsek1f9s73bbe97g";
+
+export function isStagingSqliteInventoryEnabled({ serviceId, enabled } = {}) {
+  return serviceId === CANONICAL_STAGING_SERVICE_ID && enabled === "true";
+}
+
 function quoteIdentifier(value) {
   return '"' + String(value).replaceAll('"', '""') + '"';
 }
