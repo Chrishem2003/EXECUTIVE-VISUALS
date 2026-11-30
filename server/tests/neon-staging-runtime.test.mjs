@@ -342,7 +342,14 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,includeStorage:true,
   storage:{async checkReadiness(){return{ready:true};}},
   workerId:"workflow-worker-runtime-test",workerAuthorizeJob:async()=>true,
-  workflowNodeExecutor:async()=>({ok:true}),enableBatch178Persistence:false});
+  createWorkflowNodeExecutor:async context=>{
+   assert.equal(typeof context.queue.claim,"function");
+   assert.equal(typeof context.repository.setNodeState,"function");
+   assert.equal(typeof context.storage.checkReadiness,"function");
+   assert.equal(typeof context.financials.settleJob,"function");
+   assert.equal(typeof context.authorizeJob,"function");
+   return async()=>({ok:true});
+  },enableBatch178Persistence:false});
  const status=await runtime.checkReadiness();
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  assert.equal(status.workflowExecution.storageReady,true);
