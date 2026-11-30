@@ -2310,7 +2310,7 @@ export function createAppServer() {
                 fail(res,503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");return;
               }
               const approvalBody=await readJson(req,32*1024);
-              const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||"");
+              const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||hash("workflow-approval:"+run.id+":"+waitingNode.nodeId+":"+user.id));
               const result=await durableApplication.approve({runId:run.id,actorId:user.id,ownerId:run.owner_id,
                 projectId:run.project_id,nodeId:waitingNode.nodeId,approvalKey});
               send(res,result.status,result.body,cors);return;
