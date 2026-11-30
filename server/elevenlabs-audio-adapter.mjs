@@ -106,15 +106,17 @@ export function createElevenLabsAudioAdapter({
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,rateCardVersion:rateCard.version});
    const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,input,estimate,rateCard});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)throw fail("An approved quote and both reservations are required before dubbing.","ELEVENLABS_APPROVAL_REQUIRED");
+   let providerCreated=false;
    try{
     const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);if(source)form.append("source_language",source);
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
+    providerCreated=true;
     const projectId=safeId(payload.project_id),languageId=safeId(payload.language_ids?.[0]);
     if(!projectId||!languageId)throw fail("ElevenLabs returned an incomplete dubbing project handle.","ELEVENLABS_TASK_INVALID");
     await persistDubbingTask({provider:"elevenlabs",ownerId,projectId,sourceAssetId:assetId,languageId,targetLanguage:target,sourceLanguage:source||null,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:rateCard.version});
     return Object.freeze({provider:"elevenlabs",status:"queued",projectId,languageId,reservationId:reservation.reservationId,targetLanguage:target});
    }catch(error){
-    if(error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){
+    if(!providerCreated&&error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){
      try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
     }
     throw error;
