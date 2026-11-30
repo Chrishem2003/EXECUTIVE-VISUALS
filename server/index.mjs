@@ -82,7 +82,6 @@ import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./cre
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
-import { createCloudProjectMirror } from "./cloud-project-mirror.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -126,7 +125,7 @@ const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.tra
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
 const cloudProjectsPostgresEnabled=process.env.CLOUD_PROJECTS_POSTGRES_ENABLED==="true";
-let cloudProjectRepository=null,cloudProjectMirror=null;
+let cloudProjectRepository=null;
 let cloudProjectsPostgresBlocker=!cloudProjectsPostgresEnabled?"CLOUD_PROJECTS_POSTGRES_DISABLED":AUTH_MODE!=="supabase"?"SUPABASE_AUTH_MODE_REQUIRED":!process.env.SUPABASE_URL?"SUPABASE_URL_REQUIRED":!SUPABASE_SERVER_KEY?"SUPABASE_SERVER_KEY_REQUIRED":null;
 if(cloudProjectsPostgresEnabled){
  if(cloudProjectsPostgresBlocker)throw new Error("CLOUD_PROJECTS_POSTGRES_ENABLED requires verified Supabase staging configuration: "+cloudProjectsPostgresBlocker);
@@ -141,7 +140,6 @@ if(cloudProjectsPostgresEnabled){
   });
   const projectDbReadiness=await cloudProjectRepository.checkReadiness();
   if(projectDbReadiness?.ready!==true)throw new Error("Cloud project Postgres readiness did not pass.");
-  cloudProjectMirror=createCloudProjectMirror({db,repository:cloudProjectRepository});
  }catch(error){
   cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";
   throw new Error("Durable cloud projects were explicitly enabled but Postgres verification failed. Startup is blocked rather than falling back to SQLite.");
