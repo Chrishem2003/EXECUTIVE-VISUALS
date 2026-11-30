@@ -44,6 +44,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
 import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
@@ -305,6 +306,7 @@ let neonWorkflowNodeDispatch=null;
 let neonWorkflowJobLookup=null;
 let neonWorkflowJobCancel=null;
 const cloudTimelineApiEnabled = process.env.CLOUD_TIMELINE_API_ENABLED === "true";
+assertNeonStagingStorageCompatibility(process.env);
 const cloudMediaJobsApiEnabled = process.env.CLOUD_MEDIA_JOBS_API_ENABLED === "true";
 if (cloudTimelineApiEnabled && AUTH_MODE !== "supabase") throw new Error("Cloud timeline API requires verified Supabase authentication.");
 if (cloudMediaJobsApiEnabled && (!cloudTimelineApiEnabled || AUTH_MODE !== "supabase")) throw new Error("Cloud media job submission requires the verified cloud timeline API and Supabase authentication.");
