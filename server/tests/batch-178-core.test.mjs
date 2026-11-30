@@ -158,3 +158,18 @@ test("Batch 178 audio and localization repositories persist tenant-scoped idempo
   assert.throws(()=>store.vectors.create({ownerId:"owner-1",projectId:"project-1",title:"Unsafe",svg:'<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>'}),{code:"SVG_ARTIFACT_REJECTED"});
  }finally{db.close();}
 });
+
+test("HeyGen Avatar IV uses a project-owned image asset and consent gate",async()=>{
+ const calls=[];
+ const adapter=createHeyGenAvatarVideoAdapter({apiKey:"test",model:"avatar-iv",enabled:true,allowRemote:true,outputHosts:["heygen.com"],
+  authorizeAvatar:async args=>{assert.equal(args.imageAssetId,"image-asset-1");assert.equal(args.requireImageConsent,true);return {authorized:true,consentVerified:true};},
+  ingestOutputs:async()=>({assetIds:["private-video-1"]}),
+  resolveActualCost:async()=>({available:true,estimatedUsd:1,currency:"USD",pricingVersion:"heygen-rate-v1"}),
+  fetchImpl:async(url,init)=>{calls.push({url,init});return {ok:true,status:200,json:async()=>({data:{video_id:"video_task_1"}})};}
+ });
+ const prepared=await adapter.prepareInput({provider:"heygen",model:"avatar-iv",requestHash:"e".repeat(64),providerInput:{type:"image",image_asset_id:"image-asset-1",script:"Welcome to our product.",voice_id:"voice-1",resolution:"1080p",aspect_ratio:"16:9",expressiveness:"medium"}},{job:{id:"job-1"}});
+ assert.equal(prepared.providerInput.type,"image");assert.equal(prepared.providerInput.image.type,"asset_id");
+ const submitted=await adapter.submit(prepared,{job:{id:"job-1"}});
+ assert.equal(submitted.taskId,"video_task_1");assert.equal(calls[0].url,"https://api.heygen.com/v3/videos");
+ assert.equal(JSON.parse(calls[0].init.body).image.asset_id,"image-asset-1");
+});
