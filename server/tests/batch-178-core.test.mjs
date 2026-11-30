@@ -94,8 +94,8 @@ test("unified provider cost resolver uses exact rate cards and task-reported usa
 
 test("ElevenLabs SFX v3 uses the documented text field and private settlement path",async()=>{
  let requestBody;
- const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCard:{version:"e1",sourceUrl:"https://elevenlabs.io/pricing"},
-  authorizeAndReserve:async()=>({approved:true,quoteId:"q1",reservationId:"r1"}),settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
+ const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCards:{"sound_effect.generate":{version:"sfx-v3",sourceUrl:"https://elevenlabs.io/pricing"}},
+  authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"sfx-v3");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"audio-1"}),
   fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
  const result=await adapter.generateSoundEffect({prompt:"A cinematic whoosh",durationSeconds:2});
@@ -104,8 +104,8 @@ test("ElevenLabs SFX v3 uses the documented text field and private settlement pa
 
 test("ElevenLabs dubbing persists external project and internal project scope separately",async()=>{
  let persisted;
- const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCard:{version:"e1",sourceUrl:"https://elevenlabs.io/pricing"},
-  authorizeAndReserve:async()=>({approved:true,quoteId:"q1",reservationId:"r1"}),settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
+ const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCards:{"dubbing.create":{version:"dub-v2",sourceUrl:"https://elevenlabs.io/pricing"}},
+  authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"dub-v2");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"a1"}),
   resolveAuthorizedAsset:async()=>({authorized:true,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
   recordDubbingSubmission:async()=>({created:true}),
