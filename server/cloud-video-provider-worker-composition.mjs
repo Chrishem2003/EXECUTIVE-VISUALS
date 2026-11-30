@@ -255,10 +255,10 @@ export function createProviderAwareCloudVideoWorkerComposition({
         throw Object.assign(new Error("HeyGen output hosts must be included in the private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
       }
       adapters.push(createHeyGenAvatarVideoAdapter({
-        apiKey: providerEnv.HEYGEN_API_KEY, enabled: true, allowRemote: true,
+        apiKey: providerEnv.HEYGEN_API_KEY, model:providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv", enabled: true, allowRemote: true,
         outputHosts: heygenHosts, fetchImpl: providerFetch, ingestOutputs: ingest,
         resolveActualCost: providerDependencies.resolveHeyGenActualCost || createProviderOperationCostResolver({
-          pricingRecords:operationRateCards,provider:"heygen",model:"avatar-v3",
+          pricingRecords:operationRateCards,provider:"heygen",model:providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv",
           operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.durationSeconds"],creditsPerUsd
         }),
         authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
