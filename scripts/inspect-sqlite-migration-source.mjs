@@ -30,10 +30,15 @@ export async function inspectSqliteMigrationSource(filename) {
 
   const sourceSha256 = await sha256File(absolutePath);
   const db = new DatabaseSync(absolutePath, { readOnly: true });
+  let transactionOpen = false;
   try {
     db.exec("PRAGMA query_only = ON;");
     db.exec("PRAGMA foreign_keys = ON;");
+    // Pin all metadata and row counts to one SQLite read snapshot.
+    db.exec("BEGIN;");
+    transactionOpen = true;
 
+    const journalMode = db.prepare("PRAGMA journal_mode").get().journal_mode;
     const sqliteVersion = db.prepare("SELECT sqlite_version() AS version").get().version;
     const userVersion = db.prepare("PRAGMA user_version").get().user_version;
     const integrityRows = db.prepare("PRAGMA quick_check").all();
@@ -79,7 +84,7 @@ export async function inspectSqliteMigrationSource(filename) {
     }));
     const views = objects.filter((item) => item.type === "view").map((item) => item.name);
 
-    return {
+    const report = {
       reportVersion: 1,
       inspectedAt: new Date().toISOString(),
       source: {
@@ -87,7 +92,8 @@ export async function inspectSqliteMigrationSource(filename) {
         sizeBytes: fileStat.size,
         sha256: sourceSha256
       },
-      sqlite: { version: sqliteVersion, userVersion },
+      sqlite: { version: sqliteVersion, userVersion, journalMode },
+      inspectionSnapshot: "single-read-transaction",
       integrity: {
         quickCheck: integrityOk ? "ok" : "failed",
         quickCheckMessages: integrityRows.map((row) => row.quick_check),
@@ -112,7 +118,13 @@ export async function inspectSqliteMigrationSource(filename) {
       sourceValuesExported: false,
       sourceMutated: false
     };
+    db.exec("COMMIT;");
+    transactionOpen = false;
+    return report;
   } finally {
+    if (transactionOpen) {
+      try { db.exec("ROLLBACK;"); } catch {}
+    }
     db.close();
   }
 }
