@@ -91,8 +91,13 @@ export function createNeonWorkflowWorker({
        digest(execution.run.snapshot)!==execution.run.snapshotHash){
       return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
     }
-    const {ordered,incoming}=orderGraph(execution.run.snapshot);
-    const checkpoints=checkpointMap(execution.nodes);
+    let ordered,incoming,checkpoints;
+    try{
+      ({ordered,incoming}=orderGraph(execution.run.snapshot));
+      checkpoints=checkpointMap(execution.nodes);
+    }catch(error){
+      return quarantine(error.code||"WORKFLOW_GRAPH_INVALID",String(error.message||"Workflow graph validation failed.").slice(0,300));
+    }
     if(checkpoints.size!==ordered.length||ordered.some(node=>!checkpoints.has(node.id))){
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
@@ -175,6 +180,7 @@ export function createNeonWorkflowWorker({
           if(!saved)throw fail("Workflow node output could not be checkpointed under the current lease.","WORKFLOW_LEASE_LOST");
           outputs.set(node.id,output);
         }catch(error){
+          if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
