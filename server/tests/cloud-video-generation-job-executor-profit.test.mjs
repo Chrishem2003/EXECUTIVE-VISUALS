@@ -25,7 +25,9 @@ function fixture({ reserve = async () => ({ reservationId: "reservation-1" }) } 
     async preflight() {
       calls.push("preflight");
       return { provider: "replicate", model: "owner/video-model", billable: false, estimatedUsd: 0.2,
-        customerAmountUsd: 0.6, grossMargin: 0.55, estimatedCredits: 60, currency: "USD" };
+        customerAmountUsd: 0.6, grossMargin: 0.55, estimatedCredits: 60,
+        maximumProviderCostUsd: 1, maximumCustomerAmountUsd: 2.65,
+        maximumCustomerCredits: 265, maximumGrossMargin: 0.55, currency: "USD" };
     },
     async submit() { calls.push("submit"); return { taskId: "replicate-task-1", status: "queued" }; },
     async getStatus() { return { status: "succeeded", outputUrls: ["https://replicate.delivery/output.mp4"] }; },
@@ -51,7 +53,7 @@ test("premium provider reserves customer selling-price credits before submission
   const settleIndex = f.calls.findIndex(x => Array.isArray(x) && x[0] === "settle");
   assert.ok(reserveIndex >= 0 && reserveIndex < beginIndex && beginIndex < submitIndex);
   assert.ok(settleIndex > submitIndex);
-  assert.equal(f.calls[reserveIndex][1].credits, 60);
+  assert.equal(f.calls[reserveIndex][1].credits, 265, "reserve the customer price at the full approved provider spend ceiling, not only the expected usage");
   assert.equal(f.calls[reserveIndex][1].idempotencyKey, "video-generation:video-job-1");
   assert.equal(f.calls[settleIndex][1].actualCredits, 55);
   assert.equal(result.customerCreditSettlement.balance, 940);
