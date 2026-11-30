@@ -34,7 +34,7 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
       throw error;
     }
 
-    const persisted = shot?.commercialPolicySnapshot;
+    const persisted = arguments[0]?.commercialPolicySnapshot;
     const configured = policies.find(policy => policy?.provider === provider && policy?.model === model &&
       policy?.operation === "video.generate");
     const policy = persisted || configured;
