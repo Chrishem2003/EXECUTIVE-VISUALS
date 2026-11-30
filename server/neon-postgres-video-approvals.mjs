@@ -118,7 +118,7 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
       throw fail("Persisted per-shot budget approval is invalid.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
      }
      reservations.push({shotIndex:Number(row.shot_index),requestHash:row.request_hash,reservedCredits,
-      commercialPolicySnapshot:shot.commercialPolicySnapshot||null});
+      ...(shot.commercialPolicySnapshot?{commercialPolicySnapshot:shot.commercialPolicySnapshot}:{})});
     }
     const result=await pool.query(
      "select executive_visuals.enqueue_approved_video_generation_v1($1::uuid,$2::uuid,$3::jsonb,$4::integer) as receipts",
