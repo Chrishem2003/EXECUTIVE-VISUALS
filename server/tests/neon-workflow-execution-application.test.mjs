@@ -84,7 +84,7 @@ test("reads durable execution only after project read authorization and owner sc
  assert.equal((await f.app.get({runId:run,actorId:owner,projectId:project})).status,404);
  assert.equal(f.calls.length,0);
  const allowed=fixture();
- const result=await allowed.app.get({runId,actorId:owner,projectId:project});
+ const result=await allowed.app.get({runId:run,actorId:owner,projectId:project});
  assert.equal(result.status,200);
  assert.equal(result.body.backend,"neon-postgres");
  assert.deepEqual(allowed.calls[0],["get",{runId:run,ownerId:owner}]);
@@ -104,10 +104,10 @@ test("approval resume requires readiness, reviewer authorization, pending checkp
 
 test("approval is blocked for unauthorized actors, non-pending runs and invalid keys",async()=>{
  const denied=fixture({ready:true,approve:false});
- assert.equal((await denied.app.approve({runId,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"})).status,404);
+ assert.equal((await denied.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"})).status,404);
  const completed=fixture({ready:true,execution:{run:{id:run,ownerId:owner,projectId:project,status:"completed"},nodes:[]}});
- assert.equal((await completed.app.approve({runId,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"})).status,409);
+ assert.equal((await completed.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"})).status,409);
  const invalid=fixture({ready:true});
- assert.equal((await invalid.app.approve({runId,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"short"})).status,400);
+ assert.equal((await invalid.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"short"})).status,400);
  assert.equal(invalid.calls.length,0);
 });
