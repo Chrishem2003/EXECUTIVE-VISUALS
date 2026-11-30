@@ -75,7 +75,24 @@ test("workflow generation settles customer credits with provider task evidence b
   assert.equal(result.customerCreditSettlement.balance, 40);
 });
 
-test("workflow generation never settles credits after its worker lease is lost", async () => {\n  const f = fixture();\n  const workflowJob = { ...job, input: { ...job.input, workflowQuoteId: "523e4567-e89b-42d3-a456-426614174000" } };\n  let leaseValid = true;\n  f.resolveActualCost = async value => {\n    f.calls.push(["cost", value.providerTaskId, value.submissionMetadata]);\n    leaseValid = false;\n    return { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 };\n  };\n  await assert.rejects(\n    executeCloudVideoGenerationJob({ job: workflowJob, workerId: "worker-1", ...f, assertLease: async () => leaseValid }),\n    error => error.code === "VIDEO_WORKER_LEASE_LOST"\n  );\n  assert.equal(f.calls.some(call => call[0] === "settleCredits"), false);\n  assert.equal(f.calls.some(call => call[0] === "ingest"), false);\n});\n\ntest("workflow generation refuses to guess customer credits when provider evidence omits actual credits", async () => {
+test("workflow generation never settles credits after its worker lease is lost", async () => {
+  const f = fixture();
+  const workflowJob = { ...job, input: { ...job.input, workflowQuoteId: "523e4567-e89b-42d3-a456-426614174000" } };
+  let leaseValid = true;
+  f.resolveActualCost = async value => {
+    f.calls.push(["cost", value.providerTaskId, value.submissionMetadata]);
+    leaseValid = false;
+    return { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 };
+  };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job: workflowJob, workerId: "worker-1", ...f, assertLease: async () => leaseValid }),
+    error => error.code === "VIDEO_WORKER_LEASE_LOST"
+  );
+  assert.equal(f.calls.some(call => call[0] === "settleCredits"), false);
+  assert.equal(f.calls.some(call => call[0] === "ingest"), false);
+});
+
+test("workflow generation refuses to guess customer credits when provider evidence omits actual credits", async () => {
   const f = fixture({ cost: { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9" } });
   const workflowJob = { ...job, input: { ...job.input, workflowQuoteId: "523e4567-e89b-42d3-a456-426614174000" } };
   await assert.rejects(
