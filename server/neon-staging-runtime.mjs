@@ -33,7 +33,9 @@ export async function createNeonStagingRuntime({
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
   }
-  const stagingIdentity = resolveNeonStagingIdentity({ env, requireEndpointBinding: !suppliedPool });
+  const expectedDatabaseRole = env.NEON_STAGING_WORKER_PROCESS_ENABLED === "true"
+    ? "executive_visuals_worker_login" : "executive_visuals_api_login";
+  const stagingIdentity = resolveNeonStagingIdentity({ env, requireEndpointBinding: !suppliedPool, expectedRole: expectedDatabaseRole });
   const stagingBranchName = stagingIdentity.branchName;
   if (env.SUPABASE_URL && env.NEON_DATABASE_URL && env.NEON_DATABASE_URL === env.SUPABASE_URL) {
     throw new Error("Neon staging database URL must not reuse the Supabase API URL.");
