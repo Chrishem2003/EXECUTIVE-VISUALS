@@ -70,20 +70,20 @@ BEGIN
     OR octet_length(p_snapshot::text) > 1048576
     OR p_nodes IS NULL OR jsonb_typeof(p_nodes) <> 'array'
     OR jsonb_array_length(p_nodes) < 1 OR jsonb_array_length(p_nodes) > 500
-    OR p_max_attempts NOT BETWEEN 1 AND 10 THEN
+    OR p_max_attempts IS NULL OR p_max_attempts NOT BETWEEN 1 AND 10 THEN
     RAISE EXCEPTION 'WORKFLOW_EXECUTION_INPUT_INVALID' USING ERRCODE = '22023';
   END IF;
   IF EXISTS (
-    SELECT 1 FROM jsonb_array_elements(p_nodes) n
-    WHERE jsonb_typeof(n) <> 'object'
-      OR coalesce(n->>'nodeId','') = ''
-      OR char_length(n->>'nodeId') > 256
-      OR coalesce(n->>'status','pending') NOT IN ('pending','skipped')
-      OR (n ? 'output' AND n->'output' <> 'null'::jsonb AND jsonb_typeof(n->'output') <> 'object')
+    SELECT 1 FROM jsonb_array_elements(p_nodes) AS item(value)
+    WHERE jsonb_typeof(item.value) <> 'object'
+      OR coalesce(item.value->>'nodeId','') = ''
+      OR char_length(item.value->>'nodeId') > 256
+      OR coalesce(item.value->>'status','pending') NOT IN ('pending','skipped')
+      OR (item.value ? 'output' AND item.value->'output' <> 'null'::jsonb AND jsonb_typeof(item.value->'output') <> 'object')
   ) THEN
     RAISE EXCEPTION 'WORKFLOW_EXECUTION_NODES_INVALID' USING ERRCODE = '22023';
   END IF;
-  SELECT count(DISTINCT n->>'nodeId') INTO v_count FROM jsonb_array_elements(p_nodes) n;
+  SELECT count(DISTINCT item.value->>'nodeId') INTO v_count FROM jsonb_array_elements(p_nodes) AS item(value);
   IF v_count <> jsonb_array_length(p_nodes) THEN
     RAISE EXCEPTION 'WORKFLOW_EXECUTION_NODE_DUPLICATE' USING ERRCODE = '22023';
   END IF;
@@ -291,7 +291,7 @@ REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uui
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_execution_v1(uuid,uuid) TO executive_visuals_api_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,uuid,text,jsonb) TO executive_visuals_worker_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) TO executive_visuals_worker_login;
 
 COMMIT;
