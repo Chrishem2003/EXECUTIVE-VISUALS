@@ -3,6 +3,15 @@ const ID=/^[a-z0-9][a-z0-9._-]{0,100}$/i;
 const MODELS=new Set(["veo-3.1-generate-001","veo-3.1-fast-generate-001"]);
 function safeUrl(raw,hosts){let u;try{u=new URL(raw);}catch{throw fail("Google Veo output URL is invalid.","VIDEO_OUTPUT_URL_REJECTED");}if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!hosts.some(h=>u.hostname===h||u.hostname.endsWith("."+h)))throw fail("Google Veo output host is not allowlisted for private ingestion.","VIDEO_OUTPUT_URL_REJECTED");return u.toString();}
 function outputUris(value,out=[]){if(Array.isArray(value)){for(const x of value)outputUris(x,out);}else if(value&&typeof value==="object"){if(typeof value.gcsUri==="string")out.push(value.gcsUri);for(const [k,v] of Object.entries(value))if(k!=="gcsUri")outputUris(v,out);}return [...new Set(out)];}
+function outputDurationSeconds(value){
+ if(Array.isArray(value)){for(const item of value){const found=outputDurationSeconds(item);if(found)return found;}}
+ else if(value&&typeof value==="object"){
+  for(const key of ["durationSeconds","duration_seconds"]){const n=Number(value[key]);if(Number.isFinite(n)&&n>0&&n<=180)return n;}
+  if(typeof value.duration==="string"){const match=value.duration.match(/^([0-9]+(?:\\.[0-9]+)?)s$/);if(match){const n=Number(match[1]);if(n>0&&n<=180)return n;}}
+  for(const [key,item] of Object.entries(value))if(key!=="gcsUri"){const found=outputDurationSeconds(item);if(found)return found;}
+ }
+ return null;
+}
 /** Direct Vertex AI Veo 3.1 long-running operation adapter; no Gemini/Runway proxy. */
 export function createGoogleVeoCloudVideoAdapter({
  projectId=process.env.GOOGLE_CLOUD_PROJECT,location=process.env.GOOGLE_CLOUD_LOCATION||"us-central1",
@@ -62,7 +71,8 @@ export function createGoogleVeoCloudVideoAdapter({
    if(!uris.length||uris.length>4)throw fail("Google Veo completed without a bounded GCS output collection.","VIDEO_OUTPUT_COLLECTION_INVALID");
    const urls=[];
    for(const uri of uris){if(!uri.startsWith("gs://"))throw fail("Google Veo output is not a GCS object URI.","VIDEO_OUTPUT_URL_REJECTED");const signed=await resolveGcsOutputUrl({uri,projectId,location,model});urls.push(safeUrl(signed,outputHosts));}
-   return {status:"succeeded",taskId,outputUrls:urls,provider:"google-veo",model};
+   const durationSeconds=outputDurationSeconds(operation.response||operation);
+   return {status:"succeeded",taskId,outputUrls:urls,provider:"google-veo",model,usage:durationSeconds?{durationSeconds}:null};
   },
   async ingestOutputs(args){return ingestOutputs({...args,provider:"google-veo",model});},
   async resolveActualCost(args){return resolveActualCost({...args,provider:"google-veo",model,mode:"actual"});}
