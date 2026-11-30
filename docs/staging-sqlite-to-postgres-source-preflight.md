@@ -146,6 +146,27 @@ A further repository batch now covers evidence submission and review:
 
 Like the workspace/workflow repositories, the evidence adapter is implemented but not yet wired into the HTTP routes. The SQL migration is not applied, so the current SQLite evidence path remains authoritative.
 
+## WAL-consistent source backup and restore proof
+
+The repository now includes `scripts/sqlite-consistent-backup.mjs`, which uses Node's SQLite Online Backup API rather than copying the live `.db` file or trying to pair it manually with `-wal` and `-shm` files.
+
+It opens the source read-only, writes a new backup without overwriting an existing file, runs `PRAGMA quick_check` and `PRAGMA foreign_key_check`, records schema/index/foreign-key metadata and row counts, and computes per-table HMAC-SHA-256 fingerprints. The fingerprint key is never written to the manifest; its short key ID is recorded so a later verification can reject the wrong key. Backup and manifest are published atomically with no-overwrite hard links.
+
+Use it only against a source file obtained through an approved staging-only access path. Do not copy the live database file directly from a running WAL-mode service.
+
+```powershell
+# Generate a dedicated high-entropy fingerprint key locally and keep it outside Git.
+$env:SQLITE_BACKUP_FINGERPRINT_KEY = node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('base64url'))"
+
+# Create a new snapshot. The destination and its .manifest.json must not already exist.
+node scripts/sqlite-consistent-backup.mjs create D:\\path\\to\\app.db D:\\backups\\executive-visuals-staging.sqlite
+
+# Verify the exact backup and manifest with the same key.
+node scripts/sqlite-consistent-backup.mjs verify D:\\backups\\executive-visuals-staging.sqlite
+```
+
+Keep the key securely for the later independent restore/parity exercise. Do not add it to repository files, application configuration, logs, or a public issue. A successful backup command is not itself the restore exercise: restore the copy into an isolated scratch database, rerun integrity and foreign-key checks, compare table counts/fingerprints, and exercise representative application reads before authorizing any backfill.
+
 ## Required next migration gates
 
 1. Capture the inventory from a verified staging-only source backup.
