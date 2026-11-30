@@ -8,6 +8,9 @@ on:
       - "scripts/apply-neon-postgres-migrations.mjs"
       - "scripts/apply-neon-postgres-migrations.test.mjs"
       - "server/tests/neon-runtime-role-grants-migration.test.mjs"
+      - "server/tests/neon-staging-identity.test.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/neon-staging-identity.mjs"
       - ".github/workflows/neon-clean-staging-migrations.yml"
   pull_request:
     paths:
