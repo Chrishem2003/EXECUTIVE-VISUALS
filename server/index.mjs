@@ -134,9 +134,9 @@ if(cloudProjectsPostgresEnabled){
   cloudProjectRepository=createCloudProjectRepository({
    url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
    authorize:async({ownerId,projectId,action})=>{
-    const access=getProjectAccess(db,ownerId,projectId);
+    const access=await cloudProjectRepository.getAccess({ownerId,projectId});
     if(!access)return false;
-    return action==="read"||["owner","editor"].includes(access.access_role);
+    return action==="read"||["owner","editor"].includes(access.accessRole);
    }
   });
   const projectDbReadiness=await cloudProjectRepository.checkReadiness();
@@ -1697,10 +1697,8 @@ export function createAppServer() {
 
       if(path==="/api/projects"&&req.method==="GET"){
         if(cloudProjectMirror){
-          const owned=await cloudProjectMirror.list({ownerId:user.id,limit:100,offset:0});
-          const shared=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,m.role AS access_role FROM projects p JOIN project_members m ON m.project_id=p.id WHERE m.member_id=? AND p.owner_id<>? AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id);
-          const durable=owned.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:"owner",settings:p.settings}));
-          send(res,200,{projects:[...durable,...shared.map(x=>({...x,settings:parseJson(x.settings_json)}))]},cors);return;
+          const durable=await cloudProjectMirror.list({ownerId:user.id,limit:100,offset:0});
+          send(res,200,{projects:durable.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:p.accessRole||"owner",settings:p.settings,persistence:"supabase-postgres"}))},cors);return;
         }
         const rows=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,CASE WHEN p.owner_id=? THEN 'owner' ELSE m.role END AS access_role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.member_id=? WHERE (p.owner_id=? OR m.member_id=?) AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id,user.id,user.id);
         send(res,200,{projects:rows.map(x=>({...x,settings:parseJson(x.settings_json)}))},cors);return;
