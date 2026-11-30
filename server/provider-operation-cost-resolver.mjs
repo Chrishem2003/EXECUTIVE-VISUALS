@@ -48,11 +48,25 @@ export function createProviderOperationCostResolver({
    minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,commercialPolicy.minimumMarkup??0),
    creditsPerUsd:commercialPolicy.creditsPerUsd??creditsPerUsd
   }):null;
-  if(mode==="estimate")return Object.freeze({
-   available:true,estimatedUsd:quote.providerCost,
-   ...(commercial?{customerAmountUsd:commercial.customerAmountUsd,estimatedCustomerCredits:commercial.customerCredits,grossMargin:commercial.grossMargin}:{}),
-   currency:quote.currency,pricingVersion:quote.rateCard.version,sourceUrl:quote.rateCard.sourceUrl,billable:false
-  });
+  if(mode==="estimate"){
+   const maximumProviderCost=Number(args.maxProviderCostUsd);
+   const maximumCommercial=commercialPolicy&&Number.isFinite(maximumProviderCost)&&maximumProviderCost>0
+    ?priceProviderOperation({
+      providerCostUsd:maximumProviderCost,currency:quote.currency,
+      operatingCostUsd:commercialPolicy.operatingCostUsd??0,
+      paymentFeeRate:commercialPolicy.paymentFeeRate??0,
+      paymentFeeFixedUsd:commercialPolicy.paymentFeeFixedUsd??0,
+      targetGrossMargin:commercialPolicy.targetGrossMargin,
+      minimumMarkup:Math.max(Number(configuredCard?.marginFloor)||0,commercialPolicy.minimumMarkup??0),
+      creditsPerUsd:commercialPolicy.creditsPerUsd??creditsPerUsd
+     }):null;
+   return Object.freeze({
+    available:true,estimatedUsd:quote.providerCost,
+    ...(commercial?{customerAmountUsd:commercial.customerAmountUsd,estimatedCustomerCredits:commercial.customerCredits,grossMargin:commercial.grossMargin}:{}),
+    ...(maximumCommercial?{maximumProviderCostUsd:maximumProviderCost,maximumCustomerAmountUsd:maximumCommercial.customerAmountUsd,maximumCustomerCredits:maximumCommercial.customerCredits,maximumGrossMargin:maximumCommercial.grossMargin}:{}),
+    currency:quote.currency,pricingVersion:quote.rateCard.version,sourceUrl:quote.rateCard.sourceUrl,billable:false
+   });
+  }
   const evidenceId=taskIdentity(args);
   if(!evidenceId)throw fail("Actual provider settlement requires the provider task receipt identifier.","VIDEO_BUDGET_COST_UNRESOLVED");
   const actualCredits=commercial?commercial.customerCredits:(creditsPerUsd===null?null:Math.ceil(quote.providerCost*creditsPerUsd));
