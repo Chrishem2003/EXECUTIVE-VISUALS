@@ -32,7 +32,7 @@ export function createAdditionalGovernedVideoAdapters({
     adapters.push(createReplicateCloudVideoAdapter({
       model: env.REPLICATE_VIDEO_MODEL,
       version: env.REPLICATE_VIDEO_VERSION,
-      apiToken: env.REPLICATE_API_TOKEN,
+      apiToken: env.REPLICATE_API_TOKEN || env.REPLICATE_API_KEY,
       enabled: true,
       allowRemote: true,
       webhookUrl: env.REPLICATE_WEBHOOK_URL || "",
