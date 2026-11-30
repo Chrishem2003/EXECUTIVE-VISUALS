@@ -45,6 +45,8 @@ Do not set these markers merely to make a card appear ready. They represent comp
 
 ElevenLabs has a governed adapter for speech generation, sound effects and dubbing, plus Batch 178 durable audio-submission persistence. It is not yet composed into authenticated application routes with the complete financial reservation, private audio storage and settlement dependencies. Therefore it is deliberately not advertised as selectable yet.
 
+The new `server/tests/elevenlabs-audio-adapter.test.mjs` acceptance suite covers speech and sound-effect flows, exact rate-card fail-closed behavior, verified voice consent, pre-submission credit/provider reservation, private ingestion, actual-cost settlement, and reconciliation behavior when ingestion fails. These are mocked contract tests, not live generation acceptance. The authenticated application routes and durable Neon audio journal still need to be composed before this provider can become selectable.
+
 Other directory entries such as MiniMax, Wan, xAI, Pika, PixVerse, Stability AI, Black Forest Labs, Ideogram, Recraft, Adobe Firefly, Leonardo, Bria, Cartesia, Deepgram, AssemblyAI, Synthesia, D-ID and Scenario remain discovery-only until their exact adapters, schemas, cost resolvers, consent/rights controls, private output paths and tests are integrated.
 
 ## Verification added
