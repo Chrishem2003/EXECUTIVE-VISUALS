@@ -1,0 +1,186 @@
+{
+  "contractVersion": 1,
+  "source": "server/db.mjs",
+  "target": "isolated canonical staging PostgreSQL namespace; production excluded",
+  "rules": {
+    "executeMigration": false,
+    "deleteSource": false,
+    "preserveProduction": true,
+    "requireVerifiedSourceBackup": true,
+    "requireSupabaseAuthIdentityMapping": true,
+    "requirePerTableCountsAndChecksums": true,
+    "requireTenantIsolationTests": true,
+    "requireBackupRestoreTest": true,
+    "sensitiveColumnsNeverCopied": [
+      "users.password_hash",
+      "users.password_salt",
+      "sessions.token_hash"
+    ],
+    "sessionPolicy": "Do not migrate local sessions; revoke/expire them and require fresh Supabase authentication.",
+    "unknownTablePolicy": "Block the migration plan until an explicit disposition is reviewed."
+  },
+  "tables": [
+    {
+      "sourceTable": "users",
+      "destination": "auth.users",
+      "disposition": "identity_mapping_only",
+      "rationale": "Supabase Auth is the identity authority. Map only a verified auth subject; never copy local password hashes or salts."
+    },
+    {
+      "sourceTable": "sessions",
+      "destination": null,
+      "disposition": "exclude_security_material",
+      "rationale": "Do not migrate session token hashes. Expire local sessions and require users to authenticate again."
+    },
+    {
+      "sourceTable": "projects",
+      "destination": "executive_visuals.projects",
+      "disposition": "existing_repository_parity_required",
+      "rationale": "Existing Supabase PostgreSQL project repository exists. Backfill/reconcile revisions and ownership without overwriting conflicts."
+    },
+    {
+      "sourceTable": "project_workspace_documents",
+      "destination": "executive_visuals.project_workspace_documents",
+      "disposition": "new_repository_required",
+      "rationale": "No durable repository confirmed. Preserve revision and JSON document semantics."
+    },
+    {
+      "sourceTable": "project_members",
+      "destination": "executive_visuals.project_members",
+      "disposition": "existing_repository_parity_required",
+      "rationale": "Cloud project repository reads project_members. Verify schema, membership roles, and mapped Supabase Auth identities."
+    },
+    {
+      "sourceTable": "assets",
+      "destination": "executive_visuals.assets + private object storage",
+      "disposition": "existing_repository_parity_required",
+      "rationale": "Existing cloud asset repository/storage exists. Reconcile metadata and verify every referenced object by owner, project, size and SHA-256; never assume local storage_path exists in cloud."
+    },
+    {
+      "sourceTable": "workflows",
+      "destination": "executive_visuals.workflows",
+      "disposition": "new_repository_required",
+      "rationale": "No durable workflow graph repository confirmed. Preserve graph JSON, graph hash, owner and project scope."
+    },
+    {
+      "sourceTable": "jobs",
+      "destination": "Neon queue domain (candidate only)",
+      "disposition": "semantic_mapping_required",
+      "rationale": "Neon jobs are a specialized queue domain. Do not copy SQLite jobs directly; map states, leases, retries, idempotency and ownership explicitly."
+    },
+    {
+      "sourceTable": "workflow_runs",
+      "destination": "executive_visuals.workflow_runs",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve workflow snapshot, revision, lifecycle state and associated job identity."
+    },
+    {
+      "sourceTable": "workflow_node_runs",
+      "destination": "executive_visuals.workflow_node_runs",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve node-level attempts, state and run relationships."
+    },
+    {
+      "sourceTable": "job_events",
+      "destination": "Neon queue event domain (candidate only)",
+      "disposition": "semantic_mapping_required",
+      "rationale": "Reconcile event ordering, owner scope and job identity against the Neon queue schema; do not assume matching columns."
+    },
+    {
+      "sourceTable": "video_generation_approvals",
+      "destination": "Neon video approval domain (candidate only)",
+      "disposition": "semantic_mapping_required",
+      "rationale": "Neon approval persistence exists. Reconcile idempotency, quote snapshots, budgets, statuses and owner/project references; never blindly copy."
+    },
+    {
+      "sourceTable": "model_usage_events",
+      "destination": "Neon financial ledger (candidate only)",
+      "disposition": "financial_reconciliation_required",
+      "rationale": "Usage events are not equivalent to credit ledger entries. Reconcile provider/model usage, cost micros and duplicate settlement rules before import."
+    },
+    {
+      "sourceTable": "evidence_records",
+      "destination": "executive_visuals.evidence_records",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve immutable source fields, asset references, review status and append-only guarantees."
+    },
+    {
+      "sourceTable": "evidence_record_events",
+      "destination": "executive_visuals.evidence_record_events",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve event ordering and actor identity; append-only history must not be synthesized or dropped."
+    },
+    {
+      "sourceTable": "creative_project_artifacts",
+      "destination": "executive_visuals.creative_project_artifacts",
+      "disposition": "existing_repository_import_supported_parity_required",
+      "rationale": "A PostgreSQL repository and legacy import method exist. Verify project identity, contiguous revisions, input/content hashes and creator identity."
+    },
+    {
+      "sourceTable": "creative_graph_snapshots",
+      "destination": "executive_visuals.creative_graph_snapshots",
+      "disposition": "new_repository_required",
+      "rationale": "No durable snapshot repository confirmed. Preserve immutable revisions and graph hashes."
+    },
+    {
+      "sourceTable": "audit_events",
+      "destination": "executive_visuals.audit_events",
+      "disposition": "new_repository_required",
+      "rationale": "Do not conflate product audit history with Supabase security events. Preserve append-only records and actor/subject scope."
+    },
+    {
+      "sourceTable": "timelines",
+      "destination": "executive_visuals.timelines",
+      "disposition": "new_repository_required",
+      "rationale": "No durable timeline repository confirmed. Preserve timeline JSON, OTIO payloads and revisions."
+    },
+    {
+      "sourceTable": "reviews",
+      "destination": "executive_visuals.reviews",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve reviewer identity, asset hash, timecode, decisions and resolution state."
+    },
+    {
+      "sourceTable": "consents",
+      "destination": "executive_visuals.consents",
+      "disposition": "new_repository_required",
+      "rationale": "Consent evidence and revocation/expiry timestamps require exact preservation."
+    },
+    {
+      "sourceTable": "video_pipeline_checkpoints",
+      "destination": "Neon video workflow domain (candidate only)",
+      "disposition": "semantic_mapping_required",
+      "rationale": "Reconcile checkpoint idempotency, input hashes, output references and approval identity with the cloud pipeline before mapping."
+    },
+    {
+      "sourceTable": "transformation_plans",
+      "destination": "executive_visuals.transformation_plans",
+      "disposition": "new_repository_required",
+      "rationale": "Current implementation creates this schema in SQLite. Preserve approval, rights/consent confirmations, budget and execution state."
+    },
+    {
+      "sourceTable": "control_remediation_actions",
+      "destination": "executive_visuals.control_remediation_actions",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve status transitions, owner/project scope, due dates and uniqueness rules."
+    },
+    {
+      "sourceTable": "control_remediation_evidence",
+      "destination": "executive_visuals.control_remediation_evidence",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve evidence references and hashes; verify referenced objects exist in private storage."
+    },
+    {
+      "sourceTable": "control_remediation_history",
+      "destination": "executive_visuals.control_remediation_history",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve append-only status history, actors and event order."
+    },
+    {
+      "sourceTable": "user_access_controls",
+      "destination": "executive_visuals.user_access_controls",
+      "disposition": "new_repository_required",
+      "rationale": "Preserve disabled state, reason, changer identity and timestamp; fail closed if identity mapping is unresolved."
+    }
+  ]
+}
