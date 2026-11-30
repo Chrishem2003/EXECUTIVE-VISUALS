@@ -19,7 +19,7 @@ A PostgreSQL transaction cannot atomically update Supabase and Neon. Therefore w
 
 This batch does NOT yet switch `server/workflow-executor.mjs` or the `/api/workflows` routes. That executor synchronously reads and writes SQLite across workspace documents, assets, model usage, remote usage reservations, local media execution and timeline services. A repository-only swap would break those dependencies and could split financial accounting from job execution.
 
-The next batch must port the execution context and node adapters to async cloud interfaces, beginning with durable workspace and asset reads, then approval/resume, usage/cost recording and media output publication. Only after that coherent port can the API/worker route be switched behind a staging-only flag.
+The next batch must port the execution context and node adapters to async cloud interfaces, beginning with durable workspace and asset reads, then API route integration, worker composition, approval authorization/resume wiring, usage/cost recording and media output publication. Only after that coherent port can the API/worker route be switched behind a staging-only flag.
 
 ## Verification and safety
 
