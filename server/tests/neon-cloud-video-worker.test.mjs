@@ -71,6 +71,43 @@ test("Neon worker contracts finalize success with measured credits and provider 
   assert.equal(args.financialEvidence.evidenceReference, "provider-receipt-1");
 });
 
+test("Neon commercial settlement reuses the immutable pre-submit policy snapshot", async () => {
+  const f = fixture();
+  const policy = { provider: "replicate", model: "owner/video-model", operation: "video.generate",
+    operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1,
+    targetGrossMargin: 0.55, minimumMarkup: 0.25, creditsPerUsd: 100 };
+  f.job.input = { provider: "replicate", model: "owner/video-model", commercialPolicySnapshot: policy };
+  const quoteCustomerCredits = ({ shot }) => ({ credits: 237, commercialPolicySnapshot: shot.commercialPolicySnapshot });
+  const contracts = createNeonVideoWorkerContracts({ runtime: f.runtime, workerId, quoteCustomerCredits });
+  await contracts.queue.claim(workerId, 90, ["video.generate"]);
+  await contracts.enqueue.finish({
+    jobId, workerId, leaseToken: lease, status: "succeeded",
+    output: { provider: "replicate", model: "owner/video-model", providerTaskId: "replicate-task-1",
+      assetIds: ["asset-1"], actualAmount: 1, actualCredits: 999999,
+      currency: "USD", costEvidenceReference: "replicate-receipt-1" }, actualAmount: 1
+  });
+  const [, args] = f.calls[0];
+  assert.equal(args.actualCredits, 237);
+  assert.equal(args.output.actualCredits, 237);
+  assert.deepEqual(args.output.commercialPolicySnapshot, undefined);
+});
+
+test("Neon premium provider settlement fails closed without its persisted pricing snapshot", async () => {
+  const f = fixture();
+  f.job.input = { provider: "google-veo", model: "veo-3.1-generate-001" };
+  const contracts = createNeonVideoWorkerContracts({
+    runtime: f.runtime, workerId,
+    quoteCustomerCredits: () => ({ credits: 200, commercialPolicySnapshot: null })
+  });
+  await contracts.queue.claim(workerId, 90, ["video.generate"]);
+  await assert.rejects(() => contracts.enqueue.finish({
+    jobId, workerId, leaseToken: lease, status: "succeeded",
+    output: { provider: "google-veo", model: "veo-3.1-generate-001", providerTaskId: "veo-task-1",
+      assetIds: ["asset-1"], actualAmount: 1, currency: "USD", costEvidenceReference: "veo-receipt-1" },
+    actualAmount: 1
+  }), error => error.code === "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+});
+
 test("Neon worker quarantines unverified failures rather than releasing customer credits", async () => {
   const f = fixture();
   const contracts = createNeonVideoWorkerContracts({ runtime: f.runtime, workerId, quoteCustomerCredits: f.quoteCustomerCredits });
