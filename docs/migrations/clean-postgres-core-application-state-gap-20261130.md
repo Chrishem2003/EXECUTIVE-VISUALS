@@ -79,3 +79,11 @@ The cloud project path has been advanced so project access and shared-project di
 - The `GET /api/projects` cloud-backed path now uses the durable listing only and no longer runs a SQLite shared-membership query.
 
 Tests cover owner/editor/denied membership resolution and ensure shared projects are returned without creating local mirror rows. Remaining local dependencies are still present in project mutation/membership-management and other project-scoped API routes; this batch does not claim complete application-state migration.
+
+## Batch 3 — durable membership reads
+
+The project-members endpoint now reads membership records from Supabase and resolves member email identities through the server-only Supabase Auth Admin user-by-ID endpoint. This keeps identity resolution on the trusted server and avoids attempting to expose the protected Auth schema through PostgREST.
+
+Until the durable membership write/audit path is implemented, POST and DELETE membership mutations are explicitly blocked when cloud projects are enabled. The API returns `CLOUD_PROJECT_MEMBERSHIP_WRITE_NOT_READY` rather than silently changing only SQLite. The legacy local path remains unchanged when cloud projects are disabled.
+
+The server key resolver prefers the modern `SUPABASE_SECRET_KEY` and retains `SUPABASE_SERVICE_ROLE_KEY` only for transition compatibility. The key remains server-only.
