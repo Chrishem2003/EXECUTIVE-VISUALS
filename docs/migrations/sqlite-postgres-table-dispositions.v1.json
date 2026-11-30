@@ -72,7 +72,7 @@
       "rationale": "Target JSONB document table exists. The legacy document_json field maps to document; a durable repository adapter is still required and revision conflicts must fail closed.",
       "targetSystem": "supabase-postgres",
       "targetSchemaStatus": "exists",
-      "targetRepositoryStatus": "adapter-not-found",
+      "targetRepositoryStatus": "adapter-implemented-not-wired",
       "targetRowsObserved": 0,
       "targetObservedColumns": [
         "project_id",
@@ -130,7 +130,7 @@
       "rationale": "Target schema exists with JSONB and lifecycle fields, but the current workflow executor still reads/writes SQLite. Implement and test a tenant-scoped PostgreSQL repository and transactional run/node state transitions before cutover.",
       "targetSystem": "supabase-postgres",
       "targetSchemaStatus": "exists",
-      "targetRepositoryStatus": "adapter-not-found",
+      "targetRepositoryStatus": "adapter-implemented-not-wired",
       "targetRowsObserved": 0,
       "targetObservedColumns": [
         "id",
