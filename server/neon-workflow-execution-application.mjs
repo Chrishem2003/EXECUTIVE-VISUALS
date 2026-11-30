@@ -50,7 +50,7 @@ export function createNeonWorkflowExecutionApplication({
        !UUID.test(String(actorId||""))||!UUID.test(String(projectId||""))){
       return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow, run, account and project identifiers are required."}}};
     }
-    if(isDispatchReady()!==true){
+    if(await isDispatchReady()!==true){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
     }
     try{validateSnapshot({snapshot,snapshotHash,nodes});}
