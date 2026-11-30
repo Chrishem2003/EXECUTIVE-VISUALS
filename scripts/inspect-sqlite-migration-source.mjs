@@ -5,6 +5,16 @@ import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
+const EXPECTED_APPLICATION_TABLES = [
+  "users", "sessions", "projects", "project_workspace_documents", "project_members",
+  "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs", "job_events",
+  "video_generation_approvals", "model_usage_events", "evidence_records",
+  "evidence_record_events", "creative_project_artifacts", "creative_graph_snapshots",
+  "audit_events", "timelines", "reviews", "consents", "video_pipeline_checkpoints",
+  "transformation_plans", "control_remediation_actions", "control_remediation_evidence",
+  "control_remediation_history", "user_access_controls"
+];
+
 function quoteIdentifier(value) {
   return '"' + String(value).replaceAll('"', '""') + '"';
 }
@@ -112,6 +122,10 @@ export async function inspectSqliteMigrationSource(filename) {
       },
       summary: {
         tableCount: tables.length,
+        applicationTableCount: tables.filter((table) => EXPECTED_APPLICATION_TABLES.includes(table.name)).length,
+        expectedApplicationTableCount: EXPECTED_APPLICATION_TABLES.length,
+        missingApplicationTables: EXPECTED_APPLICATION_TABLES.filter((name) => !tables.some((table) => table.name === name)),
+        unexpectedApplicationTables: tables.filter((table) => !EXPECTED_APPLICATION_TABLES.includes(table.name)).map((table) => table.name),
         viewCount: views.length,
         triggerCount: triggers.length,
         totalRows: tables.reduce((sum, table) => sum + table.rowCount, 0)
