@@ -105,6 +105,6 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("SET search_path = pg_catalog, executive_visuals, pg_temp"));
  assert.ok(sql.includes("TO executive_visuals_api_login"));
  assert.ok(sql.includes("resume_workflow_after_approval_v1"));
- assert.ok(sql.includes("approvalKey",));
+ assert.ok(sql.includes("approvalKey"));
  assert.ok(sql.includes("TO executive_visuals_worker_login"));
 });
