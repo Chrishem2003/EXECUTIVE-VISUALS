@@ -329,7 +329,7 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_APPROVAL_NOT_PENDING' USING ERRCODE='40001';
   END IF;
 
-  v_key:='workflow-resume:'||p_run_id::text||':'||p_node_id||':'||p_approval_key;
+  v_key:='workflow-resume:'||p_run_id::text||':'||md5(p_node_id||':'||p_approval_key);
   v_input:=jsonb_build_object('runId',p_run_id,'workflowId',v_run.workflow_id,
     'snapshotHash',v_run.snapshot_hash,'resumeNodeId',p_node_id);
   SELECT * INTO v_enqueue FROM executive_visuals.enqueue_job_v1(
