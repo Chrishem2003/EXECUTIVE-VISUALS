@@ -56,8 +56,8 @@ function resolveProvider(definition, records) {
       status = "selectable"; selectable = true;
       reason = "Configured adapter passed readiness checks. Each paid job still requires an exact current quote and project-owner approval.";
     } else {
-      status = record.status || "needs_configuration";
-      reason = String(record.reason || "Provider configuration or remote execution approval is incomplete.");
+      status = record.status === "ready" ? "unverified" : (record.status || "needs_configuration");
+      reason = record.status === "ready" ? "The provider gateway is configured, but no model has passed execution verification." : String(record.reason || "Provider configuration or remote execution approval is incomplete.");
     }
     route = "direct";
   } else if (routed.length) {
@@ -84,7 +84,8 @@ export function buildCreativeProviderMarketplace({providerCatalog} = {}) {
   return {
     version:1,providers,
     summary:{total:providers.length,selectable,adapterNotIntegrated:providers.filter(x=>x.status==="adapter_not_integrated").length,
-      needsConfiguration:providers.filter(x=>x.status==="needs_configuration"||x.status==="disabled"||x.status==="remote_opt_in_required").length},
+      needsConfiguration:providers.filter(x=>x.status==="needs_configuration"||x.status==="disabled"||x.status==="remote_opt_in_required").length,
+      unverified:providers.filter(x=>x.status==="unverified").length},
     policy:{credentialsExposed:false,providerRequestsSubmitted:false,paidGenerationEnabled:false,
       selectableMeansConfiguredAdapterOnly:true,unintegratedProvidersCannotBeSelected:true}
   };
