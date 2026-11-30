@@ -8,6 +8,45 @@ const env = {
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
 
+test("composes durable workflow execution storage but never advertises dispatch before executor integration",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool});
+ assert.equal(typeof runtime.workflowExecutions.create,"function");
+ assert.equal(typeof runtime.workflowExecutions.get,"function");
+ assert.equal(typeof runtime.workflowExecutions.resumeAfterApproval,"function");
+ assert.equal(typeof runtime.workflowExecutions.setRunState,"function");
+ assert.equal(typeof runtime.workflowExecutions.setNodeState,"function");
+ const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.storageReady,true);
+ assert.equal(status.workflowExecution.runtimeReady,false);
+ assert.equal(status.workflowExecution.dispatchReady,false);
+ assert.equal(status.workflowExecution.blocker,"SQLITE_EXECUTOR_NOT_PORTED");
+ await runtime.close();
+});
+
+test("workflow execution readiness remains isolated from other Neon runtime readiness",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{runs_ready:false,nodes_ready:false,create_ready:false,read_ready:false,resume_ready:false,run_state_ready:false,node_state_ready:false}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool});
+ const status=await runtime.checkReadiness();
+ assert.equal(status.ready,true);
+ assert.equal(status.workflowExecution.storageReady,false);
+ assert.equal(status.workflowExecution.dispatchReady,false);
+ assert.equal(status.workflowExecution.blocker,"NEON_WORKFLOW_MIGRATION_NOT_READY");
+ await runtime.close();
+});
+
 test("Neon runtime is opt-in and refuses an unapproved branch name", async () => {
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_RUNTIME_ENABLED: "false" }, pool: { query() {} } }), /disabled/);
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_BRANCH_NAME: "production" }, pool: { query() {} } }), /explicitly named/);
