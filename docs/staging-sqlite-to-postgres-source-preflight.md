@@ -89,6 +89,28 @@ or other customer data. It does not write to the source database. Keep the
 resulting inventory private because table names, row counts and schema metadata
 can still reveal operational information.
 
+## Machine-readable 27-table disposition contract
+
+`docs/migrations/sqlite-postgres-table-dispositions.v1.json` is the reviewed starting contract for all 27 source tables. It gives every table an explicit disposition: identity mapping, exclude security material, existing repository parity, semantic mapping, financial reconciliation, or a new repository requirement. These are planning dispositions, not claims that target schemas or data parity are already complete.
+
+Important rules encoded in the contract:
+
+- Supabase Auth remains the identity authority. Local `users.password_hash`, `users.password_salt`, and `sessions.token_hash` must never be copied.
+- Local sessions are not migrated; users must re-authenticate through Supabase.
+- Similar Neon queue/video table names do not authorize a blind copy. Jobs, events, approvals, usage and pipeline checkpoints require explicit semantic/financial reconciliation.
+- Assets require both metadata parity and proof that each referenced private object exists with matching owner, project, byte size and SHA-256.
+- No unknown table is silently discarded; it blocks planning until a disposition is reviewed.
+
+Run the review-only validator after generating the source inventory:
+
+```sh
+node scripts/build-sqlite-postgres-migration-plan.mjs sqlite-source-inventory.json > sqlite-postgres-migration-plan.json
+```
+
+The validator checks exact 27-table coverage, duplicate/unknown/missing tables, source integrity, row-count metadata and the no-row-values/no-source-mutation assertions. It emits a per-table count and disposition plus a deterministic schema/metadata fingerprint. It performs **no data migration and no database writes**. Because the source may use SQLite WAL mode, the main-file SHA-256 is not a complete WAL-aware backup fingerprint; a verified consistent backup is still mandatory.
+
+Run the dedicated test suite with `npm run verify:sqlite-postgres-plan`.
+
 ## Required next migration gates
 
 1. Capture the inventory from a verified staging-only source backup.
