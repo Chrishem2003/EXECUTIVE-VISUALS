@@ -126,7 +126,7 @@ export function createCloudEvidenceLedgerRepository({
         p_observed_at: observedAt, p_note: note
       });
       const row = Array.isArray(rows) ? rows[0] : rows;
-      if (!row || row.id !== id || row.owner_id !== ownerId || row.status !== "submitted") throw fail("Evidence submission returned an invalid receipt.", "CLOUD_EVIDENCE_CREATE_INVALID", 502);
+      if (!row || row.id !== id || row.owner_id !== ownerId) throw fail("Evidence submission returned an invalid receipt.", "CLOUD_EVIDENCE_CREATE_INVALID", 502);
       return mapRecord(row);
     },
 
