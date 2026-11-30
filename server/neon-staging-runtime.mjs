@@ -96,7 +96,9 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits
+        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
+        authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
+        videoApprovals, batch178Repositories
       });
     }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
