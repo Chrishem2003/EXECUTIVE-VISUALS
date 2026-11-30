@@ -68,3 +68,14 @@ The repository already has Supabase-backed repositories and API adapters, but se
 A source guard now enforces that Neon execution and the API use the same Neon storage provider, endpoint, bucket and region. This does not yet prove an upload/download round-trip.
 
 The Supabase linter reports 92 RLS-enabled tables with no policies (informational, default-deny for authenticated users), three Auth RLS initialization-plan warnings, and unindexed foreign-key/unused-index notices. No critical security finding was returned in this inspection. These admin/financial tables must remain inaccessible to ordinary authenticated users unless a specific policy is reviewed and approved.
+
+## Batch 2 — durable project membership and listing
+
+The cloud project path has been advanced so project access and shared-project discovery are sourced from Supabase rather than local SQLite membership rows:
+- Added a repository-level `getAccess({ownerId, projectId})` that reads the durable project owner and `project_members.role` from Supabase.
+- The cloud project repository's authorization callback now calls that durable access lookup; local SQLite membership is no longer consulted for cloud project authorization.
+- The repository's project list now includes the role attached to each shared project membership.
+- The cloud project mirror returns shared durable projects to the caller without hydrating them into the requesting user's local owner-project mirror.
+- The `GET /api/projects` cloud-backed path now uses the durable listing only and no longer runs a SQLite shared-membership query.
+
+Tests cover owner/editor/denied membership resolution and ensure shared projects are returned without creating local mirror rows. Remaining local dependencies are still present in project mutation/membership-management and other project-scoped API routes; this batch does not claim complete application-state migration.
