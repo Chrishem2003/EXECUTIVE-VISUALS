@@ -153,7 +153,13 @@
     "test:shot-revision": "node --experimental-strip-types --test src/core/shot-revision-plan.test.ts",
     "verify:project-mirror": "node --test server/tests/cloud-project-mirror.test.mjs server/tests/cloud-projects.test.mjs",
     "verify:batch-178-staging": "node --test --test-concurrency=1 server/tests/batch-178-core.test.mjs server/tests/provider-profit-pricing.test.mjs server/tests/provider-operation-cost-resolver-profit.test.mjs server/tests/neon-commercial-policy-snapshot-migration.test.mjs server/tests/neon-commercial-policy-approval.test.mjs server/tests/neon-batch178-repositories.test.mjs server/tests/neon-batch178-tenant-rls.test.mjs server/tests/localization-workflow.test.mjs",
-    "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs"
+    "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs",
+    "verify:sqlite-postgres-plan": "node --test server/tests/sqlite-postgres-migration-plan.test.mjs",
+    "verify:cloud-application-metadata": "node --test server/tests/cloud-application-metadata.test.mjs",
+    "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs",
+    "verify:cloud-evidence-ledger": "node --test server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs",
+    "verify:sqlite-consistent-backup": "node --test server/tests/sqlite-consistent-backup.test.mjs server/tests/sqlite-backup-archive.test.mjs",
+    "backup:sqlite": "node scripts/sqlite-consistent-backup.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

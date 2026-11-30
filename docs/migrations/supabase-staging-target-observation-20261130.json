@@ -1,0 +1,1060 @@
+{
+  "observationVersion": 1,
+  "observedAt": "2026-11-30",
+  "provider": "Supabase PostgreSQL",
+  "projectName": "Executive Visuals Staging",
+  "projectRef": "ceqghiznfcwntvhmtfkm",
+  "schema": "executive_visuals",
+  "scope": "Read-only table and column inventory. Target row counts do not describe SQLite source rows and do not prove migrated data parity.",
+  "summary": {
+    "legacyApplicationTables": 27,
+    "newTargetTablesRequired": 8,
+    "targetRowsObservedForMatchedTables": {
+      "projects": 0,
+      "project_workspace_documents": 0,
+      "project_members": 0,
+      "assets": 0,
+      "workflows": 0,
+      "jobs": 0,
+      "workflow_runs": 0,
+      "workflow_node_runs": 0,
+      "job_events": 0,
+      "video_generation_approvals": 0,
+      "ai_usage_cost_events": 0,
+      "creative_project_artifacts": 0,
+      "audit_events": 0,
+      "timelines": 0,
+      "reviews": 0,
+      "consents": 0,
+      "video_pipeline_checkpoints": 0
+    },
+    "existingCandidateTargetTables": 17,
+    "exactSourceTableNameMatches": 16,
+    "candidateSemanticMappingTables": [
+      "ai_usage_cost_events"
+    ],
+    "missingSourceTableTargets": 8
+  },
+  "tables": [
+    {
+      "name": "projects",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "settings",
+          "type": "jsonb"
+        },
+        {
+          "name": "revision",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "archived_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-projects.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "project_workspace_documents",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision",
+          "type": "integer"
+        },
+        {
+          "name": "document",
+          "type": "jsonb"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "adapter-implemented-not-wired",
+      "migrationDisposition": "existing_target_schema_repository_required"
+    },
+    {
+      "name": "project_members",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "member_id",
+          "type": "uuid"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "invited_by",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-projects.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "assets",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "original_name",
+          "type": "text"
+        },
+        {
+          "name": "media_type",
+          "type": "text"
+        },
+        {
+          "name": "byte_size",
+          "type": "bigint"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "storage_bucket",
+          "type": "text"
+        },
+        {
+          "name": "object_path",
+          "type": "text"
+        },
+        {
+          "name": "derivative_of",
+          "type": "uuid"
+        },
+        {
+          "name": "metadata",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-assets.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "workflows",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "revision",
+          "type": "integer"
+        },
+        {
+          "name": "graph",
+          "type": "jsonb"
+        },
+        {
+          "name": "graph_hash",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "adapter-implemented-not-wired",
+      "migrationDisposition": "existing_target_schema_repository_required"
+    },
+    {
+      "name": "jobs",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "workflow_id",
+          "type": "uuid"
+        },
+        {
+          "name": "job_type",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "progress",
+          "type": "numeric"
+        },
+        {
+          "name": "input",
+          "type": "jsonb"
+        },
+        {
+          "name": "output",
+          "type": "jsonb"
+        },
+        {
+          "name": "error",
+          "type": "jsonb"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text"
+        },
+        {
+          "name": "attempt_count",
+          "type": "integer"
+        },
+        {
+          "name": "max_attempts",
+          "type": "integer"
+        },
+        {
+          "name": "available_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "lease_owner",
+          "type": "text"
+        },
+        {
+          "name": "lease_expires_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "lease_heartbeat_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "estimated_cost",
+          "type": "jsonb"
+        },
+        {
+          "name": "approved_by",
+          "type": "uuid"
+        },
+        {
+          "name": "approved_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "lease_token",
+          "type": "uuid"
+        },
+        {
+          "name": "cancel_requested_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "queue-adapter-exists-worker-integration-required",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "workflow_runs",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "workflow_id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "workflow_revision",
+          "type": "integer"
+        },
+        {
+          "name": "snapshot_hash",
+          "type": "text"
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "job_id",
+          "type": "uuid"
+        },
+        {
+          "name": "error",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "atomic-run-adapter-implemented-not-wired",
+      "migrationDisposition": "existing_target_schema_repository_required"
+    },
+    {
+      "name": "workflow_node_runs",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "run_id",
+          "type": "uuid"
+        },
+        {
+          "name": "node_id",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "type": "integer"
+        },
+        {
+          "name": "input",
+          "type": "jsonb"
+        },
+        {
+          "name": "output",
+          "type": "jsonb"
+        },
+        {
+          "name": "error",
+          "type": "jsonb"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "atomic-run-adapter-implemented-not-wired",
+      "migrationDisposition": "existing_target_schema_repository_required"
+    },
+    {
+      "name": "job_events",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "job_id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "event_type",
+          "type": "text"
+        },
+        {
+          "name": "event_data",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-queue.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "video_generation_approvals",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text"
+        },
+        {
+          "name": "request_hash",
+          "type": "text"
+        },
+        {
+          "name": "snapshot_json",
+          "type": "jsonb"
+        },
+        {
+          "name": "currency",
+          "type": "text"
+        },
+        {
+          "name": "quoted_amount_micros",
+          "type": "bigint"
+        },
+        {
+          "name": "budget_ceiling_micros",
+          "type": "bigint"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-video-generation-repositories.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "ai_usage_cost_events",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "occurred_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "period_month",
+          "type": "date"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "job_id",
+          "type": "uuid"
+        },
+        {
+          "name": "operation_id",
+          "type": "text"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "requested_model",
+          "type": "text"
+        },
+        {
+          "name": "response_model",
+          "type": "text"
+        },
+        {
+          "name": "operation",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "input_tokens",
+          "type": "bigint"
+        },
+        {
+          "name": "output_tokens",
+          "type": "bigint"
+        },
+        {
+          "name": "image_count",
+          "type": "numeric"
+        },
+        {
+          "name": "video_seconds",
+          "type": "numeric"
+        },
+        {
+          "name": "render_seconds",
+          "type": "numeric"
+        },
+        {
+          "name": "currency",
+          "type": "text"
+        },
+        {
+          "name": "cost_minor",
+          "type": "bigint"
+        },
+        {
+          "name": "cost_basis",
+          "type": "text"
+        },
+        {
+          "name": "price_catalog_id",
+          "type": "uuid"
+        },
+        {
+          "name": "invoice_line_reference",
+          "type": "text"
+        },
+        {
+          "name": "trace_id",
+          "type": "text"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text"
+        },
+        {
+          "name": "recorded_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "adapter-not-found",
+      "migrationDisposition": "financial_reconciliation_required",
+      "mappingQuality": "candidate-semantic-not-exact"
+    },
+    {
+      "name": "creative_project_artifacts",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "artifact_type",
+          "type": "text"
+        },
+        {
+          "name": "revision",
+          "type": "integer"
+        },
+        {
+          "name": "input_hash",
+          "type": "text"
+        },
+        {
+          "name": "content_hash",
+          "type": "text"
+        },
+        {
+          "name": "input",
+          "type": "jsonb"
+        },
+        {
+          "name": "content",
+          "type": "jsonb"
+        },
+        {
+          "name": "model",
+          "type": "text"
+        },
+        {
+          "name": "usage",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "creative-project-artifacts-postgres.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "audit_events",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "event_type",
+          "type": "text"
+        },
+        {
+          "name": "subject_type",
+          "type": "text"
+        },
+        {
+          "name": "subject_id",
+          "type": "text"
+        },
+        {
+          "name": "details",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "adapter-not-found",
+      "migrationDisposition": "existing_target_schema_repository_required"
+    },
+    {
+      "name": "timelines",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "revision",
+          "type": "integer"
+        },
+        {
+          "name": "timeline",
+          "type": "jsonb"
+        },
+        {
+          "name": "otio",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "archived_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-timelines.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "reviews",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "asset_id",
+          "type": "uuid"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "reviewer_id",
+          "type": "uuid"
+        },
+        {
+          "name": "timecode_seconds",
+          "type": "numeric"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "decision",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "timeline_id",
+          "type": "uuid"
+        },
+        {
+          "name": "timeline_revision",
+          "type": "integer"
+        },
+        {
+          "name": "frame_number",
+          "type": "bigint"
+        },
+        {
+          "name": "duration_frames",
+          "type": "integer"
+        },
+        {
+          "name": "annotation",
+          "type": "jsonb"
+        },
+        {
+          "name": "visibility",
+          "type": "text"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "edited_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "resolved_by",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "text"
+        },
+        {
+          "name": "last_actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "asset_sha256",
+          "type": "text"
+        }
+      ],
+      "repository": "cloud-reviews.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    },
+    {
+      "name": "consents",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "subject_label",
+          "type": "text"
+        },
+        {
+          "name": "consent_type",
+          "type": "text"
+        },
+        {
+          "name": "evidence_reference",
+          "type": "text"
+        },
+        {
+          "name": "granted_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "adapter-not-found",
+      "migrationDisposition": "existing_target_schema_repository_required"
+    },
+    {
+      "name": "video_pipeline_checkpoints",
+      "exists": true,
+      "rowsObserved": 0,
+      "rlsEnabled": true,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "pipeline_id",
+          "type": "text"
+        },
+        {
+          "name": "step_id",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "input_asset_id",
+          "type": "uuid"
+        },
+        {
+          "name": "input_sha256",
+          "type": "text"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text"
+        },
+        {
+          "name": "output_json",
+          "type": "jsonb"
+        },
+        {
+          "name": "approval_id",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "repository": "cloud-video-pipeline-checkpoints.mjs",
+      "migrationDisposition": "existing_repository_parity_required"
+    }
+  ],
+  "confirmedMissingTables": [
+    "evidence_records",
+    "evidence_record_events",
+    "creative_graph_snapshots",
+    "transformation_plans",
+    "control_remediation_actions",
+    "control_remediation_evidence",
+    "control_remediation_history",
+    "user_access_controls"
+  ],
+  "safety": {
+    "readOnly": true,
+    "schemaChanged": false,
+    "dataChanged": false,
+    "productionTouched": false,
+    "paidResourcesCreated": false
+  }
+}
