@@ -2263,7 +2263,7 @@ export function createAppServer() {
         }
         const runId=randomUUID(),jobId=randomUUID();
         const snapshot={...graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
-        const snapshotJson=json(snapshot),snapshotHash=hash(snapshotJson);
+        const snapshotJson=json(snapshot),snapshotHash=hash(stableJson(snapshot));
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
           if(!cloudWorkflowRepository){fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition repository. No SQLite definition was dispatched.");return;}
           const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
