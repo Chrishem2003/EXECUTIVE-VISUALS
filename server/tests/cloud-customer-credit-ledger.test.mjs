@@ -38,3 +38,32 @@ test("customer credit settlement preserves legacy JWT Bearer compatibility",asyn
  assert.equal(headers.apikey,"legacy-service-role-jwt");
  assert.equal(headers.authorization,"Bearer legacy-service-role-jwt");
 });
+
+
+test("customer credit reservation calls the atomic job-scoped reserve RPC",async()=>{
+ const calls=[];
+ const ledger=createCloudCustomerCreditLedger({
+  url:"https://example.supabase.co",serviceRoleKey:"sb_secret_modern",
+  fetchImpl:async(url,options)=>{
+   calls.push({url,options});
+   return new Response(JSON.stringify([{reservation_id:"reservation-1",balance:940,replayed:false}]),{status:200});
+  }
+ });
+ const result=await ledger.reserveJob({jobId:"video-job-1",ownerId:"owner-1",credits:60,idempotencyKey:"video-generation:video-job-1"});
+ assert.deepEqual(result,{reservationId:"reservation-1",balance:940,replayed:false});
+ assert.match(calls[0].url,/rpc\/reserve_generation_credits$/);
+ assert.deepEqual(JSON.parse(calls[0].options.body),{
+  p_owner_id:"owner-1",p_job_id:"video-job-1",p_credits:60,p_idempotency_key:"video-generation:video-job-1"
+ });
+ assert.equal(calls[0].options.headers.apikey,"sb_secret_modern");
+});
+
+test("customer credit reservation rejects invalid amounts before making a request",async()=>{
+ let called=false;
+ const ledger=createCloudCustomerCreditLedger({
+  url:"https://example.supabase.co",serviceRoleKey:"sb_secret_modern",
+  fetchImpl:async()=>{called=true;return new Response("[]",{status:200});}
+ });
+ await assert.rejects(()=>ledger.reserveJob({jobId:"job",ownerId:"owner",credits:0,idempotencyKey:"key"}));
+ assert.equal(called,false);
+});
