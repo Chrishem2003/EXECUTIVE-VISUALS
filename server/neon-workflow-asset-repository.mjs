@@ -25,7 +25,12 @@ export function createNeonWorkflowAssetRepository({pool}={}){
   },
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
-   text(objectPath,"Private object path",1024);text(mediaType,"Media type",100);
+   text(objectPath,"Private object path",1024);
+   if(!objectPath.startsWith(assetId?ownerId+"/"+projectId+"/"+assetId+"/":"")||objectPath.includes("\\\\")||
+      objectPath.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part))){
+    throw new Error("Private object path must be scoped to owner/project/asset identity and contain only safe path segments.");
+   }
+   text(mediaType,"Media type",100);
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>262144000)throw new Error("Workflow asset byte size is outside the 250 MiB limit.");
    if(!HASH.test(String(sha256||"")))throw new Error("Workflow asset SHA-256 is invalid.");
    text(originalName,"Original filename",240);metadata(details);
