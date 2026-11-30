@@ -101,11 +101,11 @@ begin
  end if;
 end $rls$;
 
-grant select,insert,update on executive_visuals.provider_audio_submissions to executive_visuals_api_login;
-grant select,insert,update on executive_visuals.localization_locales to executive_visuals_api_login;
-grant select,insert,update on executive_visuals.vector_design_artifacts to executive_visuals_api_login;
+revoke all on executive_visuals.provider_audio_submissions from public,executive_visuals_api_login,executive_visuals_worker_login;
+revoke all on executive_visuals.localization_locales from public,executive_visuals_api_login,executive_visuals_worker_login;
+revoke all on executive_visuals.vector_design_artifacts from public,executive_visuals_api_login,executive_visuals_worker_login;
 
-revoke all on executive_visuals.provider_audio_submissions from public;
-revoke all on executive_visuals.localization_locales from public;
-revoke all on executive_visuals.vector_design_artifacts from public;
+grant select,insert,update on executive_visuals.provider_audio_submissions to executive_visuals_api_login,executive_visuals_worker_login;
+grant select,insert,update on executive_visuals.localization_locales to executive_visuals_api_login,executive_visuals_worker_login;
+grant select,insert,update on executive_visuals.vector_design_artifacts to executive_visuals_api_login,executive_visuals_worker_login;
 commit;
