@@ -30,6 +30,10 @@ on:
   push:
     branches: ["feat/staging-sqlite-source-preflight"]
     paths:
+      - "server/cloud-evidence-ledger.mjs"
+      - "server/tests/cloud-evidence-ledger.test.mjs"
+      - "server/tests/cloud-evidence-ledger-migration.test.mjs"
+      - "supabase/migrations/20261130183000_atomic_evidence_record_workflow.sql"
       - "scripts/inspect-sqlite-migration-source.mjs"
       - "scripts/build-sqlite-postgres-migration-plan.mjs"
       - "server/index.mjs"
