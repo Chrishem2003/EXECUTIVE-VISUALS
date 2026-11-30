@@ -60,6 +60,34 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   if(!owner){const error=new Error("The project owner is missing from Supabase Auth.");error.code="CLOUD_PROJECT_MEMBERSHIP_IDENTITY_MISSING";throw error;}
   return {owner,members};
  }
+ async function findAuthUserByEmail(email){
+  const normalized=String(email||"").trim().toLowerCase();
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalized))throw Object.assign(new Error("Enter a valid account email address."),{code:"INVALID_MEMBER_EMAIL"});
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const headers={apikey:serviceRoleKey,accept:"application/json"};
+   if(!String(serviceRoleKey).startsWith("sb_secret_"))headers.authorization="Bearer "+serviceRoleKey;
+   const query=new URLSearchParams({filter:normalized,page:"1",per_page:"1000"});
+   const response=await fetchImpl(base+"/auth/v1/admin/users?"+query.toString(),{headers,signal:controller.signal});
+   const raw=await response.text();let data=null;
+   if(raw){try{data=JSON.parse(raw);}catch{throw new Error("Supabase Auth returned invalid user data.");}}
+   if(!response.ok){const error=new Error("Supabase Auth user search failed (HTTP "+response.status+").");error.code="CLOUD_PROJECT_AUTH_USER_LOOKUP_FAILED";throw error;}
+   const users=Array.isArray(data)?data:Array.isArray(data?.users)?data.users:[];
+   const matches=users.filter(user=>typeof user.email==="string"&&user.email.trim().toLowerCase()===normalized);
+   if(matches.length>1)throw Object.assign(new Error("More than one account matched this email; membership was not changed."),{code:"CLOUD_PROJECT_MEMBER_AMBIGUOUS"});
+   return matches[0]?{id:validId(matches[0].id,"Member ID"),email:matches[0].email}:null;
+  }catch(error){if(error?.name==="AbortError"){const timeout=new Error("Supabase Auth user search timed out.");timeout.code="CLOUD_PROJECT_TIMEOUT";throw timeout;}throw error;}
+  finally{clearTimeout(timer);}
+ }
+ async function mutateMembership({actorId,projectId,memberId,role=null,action}={}){
+  validId(actorId,"Actor ID");validId(projectId,"Project ID");validId(memberId,"Member ID");
+  if(!["upsert","remove"].includes(action))throw new Error("Membership action is invalid.");
+  if(action==="upsert"&&!["editor","reviewer","viewer"].includes(role))throw Object.assign(new Error("Choose editor, reviewer or viewer."),{code:"INVALID_ROLE"});
+  const result=await request("rpc/manage_project_membership",{method:"POST",body:{p_actor_id:actorId,p_project_id:projectId,p_member_id:memberId,p_role:role,p_action:action}});
+  const value=Array.isArray(result)?result[0]:result;
+  if(!value||typeof value!=="object"||value.ok!==true)throw Object.assign(new Error("Durable project membership change was not confirmed."),{code:"CLOUD_PROJECT_MEMBERSHIP_WRITE_FAILED"});
+  return value;
+ }
  async function getAccess({ownerId,projectId}={}){
   validId(ownerId,"Owner ID");validId(projectId,"Project ID");
   const rows=await request("projects?select=id,owner_id&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");
@@ -125,6 +153,8 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   get,
   getAccess,
   listMembers,
+  findAuthUserByEmail,
+  mutateMembership,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}
    await allowed(ownerId,projectId,"write");if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}
