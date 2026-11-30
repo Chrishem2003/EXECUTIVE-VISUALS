@@ -12,16 +12,16 @@ const taskIdentity=args=>String(args?.providerTaskId||args?.task?.taskId||args?.
  */
 export function createProviderOperationCostResolver({
  pricingRecords,provider,model,operation="video.generate",unit="seconds",
- usageFields=["durationSeconds"],creditsPerUsd=Number(process.env.NEON_CUSTOMER_CREDITS_PER_USD)||null,
+ usageFields=["durationSeconds"],estimateUsageFields=usageFields.map(field=>field.includes(".")?field:"input."+field),actualUsageFields=usageFields.map(field=>field.includes(".")?field:"usage."+field),creditsPerUsd=Number(process.env.NEON_CUSTOMER_CREDITS_PER_USD)||null,
  commercialPolicy=null,now=()=>new Date()
 }={}){
  if(!Array.isArray(pricingRecords)||!provider||!model||!operation||!unit||
-    !Array.isArray(usageFields)||!usageFields.length||
+    !Array.isArray(usageFields)||!usageFields.length||!Array.isArray(estimateUsageFields)||!estimateUsageFields.length||!Array.isArray(actualUsageFields)||!actualUsageFields.length||
     (creditsPerUsd!==null&&(!Number.isSafeInteger(creditsPerUsd)||creditsPerUsd<1||creditsPerUsd>1000000000))||
     (commercialPolicy!==null&&(!commercialPolicy||typeof commercialPolicy!=="object"||Array.isArray(commercialPolicy))))
   throw fail("Provider operation cost resolver configuration is invalid.","PROVIDER_COST_CONFIGURATION_INVALID");
- const readQuantity=(source)=>{
-  for(const field of usageFields){
+ const readQuantity=(source,fields=usageFields)=>{
+  for(const field of fields){
    const value=field.split(".").reduce((current,key)=>current?.[key],source);
    if(quantity(value))return value;
   }
@@ -33,8 +33,8 @@ export function createProviderOperationCostResolver({
   const task=args.task||{};
   const usage=args.usage||task.usage||{};
   const amount=mode==="estimate"
-   ?readQuantity({input:input.providerInput||input,usage:args.usage||{}})
-   :readQuantity({usage,task});
+   ?readQuantity({input:input.providerInput||input,usage:args.usage||{}},estimateUsageFields)
+   :readQuantity({usage,task},actualUsageFields);
   if(!quantity(amount))throw fail("Provider supplied no verifiable quantity for the exact operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
   const configuredCard=pricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
   const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0});
