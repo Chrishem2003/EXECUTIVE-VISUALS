@@ -29,6 +29,24 @@ test("Replicate requires authoritative pricing and settlement before registratio
   }), { code: "REPLICATE_COST_RESOLVER_REQUIRED" });
 });
 
+test("Replicate accepts the existing REPLICATE_API_KEY staging secret alias", () => {
+  const adapters = createAdditionalGovernedVideoAdapters({
+    env: {
+      REPLICATE_VIDEO_ENABLED: "true", REPLICATE_VIDEO_ALLOW_REMOTE: "true",
+      REPLICATE_VIDEO_MODEL: "owner/model", REPLICATE_VIDEO_VERSION: "c".repeat(64),
+      REPLICATE_API_KEY: "test-token"
+    },
+    fetchImpl: async () => { throw new Error("provider network must not run during construction"); },
+    ingestOutputs: async () => {},
+    providerDependencies: {
+      resolveReplicateActualCost: async () => ({
+        available: true, estimatedUsd: 1, currency: "USD", pricingVersion: "replicate-test-v1"
+      })
+    }
+  });
+  assert.deepEqual(adapters.map(adapter => adapter.provider), ["replicate"]);
+});
+
 test("Google Veo cannot register without private identity, output and cost resolvers", () => {
   assert.throws(() => createAdditionalGovernedVideoAdapters({
     env: {
