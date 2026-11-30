@@ -1,6 +1,6 @@
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const fail = (message, code, status = 400) => Object.assign(new Error(message), { code, status });
 
