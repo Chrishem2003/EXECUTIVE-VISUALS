@@ -146,7 +146,8 @@ begin
      'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
      'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,'commercialPolicySnapshot',v_policy,
      'estimated_cost',pg_catalog.jsonb_build_object(
-       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency));
+       'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency))
+     ||case when v_policy is null then '{}'::jsonb else pg_catalog.jsonb_build_object('commercialPolicySnapshot',v_policy) end;
    select * into v_enqueue from executive_visuals.enqueue_video_generation_job_v1(
      p_owner_id,v_approval.project_id,'video-shot:'||p_id::text||':'||v_index,
      v_input,v_budget_id,v_approved_max::numeric/1000000,v_reserved_credits,2);
