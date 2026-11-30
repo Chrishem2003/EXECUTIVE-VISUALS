@@ -200,4 +200,6 @@ $function$;
 REVOKE ALL ON FUNCTION executive_visuals.workflow_run_enqueue_readiness_v1() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION executive_visuals.workflow_run_enqueue_readiness_v1() TO service_role;
 
+NOTIFY pgrst, 'reload schema';
+
 COMMIT;
