@@ -12,11 +12,23 @@ on:
       - "server/tests/neon-staging-runtime.test.mjs"
       - "server/neon-staging-runtime.mjs"
       - "server/tests/neon-staging-storage-compatibility.test.mjs"
+      - "server/neon-workflow-execution-repository.mjs"
+      - "server/neon-workflow-execution-application.mjs"
+      - "server/tests/neon-workflow-execution-application.test.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
+      - "server/neon-staging-application-runtime.mjs"
+      - "server/tests/neon-staging-application-dispatch.test.mjs"
+      - "server/tests/neon-staging-application-runtime.test.mjs"
+      - "server/cloud-workflows.mjs"
+      - "server/tests/cloud-workflows.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
       - "server/neon-staging-storage-compatibility.mjs"
       - "server/index.mjs"
       - "server/neon-staging-identity.mjs"
       - ".github/workflows/neon-clean-staging-migrations.yml"
   pull_request:
+    branches:
+      - feat/clean-postgres-staging-bootstrap-2026-11-30
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
@@ -65,7 +77,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Test migration runner and runtime role grant contracts
-        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs
       - name: Wait for disposable PostgreSQL
         run: |
           for attempt in $(seq 1 30); do
@@ -82,5 +94,7 @@ jobs:
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select version, filename, checksum_sha256 from executive_visuals_meta.schema_migrations order by version"
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select count(*) as application_tables from information_schema.tables where table_schema='executive_visuals' and table_type='BASE TABLE'"
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select c.relname as tablename, c.relrowsecurity as rowsecurity, c.relforcerowsecurity as forcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='executive_visuals' and c.relkind='r' order by c.relname"
+      - name: Verify workflow execution creation, fencing, checkpoints and role grants
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
       - name: Verify idempotent rerun and checksum lock
         run: node scripts/apply-neon-postgres-migrations.mjs
