@@ -38,7 +38,7 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
   };
   return {
     calls, ledger, adapter,
-    customerCredits: { async settleJob(value) { calls.push(["settleCredits", value]); if (creditError) throw creditError; return { balance: 40, adjustment: 2, replayed: false }; } },
+    customerCredits: { async reserveJob(value) { calls.push(["reserveCredits", value]); return { reservationId: "credit-reservation-1", balance: 40, replayed: false }; }, async settleJob(value) { calls.push(["settleCredits", value]); if (creditError) throw creditError; return { balance: 40, adjustment: 2, replayed: false }; } },
     ingestOutputs: async value => { calls.push(["ingest", value.providerTaskId]); if (ingestError) throw ingestError; return { assetIds: ["423e4567-e89b-42d3-a456-426614174000"], usage: { outputCount: 1 } }; },
     resolveActualCost: async value => { calls.push(["cost", value.providerTaskId, value.submissionMetadata]); if (costError) throw costError; return cost; }
   };
@@ -226,7 +226,7 @@ test("cloud executor prepares private image inputs before beginning the one-shot
   return {...input,runwayPromptImage:"runway://uploads/private-frame"};
  };
  await executeCloudVideoGenerationJob({job,workerId:"worker-1",...f});
- assert.deepEqual(f.calls.map(call=>call[0]),["prepare","prepareInput","begin","submit","record","poll","cost","ingest"]);
+ assert.deepEqual(f.calls.map(call=>call[0]),["prepare","prepareInput","begin","submit","record","poll","cost","settleCredits","ingest"]);
  const prepared=f.calls.find(call=>call[0]==="prepareInput");
  assert.equal(prepared[1],job.id);
  assert.equal(prepared[2],ownerId);
