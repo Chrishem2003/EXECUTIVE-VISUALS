@@ -17,170 +17,198 @@
       "sessions.token_hash"
     ],
     "sessionPolicy": "Do not migrate local sessions; revoke/expire them and require fresh Supabase authentication.",
-    "unknownTablePolicy": "Block the migration plan until an explicit disposition is reviewed."
+    "unknownTablePolicy": "Block the migration plan until an explicit disposition is reviewed.",
+    "targetArchitecture": "Keep project/workspace/creative metadata on the existing Supabase PostgreSQL boundary; keep provider queue and video financial/approval domains on Neon only where an explicit semantic mapping is verified. Do not introduce a third application service."
   },
   "tables": [
     {
       "sourceTable": "users",
       "destination": "auth.users",
       "disposition": "identity_mapping_only",
-      "rationale": "Supabase Auth is the identity authority. Map only a verified auth subject; never copy local password hashes or salts."
+      "rationale": "Supabase Auth is the identity authority. Map only a verified auth subject; never copy local password hashes or salts.",
+      "targetSystem": "supabase-auth"
     },
     {
       "sourceTable": "sessions",
       "destination": null,
       "disposition": "exclude_security_material",
-      "rationale": "Do not migrate session token hashes. Expire local sessions and require users to authenticate again."
+      "rationale": "Do not migrate session token hashes. Expire local sessions and require users to authenticate again.",
+      "targetSystem": "excluded"
     },
     {
       "sourceTable": "projects",
       "destination": "executive_visuals.projects",
       "disposition": "existing_repository_parity_required",
-      "rationale": "Existing Supabase PostgreSQL project repository exists. Backfill/reconcile revisions and ownership without overwriting conflicts."
+      "rationale": "Existing Supabase PostgreSQL project repository exists. Backfill/reconcile revisions and ownership without overwriting conflicts.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "project_workspace_documents",
       "destination": "executive_visuals.project_workspace_documents",
       "disposition": "new_repository_required",
-      "rationale": "No durable repository confirmed. Preserve revision and JSON document semantics."
+      "rationale": "No durable repository confirmed. Preserve revision and JSON document semantics.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "project_members",
       "destination": "executive_visuals.project_members",
       "disposition": "existing_repository_parity_required",
-      "rationale": "Cloud project repository reads project_members. Verify schema, membership roles, and mapped Supabase Auth identities."
+      "rationale": "Cloud project repository reads project_members. Verify schema, membership roles, and mapped Supabase Auth identities.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "assets",
       "destination": "executive_visuals.assets + private object storage",
       "disposition": "existing_repository_parity_required",
-      "rationale": "Existing cloud asset repository/storage exists. Reconcile metadata and verify every referenced object by owner, project, size and SHA-256; never assume local storage_path exists in cloud."
+      "rationale": "Existing cloud asset repository/storage exists. Reconcile metadata and verify every referenced object by owner, project, size and SHA-256; never assume local storage_path exists in cloud.",
+      "targetSystem": "supabase-postgres-and-private-object-storage"
     },
     {
       "sourceTable": "workflows",
       "destination": "executive_visuals.workflows",
       "disposition": "new_repository_required",
-      "rationale": "No durable workflow graph repository confirmed. Preserve graph JSON, graph hash, owner and project scope."
+      "rationale": "No durable workflow graph repository confirmed. Preserve graph JSON, graph hash, owner and project scope.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "jobs",
       "destination": "Neon queue domain (candidate only)",
       "disposition": "semantic_mapping_required",
-      "rationale": "Neon jobs are a specialized queue domain. Do not copy SQLite jobs directly; map states, leases, retries, idempotency and ownership explicitly."
+      "rationale": "Neon jobs are a specialized queue domain. Do not copy SQLite jobs directly; map states, leases, retries, idempotency and ownership explicitly.",
+      "targetSystem": "neon-postgres-candidate"
     },
     {
       "sourceTable": "workflow_runs",
       "destination": "executive_visuals.workflow_runs",
       "disposition": "new_repository_required",
-      "rationale": "Preserve workflow snapshot, revision, lifecycle state and associated job identity."
+      "rationale": "Preserve workflow snapshot, revision, lifecycle state and associated job identity.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "workflow_node_runs",
       "destination": "executive_visuals.workflow_node_runs",
       "disposition": "new_repository_required",
-      "rationale": "Preserve node-level attempts, state and run relationships."
+      "rationale": "Preserve node-level attempts, state and run relationships.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "job_events",
       "destination": "Neon queue event domain (candidate only)",
       "disposition": "semantic_mapping_required",
-      "rationale": "Reconcile event ordering, owner scope and job identity against the Neon queue schema; do not assume matching columns."
+      "rationale": "Reconcile event ordering, owner scope and job identity against the Neon queue schema; do not assume matching columns.",
+      "targetSystem": "neon-postgres-candidate"
     },
     {
       "sourceTable": "video_generation_approvals",
       "destination": "Neon video approval domain (candidate only)",
       "disposition": "semantic_mapping_required",
-      "rationale": "Neon approval persistence exists. Reconcile idempotency, quote snapshots, budgets, statuses and owner/project references; never blindly copy."
+      "rationale": "Neon approval persistence exists. Reconcile idempotency, quote snapshots, budgets, statuses and owner/project references; never blindly copy.",
+      "targetSystem": "neon-postgres"
     },
     {
       "sourceTable": "model_usage_events",
       "destination": "Neon financial ledger (candidate only)",
       "disposition": "financial_reconciliation_required",
-      "rationale": "Usage events are not equivalent to credit ledger entries. Reconcile provider/model usage, cost micros and duplicate settlement rules before import."
+      "rationale": "Usage events are not equivalent to credit ledger entries. Reconcile provider/model usage, cost micros and duplicate settlement rules before import.",
+      "targetSystem": "neon-postgres-financial-ledger-candidate"
     },
     {
       "sourceTable": "evidence_records",
       "destination": "executive_visuals.evidence_records",
       "disposition": "new_repository_required",
-      "rationale": "Preserve immutable source fields, asset references, review status and append-only guarantees."
+      "rationale": "Preserve immutable source fields, asset references, review status and append-only guarantees.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "evidence_record_events",
       "destination": "executive_visuals.evidence_record_events",
       "disposition": "new_repository_required",
-      "rationale": "Preserve event ordering and actor identity; append-only history must not be synthesized or dropped."
+      "rationale": "Preserve event ordering and actor identity; append-only history must not be synthesized or dropped.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "creative_project_artifacts",
       "destination": "executive_visuals.creative_project_artifacts",
       "disposition": "existing_repository_import_supported_parity_required",
-      "rationale": "A PostgreSQL repository and legacy import method exist. Verify project identity, contiguous revisions, input/content hashes and creator identity."
+      "rationale": "A PostgreSQL repository and legacy import method exist. Verify project identity, contiguous revisions, input/content hashes and creator identity.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "creative_graph_snapshots",
       "destination": "executive_visuals.creative_graph_snapshots",
       "disposition": "new_repository_required",
-      "rationale": "No durable snapshot repository confirmed. Preserve immutable revisions and graph hashes."
+      "rationale": "No durable snapshot repository confirmed. Preserve immutable revisions and graph hashes.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "audit_events",
       "destination": "executive_visuals.audit_events",
       "disposition": "new_repository_required",
-      "rationale": "Do not conflate product audit history with Supabase security events. Preserve append-only records and actor/subject scope."
+      "rationale": "Do not conflate product audit history with Supabase security events. Preserve append-only records and actor/subject scope.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "timelines",
       "destination": "executive_visuals.timelines",
       "disposition": "new_repository_required",
-      "rationale": "No durable timeline repository confirmed. Preserve timeline JSON, OTIO payloads and revisions."
+      "rationale": "No durable timeline repository confirmed. Preserve timeline JSON, OTIO payloads and revisions.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "reviews",
       "destination": "executive_visuals.reviews",
       "disposition": "new_repository_required",
-      "rationale": "Preserve reviewer identity, asset hash, timecode, decisions and resolution state."
+      "rationale": "Preserve reviewer identity, asset hash, timecode, decisions and resolution state.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "consents",
       "destination": "executive_visuals.consents",
       "disposition": "new_repository_required",
-      "rationale": "Consent evidence and revocation/expiry timestamps require exact preservation."
+      "rationale": "Consent evidence and revocation/expiry timestamps require exact preservation.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "video_pipeline_checkpoints",
       "destination": "Neon video workflow domain (candidate only)",
       "disposition": "semantic_mapping_required",
-      "rationale": "Reconcile checkpoint idempotency, input hashes, output references and approval identity with the cloud pipeline before mapping."
+      "rationale": "Reconcile checkpoint idempotency, input hashes, output references and approval identity with the cloud pipeline before mapping.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "transformation_plans",
       "destination": "executive_visuals.transformation_plans",
       "disposition": "new_repository_required",
-      "rationale": "Current implementation creates this schema in SQLite. Preserve approval, rights/consent confirmations, budget and execution state."
+      "rationale": "Current implementation creates this schema in SQLite. Preserve approval, rights/consent confirmations, budget and execution state.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "control_remediation_actions",
       "destination": "executive_visuals.control_remediation_actions",
       "disposition": "new_repository_required",
-      "rationale": "Preserve status transitions, owner/project scope, due dates and uniqueness rules."
+      "rationale": "Preserve status transitions, owner/project scope, due dates and uniqueness rules.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "control_remediation_evidence",
       "destination": "executive_visuals.control_remediation_evidence",
       "disposition": "new_repository_required",
-      "rationale": "Preserve evidence references and hashes; verify referenced objects exist in private storage."
+      "rationale": "Preserve evidence references and hashes; verify referenced objects exist in private storage.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "control_remediation_history",
       "destination": "executive_visuals.control_remediation_history",
       "disposition": "new_repository_required",
-      "rationale": "Preserve append-only status history, actors and event order."
+      "rationale": "Preserve append-only status history, actors and event order.",
+      "targetSystem": "supabase-postgres"
     },
     {
       "sourceTable": "user_access_controls",
       "destination": "executive_visuals.user_access_controls",
       "disposition": "new_repository_required",
-      "rationale": "Preserve disabled state, reason, changer identity and timestamp; fail closed if identity mapping is unresolved."
+      "rationale": "Preserve disabled state, reason, changer identity and timestamp; fail closed if identity mapping is unresolved.",
+      "targetSystem": "supabase-postgres"
     }
   ]
 }
