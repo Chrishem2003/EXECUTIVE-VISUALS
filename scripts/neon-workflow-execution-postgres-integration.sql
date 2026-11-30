@@ -149,14 +149,27 @@ SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive
   \echo 'Approval wait did not atomically block and release the queue lease'
   \quit 1
 \endif
-SELECT (NOT has_function_privilege('executive_visuals_api_login',
-  'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
+SELECT (
+  has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
-  'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
+    'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
-  'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
+    'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
   AND has_function_privilege('executive_visuals_worker_login',
-  'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
+    'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
+  AND has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
 ) AS grants_valid \gset
 \if :grants_valid
 \else
