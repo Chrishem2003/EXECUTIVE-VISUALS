@@ -70,3 +70,39 @@ test("premium provider never submits when atomic customer credit reservation fai
   assert.equal(f.calls.includes("submit"), false);
   assert.equal(f.calls.includes("begin"), false);
 });
+
+
+test("FAL and Luma fail closed without exact-model commercial preflight", async () => {
+  for (const provider of ["fal", "luma"]) {
+    const f = fixture();
+    f.job.input.provider = provider;
+    f.job.input.model = provider + "-model";
+    f.adapter.provider = provider;
+    f.adapter.model = provider + "-model";
+    f.adapter.preflight = undefined;
+    await assert.rejects(
+      () => executeCloudVideoGenerationJob({
+        job: f.job, workerId: "worker-1", ledger: f.ledger, adapter: f.adapter,
+        customerCredits: f.customerCredits, assertLease: async () => true
+      }),
+      error => error.code === "VIDEO_PREFLIGHT_REQUIRED"
+    );
+    assert.equal(f.calls.includes("submit"), false);
+  }
+});
+
+test("Runway fails closed unless its approved workflow quote already reserved customer credits", async () => {
+  const f = fixture();
+  f.job.input.provider = "runway";
+  f.job.input.model = "gen4.5";
+  f.adapter.provider = "runway";
+  f.adapter.model = "gen4.5";
+  await assert.rejects(
+    () => executeCloudVideoGenerationJob({
+      job: f.job, workerId: "worker-1", ledger: f.ledger, adapter: f.adapter,
+      customerCredits: f.customerCredits, assertLease: async () => true
+    }),
+    error => error.code === "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED"
+  );
+  assert.equal(f.calls.includes("submit"), false);
+});
