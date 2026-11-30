@@ -6,7 +6,7 @@ function id(value,label){if(!UUID.test(String(value||"")))throw new Error(label+
 function text(value,label,max){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and bounded.");return value;}
 function metadata(value){if(!object(value)||Buffer.byteLength(JSON.stringify(value),"utf8")>8192)throw new Error("Workflow asset metadata must be a JSON object no larger than 8 KiB.");return value;}
 
-export function createNeonWorkflowAssetRepository({pool}={}){
+export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
  if(!pool||typeof pool.query!=="function")throw new Error("Neon workflow asset repository requires a PostgreSQL pool.");
  async function query(sql,values=[]){
   try{return await pool.query(sql,values);}
@@ -34,6 +34,8 @@ export function createNeonWorkflowAssetRepository({pool}={}){
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>262144000)throw new Error("Workflow asset byte size is outside the 250 MiB limit.");
    if(!HASH.test(String(sha256||"")))throw new Error("Workflow asset SHA-256 is invalid.");
    text(originalName,"Original filename",240);metadata(details);
+   if(typeof storage?.verifyObject!=="function")throw fail("Private object verification is required before workflow asset registration.","NEON_WORKFLOW_ASSET_STORAGE_NOT_CONFIGURED");
+   await storage.verifyObject(objectPath,{expectedSize:byteSize,expectedSha256:sha256.toLowerCase(),contentType:mediaType});
    const result=await query("select * from executive_visuals.register_workflow_asset_v1($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bigint,$7,$8,$9::jsonb)",
     [assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256.toLowerCase(),originalName,JSON.stringify(details)]);
    const row=result.rows?.[0];
