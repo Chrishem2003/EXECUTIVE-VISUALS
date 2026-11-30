@@ -57,6 +57,8 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
 import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
+import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
+import { evaluateStagingSqliteInspectionAccess } from "./staging-sqlite-inspection-policy.mjs";
 import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -1245,6 +1247,42 @@ export function createAppServer() {
             void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
+        }
+        if(path==="/api/admin/operations/sqlite-source-inspection"&&req.method==="GET"){
+          const access=evaluateStagingSqliteInspectionAccess({
+            serviceId:process.env.RENDER_SERVICE_ID||"",
+            enabled:process.env.STAGING_SQLITE_INSPECTION_ENABLED==="true",
+            user
+          });
+          if(!access.allowed){
+            if(access.reason==="recent_owner_mfa_required"){
+              fail(res,403,"OWNER_REAUTH_REQUIRED","Complete owner MFA again before inspecting the staging database.");return;
+            }
+            fail(res,404,"NOT_FOUND","API route not found.");return;
+          }
+          if(!rateAllowed("sqlite-source-inspection:"+user.id,1,5*60*1000)){
+            fail(res,429,"RATE_LIMITED","A staging database inspection was run recently. Wait five minutes before retrying.");return;
+          }
+          try{
+            const report=await inspectSqliteMigrationSource(DB_FILE);
+            if(report.integrity.quickCheck!=="ok"||report.integrity.foreignKeyViolationCount>0){
+              res.setHeader("cache-control","no-store");
+              send(res,409,{code:"SQLITE_SOURCE_INTEGRITY_FAILED",message:"The staging SQLite source failed its read-only integrity checks. No migration should proceed.",report},cors);return;
+            }
+            void writeSupabaseSecurityEvent({
+              supabaseUrl:process.env.SUPABASE_URL,
+              serviceRoleKey:SUPABASE_SERVER_KEY,
+              actorId:user.id,
+              eventType:"staging.sqlite_source_inspected",
+              subjectId:"canonical-staging-sqlite",
+              assuranceLevel:user.assuranceLevel||"aal2",
+              details:{tableCount:report.summary.tableCount,totalRows:report.summary.totalRows,sourceSha256:report.source.sha256}
+            }).catch(()=>{});
+            res.setHeader("cache-control","no-store");
+            send(res,200,{ok:true,environment:"canonical-staging",database:"sqlite",report},cors);return;
+          }catch(error){
+            fail(res,503,error.code||"SQLITE_SOURCE_INSPECTION_FAILED","The staging SQLite source could not be inspected safely.");return;
+          }
         }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
