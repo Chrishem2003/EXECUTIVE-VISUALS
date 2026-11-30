@@ -71,7 +71,8 @@ export function createNeonStagingProviderAdapters({
     }
     const commercialPolicy = commercialPolicies.find(policy => policy?.provider === provider && policy?.model === model && policy?.operation === "video.generate");
     const creditsPerUsd = Number(commercialPolicy?.creditsPerUsd || env.NEON_CUSTOMER_CREDITS_PER_USD) || null;
-    if (!commercialPolicy || !Number.isSafeInteger(creditsPerUsd) || creditsPerUsd < 1 || !Number.isFinite(commercialPolicy.targetGrossMargin)) {
+    if (!commercialPolicy || !Number.isSafeInteger(creditsPerUsd) || creditsPerUsd < 1 || creditsPerUsd > 1000000000 ||
+        !Number.isFinite(commercialPolicy.targetGrossMargin) || commercialPolicy.targetGrossMargin < 0 || commercialPolicy.targetGrossMargin > 0.9) {
       throw new Error("An exact-model server-owned commercial pricing policy, target gross margin and positive customer-credit conversion are required for " + provider + ":" + model + ".");
     }
     return createProviderOperationCostResolver({
