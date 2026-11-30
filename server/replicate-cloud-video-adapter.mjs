@@ -51,14 +51,14 @@ export function createReplicateCloudVideoAdapter({
    if((input.referenceAssetIds?.length||input.referenceImageDataUrl)&&typeof prepareInput!=="function")throw fail("Replicate reference media requires an owner-scoped asset resolver.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
    return typeof prepareInput==="function"?await prepareInput(input,context):input;
   },
-  async preflight(input){
+  async preflight(input,{job}={}){
    if(!input||input.provider!=="replicate"||input.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
    const seconds=Number(input.providerInput?.durationSeconds??input.durationSeconds);
    if(!Number.isFinite(seconds)||seconds<=0||seconds>180)throw fail("Replicate requires a bounded duration before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   const quote=await resolveActualCost({mode:"estimate",provider:"replicate",model:selectedModel,input,usage:{predictTimeSeconds:seconds}});
+   const quote=await resolveActualCost({mode:"estimate",provider:"replicate",model:selectedModel,input,usage:{predictTimeSeconds:seconds},maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||typeof quote.currency!=="string"||!quote.pricingVersion)
     throw fail("Replicate requires a current source-backed exact-model operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return Object.freeze({estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model:selectedModel,pricingVersion:quote.pricingVersion,estimated:true,billable:false});
+   return Object.freeze({estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model:selectedModel,pricingVersion:quote.pricingVersion,estimated:true,billable:false});
   },
   async submit(input,{signal}={}){
    if(!enabled)throw fail("Replicate execution is disabled.","VIDEO_GATEWAY_DISABLED");
