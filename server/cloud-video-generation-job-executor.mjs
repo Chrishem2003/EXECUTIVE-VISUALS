@@ -207,7 +207,8 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Provider completed without a bounded output collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
   }
   let cost;
-  try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
+  await ensureLease();
+  try { cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
   catch { throw fail("Actual provider cost could not be verified; budget remains reserved for review.", "VIDEO_BUDGET_COST_UNRESOLVED"); }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   const approved = job.estimated_cost;
