@@ -9,8 +9,9 @@ import { inspectSqliteSchema } from "../sqlite-schema-inspection.mjs";
 test("SQLite schema inspection returns schema metadata and counts without row values", async () => {
   const directory = await mkdtemp(join(tmpdir(), "ev-schema-inspection-"));
   const filename = join(directory, "source.sqlite");
+  let db;
   try {
-    const db = new DatabaseSync(filename);
+    db = new DatabaseSync(filename);
     db.exec(`
       PRAGMA foreign_keys = ON;
       CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL, password_hash TEXT);
@@ -42,6 +43,7 @@ test("SQLite schema inspection returns schema metadata and counts without row va
     assert.equal(serialized.includes("private@example.test"), false);
     assert.equal(serialized.includes("secret-hash-must-not-leak"), false);
   } finally {
+    db?.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
