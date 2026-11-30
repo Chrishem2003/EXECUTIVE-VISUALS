@@ -52,12 +52,18 @@ export function createReplicateCloudVideoAdapter({
    if((input.referenceAssetIds?.length||input.referenceImageDataUrl)&&typeof prepareInput!=="function")throw fail("Replicate reference media requires an owner-scoped asset resolver.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
    return typeof prepareInput==="function"?await prepareInput(input,context):input;
   },
+  async preflight(input){
+   if(!input||input.provider!=="replicate"||input.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
+   const seconds=Number(input.durationSeconds),rate=Number(costPerSecond);
+   if(!Number.isFinite(seconds)||seconds<=0||seconds>180||!Number.isFinite(rate)||rate<=0||!pricingVersion)throw fail("Replicate requires a bounded duration and current versioned cost schedule before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
+   return Object.freeze({estimatedUsd:Math.round(seconds*rate*1e6)/1e6,currency:"USD",model:selectedModel,pricingVersion,estimated:true});
+  },
   async submit(input,{signal}={}){
    if(!enabled)throw fail("Replicate execution is disabled.","VIDEO_GATEWAY_DISABLED");
    if(!allowRemote)throw fail("Replicate remote execution requires explicit opt-in.","VIDEO_GATEWAY_REMOTE_DISABLED");
    if(input?.provider!=="replicate"||input?.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
-   if(!input.approvedQuoteId||!input.reservationId)throw fail("An approved quote and completed reservations are required before provider submission.","VIDEO_EXECUTION_GATES_MISSING");
-   const payload={version,input:input.providerInput||input.input||{}};
+   if(!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("Replicate requires a server-validated providerInput object.","VIDEO_JOB_INPUT_INVALID");
+   const payload={version,input:input.providerInput};
    if(webhookUrl){
     const u=new URL(webhookUrl);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw fail("Replicate webhook URL must be a clean HTTPS URL.","VIDEO_ADAPTER_CONFIGURATION_INVALID");
     payload.webhook=u.toString();payload.webhook_events_filter=["completed"];
