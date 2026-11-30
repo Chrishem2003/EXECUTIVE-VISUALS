@@ -27,17 +27,37 @@ function orderGraph(snapshot){
     incoming.get(edge.targetNodeId).push(edge);
     outgoing.get(edge.sourceNodeId).push(edge.targetNodeId);
   }
-  const indegree=new Map([...incoming].map(([id,edges])=>[id,edges.length]));
-  const ready=[...nodes.keys()].filter(id=>indegree.get(id)===0);
-  const ordered=[];
-  while(ready.length){
-    const id=ready.shift();ordered.push(nodes.get(id));
-    for(const next of outgoing.get(id)){
-      indegree.set(next,indegree.get(next)-1);
-      if(indegree.get(next)===0)ready.push(next);
+  const planned=Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:
+    Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:null;
+  let selected;
+  if(planned){
+    if(planned.length<1||planned.length>500||new Set(planned).size!==planned.length||
+       planned.some(id=>typeof id!=="string"||!nodes.has(id))){
+      throw fail("Workflow run plan contains invalid or duplicate node identifiers.","WORKFLOW_RUN_PLAN_INVALID");
     }
+    selected=planned;
+    const position=new Map(selected.map((id,index)=>[id,index]));
+    for(const id of selected)for(const edge of incoming.get(id)){
+      if(position.has(edge.sourceNodeId)&&position.get(edge.sourceNodeId)>=position.get(id)){
+        throw fail("Workflow run plan violates a dependency edge.","WORKFLOW_RUN_PLAN_INVALID");
+      }
+    }
+  }else{
+    const indegree=new Map([...incoming].map(([id,edges])=>[id,edges.length]));
+    const ready=[...nodes.keys()].filter(id=>indegree.get(id)===0);
+    selected=[];
+    while(ready.length){
+      const id=ready.shift();selected.push(id);
+      for(const next of outgoing.get(id)){
+        indegree.set(next,indegree.get(next)-1);
+        if(indegree.get(next)===0)ready.push(next);
+      }
+    }
+    if(selected.length!==nodes.size)throw fail("Workflow graph contains a dependency cycle.","WORKFLOW_GRAPH_CYCLE");
   }
-  if(ordered.length!==nodes.size)throw fail("Workflow graph contains a dependency cycle.","WORKFLOW_GRAPH_CYCLE");
+  const included=new Set(selected);
+  const ordered=selected.map(id=>nodes.get(id));
+  for(const id of selected)incoming.set(id,incoming.get(id).filter(edge=>included.has(edge.sourceNodeId)));
   return {ordered,incoming};
 }
 
@@ -102,7 +122,7 @@ export function createNeonWorkflowWorker({
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
     const outputs=new Map();
-    for(const [nodeId,row] of checkpoints)if(row.status==="completed"&&object(row.output))outputs.set(nodeId,row.output);
+    for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null;
     const heartbeat=setInterval(async()=>{
