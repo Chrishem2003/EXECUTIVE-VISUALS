@@ -50,13 +50,13 @@ export function createNeonWorkflowExecutionApplication({
        !UUID.test(String(actorId||""))||!UUID.test(String(projectId||""))){
       return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow, run, account and project identifiers are required."}}};
     }
+    if(!await allowed(authorizeProjectWrite,{actorId,projectId}))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     if(await isDispatchReady()!==true){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
     }
     try{validateSnapshot({snapshot,snapshotHash,nodes});}
     catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
     if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
-    if(!await allowed(authorizeProjectWrite,{actorId,projectId}))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     try{
       const receipt=await repository.create({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts});
       await audit(actorId,"workflow.neon_execution_created","workflow_run",runId,
@@ -104,8 +104,8 @@ export function createNeonWorkflowExecutionApplication({
        typeof approvalKey!=="string"||approvalKey.length<8||approvalKey.length>180){
       return {status:400,body:{error:{code:"WORKFLOW_APPROVAL_INPUT_INVALID",message:"Valid workflow, approver, owner, project, node and idempotency identifiers are required."}}};
     }
-    if(isDispatchReady()!==true)return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
     if(!await allowed(authorizeProjectApproval,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+    if(await isDispatchReady()!==true)return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
     try{
       const execution=await repository.get({runId,ownerId});
       if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
