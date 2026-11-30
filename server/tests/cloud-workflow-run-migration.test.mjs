@@ -11,7 +11,7 @@ test("workflow enqueue is one transaction and creates queue, run, nodes and even
   assert.match(sql, /INSERT INTO executive_visuals\.workflow_runs/);
   assert.match(sql, /INSERT INTO executive_visuals\.workflow_node_runs/);
   assert.match(sql, /INSERT INTO executive_visuals\.job_events/);
-  assert.equal((sql.match(/CREATE OR REPLACE FUNCTION/g) || []).length, 1);
+  assert.equal((sql.match(/CREATE OR REPLACE FUNCTION/g) || []).length, 2);
 });
 
 test("workflow enqueue validates owner/editor scope, source revision and duplicate node IDs", () => {
