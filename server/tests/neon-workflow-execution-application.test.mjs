@@ -17,7 +17,7 @@ const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pendi
 function fixture({ready=false,write=true,read=true,approve=true,execution=null}={}){
  const calls=[];
  const repository={
-  async create(input){calls.push(["create",input]);return{runId,jobId:job,status:"queued",replayed:false};},
+  async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false};},
   async list(input){calls.push(["list",input]);return[];},
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
@@ -81,18 +81,18 @@ test("lists durable workflow history only after project read authorization",asyn
 
 test("reads durable execution only after project read authorization and owner scoping",async()=>{
  const f=fixture({read:false});
- assert.equal((await f.app.get({runId,actorId:owner,projectId:project})).status,404);
+ assert.equal((await f.app.get({runId:run,actorId:owner,projectId:project})).status,404);
  assert.equal(f.calls.length,0);
  const allowed=fixture();
  const result=await allowed.app.get({runId,actorId:owner,projectId:project});
  assert.equal(result.status,200);
  assert.equal(result.body.backend,"neon-postgres");
- assert.deepEqual(allowed.calls[0],["get",{runId,ownerId:owner}]);
+ assert.deepEqual(allowed.calls[0],["get",{runId:run,ownerId:owner}]);
 });
 
 test("approval resume requires readiness, reviewer authorization, pending checkpoint and a stable key",async()=>{
  const f=fixture({ready:true});
- const result=await f.app.approve({runId,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"});
+ const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"});
  assert.equal(result.status,202);
  const call=f.calls.find(item=>item[0]==="resume")[1];
  assert.equal(call.approverId,actor);
