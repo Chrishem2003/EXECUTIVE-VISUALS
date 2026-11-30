@@ -432,3 +432,20 @@ test("direct provider families require credentials, exact rate cards, private in
  assert.equal(audio,undefined,"ElevenLabs stays non-selectable until its audio service and authenticated routes are actually composed");
  for(const result of [replicate,veo,heygen])assert.equal(JSON.stringify(result).includes("secret"),false);
 });
+
+test("Replicate provider readiness accepts the existing REPLICATE_API_KEY alias without exposing it",()=>{
+ const catalog=getProviderCatalog({
+  REPLICATE_API_KEY:"replicate-test-secret",
+  REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",
+  REPLICATE_VIDEO_MODEL:"owner/model",REPLICATE_VIDEO_VERSION:"a".repeat(64),
+  REPLICATE_RATE_CARD_READY:"true",REPLICATE_VIDEO_STAGING_ACCEPTED:"true",
+  PRIVATE_VIDEO_OUTPUT_INGESTION_READY:"true",
+  CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
+  VIDEO_GATEWAY_ALLOW_REMOTE:"true"
+ });
+ const provider=catalog.providers.find(item=>item.id==="video-replicate");
+ assert.equal(provider.status,"ready");
+ assert.equal(provider.model,"owner/model");
+ assert.equal(provider.availableModels[0].available,true);
+ assert.equal(JSON.stringify(catalog).includes("replicate-test-secret"),false);
+});
