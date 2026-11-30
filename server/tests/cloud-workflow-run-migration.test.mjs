@@ -28,6 +28,8 @@ test("workflow enqueue is idempotent and restricted to the server service role",
   assert.match(sql, /idempotency_key = 'workflow-run:'/);
   assert.match(sql, /WORKFLOW_RUN_IDEMPOTENCY_CONFLICT/);
   assert.match(sql, /WORKFLOW_RUN_NODE_REPLAY_CONFLICT/);
+  assert.match(sql, /r\.node_id = n\.value->>'nodeId'/);
+  assert.equal(/r\.status = n\.value->>'status'/.test(sql), false);
   assert.match(sql, /SECURITY DEFINER/);
   assert.match(sql, /SET search_path = pg_catalog, executive_visuals/);
   assert.match(sql, /REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC, anon, authenticated/);
