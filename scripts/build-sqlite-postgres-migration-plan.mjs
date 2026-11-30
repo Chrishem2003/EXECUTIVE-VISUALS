@@ -151,6 +151,7 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
       total: planTables.length,
       excludedSecurityMaterial: excluded.length,
       existingTargetSchemas: planTables.filter(table => table.targetSchemaStatus === "exists").length,
+      candidateTargetSchemas: planTables.filter(table => table.targetSchemaStatus === "candidate-existing").length,
       missingTargetSchemas: planTables.filter(table => table.targetSchemaStatus === "missing").length,
       repositoriesStillRequired: planTables.filter(table => ["adapter-not-found", "schema-and-repository-required", "identity-mapping-only"].includes(table.targetRepositoryStatus)).length,
       requiringMigrationOrReconciliation: blockers.length
