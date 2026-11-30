@@ -46,3 +46,18 @@ test("commercial resolver returns maximum customer credits for the approved prov
   assert.equal(quote.maximumCustomerCredits,449);
   assert.ok(quote.maximumCustomerCredits>=quote.estimatedCustomerCredits);
 });
+
+
+test("commercial resolver does not invent a maximum reserve without an approved spend ceiling", async () => {
+  const pricingRecords=[{provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}];
+  const resolve=createProviderOperationCostResolver({
+    pricingRecords,provider:"replicate",model:"owner/video-model",operation:"video.generate",unit:"seconds",
+    usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd:100,
+    commercialPolicy:{targetGrossMargin:0.5,creditsPerUsd:100},
+    now:()=>new Date("2026-11-30T00:00:00Z")
+  });
+  const quote=await resolve({mode:"estimate",input:{providerInput:{durationSeconds:4}}});
+  assert.equal(quote.estimatedCustomerCredits>0,true);
+  assert.equal(quote.maximumCustomerCredits,undefined);
+  assert.equal(quote.maximumProviderCostUsd,undefined);
+});
