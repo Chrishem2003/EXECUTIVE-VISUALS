@@ -10,7 +10,7 @@ const LOCK_KEY = "executive_visuals:neon_schema_migrations";
 
 function normalizeMigrationSql(source, filename) {
   let sql = String(source).replace(/^\uFEFF/, "").trim();
-  sql = sql.replace(/^begin\s*;\s*/i, "").replace(/commit\s*;\s*$/i, "").trim();
+  sql = sql.replace(/^((?:\s*--[^\n]*(?:\n|$))*)begin\s*;/i, "$1").replace(/commit\s*;\s*$/i, "").trim();
   if (!sql) throw new Error(`Migration ${filename} is empty.`);
   if (/^(begin|commit)\s*;/im.test(sql)) {
     throw new Error(`Migration ${filename} contains nested transaction control; split it into a single top-level transaction.`);
