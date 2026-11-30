@@ -36,7 +36,7 @@ function connectedValues(node,dependencies){
  * Neon asset, approval, budget, provider-idempotency and settlement adapters
  * are registered. This adapter never calls a provider or touches SQLite.
  */
-export function createNeonWorkflowNodeExecutor(){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null}={}){
   return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease}={}){
     if(signal?.aborted)throw blocked("Workflow execution was aborted before node evaluation.","WORKFLOW_CANCELLED");
     if(typeof assertLease==="function")await assertLease();
@@ -54,6 +54,33 @@ export function createNeonWorkflowNodeExecutor(){
       if(collected.length>1000)throw blocked("Merge/batch node exceeds the 1,000-value limit.","WORKFLOW_BATCH_TOO_LARGE");
       output=outputFor(node,collected);
       output.items=collected;
+    }else if(node.kind==="upload"||node.kind==="reference"){
+      if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
+        throw blocked("Private workflow asset resolution is not configured in this runtime.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
+      }
+      const candidate=config.assetId??config.sourceAssetId??values.assetId??values.asset??values.media??values.image??values.video??values.audio??values.input;
+      if(typeof candidate!=="string"||!candidate.trim()){
+        throw blocked("Upload/reference nodes require one explicit saved asset ID.","WORKFLOW_ASSET_ID_REQUIRED");
+      }
+      const ownerId=String(job?.owner_id||run?.ownerId||""),projectId=String(job?.project_id||run?.projectId||"");
+      const asset=await assets.get({assetId:candidate,ownerId,projectId});
+      if(!asset)throw blocked("The referenced private asset is not available in this owner and project scope.","WORKFLOW_ASSET_NOT_FOUND");
+      try{
+        await storage.verifyObject(asset.objectPath,{expectedSize:Number(asset.byteSize),expectedSha256:asset.sha256,contentType:asset.mediaType});
+      }catch(error){
+        const integrityCodes=new Set(["NEON_OBJECT_SIZE_MISMATCH","NEON_OBJECT_SHA256_MISMATCH","NEON_OBJECT_MEDIA_TYPE_MISMATCH"]);
+        if(integrityCodes.has(error?.code)&&typeof assets.quarantine==="function"){
+          await assets.quarantine({assetId:asset.id,ownerId,projectId,reason:error.code});
+          throw blocked("Private asset integrity verification failed; the asset was quarantined.","WORKFLOW_ASSET_INTEGRITY_FAILED");
+        }
+        throw blocked("Private asset could not be verified from object storage.","WORKFLOW_ASSET_VERIFICATION_FAILED");
+      }
+      output=outputFor(node,asset.id);
+      output.asset=asset.id;output.assetId=asset.id;output.media=asset.id;
+      output.mediaType=asset.mediaType;output.sha256=asset.sha256;output.byteSize=Number(asset.byteSize);
+      if(asset.mediaType.startsWith("image/"))output.image=asset.id;
+      if(asset.mediaType.startsWith("video/"))output.video=asset.id;
+      if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
     }else if(node.kind==="approval"){
       throw blocked("Approval nodes are paused and resumed by the durable approval repository, not the node adapter.","WORKFLOW_APPROVAL_CONTROLLED");
     }else{
