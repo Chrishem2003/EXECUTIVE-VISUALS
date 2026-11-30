@@ -191,7 +191,7 @@ export function getProviderCatalog(env=process.env,media={ffmpeg:false,ffprobe:f
  const privateVideoReady=env.PRIVATE_VIDEO_OUTPUT_INGESTION_READY==="true";
  const replicateModel=String(env.REPLICATE_VIDEO_MODEL||"").trim();
  const replicateVersion=String(env.REPLICATE_VIDEO_VERSION||"").trim();
- const replicateConfigured=Boolean(env.REPLICATE_API_TOKEN&&replicateModel&&/^[a-f0-9]{64}$/i.test(replicateVersion)&&env.REPLICATE_RATE_CARD_READY==="true"&&env.REPLICATE_VIDEO_STAGING_ACCEPTED==="true"&&privateVideoReady&&workerReady);
+ const replicateConfigured=Boolean((env.REPLICATE_API_TOKEN||env.REPLICATE_API_KEY)&&replicateModel&&/^[a-f0-9]{64}$/i.test(replicateVersion)&&env.REPLICATE_RATE_CARD_READY==="true"&&env.REPLICATE_VIDEO_STAGING_ACCEPTED==="true"&&privateVideoReady&&workerReady);
  const replicate=gatewayState({id:"video-replicate",enabled:env.REPLICATE_VIDEO_ENABLED==="true",configured:replicateConfigured,url:"https://api.replicate.com",allowRemote:env.REPLICATE_VIDEO_ALLOW_REMOTE==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",model:replicateModel,provider:"replicate",capabilities:["video.generate"],reasonIfMissing:"Configure a pinned Replicate model version, API token, current exact-model rate card, private output ingestion and cloud worker."});
  replicate.availableModels=replicateConfigured?[{id:replicateModel,label:replicateModel,available:replicate.status==="ready",executionVerified:replicate.status==="ready",readiness:replicate.status,reason:replicate.reason}]:[];
  const veoModel=String(env.GOOGLE_VEO_MODEL||"veo-3.1-generate-001").trim();
