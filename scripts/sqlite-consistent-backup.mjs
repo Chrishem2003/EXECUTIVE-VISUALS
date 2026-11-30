@@ -204,8 +204,11 @@ export async function createSqliteConsistentBackup({
   }
 }
 
-/** Re-open a published backup and verify its file hash, integrity and row HMACs. */
-export async function verifySqliteConsistentBackup({ backupPath, manifestPath = backupPath + ".manifest.json", fingerprintKey, Database = DatabaseSync } = {}) {
+/** Re-open a published backup, verify it, then prove it can be restored to a scratch DB. */
+export async function verifySqliteConsistentBackup({
+  backupPath, manifestPath = backupPath + ".manifest.json", fingerprintKey,
+  Database = DatabaseSync, backupImpl = backup
+} = {}) {
   const key = validateKey(fingerprintKey);
   if (typeof backupPath !== "string" || !backupPath.trim()) throw fail("Backup path is required.", "SQLITE_BACKUP_PATH_REQUIRED");
   const filename = resolve(backupPath), manifestFilename = resolve(manifestPath);
@@ -215,9 +218,13 @@ export async function verifySqliteConsistentBackup({ backupPath, manifestPath = 
   }
   const keyId = createHash("sha256").update(key).digest("hex").slice(0,16);
   if (manifest.fingerprint?.keyId !== keyId) throw fail("Fingerprint key does not match the backup manifest.", "SQLITE_BACKUP_FINGERPRINT_KEY_MISMATCH");
+  const fileInfo = await stat(filename);
   const actualHash = await sha256File(filename);
-  if (actualHash !== manifest.backup?.sha256) throw fail("Backup file SHA-256 does not match its manifest.", "SQLITE_BACKUP_FILE_HASH_MISMATCH");
+  if (actualHash !== manifest.backup?.sha256 || fileInfo.size !== manifest.backup?.sizeBytes) {
+    throw fail("Backup file SHA-256 or size does not match its manifest.", "SQLITE_BACKUP_FILE_HASH_MISMATCH");
+  }
   const db = new Database(filename, { readOnly: true, timeout: 5000 });
+  let restoreDirectory;
   try {
     const inspected = inspectDatabase(db, key);
     if (JSON.stringify(inspected.tables) !== JSON.stringify(manifest.tables) ||
@@ -225,8 +232,31 @@ export async function verifySqliteConsistentBackup({ backupPath, manifestPath = 
         inspected.integrity.quickCheck !== "ok" || inspected.integrity.foreignKeyViolationCount !== 0) {
       throw fail("Backup row fingerprints, schema, counts or integrity differ from the manifest.", "SQLITE_BACKUP_CONTENT_MISMATCH");
     }
-    return { ok: true, backupPath: filename, sha256: actualHash, tableCount: inspected.summary.tableCount, totalRows: inspected.summary.totalRows, integrity: inspected.integrity };
-  } finally { db.close(); }
+
+    // Exercise a real SQLite Online Backup restore into an isolated scratch file.
+    restoreDirectory = await mkdtemp(resolve(dirname(filename), ".sqlite-restore-proof-"));
+    const restorePath = resolve(restoreDirectory, "restored.sqlite");
+    await backupImpl(db, restorePath, { rate: 128 });
+    await chmod(restorePath, 0o600);
+    const restoredDb = new Database(restorePath, { readOnly: true, timeout: 5000 });
+    let restored;
+    try { restored = inspectDatabase(restoredDb, key); }
+    finally { restoredDb.close(); }
+    if (JSON.stringify(restored.tables) !== JSON.stringify(manifest.tables) ||
+        JSON.stringify(restored.summary) !== JSON.stringify(manifest.summary) ||
+        restored.integrity.quickCheck !== "ok" || restored.integrity.foreignKeyViolationCount !== 0) {
+      throw fail("Scratch restore failed schema, row-count, keyed fingerprint or integrity parity.", "SQLITE_BACKUP_RESTORE_PARITY_FAILED");
+    }
+    return {
+      ok: true, backupPath: filename, sha256: actualHash,
+      tableCount: inspected.summary.tableCount, totalRows: inspected.summary.totalRows,
+      integrity: inspected.integrity,
+      restoreProof: { ok: true, method: "sqlite-online-backup-api", scratchDatabaseRemoved: true }
+    };
+  } finally {
+    db.close();
+    if (restoreDirectory) await rm(restoreDirectory, { recursive: true, force: true });
+  }
 }
 
 async function main() {
