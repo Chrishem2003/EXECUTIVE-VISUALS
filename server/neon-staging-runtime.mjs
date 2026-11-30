@@ -64,7 +64,7 @@ export async function createNeonStagingRuntime({
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
     const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
-    const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
+    const workerRequested = workerAdapters !== null;
     const workflowWorkerRequested = env.NEON_WORKFLOW_WORKER_ENABLED === "true";
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
