@@ -44,6 +44,18 @@ test("reads only an owner-scoped execution and rejects malformed database data",
  await assert.rejects(invalid.get({runId,ownerId:id}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });
 
+test("lists only validated executions for the requested workflow owner",async()=>{
+ let values;
+ const rows=[{id:runId,workflowId,ownerId:id,projectId,snapshot,status:"completed"}];
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(_sql,v)=>{values=v;return{rows:[{executions:rows}]};}}});
+ assert.deepEqual(await repository.list({workflowId,ownerId:id}),rows);
+ assert.deepEqual(values,[workflowId,id]);
+ const hidden=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[]}]})}});
+ assert.deepEqual(await hidden.list({workflowId,ownerId:id}),[]);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...rows[0],ownerId:projectId}]}]})}});
+ await assert.rejects(invalid.list({workflowId,ownerId:id}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+});
+
 test("approval resume requires explicit approver evidence and returns idempotent queue receipts",async()=>{
  let call;
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{job_id:projectId,status:"queued",replayed:false}]};}}});
@@ -88,11 +100,11 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
 });
 
 test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
- const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
- const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_resume_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
  const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
  assert.equal((await workerRepository.checkReadiness()).ready,true);
  assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
