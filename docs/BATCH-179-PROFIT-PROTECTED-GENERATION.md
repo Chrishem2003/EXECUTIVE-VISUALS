@@ -32,6 +32,7 @@ The customer price is rounded upward to USD micros, then converted to credits us
 ## Safety and rollout
 
 - Provider estimates are never settlement evidence.
+- Replicate, Google Veo and HeyGen require commercial preflight, customer-credit reservation and evidence-based settlement. FAL and Luma are also fail-closed at the worker boundary until exact-model commercial preflight is implemented. Runway requires a consumed approved workflow quote with its linked customer-credit reservation.
 - Do not apply a generic rate across models, endpoints, dimensions or units.
 - No automatic paid fallback or model substitution.
 - Customer credit pricing must not be inferred from provider cost alone.
