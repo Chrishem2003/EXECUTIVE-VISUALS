@@ -285,20 +285,35 @@ const creativeArtifactPersistence=()=>creativeArtifactsPostgres
  ?{backend:"supabase-postgres",runtimeStorage:"supabase-postgres",durableAcrossDeploys:true}
  :{backend:"sqlite",runtimeStorage:DATA_DIR_PERSISTENCE,durableAcrossDeploys:false};
 const creativeArtifactBackfillProjects=new Set();
-async function ensureCreativeArtifactBackfill(projectId){
+async function resolveCreativeArtifactProject(projectId,actorId,{write=false}={}){
+ if(cloudProjectsPostgresEnabled){
+  if(!cloudProjectRepository)throw Object.assign(new Error("Durable project repository is unavailable."),{code:"CLOUD_PROJECT_DATABASE_UNAVAILABLE"});
+  const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+  if(!access)throw Object.assign(new Error("Project not found or not accessible."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
+  if(write&&!["owner","editor"].includes(access.accessRole))throw Object.assign(new Error("Owner or editor access is required."),{code:"CREATIVE_ARTIFACT_EDITOR_REQUIRED"});
+  const project=await cloudProjectRepository.get({ownerId:actorId,projectId});
+  if(!project)throw Object.assign(new Error("Durable project was not found."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
+  return {id:project.id,owner_id:project.ownerId,name:project.name,description:project.description||"",access_role:access.accessRole};
+ }
+ const project=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
+ if(!project||!getProjectAccess(db,actorId,projectId))throw Object.assign(new Error("Project not found or not accessible."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
+ if(write&&!canWriteProject(db,actorId,projectId))throw Object.assign(new Error("Owner or editor access is required."),{code:"CREATIVE_ARTIFACT_EDITOR_REQUIRED"});
+ return project;
+}
+async function ensureCreativeArtifactBackfill(projectId,actorId,projectContext=null){
  if(!creativeArtifactsPostgres||creativeArtifactBackfillProjects.has(projectId))return;
  await creativeArtifactsPostgres.checkReadiness();
- const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
- if(!localProject)throw Object.assign(new Error("Local project was not found for creative artifact backfill."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
- const legacyArtifacts=listCreativeProjectArtifactsForMigration(db,{projectId});
- await creativeArtifactsPostgres.importLegacyArtifacts({projectId,ownerId:localProject.owner_id,projectName:localProject.name,projectDescription:localProject.description,artifacts:legacyArtifacts});
+ const project=projectContext||await resolveCreativeArtifactProject(projectId,actorId);
+ const localProject=db.prepare("SELECT id,owner_id FROM projects WHERE id=?").get(projectId);
+ const legacyArtifacts=localProject&&localProject.owner_id===project.owner_id
+  ?listCreativeProjectArtifactsForMigration(db,{projectId}):[];
+ await creativeArtifactsPostgres.importLegacyArtifacts({projectId,ownerId:project.owner_id,projectName:project.name,projectDescription:project.description,artifacts:legacyArtifacts});
  creativeArtifactBackfillProjects.add(projectId);
 }
 async function ensureCreativeArtifactWriter(projectId,createdBy){
- if(!creativeArtifactsPostgres)return;
- const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
- if(!localProject)throw Object.assign(new Error("Local project was not found for creative artifact persistence."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
- await creativeArtifactsPostgres.assertWriter({projectId,ownerId:localProject.owner_id,createdBy,projectName:localProject.name,projectDescription:localProject.description});
+ const project=await resolveCreativeArtifactProject(projectId,createdBy,{write:true});
+ if(creativeArtifactsPostgres)await creativeArtifactsPostgres.assertWriter({projectId,ownerId:project.owner_id,createdBy,projectName:project.name,projectDescription:project.description});
+ return project;
 }
 let neonWorkflowNodeDispatch=null;
 let neonWorkflowJobLookup=null;
