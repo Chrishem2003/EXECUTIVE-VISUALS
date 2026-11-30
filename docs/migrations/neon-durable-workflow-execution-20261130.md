@@ -41,8 +41,10 @@ The isolated Neon staging runtime now composes the durable workflow execution re
 - Readiness verifies the live PostgreSQL role identity and checks both positive and negative function grants: API login must create/read/resume but cannot mutate worker checkpoints; worker login can mutate lease-fenced state but cannot create/read/resume API executions.
 - Runtime readiness probes all seven workflow tables/RPC contracts without making workflow dispatch available.
 - `workflowExecution.storageReady` reports whether migration 0015 and all required RPCs exist.
-- `workflowExecution.runtimeReady` and `dispatchReady` remain false until the application API and worker executor are ported from SQLite.
-- The explicit blocker is `SQLITE_EXECUTOR_NOT_PORTED` when storage is ready, or `NEON_WORKFLOW_MIGRATION_NOT_READY` otherwise.
+- `workflowExecution.runtimeReady` and `dispatchReady` remain false until workflow definitions, executor context, workspace/asset reads, worker composition, and usage settlement are ported from SQLite.
+- Readiness now exposes all cutover blockers: `SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED`, `SQLITE_EXECUTOR_NOT_PORTED`, `SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED`, `NEON_WORKFLOW_WORKER_NOT_COMPOSED`, and `WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED`. The primary blocker is `SQLITE_EXECUTOR_NOT_PORTED` when storage is ready, or a schema/role blocker otherwise.
 - This workflow-specific gate does not degrade unrelated Neon video runtime readiness.
 
-This is intentionally an adapter-composition milestone, not an execution cutover. Do not enable workflow dispatch or point the production API at this adapter until the SQLite-dependent executor context, asset/workspace reads, cancellation, lease heartbeats, output publication, usage accounting, and worker recovery are ported and tested.
+The API now has a feature-flagged creation boundary, durable detail-read fallback, owner-scoped run-history listing and reviewer-authorized generic approval routing. The creation and approval paths remain fail-closed while readiness reports the blockers above. Video-generation quote approvals are explicitly prevented from falling back to the legacy SQLite resume path.
+
+This is intentionally an adapter-composition and API-read-path milestone, not an execution cutover. Do not enable workflow dispatch or point the production API at this adapter until the SQLite-dependent executor context, asset/workspace reads, cancellation, lease heartbeats, output publication, usage accounting, and worker recovery are ported and tested.
