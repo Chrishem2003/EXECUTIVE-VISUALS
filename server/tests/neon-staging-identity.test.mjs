@@ -60,3 +60,25 @@ test("rejects the privileged database owner role for application runtime traffic
     requireEndpointBinding: true
   }), /dedicated executive_visuals_api_login role/);
 });
+
+test("accepts the separate worker login only when the worker runtime explicitly expects it", () => {
+  const workerEnv = {
+    ...base,
+    NEON_STAGING_DATABASE_NAME: "executive_visuals_clean",
+    NEON_DATABASE_URL: base.NEON_DATABASE_URL
+      .replace("executive_visuals_api_login", "executive_visuals_worker_login")
+      .replace("/executive_visuals?", "/executive_visuals_clean?")
+  };
+  assert.deepEqual(resolveNeonStagingIdentity({
+    env: workerEnv, requireEndpointBinding: true, expectedRole: "executive_visuals_worker_login"
+  }), {
+    branchName: "staging",
+    projectId: "hidden-boat-85273783",
+    branchId: "br-rapid-cherry-bemy096c",
+    endpointId: "ep-floral-bird-bew4kq75",
+    databaseName: "executive_visuals_clean"
+  });
+  assert.throws(() => resolveNeonStagingIdentity({
+    env: workerEnv, requireEndpointBinding: true
+  }), /dedicated executive_visuals_api_login role/);
+});
