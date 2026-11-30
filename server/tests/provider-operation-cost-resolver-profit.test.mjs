@@ -64,7 +64,10 @@ test("commercial resolver does not invent a maximum reserve without an approved 
 
 
 test("actual settlement honors the persisted commercial policy snapshot after worker restart", async () => {
-  const pricingRecords=[{provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}];
+  const pricingRecords=[
+    {provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1},
+    {provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r2",observedAt:"2026-11-29T00:00:00Z",expiresAt:"2026-12-02T00:00:00Z",unit:"seconds",amountPerUnit:0.5}
+  ];
   const resolve=createProviderOperationCostResolver({
     pricingRecords,provider:"replicate",model:"owner/video-model",operation:"video.generate",unit:"seconds",
     usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd:100,
@@ -72,7 +75,7 @@ test("actual settlement honors the persisted commercial policy snapshot after wo
     now:()=>new Date("2026-11-30T00:00:00Z")
   });
   const actual=await resolve({
-    mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}},
+    mode:"actual",providerTaskId:"replicate-task-1",task:{usage:{predictTimeSeconds:2}},pricingVersionSnapshot:"r1",
     commercialPolicySnapshot:{provider:"replicate",model:"owner/video-model",operation:"video.generate",
       operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,
       targetGrossMargin:0.7,minimumMarkup:0.25,creditsPerUsd:100}
