@@ -56,9 +56,9 @@ export function createNeonStagingProviderAdapters({
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
-  const replicateRequested = Boolean(String(env.REPLICATE_VIDEO_MODEL || "").trim() || env.REPLICATE_API_TOKEN);
-  const veoRequested = Boolean(String(env.GOOGLE_VEO_MODEL || "").trim() || env.GOOGLE_VEO_VIDEO_ENABLED === "true");
-  const heygenRequested = Boolean(String(env.HEYGEN_API_KEY || "").trim() || env.HEYGEN_VIDEO_ENABLED === "true");
+  const replicateRequested = env.REPLICATE_VIDEO_ENABLED === "true";
+  const veoRequested = env.GOOGLE_VEO_VIDEO_ENABLED === "true";
+  const heygenRequested = env.HEYGEN_VIDEO_ENABLED === "true";
   let operationPricing = [];
   try { operationPricing = JSON.parse(String(env.PROVIDER_OPERATION_RATE_CARDS_JSON || "[]")); } catch {}
   if (!Array.isArray(operationPricing)) operationPricing = [];
