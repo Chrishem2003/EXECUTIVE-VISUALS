@@ -311,6 +311,12 @@ if (cloudMediaJobsApiEnabled && (!cloudTimelineApiEnabled || AUTH_MODE !== "supa
 const cloudTimelineApi = cloudTimelineApiEnabled ? createCloudTimelineApi({
  url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,
  fetchImpl:globalThis.fetch,maxUploadBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,env:process.env,mediaJobsEnabled:cloudMediaJobsApiEnabled,
+ projectRepository:cloudProjectRepository||undefined,
+ authorize:cloudProjectRepository?async({ownerId,projectId,action})=>{
+  const access=await cloudProjectRepository.getAccess({ownerId,projectId});
+  if(!access)return false;
+  return action==="read"||["owner","editor"].includes(access.accessRole);
+ }:undefined,
  workflowNodeDispatch:input=>neonWorkflowNodeDispatch?neonWorkflowNodeDispatch(input):null,
  workflowNodeDispatchEnabled:()=>typeof neonWorkflowNodeDispatch==="function",
  workflowJobLookup:input=>neonWorkflowJobLookup?neonWorkflowJobLookup(input):null,
