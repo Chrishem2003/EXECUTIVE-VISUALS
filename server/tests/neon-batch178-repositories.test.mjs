@@ -33,3 +33,32 @@ test("Batch 178 tenant reads reject invalid owner IDs before acquiring a connect
  await assert.rejects(()=>repos.vectors.list({ownerId:"not-a-uuid",projectId,limit:10}),/Owner ID must be a UUID/);
  assert.equal(pool.calls.length,0);
 });
+
+
+test("Batch 178 readiness requires all tables, forced RLS and owner policies",async()=>{
+ const pool=mockPool();
+ pool.query=async()=>({rows:[{
+  audio:true,localization:true,vectors:true,
+  audio_forced_rls:true,localization_forced_rls:true,vectors_forced_rls:true,
+  audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:false
+ }]});
+ const repos=createNeonBatch178Repositories({pool});
+ const blocked=await repos.checkReadiness();
+ assert.equal(blocked.ready,false);
+ pool.query=async()=>({rows:[{
+  audio:true,localization:true,vectors:true,
+  audio_forced_rls:true,localization_forced_rls:true,vectors_forced_rls:true,
+  audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true
+ }]});
+ assert.equal((await repos.checkReadiness()).ready,true);
+});
+
+test("localization cannot be created without a project-bound voice consent reference",async()=>{
+ const pool=mockPool();
+ const repos=createNeonBatch178Repositories({pool});
+ await assert.rejects(()=>repos.localization.createLocale({
+  ownerId,projectId,sourceAssetId:"44444444-4444-4444-8444-444444444444",
+  targetLocale:"fr-FR",glossaryVersion:"g1",stages:[]
+ }),/Voice consent reference must be a UUID/);
+ assert.equal(pool.calls.length,0);
+});
