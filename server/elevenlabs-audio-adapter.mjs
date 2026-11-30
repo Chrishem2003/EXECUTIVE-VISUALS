@@ -27,7 +27,7 @@ export function createElevenLabsAudioAdapter({
  resolveAuthorizedAsset,
  getDubbingTask,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
- rateCard,rateCards=(()=>{try{return JSON.parse(String(process.env.ELEVENLABS_RATE_CARDS_JSON||"{}"));}catch{return {};}})(),
+ rateCard,rateCards=(()=>{try{const records=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));if(!Array.isArray(records))return {};return records.filter(card=>card?.provider==="elevenlabs").reduce((out,card)=>{out[card.operation]??={};out[card.operation][card.model]=card;return out;},{});}catch{return {};}})(),
  timeoutMs=60000
 }={}){
  if(typeof fetchImpl!=="function"||typeof authorizeAndReserve!=="function"||
@@ -47,10 +47,10 @@ export function createElevenLabsAudioAdapter({
    return responseType==="bytes"?new Uint8Array(await response.arrayBuffer()):await response.json();
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
- const rateCardFor=operation=>rateCards?.[operation]||rateCard;
+ const rateCardFor=(operation,model)=>rateCards?.[operation]?.[model]||rateCards?.[operation]||rateCard;
  async function execute({operation,input,estimate,run,usageFromResponse}){
   assertEnabled();
-  const selectedRateCard=rateCardFor(operation);
+  const selectedRateCard=rateCardFor(operation,input?.modelId);
   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
    throw fail("A verified, versioned exact-operation ElevenLabs rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
   const requestHash=sha({provider:"elevenlabs",operation,input,rateCardVersion:selectedRateCard.version});
@@ -115,7 +115,7 @@ export function createElevenLabsAudioAdapter({
    const sourceAudioSeconds=Number(sourceAsset.durationSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
     throw fail("Dubbing requires verified source-media duration from private asset metadata.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
-   const selectedRateCard=rateCardFor("dubbing.create");
+   const selectedRateCard=rateCardFor("dubbing.create","dubbing_v2");
    if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))throw fail("A verified, versioned ElevenLabs dubbing rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
    const input={sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,ownerId,projectId,sourceAudioSeconds};
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,rateCardVersion:selectedRateCard.version});
@@ -171,7 +171,7 @@ export function createElevenLabsAudioAdapter({
    }finally{clearTimeout(downloadTimer);}
    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType:"audio/wav",metadata:{projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
    if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
-   const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create")});
+   const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create","dubbing_v2")});
    if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
    return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:asset.assetId,settled:true});
   }
