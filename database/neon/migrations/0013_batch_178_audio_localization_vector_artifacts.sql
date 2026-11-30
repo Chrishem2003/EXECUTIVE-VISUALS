@@ -82,7 +82,7 @@ alter table executive_visuals.localization_locales force row level security;
 alter table executive_visuals.vector_design_artifacts enable row level security;
 alter table executive_visuals.vector_design_artifacts force row level security;
 
-do $
+do $rls$
 begin
  if not exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='provider_audio_submissions' and policyname='provider_audio_owner_scope') then
   create policy provider_audio_owner_scope on executive_visuals.provider_audio_submissions
@@ -99,7 +99,7 @@ begin
    using(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid)
    with check(owner_id=nullif(current_setting('app.owner_id',true),'')::uuid);
  end if;
-end $;
+end $rls$;
 
 grant select,insert,update on executive_visuals.provider_audio_submissions to executive_visuals_api_login;
 grant select,insert,update on executive_visuals.localization_locales to executive_visuals_api_login;
