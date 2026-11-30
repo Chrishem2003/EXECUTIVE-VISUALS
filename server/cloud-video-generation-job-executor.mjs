@@ -1,5 +1,6 @@
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const RETRYABLE_SUBMISSION_CODES = new Set(["RUNWAY_RATE_LIMITED", "RUNWAY_SERVER_ERROR"]);
+const COMMERCIAL_CREDIT_PROVIDERS = new Set(["fal", "luma", "replicate", "google-veo", "heygen"]);
 function jobInput(job) {
   const value = job?.input;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -68,13 +69,16 @@ export async function executeCloudVideoGenerationJob({
   if (typeof selectedIngestOutputs !== "function" || typeof selectedResolveActualCost !== "function") {
     throw fail("Provider-specific private output ingestion and authoritative cost resolution are mandatory.", "VIDEO_EXECUTION_GATES_MISSING");
   }
-  const commercialCreditProvider = ["replicate","google-veo","heygen"].includes(input.provider);
+  const commercialCreditProvider = COMMERCIAL_CREDIT_PROVIDERS.has(input.provider);
   if (commercialCreditProvider &&
       (typeof customerCredits?.reserveJob !== "function" || typeof customerCredits?.settleJob !== "function")) {
     throw fail("This provider requires atomic customer-credit reservation and settlement services before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
   }
   if (commercialCreditProvider && typeof selectedAdapter.preflight !== "function") {
     throw fail("This provider requires an exact-model commercial preflight quote before customer credits can be reserved.", "VIDEO_PREFLIGHT_REQUIRED");
+  }
+  if (input.provider === "runway" && !input.workflowQuoteId) {
+    throw fail("Runway jobs require a consumed, approved workflow quote with a linked customer-credit reservation before provider submission.", "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED");
   }
   await ensureLease();
 
@@ -105,7 +109,7 @@ export async function executeCloudVideoGenerationJob({
         throw fail("Provider preflight could not establish a safe generation quote; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
       }
       const reservedAmount = Number(job.estimated_cost?.amount);
-      const commercialPricingRequired = ["replicate","google-veo","heygen"].includes(input.provider);
+      const commercialPricingRequired = COMMERCIAL_CREDIT_PROVIDERS.has(input.provider);
       if (!preflightQuote || preflightQuote.billable !== false ||
           typeof preflightQuote.estimatedUsd !== "number" || !Number.isFinite(preflightQuote.estimatedUsd) ||
           preflightQuote.estimatedUsd < 0 || preflightQuote.currency !== job.estimated_cost?.currency ||
