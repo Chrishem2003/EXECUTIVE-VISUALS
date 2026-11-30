@@ -64,7 +64,15 @@ function resolveProvider(definition, records) {
     status = "selectable"; selectable = true; route = "aggregated"; models = routed;
     reason = "Selectable through a configured aggregator. Exact model pricing, approval and private-output checks remain mandatory.";
   }
-  return {id:definition.id,name:definition.name,modalities:[...definition.modalities],route,status,selectable,
+  const readyRecords = records.filter(record => record.status === "ready");
+  const capabilitySet = new Set(readyRecords.flatMap(record => Array.isArray(record.capabilities) ? record.capabilities : []));
+  const connectedModalities = [];
+  if ([...capabilitySet].some(value => value.startsWith("video."))) connectedModalities.push("video");
+  if ([...capabilitySet].some(value => value.startsWith("image."))) connectedModalities.push("image");
+  if ([...capabilitySet].some(value => value.startsWith("audio.") || value.startsWith("voice."))) connectedModalities.push("audio");
+  if ([...capabilitySet].some(value => value.startsWith("text."))) connectedModalities.push("text");
+  if ([...capabilitySet].some(value => value.includes("transcrib") || value.includes("speech."))) connectedModalities.push("speech");
+  return {id:definition.id,name:definition.name,modalities:[...definition.modalities],connectedModalities,route,status,selectable,
     modelCount:models.length,models,modelExamples:[...definition.examples],description:definition.description,reason};
 }
 
