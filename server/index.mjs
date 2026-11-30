@@ -2145,6 +2145,12 @@ export function createAppServer() {
       }
 
       if(path==="/api/workflows"&&req.method==="GET"){
+        if(cloudWorkflowRepository){
+          const projects=await cloudProjectRepository.list({ownerId:user.id,limit:100});
+          const rows=await cloudWorkflowRepository.list({actorId:user.id,projectIds:projects.map(project=>project.id)});
+          send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,
+            graph:x.graph,graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at,backend:"supabase-postgres"}))},cors);return;
+        }
         const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
         send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
       }
@@ -2153,8 +2159,13 @@ export function createAppServer() {
         if(!graph||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
         const validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
-        if(body.projectId&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
+        if(body.projectId&&!cloudWorkflowRepository&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
         const id=randomUUID(),projectId=body.projectId||null,persistedGraph={...graph,id,projectId:projectId||""},graphJson=json(persistedGraph),graphHash=hash(graphJson);
+        if(cloudWorkflowRepository){
+          const saved=await cloudWorkflowRepository.create({actorId:user.id,workflowId:id,ownerId:user.id,projectId,name,graph:persistedGraph,graphHash});
+          send(res,201,{workflow:{id:saved.id,projectId:saved.project_id,name:saved.name,revision:saved.revision,
+            graphHash:saved.graph_hash,graph:saved.graph,createdAt:saved.created_at,updatedAt:saved.updated_at,backend:"supabase-postgres"}},cors);return;
+        }
         db.prepare("INSERT INTO workflows(id,owner_id,project_id,name,graph_json,graph_hash) VALUES(?,?,?,?,?,?)").run(id,user.id,projectId,name,graphJson,graphHash);
         audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
       }
