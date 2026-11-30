@@ -8,7 +8,6 @@
   "scope": "Read-only table and column inventory. Target row counts do not describe SQLite source rows and do not prove migrated data parity.",
   "summary": {
     "legacyApplicationTables": 27,
-    "exactTargetTablesPresent": 17,
     "newTargetTablesRequired": 8,
     "targetRowsObservedForMatchedTables": {
       "projects": 0,
@@ -28,7 +27,12 @@
       "reviews": 0,
       "consents": 0,
       "video_pipeline_checkpoints": 0
-    }
+    },
+    "existingCandidateTargetTables": 17,
+    "exactSourceTableNameMatches": 16,
+    "candidateSemanticMappingTables": [
+      "ai_usage_cost_events"
+    ]
   },
   "tables": [
     {
