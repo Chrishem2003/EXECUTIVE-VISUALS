@@ -1387,7 +1387,7 @@ export function createAppServer() {
         const store=await resolveBatch178Store(),artifact=await store.vectors.get({ownerId:user.id,projectId,artifactId});
         if(!artifact){fail(res,404,"VECTOR_ARTIFACT_NOT_FOUND","Vector design artifact not found.");return;}
         audit(db,user.id,"creative.vector_artifact.exported","vector_design_artifact",artifact.id,{format:"svg",revision:artifact.revision,contentHash:artifact.contentHash},projectId);
-        res.writeHead(200,{"content-type":"image/svg+xml; charset=utf-8","content-disposition":"attachment; filename=\\""+safeName(artifact.title)+".svg\\"","cache-control":"no-store",...SECURITY_HEADERS,...cors});
+        res.writeHead(200,{"content-type":"image/svg+xml; charset=utf-8","content-disposition":"attachment; filename=vector-design.svg","cache-control":"no-store",...SECURITY_HEADERS,...cors});
         res.end(artifact.svg);return;
       }
       const localizationRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/localization(?:\/([A-Za-z0-9-]{2,35})\/(approve|retry))?$/);
