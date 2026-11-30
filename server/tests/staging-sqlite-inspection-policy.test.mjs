@@ -48,7 +48,8 @@ test("SQLite source inspection requires the verified platform owner and fresh AA
   const common = {
     serviceId: CANONICAL_STAGING_RENDER_SERVICE_ID,
     enabled: true,
-    now
+    now,
+    env
   };
   assert.equal(evaluateStagingSqliteInspectionAccess({
     ...common,
