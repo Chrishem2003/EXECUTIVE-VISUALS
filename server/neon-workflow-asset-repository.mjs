@@ -26,7 +26,7 @@ export function createNeonWorkflowAssetRepository({pool}={}){
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
    text(objectPath,"Private object path",1024);
-   if(!objectPath.startsWith(assetId?ownerId+"/"+projectId+"/"+assetId+"/":"")||objectPath.includes("\\\\")||
+   if(!objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||objectPath.includes(String.fromCharCode(92))||
       objectPath.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part))){
     throw new Error("Private object path must be scoped to owner/project/asset identity and contain only safe path segments.");
    }
