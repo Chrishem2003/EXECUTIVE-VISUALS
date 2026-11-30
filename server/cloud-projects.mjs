@@ -62,7 +62,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
  }
  async function findAuthUserByEmail(email){
   const normalized=String(email||"").trim().toLowerCase();
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalized))throw Object.assign(new Error("Enter a valid account email address."),{code:"INVALID_MEMBER_EMAIL"});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))throw Object.assign(new Error("Enter a valid account email address."),{code:"INVALID_MEMBER_EMAIL"});
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
    const headers={apikey:serviceRoleKey,accept:"application/json"};
