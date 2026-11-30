@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {createNeonWorkflowExecutionRepository} from "../neon-workflow-execution-repository.mjs";
+
+const id="123e4567-e89b-42d3-a456-426614174000";
+const runId="223e4567-e89b-42d3-a456-426614174000";
+const workflowId="323e4567-e89b-42d3-a456-426614174000";
+const projectId="423e4567-e89b-42d3-a456-426614174000";
+const lease="523e4567-e89b-42d3-a456-426614174000";
+const hash="a".repeat(64);
+const snapshot={nodes:[{id:"prompt",kind:"prompt"}],edges:[]};
+
+test("creates one durable Neon execution and validates the database receipt",async()=>{
+ let call;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false}]};}}});
+ assert.deepEqual(await repository.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,nodes:[{nodeId:"prompt"}]}),
+ {runId,jobId:id,status:"queued",replayed:false});
+ assert.match(call.sql,/create_workflow_execution_v1/);
+ assert.deepEqual(call.values,[runId,workflowId,id,projectId,2,hash,JSON.stringify(snapshot),JSON.stringify([{nodeId:"prompt",status:"pending"}]),3]);
+});
+
+test("creation enforces UUIDs, hashes, bounded immutable snapshots and unique initial nodes",async()=>{
+ let calls=0;const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ const base={runId,workflowId,ownerId:id,revision:1,snapshotHash:hash,snapshot,nodes:[{nodeId:"n1"}]};
+ await assert.rejects(repository.create({...base,ownerId:"bad"}),/UUID/);
+ await assert.rejects(repository.create({...base,snapshotHash:"bad"}),/SHA-256/);
+ await assert.rejects(repository.create({...base,snapshot:[]}),/JSON object/);
+ await assert.rejects(repository.create({...base,nodes:[{nodeId:"n1"},{nodeId:"n1"}]}),/unique/);
+ await assert.rejects(repository.create({...base,nodes:[{nodeId:"n1",status:"running"}]}),/Initial/);
+ await assert.rejects(repository.create({...base,nodes:[]}),/1–500/);
+ assert.equal(calls,0);
+});
+
+test("reads only an owner-scoped execution and rejects malformed database data",async()=>{
+ let values;
+ const execution={run:{id:runId,ownerId:id,status:"queued"},nodes:[{nodeId:"prompt",status:"pending"}]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(_sql,v)=>{values=v;return{rows:[{execution}]};}}});
+ assert.deepEqual(await repository.get({runId,ownerId:id}),execution);
+ assert.deepEqual(values,[runId,id]);
+ const hidden=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{execution:null}]})}});
+ assert.equal(await hidden.get({runId,ownerId:id}),null);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{execution:{run:{id,ownerId:id},nodes:[]}}]})}});
+ await assert.rejects(invalid.get({runId,ownerId:id}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+});
+
+test("run and node writes carry the exact job, worker and attempt lease token",async()=>{
+ const calls=[];
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{calls.push({sql,values});return{rows:[{changed:true}]};}}});
+ assert.equal(await repository.setRunState({jobId:id,workerId:"worker-a",leaseToken:lease,runId,status:"running"}),true);
+ assert.equal(await repository.setNodeState({jobId:id,workerId:"worker-a",leaseToken:lease,runId,nodeId:"prompt",expectedStatus:"pending",status:"running",attempt:1,input:{prompt:"hello"}}),true);
+ assert.match(calls[0].sql,/set_workflow_run_state_v1/);
+ assert.match(calls[1].sql,/set_workflow_node_state_v1/);
+ assert.equal(calls[0].values[2],lease);assert.equal(calls[1].values[2],lease);
+ assert.equal(calls[1].values[5],"pending");assert.equal(calls[1].values[6],"running");
+});
+
+test("lost lease and compare-and-set misses are not retried",async()=>{
+ let calls=0;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[{changed:false}]};}}});
+ assert.equal(await repository.setRunState({jobId:id,workerId:"worker-a",leaseToken:lease,runId,status:"completed"}),false);
+ assert.equal(await repository.setNodeState({jobId:id,workerId:"worker-a",leaseToken:lease,runId,nodeId:"prompt",expectedStatus:"pending",status:"running",attempt:1}),false);
+ assert.equal(calls,2);
+});
+
+test("readiness requires execution tables and every lease-fenced RPC",async()=>{
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:true,run_state_ready:true,node_state_ready:true}]})}});
+ assert.equal((await repository.checkReadiness()).ready,true);
+ const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:false,run_state_ready:true,node_state_ready:true}]})}});
+ assert.equal((await missing.checkReadiness()).ready,false);
+});
+
+test("migration pins secure search path, role grants and lease checks",async()=>{
+ const sql=await readFile(new URL("../../database/neon/migrations/0015_durable_workflow_execution.sql",import.meta.url),"utf8");
+ assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_runs"));
+ assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_node_runs"));
+ assert.ok(sql.includes("enqueue_job_v1"));
+ assert.ok(sql.includes("lease_token=p_lease_token"));
+ assert.ok(sql.includes("lease_expires_at>clock_timestamp()"));
+ assert.ok(sql.includes("FOR UPDATE"));
+ assert.ok(sql.includes("SET search_path = pg_catalog, executive_visuals, pg_temp"));
+ assert.ok(sql.includes("TO executive_visuals_api_login"));
+ assert.ok(sql.includes("TO executive_visuals_worker_login"));
+});
