@@ -25,7 +25,7 @@ export function createCloudWorkflowRunRepository({
     throw new Error("Cloud workflow run URL must use HTTPS without embedded credentials.");
   }
 
-  async function rpc(args) {
+  async function rpc(args, functionName = "create_workflow_run_v1") {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -37,7 +37,7 @@ export function createCloudWorkflowRunRepository({
         accept: "application/json"
       };
       if (!String(serviceRoleKey).startsWith("sb_secret_")) headers.authorization = "Bearer " + serviceRoleKey;
-      const response = await fetchImpl(base + "/rest/v1/rpc/create_workflow_run_v1", {
+      const response = await fetchImpl(base + "/rest/v1/rpc/" + functionName, {
         method: "POST", headers, body: JSON.stringify(args), signal: controller.signal
       });
       const raw = await response.text();
@@ -102,26 +102,9 @@ export function createCloudWorkflowRunRepository({
       return { runId: row.run_id, jobId: row.job_id, status: row.status, replayed: row.replayed };
     },
     async checkReadiness() {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const headers = {
-          apikey: serviceRoleKey,
-          "accept-profile": "executive_visuals",
-          accept: "application/json"
-        };
-        if (!String(serviceRoleKey).startsWith("sb_secret_")) headers.authorization = "Bearer " + serviceRoleKey;
-        const response = await fetchImpl(base + "/rest/v1/workflow_runs?select=id&limit=0", { headers, signal: controller.signal });
-        if (!response.ok) throw fail("Workflow run table readiness check failed.", "CLOUD_WORKFLOW_RUN_NOT_READY", 503);
-        const rows = await response.json();
-        if (!Array.isArray(rows)) throw fail("Workflow run readiness returned an invalid response.", "CLOUD_WORKFLOW_RUN_NOT_READY", 503);
-        return { backend: "supabase-postgres", ready: true, atomicRunAndQueue: true };
-      } catch (error) {
-        if (error?.name === "AbortError") throw fail("Workflow run readiness timed out.", "CLOUD_WORKFLOW_RUN_TIMEOUT", 504);
-        throw error;
-      } finally {
-        clearTimeout(timer);
-      }
+      const result = await rpc({}, "workflow_run_enqueue_readiness_v1");
+      if (result !== true) throw fail("Atomic workflow enqueue RPC is not installed.", "CLOUD_WORKFLOW_RUN_NOT_READY", 503);
+      return { backend: "supabase-postgres", ready: true, atomicRunAndQueue: true };
     }
   });
 }
