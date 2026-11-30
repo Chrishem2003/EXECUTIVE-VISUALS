@@ -24,6 +24,7 @@ import { createLumaProviderFileRepository } from "./luma-provider-file-repositor
 import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
 import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
 import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
+import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
 
 /**
  * Build the provider-aware worker against the existing Supabase queue,
@@ -250,6 +251,28 @@ export function createProviderAwareCloudVideoWorkerComposition({
         outputHosts: heygenHosts, fetchImpl: providerFetch, ingestOutputs: ingest,
         resolveActualCost: providerDependencies.resolveHeyGenActualCost,
         authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      }));
+    }
+    const veoRequested = providerEnv.GOOGLE_VEO_VIDEO_ENABLED === "true" || providerEnv.GOOGLE_VEO_VIDEO_ALLOW_REMOTE === "true";
+    if (veoRequested) {
+      if (providerEnv.GOOGLE_VEO_VIDEO_ENABLED !== "true" || providerEnv.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ENABLED !== "true" || providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("Direct Google Veo requires provider and shared video remote gates."), { code: "GOOGLE_VEO_REMOTE_DISABLED" });
+      }
+      const veoHosts = String(providerEnv.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(value => value.trim()).filter(Boolean);
+      if (!veoHosts.length || veoHosts.length > 20 || veoHosts.some(host => !allowedOutputHosts.includes(host))) {
+        throw Object.assign(new Error("Google Veo output hosts must be included in the private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
+      }
+      adapters.push(createGoogleVeoCloudVideoAdapter({
+        projectId: providerEnv.GOOGLE_CLOUD_PROJECT,
+        location: providerEnv.GOOGLE_CLOUD_LOCATION || "us-central1",
+        model: providerEnv.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+        enabled: true, allowRemote: true,
+        getAccessToken: providerDependencies.getGoogleCloudAccessToken,
+        resolveGcsOutputUrl: providerDependencies.resolveGoogleVeoOutputUrl,
+        resolveActualCost: providerDependencies.resolveGoogleVeoActualCost,
+        ingestOutputs: ingest, fetchImpl: providerFetch, outputHosts: veoHosts,
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
     }
