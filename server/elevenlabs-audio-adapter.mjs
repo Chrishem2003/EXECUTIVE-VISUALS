@@ -121,7 +121,7 @@ export function createElevenLabsAudioAdapter({
    let providerCreated=false;
    try{
     await recordDubbingSubmission({provider:"elevenlabs",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:rateCard.version,state:"submitting"});
-    const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);if(source)form.append("source_language",source);
+    const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
     providerCreated=true;
     const providerProjectId=safeId(payload.project_id),languageId=safeId(payload.language_ids?.[0]);
@@ -155,7 +155,7 @@ export function createElevenLabsAudioAdapter({
    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
    if(state.status!=="completed"||!state.outputs?.lossless_audio)return Object.freeze({status:state.status,projectId,languageId});
    const audioUrl=new URL(state.outputs.lossless_audio);
-   if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
+   if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.port||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
    const downloadController=new AbortController(),downloadTimer=setTimeout(()=>downloadController.abort(),timeoutMs);
    let bytes;
    try{
