@@ -151,7 +151,7 @@
       "rationale": "Supabase target schema and cloud queue RPC adapter exist. Reconcile legacy status/state, JSON payload, lease token and event ordering with the target contract; do not duplicate these source rows into the separate Neon worker queue.",
       "targetSystem": "supabase-postgres",
       "targetSchemaStatus": "exists",
-      "targetRepositoryStatus": "cloud-queue.mjs",
+      "targetRepositoryStatus": "queue-adapter-exists-worker-integration-required",
       "targetRowsObserved": 0,
       "targetObservedColumns": [
         "id",
@@ -189,7 +189,7 @@
       "rationale": "Target schema exists with JSONB and lifecycle fields, but the current workflow executor still reads/writes SQLite. Implement and test a tenant-scoped PostgreSQL repository and transactional run/node state transitions before cutover.",
       "targetSystem": "supabase-postgres",
       "targetSchemaStatus": "exists",
-      "targetRepositoryStatus": "adapter-not-found",
+      "targetRepositoryStatus": "atomic-run-adapter-implemented-not-wired",
       "targetRowsObserved": 0,
       "targetObservedColumns": [
         "id",
@@ -214,7 +214,7 @@
       "rationale": "Target schema exists with JSONB and lifecycle fields, but the current workflow executor still reads/writes SQLite. Implement and test a tenant-scoped PostgreSQL repository and transactional run/node state transitions before cutover.",
       "targetSystem": "supabase-postgres",
       "targetSchemaStatus": "exists",
-      "targetRepositoryStatus": "adapter-not-found",
+      "targetRepositoryStatus": "atomic-run-adapter-implemented-not-wired",
       "targetRowsObserved": 0,
       "targetObservedColumns": [
         "id",
