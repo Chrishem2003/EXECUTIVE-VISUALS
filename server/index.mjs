@@ -2281,6 +2281,25 @@ export function createAppServer() {
         }
         if(req.method==="POST"&&workflowRunDetail[2]==="approve"){
           if(!["owner","editor","reviewer"].includes(access?.access_role||"")){fail(res,403,"REVIEWER_REQUIRED","Reviewer permission is required to approve this step.");return;}
+          const durableApplication=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+          const durableRepository=neonStagingApprovalRuntime.runtime?.workflowExecutions;
+          if(durableApplication&&durableRepository){
+            let durableExecution=null;
+            try{durableExecution=await durableRepository.get({runId:run.id,ownerId:run.owner_id});}
+            catch{fail(res,503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");return;}
+            if(durableExecution){
+              const waitingNode=durableExecution.nodes.find(node=>node.status==="awaiting_approval");
+              const graph=durableExecution.run.snapshot||{};
+              const node=graph.nodes?.find(item=>item.id===waitingNode?.nodeId);
+              if(node?.kind!=="video.generate"){
+                const approvalBody=await readJson(req,32*1024);
+                const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||"");
+                const result=await durableApplication.approve({runId:run.id,actorId:user.id,ownerId:run.owner_id,
+                  projectId:run.project_id,nodeId:waitingNode?.nodeId,approvalKey});
+                send(res,result.status,result.body,cors);return;
+              }
+            }
+          }
           if(run.status!=="awaiting_approval"){fail(res,409,"APPROVAL_NOT_PENDING","This workflow is not waiting for approval.");return;}
           const waiting=db.prepare("SELECT * FROM workflow_node_runs WHERE run_id=? AND status='awaiting_approval' ORDER BY rowid LIMIT 1").get(run.id);
           if(!waiting){fail(res,409,"APPROVAL_NODE_NOT_FOUND","No approval node is waiting.");return;}
