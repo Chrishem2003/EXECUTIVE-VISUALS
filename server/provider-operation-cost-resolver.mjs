@@ -33,7 +33,8 @@ export function createProviderOperationCostResolver({
    ?readQuantity({input:input.providerInput||input,usage:args.usage||{}})
    :readQuantity({usage,task});
   if(!quantity(amount))throw fail("Provider supplied no verifiable quantity for the exact operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords,now:now(),marginMarkup:0});
+  const configuredCard=pricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
+  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0});
   if(!quote.available)throw fail(quote.reason||"A current exact-match provider rate card is unavailable.","VIDEO_BUDGET_COST_UNRESOLVED");
   if(mode==="estimate")return Object.freeze({available:true,estimatedUsd:quote.providerCost,currency:quote.currency,pricingVersion:quote.rateCard.version,sourceUrl:quote.rateCard.sourceUrl,billable:false});
   const evidenceId=taskIdentity(args);
