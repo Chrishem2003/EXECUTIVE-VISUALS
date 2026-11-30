@@ -39,7 +39,7 @@ export function createHeyGenAvatarVideoAdapter({
   async preflight(input){
    const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("HeyGen requires a verified duration/engine rate card before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true};
+   return {estimatedUsd:quote.estimatedUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
   },
   async submit(prepared,{job,signal}={}){
    assertEnabled();if(prepared?.provider!=="heygen"||prepared.model!==model||!prepared.providerInput)throw fail("HeyGen prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
