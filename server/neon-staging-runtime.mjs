@@ -65,6 +65,7 @@ export async function createNeonStagingRuntime({
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
     const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
     const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
+    const workflowWorkerRequested = env.NEON_WORKFLOW_WORKER_ENABLED === "true";
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
     }
@@ -91,7 +92,10 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
-    const workflowWorker = workerRequested && env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof workflowNodeExecutor === "function"
+    if (workflowWorkerRequested && (typeof workflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
+      throw new Error("Neon workflow worker requires an explicit node executor, project authorization contract and worker identity.");
+    }
+    const workflowWorker = workflowWorkerRequested && typeof workflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({ workerId, queue, repository: workflowExecutions,
           authorizeJob: workerAuthorizeJob, executeNode: workflowNodeExecutor,
           leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
@@ -137,12 +141,12 @@ export async function createNeonStagingRuntime({
           dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && Boolean(workflowWorker && workflowWorkerProcess),
           roleKind: workflowExecutionStatus.roleKind,
           blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
-            : !workflowWorker ? (env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED")
+            : !workflowWorker ? (env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED")
             : env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "NEON_WORKFLOW_DISPATCH_DISABLED" : null,
           blockers: Object.freeze(workflowExecutionStatus.ready !== true
             ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
             : [...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
-              ...(workflowWorker ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED"]),
+              ...(workflowWorker ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
               "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
               ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?[]:["NEON_WORKFLOW_DISPATCH_DISABLED"])]),
           repository: workflowExecutionStatus
