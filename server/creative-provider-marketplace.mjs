@@ -5,9 +5,9 @@ const DIRECTORY = Object.freeze([
   {id:"google-gemini",name:"Google Gemini / Imagen",modalities:["image","video","text","audio"],route:"direct_or_aggregated",match:/gemini|imagen/i,examples:["Gemini Omni","Nano Banana","Imagen"],description:"Gemini image and multimodal models through verified direct or aggregator routes."},
   {id:"kling",name:"Kling AI",modalities:["video","image"],route:"aggregated",match:/^kling/i,examples:["Kling 4.0","Kling 4.0 Flash","Kling 3.0"],description:"Kling models through an enabled aggregator; direct Kling API remains a separate integration."},
   {id:"seedance",name:"ByteDance Seedance",modalities:["video"],route:"aggregated",match:/seedance/i,examples:["Seedance 2.5"],description:"Seedance cinematic video through an enabled aggregator route."},
-  {id:"replicate",name:"Replicate",modalities:["video","image","audio","3d"],route:"planned",match:null,examples:["FLUX","Veo","Kling","Seedance"],description:"Version-pinned model marketplace and asynchronous predictions."},
+  {id:"replicate",name:"Replicate",modalities:["video","image","audio","3d"],route:"direct",match:null,examples:["FLUX","Veo","Kling","Seedance"],description:"Version-pinned model marketplace and asynchronous predictions."},
   {id:"openai",name:"OpenAI",modalities:["image","video","text","audio"],route:"planned",match:null,examples:["GPT Image","Sora"],description:"Direct image, video and multimodal integrations."},
-  {id:"veo",name:"Google Veo",modalities:["video"],route:"planned",match:/^veo/i,examples:["Veo 3.1","Veo 3.1 Fast"],description:"Direct Veo video generation; a Gemini image key alone does not enable it."},
+  {id:"veo",name:"Google Veo",modalities:["video"],route:"direct",match:/^veo/i,examples:["Veo 3.1","Veo 3.1 Fast"],description:"Direct Veo video generation; a Gemini image key alone does not enable it."},
   {id:"minimax",name:"MiniMax",modalities:["video","audio"],route:"planned",match:/minimax|hailuo/i,examples:["Hailuo","MiniMax H3"],description:"Video generation and speech."},
   {id:"wan",name:"Alibaba Wan",modalities:["video","image"],route:"planned",match:/^wan/i,examples:["Wan 3.0","Wan 3.0 Prime"],description:"Video and image model family."},
   {id:"xai",name:"xAI",modalities:["video","image"],route:"planned",match:/grok/i,examples:["Grok Imagine Video","Grok Imagine Image"],description:"Grok Imagine image and video generation."},
@@ -21,11 +21,11 @@ const DIRECTORY = Object.freeze([
   {id:"firefly",name:"Adobe Firefly",modalities:["image","video"],route:"planned",match:/firefly/i,examples:["Firefly"],description:"Commercial creative generation and Adobe workflow integration."},
   {id:"leonardo",name:"Leonardo AI",modalities:["image","video"],route:"planned",match:/leonardo/i,examples:["Leonardo"],description:"Image generation and consistent creative assets."},
   {id:"bria",name:"Bria",modalities:["image"],route:"planned",match:/bria|fibo/i,examples:["FIBO"],description:"Commercially oriented image generation and editing."},
-  {id:"elevenlabs",name:"ElevenLabs",modalities:["audio","speech","dubbing"],route:"planned",match:/eleven/i,examples:["Eleven v4","Eleven Music","Sound Effects"],description:"Speech, voice design, dubbing, music and sound effects."},
+  {id:"elevenlabs",name:"ElevenLabs",modalities:["audio","speech","dubbing"],route:"direct",match:/eleven/i,examples:["Eleven v4","Eleven Music","Sound Effects"],description:"Speech, voice design, dubbing, music and sound effects."},
   {id:"cartesia",name:"Cartesia",modalities:["audio","speech"],route:"planned",match:/cartesia|sonic/i,examples:["Sonic"],description:"Low-latency speech generation."},
   {id:"deepgram",name:"Deepgram",modalities:["speech","transcription"],route:"planned",match:/deepgram|nova/i,examples:["Nova"],description:"Speech recognition and audio intelligence."},
   {id:"assemblyai",name:"AssemblyAI",modalities:["speech","transcription"],route:"planned",match:/assembly/i,examples:["Universal"],description:"Transcription, diarization and speech understanding."},
-  {id:"heygen",name:"HeyGen",modalities:["avatar","video","translation"],route:"planned",match:/heygen/i,examples:["AI Avatars","Video Translate"],description:"Avatar-led video and localization."},
+  {id:"heygen",name:"HeyGen",modalities:["avatar","video","translation"],route:"direct",match:/heygen/i,examples:["AI Avatars","Video Translate"],description:"Avatar-led video and localization."},
   {id:"synthesia",name:"Synthesia",modalities:["avatar","video"],route:"planned",match:/synthesia/i,examples:["AI Avatars"],description:"Business and training avatar video."},
   {id:"did",name:"D-ID",modalities:["avatar","video"],route:"planned",match:/d-id/i,examples:["Talking Avatars"],description:"Talking-head and avatar video."},
   {id:"scenario",name:"Scenario",modalities:["image","video","3d"],route:"planned",match:/scenario/i,examples:["Scenario"],description:"Customizable game, product and world asset generation."}
@@ -43,7 +43,11 @@ function resolveProvider(definition, records) {
     (definition.id === "runway" && record.provider === "runway") ||
     (definition.id === "fal" && record.provider === "fal") ||
     (definition.id === "luma" && record.provider === "luma") ||
-    (definition.id === "google-gemini" && (record.provider === "gemini" || record.provider === "google")));
+    (definition.id === "google-gemini" && (record.provider === "gemini" || record.provider === "google")) ||
+    (definition.id === "replicate" && record.provider === "replicate") ||
+    (definition.id === "veo" && record.provider === "google-veo") ||
+    (definition.id === "heygen" && record.provider === "heygen") ||
+    (definition.id === "elevenlabs" && record.provider === "elevenlabs"));
   const allModels = records.flatMap(usableModels);
   const routed = definition.match ? allModels.filter(model => definition.match.test(model.id) || definition.match.test(model.name)) : [];
   let models = [], status = "adapter_not_integrated", selectable = false, route = definition.route;
