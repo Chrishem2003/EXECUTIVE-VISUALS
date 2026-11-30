@@ -63,6 +63,13 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    const row=db.prepare(`SELECT * FROM provider_audio_submissions WHERE owner_id=? AND provider='elevenlabs' AND provider_project_id=? AND provider_language_id=? AND (? IS NULL OR project_scope_id=?)`).get(ownerId,projectId,languageId,projectScopeId??null,projectScopeId??null);
    return row?mapAudio(row):null;
   },
+  claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId}={}){
+   db.exec("BEGIN IMMEDIATE");
+   try{
+    const changed=db.prepare("UPDATE provider_audio_submissions SET state='processing',updated_at=? WHERE owner_id=? AND provider='elevenlabs' AND provider_project_id=? AND provider_language_id=? AND (? IS NULL OR project_scope_id=?) AND state='submitted'").run(now().toISOString(),ownerId,projectId,languageId,projectScopeId??null,projectScopeId??null);
+    db.exec("COMMIT");return {claimed:changed.changes===1,reason:changed.changes===1?null:"already_claimed_or_terminal"};
+   }catch(error){try{db.exec("ROLLBACK");}catch{}throw error;}
+  },
   listDubbingTasks({ownerId,projectId,limit=50}={}){
    const rows=projectId
     ?db.prepare("SELECT * FROM provider_audio_submissions WHERE owner_id=? AND project_scope_id=? AND provider='elevenlabs' ORDER BY created_at DESC LIMIT ?").all(ownerId,projectId,Math.max(1,Math.min(100,Number(limit)||50)))
