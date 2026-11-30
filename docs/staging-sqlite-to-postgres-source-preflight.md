@@ -134,6 +134,18 @@ The first workflow execution persistence batch now includes:
 
 This foundation is **not yet connected to the HTTP run route or the worker**. The current workflow executor still reads and updates SQLite. Do not enable this repository until the cloud worker can claim the queued job and update workflow/run/node state in the same durable PostgreSQL boundary. That avoids creating queued jobs that no worker can execute.
 
+## Evidence ledger persistence foundation
+
+A further repository batch now covers evidence submission and review:
+
+- `server/cloud-evidence-ledger.mjs` provides scoped list/get, atomic create/review calls and event history reads.
+- `create_evidence_record_v1` validates the source asset's current SHA-256 and project scope, then inserts the immutable evidence record and `submitted` event in one transaction.
+- `review_evidence_record_v1` locks the evidence row, enforces owner/editor/reviewer scope, rejects final-decision rewrites, updates only review fields and appends the review event atomically.
+- Both RPCs are service-role-only, use a fixed search path and have a readiness probe.
+- The repository tests authorization before calling persistence; the existing API still performs its source-file integrity verification before submission/review.
+
+Like the workspace/workflow repositories, the evidence adapter is implemented but not yet wired into the HTTP routes. The SQL migration is not applied, so the current SQLite evidence path remains authoritative.
+
 ## Required next migration gates
 
 1. Capture the inventory from a verified staging-only source backup.
