@@ -129,7 +129,7 @@ test("commercial provider reserves customer credits against the full approved pr
       billable: false, estimatedUsd: 0.4, currency: "USD", model: "owner/video-model",
       estimatedCredits: 80, customerAmountUsd: 0.8, grossMargin: 0.5,
       maximumProviderCostUsd: 2, maximumCustomerAmountUsd: 3,
-      maximumCustomerCredits: 3000, maximumGrossMargin: 0.5, commercialPolicySnapshot: { provider: "replicate", model: "owner/video-model", operation: "video.generate", operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1, targetGrossMargin: 0.5, minimumMarkup: 0.25, creditsPerUsd: 100 }
+      maximumCustomerCredits: 3000, maximumGrossMargin: 0.5, pricingVersion: "r1", commercialPolicySnapshot: { provider: "replicate", model: "owner/video-model", operation: "video.generate", operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1, targetGrossMargin: 0.5, minimumMarkup: 0.25, creditsPerUsd: 100 }
     };
   };
   const replicateJob = { ...job, input: { ...job.input, provider: "replicate", model: "owner/video-model" } };
