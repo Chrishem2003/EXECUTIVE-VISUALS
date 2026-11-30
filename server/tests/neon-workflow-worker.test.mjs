@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {createNeonWorkflowWorker} from "../neon-workflow-worker.mjs";
+
+const owner="123e4567-e89b-42d3-a456-426614174000";
+const project="223e4567-e89b-42d3-a456-426614174000";
+const runId="323e4567-e89b-42d3-a456-426614174000";
+const jobId="423e4567-e89b-42d3-a456-426614174000";
+const lease="523e4567-e89b-42d3-a456-426614174000";
+const workerId="workflow-worker-test";
+const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"}]};
+const hash=createHash("sha256").update(JSON.stringify(graph)).digest("hex");
+
+function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
+ const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
+ const rows=(checkpoints||graph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
+ const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash:hash,snapshot:graph,status:"queued",...(run||{})},nodes:rows};
+ const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,snapshotHash:hash}};
+ const queue={
+  async claim(id,seconds,types){calls.claims++;assert.equal(id,workerId);assert.deepEqual(types,["workflow.execute"]);return job;},
+  async renew(){return leaseValid;},async assertLease(){return leaseValid;},
+  async cancellationRequested(){return cancelled;},
+  async quarantine(...args){calls.quarantines.push(args);return true;},
+  async recover(){return 0;}
+ };
+ const repository={
+  async get(){return execution;},
+  async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
+  async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
+ };
+ const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode});
+ return {worker,calls,execution,rows,job};
+}
+
+test("executes graph nodes in dependency order and checkpoints every output",async()=>{
+ const seen=[];
+ const f=fixture({executeNode:async({node,dependencies,idempotencyKey})=>{seen.push({id:node.id,dependencies,idempotencyKey});return {nodeId:node.id};}});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(seen.map(x=>x.id),["a","b"]);
+ assert.equal(seen[1].dependencies[0].output.nodeId,"a");
+ assert.equal(seen[0].idempotencyKey,"workflow:"+runId+":a");
+ assert.deepEqual(f.rows.map(x=>x.status),["completed","completed"]);
+ assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
+ assert.equal(f.calls.runStates.at(-1).status,"completed");
+});
+
+test("quarantines unauthorized tenant jobs before reading workflow state",async()=>{
+ const f=fixture({authorized:false});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"quarantined");
+ assert.equal(f.calls.quarantines[0][3].code,"WORKFLOW_TENANT_AUTHORIZATION_DENIED");
+ assert.equal(f.calls.runStates.length,0);
+});
+
+test("quarantines a workflow whose project or snapshot identity differs from the claimed job",async()=>{
+ const f=fixture({run:{projectId:owner}});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"quarantined");
+ assert.equal(f.calls.quarantines[0][3].code,"WORKFLOW_EXECUTION_SCOPE_MISMATCH");
+});
+
+test("pauses durably at approval nodes and never executes downstream nodes",async()=>{
+ const approvalGraph={nodes:[{id:"approve",kind:"approval"},{id:"generate",kind:"video.generate"}],edges:[{sourceNodeId:"approve",targetNodeId:"generate"}]};
+ const approvalHash=createHash("sha256").update(JSON.stringify(approvalGraph)).digest("hex");
+ const f=fixture();
+ f.execution.run.snapshot=approvalGraph;f.execution.run.snapshotHash=approvalHash;
+ f.job.input.snapshotHash=approvalHash;
+ f.rows.splice(0,f.rows.length,...approvalGraph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0})));
+ let executions=0;
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  ...f.workerQueue,claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,
+  quarantine:async()=>true,recover:async()=>0
+ },repository:{
+  get:async()=>f.execution,
+  setRunState:async x=>{f.calls.runStates.push(x);return true;},
+  setNodeState:async x=>{f.calls.nodeStates.push(x);const row=f.rows.find(y=>y.nodeId===x.nodeId);row.status=x.status;row.attempt=x.attempt;return true;}
+ },authorizeJob:async()=>true,executeNode:async()=>{executions++;return {ok:true};}});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"awaiting_approval");
+ assert.equal(result.nodeId,"approve");
+ assert.equal(executions,0);
+ assert.equal(f.calls.nodeStates.at(-1).status,"awaiting_approval");
+ assert.equal(f.calls.runStates.at(-1).status,"awaiting_approval");
+});
+
+test("does not persist outputs after the worker loses its fencing lease",async()=>{
+ const f=fixture({leaseValid:false});
+ const result=await f.worker.runCycle().catch(error=>error);
+ assert.equal(result.code,"WORKFLOW_LEASE_LOST");
+ assert.equal(f.calls.nodeStates.some(x=>x.status==="completed"),false);
+});
+
+test("rejects cyclic workflow graphs without executing a node",async()=>{
+ const cyclic={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"},{sourceNodeId:"b",targetNodeId:"a"}]};
+ const f=fixture();
+ f.execution.run.snapshot=cyclic;f.execution.run.snapshotHash=createHash("sha256").update(JSON.stringify(cyclic)).digest("hex");
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ await assert.rejects(f.worker.runCycle(),error=>error.code==="WORKFLOW_GRAPH_CYCLE");
+});
+
+test("retries a node left running by a crashed worker with the same stable idempotency key",async()=>{
+ const f=fixture({checkpoints:[{nodeId:"a",status:"running",attempt:1},{nodeId:"b",status:"pending",attempt:0}]});
+ const keys=[];
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:f.workerRepository||{
+  get:async()=>f.execution,
+  setRunState:async x=>{f.calls.runStates.push(x);return true;},
+  setNodeState:async x=>{f.calls.nodeStates.push(x);const row=f.rows.find(y=>y.nodeId===x.nodeId);if(row.status!==x.expectedStatus)return false;row.status=x.status;row.attempt=x.attempt;row.output=x.output;return true;}
+ },authorizeJob:async()=>true,executeNode:async({node,idempotencyKey})=>{keys.push(idempotencyKey);return {id:node.id};}});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(keys,["workflow:"+runId+":a","workflow:"+runId+":b"]);
+ assert.equal(f.calls.nodeStates.find(x=>x.nodeId==="a"&&x.status==="running").attempt,2);
+});
