@@ -138,6 +138,10 @@ BEGIN
   WHERE id = p_run_id AND job_id = p_job_id AND owner_id = v_job.owner_id
   FOR UPDATE;
   IF NOT FOUND THEN RETURN false; END IF;
+  -- A terminal run must never accept late node writes from an old executor.
+  IF v_run.status NOT IN ('queued','running','blocked','awaiting_approval') THEN
+    RETURN false;
+  END IF;
 
   SELECT * INTO v_node
   FROM executive_visuals.workflow_node_runs
