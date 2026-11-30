@@ -91,7 +91,7 @@ can still reveal operational information.
 
 ## Machine-readable 27-table disposition contract
 
-`docs/migrations/sqlite-postgres-table-dispositions.v1.json` is the reviewed starting contract for all 27 source tables. It gives every table an explicit disposition: identity mapping, exclude security material, existing repository parity, semantic mapping, financial reconciliation, or a new repository requirement. These are planning dispositions, not claims that target schemas or data parity are already complete.
+`docs/migrations/sqlite-postgres-table-dispositions.v1.json` is the reviewed starting contract for all 27 source tables. It gives every table an explicit disposition and pins it to one of the two existing durable data boundaries: Supabase PostgreSQL for project/workspace/creative metadata and Neon PostgreSQL for the specialized queue/video-financial domain. It distinguishes identity mapping, security-material exclusion, existing-repository parity, semantic mapping, financial reconciliation, and new-repository requirements. These are planning dispositions, not claims that target schemas or data parity are already complete.
 
 Important rules encoded in the contract:
 
@@ -99,7 +99,7 @@ Important rules encoded in the contract:
 - Local sessions are not migrated; users must re-authenticate through Supabase.
 - Similar Neon queue/video table names do not authorize a blind copy. Jobs, events, approvals, usage and pipeline checkpoints require explicit semantic/financial reconciliation.
 - Assets require both metadata parity and proof that each referenced private object exists with matching owner, project, byte size and SHA-256.
-- No unknown table is silently discarded; it blocks planning until a disposition is reviewed.
+- No unknown table is silently discarded; it blocks planning until a disposition is reviewed. The validator also rejects any contract that permits migration execution, weakens production isolation, omits the backup gate, or adds a third application data boundary.
 
 Run the review-only validator after generating the source inventory:
 
