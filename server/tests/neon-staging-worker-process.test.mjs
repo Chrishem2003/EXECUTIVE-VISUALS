@@ -140,7 +140,10 @@ test("starts the workflow worker only after its dedicated runtime confirms durab
  const queueContext={name:"durable-queue"},repositoryContext={name:"workflow-repository"};
  const executor=await received.createWorkflowNodeExecutor({queue:queueContext,repository:repositoryContext,storage:provider.storage});
  assert.equal(typeof executor,"function");
- assert.equal(factoryContext,undefined);
+ assert.equal(factoryContext.queue,queueContext);
+ assert.equal(factoryContext.repository,repositoryContext);
+ assert.equal(factoryContext.provider,provider);
+ assert.equal(typeof factoryContext.quoteCustomerCredits,"function");
  assert.equal(videoStarted,1);
  assert.equal(workflowStarted,1);
  await worker.close();
