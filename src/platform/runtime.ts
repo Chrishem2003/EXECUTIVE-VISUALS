@@ -421,14 +421,18 @@ export function renderReferenceImageOptions(){
  return '<option value="">No reference image · text-to-image/video</option>'+images.map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.name)+'</option>').join("");
 }
 export function renderImageModelOptions(){
- const provider=state.providers.find(item=>item.id==="image"&&item.provider==="gemini");
- if(!provider)return '<option value="">Server-configured model</option>';
- return (provider.availableModels||[]).map(model=>'<option value="'+esc(model.id)+'" '+(provider.model===model.id?"selected":"")+'>'+esc(model.label)+'</option>').join("")||'<option value="">No verified Gemini image models available</option>';
+ const provider=state.providers.find(item=>item.id==="image");
+ if(!provider)return '<option value="">No image provider configured</option>';
+ const models=provider.availableModels||[];
+ if(models.length)return models.map(model=>'<option value="'+esc(model.id)+'" '+(provider.model===model.id?"selected":"")+'>'+esc((provider.provider==="gemini"?"Google Gemini":provider.provider==="fal"?"fal.ai":"Configured image gateway")+" · "+model.label)+'</option>').join("");
+ if(provider.model)return '<option value="'+esc(provider.model)+'" selected>'+esc((provider.provider==="fal"?"fal.ai":provider.provider==="gemini"?"Google Gemini":"Configured image gateway")+" · "+provider.model)+'</option>';
+ return '<option value="" disabled>No configured image model is selectable</option>';
 }
 export function renderImageModelNote(){
- const provider=state.providers.find(item=>item.id==="image"&&item.provider==="gemini");
- if(!provider)return "The image model is configured server-side. Nano Banana Pro appears when the Gemini image adapter is selected by the administrator.";
- return esc(provider.status==="ready"?"Selected Gemini image model "+provider.model+" is configured. Google API charges apply to approved generations.":provider.reason)+" The image workspace now accepts one validated reference asset for image editing.";
+ const provider=state.providers.find(item=>item.id==="image");
+ if(!provider)return "No image provider is configured. Connect a supported provider in administrator settings.";
+ const label=provider.provider==="gemini"?"Google Gemini":provider.provider==="fal"?"fal.ai":"Configured image gateway";
+ return esc(provider.status==="ready"?label+" model "+String(provider.model||"")+" is configured. Provider pricing and owner approval apply to each generation.":provider.reason)+" The image workspace accepts a validated reference asset for image editing.";
 }
 function videoModelEntries(){
  const providers=state.providers.filter(item=>item.provider==="runway"||item.provider==="google"||item.provider==="luma"||item.provider==="fal");
