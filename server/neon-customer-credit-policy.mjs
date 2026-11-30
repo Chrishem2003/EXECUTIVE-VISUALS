@@ -28,7 +28,7 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
   const policies = parsePolicies(env.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON);
   return Object.freeze(({ currency, amountMicros, provider, model, shot = {}, commercialPolicySnapshot: persistedSnapshot = null } = {}) => {
     if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 1) {
-      const error = new Error("Neon staging customer-credit policy requires a verified USD amount and exact provider/model.");
+      const error = new Error("Neon staging customer-credit policy requires a verified USD quote amount; premium commercial pricing also requires an exact provider/model.");
       error.code = "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID";
       throw error;
     }
