@@ -30,6 +30,21 @@ test("composes durable workflow execution storage but never advertises dispatch 
  await runtime.close();
 });
 
+test("workflow runtime reports privilege drift separately from a missing migration",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_resume_allowed:true,worker_run_allowed:true,worker_node_allowed:false}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool});
+ const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.storageReady,false);
+ assert.equal(status.workflowExecution.blocker,"NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID");
+ await runtime.close();
+});
+
 test("workflow execution readiness remains isolated from other Neon runtime readiness",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:false,nodes_ready:false,create_ready:false,read_ready:false,resume_ready:false,run_state_ready:false,node_state_ready:false,api_create_allowed:false,api_read_allowed:false,api_resume_allowed:false,worker_run_allowed:false,worker_node_allowed:false}]};
