@@ -39,3 +39,11 @@ The worker process factory can receive `createWorkflowNodeExecutor`; the runtime
 ## Acceptance tests
 
 The new tests cover ordered execution, durable outputs flowing to downstream nodes, stable idempotency keys, unauthorized tenant quarantine, job/snapshot scope mismatch, approval pause, lease loss fencing, cycle quarantine and recovery of an interrupted running checkpoint.
+
+## Batch 15 — first real Neon node adapter
+
+`server/neon-workflow-node-executor.mjs` is now wired into both the isolated Neon runtime and dedicated worker-process defaults. It executes only deterministic `text`, `prompt`, `merge` and `batch` nodes, maps dependency ports from durable upstream outputs, bounds output sizes, and asserts the worker lease before and after evaluation.
+
+This adapter intentionally does not call providers, read local media paths, or reuse the SQLite workflow executor. Approval nodes remain controlled by the durable approval/checkpoint path. All other node kinds (including image/video generation, voice, asset upload/reference, knowledge search, timeline, and media processing) fail closed as blocked until their own Neon asset authorization, private-object transfer, approval policy, provider idempotency, budget reservation and actual-cost settlement adapters are registered.
+
+This is a real but deliberately limited execution slice. It does not make customer generation ready and must not be treated as completion of the full creative node catalogue.
