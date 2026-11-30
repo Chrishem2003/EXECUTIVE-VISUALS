@@ -87,11 +87,21 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
  assert.equal(calls,2);
 });
 
-test("readiness requires execution tables and every lease-fenced RPC",async()=>{
- const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true}]})}});
+test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
- const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{runs_ready:true,nodes_ready:true,create_ready:false,read_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true}]})}});
+ assert.equal((await repository.checkReadiness()).roleKind,"api");
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_resume_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
+ const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
+ assert.equal((await workerRepository.checkReadiness()).ready,true);
+ assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
+ const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{...api,create_ready:false}]})}});
  assert.equal((await missing.checkReadiness()).ready,false);
+ const overprivileged=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{...api,worker_run_allowed:true}]})}});
+ assert.equal((await overprivileged.checkReadiness()).ready,false);
+ const wrongRole=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{...api,role_name:"postgres"}]})}});
+ assert.equal((await wrongRole.checkReadiness()).ready,false);
 });
 
 test("migration pins secure search path, role grants and lease checks",async()=>{
@@ -109,4 +119,6 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("resume_workflow_after_approval_v1"));
  assert.ok(sql.includes("approvalKey"));
  assert.ok(sql.includes("TO executive_visuals_worker_login"));
+ assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1"));
+ assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_v1"));
 });
