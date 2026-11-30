@@ -79,11 +79,12 @@ BEGIN
 END $$;
 RESET ROLE;
 
-DO $$
-DECLARE j executive_visuals.jobs%ROWTYPE;
-DECLARE r executive_visuals.workflow_runs%ROWTYPE;
-DECLARE n executive_visuals.workflow_node_runs%ROWTYPE;
-DECLARE event_count integer;
+DO $
+DECLARE
+  j executive_visuals.jobs%ROWTYPE;
+  r executive_visuals.workflow_runs%ROWTYPE;
+  n executive_visuals.workflow_node_runs%ROWTYPE;
+  event_count integer;
 BEGIN
   SELECT * INTO j FROM executive_visuals.jobs WHERE id='11111111-1111-4111-8111-111111111111';
   SELECT * INTO r FROM executive_visuals.workflow_runs WHERE id='22222222-2222-4222-8222-222222222222';
