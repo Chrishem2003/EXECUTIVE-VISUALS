@@ -247,11 +247,10 @@ export async function executeCloudVideoGenerationJob({
     }
     await ensureLease();
   }
+  await ensureLease();
   let ingested;
   try {
-    await ensureLease();
     ingested = await selectedIngestOutputs({ job, input, task, providerTaskId, signal, assertLease });
-    await ensureLease();
   }
   catch (error) {
     const cleanupPending = error?.cleanupPending === true;
@@ -264,6 +263,7 @@ export async function executeCloudVideoGenerationJob({
     if (cleanupPending) held.cleanupPending = true;
     throw held;
   }
+  await ensureLease();
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   if (!ingested || !Array.isArray(ingested.assetIds) || ingested.assetIds.length !== task.outputUrls.length ||
       ingested.assetIds.some(id => typeof id !== "string" || !id.trim())) {
