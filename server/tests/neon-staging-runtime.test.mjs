@@ -27,6 +27,8 @@ test("composes durable workflow execution storage but never advertises dispatch 
  assert.equal(status.workflowExecution.runtimeReady,false);
  assert.equal(status.workflowExecution.dispatchReady,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_EXECUTOR_NOT_PORTED");
+ assert.ok(status.workflowExecution.blockers.includes("SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"));
+ assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_WORKER_NOT_COMPOSED"));
  await runtime.close();
 });
 
