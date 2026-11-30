@@ -20,13 +20,13 @@ The customer price is rounded upward to USD micros, then converted to credits us
 
 1. Authorize owner, project, assets, rights and operation.
 2. Resolve exact model and operation rate card with source and expiry.
-3. Calculate provider cost estimate and customer selling-price/credit estimate.
-4. Bind the request hash and provider-cost budget; atomically reserve the customer's estimated selling-price credits with the job-scoped `reserve_generation_credits` RPC before any paid submission. The reservation is idempotent across worker retries and requires an active AI-generation entitlement.
+3. Calculate provider cost estimate and customer selling-price/credit estimate, plus the maximum customer-credit exposure at the approved provider-spend ceiling.
+4. Bind the request hash and provider-cost budget; atomically reserve the customer's maximum selling-price credits (computed from the full approved provider-spend ceiling, operating overhead, payment fees and target margin) with the job-scoped `reserve_generation_credits` RPC before any paid submission. The reservation is idempotent across worker retries and requires an active AI-generation entitlement.
 5. Submit exactly once through the durable provider worker only after the customer-credit reservation succeeds.
 6. Persist provider task identity; reconcile callback/poll results idempotently.
 7. Ingest output privately and validate ownership.
-8. Settle provider spend from authoritative provider usage/invoice evidence; settle customer credits using the approved commercial policy and actual usage. If actual credits exceed the initial reserve, the database checks the remaining wallet balance before any additional debit and refuses to overdraw it.
-9. Release unused reservation only when no-charge/failure is confirmed. Ambiguous outcomes enter reconciliation.
+8. Settle provider spend from authoritative provider usage/invoice evidence; settle customer credits using the approved commercial policy and actual usage. Actual settlement is priced from verified usage and must fit within the maximum exposure reserved before submission; unused reserved credits are refunded by the settlement RPC. An unexpected over-cap amount remains quarantined for reconciliation.
+9. Release unused reservation only after an operator verifies authoritative provider evidence that no charge was incurred; ambiguous outcomes retain the reserve and enter reconciliation.
 10. Record realized provider cost, customer revenue, payment costs and gross margin.
 
 ## Safety and rollout
