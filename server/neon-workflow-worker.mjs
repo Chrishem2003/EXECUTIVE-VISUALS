@@ -4,7 +4,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(message,code)=>Object.assign(new Error(message),{code});
-const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 
 function orderGraph(snapshot){
   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)||
