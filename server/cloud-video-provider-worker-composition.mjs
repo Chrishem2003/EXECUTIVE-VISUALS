@@ -201,7 +201,20 @@ export function createProviderAwareCloudVideoWorkerComposition({
     let operationRateCards=[];
     try{operationRateCards=JSON.parse(String(providerEnv.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));}catch{throw Object.assign(new Error("PROVIDER_OPERATION_RATE_CARDS_JSON must contain valid server-side JSON rate-card records."),{code:"PROVIDER_COST_CONFIGURATION_INVALID"});}
     if(!Array.isArray(operationRateCards))throw Object.assign(new Error("Provider operation rate cards must be a JSON array."),{code:"PROVIDER_COST_CONFIGURATION_INVALID"});
+    let commercialPolicies=[];
+    try{commercialPolicies=JSON.parse(String(providerEnv.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON||"[]"));}catch{throw Object.assign(new Error("Provider commercial pricing policies must be valid server-side JSON."),{code:"PROVIDER_PROFIT_POLICY_INVALID"});}
+    if(!Array.isArray(commercialPolicies))throw Object.assign(new Error("Provider commercial pricing policies must be a JSON array."),{code:"PROVIDER_PROFIT_POLICY_INVALID"});
     const creditsPerUsd=Number(providerEnv.NEON_CUSTOMER_CREDITS_PER_USD)||null;
+    const operationCostResolver=(provider,model,usageFields)=>{
+      const policy=commercialPolicies.find(item=>item?.provider===provider&&item?.model===model&&item?.operation==="video.generate");
+      const conversion=Number(policy?.creditsPerUsd||creditsPerUsd)||null;
+      if(!policy||!Number.isFinite(policy.targetGrossMargin)||policy.targetGrossMargin<0||policy.targetGrossMargin>0.9||
+         !Number.isSafeInteger(conversion)||conversion<1||conversion>1000000000){
+        throw Object.assign(new Error("An exact-model commercial pricing policy, target gross margin and positive customer-credit conversion are required for "+provider+":"+model+"."),{code:"PROVIDER_PROFIT_POLICY_REQUIRED"});
+      }
+      return createProviderOperationCostResolver({pricingRecords:operationRateCards,provider,model,operation:"video.generate",unit:"seconds",
+        usageFields,creditsPerUsd:conversion,commercialPolicy:{...policy,creditsPerUsd:conversion}});
+    };
     const falConfigured = Boolean(providerEnv.FAL_VIDEO_MODEL && providerEnv.FAL_KEY && providerEnv.FAL_BILLING_KEY);
     if (falConfigured) {
       adapters.push(createFalVideoProviderAdapter({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }));
@@ -230,10 +243,7 @@ export function createProviderAwareCloudVideoWorkerComposition({
       }
       for(const profile of replicateProfiles){
         if(!profile||typeof profile.model!=="string"||typeof profile.version!=="string")throw Object.assign(new Error("Every Replicate model profile requires an exact model slug and pinned version hash."),{code:"REPLICATE_CONFIGURATION_INVALID"});
-        const replicateCostResolver = providerDependencies.resolveReplicateActualCost || createProviderOperationCostResolver({
-          pricingRecords:operationRateCards,provider:"replicate",model:profile.model,
-          operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.predictTimeSeconds"],creditsPerUsd
-        });
+        const replicateCostResolver = providerDependencies.resolveReplicateActualCost || operationCostResolver("replicate",profile.model,["input.durationSeconds","usage.predictTimeSeconds"]);
         adapters.push(createReplicateCloudVideoAdapter({
           model: profile.model, version: profile.version,
           apiToken: providerEnv.REPLICATE_API_TOKEN, enabled: true, allowRemote: true,
@@ -257,10 +267,7 @@ export function createProviderAwareCloudVideoWorkerComposition({
       adapters.push(createHeyGenAvatarVideoAdapter({
         apiKey: providerEnv.HEYGEN_API_KEY, model:providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv", enabled: true, allowRemote: true,
         outputHosts: heygenHosts, fetchImpl: providerFetch, ingestOutputs: ingest,
-        resolveActualCost: providerDependencies.resolveHeyGenActualCost || createProviderOperationCostResolver({
-          pricingRecords:operationRateCards,provider:"heygen",model:providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv",
-          operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.durationSeconds"],creditsPerUsd
-        }),
+        resolveActualCost: providerDependencies.resolveHeyGenActualCost || operationCostResolver("heygen",providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv",["input.durationSeconds","usage.durationSeconds"]),
         authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
@@ -283,10 +290,7 @@ export function createProviderAwareCloudVideoWorkerComposition({
         enabled: true, allowRemote: true,
         getAccessToken: providerDependencies.getGoogleCloudAccessToken,
         resolveGcsOutputUrl: providerDependencies.resolveGoogleVeoOutputUrl,
-        resolveActualCost: providerDependencies.resolveGoogleVeoActualCost || createProviderOperationCostResolver({
-          pricingRecords:operationRateCards,provider:"google-veo",model:providerEnv.GOOGLE_VEO_MODEL||"veo-3.1-generate-001",
-          operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.durationSeconds"],creditsPerUsd
-        }),
+        resolveActualCost: providerDependencies.resolveGoogleVeoActualCost || operationCostResolver("google-veo",providerEnv.GOOGLE_VEO_MODEL||"veo-3.1-generate-001",["input.durationSeconds","usage.durationSeconds"]),
         ingestOutputs: ingest, fetchImpl: providerFetch, outputHosts: veoHosts,
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
