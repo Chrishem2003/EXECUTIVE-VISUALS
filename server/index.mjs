@@ -2253,7 +2253,26 @@ export function createAppServer() {
       if(workflowRunDetail){
         const run=db.prepare("SELECT * FROM workflow_runs WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
           .get(workflowRunDetail[1],user.id,user.id,user.id);
-        if(!run){fail(res,404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");return;}
+        if(!run){
+          if(req.method==="GET"&&!workflowRunDetail[2]){
+            const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+            if(durable){
+              const result=await durable.get({runId:workflowRunDetail[1],actorId:user.id});
+              if(result.status===200){
+                const execution=result.body,record=execution.run,snapshot=record.snapshot||{};
+                send(res,200,{run:{id:record.id,workflowId:record.workflowId,revision:record.revision,status:record.status,
+                  snapshotHash:record.snapshotHash,target:snapshot.runPlan?.target||{kind:"all"},
+                  executionOrder:snapshot.runPlan?.executionOrder||[],error:record.error||null,
+                  createdAt:record.createdAt,updatedAt:record.updatedAt,completedAt:record.completedAt},
+                  nodes:execution.nodes.map(node=>({node_id:node.nodeId,node_index:node.nodeIndex,status:node.status,
+                    attempt:node.attempt,input:node.input||{},output:node.output??null,error:node.error??null,
+                    started_at:node.startedAt,completed_at:node.completedAt}))},cors);return;
+              }
+              if(result.status!==404){send(res,result.status,result.body,cors);return;}
+            }
+          }
+          fail(res,404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");return;
+        }
         const access=run.project_id?getProjectAccess(db,user.id,run.project_id):{access_role:run.owner_id===user.id?"owner":null};
         if(req.method==="GET"&&!workflowRunDetail[2]){
           const nodes=db.prepare("SELECT node_id,status,attempt,input_json,output_json,error_json,started_at,completed_at FROM workflow_node_runs WHERE run_id=? ORDER BY rowid").all(run.id);
