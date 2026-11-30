@@ -20,14 +20,16 @@ test("SQLite source inspection is enabled only on the canonical staging service"
     serviceId: CANONICAL_STAGING_RENDER_SERVICE_ID,
     enabled: true,
     user: owner,
-    now
+    now,
+    env
   });
   assert.deepEqual(result, { allowed: true, reason: "authorized" });
   assert.equal(evaluateStagingSqliteInspectionAccess({
     serviceId: "srv-production",
     enabled: true,
     user: owner,
-    now
+    now,
+    env
   }).allowed, false);
 });
 
@@ -36,7 +38,8 @@ test("SQLite source inspection fails closed when the feature flag is absent", ()
     serviceId: CANONICAL_STAGING_RENDER_SERVICE_ID,
     enabled: false,
     user: owner,
-    now
+    now,
+    env
   });
   assert.deepEqual(result, { allowed: false, reason: "feature_disabled" });
 });
@@ -70,7 +73,8 @@ test("SQLite source inspection rejects future-dated authentication outside clock
     serviceId: CANONICAL_STAGING_RENDER_SERVICE_ID,
     enabled: true,
     user: { ...owner, authTime: now / 1000 + 31 },
-    now
+    now,
+    env
   });
   assert.deepEqual(result, { allowed: false, reason: "recent_owner_mfa_required" });
 });
