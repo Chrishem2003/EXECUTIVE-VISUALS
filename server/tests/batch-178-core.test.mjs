@@ -137,6 +137,7 @@ test("Batch 178 audio and localization repositories persist tenant-scoped idempo
  const db=openDatabase(":memory:");
  try{
   db.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("owner-1","owner@example.test");
+  db.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("owner-2","other@example.test");
   db.prepare("INSERT INTO projects(id,owner_id,name) VALUES(?,?,?)").run("project-1","owner-1","Staging project");
   db.prepare("INSERT INTO assets(id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_path) VALUES(?,?,?,?,?,?,?,?)")
    .run("asset-1","owner-1","project-1","source.mp4","video/mp4",1024,"a".repeat(64),"/private/source.mp4");
@@ -159,6 +160,8 @@ test("Batch 178 audio and localization repositories persist tenant-scoped idempo
   assert.throws(()=>store.localization.finishStage({ownerId:"owner-1",projectId:"project-1",targetLocale:"fr",stage:"human_review",reviewerId:"owner-1",approved:true}),{code:"LOCALIZATION_REVIEW_REQUIRED"});
   const vector=store.vectors.create({ownerId:"owner-1",projectId:"project-1",title:"Logo",svg:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#fff"/></svg>',width:100,height:100});
   assert.equal(vector.revision,1);assert.equal(store.vectors.list({ownerId:"owner-1",projectId:"project-1"}).length,1);
+  assert.equal(store.vectors.list({ownerId:"owner-2",projectId:"project-1"}).length,0);
+  assert.equal(store.vectors.get({ownerId:"owner-2",projectId:"project-1",artifactId:vector.id}),null);
   assert.throws(()=>store.vectors.create({ownerId:"owner-1",projectId:"project-1",title:"Unsafe",svg:'<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>'}),{code:"SVG_ARTIFACT_REJECTED"});
  }finally{db.close();}
 });
