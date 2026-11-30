@@ -182,6 +182,11 @@ test("connects a pinned Replicate model to the Neon private-ingestion worker wit
       currency: "USD", sourceUrl: "https://replicate.com/pricing", version: "replicate-test-v1",
       observedAt: "2026-11-01T00:00:00Z", expiresAt: "2026-12-01T00:00:00Z",
       unit: "seconds", amountPerUnit: 0.01, marginFloor: 0.2
+    }]),
+    PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON: JSON.stringify([{
+      provider: "replicate", model: "owner/video-model", operation: "video.generate",
+      targetGrossMargin: 0.55, operatingCostUsd: 0.01, paymentFeeRate: 0.03,
+      paymentFeeFixedUsd: 0.1, minimumMarkup: 0.25, creditsPerUsd: 100
     }])
   };
   const storage = createNeonObjectStorage({
@@ -222,4 +227,17 @@ test("Veo and HeyGen remain unregistered unless signed-output and identity-conse
     env: { ...base, HEYGEN_VIDEO_ENABLED: "true", HEYGEN_VIDEO_ALLOW_REMOTE: "true", HEYGEN_API_KEY: "heygen-test", HEYGEN_OUTPUT_HOSTS: "heygen.com" },
     storage
   }), /project-scoped identity\/voice-consent resolver/);
+});
+
+
+test("Neon provider registration refuses exact rate cards without commercial margin and credit policy", () => {
+  const unsafe = {
+    ...env, FAL_VIDEO_MODEL: "", FAL_KEY: "", FAL_BILLING_KEY: "",
+    REPLICATE_VIDEO_ENABLED: "true", REPLICATE_VIDEO_ALLOW_REMOTE: "true",
+    REPLICATE_API_TOKEN: "replicate-test-token", REPLICATE_VIDEO_MODEL: "owner/video-model",
+    REPLICATE_VIDEO_VERSION: "a".repeat(64), REPLICATE_OUTPUT_HOSTS: "replicate.delivery",
+    PROVIDER_OPERATION_RATE_CARDS_JSON: JSON.stringify([{provider:"replicate",model:"owner/video-model",operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"v1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.01}])
+  };
+  const storage = createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,bucket:env.NEON_STORAGE_BUCKET,fetchImpl:async()=>{throw new Error("no network");}});
+  assert.throws(()=>createNeonStagingProviderAdapters({env:unsafe,storage,fetchImpl:async()=>{throw new Error("no network");}}),/commercial pricing policy, target gross margin and positive customer-credit conversion/);
 });
