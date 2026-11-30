@@ -85,7 +85,9 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    const id=randomUUID(),timestamp=now().toISOString();
    db.prepare(`INSERT OR IGNORE INTO localization_locales(id,owner_id,project_id,source_asset_id,source_locale,target_locale,glossary_version,voice_consent_ref,stages_json,stage_outputs_json,created_at,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,'{}',?,?)`).run(id,args.ownerId,args.projectId,args.sourceAssetId,args.sourceLocale||null,args.targetLocale,args.glossaryVersion,args.voiceConsentRef||null,json(args.stages),timestamp,timestamp);
-   const existing=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(args.ownerId,args.projectId,args.targetLocale);\n   if(existing.source_asset_id!==args.sourceAssetId||existing.source_locale!==(args.sourceLocale||null)||existing.glossary_version!==args.glossaryVersion||existing.voice_consent_ref!==(args.voiceConsentRef||null))throw fail("A localization target already exists with different source, glossary or consent inputs.","LOCALIZATION_TARGET_CONFLICT");\n   return mapLocale(existing);
+   const existing=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(args.ownerId,args.projectId,args.targetLocale);
+   if(existing.source_asset_id!==args.sourceAssetId||existing.source_locale!==(args.sourceLocale||null)||existing.glossary_version!==args.glossaryVersion||existing.voice_consent_ref!==(args.voiceConsentRef||null))throw fail("A localization target already exists with different source, glossary or consent inputs.","LOCALIZATION_TARGET_CONFLICT");
+   return mapLocale(existing);
   },
   getLocale({ownerId,projectId,targetLocale}={}){
    const row=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);
@@ -118,7 +120,8 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
     const row=db.prepare("SELECT * FROM localization_locales WHERE owner_id=? AND project_id=? AND target_locale=?").get(ownerId,projectId,targetLocale);
     if(!row)throw fail("Localization target not found.","LOCALIZATION_TARGET_NOT_FOUND");
     if(stage==="human_review"){
-     if(!reviewerId||approved!==true)throw fail("Human review approval is required.","LOCALIZATION_REVIEW_REQUIRED");\n     const reviewIndex=items.findIndex(x=>x.name==="human_review");if(reviewIndex<0||items[reviewIndex].status!=="awaiting_review"||items.slice(0,reviewIndex).some(x=>x.status!=="completed"))throw fail("All localization stages must finish before human review.","LOCALIZATION_REVIEW_REQUIRED");
+     if(!reviewerId||approved!==true)throw fail("Human review approval is required.","LOCALIZATION_REVIEW_REQUIRED");
+     const reviewIndex=items.findIndex(x=>x.name==="human_review");if(reviewIndex<0||items[reviewIndex].status!=="awaiting_review"||items.slice(0,reviewIndex).some(x=>x.status!=="completed"))throw fail("All localization stages must finish before human review.","LOCALIZATION_REVIEW_REQUIRED");
     }else if(!claim?.token||row.claim_stage!==stage||row.claim_token!==claim.token||Date.parse(row.lease_expires_at||"")<=now().getTime())throw fail("Localization stage lease is stale.","LOCALIZATION_STAGE_LEASE_STALE");
     const items=parse(row.stages_json,[]),item=items.find(x=>x.name===stage);if(!item)throw fail("Localization stage is invalid.");
     item.status="completed";item.completedAt=now().toISOString();if(reviewerId)item.reviewerId=reviewerId;
