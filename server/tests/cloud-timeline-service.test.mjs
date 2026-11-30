@@ -33,3 +33,17 @@ test("cloud timeline service does not substitute a local project repository when
  });
  assert.equal(service.projects,projectRepository);
 });
+
+test("shared project authorization denies timeline reads before any Postgres query",async()=>{
+ let databaseRequests=0;
+ const projectRepository={getAccess:async()=>null};
+ const service=createCloudTimelineService({
+  url:"https://example.supabase.co",serviceRoleKey:"service-secret",
+  fetchImpl:async()=>{databaseRequests++;return{ok:true,status:200,async text(){return"[]";}};},
+  assetService:{assets:{get:async()=>null},storage:null},
+  projects:projectRepository,
+  authorize:async()=>false
+ });
+ await assert.rejects(()=>service.timelines.list({ownerId,projectId}),error=>error.code==="CLOUD_TIMELINE_ACCESS_DENIED");
+ assert.equal(databaseRequests,0);
+});
