@@ -1,0 +1,41 @@
+# Batch 179 — Profit-protected generation economy
+
+**Status:** Staging implementation in progress. No provider is enabled and no production financial policy is changed.
+
+## Decision
+
+Do not copy provider-specific billing logic into each adapter. Keep one server-owned commercial pricing policy in front of the existing provider quote, budget approval, customer-credit reservation, durable queue and financial settlement systems. Provider cost, customer selling price, payment-processing cost, customer credits and realized gross profit are distinct values.
+
+## Commercial price
+
+For verified provider cost (C), per-job operating cost (O), payment fee rate (f), fixed payment fee (F), and target gross margin (m):
+
+[
+P = \frac{C + O + F}{1 - f - m}
+]
+
+The customer price is rounded upward to USD micros, then converted to credits using the configured integer credits-per-USD policy with ceiling rounding. The price must also satisfy the server-owned minimum markup. Unknown/expired rate cards, missing credit conversion, invalid margin policy or unsafe prices block execution.
+
+## Required execution sequence
+
+1. Authorize owner, project, assets, rights and operation.
+2. Resolve exact model and operation rate card with source and expiry.
+3. Calculate provider cost estimate and customer selling-price/credit estimate.
+4. Bind quote, request hash, approval and both budget/credit reservations.
+5. Submit exactly once through the durable provider worker.
+6. Persist provider task identity; reconcile callback/poll results idempotently.
+7. Ingest output privately and validate ownership.
+8. Settle provider spend from authoritative provider usage/invoice evidence; settle customer credits using the approved commercial policy and actual usage.
+9. Release unused reservation only when no-charge/failure is confirmed. Ambiguous outcomes enter reconciliation.
+10. Record realized provider cost, customer revenue, payment costs and gross margin.
+
+## Safety and rollout
+
+- Provider estimates are never settlement evidence.
+- Do not apply a generic rate across models, endpoints, dimensions or units.
+- No automatic paid fallback or model substitution.
+- Customer credit pricing must not be inferred from provider cost alone.
+- Subscription and promotional allowances remain separate entitlements; they do not change the unit economics of a generation.
+- Add spend caps, per-job limits, rolling limits and admin-only policy changes before live generation.
+- Keep BFL disabled until official endpoint/model billing units, current rate evidence, private output ingestion, failure/replay tests and staging acceptance are complete.
+- No production migration, deployment, provider secret, or paid infrastructure change is part of this batch.
