@@ -2233,8 +2233,10 @@ export function createAppServer() {
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-          .get(workflowRunMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+            .get(workflowRunMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
         const graph=parseJson(workflow.graph_json),validation=validateWorkflowGraph(graph);
@@ -2278,8 +2280,10 @@ export function createAppServer() {
       }
       const workflowRunsMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/runs$/i);
       if(workflowRunsMatch&&req.method==="GET"){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-          .get(workflowRunsMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunsMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+            .get(workflowRunsMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         const runs=db.prepare("SELECT id,workflow_id,workflow_revision,snapshot_hash,status,job_id,error_json,created_at,updated_at,completed_at FROM workflow_runs WHERE workflow_id=? ORDER BY created_at DESC LIMIT 50").all(workflow.id);
         let responseRuns=runs.map(run=>({...run,error:parseJson(run.error_json,null)}));
