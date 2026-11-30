@@ -1816,6 +1816,24 @@ export function createAppServer() {
 
       const researchImportMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/research/import$","i"));
       if(researchImportMatch&&req.method==="POST"){
+        if(cloudProjectRepository){
+          const projectId=researchImportMatch[1],access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to import research.");return;}
+          const body=await readJson(req,16*1024),current=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId});
+          const expected=Number(body.revision);
+          if(!Number.isInteger(expected)||expected!==current.revision){fail(res,409,"REVISION_CONFLICT","Project knowledge changed since it was loaded. Refresh before importing.");return;}
+          const extracted=await importResearchUrl(body.url),timestamp=now(),sourceId=randomUUID(),recordId=randomUUID();
+          const prior=current.document||{};
+          const source={id:sourceId,title:extracted.title,url:extracted.url,sourceType:"Web article",author:extracted.author,publishedAt:extracted.publishedAt,accessedAt:extracted.fetchedAt,summary:"Imported "+extracted.characterCount+" source characters ("+extracted.contentType+").",rights:"Imported public webpage; verify copyright and licensing before reuse.",createdAt:timestamp};
+          const record={id:recordId,title:extracted.title+" — extracted source text",content:extracted.text,tags:["imported-source","needs-review"],sourceIds:[sourceId],kind:"Source extract",status:"Needs verification",createdAt:timestamp,updatedAt:timestamp};
+          let document;
+          try{document=sanitizeCreativeWorkspaceDocument({...prior,researchSources:[...(prior.researchSources||[]),source],knowledgeRecords:[...(prior.knowledgeRecords||[]),record]});}
+          catch(error){fail(res,400,error.code||"INVALID_WORKSPACE_DOCUMENT",error.message);return;}
+          const saved=await cloudProjectRepository.saveWorkspaceDocument({ownerId:user.id,projectId,expectedRevision:expected,document});
+          await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"workspace.research_imported",subjectType:"project_workspace",subjectId:projectId,details:{sourceId,recordId,host:new URL(extracted.url).hostname,characters:extracted.text.length,revision:saved.revision}});
+          send(res,201,{ok:true,revision:saved.revision,source,record,extracted:{contentType:extracted.contentType,characterCount:extracted.characterCount}},cors);return;
+        }
         const projectId=researchImportMatch[1],access=getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to import research.");return;}
@@ -1842,6 +1860,26 @@ export function createAppServer() {
 
       const workspaceMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/workspace$","i"));
       if(workspaceMatch){
+        if(cloudProjectRepository){
+          const projectId=workspaceMatch[1],access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(req.method==="GET"){
+            const row=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId});
+            send(res,200,{document:row.document,revision:row.revision,updatedAt:row.updatedAt,persistence:"supabase-postgres"},cors);return;
+          }
+          if(req.method==="PUT"){
+            if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save creative workspace data.");return;}
+            const body=await readJson(req,3*1024*1024),current=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId});
+            const expected=Number(body.revision);
+            if(!Number.isInteger(expected)||expected!==current.revision){fail(res,409,"REVISION_CONFLICT","Creative workspace changed since it was loaded. Refresh before saving again.");return;}
+            let document;
+            try{document=sanitizeCreativeWorkspaceDocument({...current.document,...(body.document||{})});}
+            catch(error){fail(res,400,error.code||"INVALID_WORKSPACE_DOCUMENT",error.message);return;}
+            const saved=await cloudProjectRepository.saveWorkspaceDocument({ownerId:user.id,projectId,expectedRevision:expected,document});
+            await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"workspace.document_saved",subjectType:"project_workspace",subjectId:projectId,details:{revision:saved.revision}});
+            send(res,200,{ok:true,revision:saved.revision,updatedAt:saved.updatedAt,persistence:"supabase-postgres"},cors);return;
+          }
+        }
         const projectId=workspaceMatch[1],access=getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(req.method==="GET"){
