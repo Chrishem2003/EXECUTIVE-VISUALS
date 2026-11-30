@@ -47,3 +47,11 @@ The new tests cover ordered execution, durable outputs flowing to downstream nod
 This adapter intentionally does not call providers, read local media paths, or reuse the SQLite workflow executor. Approval nodes remain controlled by the durable approval/checkpoint path. All other node kinds (including image/video generation, voice, asset upload/reference, knowledge search, timeline, and media processing) fail closed as blocked until their own Neon asset authorization, private-object transfer, approval policy, provider idempotency, budget reservation and actual-cost settlement adapters are registered.
 
 This is a real but deliberately limited execution slice. It does not make customer generation ready and must not be treated as completion of the full creative node catalogue.
+
+## Batch 15 — private workflow asset registry
+
+Migration `0016_durable_workflow_asset_registry.sql` adds a Neon metadata registry for private workflow assets. Each record is immutable by asset ID and bound to an owner, canonical project, and object path under `owner/project/asset/`. The registry records media type, byte size, SHA-256 and bounded metadata; it exposes only narrow SECURITY DEFINER RPCs with API/worker role grants and no direct table grants.
+
+The workflow node adapter now supports `upload` and `reference` nodes when the asset repository and private object storage are composed. It resolves the asset using the claimed job's owner/project IDs, verifies the private object bytes against stored size, media type and SHA-256, and returns only the internal asset ID and safe metadata (never a public URL). An integrity mismatch attempts to quarantine the metadata record and blocks the run.
+
+The migration is additive and has **not** been applied to staging or production by this code change. The migration runner will include it in sequence after 0015 when an operator explicitly runs the approved staging migration process. Worker and dispatch gates remain disabled by default.
