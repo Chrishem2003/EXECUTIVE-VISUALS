@@ -79,6 +79,42 @@ BEGIN
       || CASE WHEN p_error IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('error',p_error) END
   );
 
+  -- Finalize the queue job in the same transaction as the workflow run. This
+  -- prevents a terminal run from remaining leased/processing indefinitely.
+  IF p_status IN ('completed','partial','failed','cancelled') THEN
+    UPDATE executive_visuals.jobs
+    SET status = CASE p_status
+          WHEN 'completed' THEN 'succeeded'
+          WHEN 'partial' THEN 'partial'
+          WHEN 'failed' THEN 'failed'
+          ELSE 'cancelled'
+        END,
+        progress = CASE WHEN p_status = 'completed' THEN 100 ELSE progress END,
+        output = jsonb_build_object('runId',p_run_id,'status',p_status),
+        error = p_error,
+        updated_at = clock_timestamp(),
+        completed_at = clock_timestamp(),
+        lease_owner = NULL,
+        lease_expires_at = NULL,
+        lease_heartbeat_at = NULL,
+        lease_token = NULL
+    WHERE id = p_job_id
+      AND status = 'processing'
+      AND lease_owner = p_worker_id
+      AND lease_token = p_lease_token
+      AND lease_expires_at > clock_timestamp();
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'WORKFLOW_STATE_LEASE_LOST_DURING_FINALIZE' USING ERRCODE = '40001';
+    END IF;
+
+    INSERT INTO executive_visuals.job_events(job_id, owner_id, event_type, event_data)
+    VALUES (
+      p_job_id, v_job.owner_id, 'job.finished',
+      jsonb_build_object('status',p_status,'workflowRunId',p_run_id)
+    );
+  END IF;
+
   RETURN true;
 END;
 $function$;
