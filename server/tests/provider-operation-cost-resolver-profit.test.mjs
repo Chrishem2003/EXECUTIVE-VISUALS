@@ -80,6 +80,8 @@ test("actual settlement honors the persisted commercial policy snapshot after wo
       operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,
       targetGrossMargin:0.7,minimumMarkup:0.25,creditsPerUsd:100}
   });
+  assert.equal(actual.amount,0.2);
+  assert.equal(actual.pricingVersion,"r1");
   assert.equal(actual.actualCredits,115);
   assert.equal(actual.grossMargin,0.7);
 });
