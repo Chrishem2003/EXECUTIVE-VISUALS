@@ -4,6 +4,9 @@ import { quoteProviderOperation, assertQuoteBinding } from "../provider-operatio
 import { sanitizeSvg } from "../svg-artifact-sanitizer.mjs";
 import { recommendCreativeModels } from "../creative-model-router.mjs";
 import { createReplicateCloudVideoAdapter } from "../replicate-cloud-video-adapter.mjs";
+import { createElevenLabsAudioAdapter } from "../elevenlabs-audio-adapter.mjs";
+import { createHeyGenAvatarVideoAdapter } from "../heygen-avatar-video-adapter.mjs";
+import { createGoogleVeoCloudVideoAdapter } from "../google-veo-cloud-video-adapter.mjs";
 
 test("provider operation quote binds exact model, operation, unit and fresh pricing",()=>{
  const pricingRecords=[{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",currency:"USD",sourceUrl:"https://elevenlabs.io/pricing",version:"2026-11",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"characters",amountPerUnit:0.00003,marginFloor:0.25}];
@@ -43,4 +46,27 @@ test("Replicate adapter pins version, requires approval metadata and polls async
  const status=await adapter.getStatus("pred_123");
  assert.equal(status.status,"succeeded");assert.deepEqual(status.outputUrls,["https://replicate.delivery/video.mp4"]);
  assert.match(calls[0].init.body,/"version":"aaaaaaaa/);
+});
+
+test("ElevenLabs fails closed before voice lookup when disabled",async()=>{
+ let calls=0;
+ const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:false,allowRemote:false,fetchImpl:async()=>{calls++;throw new Error("must not call");},
+  authorizeAndReserve:async()=>({approved:true,quoteId:"q",reservationId:"r"}),settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
+  resolveVoice:async()=>{calls++;return {authorized:true,consentVerified:true,voiceId:"voice_1"};},ingestPrivateAudio:async()=>({assetId:"a"}),
+  rateCard:{version:"r1",sourceUrl:"https://elevenlabs.io/pricing"}});
+ await assert.rejects(()=>adapter.generateSpeech({text:"hello",voiceId:"voice_1"}),{code:"ELEVENLABS_DISABLED"});
+ assert.equal(calls,0);
+});
+
+test("HeyGen v3 and direct Veo preflight are estimates, never billable receipts",async()=>{
+ const heygen=createHeyGenAvatarVideoAdapter({apiKey:"test",enabled:true,allowRemote:true,outputHosts:["heygen.com"],fetchImpl:async()=>{throw new Error("no network");},
+  ingestOutputs:async()=>({assetIds:["a"]}),authorizeAvatar:async()=>({authorized:true,consentVerified:true}),
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.4,currency:"USD",pricingVersion:"h1"})});
+ const h=await heygen.preflight({provider:"heygen",model:"avatar-v3",providerInput:{durationSeconds:10}});
+ assert.equal(h.billable,false);
+ const veo=createGoogleVeoCloudVideoAdapter({projectId:"project-123",location:"us-central1",model:"veo-3.1-generate-001",enabled:true,allowRemote:true,
+  getAccessToken:async()=>"token",resolveGcsOutputUrl:async()=> "https://storage.googleapis.com/bucket/video.mp4",resolveActualCost:async()=>({available:true,estimatedUsd:0.8,currency:"USD",pricingVersion:"v1"}),
+  ingestOutputs:async()=>({assetIds:["v"]}),fetchImpl:async()=>{throw new Error("no network");},outputHosts:["storage.googleapis.com"]});
+ const v=await veo.preflight({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{durationSeconds:8,resolution:"1080p",generateAudio:true}});
+ assert.equal(v.billable,false);
 });
