@@ -23,14 +23,14 @@ function normalize(record){
   marginFloor:finite(record.marginFloor,0,0.95)?record.marginFloor:0});
 }
 /** Exact-match, expiry-aware quote estimator. A quote is never a settlement receipt. */
-export function quoteProviderOperation({provider,model,operation,quantity,unit,pricingRecords,now=new Date(),marginMarkup=0}={}){
+export function quoteProviderOperation({provider,model,operation,quantity,unit,pricingRecords,now=new Date(),marginMarkup=0,allowExpiredRateCard=false}={}){
  const no=(reason)=>Object.freeze({available:false,reason});
  if(!provider||!model||!operation||!finite(quantity,0.000001,1e9)||!unit)return no("Provider, exact model, operation, positive quantity and unit are required.");
  const records=Array.isArray(pricingRecords)?pricingRecords.map(normalize).filter(Boolean):[];
  const card=records.find(r=>r.provider===provider&&r.model===model&&r.operation===operation);
  if(!card)return no("No verified rate card exists for this exact provider/model/operation.");
  const nowMs=now instanceof Date?now.getTime():Date.parse(now);
- if(!Number.isFinite(nowMs)||Date.parse(card.observedAt)>nowMs||Date.parse(card.expiresAt)<=nowMs)return no("Rate card is expired or not yet valid.");
+ if(!Number.isFinite(nowMs)||Date.parse(card.observedAt)>nowMs||(!allowExpiredRateCard&&Date.parse(card.expiresAt)<=nowMs))return no("Rate card is expired or not yet valid.");
  if(card.unit!==unit)return no("Usage unit does not match the verified rate card.");
  if(!finite(marginMarkup,0,10)||marginMarkup<card.marginFloor)return no("Requested margin is below the configured minimum.");
  const providerCost=round(Math.max(card.minimumAmount,quantity*card.amountPerUnit));
