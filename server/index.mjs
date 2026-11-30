@@ -26,6 +26,7 @@ import { createCloudQueue } from "./cloud-queue.mjs";
 import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
 import { importResearchUrl } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
+import { buildCreativeProviderMarketplace } from "./creative-provider-marketplace.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
@@ -1639,6 +1640,7 @@ export function createAppServer() {
           upscaleProvider.flashVsrReady=flashVsrStatus.ready===true;
           upscaleProvider.flashVsrReason=flashVsrStatus.reason||(!upscaleProvider.flashVsrReady?"FlashVSR requires a provisioned CUDA worker, official v1.1 weights and a successful operator inference self-test.":"FlashVSR is ready; human review remains mandatory.");
         }
+        catalog.marketplace=buildCreativeProviderMarketplace({providerCatalog:catalog});
         send(res,200,catalog,cors);return;
       }
       if(path==="/api/usage"&&req.method==="GET"){
