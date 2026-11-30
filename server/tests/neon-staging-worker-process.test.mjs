@@ -111,3 +111,33 @@ test("validates worker polling and recovery limits before starting", async () =>
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
 });
+
+test("requires a registered durable node executor before enabling the workflow worker process",async()=>{
+ let created=false;
+ await assert.rejects(startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
+  createProviderAdapters(){return provider;},
+  async createRuntime(){created=true;return{};}
+ }),/registered durable workflow node executor/);
+ assert.equal(created,false);
+});
+
+test("starts the workflow worker only after its dedicated runtime confirms durable executor readiness",async()=>{
+ let received,videoStarted=0,workflowStarted=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async startVideoWorker(){videoStarted++;return{started:true};},
+  async startWorkflowWorker(){workflowStarted++;return{started:true};},
+  async close(){}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
+  createProviderAdapters(){return provider;},
+  createWorkflowNodeExecutor:async()=>async()=>({ok:true}),
+  async createRuntime(args){received=args;return runtime;}
+ });
+ assert.equal(typeof received.workflowNodeExecutor,"function");
+ assert.equal(videoStarted,1);
+ assert.equal(workflowStarted,1);
+ await worker.close();
+});
