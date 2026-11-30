@@ -32,7 +32,7 @@ The customer price is rounded upward to USD micros, then converted to credits us
 ## Safety and rollout
 
 - Provider estimates are never settlement evidence.
-- Replicate, Google Veo and HeyGen require commercial preflight, customer-credit reservation and evidence-based settlement. FAL and Luma are also fail-closed at the worker boundary until exact-model commercial preflight is implemented. Runway requires a consumed approved workflow quote with its linked customer-credit reservation.
+- Replicate, Google Veo and HeyGen require commercial preflight, maximum-exposure customer-credit reservation and evidence-based settlement. FAL and Luma are fail-closed at the worker boundary until exact-model commercial preflight is implemented. Runway requires a consumed approved workflow quote with its linked customer-credit reservation; its router-specific margin policy still needs exact routed-provider/model binding before paid production.
 - Do not apply a generic rate across models, endpoints, dimensions or units.
 - No automatic paid fallback or model substitution.
 - Customer credit pricing must not be inferred from provider cost alone.
@@ -40,4 +40,5 @@ The customer price is rounded upward to USD micros, then converted to credits us
 - Subscription and promotional allowances remain separate entitlements; they do not change the unit economics of a generation.
 - Add spend caps, per-job limits, rolling limits and admin-only policy changes before live generation.
 - Keep BFL disabled until official endpoint/model billing units, current rate evidence, private output ingestion, failure/replay tests and staging acceptance are complete.
+- Do not enable paid Runway production on the assumption that a provider-cost-to-credit conversion alone is profitable; verify the exact routed model's margin policy and approved maximum customer-credit quote first.
 - No production migration, deployment, provider secret, or paid infrastructure change is part of this batch. Neon migration 0011 is source-controlled and included in disposable PostgreSQL CI only; it has not been applied to the connected Neon branch.
