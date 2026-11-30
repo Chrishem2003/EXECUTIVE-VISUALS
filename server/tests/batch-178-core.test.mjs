@@ -124,7 +124,7 @@ test("direct Google Veo submits to private GCS and reports output usage for sett
  const prepared=await adapter.prepareInput(input);
  const submitted=await adapter.submit(prepared);
  assert.match(requests[0].init.body,/storageUri/);
- assert.match(requests[0].init.body,/gs:\\/\\/executive-visuals-staging/);
+ assert.ok(requests[0].init.body.includes("gs://executive-visuals-staging/"));
  const status=await adapter.getStatus(submitted.taskId);
  assert.equal(status.status,"succeeded");assert.equal(status.usage.durationSeconds,8);
  assert.deepEqual(status.outputUrls,["https://storage.googleapis.com/executive-visuals-staging/veo-output/clip.mp4"]);
