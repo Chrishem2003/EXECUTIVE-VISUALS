@@ -144,7 +144,7 @@ begin
 
    v_input:=v_item||pg_catalog.jsonb_build_object(
      'provider',v_shot.provider,'model',v_shot.model,'requestHash',v_shot.request_hash,
-     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,'commercialPolicySnapshot',v_policy,
+     'approvalId',p_id,'approvalRequestHash',v_approval.request_hash,'shotIndex',v_index,
      'estimated_cost',pg_catalog.jsonb_build_object(
        'amount',v_shot.estimated_cost_micros::numeric/1000000,'currency',v_approval.currency))
      ||case when v_policy is null then '{}'::jsonb else pg_catalog.jsonb_build_object('commercialPolicySnapshot',v_policy) end;
