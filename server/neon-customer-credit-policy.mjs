@@ -16,7 +16,7 @@ function parseCreditRate(value) {
  */
 export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) {
   const rate = parseCreditRate(env.NEON_CUSTOMER_CREDITS_PER_USD);
-  return Object.freeze(({ currency, amountMicros } = {}) => {
+  const quote = ({ currency, amountMicros } = {}) => {
     if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 1) {
       const error = new Error("Neon staging customer-credit policy currently requires a verified USD quote.");
       error.code = "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID";
@@ -30,5 +30,10 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
       throw error;
     }
     return Number(credits);
+  };
+  Object.defineProperties(quote, {
+    creditsPerUsd: { value: Number(rate), enumerable: true },
+    policyVersion: { value: "neon-customer-credit-v1", enumerable: true }
   });
+  return Object.freeze(quote);
 }
