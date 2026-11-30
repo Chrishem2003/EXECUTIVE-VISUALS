@@ -70,7 +70,7 @@ test("HeyGen v3 and direct Veo preflight are estimates, never billable receipts"
   resolveActualCost:async()=>({available:true,estimatedUsd:0.4,currency:"USD",pricingVersion:"h1"})});
  const h=await heygen.preflight({provider:"heygen",model:"avatar-v3",providerInput:{durationSeconds:10}});
  assert.equal(h.billable,false);
- const veo=createGoogleVeoCloudVideoAdapter({projectId:"project-123",location:"us-central1",model:"veo-3.1-generate-001",enabled:true,allowRemote:true,
+ const veo=createGoogleVeoCloudVideoAdapter({projectId:"project-123",location:"us-central1",model:"veo-3.1-generate-001",outputStorageUri:"gs://executive-visuals-staging/veo-output",enabled:true,allowRemote:true,
   getAccessToken:async()=>"token",resolveGcsOutputUrl:async()=> "https://storage.googleapis.com/bucket/video.mp4",resolveActualCost:async()=>({available:true,estimatedUsd:0.8,currency:"USD",pricingVersion:"v1"}),
   ingestOutputs:async()=>({assetIds:["v"]}),fetchImpl:async()=>{throw new Error("no network");},outputHosts:["storage.googleapis.com"]});
  const v=await veo.preflight({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{durationSeconds:8,resolution:"1080p",generateAudio:true}});
