@@ -147,6 +147,7 @@ export async function createNeonStagingRuntime({
       submissions,
       financials,
       videoEnqueue,
+      workflowExecutions,
       videoApprovals,
       batch178Repositories,
       customerCredits: financials,
