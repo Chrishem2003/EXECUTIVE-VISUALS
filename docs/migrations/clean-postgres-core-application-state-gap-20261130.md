@@ -115,3 +115,15 @@ The new `executive_visuals.manage_project_membership` RPC:
 Staging introspection verified the function owner is postgres, SECURITY DEFINER is enabled, service_role can execute, and authenticated/anon cannot. No customer or project rows were created or modified during this verification.
 
 The API resolves an existing registered member through the server-only Supabase Auth Admin list-users endpoint, checks an exact case-insensitive email match, and calls the atomic RPC. It does not create Auth users or send invitations; unregistered addresses receive a not-found response. Email invitation delivery remains future work.
+
+## Batch 6 — durable workspace documents and research imports
+
+The cloud-enabled project workspace API now reads and writes `executive_visuals.project_workspace_documents` rather than the local SQLite document table:
+- Workspace GET reads the durable JSON document, revision and update timestamp.
+- Workspace PUT enforces owner/editor access, validates the sanitized document, and uses a conditional revision update.
+- First-save creation uses the unique project key; concurrent first writes fail as revision conflicts rather than overwriting.
+- Research import now reads the durable workspace document, validates the supplied revision, appends the imported source and extracted record, and saves through the same durable repository.
+- Workspace saves and research imports append durable project audit events.
+- The legacy SQLite implementation remains only when cloud project persistence is disabled.
+
+Repository tests cover empty-document reads, initial durable writes and stale revision rejection. This does not migrate other project-scoped records such as assets, timeline state, reviews, workflows or creative artifact backfill.
