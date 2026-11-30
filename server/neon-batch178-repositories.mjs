@@ -47,7 +47,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   },
   async markDubbingState({ownerId,projectId,languageId,state,assetId,errorCode}={}){
    if(!["processing","completed","failed","reconciliation_required"].includes(state))throw fail("Dubbing state is invalid.");
-   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId]);
+   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 AND ($7::uuid IS NULL OR project_scope_id=$7) RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId,arguments[0]?.projectScopeId||null]);
    if(r.rowCount!==1)throw fail("Dubbing task was not found for this owner.","ELEVENLABS_TASK_NOT_FOUND");return audioRow(r.rows[0]);
   }
  });
