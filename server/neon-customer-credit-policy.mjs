@@ -26,7 +26,7 @@ function parsePolicies(value) {
 export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) {
   const legacyRate = parseCreditRate(env.NEON_CUSTOMER_CREDITS_PER_USD);
   const policies = parsePolicies(env.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON);
-  return Object.freeze(({ currency, amountMicros, provider, model, shot = {} } = {}) => {
+  return Object.freeze(({ currency, amountMicros, provider, model, shot = {}, commercialPolicySnapshot: persistedSnapshot = null } = {}) => {
     if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 1 ||
         typeof provider !== "string" || !provider.trim() || typeof model !== "string" || !model.trim()) {
       const error = new Error("Neon staging customer-credit policy requires a verified USD amount and exact provider/model.");
@@ -34,7 +34,7 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
       throw error;
     }
 
-    const persisted = arguments[0]?.commercialPolicySnapshot;
+    const persisted = persistedSnapshot;
     const configured = policies.find(policy => policy?.provider === provider && policy?.model === model &&
       policy?.operation === "video.generate");
     const policy = persisted || configured;
