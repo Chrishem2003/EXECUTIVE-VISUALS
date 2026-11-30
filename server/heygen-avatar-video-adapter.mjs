@@ -52,10 +52,10 @@ export function createHeyGenAvatarVideoAdapter({
    if(model==="avatar-iv"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","1:1"].includes(providerInput.aspect_ratio)||!["low","medium","high"].includes(providerInput.expressiveness)))throw fail("Avatar IV resolution, aspect ratio or expressiveness is invalid.","VIDEO_JOB_INPUT_INVALID");
    return Object.freeze({provider:"heygen",model,providerInput,requestHash:input.requestHash,jobId:context?.job?.id});
   },
-  async preflight(input){
-   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input});
+  async preflight(input,{job}={}){
+   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("HeyGen requires a verified duration/engine rate card before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
+   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
   },
   async submit(prepared,{job,signal}={}){
    assertEnabled();if(prepared?.provider!=="heygen"||prepared.model!==model||!prepared.providerInput)throw fail("HeyGen prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
