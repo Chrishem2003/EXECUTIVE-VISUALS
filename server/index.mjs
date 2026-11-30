@@ -2411,19 +2411,27 @@ export function createAppServer() {
       }
       const workflowMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)$/i);
       if(workflowMatch){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))").get(workflowMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))").get(workflowMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         if(req.method==="GET"){
-          send(res,200,{workflow:{id:workflow.id,projectId:workflow.project_id,name:workflow.name,revision:workflow.revision,graph:parseJson(workflow.graph_json),graphHash:workflow.graph_hash,createdAt:workflow.created_at,updatedAt:workflow.updated_at}},cors);return;
+          send(res,200,{workflow:{id:workflow.id,projectId:workflow.project_id,name:workflow.name,revision:workflow.revision,
+            graph:workflow.graph||parseJson(workflow.graph_json),graphHash:workflow.graph_hash,createdAt:workflow.created_at,
+            updatedAt:workflow.updated_at,...(cloudWorkflowRepository?{backend:"supabase-postgres"}:{})}},cors);return;
         }
         if(req.method==="PUT"){
-          if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to change this workflow.");return;}
+          if(!cloudWorkflowRepository&&(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id)){fail(res,403,"EDITOR_REQUIRED","Editor access is required to change this workflow.");return;}
           const body=await readJson(req);
           if(Number(body.revision)!==workflow.revision){fail(res,409,"REVISION_CONFLICT","Workflow changed since it was loaded. Refresh and retry.");return;}
           if(!body.graph||!Array.isArray(body.graph.nodes)||!Array.isArray(body.graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
           const validation=validateWorkflowGraph(body.graph);
           if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
           const graphJson=json(body.graph),graphHash=hash(graphJson),name=String(body.name||workflow.name).trim().slice(0,160);
+          if(cloudWorkflowRepository){
+            const updated=await cloudWorkflowRepository.update({actorId:user.id,workflowId:workflow.id,expectedRevision:workflow.revision,name,graph:body.graph});
+            send(res,200,{ok:true,revision:updated.revision,graphHash:updated.graph_hash,backend:"supabase-postgres"},cors);return;
+          }
           const changed=db.prepare("UPDATE workflows SET name=?,graph_json=?,graph_hash=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?")
             .run(name,graphJson,graphHash,now(),workflow.id,workflow.revision);
           if(changed.changes!==1){fail(res,409,"REVISION_CONFLICT","Workflow changed while saving. Refresh and retry.");return;}
