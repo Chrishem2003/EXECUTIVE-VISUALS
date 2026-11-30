@@ -218,6 +218,9 @@ export function createNeonWorkflowWorker({
       const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"completed"});
       if(!finished)throw fail("Workflow completion could not be committed under the current lease.","WORKFLOW_LEASE_LOST");
       return Object.freeze({claimed:true,finished:true,status:"completed",runId:execution.run.id});
+    }catch(error){
+      if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
+      throw error;
     }finally{clearInterval(heartbeat);}
   }
 
