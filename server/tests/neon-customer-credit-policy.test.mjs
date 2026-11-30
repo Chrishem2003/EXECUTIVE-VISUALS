@@ -7,6 +7,9 @@ test("uses one deterministic integer-micro USD conversion for approval and actua
   assert.equal(quote({ currency: "USD", amountMicros: 1_000_000 }), 100);
   assert.equal(quote({ currency: "USD", amountMicros: 1_250_000 }), 125);
   assert.equal(quote({ currency: "USD", amountMicros: 1 }), 1);
+  assert.equal(quote.creditsPerUsd, 100);
+  assert.equal(quote.policyVersion, "neon-customer-credit-v1");
+  assert.equal(Object.isFrozen(quote), true);
 });
 
 test("rejects non-USD, zero, fractional-micro and unsafe actual charges", () => {
