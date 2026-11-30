@@ -27,6 +27,7 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
+  createWorkflowNodeExecutor = null,
   createRuntime = createNeonStagingRuntime
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
@@ -96,9 +97,17 @@ export async function startNeonStagingWorkerProcess({
   let shutdownPromise = null;
   const listeners = [];
   try {
+    const quoteCustomerCredits = createNeonCustomerCreditQuotePolicy({ env: workerEnv });
+    const workflowNodeExecutor = typeof createWorkflowNodeExecutor === "function"
+      ? await createWorkflowNodeExecutor({ env: workerEnv, provider, quoteCustomerCredits })
+      : null;
+    if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof workflowNodeExecutor !== "function") {
+      throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor; no workflow jobs will be claimed.");
+    }
     runtime = await createRuntime({
       env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
-      quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env: workerEnv }),
+      workflowNodeExecutor,
+      quoteCustomerCredits,
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
@@ -116,6 +125,16 @@ export async function startNeonStagingWorkerProcess({
     const started = await runtime.startVideoWorker();
     if (started?.started !== true && started?.reason !== "already_running") {
       throw new Error("Neon staging worker process did not confirm startup.");
+    }
+    let workflowStarted = null;
+    if (env.NEON_WORKFLOW_WORKER_ENABLED === "true") {
+      if (readiness.workflowExecution?.runtimeReady !== true || typeof runtime.startWorkflowWorker !== "function") {
+        throw new Error("Neon workflow worker startup blocked: durable workflow repository and registered node executor are not ready.");
+      }
+      workflowStarted = await runtime.startWorkflowWorker();
+      if (workflowStarted?.started !== true && workflowStarted?.reason !== "already_running") {
+        throw new Error("Neon workflow worker process did not confirm startup.");
+      }
     }
 
     const close = () => {
@@ -140,7 +159,8 @@ export async function startNeonStagingWorkerProcess({
       }
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
-      workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model)
+      workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
+      workflowWorker: workflowStarted ? "started" : "disabled"
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {
