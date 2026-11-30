@@ -1380,7 +1380,7 @@ export function createAppServer() {
         audit(db,user.id,"creative.vector_artifact.revised","vector_design_artifact",revision.id,{parentArtifactId:artifactId,revision:revision.revision,contentHash:revision.contentHash},projectId);
         send(res,201,{...revision,svg:undefined,parentArtifactId:artifactId},cors);return;
       }
-      const vectorExportRoute=path.match(/^\\/api\\/projects\\/([A-Za-z0-9_-]{1,100})\\/vector-artifacts\\/([A-Za-z0-9_-]{1,100})\\/export$/);
+      const vectorExportRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/vector-artifacts\/([A-Za-z0-9_-]{1,100})\/export$/);
       if(vectorExportRoute&&req.method==="GET"){
         const projectId=vectorExportRoute[1],artifactId=vectorExportRoute[2];
         if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
