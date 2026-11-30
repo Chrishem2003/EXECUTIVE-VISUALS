@@ -1,0 +1,25 @@
+name: Workflow state repository contract
+on:
+  pull_request:
+    branches: [main, "feat/**", "fix/**", "integration/**"]
+    paths:
+      - "server/cloud-workflow-state.mjs"
+      - "server/tests/cloud-workflow-state.test.mjs"
+      - "supabase/migrations/*lease_fenced_workflow_state_transitions.sql"
+      - ".github/workflows/workflow-state-repository.yml"
+  push:
+    branches: [main]
+    paths:
+      - "server/cloud-workflow-state.mjs"
+      - "server/tests/cloud-workflow-state.test.mjs"
+      - "supabase/migrations/*lease_fenced_workflow_state_transitions.sql"
+      - ".github/workflows/workflow-state-repository.yml"
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test server/tests/cloud-workflow-state.test.mjs
