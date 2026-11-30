@@ -1,0 +1,84 @@
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
+const object=(value)=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+
+function boundedObject(value,label,maxBytes=1024*1024){
+  if(!object(value))throw new Error(label+" must be a JSON object.");
+  if(Buffer.byteLength(JSON.stringify(value),"utf8")>maxBytes)throw new Error(label+" exceeds the 1 MiB limit.");
+}
+function requiredId(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
+function requiredText(value,label,max=256){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
+
+export function createNeonWorkflowExecutionRepository({pool}={}){
+  if(!pool||typeof pool.query!=="function")throw new Error("Neon workflow execution repository requires a pg-compatible pool.");
+  async function query(sql,values=[]){
+    try{return await pool.query(sql,values);}
+    catch(error){const safe=fail(String(error?.message||"Neon workflow execution request failed.").slice(0,300),"NEON_WORKFLOW_DATABASE_ERROR");safe.sqlState=typeof error?.code==="string"?error.code:null;throw safe;}
+  }
+  return Object.freeze({
+    async create({runId,workflowId,ownerId,projectId=null,revision,snapshotHash,snapshot,nodes,maxAttempts=3}={}){
+      requiredId(runId,"Workflow run ID");requiredId(workflowId,"Workflow ID");requiredId(ownerId,"Owner ID");
+      if(projectId!==null)requiredId(projectId,"Project ID");
+      if(!Number.isSafeInteger(revision)||revision<1)throw new Error("Workflow revision must be a positive integer.");
+      if(!HASH.test(String(snapshotHash||"")))throw new Error("Workflow snapshot hash must be SHA-256.");
+      boundedObject(snapshot,"Workflow snapshot");
+      if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
+      const seen=new Set();
+      const safeNodes=nodes.map(node=>{
+        if(!object(node))throw new Error("Workflow node record must be an object.");
+        const nodeId=requiredText(node.nodeId,"Workflow node ID");
+        if(seen.has(nodeId))throw new Error("Workflow node IDs must be unique.");
+        seen.add(nodeId);
+        const status=node.status??"pending";
+        if(!["pending","skipped"].includes(status))throw new Error("Initial workflow node status is invalid.");
+        if(node.output!==undefined&&node.output!==null)boundedObject(node.output,"Workflow node output");
+        return {nodeId,status,...(node.output?{output:node.output}:{})};
+      });
+      if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
+      const result=await query(
+        "select * from executive_visuals.create_workflow_execution_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7::jsonb,$8::jsonb,$9)",
+        [runId,workflowId,ownerId,projectId,revision,snapshotHash.toLowerCase(),JSON.stringify(snapshot),JSON.stringify(safeNodes),maxAttempts]
+      );
+      const row=result.rows?.[0];
+      if(!row||row.run_id!==runId||!UUID.test(String(row.job_id||""))||typeof row.status!=="string"||typeof row.replayed!=="boolean"){
+        throw fail("Neon workflow creation returned an invalid durable receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze({runId:row.run_id,jobId:row.job_id,status:row.status,replayed:row.replayed});
+    },
+    async get({runId,ownerId}={}){
+      requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");
+      const result=await query("select executive_visuals.get_workflow_execution_v1($1::uuid,$2::uuid) as execution",[runId,ownerId]);
+      const value=result.rows?.[0]?.execution??null;
+      if(value===null)return null;
+      if(!object(value)||!object(value.run)||!Array.isArray(value.nodes)||value.run.id!==runId||value.run.ownerId!==ownerId){
+        throw fail("Neon workflow read returned an invalid or mismatched execution.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze({run:Object.freeze(value.run),nodes:Object.freeze(value.nodes.map(node=>Object.freeze(node)))});
+    },
+    async setRunState({jobId,workerId,leaseToken,runId,status,error=null}={}){
+      requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);
+      if(!["running","awaiting_approval","completed","partial","failed","blocked","cancelled"].includes(status))throw new Error("Workflow run status is invalid.");
+      if(error!==null)boundedObject(error,"Workflow run error",64*1024);
+      const result=await query("select executive_visuals.set_workflow_run_state_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6::jsonb) as changed",
+        [jobId,workerId,leaseToken,runId,status,error===null?null:JSON.stringify(error)]);
+      return result.rows?.[0]?.changed===true;
+    },
+    async setNodeState({jobId,workerId,leaseToken,runId,nodeId,expectedStatus,status,attempt,input=null,output=null,error=null}={}){
+      requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);requiredText(nodeId,"Workflow node ID");
+      const states=["pending","running","completed","failed","blocked","awaiting_approval","skipped"];
+      if(!states.includes(expectedStatus)||!states.includes(status))throw new Error("Workflow node state is invalid.");
+      if(!Number.isSafeInteger(attempt)||attempt<0||attempt>1000)throw new Error("Workflow node attempt is invalid.");
+      for(const [label,value] of [["input",input],["output",output],["error",error]])if(value!==null)boundedObject(value,"Workflow node "+label,64*1024);
+      const result=await query("select executive_visuals.set_workflow_node_state_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb) as changed",
+        [jobId,workerId,leaseToken,runId,nodeId,expectedStatus,status,attempt,input===null?null:JSON.stringify(input),output===null?null:JSON.stringify(output),error===null?null:JSON.stringify(error)]);
+      return result.rows?.[0]?.changed===true;
+    },
+    async checkReadiness(){
+      const result=await query("select to_regclass('executive_visuals.workflow_runs') is not null as runs_ready,to_regclass('executive_visuals.workflow_node_runs') is not null as nodes_ready,to_regprocedure('executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)') is not null as create_ready,to_regprocedure('executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)') is not null as run_state_ready,to_regprocedure('executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)') is not null as node_state_ready");
+      const row=result.rows?.[0];
+      const ready=row?.runs_ready===true&&row?.nodes_ready===true&&row?.create_ready===true&&row?.run_state_ready===true&&row?.node_state_ready===true;
+      return Object.freeze({backend:"neon-postgres",configured:true,ready,durableAcrossDeploys:true});
+    }
+  });
+}
