@@ -32,6 +32,7 @@ test("workflow enqueue is idempotent and restricted to the server service role",
   assert.match(sql, /REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC, anon, authenticated/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
   assert.match(sql, /workflow_run_enqueue_readiness_v1/);
+  assert.match(sql, /NOTIFY pgrst, 'reload schema'/);
   assert.match(sql, /to_regprocedure\('executive_visuals\.create_workflow_run_v1/);
 });
 
