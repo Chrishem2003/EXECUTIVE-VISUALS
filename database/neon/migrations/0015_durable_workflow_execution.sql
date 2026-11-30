@@ -132,7 +132,7 @@ BEGIN
     VALUES (v_enqueue.job_id,p_owner_id,'workflow.execution.created',
       jsonb_build_object('runId',p_run_id,'workflowId',p_workflow_id,'revision',p_workflow_revision,'snapshotHash',p_snapshot_hash,'nodeCount',jsonb_array_length(p_nodes)));
   ELSE
-    SELECT count(*) INTO v_count FROM executive_visuals.workflow_node_runs WHERE run_id=p_run_id;
+    SELECT count(*) INTO v_count FROM executive_visuals.workflow_node_runs AS existing_node WHERE existing_node.run_id=p_run_id;
     IF v_count<>jsonb_array_length(p_nodes) THEN
       RAISE EXCEPTION 'WORKFLOW_EXECUTION_REPLAY_NODE_MISMATCH' USING ERRCODE = '23505';
     END IF;
@@ -366,15 +366,15 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_APPROVAL_QUEUE_RECEIPT_INVALID' USING ERRCODE='P0001';
   END IF;
 
-  UPDATE executive_visuals.workflow_node_runs SET status='completed',
+  UPDATE executive_visuals.workflow_node_runs AS approval_node SET status='completed',
     output=p_approval_output||jsonb_build_object('approvalKey',p_approval_key),
     error=NULL,completed_at=clock_timestamp()
-  WHERE run_id=p_run_id AND node_id=p_node_id AND status='awaiting_approval';
+  WHERE approval_node.run_id=p_run_id AND approval_node.node_id=p_node_id AND approval_node.status='awaiting_approval';
   IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_APPROVAL_RACE' USING ERRCODE='40001'; END IF;
 
-  UPDATE executive_visuals.workflow_runs SET status='queued',job_id=v_enqueue.job_id,
+  UPDATE executive_visuals.workflow_runs AS approval_run SET status='queued',job_id=v_enqueue.job_id,
     error=NULL,updated_at=clock_timestamp(),completed_at=NULL
-  WHERE id=p_run_id AND owner_id=p_owner_id AND status='awaiting_approval';
+  WHERE approval_run.id=p_run_id AND approval_run.owner_id=p_owner_id AND approval_run.status='awaiting_approval';
   IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_APPROVAL_RACE' USING ERRCODE='40001'; END IF;
 
   INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
