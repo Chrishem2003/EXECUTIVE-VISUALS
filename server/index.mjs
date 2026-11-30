@@ -2289,15 +2289,17 @@ export function createAppServer() {
             catch{fail(res,503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");return;}
             if(durableExecution){
               const waitingNode=durableExecution.nodes.find(node=>node.status==="awaiting_approval");
+              if(!waitingNode){fail(res,409,"APPROVAL_NODE_NOT_FOUND","The durable workflow has no pending approval checkpoint.");return;}
               const graph=durableExecution.run.snapshot||{};
-              const node=graph.nodes?.find(item=>item.id===waitingNode?.nodeId);
-              if(node?.kind!=="video.generate"){
-                const approvalBody=await readJson(req,32*1024);
-                const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||"");
-                const result=await durableApplication.approve({runId:run.id,actorId:user.id,ownerId:run.owner_id,
-                  projectId:run.project_id,nodeId:waitingNode?.nodeId,approvalKey});
-                send(res,result.status,result.body,cors);return;
+              const node=graph.nodes?.find(item=>item.id===waitingNode.nodeId);
+              if(node?.kind==="video.generate"){
+                fail(res,503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");return;
               }
+              const approvalBody=await readJson(req,32*1024);
+              const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||"");
+              const result=await durableApplication.approve({runId:run.id,actorId:user.id,ownerId:run.owner_id,
+                projectId:run.project_id,nodeId:waitingNode.nodeId,approvalKey});
+              send(res,result.status,result.body,cors);return;
             }
           }
           if(run.status!=="awaiting_approval"){fail(res,409,"APPROVAL_NOT_PENDING","This workflow is not waiting for approval.");return;}
