@@ -146,6 +146,63 @@ A further repository batch now covers evidence submission and review:
 
 Like the workspace/workflow repositories, the evidence adapter is implemented but not yet wired into the HTTP routes. The SQL migration is not applied, so the current SQLite evidence path remains authoritative.
 
+## Protected staging backup export
+
+The canonical staging API has an optional owner-only download route:
+`GET /api/admin/operations/sqlite-source-backup`.
+
+It is deliberately hidden (404) unless all of these are true:
+- The request is served by the canonical staging Render service ID.
+- `STAGING_SQLITE_BACKUP_EXPORT_ENABLED=true` is explicitly set on that service.
+- The signed-in user is the verified platform owner with a fresh Supabase AAL2 session (10-minute maximum).
+- Supabase durable security-event auditing is configured.
+- The request includes a locally generated `x-sqlite-backup-fingerprint-key` of at least 32 bytes.
+- The per-owner export rate limit has not been used in the previous 30 minutes.
+
+The endpoint creates a SQLite Online Backup API snapshot, verifies SQLite integrity and foreign keys, writes a manifest with per-table HMAC fingerprints, and streams the database plus manifest as a gzip TAR download. It does not return row values in an API response, store the fingerprint key, or write a backup into the repository. The temporary files are removed after streaming. The export is audited before the download begins.
+
+### Operator procedure (staging only)
+
+1. Sign in to the canonical staging app with the platform-owner account and complete MFA so the session reports AAL2.
+2. Generate a unique local fingerprint key. Keep it out of chat, source control, Render logs, and the downloaded archive:
+
+```powershell
+$key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+```
+
+3. After the route has been deployed to the canonical staging service, enable only `STAGING_SQLITE_BACKUP_EXPORT_ENABLED=true` in that staging service's environment. Do not change production. This is a deliberate operator switch because Render environment updates can trigger a deploy.
+4. While signed in to the staging app, open the browser developer console on the staging origin and run the following, replacing the placeholder with the locally generated key:
+
+```js
+const key = "PASTE-YOUR-LOCAL-KEY-HERE";
+const response = await fetch("/api/admin/operations/sqlite-source-backup", {
+  method: "GET",
+  credentials: "same-origin",
+  cache: "no-store",
+  headers: { "x-sqlite-backup-fingerprint-key": key }
+});
+if (!response.ok) throw new Error("Staging backup export failed: " + response.status + " " + (await response.text()));
+const blob = await response.blob();
+const disposition = response.headers.get("content-disposition") || "";
+const filename = disposition.match(/filename="([^"]+)"/)?.[1] || "executive-visuals-staging-sqlite-backup.tar.gz";
+const link = document.createElement("a");
+link.href = URL.createObjectURL(blob);
+link.download = filename;
+link.click();
+setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+console.info("Downloaded verified SQLite backup", {
+  sha256: response.headers.get("x-sqlite-backup-sha256"),
+  tables: response.headers.get("x-sqlite-backup-table-count"),
+  rows: response.headers.get("x-sqlite-backup-row-count"),
+  integrity: response.headers.get("x-sqlite-backup-integrity")
+});
+```
+
+5. Extract the TAR.GZ locally. Set the same key in your local PowerShell session and run `node scripts/sqlite-consistent-backup.mjs verify <extracted-database-file>`. This verifies the manifest and performs a disposable scratch restore/parity check.
+6. Keep the key separately for later per-table source/target parity checks. Do not upload the backup or key into chat. The next migration phase should use the verified local backup and a separate reviewed data-transfer procedure.
+
+If the staging service is still on Render Free, do not attempt SSH or dashboard Shell; those are not supported for Free web services. This route is the intended free-plan source access path. Keep the feature flag off until the reviewed staging deployment is live.
+
 ## WAL-consistent source backup and restore proof
 
 The repository now includes `scripts/sqlite-consistent-backup.mjs`, which uses Node's SQLite Online Backup API rather than copying the live `.db` file or trying to pair it manually with `-wal` and `-shm` files.
