@@ -32,7 +32,8 @@
     "exactSourceTableNameMatches": 16,
     "candidateSemanticMappingTables": [
       "ai_usage_cost_events"
-    ]
+    ],
+    "missingSourceTableTargets": 8
   },
   "tables": [
     {
@@ -671,7 +672,8 @@
         }
       ],
       "repository": "adapter-not-found",
-      "migrationDisposition": "financial_reconciliation_required"
+      "migrationDisposition": "financial_reconciliation_required",
+      "mappingQuality": "candidate-semantic-not-exact"
     },
     {
       "name": "creative_project_artifacts",
