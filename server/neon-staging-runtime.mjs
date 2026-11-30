@@ -123,7 +123,8 @@ export async function createNeonStagingRuntime({
           storageReady: workflowExecutionStatus.ready === true,
           runtimeReady: false,
           dispatchReady: false,
-          blocker: workflowExecutionStatus.ready === true ? "SQLITE_EXECUTOR_NOT_PORTED" : "NEON_WORKFLOW_MIGRATION_NOT_READY",
+          roleKind: workflowExecutionStatus.roleKind,
+          blocker: workflowExecutionStatus.ready === true ? "SQLITE_EXECUTOR_NOT_PORTED" : workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY",
           repository: workflowExecutionStatus
         }),
         storage: storageStatus,
