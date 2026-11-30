@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createNeonWorkflowWorker} from "../neon-workflow-worker.mjs";
+import {createNeonWorkflowNodeExecutor} from "../neon-workflow-node-executor.mjs";
 
 const owner="123e4567-e89b-42d3-a456-426614174000";
 const project="223e4567-e89b-42d3-a456-426614174000";
@@ -204,4 +205,39 @@ test("completes a no-op run when every included node is already reused",async()=
  const result=await worker.runCycle();
  assert.equal(result.status,"completed");
  assert.equal(executed,0);
+});
+
+test("runs a real deterministic prompt node through the durable worker and stores its output",async()=>{
+ const promptGraph={nodes:[{id:"prompt",kind:"prompt",config:{prompt:"A sunrise"},outputs:[{id:"text"}]}],edges:[]};
+ const f=fixture({run:{snapshot:promptGraph,snapshotHash:createHash("sha256").update(stableJson(promptGraph)).digest("hex")},
+  checkpoints:[{nodeId:"prompt",status:"pending",attempt:0}]});
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ f.job.input.runId=runId;
+ const worker=createNeonWorkflowWorker({workerId,queue:f.worker?undefined:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:{
+  get:async()=>f.execution,
+  setRunState:async x=>{f.calls.runStates.push(x);return true;},
+  setNodeState:async x=>{f.calls.nodeStates.push(x);const row=f.rows[0];row.status=x.status;row.output=x.output;row.attempt=x.attempt;return true;}
+ },authorizeJob:async()=>true,executeNode:createNeonWorkflowNodeExecutor()});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(f.rows[0].output.text,"A sunrise");
+});
+
+test("blocks a provider node durably instead of falling back to SQLite or calling a provider",async()=>{
+ const providerGraph={nodes:[{id:"video",kind:"video.generate",config:{model:"premium"}}],edges:[]};
+ const f=fixture({run:{snapshot:providerGraph,snapshotHash:createHash("sha256").update(stableJson(providerGraph)).digest("hex")},
+  checkpoints:[{nodeId:"video",status:"pending",attempt:0}]});
+ f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ const worker=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:{
+  get:async()=>f.execution,setRunState:async x=>{f.calls.runStates.push(x);return true;},
+  setNodeState:async x=>{f.calls.nodeStates.push(x);f.rows[0].status=x.status;f.rows[0].error=x.error;return true;}
+ },authorizeJob:async()=>true,executeNode:createNeonWorkflowNodeExecutor()});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(f.rows[0].status,"blocked");
+ assert.equal(f.rows[0].error.code,"WORKFLOW_NODE_ADAPTER_NOT_READY");
 });
