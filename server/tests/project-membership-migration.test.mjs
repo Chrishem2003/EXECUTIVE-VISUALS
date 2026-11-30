@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const migration=readFileSync(new URL("../migrations/20261130110000_atomic_project_membership_management.sql",import.meta.url),"utf8");
+const migration=readFileSync(new URL("../../supabase/migrations/20261130110000_atomic_project_membership_management.sql",import.meta.url),"utf8");
 
 test("membership mutation is a single security-definer transaction with a pinned search path",()=>{
  assert.match(migration,/RETURNS jsonb\s+LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = pg_catalog, executive_visuals/i);
