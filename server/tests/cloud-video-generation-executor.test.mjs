@@ -10,7 +10,7 @@ const job = {
   id: jobId, owner_id: ownerId, project_id: null, job_type: "video.generate",
   lease_owner: "worker-1",
   lease_token: "923e4567-e89b-42d3-a456-426614174000",
-  input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt" },
+  input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt", workflowQuoteId: "523e4567-e89b-42d3-a456-426614174000" },
   estimated_cost: { amount: 2, currency: "USD" }
 };
 const succeeded = { taskId, status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
@@ -51,7 +51,7 @@ test("cloud executor submits once, records task, verifies cost and ingests priva
   assert.equal(result.actualAmount, 0.75);
   assert.equal(result.currency, "USD");
   assert.deepEqual(result.assetIds, ["423e4567-e89b-42d3-a456-426614174000"]);
-  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "begin", "submit", "record", "poll", "cost", "ingest"]);
+  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "begin", "submit", "record", "poll", "cost", "settleCredits", "ingest"]);
   const submission = f.calls.find(call => call[0] === "submit");
   assert.equal(submission[2], job.id);
   assert.equal(submission[3], ownerId);
@@ -101,7 +101,7 @@ test("cloud executor runs non-billable provider preflight before the paid submis
     return { billable: false, estimatedUsd: 1.25, currency: "USD", model: "gen4.5" };
   };
   await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
-  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "preflight", "begin", "submit", "record", "poll", "cost", "ingest"]);
+  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "preflight", "begin", "submit", "record", "poll", "cost", "settleCredits", "ingest"]);
   const recorded = f.calls.find(call => call[0] === "record")[4];
   assert.equal(recorded.preflightQuote.estimatedUsd, 1.25);
 });
@@ -245,22 +245,17 @@ test("cloud executor does not enter submitting state when private input preparat
  assert.equal(f.calls.some(call=>call[0]==="unknown"),false);
 });
 
-test("cloud executor accepts an explicitly model-bound Luma adapter without changing its ledger gates", async () => {
+test("cloud executor blocks Luma until exact-model commercial preflight is implemented", async () => {
   const f = fixture();
   f.adapter.provider = "luma";
   f.adapter.model = "ray-3.2";
-  f.adapter.prepareInput = async input => { f.calls.push(["prepareInput"]); return { model: "ray-3.2", type: "video", prompt: input.prompt }; };
-  const lumaJob = {
-    ...job,
-    input: { ...job.input, provider: "luma", model: "ray-3.2" }
-  };
-  const result = await executeCloudVideoGenerationJob({
-    job: lumaJob, workerId: "worker-luma", ...f
-  });
-  assert.equal(result.provider, "luma");
-  assert.equal(result.model, "ray-3.2");
-  assert.equal(result.providerTaskId, taskId);
-  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "prepareInput", "begin", "submit", "record", "poll", "cost", "ingest"]);
+  f.adapter.prepareInput = async input => ({ model: "ray-3.2", type: "video", prompt: input.prompt });
+  const lumaJob = { ...job, input: { ...job.input, provider: "luma", model: "ray-3.2" } };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job: lumaJob, workerId: "worker-luma", ...f }),
+    error => error.code === "VIDEO_PREFLIGHT_REQUIRED"
+  );
+  assert.equal(f.calls.some(call => call[0] === "submit"), false);
 });
 
 test("cloud executor passes the current leased job scope to provider status polling", async () => {
