@@ -58,7 +58,7 @@ export function createReplicateCloudVideoAdapter({
    const quote=await resolveActualCost({mode:"estimate",provider:"replicate",model:selectedModel,input,usage:{predictTimeSeconds:seconds}});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||typeof quote.currency!=="string"||!quote.pricingVersion)
     throw fail("Replicate requires a current source-backed exact-model operation rate card.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return Object.freeze({estimatedUsd:quote.estimatedUsd,currency:quote.currency,model:selectedModel,pricingVersion:quote.pricingVersion,estimated:true,billable:false});
+   return Object.freeze({estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model:selectedModel,pricingVersion:quote.pricingVersion,estimated:true,billable:false});
   },
   async submit(input,{signal}={}){
    if(!enabled)throw fail("Replicate execution is disabled.","VIDEO_GATEWAY_DISABLED");
