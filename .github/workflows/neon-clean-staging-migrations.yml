@@ -1,8 +1,5 @@
 name: Clean Neon staging migration acceptance
 on:
-  pull_request:
-    branches:
-      - feat/clean-postgres-staging-bootstrap-2026-11-30
   push:
     branches:
       - feat/clean-postgres-staging-bootstrap-2026-11-30
@@ -30,6 +27,8 @@ on:
       - "server/neon-staging-identity.mjs"
       - ".github/workflows/neon-clean-staging-migrations.yml"
   pull_request:
+    branches:
+      - feat/clean-postgres-staging-bootstrap-2026-11-30
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
