@@ -431,7 +431,8 @@ test("registers multiple pinned Replicate model profiles through shared operatio
  const worker=createProviderAwareCloudVideoWorkerComposition({...base,createAdapters:undefined,
   allowedOutputHosts:["fal.media","replicate.delivery"],
   env:{...env,REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",REPLICATE_API_TOKEN:"replicate-test-token",
-   REPLICATE_VIDEO_MODELS_JSON:JSON.stringify(models),PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify(pricing)}});
+   REPLICATE_VIDEO_MODELS_JSON:JSON.stringify(models),PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify(pricing),
+   PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON:JSON.stringify(models.map(item=>({provider:"replicate",model:item.model,operation:"video.generate",targetGrossMargin:0.55,operatingCostUsd:0.01,paymentFeeRate:0.03,paymentFeeFixedUsd:0.1,minimumMarkup:0.25,creditsPerUsd:100})))}});
  assert.ok(worker.listSupported().includes("replicate:studio/video-a"));
  assert.ok(worker.listSupported().includes("replicate:studio/video-b"));
 });
