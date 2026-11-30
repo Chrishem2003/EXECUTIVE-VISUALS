@@ -114,6 +114,8 @@ test("uses the governed source repository by default and exposes scoped source r
   };
   const composition = createGoogleGeminiGcsFilesComposition({
     env, sourceRepository, repository,
+    // Freeze the clock so the provider expiry fixture remains deterministic across dates.
+    now: () => Date.parse("2026-11-05T00:00:00.000Z"),
     getAccessToken: async () => token,
     authorizePrivateAsset: async () => ({ id: assetId, ownerId, projectId }),
     fetchImpl: async (url, options) => {
