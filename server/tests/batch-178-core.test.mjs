@@ -181,19 +181,26 @@ test("HeyGen Avatar IV uses a project-owned image asset and consent gate",async(
  assert.equal(JSON.parse(calls[0].init.body).image.asset_id,"image-asset-1");
 });
 
-test("Neon Batch 178 repository exposes explicit migration readiness and atomic dubbing completion claims",async()=>{
+test("Neon Batch 178 repository exposes forced-RLS readiness and atomic dubbing completion claims",async()=>{
  let completionClaimed=false;
- const pool={query:async(sql)=>{
-  if(sql.startsWith("UPDATE executive_visuals.provider_audio_submissions")){
-   if(completionClaimed)return {rowCount:0,rows:[]};completionClaimed=true;return {rowCount:1,rows:[{id:"audio-task-1"}]};
-  }
-  return {rows:[{audio:true,localization:true,vectors:true}]};
- },connect:async()=>{throw new Error("No transaction expected for readiness probe.");}};
+ const ownerId="22222222-2222-4222-8222-222222222222";
+ const pool={
+  query:async()=>({rows:[{audio:true,localization:true,vectors:true,
+   audio_forced_rls:true,localization_forced_rls:true,vectors_forced_rls:true,
+   audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true}]}),
+  connect:async()=>({query:async(sql)=>{
+   if(String(sql).startsWith("UPDATE executive_visuals.provider_audio_submissions")){
+    if(completionClaimed)return {rowCount:0,rows:[]};
+    completionClaimed=true;return {rowCount:1,rows:[{id:"audio-task-1"}]};
+   }
+   return {rowCount:0,rows:[]};
+  },release(){}})
+ };
  const repositories=createNeonBatch178Repositories({pool});
  const status=await repositories.checkReadiness();
  assert.equal(status.backend,"neon-postgres");assert.equal(status.branch,"executive-visuals-staging");assert.equal(status.ready,true);
- assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId:"owner-1",projectId:"provider-project",languageId:"language-1"}),{claimed:true,reason:null});
- assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId:"owner-1",projectId:"provider-project",languageId:"language-1"}),{claimed:false,reason:"already_claimed_or_terminal"});
+ assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId,projectId:"provider-project",languageId:"language-1"}),{claimed:true,reason:null});
+ assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId,projectId:"provider-project",languageId:"language-1"}),{claimed:false,reason:"already_claimed_or_terminal"});
 });
 
 test("ElevenLabs dubbing completion is atomically claimed, privately ingested and settled once",async()=>{
