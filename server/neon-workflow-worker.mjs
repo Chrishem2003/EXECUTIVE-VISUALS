@@ -30,6 +30,7 @@ function orderGraph(snapshot){
   }
   const planned=Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:
     Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:null;
+  const includedPlan=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:planned;
   let selected;
   if(planned){
     if(planned.length<1||planned.length>500||new Set(planned).size!==planned.length||
@@ -37,9 +38,16 @@ function orderGraph(snapshot){
       throw fail("Workflow run plan contains invalid or duplicate node identifiers.","WORKFLOW_RUN_PLAN_INVALID");
     }
     selected=planned;
+    if(!Array.isArray(includedPlan)||new Set(includedPlan).size!==includedPlan.length||
+       includedPlan.some(id=>typeof id!=="string"||!nodes.has(id))||
+       selected.some(id=>!includedPlan.includes(id))){
+      throw fail("Workflow run plan has an invalid included-node checkpoint set.","WORKFLOW_RUN_PLAN_INVALID");
+    }
     const position=new Map(selected.map((id,index)=>[id,index]));
+    const includedSet=new Set(includedPlan);
     for(const id of selected)for(const edge of incoming.get(id)){
-      if(!position.has(edge.sourceNodeId)||position.get(edge.sourceNodeId)>=position.get(id)){
+      if(!includedSet.has(edge.sourceNodeId)||
+         (position.has(edge.sourceNodeId)&&position.get(edge.sourceNodeId)>=position.get(id))){
         throw fail("Workflow run plan omits or reorders a required dependency.","WORKFLOW_RUN_PLAN_INVALID");
       }
     }
@@ -56,10 +64,11 @@ function orderGraph(snapshot){
     }
     if(selected.length!==nodes.size)throw fail("Workflow graph contains a dependency cycle.","WORKFLOW_GRAPH_CYCLE");
   }
-  const included=new Set(selected);
+  const includedIds=Array.isArray(includedPlan)?includedPlan:selected;
+  const included=new Set(includedIds);
   const ordered=selected.map(id=>nodes.get(id));
   for(const id of selected)incoming.set(id,incoming.get(id).filter(edge=>included.has(edge.sourceNodeId)));
-  return {ordered,incoming};
+  return {ordered,incoming,includedIds};
 }
 
 function checkpointMap(nodes){
@@ -112,14 +121,14 @@ export function createNeonWorkflowWorker({
        digest(execution.run.snapshot)!==execution.run.snapshotHash){
       return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
     }
-    let ordered,incoming,checkpoints;
+    let ordered,incoming,includedIds,checkpoints;
     try{
-      ({ordered,incoming}=orderGraph(execution.run.snapshot));
+      ({ordered,incoming,includedIds}=orderGraph(execution.run.snapshot));
       checkpoints=checkpointMap(execution.nodes);
     }catch(error){
       return quarantine(error.code||"WORKFLOW_GRAPH_INVALID",String(error.message||"Workflow graph validation failed.").slice(0,300));
     }
-    if(checkpoints.size!==ordered.length||ordered.some(node=>!checkpoints.has(node.id))){
+    if(checkpoints.size!==includedIds.length||includedIds.some(nodeId=>!checkpoints.has(nodeId))){
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
     const outputs=new Map();
