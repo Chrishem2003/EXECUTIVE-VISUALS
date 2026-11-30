@@ -2049,12 +2049,12 @@ document.addEventListener("click",event=>{
  });
 });
 
-document.addEventListener("submit",event=>{
+document.addEventListener("submit",async event=>{
  const form=event.target as HTMLFormElement;
  if(form.id!=="graphic-composer-form")return;
  event.preventDefault();
  try{
-  const composition=readGraphicCompositionForm(form,state.brandKit);
+  const composition=await readGraphicCompositionForm(form,state.brandKit);
   const preview=$<HTMLElement>("#graphic-preview");
   const source=$<HTMLTextAreaElement>("#graphic-svg-source");
   const quality=$<HTMLElement>("#graphic-quality");
@@ -2067,14 +2067,14 @@ document.addEventListener("submit",event=>{
   quality.textContent=error instanceof Error?error.message:"Graphic composition failed.";
  }
 });
-document.addEventListener("click",event=>{
+document.addEventListener("click",async event=>{
  const target=event.target as HTMLElement;
  const packButton=target.closest<HTMLButtonElement>("[data-graphic-export-pack]");
  if(packButton){
   const form=$<HTMLFormElement>("#graphic-composer-form");
   if(!form){alert("Graphic composition form is unavailable.");return;}
   try{
-   const pack=createGraphicPackFromForm(form,state.brandKit);
+   const pack=await createGraphicPackFromForm(form,state.brandKit);
    const title=String(new FormData(form).get("title")||"executive-visuals-campaign").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"executive-visuals-campaign";
    const blob=new Blob([pack.archive.buffer as ArrayBuffer],{type:"application/zip"});
    const url=URL.createObjectURL(blob),anchor=document.createElement("a");
