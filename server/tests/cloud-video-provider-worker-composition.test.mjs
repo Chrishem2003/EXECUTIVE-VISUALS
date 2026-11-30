@@ -440,6 +440,6 @@ test("HeyGen and direct Veo registration fail closed without consent and cloud i
  assert.throws(()=>createProviderAwareCloudVideoWorkerComposition({...base,createAdapters:undefined,
   allowedOutputHosts:["fal.media","heygen.com"],
   env:{...env,HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",HEYGEN_API_KEY:"test",HEYGEN_OUTPUT_HOSTS:"heygen.com",
-   PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify([{provider:"heygen",model:"avatar-v3",operation:"video.generate",currency:"USD",sourceUrl:"https://www.heygen.com/pricing",version:"h1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}])}}),
+   PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify([{provider:"heygen",model:"avatar-iv",operation:"video.generate",currency:"USD",sourceUrl:"https://www.heygen.com/pricing",version:"h1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}])}}),
   error=>error.code==="HEYGEN_CONFIGURATION_REQUIRED");
 });
