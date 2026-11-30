@@ -2242,7 +2242,10 @@ export function createAppServer() {
           :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
             .get(workflowRunMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
-        if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
+        if(!cloudWorkflowRepository&&(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id)){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
+        if(cloudWorkflowRepository&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED!=="true"){
+          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","This workflow definition is stored durably in Supabase, but execution remains disabled until Neon worker, executor and billing integration pass staging acceptance.");return;
+        }
         const graph=parseJson(workflow.graph_json),validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
         const body=await readJson(req),target=body.target||{kind:"all"},plan=planWorkflowTarget(graph,target);
