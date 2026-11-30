@@ -50,3 +50,32 @@ test("HeyGen cannot register without actual-cost and avatar-consent verification
     providerDependencies: {}
   }), { code: "HEYGEN_GOVERNANCE_REQUIRED" });
 });
+
+test("registers Replicate, direct Veo and HeyGen when every server-side governance dependency is injected",()=>{
+ const env={
+  REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",
+  REPLICATE_VIDEO_MODEL:"owner/video-model",REPLICATE_VIDEO_VERSION:"b".repeat(64),
+  REPLICATE_API_TOKEN:"replicate-test-token",
+  GOOGLE_VEO_VIDEO_ENABLED:"true",GOOGLE_VEO_VIDEO_ALLOW_REMOTE:"true",
+  GOOGLE_CLOUD_PROJECT:"staging-project",GOOGLE_CLOUD_LOCATION:"us-central1",
+  GOOGLE_VEO_MODEL:"veo-3.1-generate-001",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://private-bucket/outputs",
+  HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",
+  HEYGEN_API_KEY:"heygen-test-key",HEYGEN_VIDEO_MODEL:"avatar-iv",HEYGEN_OUTPUT_HOSTS:"files.heygen.ai"
+ };
+ const dependencies={
+  resolveReplicateActualCost:async()=>({available:true,estimatedUsd:1,currency:"USD",pricingVersion:"replicate-test-v1"}),
+  getGoogleVeoAccessToken:async()=>"test-access-token",
+  resolveGoogleVeoGcsOutputUrl:async()=> "https://storage.googleapis.com/private-bucket/output.mp4",
+  resolveGoogleVeoActualCost:async()=>({available:true,estimatedUsd:1,currency:"USD",pricingVersion:"veo-test-v1"}),
+  resolveHeyGenActualCost:async()=>({available:true,estimatedUsd:1,currency:"USD",pricingVersion:"heygen-test-v1"}),
+  authorizeHeyGenAvatar:async()=>({authorized:true,consentVerified:true})
+ };
+ const adapters=createAdditionalGovernedVideoAdapters({
+  env,fetchImpl:async()=>{throw new Error("provider network must not run during construction");},
+  ingestOutputs:async()=>{throw new Error("ingestion must not run during construction");},
+  providerDependencies:dependencies
+ });
+ assert.deepEqual(adapters.map(adapter=>adapter.provider+":"+adapter.model),[
+  "replicate:owner/video-model","google-veo:veo-3.1-generate-001","heygen:avatar-iv"
+ ]);
+});
