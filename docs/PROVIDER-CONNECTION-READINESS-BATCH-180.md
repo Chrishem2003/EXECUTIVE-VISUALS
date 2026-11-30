@@ -57,3 +57,26 @@ Other directory entries such as MiniMax, Wan, xAI, Pika, PixVerse, Stability AI,
 - Marketplace tests proving exact provider records are selectable only when their model readiness is verified.
 
 No live provider spend is part of CI.
+
+
+## Canonical staging Neon persistence probe
+
+`server/neon-staging-readiness-probe.mjs` provides an API-process-only readiness probe for the canonical Neon staging branch. It checks the pooled PostgreSQL API role, durable queue, financial ledger/readiness RPCs, atomic video enqueue, Batch 178 audio/localization/vector repositories, forced tenant RLS and private Neon Object Storage. It does not enable video approvals, provider submissions, credit reservations or a worker.
+
+For the existing Render staging web service, configure the non-secret identity values as follows:
+
+| Variable | Staging value |
+|---|---|
+| `NEON_STAGING_BRANCH_NAME` | `staging` |
+| `NEON_STAGING_PROJECT_ID` | `hidden-boat-85273783` |
+| `NEON_STAGING_BRANCH_ID` | `br-rapid-cherry-bemy096c` |
+| `NEON_STAGING_ENDPOINT_ID` | `ep-floral-bird-bew4kq75` |
+| `NEON_STAGING_DATABASE_NAME` | `executive_visuals` |
+| `NEON_STORAGE_ENDPOINT` | `https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech` |
+| `NEON_STORAGE_REGION` | `us-east-2` |
+| `NEON_STORAGE_BUCKET` | `executive-visuals-media` |
+| `NEON_POSTGRES_POOL_MAX` | `3` |
+
+The secrets `NEON_DATABASE_URL`, `NEON_STORAGE_ACCESS_KEY_ID` and `NEON_STORAGE_SECRET_ACCESS_KEY` must be stored in Render's protected environment settings, never committed. `NEON_DATABASE_URL` must use the pooled endpoint and the dedicated `executive_visuals_api_login` role. Keep `NEON_STAGING_RUNTIME_ENABLED` and `NEON_STAGING_RUNTIME_PROBE_ENABLED` false until those secrets are installed. The probe is read-only with respect to customer workflows; it opens no jobs and consumes no credits.
+
+The probe deliberately leaves `NEON_STAGING_APPLICATION_DISPATCH_ENABLED`, `NEON_STAGING_WORKER_PROCESS_ENABLED`, `NEON_STAGING_WORKER_IN_PROCESS_ENABLED` and `NEON_STAGING_WORKER_RELEASE_READY` disabled. A separate worker must use the dedicated `executive_visuals_worker_login` role and its own scoped object-storage credential. Do not release paid generation until exact provider credentials, cost resolvers, customer-credit conversion policy and private-output acceptance tests are verified.
