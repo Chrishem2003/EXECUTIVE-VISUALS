@@ -7,6 +7,7 @@ import { createReplicateCloudVideoAdapter } from "../replicate-cloud-video-adapt
 import { createElevenLabsAudioAdapter } from "../elevenlabs-audio-adapter.mjs";
 import { createHeyGenAvatarVideoAdapter } from "../heygen-avatar-video-adapter.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "../google-veo-cloud-video-adapter.mjs";
+import { createProviderOperationCostResolver } from "../provider-operation-cost-resolver.mjs";
 
 test("provider operation quote binds exact model, operation, unit and fresh pricing",()=>{
  const pricingRecords=[{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",currency:"USD",sourceUrl:"https://elevenlabs.io/pricing",version:"2026-11",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"characters",amountPerUnit:0.00003,marginFloor:0.25}];
@@ -38,10 +39,15 @@ test("Replicate adapter pins version, requires approval metadata and polls async
   model:"owner/video-model",version:"a".repeat(64),apiToken:"test-token",enabled:true,allowRemote:true,
   outputHosts:["replicate.delivery"],costPerSecond:"0.01",pricingVersion:"rate-1",
   ingestOutputs:async()=>({assetIds:["asset-1"]}),
-  resolveActualCost:async()=>({actualAmount:0.02,currency:"USD"}),
+  resolveActualCost:async({mode})=>mode==="estimate"
+   ?({available:true,estimatedUsd:0.02,currency:"USD",pricingVersion:"rate-1"})
+   :({amount:0.02,currency:"USD",evidenceReference:"replicate:receipt:pred_123"}),
   fetchImpl:async(url,init)=>{calls.push({url,init});if(init.method==="POST")return {ok:true,status:201,json:async()=>({id:"pred_123",status:"starting"})};return {ok:true,status:200,json:async()=>({id:"pred_123",status:"succeeded",output:{video:{url:"https://replicate.delivery/video.mp4"}},metrics:{predict_time:2}})};}
  });
- const submitted=await adapter.submit({provider:"replicate",model:"owner/video-model",approvedQuoteId:"q1",reservationId:"r1",input:{prompt:"test"}});
+ const input={provider:"replicate",model:"owner/video-model",requestHash:"b".repeat(64),providerInput:{prompt:"test",durationSeconds:2}};
+ const quote=await adapter.preflight(input);
+ assert.equal(quote.billable,false);
+ const submitted=await adapter.submit(input);
  assert.equal(submitted.taskId,"pred_123");
  const status=await adapter.getStatus("pred_123");
  assert.equal(status.status,"succeeded");assert.deepEqual(status.outputUrls,["https://replicate.delivery/video.mp4"]);
@@ -69,4 +75,37 @@ test("HeyGen v3 and direct Veo preflight are estimates, never billable receipts"
   ingestOutputs:async()=>({assetIds:["v"]}),fetchImpl:async()=>{throw new Error("no network");},outputHosts:["storage.googleapis.com"]});
  const v=await veo.preflight({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{durationSeconds:8,resolution:"1080p",generateAudio:true}});
  assert.equal(v.billable,false);
+});
+
+test("unified provider cost resolver uses exact rate cards and task-reported usage",async()=>{
+ const pricingRecords=[{provider:"heygen",model:"avatar-v3",operation:"video.generate",currency:"USD",sourceUrl:"https://www.heygen.com/pricing",version:"h1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.08,minimumAmount:0,marginFloor:0}];
+ const resolve=createProviderOperationCostResolver({pricingRecords,provider:"heygen",model:"avatar-v3",operation:"video.generate",unit:"seconds",usageFields:["input.durationSeconds","usage.durationSeconds"],creditsPerUsd:1000,now:()=>new Date("2026-11-30T00:00:00Z")});
+ const estimate=await resolve({mode:"estimate",input:{providerInput:{durationSeconds:10}}});
+ assert.equal(estimate.estimatedUsd,0.8);assert.equal(estimate.billable,false);
+ const actual=await resolve({mode:"actual",providerTaskId:"video_123",task:{usage:{durationSeconds:9}}});
+ assert.equal(actual.amount,0.72);assert.equal(actual.actualCredits,720);assert.match(actual.evidenceReference,/video_123/);
+ await assert.rejects(()=>resolve({mode:"actual",task:{usage:{}}}),{code:"VIDEO_BUDGET_COST_UNRESOLVED"});
+});
+
+test("ElevenLabs SFX v3 uses the documented text field and private settlement path",async()=>{
+ let requestBody;
+ const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCard:{version:"e1",sourceUrl:"https://elevenlabs.io/pricing"},
+  authorizeAndReserve:async()=>({approved:true,quoteId:"q1",reservationId:"r1"}),settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
+  resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"audio-1"}),
+  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
+ const result=await adapter.generateSoundEffect({prompt:"A cinematic whoosh",durationSeconds:2});
+ assert.equal(requestBody.text,"A cinematic whoosh");assert.equal(requestBody.text_prompt,undefined);assert.equal(result.assetId,"audio-1");
+});
+
+test("ElevenLabs dubbing persists external project and internal project scope separately",async()=>{
+ let persisted;
+ const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCard:{version:"e1",sourceUrl:"https://elevenlabs.io/pricing"},
+  authorizeAndReserve:async()=>({approved:true,quoteId:"q1",reservationId:"r1"}),settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
+  resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"a1"}),
+  resolveAuthorizedAsset:async()=>({authorized:true,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
+  persistDubbingTask:async value=>{persisted=value;},
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"owner-1"}),
+  fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
+ const result=await adapter.createDubbing({sourceAssetId:"asset_1",targetLanguage:"fr",sourceLanguage:"en",ownerId:"owner-1",projectId:"project_1"});
+ assert.equal(result.projectId,"proj_123");assert.equal(persisted.projectId,"proj_123");assert.equal(persisted.projectScopeId,"project_1");assert.equal(persisted.sourceAudioSeconds,30);
 });
