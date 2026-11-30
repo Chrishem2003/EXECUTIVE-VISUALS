@@ -39,7 +39,7 @@ export function createProviderOperationCostResolver({
   const effectivePricingRecords=args.pricingVersionSnapshot?pricingRecords.filter(card=>card?.version===args.pricingVersionSnapshot):pricingRecords;
   if(args.pricingVersionSnapshot&&(!effectivePricingRecords.length||typeof args.pricingVersionSnapshot!=="string"))throw fail("The persisted provider rate-card version is no longer available for settlement.","VIDEO_BUDGET_COST_UNRESOLVED");
   const configuredCard=effectivePricingRecords.find(card=>card?.provider===provider&&card?.model===model&&card?.operation===operation);
-  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords:effectivePricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0});
+  const quote=quoteProviderOperation({provider,model,operation,quantity:amount,unit,pricingRecords:effectivePricingRecords,now:now(),marginMarkup:Number(configuredCard?.marginFloor)||0,allowExpiredRateCard:mode==="actual"&&Boolean(args.pricingVersionSnapshot)});
   if(!quote.available)throw fail(quote.reason||"A current exact-match provider rate card is unavailable.","VIDEO_BUDGET_COST_UNRESOLVED");
   const effectiveCommercialPolicy=args.commercialPolicySnapshot??commercialPolicy;
   if(args.commercialPolicySnapshot&&(
