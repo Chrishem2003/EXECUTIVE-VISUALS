@@ -28,6 +28,38 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   finally{clearTimeout(timer);}
  }
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
+ async function getAuthUserById(userId){
+  validId(userId,"User ID");
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const headers={apikey:serviceRoleKey,accept:"application/json"};
+   if(!String(serviceRoleKey).startsWith("sb_secret_"))headers.authorization="Bearer "+serviceRoleKey;
+   const response=await fetchImpl(base+"/auth/v1/admin/users/"+encodeURIComponent(userId),{headers,signal:controller.signal});
+   const raw=await response.text();let data=null;
+   if(raw){try{data=JSON.parse(raw);}catch{throw new Error("Supabase Auth returned invalid user data.");}}
+   if(response.status===404)return null;
+   if(!response.ok){const error=new Error("Supabase Auth user lookup failed (HTTP "+response.status+").");error.code="CLOUD_PROJECT_AUTH_USER_LOOKUP_FAILED";throw error;}
+   const user=data?.user||data;
+   if(!user||user.id!==userId)throw new Error("Supabase Auth user lookup returned an invalid identity.");
+   return {id:user.id,email:typeof user.email==="string"?user.email:null};
+  }catch(error){if(error?.name==="AbortError"){const timeout=new Error("Supabase Auth user lookup timed out.");timeout.code="CLOUD_PROJECT_TIMEOUT";throw timeout;}throw error;}
+  finally{clearTimeout(timer);}
+ }
+ async function listMembers({ownerId,projectId}={}){
+  const access=await getAccess({ownerId,projectId});
+  if(!access){const error=new Error("Cloud project not found or not accessible.");error.code="CLOUD_PROJECT_ACCESS_DENIED";throw error;}
+  const rows=await request("project_members?select=member_id,role,created_at&project_id=eq."+encodeURIComponent(projectId)+"&order=created_at.asc");
+  const [owner,members]=await Promise.all([
+   getAuthUserById(access.ownerId),
+   Promise.all((Array.isArray(rows)?rows:[]).map(async row=>{
+    const user=await getAuthUserById(row.member_id);
+    if(!user){const error=new Error("A project membership references a missing Supabase Auth user.");error.code="CLOUD_PROJECT_MEMBERSHIP_IDENTITY_MISSING";throw error;}
+    return {...user,role:row.role,createdAt:row.created_at};
+   }))
+  ]);
+  if(!owner){const error=new Error("The project owner is missing from Supabase Auth.");error.code="CLOUD_PROJECT_MEMBERSHIP_IDENTITY_MISSING";throw error;}
+  return {owner,members};
+ }
  async function getAccess({ownerId,projectId}={}){
   validId(ownerId,"Owner ID");validId(projectId,"Project ID");
   const rows=await request("projects?select=id,owner_id&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");
@@ -92,6 +124,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   },
   get,
   getAccess,
+  listMembers,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}
    await allowed(ownerId,projectId,"write");if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}
