@@ -53,7 +53,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
  });
  const localization=Object.freeze({
   async createLocale(a={}){
-   for(const [v,l] of [[a.ownerId,"Owner ID"],[a.projectId,"Project ID"],[a.sourceAssetId,"Source asset ID"]])assertUuid(v,l);
+   for(const [v,l] of [[a.ownerId,"Owner ID"],[a.projectId,"Project ID"],[a.sourceAssetId,"Source asset ID"],[a.voiceConsentRef,"Voice consent reference"]])assertUuid(v,l);
    const r=await scopedQuery(a.ownerId,`INSERT INTO executive_visuals.localization_locales(id,owner_id,project_id,source_asset_id,source_locale,target_locale,glossary_version,voice_consent_ref,stages_json)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(project_id,target_locale) DO NOTHING RETURNING *`,
     [randomUUID(),a.ownerId,a.projectId,a.sourceAssetId,a.sourceLocale||null,a.targetLocale,a.glossaryVersion,a.voiceConsentRef||null,JSON.stringify(a.stages||[])]);
