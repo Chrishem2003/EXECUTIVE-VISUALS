@@ -25,13 +25,21 @@ export function priceProviderOperation({
  const denominator=1-targetGrossMargin-paymentFeeRate;
  const marginPriceMicros=Math.ceil((providerMicros+operatingMicros+fixedFeeMicros)/denominator-1e-9);
  const markupPriceMicros=Math.ceil(providerMicros*(1+minimumMarkup)-1e-9);
- const customerMicros=Math.max(marginPriceMicros,markupPriceMicros);
- const variableFeeMicros=Math.ceil(customerMicros*paymentFeeRate-1e-9);
- const paymentFeeMicros=variableFeeMicros+fixedFeeMicros;
- const totalCostMicros=providerMicros+operatingMicros+paymentFeeMicros;
- const grossProfitMicros=customerMicros-totalCostMicros;
- const grossMargin=grossProfitMicros/customerMicros;
- if(!Number.isSafeInteger(customerMicros)||customerMicros<1||grossMargin+1e-9<targetGrossMargin){
+ let customerMicros=Math.max(marginPriceMicros,markupPriceMicros);
+ let paymentFeeMicros=0,totalCostMicros=0,grossProfitMicros=0,grossMargin=0;
+ // Fee rounding is itself a cost. Increase by the smallest possible USD-micro
+ // increments until the realized margin, after rounded payment fees, meets the
+ // promised target rather than relying on the unrounded algebraic estimate.
+ for(let attempt=0;attempt<32;attempt++){
+  const variableFeeMicros=Math.ceil(customerMicros*paymentFeeRate-1e-9);
+  paymentFeeMicros=variableFeeMicros+fixedFeeMicros;
+  totalCostMicros=providerMicros+operatingMicros+paymentFeeMicros;
+  grossProfitMicros=customerMicros-totalCostMicros;
+  grossMargin=grossProfitMicros/customerMicros;
+  if(Number.isSafeInteger(customerMicros)&&customerMicros>=1&&grossMargin+1e-12>=targetGrossMargin)break;
+  customerMicros+=1;
+ }
+ if(!Number.isSafeInteger(customerMicros)||customerMicros<1||grossMargin+1e-12<targetGrossMargin){
   throw fail("Calculated customer price does not satisfy the required gross margin.");
  }
  const customerCredits=Number((BigInt(customerMicros)*BigInt(creditsPerUsd)+999_999n)/1_000_000n);
