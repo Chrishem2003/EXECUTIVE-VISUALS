@@ -27,6 +27,7 @@ import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
 import { importResearchUrl } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
 import { buildCreativeProviderMarketplace } from "./creative-provider-marketplace.mjs";
+import { resolveFalModelPricing } from "./fal-model-pricing.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
@@ -1642,6 +1643,27 @@ export function createAppServer() {
         }
         catalog.marketplace=buildCreativeProviderMarketplace({providerCatalog:catalog});
         send(res,200,catalog,cors);return;
+      }
+      if(path==="/api/providers/fal/pricing"&&req.method==="GET"){
+        if(!rateAllowed("fal-model-pricing:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many provider pricing lookups. Try again shortly.");return;}
+        const model=String(url.searchParams.get("model")||"").trim();
+        const allowedModels=[process.env.FAL_VIDEO_MODEL,process.env.FAL_IMAGE_MODEL,
+          ...String(process.env.FAL_VIDEO_MODELS||"").split(","),
+          ...String(process.env.FAL_ALLOWED_MODELS||"").split(",")]
+          .map(value=>String(value||"").trim()).filter(Boolean);
+        if(!allowedModels.length){fail(res,503,"FAL_PRICING_ALLOWLIST_EMPTY","No FAL model endpoints are allowlisted on the server. Configure exact FAL_VIDEO_MODEL, FAL_IMAGE_MODEL or FAL_ALLOWED_MODELS values.");return;}
+        if(!model||!allowedModels.includes(model)){fail(res,403,"FAL_MODEL_NOT_ALLOWLISTED","Live pricing is available only for exact model endpoints configured in the server-side FAL allowlist.");return;}
+        try{
+          const pricing=await resolveFalModelPricing({model});
+          send(res,200,{pricing},cors);return;
+        }catch(error){
+          const status=error?.code==="FAL_PRICING_NOT_FOUND"?404:
+            error?.code==="FAL_PRICING_RATE_LIMITED"?429:
+            ["FAL_PRICING_ACCESS_DENIED","FAL_PRICING_CONFIG_INVALID"].includes(error?.code)?503:
+            error?.code==="FAL_PRICING_TIMEOUT"?504:
+            error?.code==="FAL_PRICING_INPUT_INVALID"?400:502;
+          fail(res,status,error?.code||"FAL_PRICING_UNAVAILABLE",error?.message||"Live provider pricing is temporarily unavailable.");return;
+        }
       }
       if(path==="/api/usage"&&req.method==="GET"){
         const projectId=url.searchParams.get("projectId");
