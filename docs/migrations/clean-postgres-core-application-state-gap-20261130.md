@@ -157,3 +157,18 @@ This is application routing and authorization integration, not evidence of a com
 
 - Creative direction, storyboard creation and storyboard revision events now write audit records through the canonical cloud project audit repository when cloud projects are enabled; they no longer rely solely on ephemeral SQLite audit rows.
 - Artifact append and audit append are still separate HTTP/database operations, not one atomic transaction. A future hardening pass must add a transactional artifact-plus-audit RPC or an outbox before claiming atomic audit completeness.
+
+## Batch 10 — canonical project authorization for Neon approval dispatch
+
+The Neon staging approval dispatch previously evaluated its project-write callback synchronously. That was compatible with the legacy SQLite permission helper, but it could not safely consume the asynchronous canonical PostgreSQL project-membership repository used by Cloud projects. A Promise-returning authorization callback would be treated as a denial in one path, while the cancellation path already awaited its callback.
+
+This batch:
+- Adds an explicit asynchronous `authorizeProjectWrite({ ownerId, projectId })` boundary to the Neon staging dispatch.
+- Awaits that boundary before copying/queuing a pending approval and before cancelling a queued job.
+- Wires cloud-project mode to the canonical PostgreSQL membership repository and accepts only `owner` or `editor` roles.
+- Keeps the legacy synchronous SQLite authorization callback only when cloud-project mode is disabled.
+- Routes staging dispatch audit events through the durable cloud project audit repository in cloud-project mode; legacy mode retains its SQLite audit writer.
+- Awaits audit persistence before returning a successful dispatch response.
+- Adds tests for asynchronous allow/deny decisions on approval submission and cancellation.
+
+This closes an authorization integration gap; it does not yet remove the local SQLite approval source record used by the approval-copy bridge. A later migration must make the immutable approval record itself originate from the durable project/approval path before the legacy approval table can be retired. No production deployment, provider submission or database migration is performed by this code-only batch.
