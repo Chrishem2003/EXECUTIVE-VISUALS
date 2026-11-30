@@ -57,3 +57,14 @@ test("disabled and unverified model records never become selectable",()=>{
   assert.equal(result.providers.find(item=>item.id==="google-gemini").status,"unverified");
   assert.deepEqual(result.providers.find(item=>item.id==="google-gemini").connectedModalities,[]);
 });
+
+test("direct Replicate, Veo, HeyGen and ElevenLabs records are exposed only when ready",()=>{
+ const result=buildCreativeProviderMarketplace({providerCatalog:{providers:[
+  record("replicate",[model("owner/model","Pinned Replicate model")]),
+  record("google-veo",[model("veo-3.1-generate-001","Google Veo 3.1")]),
+  record("heygen",[model("avatar-iv","HeyGen Avatar IV")]),
+  record("elevenlabs",[model("eleven_multilingual_v2","ElevenLabs Speech")],{capabilities:["voice.generate","audio.generate","voice.dub"]})
+ ]}});
+ for(const id of ["replicate","veo","heygen","elevenlabs"])assert.equal(result.providers.find(item=>item.id===id).selectable,true,id);
+ assert.deepEqual(result.providers.find(item=>item.id==="elevenlabs").connectedModalities.sort(),["audio","speech"]);
+});
