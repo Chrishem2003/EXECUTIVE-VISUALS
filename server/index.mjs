@@ -1151,15 +1151,16 @@ export function createAppServer() {
       if(path==="/api/creative/director"&&req.method==="POST"){
         const body=await readJson(req,16*1024);
         const projectId=String(body.projectId||"").trim()||null;
-        if(projectId){
+        if(projectId&&!cloudProjectsPostgresEnabled){
           const access=getProjectAccess(db,user.id,projectId);
           if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
           if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to request project creative direction.");return;}
         }
         try{
-          if(projectId){await ensureCreativeArtifactWriter(projectId,user.id);await ensureCreativeArtifactBackfill(projectId);}
+          const projectContext=projectId?await ensureCreativeArtifactWriter(projectId,user.id):null;
+          if(projectId)await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
           const result=await generateCreativeDirection({input:body.input});
-          const localProject=projectId?db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId):null;
+          const localProject=projectContext;
           const artifact=projectId?(creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.save({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,createdBy:user.id,type:"creative_direction",input:body.input,content:result.plan,inputHash:result.plan.inputHash,model:result.model,usage:result.usage})
             :saveCreativeProjectArtifact(db,{projectId,createdBy:user.id,type:"creative_direction",input:body.input,content:result.plan,inputHash:result.plan.inputHash,model:result.model,usage:result.usage})):null;
@@ -1183,15 +1184,16 @@ export function createAppServer() {
       if(path==="/api/creative/storyboard"&&req.method==="POST"){
         const body=await readJson(req,48*1024);
         const projectId=String(body.projectId||"").trim()||null;
-        if(projectId){
+        if(projectId&&!cloudProjectsPostgresEnabled){
           const access=getProjectAccess(db,user.id,projectId);
           if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
           if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to request a project storyboard.");return;}
         }
         try{
-          if(projectId){await ensureCreativeArtifactWriter(projectId,user.id);await ensureCreativeArtifactBackfill(projectId);}
+          const projectContext=projectId?await ensureCreativeArtifactWriter(projectId,user.id):null;
+          if(projectId)await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
           const result=await generateStoryboard({input:body.input});
-          const localProject=projectId?db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId):null;
+          const localProject=projectContext;
           const artifact=projectId?(creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.save({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,createdBy:user.id,type:"storyboard",input:body.input,content:result.storyboard,inputHash:result.storyboard.inputHash,model:result.model,usage:result.usage})
             :saveCreativeProjectArtifact(db,{projectId,createdBy:user.id,type:"storyboard",input:body.input,content:result.storyboard,inputHash:result.storyboard.inputHash,model:result.model,usage:result.usage})):null;
