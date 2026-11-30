@@ -55,4 +55,5 @@ test("disabled and unverified model records never become selectable",()=>{
   assert.equal(result.providers.find(item=>item.id==="kling").selectable,false);
   assert.equal(result.providers.find(item=>item.id==="google-gemini").selectable,false);
   assert.equal(result.providers.find(item=>item.id==="google-gemini").status,"unverified");
+  assert.deepEqual(result.providers.find(item=>item.id==="google-gemini").connectedModalities,[]);
 });
