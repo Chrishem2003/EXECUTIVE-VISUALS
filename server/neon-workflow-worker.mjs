@@ -33,12 +33,12 @@ function orderGraph(snapshot){
   const includedPlan=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:planned;
   let selected;
   if(planned){
-    if(planned.length<1||planned.length>500||new Set(planned).size!==planned.length||
+    if(planned.length>500||new Set(planned).size!==planned.length||
        planned.some(id=>typeof id!=="string"||!nodes.has(id))){
       throw fail("Workflow run plan contains invalid or duplicate node identifiers.","WORKFLOW_RUN_PLAN_INVALID");
     }
     selected=planned;
-    if(!Array.isArray(includedPlan)||new Set(includedPlan).size!==includedPlan.length||
+    if(!Array.isArray(includedPlan)||includedPlan.length<1||includedPlan.length>500||new Set(includedPlan).size!==includedPlan.length||
        includedPlan.some(id=>typeof id!=="string"||!nodes.has(id))||
        selected.some(id=>!includedPlan.includes(id))){
       throw fail("Workflow run plan has an invalid included-node checkpoint set.","WORKFLOW_RUN_PLAN_INVALID");
