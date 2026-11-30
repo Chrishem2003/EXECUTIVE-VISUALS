@@ -31,3 +31,17 @@ The next batch must port the execution context and node adapters to async cloud 
 - No PR merged.
 
 The Neon migration CI workflow applies numbered migrations to disposable PostgreSQL 17/18 databases from an empty database. Exact-head CI must pass before this batch is considered accepted.
+
+
+## Runtime composition follow-up — 2026-11-30
+
+The isolated Neon staging runtime now composes the durable workflow execution repository and exposes its readiness independently from video-generation readiness.
+
+- `workflowExecutions` exposes create, owner-scoped read, approval resume, and lease-fenced run/node transition operations.
+- Runtime readiness probes all seven workflow tables/RPC contracts without making workflow dispatch available.
+- `workflowExecution.storageReady` reports whether migration 0015 and all required RPCs exist.
+- `workflowExecution.runtimeReady` and `dispatchReady` remain false until the application API and worker executor are ported from SQLite.
+- The explicit blocker is `SQLITE_EXECUTOR_NOT_PORTED` when storage is ready, or `NEON_WORKFLOW_MIGRATION_NOT_READY` otherwise.
+- This workflow-specific gate does not degrade unrelated Neon video runtime readiness.
+
+This is intentionally an adapter-composition milestone, not an execution cutover. Do not enable workflow dispatch or point the production API at this adapter until the SQLite-dependent executor context, asset/workspace reads, cancellation, lease heartbeats, output publication, usage accounting, and worker recovery are ported and tested.
