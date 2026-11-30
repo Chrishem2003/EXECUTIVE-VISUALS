@@ -10,7 +10,7 @@ function fixture({allowed=true,actor=owner,rows=[row]}={}){
  const calls=[];
  const fetchImpl=async(url,options)=>{
   calls.push({url,options});
-  if(url.includes("project_members?"))return{ok:true,status:200,async text(){return JSON.stringify([{project_id:project}]);}};
+  if(url.includes("project_members?"))return{ok:true,status:200,async text(){return JSON.stringify(url.includes("select=role")?(allowed?[{role:actor===owner?"owner":"editor"}]:[]):[{project_id:project,role:actor===owner?"owner":"editor"}]);}};
   if(options.method==="POST")return{ok:true,status:201,async text(){return JSON.stringify([{...JSON.parse(options.body),created_at:row.created_at,updated_at:row.updated_at,revision:1,archived_at:null}]);}};
   if(options.method==="PATCH")return{ok:true,status:200,async text(){return JSON.stringify([{...row,...JSON.parse(options.body)}]);}};
   return{ok:true,status:200,async text(){return JSON.stringify(rows)}};
