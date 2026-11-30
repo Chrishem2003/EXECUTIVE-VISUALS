@@ -98,15 +98,14 @@ export async function startNeonStagingWorkerProcess({
   const listeners = [];
   try {
     const quoteCustomerCredits = createNeonCustomerCreditQuotePolicy({ env: workerEnv });
-    const workflowNodeExecutor = typeof createWorkflowNodeExecutor === "function"
-      ? await createWorkflowNodeExecutor({ env: workerEnv, provider, quoteCustomerCredits })
-      : null;
-    if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof workflowNodeExecutor !== "function") {
-      throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor; no workflow jobs will be claimed.");
+    if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof createWorkflowNodeExecutor !== "function") {
+      throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor factory; no workflow jobs will be claimed.");
     }
     runtime = await createRuntime({
       env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
-      workflowNodeExecutor,
+      createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
+        ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
+        : null,
       quoteCustomerCredits,
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
