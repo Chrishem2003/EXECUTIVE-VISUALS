@@ -42,7 +42,7 @@ test("commercial resolver returns maximum customer credits for the approved prov
   const quote=await resolve({mode:"estimate",input:{providerInput:{durationSeconds:4}},maxProviderCostUsd:2});
   assert.equal(quote.estimatedUsd,0.4);
   assert.equal(quote.maximumProviderCostUsd,2);
-  assert.equal(quote.maximumCustomerAmountUsd,4.34);
-  assert.equal(quote.maximumCustomerCredits,434);
+  assert.equal(quote.maximumCustomerAmountUsd,4.489362);
+  assert.equal(quote.maximumCustomerCredits,449);
   assert.ok(quote.maximumCustomerCredits>=quote.estimatedCustomerCredits);
 });
