@@ -10,6 +10,7 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
+import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
@@ -64,6 +65,7 @@ export async function createNeonStagingRuntime({
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
+    const workflowAssets = createNeonWorkflowAssetRepository({ pool });
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
     const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
     const workerRequested = workerAdapters !== null;
@@ -96,13 +98,13 @@ export async function createNeonStagingRuntime({
       : null;
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
-      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor();
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
         env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, batch178Repositories
+        videoApprovals, batch178Repositories, workflowAssets
       });
     }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
@@ -120,14 +122,15 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
-        workflowExecutions.checkReadiness()
+        workflowExecutions.checkReadiness(),
+        workflowAssets.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -149,12 +152,14 @@ export async function createNeonStagingRuntime({
         batch178Persistence: batch178Status || { configured: false, ready: false },
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
-          storageReady: workflowExecutionStatus.ready === true,
+          storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
+          assetRegistryReady: workflowAssetStatus.ready === true,
           runtimeReady: Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
           dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
             Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
           roleKind: workflowExecutionStatus.roleKind,
           blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
+             : workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"
             : !(workflowWorker && workflowWorkerProcess) && env.NEON_WORKFLOW_WORKER_RELEASE_READY !== "true" ? (env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED")
             : env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "NEON_WORKFLOW_DISPATCH_DISABLED" : null,
           blockers: Object.freeze(workflowExecutionStatus.ready !== true
@@ -183,6 +188,7 @@ export async function createNeonStagingRuntime({
       financials,
       videoEnqueue,
       workflowExecutions,
+      workflowAssets,
       workflowWorker,
       videoApprovals,
       batch178Repositories,
@@ -207,7 +213,7 @@ export async function createNeonStagingRuntime({
         if (closed) throw new Error("Neon staging runtime is closed.");
         if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
         const readiness = await checkReadiness();
-        if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true) {
+        if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true || readiness.workflowExecution?.assetRegistryReady !== true) {
           throw new Error("Neon workflow worker cannot start until durable workflow tables and the node executor are ready.");
         }
         return workflowWorkerProcess.start();
