@@ -156,7 +156,8 @@
     "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs",
     "verify:sqlite-postgres-plan": "node --test server/tests/sqlite-postgres-migration-plan.test.mjs",
     "verify:cloud-application-metadata": "node --test server/tests/cloud-application-metadata.test.mjs",
-    "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs"
+    "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs",
+    "verify:cloud-evidence-ledger": "node --test server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
