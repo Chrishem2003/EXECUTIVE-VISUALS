@@ -2266,7 +2266,7 @@ export function createAppServer() {
         const run=db.prepare("SELECT * FROM workflow_runs WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
           .get(workflowRunDetail[1],user.id,user.id,user.id);
         if(!run){
-          if(req.method==="GET"&&!workflowRunDetail[2]){
+          if(req.method==="GET"&&!workflowRunDetail[2]&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
             const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
             if(durable){
               const result=await durable.get({runId:workflowRunDetail[1],actorId:user.id});
@@ -2293,8 +2293,8 @@ export function createAppServer() {
         }
         if(req.method==="POST"&&workflowRunDetail[2]==="approve"){
           if(!["owner","editor","reviewer"].includes(access?.access_role||"")){fail(res,403,"REVIEWER_REQUIRED","Reviewer permission is required to approve this step.");return;}
-          const durableApplication=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
-          const durableRepository=neonStagingApprovalRuntime.runtime?.workflowExecutions;
+          const durableApplication=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?neonStagingApprovalRuntime.dispatch?.workflowExecutions:null;
+          const durableRepository=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?neonStagingApprovalRuntime.runtime?.workflowExecutions:null;
           if(durableApplication&&durableRepository){
             let durableExecution=null;
             try{durableExecution=await durableRepository.get({runId:run.id,ownerId:run.owner_id});}
