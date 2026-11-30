@@ -4,6 +4,7 @@ const ATTRS=new Set(["xmlns","viewBox","width","height","x","y","x1","x2","y1","
 const ID=/^[A-Za-z_][A-Za-z0-9_.:-]{0,127}$/;
 function safeValue(name,value){
  const v=value.trim();
+ if(name==="xmlns"&&v==="http://www.w3.org/2000/svg")return v;
  if(name==="href"&&!/^#[A-Za-z_][A-Za-z0-9_.:-]{0,127}$/.test(v))throw fail("External SVG references are not permitted.");
  if(/(?:javascript:|data:|https?:|file:|url\s*\(|expression\s*\(|@import|\\|\u0000)/i.test(v))throw fail("SVG attribute contains an executable or external reference.");
  if(name==="id"&&!ID.test(v))throw fail("SVG ID is invalid.");
