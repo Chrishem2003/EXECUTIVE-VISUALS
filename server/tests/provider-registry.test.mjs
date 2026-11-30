@@ -4,9 +4,9 @@ import { getProviderCatalog, findProviderForCapability, requireProviderForCapabi
 
 test("provider catalog is safe by default and never exposes credentials or submits work",()=>{
  const catalog=getProviderCatalog({});
- assert.equal(catalog.summary.total,13);
+ assert.equal(catalog.summary.total,12);
  assert.equal(catalog.summary.ready,0);
- assert.equal(catalog.summary.disabled,11);
+ assert.equal(catalog.summary.disabled,10);
  assert.equal(catalog.providers.find(x=>x.id==="local-media").status,"unavailable");
  assert.equal(catalog.providers.find(x=>x.id==="video-luma").status,"disabled");
  assert.equal(catalog.providers.find(x=>x.id==="local-media").capabilities.includes("media.upscale"),true);
