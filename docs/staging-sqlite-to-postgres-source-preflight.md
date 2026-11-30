@@ -111,6 +111,18 @@ The validator checks exact 27-table coverage, duplicate/unknown/missing tables, 
 
 Run the dedicated test suite with `npm run verify:sqlite-postgres-plan`.
 
+## Live Supabase staging target reconciliation (read-only)
+
+A read-only inspection of the connected `Executive Visuals Staging` Supabase project (`ceqghiznfcwntvhmtfkm`) found **17 candidate target tables** matching 16 source table names plus the usage-ledger candidate `ai_usage_cost_events`. All 17 reported zero target rows at inspection time; these are target-side counts only and say nothing about the legacy SQLite source. The observed columns and RLS status are recorded in `docs/migrations/supabase-staging-target-observation-20261130.json`.
+
+The live schema already contains targets for projects, workspace documents, project members, assets, workflows, jobs, workflow runs, workflow node runs, job events, video approvals, timelines, reviews, consents, audit events, video checkpoints and creative project artifacts. Existing repository modules were verified for projects, assets, queue, approvals, timelines, reviews, checkpoints and creative artifacts. Several target tables exist but still need durable repository integration—especially workspace documents and workflow/run/node state.
+
+Eight application tables were **not found** in the staging `executive_visuals` schema and need explicit schema plus repository work: `evidence_records`, `evidence_record_events`, `creative_graph_snapshots`, `transformation_plans`, `control_remediation_actions`, `control_remediation_evidence`, `control_remediation_history`, and `user_access_controls`.
+
+The source `model_usage_events` has no exact target table. `ai_usage_cost_events` is only a candidate: currency/units, token counts, provider costs, status and idempotency must be reconciled before any import. This prevents us from incorrectly treating cost telemetry as a credit-ledger entry.
+
+The 27-table migration therefore targets the existing Supabase staging application schema. Neon remains the separate specialized provider/worker financial subsystem; do not duplicate legacy Supabase application queue rows into Neon. No Supabase migration or data write was applied during this inspection.
+
 ## Required next migration gates
 
 1. Capture the inventory from a verified staging-only source backup.
