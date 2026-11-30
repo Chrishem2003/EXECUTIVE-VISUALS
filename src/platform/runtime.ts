@@ -464,9 +464,10 @@ export function renderVideoModelOptions(){
    aspectRatios:model.aspectRatios?.length?model.aspectRatios:provider.modelCapabilities?.aspectRatios||[],
    resolutions:model.resolutions?.length?model.resolutions:provider.modelCapabilities?.resolutions||[]
   };
+  const providerLabel=provider.provider==="runway"?"Runway Dev":provider.provider==="fal"?"fal.ai":provider.provider==="luma"?"Luma Labs":provider.provider==="google"?"Google Gemini":String(provider.provider||"Provider");
   return '<option value="'+esc(model.id)+'" data-provider="'+esc(provider.provider)+'" data-video-profile="'+esc(JSON.stringify(profile))+'" '+
    (selectedModel?"selected ":"")+(ready?"":"disabled ")+
-   '>'+esc(model.label)+duration+(ready?"":" · "+esc(reason.slice(0,90)))+'</option>';
+   '>'+esc(providerLabel+" · "+model.label)+duration+(ready?"":" · "+esc(reason.slice(0,90)))+'</option>';
  });
  return options.join("")||'<option value="" disabled>No verified video models available</option>';
 }
