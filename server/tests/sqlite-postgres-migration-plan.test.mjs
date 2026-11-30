@@ -96,3 +96,21 @@ test("migration plan rejects contract changes that weaken credential or environm
   };
   assert.equal((await buildSqlitePostgresMigrationPlan({ inventory: inventory(), contract: unknownTarget })).code, "CONTRACT_TARGET_SYSTEM_INVALID");
 });
+ 
+test("migration plan rejects moving local sessions or password identities into application tables", async () => {
+  const unsafeUsers = {
+    ...contract,
+    tables: contract.tables.map(table => table.sourceTable === "users"
+      ? { ...table, targetSystem: "supabase-postgres", disposition: "new_repository_required" }
+      : table)
+  };
+  assert.equal((await buildSqlitePostgresMigrationPlan({ inventory: inventory(), contract: unsafeUsers })).code, "CONTRACT_IDENTITY_POLICY_INVALID");
+
+  const unsafeSessions = {
+    ...contract,
+    tables: contract.tables.map(table => table.sourceTable === "sessions"
+      ? { ...table, destination: "executive_visuals.sessions", targetSystem: "supabase-postgres", disposition: "new_repository_required" }
+      : table)
+  };
+  assert.equal((await buildSqlitePostgresMigrationPlan({ inventory: inventory(), contract: unsafeSessions })).code, "CONTRACT_IDENTITY_POLICY_INVALID");
+});
