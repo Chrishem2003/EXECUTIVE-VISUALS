@@ -30,7 +30,14 @@ export function createAdditionalGovernedVideoAdapters({
       throw fail("Replicate requires an exact-model, source-backed estimate and actual-cost resolver.", "REPLICATE_COST_RESOLVER_REQUIRED");
     }
     adapters.push(createReplicateCloudVideoAdapter({
-      env, fetchImpl, ingestOutputs,
+      model: env.REPLICATE_VIDEO_MODEL,
+      version: env.REPLICATE_VIDEO_VERSION,
+      apiToken: env.REPLICATE_API_TOKEN,
+      enabled: true,
+      allowRemote: true,
+      webhookUrl: env.REPLICATE_WEBHOOK_URL || "",
+      outputHosts: String(env.REPLICATE_OUTPUT_HOSTS || "replicate.delivery").split(",").map(value => value.trim()).filter(Boolean),
+      fetchImpl, ingestOutputs,
       resolveActualCost: providerDependencies.resolveReplicateActualCost,
       prepareInput: providerDependencies.prepareReplicateInput,
       timeoutMs: Math.min(timeoutMs, 30000)
@@ -47,7 +54,14 @@ export function createAdditionalGovernedVideoAdapters({
       throw fail("Google Veo is missing a required server-side identity, private-output or cost resolver: " + key, "GOOGLE_VEO_GOVERNANCE_REQUIRED");
     }
     adapters.push(createGoogleVeoCloudVideoAdapter({
-      env, fetchImpl, ingestOutputs,
+      projectId: env.GOOGLE_CLOUD_PROJECT,
+      location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+      model: env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+      outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI,
+      enabled: true,
+      allowRemote: true,
+      outputHosts: String(env.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(value => value.trim()).filter(Boolean),
+      fetchImpl, ingestOutputs,
       getAccessToken: providerDependencies.getGoogleVeoAccessToken,
       resolveGcsOutputUrl: providerDependencies.resolveGoogleVeoGcsOutputUrl,
       resolveActualCost: providerDependencies.resolveGoogleVeoActualCost,
@@ -65,7 +79,12 @@ export function createAdditionalGovernedVideoAdapters({
       throw fail("HeyGen requires a duration-based rate-card resolver and project-scoped avatar/voice consent verifier.", "HEYGEN_GOVERNANCE_REQUIRED");
     }
     adapters.push(createHeyGenAvatarVideoAdapter({
-      env, fetchImpl, ingestOutputs,
+      apiKey: env.HEYGEN_API_KEY,
+      model: env.HEYGEN_VIDEO_MODEL || "avatar-iv",
+      enabled: true,
+      allowRemote: true,
+      outputHosts: String(env.HEYGEN_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean),
+      fetchImpl, ingestOutputs,
       resolveActualCost: providerDependencies.resolveHeyGenActualCost,
       authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
       timeoutMs: Math.min(timeoutMs, 30000)
