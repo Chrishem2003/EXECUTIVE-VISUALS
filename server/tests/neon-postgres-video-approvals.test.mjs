@@ -141,3 +141,14 @@ test("per-shot spending ceilings cannot exceed the immutable production ceiling"
  await assert.rejects(()=>f.repos.approvals.register({...base,snapshotJson:{shots:[{...snapshot.shots[0],approvedMaxAmountMicros:2000001}]}}),/exceed the production budget ceiling/);
  assert.equal(f.calls.length,0);
 });
+
+
+test("Neon approval readiness remains blocked until the commercial snapshot migration is applied", async () => {
+ const pool={async connect(){throw new Error("not used");},async query(){return {rows:[{approvals_ready:true,shots_ready:true,commercial_policy_snapshot_ready:false}]};}};
+ const repos=createNeonVideoGenerationRepositories({pool,videoEnqueue:{async enqueueVideoGenerationJob(){}},quoteCustomerCredits:()=>100});
+ const readiness=await repos.approvals.checkReadiness();
+ assert.equal(readiness.approvalsReady,true);
+ assert.equal(readiness.shotsReady,true);
+ assert.equal(readiness.commercialPolicySnapshotReady,false);
+ assert.equal(readiness.ready,false);
+});
