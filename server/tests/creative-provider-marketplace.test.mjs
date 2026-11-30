@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildCreativeProviderMarketplace } from "../creative-provider-marketplace.mjs";
 
 const model = (id,label=id) => ({id,label,available:true,executionVerified:true,readiness:"ready"});
-const record = (provider,models,extra={}) => ({id:"video-"+provider,provider,status:"ready",model:models[0]?.id||null,availableModels:models,reason:"ready",...extra});
+const record = (provider,models,extra={}) => ({id:"video-"+provider,provider,status:"ready",model:models[0]?.id||null,availableModels:models,capabilities:provider==="gemini"?["image.generate"]:["video.generate"],reason:"ready",...extra});
 
 test("directory advertises broad creative ecosystem without claiming unintegrated providers are selectable",()=>{
   const result=buildCreativeProviderMarketplace({providerCatalog:{providers:[]}});
@@ -27,6 +27,8 @@ test("configured Runway models expose vendor choices only when exact models pass
     assert.equal(provider.route,id==="runway"?"direct":"aggregated");
   }
   assert.equal(result.providers.find(item=>item.id==="veo").selectable,false,"Veo is not inferred from Gemini Omni");
+  assert.deepEqual(result.providers.find(item=>item.id==="runway").connectedModalities,["video"]);
+  assert.deepEqual(result.providers.find(item=>item.id==="google-gemini").connectedModalities,["video"]);
   assert.equal(result.providers.find(item=>item.id==="replicate").selectable,false);
 });
 
@@ -39,6 +41,7 @@ test("FAL, Luma and Gemini are selectable only from matching ready records",()=>
   assert.equal(result.providers.find(item=>item.id==="fal").selectable,true);
   assert.equal(result.providers.find(item=>item.id==="luma").selectable,true);
   assert.equal(result.providers.find(item=>item.id==="google-gemini").selectable,true);
+  assert.deepEqual(result.providers.find(item=>item.id==="google-gemini").connectedModalities,["image"]);
   assert.equal(result.providers.find(item=>item.id==="seedance").selectable,false,
     "An opaque FAL model id must not be guessed to be an approved Seedance adapter");
 });
