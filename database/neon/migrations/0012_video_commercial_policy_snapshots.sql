@@ -107,6 +107,7 @@ begin
       or pg_catalog.jsonb_typeof(v_policy->'paymentFeeRate') is distinct from 'number'
       or (v_policy->>'paymentFeeRate')::numeric<0
       or (v_policy->>'paymentFeeRate')::numeric>0.2
+      or (v_policy->>'targetGrossMargin')::numeric+(v_policy->>'paymentFeeRate')::numeric>=0.95
       or pg_catalog.jsonb_typeof(v_policy->'paymentFeeFixedUsd') is distinct from 'number'
       or (v_policy->>'paymentFeeFixedUsd')::numeric<0
       or pg_catalog.jsonb_typeof(v_policy->'operatingCostUsd') is distinct from 'number'
