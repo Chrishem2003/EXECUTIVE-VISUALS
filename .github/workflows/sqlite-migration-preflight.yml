@@ -5,35 +5,46 @@ on:
     paths:
       - "scripts/inspect-sqlite-migration-source.mjs"
       - "scripts/build-sqlite-postgres-migration-plan.mjs"
-      - "server/cloud-application-metadata.mjs"
-      - "server/cloud-workflow-runs.mjs"
-      - "supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql"
-      - "server/tests/cloud-workflow-runs.test.mjs"
-      - "server/tests/cloud-workflow-run-migration.test.mjs"
-      - "server/tests/cloud-application-metadata.test.mjs server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs"
-      - "supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql"
-      - "server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs"
-      - "docs/migrations/sqlite-postgres-table-dispositions.v1.json"
-      - "docs/migrations/supabase-staging-target-observation-20261130.json"
-      - "server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs"
       - "server/index.mjs"
       - "server/staging-sqlite-inspection-policy.mjs"
+      - "server/cloud-application-metadata.mjs"
+      - "server/cloud-workflow-runs.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
       - "server/tests/staging-sqlite-inspection-policy.test.mjs"
-      - "docs/staging-sqlite-to-postgres-source-preflight.md"
-      - "scripts/build-sqlite-postgres-migration-plan.mjs"
-      - "docs/migrations/sqlite-postgres-table-dispositions.v1.json"
       - "server/tests/sqlite-postgres-migration-plan.test.mjs"
+      - "server/tests/sqlite-postgres-target-schema-migration.test.mjs"
+      - "server/tests/cloud-application-metadata.test.mjs"
+      - "server/tests/cloud-workflow-runs.test.mjs"
+      - "server/tests/cloud-workflow-run-migration.test.mjs"
+      - "supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql"
+      - "supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql"
+      - "docs/migrations/sqlite-postgres-table-dispositions.v1.json"
+      - "docs/migrations/supabase-staging-target-observation-20261130.json"
+      - "docs/staging-sqlite-to-postgres-source-preflight.md"
+      - "package.json"
       - ".github/workflows/sqlite-migration-preflight.yml"
   push:
     branches: ["feat/staging-sqlite-source-preflight"]
     paths:
       - "scripts/inspect-sqlite-migration-source.mjs"
+      - "scripts/build-sqlite-postgres-migration-plan.mjs"
       - "server/index.mjs"
       - "server/staging-sqlite-inspection-policy.mjs"
+      - "server/cloud-application-metadata.mjs"
+      - "server/cloud-workflow-runs.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
       - "server/tests/staging-sqlite-inspection-policy.test.mjs"
+      - "server/tests/sqlite-postgres-migration-plan.test.mjs"
+      - "server/tests/sqlite-postgres-target-schema-migration.test.mjs"
+      - "server/tests/cloud-application-metadata.test.mjs"
+      - "server/tests/cloud-workflow-runs.test.mjs"
+      - "server/tests/cloud-workflow-run-migration.test.mjs"
+      - "supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql"
+      - "supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql"
+      - "docs/migrations/sqlite-postgres-table-dispositions.v1.json"
+      - "docs/migrations/supabase-staging-target-observation-20261130.json"
       - "docs/staging-sqlite-to-postgres-source-preflight.md"
+      - "package.json"
       - ".github/workflows/sqlite-migration-preflight.yml"
 jobs:
   read-only-source-inspection:
@@ -43,5 +54,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.23.4
-      - name: Verify read-only SQLite migration source inspection
-        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs
+      - name: Verify SQLite migration inventory, target schemas and repositories
+        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs
