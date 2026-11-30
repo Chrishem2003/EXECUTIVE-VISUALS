@@ -14,6 +14,7 @@ function fixture({allowed=true,actor=owner,rows=[row]}={}){
   if(url.includes("/auth/v1/admin/users/")){const id=url.split("/").at(-1);return{ok:true,status:200,async text(){return JSON.stringify({id,email:id===owner?"owner@example.com":"editor@example.com"});}};}
   if(url.includes("/rest/v1/rpc/manage_project_membership"))return{ok:true,status:200,async text(){return JSON.stringify({ok:true,changed:true,memberId:editor,role:"editor",action:JSON.parse(options.body).p_action});}};
   if(url.includes("/rest/v1/audit_events"))return{ok:true,status:201,async text(){return JSON.stringify([]);}};
+  if(url.includes("/rest/v1/project_workspace_documents")){if(options.method==="POST"||options.method==="PATCH"){const body=JSON.parse(options.body);return{ok:true,status:options.method==="POST"?201:200,async text(){return JSON.stringify([{project_id:project,revision:body.revision,document:body.document,updated_at:body.updated_at}]);}};}return{ok:true,status:200,async text(){return JSON.stringify([]);}};}
   if(url.includes("project_members?"))return{ok:true,status:200,async text(){return JSON.stringify(url.includes("select=role")?(allowed?[{role:actor===owner?"owner":"editor"}]:[]):url.includes("select=member_id")?[{member_id:editor,role:"editor",created_at:"2026-11-01T00:00:00Z"}]:[{project_id:project,role:actor===owner?"owner":"editor"}]);}};
   if(options.method==="POST")return{ok:true,status:201,async text(){return JSON.stringify([{...JSON.parse(options.body),created_at:row.created_at,updated_at:row.updated_at,revision:1,archived_at:null}]);}};
   if(options.method==="PATCH")return{ok:true,status:200,async text(){return JSON.stringify([{...row,...JSON.parse(options.body)}]);}};
@@ -149,4 +150,19 @@ test("returns no account for an email that has no exact Auth match",async()=>{
 test("rejects malformed member email before making an Auth request",async()=>{
  const f=fixture();await assert.rejects(()=>f.repository.findAuthUserByEmail("not-an-email"),e=>e.code==="INVALID_MEMBER_EMAIL");
  assert.equal(f.calls.length,0);
+});
+
+test("reads a missing durable workspace document as revision zero",async()=>{
+ const f=fixture();const result=await f.repository.getWorkspaceDocument({ownerId:owner,projectId:project});
+ assert.deepEqual(result,{projectId:project,revision:0,document:{},updatedAt:null});
+});
+test("creates a durable workspace document with an initial revision",async()=>{
+ const f=fixture();const result=await f.repository.saveWorkspaceDocument({ownerId:owner,projectId:project,expectedRevision:0,document:{brief:{title:"Launch"}}});
+ assert.equal(result.revision,1);assert.deepEqual(result.document,{brief:{title:"Launch"}});
+ const write=f.calls.find(x=>x.url.includes("/rest/v1/project_workspace_documents")&&x.options.method==="POST");
+ assert.equal(JSON.parse(write.options.body).revision,1);
+});
+test("rejects stale workspace revisions before writing",async()=>{
+ const f=fixture();await assert.rejects(()=>f.repository.saveWorkspaceDocument({ownerId:owner,projectId:project,expectedRevision:1,document:{}}),e=>e.code==="CLOUD_WORKSPACE_REVISION_CONFLICT");
+ assert.equal(f.calls.some(x=>x.url.includes("/rest/v1/project_workspace_documents")&&["POST","PATCH"].includes(x.options.method)),false);
 });
