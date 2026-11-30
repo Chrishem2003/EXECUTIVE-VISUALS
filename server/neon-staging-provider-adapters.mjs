@@ -62,13 +62,21 @@ export function createNeonStagingProviderAdapters({
   let operationPricing = [];
   try { operationPricing = JSON.parse(String(env.PROVIDER_OPERATION_RATE_CARDS_JSON || "[]")); } catch {}
   if (!Array.isArray(operationPricing)) operationPricing = [];
+  let commercialPolicies = [];
+  try { commercialPolicies = JSON.parse(String(env.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON || "[]")); } catch {}
+  if (!Array.isArray(commercialPolicies)) commercialPolicies = [];
   const operationResolver = (provider, model, usageFields) => {
     if (!operationPricing.some(card => card?.provider === provider && card?.model === model && card?.operation === "video.generate" && card?.unit === "seconds")) {
       throw new Error("A current exact-model video.generate USD rate card is required for " + provider + ":" + model + ".");
     }
+    const commercialPolicy = commercialPolicies.find(policy => policy?.provider === provider && policy?.model === model && policy?.operation === "video.generate");
+    const creditsPerUsd = Number(commercialPolicy?.creditsPerUsd || env.NEON_CUSTOMER_CREDITS_PER_USD) || null;
+    if (!commercialPolicy || !Number.isSafeInteger(creditsPerUsd) || creditsPerUsd < 1 || !Number.isFinite(commercialPolicy.targetGrossMargin)) {
+      throw new Error("An exact-model server-owned commercial pricing policy, target gross margin and positive customer-credit conversion are required for " + provider + ":" + model + ".");
+    }
     return createProviderOperationCostResolver({
       pricingRecords: operationPricing, provider, model, operation: "video.generate", unit: "seconds",
-      usageFields, creditsPerUsd: Number(env.NEON_CUSTOMER_CREDITS_PER_USD) || null
+      usageFields, creditsPerUsd, commercialPolicy: { ...commercialPolicy, creditsPerUsd }
     });
   };
   let runwayOutputHosts = [];
