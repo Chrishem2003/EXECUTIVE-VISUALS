@@ -42,7 +42,11 @@ test("migration plan covers all 27 source tables without executing a migration",
   assert.equal(result.tables.find(table => table.sourceTable === "sessions").disposition, "exclude_security_material");
   assert.equal(result.tables.find(table => table.sourceTable === "users").disposition, "identity_mapping_only");
   assert.equal(result.tables.find(table => table.sourceTable === "projects").targetSystem, "supabase-postgres");
-  assert.equal(result.tables.find(table => table.sourceTable === "jobs").targetSystem, "neon-postgres-candidate");
+  assert.equal(result.tables.find(table => table.sourceTable === "projects").targetSchemaStatus, "exists");
+  assert.equal(result.tables.find(table => table.sourceTable === "evidence_records").targetSchemaStatus, "missing");
+  assert.equal(result.dispositionSummary.existingTargetSchemas, 17);
+  assert.equal(result.dispositionSummary.missingTargetSchemas, 8);
+  assert.equal(result.tables.find(table => table.sourceTable === "jobs").targetSystem, "supabase-postgres");
 });
 
 test("migration plan blocks missing or unexpected source tables", async () => {
