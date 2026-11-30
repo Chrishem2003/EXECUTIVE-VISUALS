@@ -4,10 +4,17 @@ import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validId=(value,label)=>{if(typeof value!=="string"||!UUID.test(value))throw new Error(label+" must be a UUID.");return value;};
 const map=row=>({id:row.id,ownerId:row.owner_id,name:row.name,description:row.description||"",settings:row.settings||{},revision:Number(row.revision),createdAt:row.created_at,updatedAt:row.updated_at,archivedAt:row.archived_at||null});
+function safeBaseUrl(value){
+ let parsed;try{parsed=new URL(value);}catch{throw new Error("Cloud project database URL must be absolute.");}
+ const local=["localhost","127.0.0.1","::1","[::1]"].includes(parsed.hostname.toLowerCase());
+ if((parsed.protocol!=="https:"&&!(local&&parsed.protocol==="http:"))||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("Cloud project database URL must use HTTPS and contain no credentials, query or fragment.");
+ return parsed.origin;
+}
 
 export function createCloudProjectRepository({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,authorize,timeoutMs=12000}={}){
  if(!url||!serviceRoleKey||typeof fetchImpl!=="function"||typeof authorize!=="function")throw new Error("Cloud project repository requires credentials, fetch and authorization.");
- const base=new URL(url).origin;
+ const base=safeBaseUrl(url);
+ if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw new Error("Cloud project repository timeout is invalid.");
  async function request(path,{method="GET",body=null}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
@@ -21,13 +28,18 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   finally{clearTimeout(timer);}
  }
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
- async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;await allowed(ownerId,projectId,"read");return map(row);}
+ async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;if(row.owner_id!==ownerId)await allowed(ownerId,projectId,"read");return map(row);}
  return Object.freeze({
-  async create({ownerId,projectId=null,name,description="",settings={}}={}){
+  async checkReadiness(){
+   await request("projects?select=id&limit=0");
+   return {backend:"supabase-postgres",ready:true,durableAcrossDeploys:true};
+  },
+  async create({ownerId,projectId=null,name,description="",settings={},revision=1}={}){
    validId(ownerId,"Owner ID");if(projectId!==null)validId(projectId,"Project ID");
    if(typeof name!=="string"||!name.trim()||name.trim().length>160)throw new Error("Project name must contain 1–160 characters.");
    if(typeof description!=="string"||description.length>4000)throw new Error("Project description is too long.");
    if(!settings||typeof settings!=="object"||Array.isArray(settings))throw new Error("Project settings must be an object.");
+   if(!Number.isInteger(revision)||revision<1||revision>2147483647)throw new Error("Project revision must be a positive 32-bit integer.");
    const select="projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at";
    if(projectId){
     const existing=await request(select+"&id=eq."+encodeURIComponent(projectId)+"&limit=1");
@@ -35,13 +47,12 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
     if(row){
      if(row.owner_id!==ownerId)throw Object.assign(new Error("Cloud project ID is not available to this account."),{code:"CLOUD_PROJECT_ACCESS_DENIED"});
      if(row.archived_at)throw Object.assign(new Error("An archived cloud project cannot be linked to an active local project."),{code:"CLOUD_PROJECT_ARCHIVED"});
-     await allowed(ownerId,projectId,"read");
      return map(row);
     }
    }
    const id=projectId||randomUUID();
    try{
-    const rows=await request(select,{method:"POST",body:{id,owner_id:ownerId,name:name.trim(),description,settings}});
+    const rows=await request(select,{method:"POST",body:{id,owner_id:ownerId,name:name.trim(),description,settings,revision}});
     if(!Array.isArray(rows)||rows.length!==1||rows[0].owner_id!==ownerId||rows[0].id!==id)throw new Error("Cloud project creation returned an invalid record.");
     return map(rows[0]);
    }catch(error){
@@ -63,8 +74,10 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    if(ids.length)shared=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=in.("+ids.map(encodeURIComponent).join(",")+")&archived_at=is.null");
    const rows=[...(Array.isArray(owned)?owned:[]),...(Array.isArray(shared)?shared:[])];
    const unique=[...new Map(rows.map(row=>[row.id,row])).values()].sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,limit);
-   const authorized=[];for(const row of unique){if(await authorize({ownerId,projectId:row.id,action:"read"})===true)authorized.push(map(row));}
-   return authorized;
+   // Service-role queries are scoped to projects owned by ownerId or project IDs
+   // present in that same user's membership rows. A local SQLite auth row here
+   // would prevent recovery after a local database replacement.
+   return unique.map(map);
   },
   get,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
@@ -78,7 +91,12 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    if(!Array.isArray(rows)||rows.length!==1){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}return map(rows[0]);
   },
   async archive({ownerId,projectId,expectedRevision}={}){
-   const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}if(current.ownerId!==ownerId){const e=new Error("Only the project owner can archive this project.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}await allowed(ownerId,projectId,"write");
+   const current=await get({ownerId,projectId});if(!current){
+    const archived=await request("projects?select=id,owner_id,revision,archived_at&id=eq."+encodeURIComponent(projectId)+"&limit=1");
+    const row=Array.isArray(archived)?archived[0]:null;
+    if(row?.owner_id===ownerId&&row.archived_at)return{id:projectId,archived:true,revision:Number(row.revision),unchanged:true};
+    const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;
+   }if(current.ownerId!==ownerId){const e=new Error("Only the project owner can archive this project.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}await allowed(ownerId,projectId,"write");
    if(expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}
    const rows=await request("projects?id=eq."+encodeURIComponent(projectId)+"&owner_id=eq."+encodeURIComponent(current.ownerId)+"&revision=eq."+expectedRevision+"&archived_at=is.null",{method:"PATCH",body:{archived_at:new Date().toISOString(),revision:expectedRevision+1,updated_at:new Date().toISOString()}});
    if(!Array.isArray(rows)||rows.length!==1){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}return{id:projectId,archived:true,revision:Number(rows[0].revision)};

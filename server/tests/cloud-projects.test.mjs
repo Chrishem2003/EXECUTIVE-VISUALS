@@ -18,6 +18,11 @@ function fixture({allowed=true,actor=owner,rows=[row]}={}){
  const repository=createCloudProjectRepository({url:"https://example.supabase.co",serviceRoleKey:"secret",fetchImpl,authorize:async({ownerId,projectId,action})=>allowed&&ownerId===actor&&(!projectId||projectId===project)&&(action==="read"||action==="write")});
  return{repository,calls};
 }
+test("rejects insecure or credential-bearing cloud project endpoints before network access",()=>{
+ assert.throws(()=>createCloudProjectRepository({url:"http://example.supabase.co",serviceRoleKey:"secret",authorize:async()=>true}),/HTTPS/);
+ assert.throws(()=>createCloudProjectRepository({url:"https://user:password@example.supabase.co",serviceRoleKey:"secret",authorize:async()=>true}),/credentials/);
+});
+
 test("creates projects with verified owner identity and validated metadata",async()=>{
  const f=fixture();const result=await f.repository.create({ownerId:owner,name:"  Production  ",description:"Brief",settings:{aspectRatio:"16:9"}});
  assert.equal(result.ownerId,owner);assert.equal(result.name,"Production");
@@ -30,6 +35,13 @@ test("creates a cloud project using the exact active local project UUID",async()
  assert.equal(JSON.parse(f.calls.at(-1).options.body).id,project);
  assert.equal(f.calls.filter(call=>call.options.method==="POST").length,1);
 });
+test("preserves the local project revision when bootstrapping durable metadata",async()=>{
+ const f=fixture({rows:[]});
+ const result=await f.repository.create({ownerId:owner,projectId:project,name:"Production",description:"Film project",revision:7});
+ assert.equal(result.revision,1);
+ assert.equal(JSON.parse(f.calls.at(-1).options.body).revision,7);
+});
+
 test("links an existing same-owner cloud project idempotently without overwriting it",async()=>{
  const f=fixture();
  const result=await f.repository.create({ownerId:owner,projectId:project,name:"Changed name",description:"Changed description"});
@@ -53,12 +65,20 @@ test("lists owned and shared projects without duplicates and checks membership a
  assert.equal(result.length,1);assert.equal(result[0].id,project);
  assert.equal(f.calls.filter(x=>x.url.includes("projects?")).length,2);
 });
+test("restores owner-owned cloud projects even when no local authorization row exists",async()=>{
+ const f=fixture({allowed:false,rows:[row]});
+ const result=await f.repository.list({ownerId:owner});
+ assert.equal(result.length,1);
+ assert.equal(result[0].id,project);
+ assert.ok(f.calls.some(call=>call.url.includes("owner_id=eq."+owner)));
+});
+
 test("reads shared projects through the authorizer",async()=>{
  const f=fixture({actor:editor});const result=await f.repository.get({ownerId:editor,projectId:project});
  assert.equal(result.id,project);
 });
-test("does not disclose projects when authorization fails",async()=>{
- const f=fixture({allowed:false});await assert.rejects(()=>f.repository.get({ownerId:owner,projectId:project}),e=>e.code==="CLOUD_PROJECT_ACCESS_DENIED");
+test("does not disclose shared projects when authorization fails",async()=>{
+ const f=fixture({allowed:false,rows:[{...row,owner_id:editor}]});await assert.rejects(()=>f.repository.get({ownerId:owner,projectId:project}),e=>e.code==="CLOUD_PROJECT_ACCESS_DENIED");
 });
 test("uses optimistic revision updates and permits authorized editors",async()=>{
  const f=fixture({actor:editor});const result=await f.repository.update({ownerId:editor,projectId:project,expectedRevision:3,name:"Updated"});

@@ -58,6 +58,8 @@ jobs:
         run: npm run test:video-approval-dispatch-selection
       - name: Verify opt-in embedded Neon staging worker lifecycle
         run: npm run test:embedded-neon-staging-worker
+      - name: Verify durable owner project metadata mirror and tenant boundaries
+        run: npm run verify:project-mirror
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
