@@ -34,6 +34,10 @@ test("SQLite migration source inspection is read-only and never returns row valu
     assert.equal(report.inspectionSnapshot, "single-read-transaction");
     assert.equal(report.integrity.foreignKeyViolationCount, 0);
     assert.equal(report.summary.tableCount, 2);
+    assert.equal(report.summary.expectedApplicationTableCount, 27);
+    assert.equal(report.summary.applicationTableCount, 2);
+    assert.equal(report.summary.missingApplicationTables.length, 25);
+    assert.equal(report.summary.unexpectedApplicationTables.length, 0);
     assert.equal(report.summary.totalRows, 2);
     assert.equal(report.tables.find((table) => table.name === "projects").foreignKeys[0].referencedTable, "users");
     assert.match(report.tables.find((table) => table.name === "projects").definitionSql, /CHECK\(status IN/);
