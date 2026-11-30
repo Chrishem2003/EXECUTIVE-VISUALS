@@ -22,8 +22,9 @@ function fixture({ reserve = async () => ({ reservationId: "reservation-1" }) } 
   };
   const adapter = {
     provider: "replicate", model: "owner/video-model",
-    async preflight() {
+    async preflight(_input, context) {
       calls.push("preflight");
+      assert.equal(context.job.estimated_cost.amount, 1);
       return { provider: "replicate", model: "owner/video-model", billable: false, estimatedUsd: 0.2,
         customerAmountUsd: 0.6, grossMargin: 0.55, estimatedCredits: 60,
         maximumProviderCostUsd: 1, maximumCustomerAmountUsd: 2.65,
