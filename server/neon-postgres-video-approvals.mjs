@@ -79,9 +79,9 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
    return approvalRow(result.rows?.[0]||null);
   },
   async checkReadiness(){
-   const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready");
+   const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready,exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='video_generation_approval_shots' and column_name='commercial_policy_snapshot' and data_type='jsonb') as commercial_policy_snapshot_ready");
    const row=result.rows?.[0];
-   return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true});
+   return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true&&row?.commercial_policy_snapshot_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true,commercialPolicySnapshotReady:row?.commercial_policy_snapshot_ready===true});
   },
   async enqueue(id,ownerId){
    if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||"")))throw fail("Neon approval enqueue requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
