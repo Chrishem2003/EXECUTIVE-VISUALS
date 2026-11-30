@@ -74,12 +74,6 @@ export async function executeCloudVideoGenerationJob({
       (typeof customerCredits?.reserveJob !== "function" || typeof customerCredits?.settleJob !== "function")) {
     throw fail("This provider requires atomic customer-credit reservation and settlement services before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
   }
-  if (commercialCreditProvider && typeof selectedAdapter.preflight !== "function") {
-    throw fail("This provider requires an exact-model commercial preflight quote before customer credits can be reserved.", "VIDEO_PREFLIGHT_REQUIRED");
-  }
-  if (input.provider === "runway" && !input.workflowQuoteId) {
-    throw fail("Runway jobs require a consumed, approved workflow quote with a linked customer-credit reservation before provider submission.", "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED");
-  }
   await ensureLease();
 
   const prepared = await ledger.prepare({
@@ -96,8 +90,17 @@ export async function executeCloudVideoGenerationJob({
   if (state !== "prepared" && state !== "submitted") {
     throw fail("Cloud video submission ledger is already terminal.", "VIDEO_SUBMISSION_TERMINAL");
   }
+  if (state === "submitted" && input.provider === "runway" && !input.workflowQuoteId) {
+    throw fail("Submitted Runway jobs without their approved workflow credit quote require reconciliation.", "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED");
+  }
 
   if (state === "prepared") {
+    if (commercialCreditProvider && typeof selectedAdapter.preflight !== "function") {
+      throw fail("This provider requires an exact-model commercial preflight quote before customer credits can be reserved.", "VIDEO_PREFLIGHT_REQUIRED");
+    }
+    if (input.provider === "runway" && !input.workflowQuoteId) {
+      throw fail("Runway jobs require a consumed, approved workflow quote with a linked customer-credit reservation before provider submission.", "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED");
+    }
     const providerInput = typeof selectedAdapter.prepareInput === "function"
       ? await selectedAdapter.prepareInput(input, { job })
       : input;
