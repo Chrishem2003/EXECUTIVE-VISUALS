@@ -66,6 +66,8 @@ test("workflow generation settles customer credits with provider task evidence b
   const settlement = f.calls.find(call => call[0] === "settleCredits")[1];
   assert.equal(settlement.jobId, job.id);
   assert.equal(settlement.ownerId, ownerId);
+  assert.equal(settlement.workerId, "worker-1");
+  assert.equal(settlement.leaseToken, job.lease_token);
   assert.equal(settlement.provider, "runway");
   assert.equal(settlement.actualCredits, 12);
   assert.equal(settlement.evidence.evidenceId, taskId);
