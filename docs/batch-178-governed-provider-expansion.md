@@ -101,3 +101,17 @@ The provider-aware worker composes video adapters with the existing durable queu
 6. Verify actual provider usage and settlement against provider receipts; test over-budget rejection.
 7. Verify voice/avatar rights and consent, localization review, graphics sanitizer and project tenant isolation.
 8. Require passing CI and isolated staging acceptance before considering merge. No production deployment or paid infrastructure is authorized by this batch.
+
+## Follow-on application persistence slice
+
+The follow-on implementation adds app-owned persistence and authenticated API surfaces for the remaining production workflows:
+
+- `database/neon/migrations/0010_batch_178_audio_localization_vector_artifacts.sql` creates the Neon staging tables for ElevenLabs submission journals, per-locale workflow state/leases and immutable versioned vector artifacts. The migration is source-controlled only; it has not been applied to any database.
+- `server/neon-batch178-repositories.mjs` provides PostgreSQL repositories with tenant-scoped reads, idempotent dubbing submission journals, lease-fenced localization stage claims, explicit human review and immutable vector artifact revisions.
+- `server/neon-staging-runtime.mjs` exposes these repositories and reports their migration readiness. Production API requests fail closed unless the explicitly enabled Neon staging runtime and Batch 178 migration are ready.
+- Authenticated routes: `GET/POST /api/projects/:projectId/vector-artifacts`, `GET/POST /api/projects/:projectId/localization`, `POST /api/projects/:projectId/localization/:locale/approve`, `POST /api/projects/:projectId/localization/:locale/retry`, and `GET /api/audio/dubbing?projectId=...`.
+- The ElevenLabs adapter now requires a successful unique durable journal write before it can create a Dubbing v2 project. The first target language is passed in the initial project request, avoiding a billable project with no language target.
+
+### Still not release-ready
+
+This slice supplies durable storage and authenticated APIs; it does not claim that all media stages are executable. Localization still needs concrete transcription/translation/subtitle/graphics/export handlers and a worker dispatch endpoint. ElevenLabs still needs the production reservation/credit adapter, voice-consent resolver, private audio ingestor and authenticated generation endpoints for speech and SFX; the dubbing task listing is not a generation endpoint. Vector artifacts are persisted and sanitized, but a full interactive vector editor, asset placement workflow and export pipeline remain. Do not enable remote providers or submit paid generation until those connections and isolated staging tests are complete.
