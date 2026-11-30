@@ -14,6 +14,8 @@ export interface GraphicCompositionInput {
   cta?:string;
   eyebrow?:string;
   quoteAttribution?:string;
+  productImageDataUrl?:string;
+  productImageAlt?:string;
 }
 export interface GraphicComposition {
   svg:string;width:number;height:number;layout:GraphicLayout;format:GraphicFormat;
@@ -26,6 +28,17 @@ const FORMATS:Record<GraphicFormat,{width:number;height:number}> = {
 };
 function escapeXml(value:string):string {
  return value.replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[char]!));
+}
+function validateProductImage(value:string|undefined,alt:string|undefined):{dataUrl:string;alt:string}|null {
+ if(value===undefined||value==="")return null;
+ if(typeof value!=="string"||value.length>4_200_000)throw new Error("Product image must be a PNG, JPEG or WebP file no larger than 3 MiB.");
+ const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+ if(!match)throw new Error("Product image must use a supported PNG, JPEG or WebP data URL.");
+ const payload=match[2];
+ const valid=match[1]==="png"?payload.startsWith("iVBORw0KGgo"):match[1]==="jpeg"?payload.startsWith("/9j/"):payload.startsWith("UklGR");
+ if(!valid)throw new Error("Product image content does not match its declared image type.");
+ const safeAlt=String(alt??"Product image").trim().slice(0,120)||"Product image";
+ return {dataUrl:value,alt:safeAlt};
 }
 function color(value:string,name:string):string {
  if(!/^#[0-9a-f]{6}$/i.test(value))throw new Error(name+" must be a six-digit hexadecimal color.");
@@ -48,6 +61,7 @@ function textBlock(lines:string[],x:number,y:number,size:number,colorValue:strin
 export function composeGraphic(input:GraphicCompositionInput):GraphicComposition {
  if(!input||typeof input!=="object")throw new Error("A graphic composition brief is required.");
  const title=String(input.title??"").trim(),subtitle=String(input.subtitle??"").trim(),cta=String(input.cta??"").trim(),eyebrow=String(input.eyebrow??"").trim();
+ const productImage=validateProductImage(input.productImageDataUrl,input.productImageAlt);
  if(!title||title.length>180)throw new Error("Enter a title between 1 and 180 characters.");
  if(subtitle.length>320||cta.length>80||eyebrow.length>80)throw new Error("Graphic copy exceeds the supported length.");
  if(!["product-ad","quote-card","video-thumbnail","announcement"].includes(input.layout))throw new Error("Choose a supported graphic layout.");
@@ -57,7 +71,12 @@ export function composeGraphic(input:GraphicCompositionInput):GraphicComposition
  const {width,height}=dimensions,margin=Math.round(width*0.085),isTall=height>width*1.25,isWide=width>height*1.4;
  const maxChars=isWide?24:isTall?15:19,titleSize=input.layout==="video-thumbnail"?(isWide?112:90):(isTall?76:isWide?96:84);
  const titleLines=wrap(title,maxChars),subtitleLines=wrap(subtitle,isWide?42:isTall?28:34).slice(0,4);
- const titleY=isTall?Math.round(height*0.39):Math.round(height*0.47);
+ const imageHeight=productImage?Math.round(Math.min(height*.24,width*.34)):0;
+ const imageY=Math.round(height*.22);
+ const imageSvg=productImage
+  ?'<defs><clipPath id="product-image-clip"><rect x="'+margin+'" y="'+imageY+'" width="'+(width-margin*2)+'" height="'+imageHeight+'" rx="28"/></clipPath></defs><image href="'+escapeXml(productImage.dataUrl)+'" x="'+margin+'" y="'+imageY+'" width="'+(width-margin*2)+'" height="'+imageHeight+'" preserveAspectRatio="xMidYMid slice" clip-path="url(#product-image-clip)" role="img" aria-label="'+escapeXml(productImage.alt)+'"/>'
+  :"";
+ const titleY=productImage?imageY+imageHeight+Math.round(titleSize*.95):(isTall?Math.round(height*0.39):Math.round(height*0.47));
  const titleSvg=textBlock(titleLines.slice(0,4),margin,titleY,titleSize,foreground,800,1.04);
  const subtitleSvg=subtitleLines.length?textBlock(subtitleLines,margin,titleY+titleLines.length*titleSize*1.04+38,isTall?34:30,secondary,500,1.28):"";
  const brandName=escapeXml((brand.name||"YOUR BRAND").trim().slice(0,120));
@@ -72,7 +91,7 @@ export function composeGraphic(input:GraphicCompositionInput):GraphicComposition
  const attribution=input.layout==="quote-card"&&input.quoteAttribution?textBlock(["— "+input.quoteAttribution.slice(0,100)],margin,Math.min(height-110,titleY+titleLines.length*titleSize*1.04+140),25,secondary,600):"";
  const brandY=Math.round(height*.09),brandSvg=textBlock([brandName],margin,brandY,28,primary,800);
  const footer=brand.tagline?textBlock([String(brand.tagline).slice(0,100)],margin,Math.round(height*.95),20,secondary,500):"";
- const svg='<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" role="img" aria-labelledby="graphic-title graphic-desc"><title id="graphic-title">'+escapeXml(title)+'</title><desc id="graphic-desc">'+escapeXml(subtitle||title)+'</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+background+'"/><stop offset="1" stop-color="'+background+'"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#bg)"/>'+backgroundShape+productAccent+brandSvg+eyebrowSvg+quoteMark+titleSvg+subtitleSvg+attribution+ctaSvg+footer+'</svg>';
+ const svg='<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" role="img" aria-labelledby="graphic-title graphic-desc"><title id="graphic-title">'+escapeXml(title)+'</title><desc id="graphic-desc">'+escapeXml(subtitle||title)+'</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+background+'"/><stop offset="1" stop-color="'+background+'"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#bg)"/>'+backgroundShape+imageSvg+productAccent+brandSvg+eyebrowSvg+quoteMark+titleSvg+subtitleSvg+attribution+ctaSvg+footer+'</svg>';
  const textContrast=contrast(foreground,background),accentContrast=contrast(accent,background),warnings:string[]=[];
  if(textContrast<4.5)warnings.push("Text/background contrast is below WCAG AA 4.5:1.");
  if(accentContrast<3)warnings.push("Accent/background contrast is below 3:1 for graphical elements.");
