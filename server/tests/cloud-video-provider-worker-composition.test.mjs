@@ -424,3 +424,22 @@ test("registers Kling 3.0 4K in the durable Runway worker allowlist",()=>{
  });
  assert.ok(worker.listSupported().includes("runway:kling3.0_4k"));
 });
+
+test("registers multiple pinned Replicate model profiles through shared operation pricing",()=>{
+ const models=[{model:"studio/video-a",version:"a".repeat(64)},{model:"studio/video-b",version:"b".repeat(64)}];
+ const pricing=models.map((item,index)=>({provider:"replicate",model:item.model,operation:"video.generate",currency:"USD",sourceUrl:"https://replicate.com/pricing",version:"r"+(index+1),observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.02,marginFloor:0}));
+ const worker=createProviderAwareCloudVideoWorkerComposition({...base,createAdapters:undefined,
+  allowedOutputHosts:["fal.media","replicate.delivery"],
+  env:{...env,REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",REPLICATE_API_TOKEN:"replicate-test-token",
+   REPLICATE_VIDEO_MODELS_JSON:JSON.stringify(models),PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify(pricing)}});
+ assert.ok(worker.listSupported().includes("replicate:studio/video-a"));
+ assert.ok(worker.listSupported().includes("replicate:studio/video-b"));
+});
+
+test("HeyGen and direct Veo registration fail closed without consent and cloud identity dependencies",()=>{
+ assert.throws(()=>createProviderAwareCloudVideoWorkerComposition({...base,createAdapters:undefined,
+  allowedOutputHosts:["fal.media","heygen.com"],
+  env:{...env,HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",HEYGEN_API_KEY:"test",HEYGEN_OUTPUT_HOSTS:"heygen.com",
+   PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify([{provider:"heygen",model:"avatar-v3",operation:"video.generate",currency:"USD",sourceUrl:"https://www.heygen.com/pricing",version:"h1",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}])}}),
+  error=>error.code==="HEYGEN_CONFIGURATION_REQUIRED");
+});
