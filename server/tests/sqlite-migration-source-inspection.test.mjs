@@ -20,7 +20,7 @@ test("SQLite migration source inspection is read-only and never returns row valu
       CREATE TRIGGER projects_owner_guard BEFORE UPDATE OF owner_id ON projects
       BEGIN SELECT RAISE(ABORT, 'owner immutable'); END;
       INSERT INTO users VALUES ('u1', 'private@example.test', 'secret-hash-must-not-leak');
-      INSERT INTO projects VALUES ('p1', 'u1', '{}');
+      INSERT INTO projects VALUES ('p1', 'u1', '{}', 'draft');
     `);
     db.close();
 
