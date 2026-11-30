@@ -1983,13 +1983,15 @@ export function createAppServer() {
       const creativeArtifactRevisionMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/creative-artifacts\/([0-9a-f-]+)\/revisions$/i);
       if(creativeArtifactRevisionMatch&&req.method==="POST"){
         const projectId=creativeArtifactRevisionMatch[1],artifactId=creativeArtifactRevisionMatch[2];
-        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save a storyboard revision.");return;}
+        if(!cloudProjectsPostgresEnabled){
+          if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save a storyboard revision.");return;}
+        }
         try{
-          await ensureCreativeArtifactWriter(projectId,user.id);
-          await ensureCreativeArtifactBackfill(projectId);
+          const projectContext=await ensureCreativeArtifactWriter(projectId,user.id);
+          await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
           const body=await readJson(req,1024*1024);
-          const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
+          const localProject=projectContext;
           const artifact=creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.appendRevision({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,artifactId,createdBy:user.id,content:body.content})
             :appendCreativeProjectArtifactRevision(db,{projectId,artifactId,createdBy:user.id,content:body.content});
@@ -2010,9 +2012,13 @@ export function createAppServer() {
       const creativeArtifactMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/creative-artifacts(?:\/([0-9a-f-]+))?$/i);
       if(creativeArtifactMatch){
         const projectId=creativeArtifactMatch[1],artifactId=creativeArtifactMatch[2]||null;
-        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        if(!cloudProjectsPostgresEnabled&&!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(req.method==="GET"){
-          try{await ensureCreativeArtifactBackfill(projectId);}catch(error){
+          let projectContext=null;
+          try{
+            projectContext=await resolveCreativeArtifactProject(projectId,user.id);
+            await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
+          }catch(error){
             const code=error.code||"CREATIVE_ARTIFACT_IMPORT_FAILED";
             fail(res,code==="CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"?404:["CREATIVE_ARTIFACT_IMPORT_CONFLICT","CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH"].includes(code)?409:code==="CREATIVE_ARTIFACT_IMPORT_INVALID"?400:503,code,error.message||"Creative artifact cloud backfill failed.");return;
           }
