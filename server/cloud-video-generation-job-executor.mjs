@@ -207,7 +207,8 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Provider completed without a bounded output collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
   }
   let cost;
-  try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
+  await ensureLease();
+  try { cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
   catch { throw fail("Actual provider cost could not be verified; budget remains reserved for review.", "VIDEO_BUDGET_COST_UNRESOLVED"); }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   const approved = job.estimated_cost;
@@ -226,10 +227,13 @@ export async function executeCloudVideoGenerationJob({
     if (!Number.isSafeInteger(cost.actualCredits) || cost.actualCredits < 0 || cost.actualCredits > 1000000000) {
       throw fail("Provider cost evidence did not include an authoritative integer customer-credit amount.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
     }
+    await ensureLease();
     try {
       customerCreditSettlement = await customerCredits.settleJob({
         jobId: job.id,
         ownerId: job.owner_id,
+        workerId,
+        leaseToken: job.lease_token,
         provider: input.provider,
         actualCredits: cost.actualCredits,
         evidence: {
@@ -240,11 +244,15 @@ export async function executeCloudVideoGenerationJob({
         }
       });
     } catch {
-      throw fail("Provider cost is known but customer-credit settlement could not be durably confirmed; job requires reconciliation.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+      throw fail("Provider cost is known but lease-fenced customer-credit settlement could not be durably confirmed; job requires reconciliation.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
     }
+    await ensureLease();
   }
+  await ensureLease();
   let ingested;
-  try { ingested = await selectedIngestOutputs({ job, input, task, providerTaskId }); }
+  try {
+    ingested = await selectedIngestOutputs({ job, input, task, providerTaskId, signal, assertLease });
+  }
   catch (error) {
     const cleanupPending = error?.cleanupPending === true;
     const held = fail(
@@ -256,6 +264,7 @@ export async function executeCloudVideoGenerationJob({
     if (cleanupPending) held.cleanupPending = true;
     throw held;
   }
+  await ensureLease();
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   if (!ingested || !Array.isArray(ingested.assetIds) || ingested.assetIds.length !== task.outputUrls.length ||
       ingested.assetIds.some(id => typeof id !== "string" || !id.trim())) {

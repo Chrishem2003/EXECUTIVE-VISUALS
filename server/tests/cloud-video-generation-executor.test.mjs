@@ -66,11 +66,30 @@ test("workflow generation settles customer credits with provider task evidence b
   const settlement = f.calls.find(call => call[0] === "settleCredits")[1];
   assert.equal(settlement.jobId, job.id);
   assert.equal(settlement.ownerId, ownerId);
+  assert.equal(settlement.workerId, "worker-1");
+  assert.equal(settlement.leaseToken, job.lease_token);
   assert.equal(settlement.provider, "runway");
   assert.equal(settlement.actualCredits, 12);
   assert.equal(settlement.evidence.evidenceId, taskId);
   assert.equal(settlement.evidence.evidenceReference, "provider-invoice:line-9");
   assert.equal(result.customerCreditSettlement.balance, 40);
+});
+
+test("workflow generation never settles credits after its worker lease is lost", async () => {
+  const f = fixture();
+  const workflowJob = { ...job, input: { ...job.input, workflowQuoteId: "523e4567-e89b-42d3-a456-426614174000" } };
+  let leaseValid = true;
+  f.resolveActualCost = async value => {
+    f.calls.push(["cost", value.providerTaskId, value.submissionMetadata]);
+    leaseValid = false;
+    return { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 };
+  };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job: workflowJob, workerId: "worker-1", ...f, assertLease: async () => leaseValid }),
+    error => error.code === "VIDEO_WORKER_LEASE_LOST"
+  );
+  assert.equal(f.calls.some(call => call[0] === "settleCredits"), false);
+  assert.equal(f.calls.some(call => call[0] === "ingest"), false);
 });
 
 test("workflow generation refuses to guess customer credits when provider evidence omits actual credits", async () => {
