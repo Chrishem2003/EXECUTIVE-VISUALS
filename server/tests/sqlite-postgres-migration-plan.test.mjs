@@ -44,7 +44,8 @@ test("migration plan covers all 27 source tables without executing a migration",
   assert.equal(result.tables.find(table => table.sourceTable === "projects").targetSystem, "supabase-postgres");
   assert.equal(result.tables.find(table => table.sourceTable === "projects").targetSchemaStatus, "exists");
   assert.equal(result.tables.find(table => table.sourceTable === "evidence_records").targetSchemaStatus, "missing");
-  assert.equal(result.dispositionSummary.existingTargetSchemas, 17);
+  assert.equal(result.dispositionSummary.existingTargetSchemas, 16);
+  assert.equal(result.dispositionSummary.candidateTargetSchemas, 1);
   assert.equal(result.dispositionSummary.missingTargetSchemas, 8);
   assert.equal(result.tables.find(table => table.sourceTable === "jobs").targetSystem, "supabase-postgres");
 });
