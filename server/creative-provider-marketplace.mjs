@@ -65,7 +65,7 @@ function resolveProvider(definition, records) {
     reason = "Selectable through a configured aggregator. Exact model pricing, approval and private-output checks remain mandatory.";
   }
   const contributingRecords = direct.length
-    ? direct.filter(record => record.status === "ready")
+    ? direct.filter(record => record.status === "ready" && (usableModels(record).length || (definition.id === "fal" && record.model)))
     : records.filter(record => record.status === "ready" &&
         usableModels(record).some(model => routed.some(match => match.id === model.id && match.provider === model.provider)));
   const capabilitySet = new Set(contributingRecords.flatMap(record => Array.isArray(record.capabilities) ? record.capabilities : []));
