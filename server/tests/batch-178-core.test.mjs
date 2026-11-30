@@ -147,6 +147,9 @@ test("Batch 178 audio and localization repositories persist tenant-scoped idempo
   const task=store.audio.persistDubbingTask({ownerId:"owner-1",projectScopeId:"project-1",requestHash:"b".repeat(64),projectId:"proj_external",languageId:"lang_external"});
   assert.equal(task.providerProjectId,"proj_external");
   assert.equal(store.audio.getDubbingTask({ownerId:"owner-1",projectId:"proj_external",languageId:"lang_external",projectScopeId:"project-1"}).state,"submitted");
+  assert.deepEqual(store.audio.claimDubbingCompletion({ownerId:"owner-1",projectId:"proj_external",languageId:"lang_external",projectScopeId:"project-1"}),{claimed:true,reason:null});
+  assert.deepEqual(store.audio.claimDubbingCompletion({ownerId:"owner-1",projectId:"proj_external",languageId:"lang_external",projectScopeId:"project-1"}),{claimed:false,reason:"already_claimed_or_terminal"});
+  assert.equal(store.audio.getDubbingTask({ownerId:"owner-1",projectId:"proj_external",languageId:"lang_external",projectScopeId:"project-1"}).state,"processing");
   const locale=store.localization.createLocale({ownerId:"owner-1",projectId:"project-1",sourceAssetId:"asset-1",sourceLocale:"en",targetLocale:"fr",glossaryVersion:"glossary-v1",voiceConsentRef:"consent-1",stages:[{name:"transcribe",status:"queued"},{name:"translate",status:"queued"},{name:"human_review",status:"awaiting_review"}]});
   assert.equal(locale.targetLocale,"fr");
   const claim=store.localization.claimStage({ownerId:"owner-1",projectId:"project-1",targetLocale:"fr",stage:"transcribe",workerId:"worker-1"});
