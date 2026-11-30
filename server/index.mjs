@@ -1716,12 +1716,21 @@ export function createAppServer() {
       }
       const membersMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
       if(membersMatch){
-        const projectId=membersMatch[1],access=getProjectAccess(db,user.id,projectId);
+        const projectId=membersMatch[1];
+        const durableAccess=cloudProjectRepository?await cloudProjectRepository.getAccess({ownerId:user.id,projectId}):null;
+        const access=cloudProjectRepository
+          ?durableAccess?{owner_id:durableAccess.ownerId,access_role:durableAccess.accessRole}:null
+          :getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(req.method==="GET"){
+          if(cloudProjectRepository){
+            try{const result=await cloudProjectRepository.listMembers({ownerId:user.id,projectId});send(res,200,result,cors);return;}
+            catch(error){fail(res,503,error.code||"PROJECT_MEMBERS_UNAVAILABLE",error.message||"Project membership could not be loaded.");return;}
+          }
           const members=db.prepare("SELECT u.id,u.email,m.role,m.created_at FROM project_members m JOIN users u ON u.id=m.member_id WHERE m.project_id=? ORDER BY m.created_at").all(projectId);
           send(res,200,{owner:{id:access.owner_id},members:members.map(m=>({id:m.id,email:m.email,role:m.role,createdAt:m.created_at}))},cors);return;
         }
+        if(cloudProjectRepository){fail(res,503,"CLOUD_PROJECT_MEMBERSHIP_WRITE_NOT_READY","Durable membership changes are not enabled yet; no local-only change was made.");return;}
         if(access.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can manage membership.");return;}
         if(req.method==="POST"&&!membersMatch[2]){
           const body=await readJson(req),email=String(body.email||"").trim().toLowerCase(),role=String(body.role||"viewer");
