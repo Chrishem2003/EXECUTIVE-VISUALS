@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: ["feat/**"]
     paths:
+      - "scripts/sqlite-consistent-backup.mjs"
+      - "server/tests/sqlite-consistent-backup.test.mjs"
       - "scripts/inspect-sqlite-migration-source.mjs"
       - "scripts/build-sqlite-postgres-migration-plan.mjs"
       - "server/index.mjs"
@@ -30,6 +32,8 @@ on:
   push:
     branches: ["feat/staging-sqlite-source-preflight"]
     paths:
+      - "scripts/sqlite-consistent-backup.mjs"
+      - "server/tests/sqlite-consistent-backup.test.mjs"
       - "server/cloud-evidence-ledger.mjs"
       - "server/tests/cloud-evidence-ledger.test.mjs"
       - "server/tests/cloud-evidence-ledger-migration.test.mjs"
@@ -63,4 +67,4 @@ jobs:
         with:
           node-version: 22.23.4
       - name: Verify SQLite migration inventory, target schemas and repositories
-        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs
+        run: node --test server/tests/sqlite-consistent-backup.test.mjs server/tests/sqlite-migration-source-inspection.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs
