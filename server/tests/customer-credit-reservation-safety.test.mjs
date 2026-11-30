@@ -11,7 +11,7 @@ const ledger = await readFile(new URL("../cloud-customer-credit-ledger.mjs", imp
 test("premium provider worker reserves credits before the durable provider submission begins", () => {
   assert.match(ledger, /reserve_generation_credits/);
   assert.match(ledger, /p_owner_id:\s*ownerId[\s\S]*?p_job_id:\s*jobId[\s\S]*?p_credits:\s*credits[\s\S]*?p_idempotency_key:\s*idempotencyKey/);
-  assert.match(executor, /customerCredits\.reserveJob\([\s\S]*?credits:\s*preflightQuote\.estimatedCredits[\s\S]*?idempotencyKey:\s*"video-generation:"\s*\+\s*job\.id[\s\S]*?ledger\.begin/);
+  assert.match(executor, /customerCredits\.reserveJob\([\s\S]*?credits:\s*preflightQuote\.maximumCustomerCredits[\s\S]*?idempotencyKey:\s*"video-generation:"\s*\+\s*job\.id[\s\S]*?ledger\.begin/);
   assert.match(executor, /if \(input\.workflowQuoteId \|\| commercialCreditProvider\)/);
 });
 
