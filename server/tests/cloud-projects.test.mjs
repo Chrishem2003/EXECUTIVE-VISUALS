@@ -141,3 +141,12 @@ test("records durable audit events through the protected application schema",asy
  const call=f.calls.find(x=>x.url.includes("/rest/v1/audit_events"));
  assert.equal(JSON.parse(call.options.body).event_type,"project.updated");
 });
+
+test("returns no account for an email that has no exact Auth match",async()=>{
+ const f=fixture();const user=await f.repository.findAuthUserByEmail("nobody@example.com");
+ assert.equal(user,null);
+});
+test("rejects malformed member email before making an Auth request",async()=>{
+ const f=fixture();await assert.rejects(()=>f.repository.findAuthUserByEmail("not-an-email"),e=>e.code==="INVALID_MEMBER_EMAIL");
+ assert.equal(f.calls.length,0);
+});
