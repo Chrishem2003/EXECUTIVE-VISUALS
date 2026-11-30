@@ -108,6 +108,9 @@ test("workflow repository creates immutable graph hash snapshots and performs re
   const updated = await repository.update({ ownerId, workflowId: created.id, expectedRevision: 1, name: "Updated workflow", graph: nextGraph });
   assert.equal(updated.revision, 2);
   assert.equal(updated.name, "Updated workflow");
+  assert.equal(updated.graph.id, created.id);
+  assert.equal(updated.graph.projectId, projectId);
+  assert.equal(updated.graphHash, createHash("sha256").update(JSON.stringify(updated.graph)).digest("hex"));
   assert.equal(calls.some(call => call.method === "PATCH" && /revision=eq\.1/.test(call.path)), true);
 });
 
