@@ -125,6 +125,18 @@ SELECT (:'resume_job_id'::uuid=:'job_id'::uuid) AS replay_same \gset
 \endif
 RESET ROLE;
 
+SELECT (
+  r.status='queued' AND r.job_id=:'resume_job_id'::uuid
+  AND n.status='completed' AND n.output->>'approvalKey'='approve-request-001'
+) AS resume_persisted
+FROM executive_visuals.workflow_runs r
+JOIN executive_visuals.workflow_node_runs n ON n.run_id=r.id AND n.node_id='approval'
+WHERE r.id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' \gset
+\if :resume_persisted
+\else
+  \echo 'Approval resume did not atomically persist the new job and approved checkpoint'
+  \quit 1
+\endif
 SELECT (status='blocked' AND lease_token IS NULL) AS previous_job_released FROM executive_visuals.jobs WHERE id=:'workflow_job_id'::uuid \gset
 \if :previous_job_released
 \else
