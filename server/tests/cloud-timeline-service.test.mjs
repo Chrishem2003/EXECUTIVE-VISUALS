@@ -13,13 +13,18 @@ test("cloud timeline service reuses the canonical project repository and authori
  const service=createCloudTimelineService({
   url:"https://example.supabase.co",serviceRoleKey:"service-secret",
   fetchImpl:async()=>({ok:true,status:200,async text(){return"[]";}}),
-  assetService:{assets,storage:null},projects:projectRepository,authorize
+  storage:{upload:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({url:"https://example.supabase.co/private"} )},
+  projects:projectRepository,authorize
  });
  assert.strictEqual(service.projects,projectRepository);
- assert.strictEqual(service.assets,assets);
  const timelines=await service.timelines.list({ownerId,projectId});
+ const assets=await service.assets.list({ownerId,projectId});
  assert.deepEqual(timelines,[]);
- assert.deepEqual(authorizationCalls,[{ownerId,projectId,action:"read"}]);
+ assert.deepEqual(assets,[]);
+ assert.deepEqual(authorizationCalls,[
+  {ownerId,projectId,action:"read"},
+  {ownerId,projectId,action:"read"}
+ ]);
 });
 
 test("cloud timeline service does not substitute a local project repository when the canonical repository is injected",async()=>{
