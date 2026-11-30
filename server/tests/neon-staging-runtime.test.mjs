@@ -71,7 +71,7 @@ test("readiness includes private storage when an adapter is explicitly supplied"
 test("Neon runtime exposes the multi-shot approval bridge only with an explicit server credit quote policy", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
+      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true, commercial_policy_snapshot_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -100,7 +100,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
-      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
+      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true, commercial_policy_snapshot_ready: true }] };
       throw new Error("Unexpected query");
     },
     async connect() { return { async query() { return { rows: [] }; }, release() {} }; },
@@ -143,7 +143,7 @@ test("Neon worker composition requires private storage and a complete authorizat
 test("Neon approval dispatch readiness fails closed when the worker or private storage is absent", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
+      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true, commercial_policy_snapshot_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -170,7 +170,7 @@ test("Neon approval dispatch readiness fails closed when the worker or private s
 test("application dispatch can be ready without an embedded worker process", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
+      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true, commercial_policy_snapshot_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
