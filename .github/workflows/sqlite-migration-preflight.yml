@@ -9,6 +9,7 @@ on:
       - "server/staging-sqlite-inspection-policy.mjs"
       - "server/cloud-application-metadata.mjs"
       - "server/cloud-workflow-runs.mjs"
+      - "server/cloud-evidence-ledger.mjs"
       - "server/tests/sqlite-migration-source-inspection.test.mjs"
       - "server/tests/staging-sqlite-inspection-policy.test.mjs"
       - "server/tests/sqlite-postgres-migration-plan.test.mjs"
@@ -16,8 +17,11 @@ on:
       - "server/tests/cloud-application-metadata.test.mjs"
       - "server/tests/cloud-workflow-runs.test.mjs"
       - "server/tests/cloud-workflow-run-migration.test.mjs"
+      - "server/tests/cloud-evidence-ledger.test.mjs"
+      - "server/tests/cloud-evidence-ledger-migration.test.mjs"
       - "supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql"
       - "supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql"
+      - "supabase/migrations/20261130183000_atomic_evidence_record_workflow.sql"
       - "docs/migrations/sqlite-postgres-table-dispositions.v1.json"
       - "docs/migrations/supabase-staging-target-observation-20261130.json"
       - "docs/staging-sqlite-to-postgres-source-preflight.md"
@@ -55,4 +59,4 @@ jobs:
         with:
           node-version: 22.23.4
       - name: Verify SQLite migration inventory, target schemas and repositories
-        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs
+        run: node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/cloud-application-metadata.test.mjs server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs
