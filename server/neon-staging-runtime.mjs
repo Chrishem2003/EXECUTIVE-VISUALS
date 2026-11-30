@@ -10,6 +10,7 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
+import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -29,7 +30,9 @@ export async function createNeonStagingRuntime({
   workerAdapters = null,
   workerAuthorizeJob = null,
   workerId = null,
-  workerProcessOptions = {}
+  workerProcessOptions = {},
+  workflowNodeExecutor = null,
+  workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -88,6 +91,15 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
+    const workflowWorker = workerRequested && typeof workflowNodeExecutor === "function"
+      ? createNeonWorkflowWorker({ workerId, queue, repository: workflowExecutions,
+          authorizeJob: workerAuthorizeJob, executeNode: workflowNodeExecutor,
+          leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
+          heartbeatIntervalMs: workflowWorkerProcessOptions.heartbeatIntervalMs || 15000 })
+      : null;
+    const workflowWorkerProcess = workflowWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
+      : null;
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
@@ -121,13 +133,18 @@ export async function createNeonStagingRuntime({
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true,
-          runtimeReady: false,
-          dispatchReady: false,
+          runtimeReady: Boolean(workflowWorker && workflowWorkerProcess),
+          dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && Boolean(workflowWorker && workflowWorkerProcess),
           roleKind: workflowExecutionStatus.roleKind,
-          blocker: workflowExecutionStatus.ready === true ? "SQLITE_EXECUTOR_NOT_PORTED" : workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY",
-          blockers: Object.freeze(workflowExecutionStatus.ready === true
-            ? [...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]), "SQLITE_EXECUTOR_NOT_PORTED","SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","NEON_WORKFLOW_WORKER_NOT_COMPOSED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED"]
-            : [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]),
+          blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
+            : !workflowWorker ? (workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED")
+            : env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "NEON_WORKFLOW_DISPATCH_DISABLED" : null,
+          blockers: Object.freeze(workflowExecutionStatus.ready !== true
+            ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
+            : [...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
+              ...(workflowWorker ? [] : [workerRequested ? "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED" : "NEON_WORKFLOW_WORKER_NOT_COMPOSED"]),
+              "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
+              ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?[]:["NEON_WORKFLOW_DISPATCH_DISABLED"])]),
           repository: workflowExecutionStatus
         }),
         storage: storageStatus,
@@ -148,6 +165,7 @@ export async function createNeonStagingRuntime({
       financials,
       videoEnqueue,
       workflowExecutions,
+      workflowWorker,
       videoApprovals,
       batch178Repositories,
       customerCredits: financials,
@@ -167,10 +185,24 @@ export async function createNeonStagingRuntime({
         if (!workerProcess) return Object.freeze({ stopped: true, configured: false });
         return workerProcess.stop();
       },
+      async startWorkflowWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true) {
+          throw new Error("Neon workflow worker cannot start until durable workflow tables and the node executor are ready.");
+        }
+        return workflowWorkerProcess.start();
+      },
+      async stopWorkflowWorker() {
+        if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowWorkerProcess.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
+        if (workflowWorkerProcess) await workflowWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
