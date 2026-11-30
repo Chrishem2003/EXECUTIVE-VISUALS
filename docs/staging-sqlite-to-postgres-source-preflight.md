@@ -154,7 +154,7 @@ The route fails closed unless all conditions hold:
 
 The route reads the configured `DB_FILE` using SQLite read-only/query-only
 mode and returns schema metadata, per-table row counts, integrity results and
-a source fingerprint. It never returns row values, passwords, session tokens,
+a main-database-file fingerprint. It never returns row values, row identifiers, passwords, session tokens,
 asset content or the absolute filesystem path. Responses are marked
 `Cache-Control: no-store`; repeated inspections are rate limited. Access
 attempts are recorded through the Supabase security-event audit path.
