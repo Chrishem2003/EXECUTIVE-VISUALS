@@ -209,7 +209,7 @@ export function createCloudVideoTransformationExecutor({
      throw fail("Unreconciled provider failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
     throw fail("Provider failed without authoritative proof that no billable task was created; customer credits remain reserved for reconciliation.","VIDEO_TRANSFORM_PROVIDER_FAILURE_UNRECONCILED");
    }
-   submissionMetadata={submittedAt:submitted?.metadata?.submittedAt||job.created_at||job.createdAt};
+   submissionMetadata={submittedAt:submitted?.metadata?.submittedAt||task.createdAt||job.created_at||job.createdAt};
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
    await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
