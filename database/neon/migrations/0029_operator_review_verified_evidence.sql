@@ -34,7 +34,7 @@ begin
   or p_purpose not in ('opening','decision')
   or p_object_path is null or char_length(p_object_path) not between 1 and 1024
   or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/'||p_receipt_id::text||'/'||p_evidence_id::text||'\\.[A-Za-z0-9]{1,8}$')
-  or p_content_type not in ('image/jpeg','image/png','image/webp','application/pdf','text/plain','text/vtt','application/json')
+  or p_content_type is null or p_content_type not in ('image/jpeg','image/png','image/webp','application/pdf','text/plain','text/vtt','application/json')
   or p_byte_size is null or p_byte_size not between 1 and 8388608
   or p_sha256 is null or p_sha256 !~ '^[a-f0-9]{64}$'
   or (p_purpose='opening' and p_review_id is not null)
@@ -96,7 +96,15 @@ create trigger ev_transform_operator_review_evidence_guard
 create or replace function executive_visuals.reject_video_transformation_submission_operator_review_evidence_mutation_v1()
 returns trigger language plpgsql set search_path=pg_catalog,executive_visuals,pg_temp as $function$
 begin
- raise exception 'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_IMMUTABLE';
+ if tg_op='DELETE' or new.id is distinct from old.id or new.receipt_id is distinct from old.receipt_id
+  or new.review_id is distinct from old.review_id or new.actor_id is distinct from old.actor_id
+  or new.purpose is distinct from old.purpose or new.object_path is distinct from old.object_path
+  or new.content_type is distinct from old.content_type or new.byte_size is distinct from old.byte_size
+  or new.sha256 is distinct from old.sha256 or new.created_at is distinct from old.created_at
+  or old.consumed_at is not null or new.consumed_at is null then
+  raise exception 'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_IMMUTABLE';
+ end if;
+ return new;
 end;
 $function$;
 create trigger ev_transform_operator_review_evidence_immutable
