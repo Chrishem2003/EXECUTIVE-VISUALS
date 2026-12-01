@@ -145,6 +145,24 @@ test("provides a non-billable quote preflight bound to the approved request hash
  assert.equal(quote.pricing,undefined);
 });
 
+
+test("builds the default public-price quote for the exact approved professional output",async()=>{
+ const {runwayAdapter}=fixture();
+ const adapter=createRunwayAleph2TransformationAdapter({
+  runwayAdapter,capabilities,
+  validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example"
+ });
+ const quote=await adapter.preflight({
+  requestHash:"b".repeat(64),
+  plan:{durationSeconds:8,outputFormat:"prores"},
+  sourceMetadata:{width:1920,height:1080}
+ });
+ assert.equal(quote.estimatedCostMicros,2640000);
+ assert.equal(quote.pricing.credits,264);
+ assert.equal(quote.pricing.outputFormat,"prores");
+ assert.equal(quote.requestHash,"b".repeat(64));
+});
+
 test("resolves only owner-scoped source and keyframe buffers prepared by the Neon media boundary",async()=>{
  const resolve=createRunwayAleph2InputResolver();
  const prepared={sourceAsset:{ownerId:job.owner_id,projectId:job.project_id},
