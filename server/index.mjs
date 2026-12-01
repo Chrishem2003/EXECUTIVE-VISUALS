@@ -1709,9 +1709,11 @@ export function createAppServer() {
         if(!neonStagingApprovalRuntime.enabled){fail(res,503,"NEON_STAGING_TRANSFORMATIONS_DISABLED","Neon transformation APIs are not enabled.");return;}
         if(!rateAllowed("neon-transformations-create:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many transformation drafts.");return;}
         const body=await readJson(req,64*1024);
-        const idempotencyKey=req.headers["idempotency-key"]??body.idempotencyKey;
-        const {idempotencyKey:bodyKey,...draft}=body;
-        const result=await neonStagingApprovalRuntime.dispatch.createTransformationDraft({ownerId:user.id,body:draft,idempotencyKey:idempotencyKey??bodyKey});
+        if(!body||typeof body!=="object"||Array.isArray(body)){fail(res,400,"VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID","Transformation draft must be a JSON object.");return;}
+        const bodyKey=body.idempotencyKey;
+        const idempotencyKey=req.headers["idempotency-key"]??bodyKey;
+        const {idempotencyKey:_ignored,...draft}=body;
+        const result=await neonStagingApprovalRuntime.dispatch.createTransformationDraft({ownerId:user.id,body:draft,idempotencyKey});
         send(res,result.status,result.body,cors);return;
       }
       const neonTransformationMatch=path.match(/^\/api\/neon-staging\/transformations\/([0-9a-f-]{36})(?:\/(approve|submit))?$/i);
@@ -1725,6 +1727,7 @@ export function createAppServer() {
         if(!neonStagingApprovalRuntime.enabled){fail(res,503,"NEON_STAGING_TRANSFORMATIONS_DISABLED","Neon transformation APIs are not enabled.");return;}
         if(!rateAllowed("neon-transformations-approve:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many transformation approvals.");return;}
         const body=await readJson(req,16*1024);
+        if(!body||typeof body!=="object"||Array.isArray(body)){fail(res,400,"VIDEO_TRANSFORMATION_APPROVAL_INVALID","Transformation approval must be a JSON object.");return;}
         const {projectId,...approval}=body;
         const result=await neonStagingApprovalRuntime.dispatch.approveTransformation({ownerId:user.id,planId:neonTransformationMatch[1],projectId,body:approval});
         send(res,result.status,result.body,cors);return;
@@ -1733,6 +1736,7 @@ export function createAppServer() {
         if(!neonStagingApprovalRuntime.enabled){fail(res,503,"NEON_STAGING_TRANSFORMATIONS_DISABLED","Neon transformation APIs are not enabled.");return;}
         if(!rateAllowed("neon-transformations-submit:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many transformation submissions.");return;}
         const body=await readJson(req,8*1024);
+        if(!body||typeof body!=="object"||Array.isArray(body)){fail(res,400,"VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID","Transformation submission must be a JSON object.");return;}
         const result=await neonStagingApprovalRuntime.dispatch.submitTransformation({ownerId:user.id,planId:neonTransformationMatch[1],projectId:body.projectId});
         send(res,result.status,result.body,cors);return;
       }
