@@ -29,15 +29,40 @@ function connectedValues(node,dependencies){
   }
   return values;
 }
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function workflowScope(job,run){
+  const jobOwner=job?.owner_id,runOwner=run?.ownerId;
+  const jobProject=job?.project_id,runProject=run?.projectId;
+  if(jobOwner&&runOwner&&jobOwner!==runOwner)throw blocked("Workflow owner scope does not match its claimed job.","WORKFLOW_TENANT_SCOPE_MISMATCH");
+  if(jobProject&&runProject&&jobProject!==runProject)throw blocked("Workflow project scope does not match its claimed job.","WORKFLOW_TENANT_SCOPE_MISMATCH");
+  const ownerId=jobOwner||runOwner,projectId=jobProject||runProject;
+  if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw blocked("A canonical owner and project scope is required for private assets and provider operations.","WORKFLOW_TENANT_SCOPE_REQUIRED");
+  return {ownerId,projectId};
+}
+function requiredText(value,label,max=50000){
+  if(typeof value!=="string"||!value.trim()||value.length>max)throw blocked(label+" is missing or invalid.","WORKFLOW_AUDIO_INPUT_INVALID");
+  return value.trim();
+}
+function requiredEstimate(value){
+  if(!object(value))throw blocked("Audio provider nodes require an approved, versioned cost estimate.","WORKFLOW_AUDIO_ESTIMATE_REQUIRED");
+  return value;
+}
 
 /**
- * Safe first-party adapter for deterministic workflow nodes.
- * Remote/provider and media nodes intentionally fail closed until their
- * Neon asset, approval, budget, provider-idempotency and settlement adapters
- * are registered. This adapter never calls a provider or touches SQLite.
+ * Safe Neon workflow adapter. Deterministic nodes and private asset references
+ * are local. Governed audio operations are enabled only when an explicitly
+ * constructed ElevenLabs adapter is injected; that adapter must enforce quote,
+ * customer-credit/provider-budget reservations, consent, private ingestion and
+ * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null}={}){
-  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null}={}){
+  if(audioAdapter!==null&&(audioAdapter.provider!=="elevenlabs"||
+    typeof audioAdapter.generateSpeech!=="function"||
+    typeof audioAdapter.generateSoundEffect!=="function"||
+    typeof audioAdapter.createDubbing!=="function")){
+    throw new TypeError("Neon workflow audio requires a complete governed ElevenLabs adapter.");
+  }
+  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run}={}){
     if(signal?.aborted)throw blocked("Workflow execution was aborted before node evaluation.","WORKFLOW_CANCELLED");
     if(typeof assertLease==="function")await assertLease();
     if(!object(node)||typeof node.id!=="string"||!node.id.trim())throw blocked("Workflow node identity is invalid.","WORKFLOW_NODE_INVALID");
@@ -58,11 +83,11 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null}={}){
       if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
         throw blocked("Private workflow asset resolution is not configured in this runtime.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
       }
+      const {ownerId,projectId}=workflowScope(job,run);
       const candidate=config.assetId??config.sourceAssetId??values.assetId??values.asset??values.media??values.image??values.video??values.audio??values.input;
       if(typeof candidate!=="string"||!candidate.trim()){
         throw blocked("Upload/reference nodes require one explicit saved asset ID.","WORKFLOW_ASSET_ID_REQUIRED");
       }
-      const ownerId=String(job?.owner_id||run?.ownerId||""),projectId=String(job?.project_id||run?.projectId||"");
       const asset=await assets.get({assetId:candidate,ownerId,projectId});
       if(!asset)throw blocked("The referenced private asset is not available in this owner and project scope.","WORKFLOW_ASSET_NOT_FOUND");
       try{
@@ -81,6 +106,41 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null}={}){
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
+    }else if(node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
+      if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
+      const {ownerId,projectId}=workflowScope(job,run);
+      const estimate=requiredEstimate(config.estimate);
+      if(node.kind==="audio.speech.generate"){
+        const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
+        const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
+        const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
+          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal});
+        if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
+          throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
+        }
+        output=outputFor(node,result.assetId);
+        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
+      }else if(node.kind==="audio.sound_effect.generate"){
+        const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
+        const durationSeconds=Number(config.durationSeconds);
+        const result=await audioAdapter.generateSoundEffect({ownerId,projectId,prompt,durationSeconds,
+          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal});
+        if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
+          throw blocked("Sound-effect output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
+        }
+        output=outputFor(node,result.assetId);
+        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
+      }else{
+        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
+        const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
+          sourceLanguage:config.sourceLanguage,estimate,signal});
+        if(!result||result.provider!=="elevenlabs"||result.status!=="queued"||!result.projectId||!result.languageId){
+          throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
+        }
+        output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
+        Object.assign(output,{status:"queued",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId});
+      }
     }else if(node.kind==="approval"){
       throw blocked("Approval nodes are paused and resumed by the durable approval repository, not the node adapter.","WORKFLOW_APPROVAL_CONTROLLED");
     }else{
