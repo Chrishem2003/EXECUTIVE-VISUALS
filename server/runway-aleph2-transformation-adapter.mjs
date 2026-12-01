@@ -26,16 +26,18 @@ function validateCapabilities(capabilities){
  * mediaIO.publish() must then register/promote the inspected private asset into
  * workflow_assets and return an owner/project-scoped private receipt.
  */
-export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl,id="runway:aleph2"}={}){
+export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl,preflightQuote,id="runway:aleph2"}={}){
  textValue(id,"a stable adapter ID",80);
  for(const method of ["prepareInput","submit","getStatus","ingestOutputs","resolveActualCost"])
   if(typeof runwayAdapter?.[method]!=="function")throw new Error("Runway Aleph2 adapter is missing "+method+".");
  if(typeof validateOutputUrl!=="function")throw new Error("Runway Aleph2 adapter requires an explicit provider output-host allowlist validator.");
+ if(typeof preflightQuote!=="function")throw new Error("Runway Aleph2 adapter requires a non-billable provider pricing preflight.");
  const declared=validateCapabilities(capabilities);
  if(runwayAdapter.provider&&runwayAdapter.provider!=="runway")throw new Error("Runway Aleph2 adapter provider identity is invalid.");
  if(runwayAdapter.model&&runwayAdapter.model!=="aleph2")throw new Error("Runway Aleph2 adapter must use the Aleph 2.0 model profile.");
  return Object.freeze({
   id,provider:"runway",model:"aleph2",capabilities:declared,
+  async preflight(context){return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});},
   async submit({request,job,signal,idempotencyKey}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
