@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 
@@ -101,9 +102,9 @@ export function createTransformationVideoDispatch({db,getSubmitDispatch,getProvi
    try{
     if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||plan?.projectId!==projectId||plan?.ownerId!==ownerId)
      throw fail("Transformation owner and project scope do not match the authenticated request.","TRANSFORMATION_SCOPE_INVALID",404);
-    const compiled=buildAleph2TransformationShots({plan,sourceMetadata,providerCatalog:getProviderCatalog()});
-    const pricingCatalog=getPricingCatalog();
-    const preflight=preflightVideoProduction({shots:compiled.preflightShots,providerCatalog:getProviderCatalog(),pricingCatalog,now});
+    const providerCatalog=getProviderCatalog(),pricingCatalog=getPricingCatalog();
+    const compiled=buildAleph2TransformationShots({plan,sourceMetadata,providerCatalog});
+    const preflight=preflightVideoProduction({shots:compiled.preflightShots,providerCatalog,pricingCatalog,now});
     if(preflight?.readyForApproval!==true||preflight?.status!=="ready_for_approval")
      throw fail(preflight?.reason||"Provider, worker or pricing preflight is not ready for approval.","TRANSFORMATION_PREFLIGHT_BLOCKED",409);
     const approved=buildVideoGenerationApproval({
@@ -121,7 +122,7 @@ export function createTransformationVideoDispatch({db,getSubmitDispatch,getProvi
         existing.quoted_amount_micros!==approved.quotedAmountMicros||existing.budget_ceiling_micros!==approved.budgetCeilingMicros)
       throw fail("A previous transformation submission used a different immutable quote or snapshot.","TRANSFORMATION_IDEMPOTENCY_CONFLICT",409);
     }else{
-     approvalId=crypto.randomUUID();
+     approvalId=randomUUID();
      db.prepare("INSERT INTO video_generation_approvals(id,owner_id,project_id,idempotency_key,request_hash,snapshot_json,currency,quoted_amount_micros,budget_ceiling_micros,status) VALUES(?,?,?,?,?,?,?,?,?,'approved_pending_submission')")
       .run(approvalId,ownerId,projectId,idempotencyKey,approved.requestHash,approved.snapshotJson,approved.currency,approved.quotedAmountMicros,approved.budgetCeilingMicros);
      audit(ownerId,"transformation.video_approval_created","video_generation_approval",approvalId,{transformationPlanId:plan.id,requestHash:approved.requestHash,quotedAmountMicros:approved.quotedAmountMicros},projectId);
