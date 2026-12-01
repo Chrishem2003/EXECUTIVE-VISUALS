@@ -84,6 +84,7 @@ export function buildAleph2TransformationShots({plan,sourceMetadata,providerCata
  if(preserve.some(value=>!PRESERVATION[value]))throw fail("A requested preservation constraint is not supported by the transformation adapter.","TRANSFORMATION_PRESERVATION_UNSUPPORTED");
  const prompt=[directive+".",String(input.prompt||"").trim(),preserve.length?"Preserve "+preserve.map(value=>PRESERVATION[value]).join("; ")+".":""].filter(Boolean).join(" ");
  if(!prompt||prompt.length>1000)throw fail("The compiled Aleph 2.0 prompt must contain 1–1,000 characters.","TRANSFORMATION_PROMPT_LIMIT");
+ const providerKeyframes=keyframes.map(item=>({assetId:item.assetId,at:Number((item.at*duration).toFixed(3))}));
  const common={
   id:plan.id,provider:"runway",model:"aleph2",prompt,durationSeconds:billableDuration,
   aspectRatio:ratio,resolution:"provider_default",audioMode:"provider_default",
@@ -95,7 +96,7 @@ export function buildAleph2TransformationShots({plan,sourceMetadata,providerCata
  const preflightShot=Object.freeze({...common,operation:"edit",sourceVideoAssetId:sourceId});
  const dispatchShot=Object.freeze({
   ...common,operation:"video-to-video",sourceVideoAssetId:sourceId,
-  ...(keyframes.length?{keyframes}:{}),
+  ...(providerKeyframes.length?{keyframes:providerKeyframes}:{}),
   transformationPlanId:plan.id,transformationOperation:operation,
   preservation:preserve
  });
