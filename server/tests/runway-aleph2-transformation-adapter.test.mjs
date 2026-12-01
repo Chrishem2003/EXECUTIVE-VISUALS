@@ -12,7 +12,7 @@ function fixture(){
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
   async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
-  async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
+  async getStatus(taskId){calls.push(["poll",taskId]);return{id:taskId,taskId,status:"succeeded",cost:{credits:12},createdAt:"2026-12-01T10:00:00.000Z",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
   mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
@@ -82,11 +82,11 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
  const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
- const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
+ const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{id:"provider-task-1",taskId:"provider-task-1",status:"SUCCEEDED",cost:{credits:12},createdAt:"2026-12-01T10:00:00.000Z"}});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
- assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
+ assert.deepEqual(billingCall.task,{taskId:"provider-task-1",id:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2",cost:{credits:12},createdAt:"2026-12-01T10:00:00.000Z"});
  assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
