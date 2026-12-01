@@ -7,7 +7,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 
-const origin="https://ev-tenant-acceptance.example.test";
+const origin="https://executive-visuals-1.onrender.com";\nconst worker="https://executive-visuals-d1-staging.chrishem.workers.dev";
 const owner={email:"tenant-owner@example.test",password:"Owner-test-password-2026!"};
 const editor={email:"tenant-editor@example.test",password:"Editor-test-password-2026!"};
 const viewer={email:"tenant-viewer@example.test",password:"Viewer-test-password-2026!"};
@@ -27,11 +27,11 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
  await writeFile(join(web,"index.html"),"<!doctype html><html><body>tenant test</body></html>");
  const allowlist=[owner.email,editor.email,viewer.email,outsider.email].join(",");
  const child=spawn(process.execPath,["server/index.mjs"],{cwd:process.cwd(),env:{
-  ...process.env,NODE_ENV:"test",AUTH_MODE:"local",STAGING_LOCAL_AUTH_ENABLED:"true",
-  STAGING_LOCAL_AUTH_ORIGIN:origin,STAGING_LOCAL_AUTH_ALLOWLIST:allowlist,
+  ...process.env,NODE_ENV:"production",AUTH_MODE:"local",STAGING_LOCAL_AUTH_ENABLED:"true",
+  STAGING_LOCAL_AUTH_ORIGIN:origin,STAGING_LOCAL_AUTH_ALLOWLIST:allowlist,D1_STAGING_WORKER_URL:worker,
   PUBLIC_APP_URL:origin+"/",CORS_ORIGINS:origin,API_HOST:"127.0.0.1",API_PORT:String(port),
   DATA_DIR:data,DB_FILE:join(data,"tenant.sqlite"),MEDIA_ROOT:join(data,"media"),WEB_ROOT:web,
-  REQUIRE_PERSISTENT_DATA_DIR:"false",DISABLE_WORKER:"true",AUTH_RATE_LIMIT:"1000"
+  DATA_DIR_PERSISTENCE:"operator-confirmed-volume",REQUIRE_PERSISTENT_DATA_DIR:"true",DISABLE_WORKER:"true",AUTH_RATE_LIMIT:"1000"
  },stdio:["ignore","pipe","pipe"]});
  let stdout="",stderr="";child.stdout.on("data",x=>stdout+=x);child.stderr.on("data",x=>stderr+=x);
  const base="http://127.0.0.1:"+port;
