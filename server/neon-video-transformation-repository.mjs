@@ -41,8 +41,8 @@ export function createNeonVideoTransformationRepository({pool}={}){
    text(idempotencyKey,"Transformation idempotency key",180);
    if(idempotencyKey.length<8)throw new Error("Transformation idempotency key must contain at least 8 characters.");
    if(!Number.isInteger(durationSeconds)||durationSeconds<1||durationSeconds>30)throw new Error("Transformation duration must be between 1 and 30 seconds.");
-   if(!Array.isArray(referenceAssetIds)||referenceAssetIds.length>4||referenceAssetIds.some(x=>!UUID.test(String(x))))throw new Error("Transformation references must contain at most four UUIDs.");
-   if(!Array.isArray(preservation)||preservation.length>10||preservation.some(x=>typeof x!=="string"))throw new Error("Transformation preservation constraints are invalid.");
+   if(!Array.isArray(referenceAssetIds)||referenceAssetIds.length>4||referenceAssetIds.some(x=>!UUID.test(String(x)))||new Set(referenceAssetIds).size!==referenceAssetIds.length)throw new Error("Transformation references must contain at most four unique UUIDs.");
+   if(!Array.isArray(preservation)||preservation.length>10||preservation.some(x=>typeof x!=="string")||new Set(preservation).size!==preservation.length)throw new Error("Transformation preservation constraints are invalid or duplicated.");
    const result=await query("select * from executive_visuals.create_video_transformation_plan_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13)",
     [planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,JSON.stringify(referenceAssetIds),JSON.stringify(preservation),rightsConfirmed===true,subjectConsentConfirmed===true,requestHash.toLowerCase(),idempotencyKey]);
    const row=result.rows?.[0];
