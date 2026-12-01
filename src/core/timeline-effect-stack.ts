@@ -89,3 +89,17 @@ export function toggleTimelineEffectLayer(current: unknown, id: string): Timelin
   if (!found) throw new Error("Effect layer was not found.");
   return next;
 }
+
+export function moveTimelineEffectLayer(current: unknown, id: string, direction: "up" | "down"): TimelineEffectLayer[] {
+  const layers = normalizeTimelineEffectLayers(current);
+  if (typeof id !== "string" || !id.trim() || (direction !== "up" && direction !== "down")) {
+    throw new Error("Choose a valid effect layer and direction.");
+  }
+  const index = layers.findIndex(layer => layer.id === id);
+  if (index < 0) throw new Error("Effect layer was not found.");
+  const target = index + (direction === "up" ? -1 : 1);
+  if (target < 0 || target >= layers.length) return layers;
+  const next = layers.slice();
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
