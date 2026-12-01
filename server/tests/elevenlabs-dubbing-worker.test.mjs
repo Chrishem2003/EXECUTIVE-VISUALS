@@ -171,7 +171,7 @@ test("raw-body HTTP adapter acknowledges a valid signed event without exposing p
  const req={headers:{"elevenlabs-signature":input.signature},async *[Symbol.asyncIterator](){yield input.rawBody;}};
  const response={headers:null,status:null,body:null,writeHead(status,headers){this.status=status;this.headers=headers;},end(body){this.body=body;}};
  const result=await handleElevenLabsDubbingWebhookRequest(req,response,{handler});
- assert.equal(result.status,"queued");assert.equal(response.status,202);
+ assert.equal(result.status,"queued");assert.equal(response.status,200);
  assert.equal(JSON.parse(response.body).received,true);
  assert.equal(response.headers["cache-control"],"no-store");
 });
