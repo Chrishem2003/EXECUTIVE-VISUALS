@@ -103,14 +103,17 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     throw fail("Runway Aleph2 completed without a verified output URL.","VIDEO_TRANSFORM_OUTPUT_MISSING");
    for(const outputUrl of result.outputUrls){if(await validateOutputUrl(outputUrl,{providerTaskId:taskId,job})!==true)throw fail("Runway output URL failed the configured host allowlist.","VIDEO_TRANSFORM_OUTPUT_URL_REJECTED");}
    const ingestion=await runwayAdapter.ingestOutputs({
-    job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
+    job,
+    task:{taskId,outputUrls:result.outputUrls},
+    input:{provider:"runway",model:"aleph2",operation:"video-to-video",
+     prompt:result.prompt||null,sourceVideoAssetId:result.sourceVideoAssetId||null},
     idempotencyKey:"runway-aleph2-output:"+taskId
    });
    const privateObjects=ingestion?.privateObjects;
    const valid=Array.isArray(privateObjects)&&privateObjects.length===1&&privateObjects.every(object=>
     object&&object.private===true&&object.ownerId===job?.owner_id&&object.projectId===job?.project_id&&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(object.assetId||""))&&
-    typeof object.objectPath==="string"&&object.objectPath.startsWith(job.owner_id+"/"+job.project_id+"/"+object.assetId+"/")&&
+    typeof object.objectPath==="string"&&object.objectPath.startsWith((job.project_id||job.owner_id)+"/"+object.assetId+"/")&&
     typeof object.mediaType==="string"&&object.mediaType.startsWith("video/")&&
     Number.isSafeInteger(object.byteSize)&&object.byteSize>0&&/^[a-f0-9]{64}$/i.test(String(object.sha256||""))&&
     typeof object.originalName==="string"&&object.originalName.trim());
