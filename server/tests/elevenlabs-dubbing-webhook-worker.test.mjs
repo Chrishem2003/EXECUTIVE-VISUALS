@@ -8,7 +8,7 @@ function fixture(eventType="dubbing_language_completed",overrides={}){
  const event={id:"423e4567-e89b-42d3-a456-426614174000",claimToken:"523e4567-e89b-42d3-a456-426614174000",ownerId:owner,projectScopeId:project,eventType,providerProjectId:"proj_123456",providerLanguageId:"lang_123456",attemptCount:1};
  const repository={claim:async()=>{calls.claim++;return event;},renew:async()=>{calls.renewInbox++;return true;},finish:async input=>{calls.finish.push(input);}};
  const audioAdapter={provider:"elevenlabs",renewDubbingCompletion:async input=>{calls.renewTask.push(input);return true;},completeDubbing:async input=>{calls.complete.push(input);return {status:"completed",settled:true};},...overrides};
- return {worker:createElevenLabsDubbingWebhookWorker({workerId:"dubbing-worker-test",repository,audioAdapter}),calls,event};
+ return {worker:createElevenLabsDubbingWebhookWorker({workerId:"dubbing-worker-test",repository,audioAdapter}),calls,event,audioAdapter,repository};
 }
 test("language-completed webhook completes private ingestion and exact financial settlement",async()=>{
  const f=fixture();const result=await f.worker.runCycle();
