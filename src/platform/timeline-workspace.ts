@@ -36,10 +36,9 @@ function workflowDubbingAssetEligible(asset:Asset,timeline:EditorialTimeline|nul
  if(!timeline)return false;
  const metadata=asset.metadata||{},name=String(asset.name||"").toLowerCase(),mime=String(asset.mediaType||"").toLowerCase();
  const extension=name.slice(name.lastIndexOf("."));
- const supported=[".wav",".mp3",".m4a",".aac",".ogg",".flac"];
+ const supportedMimeByExtension:Record<string,string[]>={".wav":["audio/wav","audio/x-wav"],".mp3":["audio/mpeg"],".m4a":["audio/mp4"],".aac":["audio/aac"],".ogg":["audio/ogg"],".flac":["audio/flac"]};
  const duration=Number(metadata.durationSeconds),locale=String(metadata.targetLanguage||"");
- return ["audio/wav","audio/x-wav","audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/flac"].includes(mime)&&
-  supported.includes(extension)&&Number.isFinite(duration)&&duration>0&&
+ return Boolean(supportedMimeByExtension[extension]?.includes(mime))&&Number.isFinite(duration)&&duration>0&&
   locale.length<=35&&/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(locale)&&
   Boolean(metadata.projectIdProvider&&metadata.languageId&&metadata.sourceAssetId)&&
   (!metadata.projectId||metadata.projectId===timeline.projectId)&&
