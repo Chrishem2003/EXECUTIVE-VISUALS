@@ -178,7 +178,7 @@ VALUES (
   '99999999-9999-4999-8999-999999999999','render-shot-c','running',1
 );
 SET ROLE service_role;
-DO $
+DO $$
 DECLARE ok boolean;
 BEGIN
   ok := executive_visuals.cancel_workflow_run_v1(
@@ -203,10 +203,10 @@ BEGIN
     '99999999-9999-4999-8999-999999999999','running',NULL
   );
   IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'stale worker lease wrote after cancellation'; END IF;
-END $;
+END $$;
 RESET ROLE;
 
-DO $
+DO $$
 DECLARE j executive_visuals.jobs%ROWTYPE; r executive_visuals.workflow_runs%ROWTYPE;
   n executive_visuals.workflow_node_runs%ROWTYPE; events integer;
 BEGIN
@@ -220,7 +220,7 @@ BEGIN
   IF r.status <> 'cancelled' OR r.completed_at IS NULL THEN RAISE EXCEPTION 'workflow run was not cancelled'; END IF;
   IF n.status <> 'skipped' OR n.completed_at IS NULL THEN RAISE EXCEPTION 'active workflow node was not stopped'; END IF;
   IF events <> 2 THEN RAISE EXCEPTION 'expected exactly two cancellation events, got %',events; END IF;
-END $;
+END $$;
 
 -- Project editor cancellation is allowed; viewer cancellation is denied.
 INSERT INTO executive_visuals.projects(id,owner_id)
@@ -246,7 +246,7 @@ VALUES (
   '12121212-1212-4212-8212-121212121212','queued'
 );
 SET ROLE service_role;
-DO $
+DO $$
 DECLARE denied boolean := false; ok boolean;
 BEGIN
   BEGIN
@@ -267,6 +267,14 @@ BEGIN
     '{}'::jsonb
   );
   IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'project editor cancellation was not accepted'; END IF;
+
+  ok := executive_visuals.cancel_workflow_run_v1(
+    '14141414-1414-4414-8414-141414141414',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '17171717-1717-4717-8717-171717171717',
+    '{}'::jsonb
+  );
+  IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'project editor cancellation replay was not accepted'; END IF;
 END $;
 RESET ROLE;
 
