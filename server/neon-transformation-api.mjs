@@ -7,7 +7,7 @@ const fail=(message,code,status=400)=>Object.assign(new Error(message),{code,sta
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const canonical=value=>Array.isArray(value)?"["+value.map(canonical).join(",")+"]":object(value)?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+canonical(value[key])).join(",")+"}":JSON.stringify(value);
 
-export function createNeonTransformationApi({repository,authorizeProjectWrite,authorizeProjectRead,resolveAsset,now=()=>new Date()}={}){
+export function createNeonTransformationApi({repository,authorizeProjectWrite,authorizeProjectRead,resolveAsset}={}){
  if(!repository||typeof repository.createPlan!=="function"||typeof repository.approvePlan!=="function"||
     typeof repository.getOwned!=="function"||typeof repository.list!=="function"||
     typeof authorizeProjectWrite!=="function"||typeof authorizeProjectRead!=="function"||typeof resolveAsset!=="function")
