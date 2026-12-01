@@ -103,7 +103,7 @@ begin
  if r.state='rejected' and t.state='failed' and t.provider_task_id is null then
   select * into prior_event from executive_visuals.video_transformation_submission_operator_review_events event_row
    where event_row.review_id=review_row.id and event_row.event_type='absence_resolved'
-    and event_row.worker_id=p_worker_id order by event_row.created_at desc limit 1;
+   order by event_row.created_at desc limit 1;
   if prior_event.id is not null then
    select * into prior_receipt from executive_visuals.video_transformation_settlement_receipts settlement_row
     where settlement_row.job_id=p_job_id and settlement_row.action='released';
