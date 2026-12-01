@@ -112,6 +112,12 @@ export function createCloudVideoTransformationExecutor({
     outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
     costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,provider:task.provider,model:task.model,replayed:true};
   }
+  if(task.state==="failed"&&task.errorCode==="PROVIDER_TASK_ABSENCE_CONFIRMED"){
+   const error=fail("Two-person-approved provider absence closed this attempt; any reserved customer credits were released through the immutable settlement ledger.","PROVIDER_TASK_ABSENCE_CONFIRMED");
+   error.customerCreditsReleased=task.customerCreditsReleased===true;
+   error.customerCreditReleaseId=task.customerCreditReleaseId||null;
+   throw error;
+  }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   const customerCreditQuote=input.customerCreditQuote||{};
   if(requirePreflight&&(!Number.isSafeInteger(customerCreditQuote.credits)||customerCreditQuote.credits<1||
