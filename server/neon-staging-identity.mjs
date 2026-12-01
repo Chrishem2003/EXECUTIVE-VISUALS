@@ -1,16 +1,26 @@
-const ALLOWED_BRANCH_NAMES = new Set(["staging", "executive-visuals-staging"]);
+const ALLOWED_BRANCH_NAMES = new Set(["staging"]);
 const RESOURCE_ID = /^[a-z0-9-]{1,60}$/;
 
+// This tuple was verified read-only against the connected Neon account on
+// 2026-12-02. It identifies the isolated staging project, not the separate
+// Executive-Visuals Pro project that contains the production branch.
+export const APPROVED_NEON_STAGING_IDENTITY = Object.freeze({
+  branchName: "staging",
+  projectId: "hidden-boat-85273783",
+  branchId: "br-rapid-cherry-bemy096c",
+  endpointId: "ep-floral-bird-bew4kq75",
+  databaseName: "executive_visuals"
+});
+
 /**
- * Bind the opt-in runtime to the exact Neon endpoint and database approved for
- * this staging deployment. The endpoint ID is checked against the host in the
- * pooled connection URL; project and branch IDs are retained as deployment
- * identity metadata and must be set in the protected server environment.
+ * Bind every real Neon runtime to the exact approved isolated staging tuple.
+ * A branch label alone is not an identity: the separate production-capable
+ * Neon project also contains a branch named "executive-visuals-staging".
  */
 export function resolveNeonStagingIdentity({ env = process.env, requireEndpointBinding = false, expectedRole = "executive_visuals_api_login" } = {}) {
   const branchName = String(env.NEON_STAGING_BRANCH_NAME || "").trim();
   if (!ALLOWED_BRANCH_NAMES.has(branchName)) {
-    throw new Error("Neon runtime requires the explicitly enabled, explicitly named staging branch; an approved staging branch name is required.");
+    throw new Error("Neon runtime requires the explicitly enabled, explicitly named isolated staging branch; only the approved staging branch name is allowed.");
   }
   if (!requireEndpointBinding) return Object.freeze({ branchName });
 
@@ -25,10 +35,20 @@ export function resolveNeonStagingIdentity({ env = process.env, requireEndpointB
     throw new Error("Neon staging database name is missing or invalid.");
   }
 
+  const approved = APPROVED_NEON_STAGING_IDENTITY;
+  if (branchName !== approved.branchName || projectId !== approved.projectId ||
+      branchId !== approved.branchId || endpointId !== approved.endpointId ||
+      databaseName !== approved.databaseName) {
+    throw new Error("Neon staging identity does not match the approved isolated project, branch, endpoint and database.");
+  }
+
   let url;
   try { url = new URL(String(env.NEON_DATABASE_URL || "")); }
   catch { throw new Error("NEON_DATABASE_URL must be a valid pooled Neon connection URL."); }
-  if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname || !url.hostname.endsWith(".us-east-2.aws.neon.tech") || !url.hostname.split(".")[0].endsWith("-pooler") || url.searchParams.get("sslmode") === "disable") {
+  if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname ||
+      !url.hostname.endsWith(".us-east-2.aws.neon.tech") ||
+      !url.hostname.split(".")[0].endsWith("-pooler") ||
+      url.searchParams.get("sslmode") === "disable") {
     throw new Error("Neon staging application traffic must use the pooled endpoint.");
   }
   if (!["executive_visuals_api_login", "executive_visuals_worker_login"].includes(expectedRole)) {
