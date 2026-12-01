@@ -261,12 +261,17 @@ export function createRunwayCloudVideoAdapter({
     async assertActualCostReady() {
       const readiness = assertActualCostReady || resolveActualCost.assertAvailable;
       if (typeof readiness !== "function") {
-        throw fail("Runway linked-workspace per-task billing readiness is not configured.", "RUNWAY_TASK_BILLING_DISABLED");
+        throw Object.assign(fail("Runway authoritative usage-billing readiness is not configured.", "RUNWAY_TASK_BILLING_DISABLED"), { definitiveNoSubmission: true });
       }
-      if (await readiness() !== true) {
-        throw fail("Runway linked-workspace per-task billing readiness was not confirmed.", "RUNWAY_TASK_BILLING_UNAVAILABLE");
+      try {
+        if (await readiness() !== true) {
+          throw fail("Runway authoritative usage-billing readiness was not confirmed.", "RUNWAY_TASK_BILLING_UNAVAILABLE");
+        }
+        return true;
+      } catch (error) {
+        try { error.definitiveNoSubmission = true; } catch {}
+        throw error;
       }
-      return true;
     },
 
     async prepareInput(input, context) {
