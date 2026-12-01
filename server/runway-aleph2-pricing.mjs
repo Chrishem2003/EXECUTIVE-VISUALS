@@ -1,8 +1,7 @@
 const OUTPUT_SURCHARGES = Object.freeze({
   mp4: 0,
   prores: 5,
-  png_sequence: 5,
-  sdr_rec709_10bit: 20
+  png_sequence: 5
 });
 
 const fail = (message, code = "RUNWAY_ALEPH2_QUOTE_INVALID") =>
@@ -22,15 +21,9 @@ export function quoteRunwayAleph2({
   if (!Object.hasOwn(OUTPUT_SURCHARGES, outputFormat)) {
     throw fail("Aleph 2.0 output format is not supported by the published pricing schedule.");
   }
-  if ((width === null) !== (height === null) ||
-      width !== null && (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)) {
-    throw fail("Aleph 2.0 quote dimensions must be supplied as a valid width/height pair.");
-  }
   const billableSeconds = Math.ceil(durationSeconds);
   const baseCredits = Math.max(56, billableSeconds * 28);
-  const surchargeRate = outputFormat === "sdr_rec709_10bit" && width !== null && width * height > 4_000_000
-    ? 40
-    : OUTPUT_SURCHARGES[outputFormat];
+  const surchargeRate = OUTPUT_SURCHARGES[outputFormat];
   const credits = baseCredits + billableSeconds * surchargeRate;
   if (!Number.isSafeInteger(credits) || credits < 1 || credits > 100_000) {
     throw fail("Aleph 2.0 quote exceeds the supported billing bounds.");
@@ -52,8 +45,6 @@ export function createRunwayAleph2PreflightQuote({
   requestHash,
   durationSeconds,
   outputFormat = "mp4",
-  width = null,
-  height = null,
   now = () => new Date(),
   ttlSeconds = 300
 } = {}) {
@@ -65,7 +56,7 @@ export function createRunwayAleph2PreflightQuote({
   const issued = now();
   const issuedAt = issued instanceof Date ? issued.getTime() : Date.parse(issued);
   if (!Number.isFinite(issuedAt)) throw fail("Aleph 2.0 preflight clock is invalid.");
-  const quote = quoteRunwayAleph2({ durationSeconds, outputFormat, width, height });
+  const quote = quoteRunwayAleph2({ durationSeconds, outputFormat });
   const pricingVersion = "runway-public-pricing-2026-12-01";
   return Object.freeze({
     verified: true,
