@@ -54,7 +54,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    if(await authorizeOperator({actorId,operation:"upload_submission_review_evidence",receiptId,reviewId,purpose})!==true)
     throw fail("Authenticated operator is not authorized to upload recovery evidence.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
    const storage=runtime.storage;
-   if(!storage||typeof storage.checkReadiness!=="function"||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
+   if(!storage||storage.bucket!=="executive-visuals-media"||typeof storage.checkReadiness!=="function"||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
     throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
    if(!(bytes instanceof Uint8Array)||bytes.byteLength<1||bytes.byteLength>8388608)
     throw fail("Evidence files must contain between 1 byte and 8 MiB.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
