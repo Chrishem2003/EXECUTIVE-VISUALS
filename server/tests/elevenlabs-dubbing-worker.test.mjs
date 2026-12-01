@@ -6,6 +6,8 @@ import {
  createElevenLabsDubbingWorker,
  verifyElevenLabsWebhook
 } from "../elevenlabs-dubbing-worker.mjs";
+import { startElevenLabsDubbingWorker } from "../elevenlabs-dubbing-worker-supervisor.mjs";
+import { createElevenLabsDubbingRuntime } from "../elevenlabs-dubbing-runtime.mjs";
 
 const secret="test-webhook-secret-at-least-16";
 const ownerId="123e4567-e89b-42d3-a456-426614174000";
@@ -123,4 +125,37 @@ test("polling reconciliation recovers completed tasks when webhook delivery is m
  assert.equal(result.claimed,1);assert.equal(result.results[0].status,"completed");
  assert.equal(statusCalls.length,1);assert.equal(completionCalls.length,1);
  assert.equal(repository.reconciled[0].status,"completed");
+});
+
+
+test("worker supervisor drains bounded events, reconciles and stops cleanly",async()=>{
+ let eventCalls=0,reconcileCalls=0;
+ const supervisor=startElevenLabsDubbingWorker({
+  worker:{runEventCycle:async()=>({claimed:eventCalls++<2}),runReconciliationCycle:async()=>{reconcileCalls++;return {claimed:0,results:[]};}},
+  pollIntervalMs:1000,reconcileIntervalMs:10000,maxEventsPerCycle:5
+ });
+ const result=await supervisor.runOnce();
+ assert.equal(result.status,"ok");assert.equal(result.events,2);assert.equal(reconcileCalls,1);
+ supervisor.stop();assert.equal(supervisor.stopped,true);
+ assert.equal((await supervisor.runOnce()).status,"stopped");
+});
+test("worker supervisor rejects unsafe polling and event-drain bounds",()=>{
+ const worker={runEventCycle:async()=>({claimed:false}),runReconciliationCycle:async()=>({claimed:0})};
+ assert.throws(()=>startElevenLabsDubbingWorker({worker,pollIntervalMs:10}),/poll interval/i);
+ assert.throws(()=>startElevenLabsDubbingWorker({worker,maxEventsPerCycle:101}),/drain limit/i);
+});
+test("runtime composition wires governed adapter and worker without enabling remote provider execution",async()=>{
+ const repository=eventRepository();
+ const runtime=createElevenLabsDubbingRuntime({
+  workerId:"dubbing-worker-runtime",
+  repository,
+  adapterOptions:{
+   enabled:false,allowRemote:false,apiKey:"",fetchImpl:async()=>{throw new Error("provider must not be called");},
+   authorizeAndReserve:async()=>({approved:false}),settleActualCost:async()=>({settled:false}),
+   releaseReservation:async()=>({released:true})
+  }
+ });
+ assert.equal(runtime.audioAdapter.provider,"elevenlabs");
+ assert.equal(typeof runtime.worker.runEventCycle,"function");
+ await assert.rejects(()=>runtime.audioAdapter.getDubbingStatus(providerProjectId,languageId,{ownerId,projectScopeId}),{code:"ELEVENLABS_DISABLED"});
 });
