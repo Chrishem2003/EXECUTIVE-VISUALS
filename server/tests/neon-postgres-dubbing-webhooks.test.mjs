@@ -25,3 +25,12 @@ test("Neon webhook repository refuses to finish a stale or malformed lease",asyn
  assert.equal(await repository.finish({eventId:id,workerId:"dubbing-worker-1",claimToken:token,state:"processed"}),true);
  await assert.rejects(()=>repository.finish({eventId:id,workerId:"dubbing-worker-1",claimToken:"bad",state:"processed"}),{code:"ELEVENLABS_WEBHOOK_FINISH_INVALID"});
 });
+
+
+test("Neon webhook repository renews only a matching fenced processing lease",async()=>{
+ const calls=[],pool={query:async(sql,values)=>{calls.push({sql,values});return {rows:[{renewed:true}]};}};
+ const repository=createNeonDubbingWebhookRepository({pool});
+ assert.equal(await repository.renew({eventId:id,workerId:"dubbing-worker-1",claimToken:token,leaseSeconds:90}),true);
+ assert.match(calls[0].sql,/renew_elevenlabs_dubbing_webhook/);
+ await assert.rejects(()=>repository.renew({eventId:id,workerId:"",claimToken:token}),{code:"ELEVENLABS_WEBHOOK_RENEW_INVALID"});
+});
