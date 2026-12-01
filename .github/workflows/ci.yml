@@ -360,13 +360,18 @@ jobs:
         run: |
           set -euo pipefail
           docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261201140000_atomic_workflow_run_cancellation.sql
+      - name: Apply atomic workflow approval and requeue migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261201180000_atomic_workflow_approval_requeue.sql
       - name: Verify real PostgreSQL transitions, stale leases, terminal fencing and permissions
         shell: bash
         run: |
           set -euo pipefail
           docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < scripts/workflow-state-postgres-integration.sql
       - name: Verify HTTP repository contract and input validation
-        run: node --test server/tests/cloud-workflow-state.test.mjs server/tests/cloud-workflow-cancellation.test.mjs
+        run: node --test server/tests/cloud-workflow-state.test.mjs server/tests/cloud-workflow-cancellation.test.mjs server/tests/cloud-workflow-approval.test.mjs
 
   product-verification:
     name: Product verification ${{ matrix.batch }}

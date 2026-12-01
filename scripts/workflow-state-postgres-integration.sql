@@ -289,4 +289,176 @@ BEGIN
 END $batch183$;
 RESET ROLE;
 
+
+-- Human approval completes its checkpoint and atomically requeues the durable
+-- workflow job. The old worker lease must become unusable in the same commit.
+INSERT INTO executive_visuals.jobs(
+  id,owner_id,project_id,job_type,status,input,lease_owner,lease_token,lease_expires_at,lease_heartbeat_at
+) VALUES
+(
+  '34343434-3434-4434-8434-343434343434',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '12121212-1212-4212-8212-121212121212',
+  'workflow.execute','processing',
+  '{"runId":"33333333-3333-4333-8333-333333333333"}'::jsonb,
+  'approval-worker','35353535-3535-4535-8535-353535353535',
+  clock_timestamp()+interval '10 minutes',clock_timestamp()
+),
+(
+  '37373737-3737-4737-8737-373737373737',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '12121212-1212-4212-8212-121212121212',
+  'workflow.execute','processing',
+  '{"runId":"36363636-3636-4636-8636-363636363636"}'::jsonb,
+  'approval-worker-2','38383838-3838-4838-8838-383838383838',
+  clock_timestamp()+interval '10 minutes',clock_timestamp()
+);
+INSERT INTO executive_visuals.workflow_runs(id,job_id,owner_id,project_id,status)
+VALUES
+(
+  '33333333-3333-4333-8333-333333333333',
+  '34343434-3434-4434-8434-343434343434',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '12121212-1212-4212-8212-121212121212','awaiting_approval'
+),
+(
+  '36363636-3636-4636-8636-363636363636',
+  '37373737-3737-4737-8737-373737373737',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '12121212-1212-4212-8212-121212121212','awaiting_approval'
+);
+INSERT INTO executive_visuals.workflow_node_runs(id,run_id,node_id,status,attempt)
+VALUES
+(
+  '39393939-3939-4939-8939-393939393939',
+  '33333333-3333-4333-8333-333333333333','human-approval-checkpoint','awaiting_approval',1
+),
+(
+  '41414141-4141-4141-8141-414141414141',
+  '36363636-3636-4636-8636-363636363636','human-approval-checkpoint-2','awaiting_approval',1
+);
+SET ROLE service_role;
+DO $batch184$
+DECLARE denied boolean := false; ok boolean;
+BEGIN
+  BEGIN
+    PERFORM executive_visuals.approve_workflow_node_v1(
+      '33333333-3333-4333-8333-333333333333',
+      'human-approval-checkpoint',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      '42424242-4242-4242-8242-424242424242'
+    );
+  EXCEPTION WHEN insufficient_privilege THEN denied := true;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'project viewer was allowed to approve workflow'; END IF;
+
+  ok := executive_visuals.approve_workflow_node_v1(
+    '33333333-3333-4333-8333-333333333333',
+    'human-approval-checkpoint',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '43434343-4343-4343-8343-434343434343'
+  );
+  IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'project editor approval was not accepted'; END IF;
+
+  ok := executive_visuals.approve_workflow_node_v1(
+    '33333333-3333-4333-8333-333333333333',
+    'human-approval-checkpoint',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '43434343-4343-4343-8343-434343434343'
+  );
+  IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'same approval request did not replay'; END IF;
+
+  BEGIN
+    PERFORM executive_visuals.approve_workflow_node_v1(
+      '36363636-3636-4636-8636-363636363636',
+      'human-approval-checkpoint-2',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      '43434343-4343-4343-8343-434343434343'
+    );
+    RAISE EXCEPTION 'workflow approval idempotency conflict was not rejected';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+
+  ok := executive_visuals.set_workflow_run_state_v1(
+    '34343434-3434-4434-8434-343434343434','approval-worker',
+    '35353535-3535-4535-8535-353535353535',
+    '33333333-3333-4333-8333-333333333333','running',NULL
+  );
+  IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'approval did not invalidate the previous worker lease'; END IF;
+END $batch184$;
+RESET ROLE;
+
+DO $batch184$
+DECLARE j executive_visuals.jobs%ROWTYPE; r executive_visuals.workflow_runs%ROWTYPE;
+  n executive_visuals.workflow_node_runs%ROWTYPE; events integer;
+BEGIN
+  SELECT * INTO j FROM executive_visuals.jobs WHERE id='34343434-3434-4434-8434-343434343434';
+  SELECT * INTO r FROM executive_visuals.workflow_runs WHERE id='33333333-3333-4333-8333-333333333333';
+  SELECT * INTO n FROM executive_visuals.workflow_node_runs WHERE id='39393939-3939-4939-8939-393939393939';
+  SELECT count(*) INTO events FROM executive_visuals.job_events
+    WHERE job_id=j.id AND event_type IN ('workflow.run.approved','job.requeued');
+  IF j.status <> 'queued' OR j.lease_token IS NOT NULL OR j.lease_owner IS NOT NULL
+    OR j.lease_expires_at IS NOT NULL OR j.lease_heartbeat_at IS NOT NULL OR j.completed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'approval did not atomically requeue and clear the old worker lease';
+  END IF;
+  IF r.status <> 'queued' OR r.completed_at IS NOT NULL OR r.error IS NOT NULL THEN
+    RAISE EXCEPTION 'approved workflow run was not made queue-ready';
+  END IF;
+  IF n.status <> 'completed' OR n.completed_at IS NULL OR n.output->>'approved' <> 'true'
+    OR n.output->>'actorId' <> 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' THEN
+    RAISE EXCEPTION 'approval node did not record the approval receipt';
+  END IF;
+  IF events <> 2 THEN RAISE EXCEPTION 'expected exactly two approval/requeue events, got %',events; END IF;
+END $batch184$;
+
+
+-- Personal workflows are approvable only by their owner.
+INSERT INTO executive_visuals.jobs(
+  id,owner_id,job_type,status,input,lease_owner,lease_token,lease_expires_at
+) VALUES (
+  '45454545-4545-4545-8545-454545454545',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'workflow.execute','processing',
+  '{"runId":"44444444-4444-4444-8444-444444444444"}'::jsonb,
+  'personal-approval-worker','47474747-4747-4747-8747-474747474747',
+  clock_timestamp()+interval '10 minutes'
+);
+INSERT INTO executive_visuals.workflow_runs(id,job_id,owner_id,status)
+VALUES (
+  '44444444-4444-4444-8444-444444444444',
+  '45454545-4545-4545-8545-454545454545',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','awaiting_approval'
+);
+INSERT INTO executive_visuals.workflow_node_runs(id,run_id,node_id,status,attempt)
+VALUES (
+  '46464646-4646-4646-8646-464646464646',
+  '44444444-4444-4444-8444-444444444444','personal-approval-checkpoint','awaiting_approval',0
+);
+SET ROLE service_role;
+DO $batch184$
+DECLARE ok boolean;
+BEGIN
+  ok := executive_visuals.approve_workflow_node_v1(
+    '44444444-4444-4444-8444-444444444444',
+    'personal-approval-checkpoint',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '48484848-4848-4848-8848-484848484848'
+  );
+  IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'personal workflow owner approval was not accepted'; END IF;
+END $batch184$;
+RESET ROLE;
+DO $batch184$
+DECLARE j executive_visuals.jobs%ROWTYPE; r executive_visuals.workflow_runs%ROWTYPE;
+  n executive_visuals.workflow_node_runs%ROWTYPE;
+BEGIN
+  SELECT * INTO j FROM executive_visuals.jobs WHERE id='45454545-4545-4545-8545-454545454545';
+  SELECT * INTO r FROM executive_visuals.workflow_runs WHERE id='44444444-4444-4444-8444-444444444444';
+  SELECT * INTO n FROM executive_visuals.workflow_node_runs WHERE id='46464646-4646-4646-8646-464646464646';
+  IF j.status <> 'queued' OR j.lease_token IS NOT NULL OR r.status <> 'queued'
+    OR n.status <> 'completed' OR n.output->>'approved' <> 'true' THEN
+    RAISE EXCEPTION 'personal workflow owner approval did not atomically resume the run';
+  END IF;
+END $batch184$;
+
 \echo 'Lease-fenced workflow PostgreSQL integration checks passed.'
