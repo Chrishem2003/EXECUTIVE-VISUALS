@@ -90,11 +90,12 @@ test("runs governed speech generation and persists only a settled private asset 
   async generateSoundEffect(){},async createDubbing(){}};
  let checks=0;
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,assertLease:async()=>{checks++;}});
+ const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;}});
  assert.equal(calls.length,1);
  assert.equal(calls[0].ownerId,ownerId);
  assert.equal(calls[0].projectId,projectId);
  assert.equal(calls[0].text,"Hello world");
+ assert.equal(calls[0].idempotencyKey,"workflow:run-1:speech-1");
  assert.deepEqual(output,{audio:assetId,assetId,audio:assetId,mediaType:"audio",provider:"elevenlabs",operation:"speech.generate",usage:{inputCharacters:11},settled:true});
  assert.equal(checks,2);
 });
