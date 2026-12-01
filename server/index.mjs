@@ -1394,6 +1394,10 @@ export function createAppServer() {
             fail(res,status,code,status>=500?"Operator recovery storage is unavailable or not ready.":error?.message||"Operator review request was rejected.");
           };
           try{
+            const body=req.method==="POST"?await readJson(req,path===operatorReviewPath+"/evidence"?12*1024*1024:32*1024):null;
+            if(req.method==="POST"&&(!body||typeof body!=="object"||Array.isArray(body))){
+              fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body must be a JSON object.");return;
+            }
             if(path===operatorReviewPath+"/evidence"&&req.method==="POST"){
               const allowed=new Set(["receiptId","reviewId","purpose","contentType","dataBase64"]);
               if(Object.keys(body).some(key=>!allowed.has(key))||typeof body.dataBase64!=="string"||
@@ -1422,10 +1426,6 @@ export function createAppServer() {
               const limit=Number(url.searchParams.get("limit")||100);
               const reviews=await neonTransformationOperatorReviewApi.listReviews({actorId:user.id,authorizeOperator,status,limit});
               send(res,200,{reviews,policy:{twoPersonApprovalRequired:true,providerAbsenceDoesNotAuthorizeRetry:true}},cors);return;
-            }
-            const body=await readJson(req,32*1024);
-            if(!body||typeof body!=="object"||Array.isArray(body)){
-              fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body must be a JSON object.");return;
             }
             if(path===operatorReviewPath&&req.method==="POST"){
               const allowed=new Set(["receiptId","decision","providerTaskId","evidenceType","evidenceReference","evidenceSha256","rationale"]);
