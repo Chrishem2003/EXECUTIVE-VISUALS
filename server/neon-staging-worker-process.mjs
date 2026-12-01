@@ -124,6 +124,7 @@ export async function startNeonStagingWorkerProcess({
           typeof transformationDependencies.visualQa?.inspect !== "function" ||
           typeof transformationDependencies.resolveActualCost !== "function" ||
           (transformationDependencies.reserveCustomerCredits !== undefined && typeof transformationDependencies.reserveCustomerCredits !== "function") ||
+          (transformationDependencies.releaseCustomerCredits !== undefined && typeof transformationDependencies.releaseCustomerCredits !== "function") ||
           (transformationDependencies.settleCustomerCredits !== undefined && typeof transformationDependencies.settleCustomerCredits !== "function") ||
           typeof transformationDependencies.authorizeJob !== "function" ||
           typeof transformationDependencies.authorizeSubmit !== "function") {
@@ -150,6 +151,7 @@ export async function startNeonStagingWorkerProcess({
         transformationVisualQa: transformationDependencies.visualQa,
         resolveTransformationActualCost: transformationDependencies.resolveActualCost,
         reserveTransformationCustomerCredits: transformationDependencies.reserveCustomerCredits,
+        releaseTransformationCustomerCredits: transformationDependencies.releaseCustomerCredits,
         settleTransformationCustomerCredits: transformationDependencies.settleCustomerCredits,
         authorizeTransformationJob: transformationDependencies.authorizeJob,
         authorizeTransformationSubmit: transformationDependencies.authorizeSubmit,
