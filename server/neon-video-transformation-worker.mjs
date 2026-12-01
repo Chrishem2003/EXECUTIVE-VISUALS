@@ -96,12 +96,42 @@ export function createNeonVideoTransformationWorker({
      async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll(args);},
      async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download(args);}
     })]));
+    const guardedMediaIO=Object.freeze({
+     async prepareInput(args){
+      await assertQueueLease();
+      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"prepare_private_input"})!==true)
+       throw fail("Private input authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+      return mediaIO.prepareInput(args);
+     },
+     async publish(args){
+      await assertQueueLease();
+      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"publish_private_output"})!==true)
+       throw fail("Private output publication authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+      return mediaIO.publish(args);
+     }
+    });
+    const guardedVisualQa=Object.freeze({
+     async inspect(args){
+      await assertQueueLease();
+      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"visual_qa"})!==true)
+       throw fail("Visual QA authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+      return visualQa.inspect(args);
+     }
+    });
+    const guardedCostResolver=async args=>{
+     await assertQueueLease();
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"reconcile_actual_cost"})!==true)
+      throw fail("Actual-cost reconciliation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     return resolveActualCost(args);
+    };
     const execute=createCloudVideoTransformationExecutor({
-     plans,tasks,mediaIO,visualQa,resolveActualCost,adapters:guardedAdapters,
+     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,adapters:guardedAdapters,
      assertLease:context=>plans.assertLease(context)
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
     if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
+    if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"settle_customer_credits"})!==true)
+     throw fail("Customer-credit settlement authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     const settlement=await settleCustomerCredits({
      ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
      actualCostMicros:result.actualCostMicros,currency:result.currency,
@@ -119,7 +149,7 @@ export function createNeonVideoTransformationWorker({
     onEvent({type:"video.transformation.succeeded",jobId:job.id,taskId:result.taskId,outputAssetId:output.outputAssetId});
     return {claimed:true,finished:true,status:"succeeded",jobId:job.id,output};
    }catch(error){
-    if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
+    if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
     if(QUARANTINE.has(code)){
