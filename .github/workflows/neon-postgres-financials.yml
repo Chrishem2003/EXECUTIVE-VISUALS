@@ -214,6 +214,8 @@ jobs:
         run: npm ci
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
+      - name: Verify workflow asset tenant and recovery contract tests
+        run: npm run verify:neon-tenant-recovery
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Wait for disposable PostgreSQL
@@ -276,3 +278,13 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-operator-reconciliation-postgres.sql
       - name: Verify durable operator-evidence cleanup outbox, lease fencing, retries and recovery
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-evidence-cleanup-postgres.sql
+      - name: Verify live tenant RLS and pooled-connection context reset
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-batch178-tenant-rls-postgres.sql
+      - name: Verify workflow asset tenant isolation under the real API role
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-workflow-asset-tenant-isolation-postgres.sql
+      - name: Prove PostgreSQL backup and isolated restore without touching existing databases
+        env:
+          POSTGRES_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}
+          POSTGRES_USER: neon_ci
+          SOURCE_DATABASE: executive_visuals_ci
+        run: bash scripts/verify-neon-postgres-backup-restore.sh
