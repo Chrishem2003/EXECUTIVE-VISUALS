@@ -7,7 +7,7 @@ export function createNeonVideoTransformationEvidenceCleanupWorker({
  if(!repository||typeof repository.claim!=="function"||typeof repository.complete!=="function"||
     typeof repository.fail!=="function"||typeof repository.recoverExpired!=="function")
   throw new Error("Evidence cleanup worker requires a lease-fenced durable repository.");
- if(!storage||typeof storage.remove!=="function"||typeof storage.checkReadiness!=="function")
+ if(!storage||storage.bucket!=="executive-visuals-media"||typeof storage.remove!=="function"||typeof storage.checkReadiness!=="function")
   throw new Error("Evidence cleanup worker requires private object storage with delete and readiness operations.");
  if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||
     !Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>600||
