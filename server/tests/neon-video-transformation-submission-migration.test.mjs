@@ -58,10 +58,21 @@ test("submission RPCs are worker-only, search paths are pinned and readiness is 
  const sql=await readFile(migrationUrl,"utf8");
  for(const fn of ["begin_video_transformation_submission_v1","record_video_transformation_provider_receipt_v1",
   "mark_video_transformation_submission_unknown_v1","reject_video_transformation_submission_v1",
-  "get_video_transformation_submission_readiness_v1"]){
+  "get_video_transformation_submission_readiness_v1","get_video_transformation_submission_receipt_v1"]){
   assert.match(sql,new RegExp("revoke all on function executive_visuals\\."+fn));
   assert.match(sql,new RegExp("grant execute on function executive_visuals\\."+fn+"[\\s\\S]*to executive_visuals_worker_login"));
  }
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/);
  assert.match(sql,/unique_provider_task_ready/);
+ assert.match(sql,/get_video_transformation_submission_receipt_v1/);
+});
+
+
+test("restart reconciliation returns exact provider receipt and conflict count under a live lease",async()=>{
+ const sql=await readFile(migrationUrl,"utf8");
+ const fn=sql.slice(sql.indexOf("create or replace function executive_visuals.get_video_transformation_submission_receipt_v1"),
+  sql.indexOf("create or replace function executive_visuals.get_video_transformation_submission_readiness_v1"));
+ assert.match(fn,/lease_owner=p_worker_id and lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/);
+ assert.match(fn,/count\(c\.id\)::bigint/);
+ assert.match(fn,/provider_task_id/);
 });
