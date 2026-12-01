@@ -1299,30 +1299,64 @@ test("rejects malformed or PII-style usage tags before making a provider request
 });
 
 
-test("cancellation is idempotent but never claims a refund or confirmed stop", async () => {
-  let call;
+test("cancellation preflights task state and never claims a refund or confirmed stop", async () => {
+  const calls=[];
   const adapter=createRunwayCloudVideoAdapter({
     ...base,
-    fetchImpl:async(url,options)=>{call={url:String(url),options};return new Response(null,{status:204});}
+    fetchImpl:async(url,options)=>{
+      calls.push({url:String(url),options});
+      return options.method==="DELETE"?new Response(null,{status:204}):
+        new Response(JSON.stringify({id,status:"PENDING"}),{status:200});
+    }
   });
   const result=await adapter.cancel(id);
   assert.deepEqual(result,{providerTaskId:id,cancellationRequested:true,accepted:true,alreadyAbsent:false,
-    refundStatus:"unknown",generationStopConfirmed:false});
-  assert.equal(call.url,"https://api.dev.runwayml.com/v1/tasks/"+id);
-  assert.equal(call.options.method,"DELETE");
-  assert.equal(call.options.headers["X-Runway-Version"],"2024-11-06");
+    alreadyTerminal:false,statusBeforeDelete:"PENDING",refundStatus:"unknown",generationStopConfirmed:false});
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].options.method,"GET");
+  assert.equal(calls[1].url,"https://api.dev.runwayml.com/v1/tasks/"+id);
+  assert.equal(calls[1].options.method,"DELETE");
+  assert.equal(calls[1].options.headers["X-Runway-Version"],"2024-11-06");
 });
 
-test("treats Runway task cancellation 404 as idempotent absence without inferring a refund", async () => {
+test("treats a Runway task GET 404 as already absent and does not issue DELETE", async () => {
   let calls=0;
   const adapter=createRunwayCloudVideoAdapter({
     ...base,
     fetchImpl:async()=>{calls++;return new Response(JSON.stringify({error:"not found"}),{status:404});}
   });
   const result=await adapter.cancel(id);
-  assert.deepEqual(result,{providerTaskId:id,cancellationRequested:true,accepted:false,alreadyAbsent:true,
-    refundStatus:"unknown",generationStopConfirmed:false});
+  assert.deepEqual(result,{providerTaskId:id,cancellationRequested:false,accepted:false,alreadyAbsent:true,
+    alreadyTerminal:false,statusBeforeDelete:null,refundStatus:"unknown",generationStopConfirmed:false});
   assert.equal(calls,1);
+});
+
+test("does not DELETE completed Runway tasks because DELETE would remove their outputs", async () => {
+  let calls=0;
+  const adapter=createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl:async()=>{calls++;return new Response(JSON.stringify({id,status:"SUCCEEDED"}),{status:200});}
+  });
+  const result=await adapter.cancel(id);
+  assert.deepEqual(result,{providerTaskId:id,cancellationRequested:false,accepted:false,alreadyAbsent:false,
+    alreadyTerminal:true,statusBeforeDelete:"SUCCEEDED",refundStatus:"unknown",generationStopConfirmed:false});
+  assert.equal(calls,1);
+});
+
+test("treats DELETE 404 after a cancellable task preflight as idempotent absence", async () => {
+  let calls=0;
+  const adapter=createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl:async(_url,options)=>{
+      calls++;
+      return options.method==="DELETE"?new Response(JSON.stringify({error:"not found"}),{status:404}):
+        new Response(JSON.stringify({id,status:"RUNNING"}),{status:200});
+    }
+  });
+  const result=await adapter.cancel(id);
+  assert.deepEqual(result,{providerTaskId:id,cancellationRequested:true,accepted:false,alreadyAbsent:true,
+    alreadyTerminal:false,statusBeforeDelete:"RUNNING",refundStatus:"unknown",generationStopConfirmed:false});
+  assert.equal(calls,2);
 });
 
 test("advertises Runway's documented five-second minimum polling interval", () => {
