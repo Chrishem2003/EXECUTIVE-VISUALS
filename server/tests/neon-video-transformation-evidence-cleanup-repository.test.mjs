@@ -4,7 +4,7 @@ import {createNeonVideoTransformationEvidenceCleanupRepository} from "../neon-vi
 
 const actorId="11111111-1111-4111-8111-111111111111";
 const objectPath=actorId+"/operator-reviews/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333.png";
-function fixture(rows=[]){const calls=[];return{calls,repository:createNeonVideoTransformationEvidenceCleanupRepository({pool:{query:async(sql,values)=>{calls.push({sql,values});return{rows:rows.shift()||[]};}}})};}
+function fixture(rows=[]){const calls=[];return{calls,repository:createNeonVideoTransformationEvidenceCleanupRepository({authorizeOperator:async()=>true,pool:{query:async(sql,values)=>{calls.push({sql,values});return{rows:rows.shift()||[]};}}})};}
 
 test("enqueues a durable cleanup receipt with actor and exact object identity",async()=>{
  const {repository,calls}=fixture([[{cleanup_id:"55555555-5555-4555-8555-555555555555",state:"pending"}]]);
