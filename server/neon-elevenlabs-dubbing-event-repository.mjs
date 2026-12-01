@@ -149,6 +149,13 @@ export function createNeonElevenLabsDubbingTaskRepository({pool}={}){
    if(result.rows?.[0]?.changed!==true)throw fail("Neon could not update the owner-scoped Dubbing task state.","NEON_DUBBING_TASK_STATE_FAILED");
    return true;
   },
+  async markDubbingTaskState({ownerId,projectScopeId,providerProjectId,languageId,state,errorCode=null}={}){
+   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectScopeId||"")))throw new TypeError("Dubbing task state update requires owner and project UUIDs.");
+   const result=await query("select executive_visuals.mark_dubbing_task_state_v1($1::uuid,$2::uuid,$3,$4,$5,null::uuid,$6) as changed",
+    [ownerId,projectScopeId,text(providerProjectId,"Provider dubbing project ID",120),text(languageId,"Provider dubbing language ID",120),text(state,"Dubbing task state",40),errorCode]);
+   if(result.rows?.[0]?.changed!==true)throw fail("Neon could not update the owner-scoped Dubbing task state.","NEON_DUBBING_TASK_STATE_FAILED");
+   return true;
+  },
   async findDubbingTaskByProviderIds({providerProjectId,languageId}={}){
    const result=await query("select executive_visuals.find_dubbing_task_by_provider_ids_v1($1,$2) as task",
     [text(providerProjectId,"Provider dubbing project ID",120),text(languageId,"Provider dubbing language ID",120)]);
