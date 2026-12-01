@@ -64,7 +64,7 @@ test("reserves one durable task against the active job lease and replays its per
   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
- assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null});
+ assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null,providerStatus:null});
  assert.match(calls[0].sql,/reserve_video_transformation_task_v1/);assert.match(calls[1].sql,/get_video_transformation_task_v1/);
  assert.deepEqual(calls[0].values,[job,"worker-a",lease,plan,owner,project,hash]);
 });
@@ -97,6 +97,20 @@ test("provider submission uncertainty is persisted instead of resubmitted",async
  assert.deepEqual(calls.at(-1).values.slice(4,10),["submitting","submission_unknown",null,null,null,"VIDEO_GATEWAY_TIMEOUT"]);
 });
 
+test("records failed/cancelled provider cost receipts under the active worker lease",async()=>{
+ const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
+  return{rows:[{recorded:true}]};
+ }}});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(await repository.tasks.recordTerminalCost(task,{actualCostMicros:125000,currency:"USD",costEvidenceId:"terminal-cost-evidence",providerStatus:"CANCELED"},worker),true);
+ const call=calls.at(-1);assert.match(call.sql,/record_video_transformation_terminal_cost_v1/);
+ assert.deepEqual(call.values,[task,job,"worker-a",lease,125000,"USD","terminal-cost-evidence","CANCELED"]);
+ await assert.rejects(()=>repository.tasks.recordTerminalCost(task,{actualCostMicros:-1,currency:"USD",costEvidenceId:"bad",providerStatus:"FAILED"},worker),/Terminal provider cost receipt is invalid/);
+});
+
 test("successful task settlement carries exact output, actual cost and evidence under the active lease",async()=>{
  let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};return{rows:[{changed:true}]};}}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
@@ -115,7 +129,7 @@ test("rejects task state mutation without the exact lease context",async()=>{
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
-  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true
+  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,terminal_cost_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
@@ -124,6 +138,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
+ const terminalSql=await readFile(new URL("../../database/neon/migrations/0022_terminal_transformation_cost_settlement.sql",import.meta.url),"utf8");
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
@@ -133,6 +148,9 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
+ assert.match(terminalSql,/record_video_transformation_terminal_cost_v1/i);
+ assert.match(terminalSql,/taskStatus/);
+ assert.match(terminalSql,/p.status in \\(\\'approved\\',\\'queued\\',\\'running\\',\\'failed\\'\\)/);
 });
 
 test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
