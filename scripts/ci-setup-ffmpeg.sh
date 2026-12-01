@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Pinned FFmpeg build release and SHA-256 digest.
-# Verify upstream fix ancestry and published release checksum before changing these pins.
+# The immutable release tag and SHA-256 digest below pin the CI toolchain.
 release_tag="autobuild-2026-11-28-13-45"
 asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
 expected_sha256="a2d0cb34b2cf45d738927246d4cf9d8bfddeaac66964960142b5c1fbef6e0f70"
@@ -37,5 +37,5 @@ install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
 grep -Fq "N-129349-g67240ca40f" <<< "$ffmpeg_version"
-grep -Fq "N-128790-g9bee1e603c" <<< "$ffprobe_version"
+grep -Fq "N-129349-g67240ca40f" <<< "$ffprobe_version"
 echo "$bin_dir" >> "$GITHUB_PATH"
