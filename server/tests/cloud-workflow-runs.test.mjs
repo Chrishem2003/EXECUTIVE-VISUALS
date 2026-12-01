@@ -244,3 +244,38 @@ test("workflow run repository rejects malformed and oversized PostgREST response
     error => error.code === "CLOUD_WORKFLOW_RUN_RESPONSE_TOO_LARGE"
   );
 });
+
+
+test("workflow run repository rejects structurally invalid run and node records", async () => {
+  const invalidRun = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async () => response([{
+      id: ids.runId, workflow_id: ids.workflowId, owner_id: ids.ownerId,
+      project_id: null, job_id: ids.jobId, workflow_revision: 0,
+      snapshot_hash: "d".repeat(64), snapshot, status: "queued", error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z", completed_at: null
+    }])
+  });
+  await assert.rejects(
+    invalidRun.get({ runId: ids.runId, ownerId: ids.ownerId, includeNodes: false }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE"
+  );
+  let count = 0;
+  const invalidNode = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async () => {
+      count++;
+      if (count === 1) return response([{
+        id: ids.runId, workflow_id: ids.workflowId, owner_id: ids.ownerId,
+        project_id: null, job_id: ids.jobId, workflow_revision: 1,
+        snapshot_hash: "e".repeat(64), snapshot, status: "running", error: null,
+        created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z", completed_at: null
+      }]);
+      return response([{ node_id: "n1", status: "unknown", attempt: -1, input: [], output: null, error: null }]);
+    }
+  });
+  await assert.rejects(
+    invalidNode.get({ runId: ids.runId, ownerId: ids.ownerId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE"
+  );
+});
