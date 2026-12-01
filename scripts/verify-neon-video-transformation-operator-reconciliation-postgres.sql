@@ -251,7 +251,7 @@ begin
   'worker-batch206',
   'f200000c-2000-4000-8000-00000000000c',
   'f1000001-1000-4000-8000-000000000001',
-  'f1000002-2000-4000-8000-000000000002'
+  'f1000002-1000-4000-8000-000000000002'
  );
  if replay_result.resolved is distinct from true or replay_result.released is distinct from true
   or replay_result.release_id is distinct from result.release_id or replay_result.replayed is distinct from true then
