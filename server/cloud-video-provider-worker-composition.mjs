@@ -13,7 +13,7 @@ import { createFalVideoProviderAdapter } from "./fal-video-provider-registration
 import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs";
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
-import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
+import { createRunwayEnterpriseWorkspaceUsageResolver } from "./runway-enterprise-workspace-usage-resolver.mjs";
 import { createGoogleOmniCloudVideoComposition } from "./google-omni-cloud-video-composition.mjs";
 import { createGeminiOmniFlashClient } from "./google-omni-flash-client.mjs";
 import { createGoogleVideoInteractionRepository } from "./google-video-interaction-repository.mjs";
@@ -202,7 +202,7 @@ export function createProviderAwareCloudVideoWorkerComposition({
     if (runwayModels.length) {
       const veoOnly = runwayModels.every(model => model === "veo3.1" || model === "veo3.1_fast");
       const runwayActualCostResolver = resolveRunwayActualCost || (veoOnly && providerEnv.RUNWAY_WORKSPACE_USAGE_ENABLED === "true"
-        ? createRunwayTaskActualCostResolver({
+        ? createRunwayEnterpriseWorkspaceUsageResolver({
             apiKey: providerEnv.RUNWAY_API_KEY || providerEnv.RUNWAYML_API_SECRET,
             enabled: true, fetchImpl: providerFetch, timeoutMs: Math.min(timeoutMs, 30000)
           })
