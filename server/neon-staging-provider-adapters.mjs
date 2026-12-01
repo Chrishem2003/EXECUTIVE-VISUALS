@@ -221,7 +221,7 @@ export function createNeonStagingProviderAdapters({
         const resolvedKeyframes=[];
         let priorAt=-1;
         for(const frame of keyframes){
-          if(!frame||typeof frame.assetId!=="string"||!Number.isFinite(frame.at)||frame.at<0||frame.at>1||frame.at<=priorAt)
+          if(!frame||typeof frame.assetId!=="string"||!Number.isFinite(frame.at)||frame.at<0||frame.at>=1||frame.at<=priorAt)
             throw Object.assign(new Error("Aleph 2.0 keyframes must have unique assets and strictly increasing normalized timestamps."),{code:"RUNWAY_ALEPH2_KEYFRAMES_INVALID"});
           priorAt=frame.at;
           const handle=await cloudMediaIO.materialize({ownerId,assetId:frame.assetId});handles.push(handle);
