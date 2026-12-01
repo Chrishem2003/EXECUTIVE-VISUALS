@@ -36,6 +36,18 @@ export function createNeonVideoTransformationRepository({pool}={}){
     details.providerTaskId??null,details.provider??null,details.model??null,details.code??null,details.providerStatus??null]);
   return result.rows?.[0]?.changed===true;
  }
+ async function releaseNoSubmissionReservation(taskId,context,lease){
+  const task=await getTask(taskId,context);
+  if(!task||!["failed","cancelled"].includes(task.state)||task.providerTaskId)return false;
+  const proof={evidenceType:"verified_no_submission",evidenceId:"neon-task-terminal-no-submission:"+taskId,
+   evidenceReference:"neon-task-state:"+task.state+":no-provider-task:"+taskId};
+  const result=await query("select * from executive_visuals.release_video_transformation_financials_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::jsonb)",
+   [taskId,context.jobId,lease.workerId,lease.leaseToken,JSON.stringify(proof)]);
+  const row=result.rows?.[0];
+  if(!row||!UUID.test(String(row.receipt_id||""))||typeof row.replayed!=="boolean")
+   throw fail("Verified no-submission credit release returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+  return true;
+ }
  return Object.freeze({
   async createPlan({id:planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,referenceAssetIds=[],keyframes=[],preservation=[],rightsConfirmed,subjectConsentConfirmed=false,requestHash,idempotencyKey}={}){
    id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");id(sourceAssetId,"Source asset ID");
@@ -96,14 +108,32 @@ export function createNeonVideoTransformationRepository({pool}={}){
     const persisted=await getTask(row.task_id,context);
     if(!persisted||persisted.id!==row.task_id||persisted.state!==row.state)
      throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
-    const financial=await query("select * from executive_visuals.reserve_video_transformation_financials_v1($1::uuid,$2::uuid,$3,$4::uuid)",
-     [row.task_id,lease.jobId,lease.workerId,lease.leaseToken]);
-    const financialRow=financial.rows?.[0];
-    if(!financialRow||!UUID.test(String(financialRow.reservation_id||""))||
-       !Number.isSafeInteger(Number(financialRow.reserved_credits))||Number(financialRow.reserved_credits)<1||
-       typeof financialRow.replayed!=="boolean")
-     throw fail("Transformation customer-credit and provider-budget reservation was not durably confirmed.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_INVALID");
-    if(["succeeded","failed","cancelled"].includes(row.state))taskContext.delete(row.task_id);
+    if(["failed","cancelled"].includes(row.state)){
+     try{await releaseNoSubmissionReservation(row.task_id,context,lease);}
+     catch(error){if(!String(error?.message||"").includes("VIDEO_TRANSFORMATION_CUSTOMER_RESERVATION_MISSING"))throw error;}
+     taskContext.delete(row.task_id);
+     return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
+      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
+      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
+      qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
+    }
+    let financialRow;
+    try{
+     const financial=await query("select * from executive_visuals.reserve_video_transformation_financials_v1($1::uuid,$2::uuid,$3,$4::uuid)",
+      [row.task_id,lease.jobId,lease.workerId,lease.leaseToken]);
+     financialRow=financial.rows?.[0];
+     if(!financialRow||!UUID.test(String(financialRow.reservation_id||""))||
+        !Number.isSafeInteger(Number(financialRow.reserved_credits))||Number(financialRow.reserved_credits)<1||
+        typeof financialRow.replayed!=="boolean")
+      throw fail("Transformation customer-credit and provider-budget reservation was not durably confirmed.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_INVALID");
+    }catch(error){
+     try{
+      await transition(row.task_id,lease,"failed",{code:"VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_FAILED"});
+      await releaseNoSubmissionReservation(row.task_id,context,lease);
+     }catch{}
+     taskContext.delete(row.task_id);
+     throw error;
+    }
     return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
@@ -113,7 +143,13 @@ export function createNeonVideoTransformationRepository({pool}={}){
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
    async markSubmissionUnknown(taskId,details,lease){const changed=await transition(taskId,lease,"submission_unknown",details);if(changed)taskContext.delete(taskId);return changed;},
    markProcessing:(taskId,details,lease)=>transition(taskId,lease,"processing",details),
-   async markFailed(taskId,details,lease){const changed=await transition(taskId,lease,"failed",details);if(changed)taskContext.delete(taskId);return changed;},
+   async markFailed(taskId,details,lease){
+    const changed=await transition(taskId,lease,"failed",details);
+    const context=taskContext.get(taskId);
+    if(context)await releaseNoSubmissionReservation(taskId,context,lease);
+    if(changed||context)taskContext.delete(taskId);
+    return changed;
+   },
    async markSucceeded(taskId,details,lease){
     id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
     if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)throw fail("Transformation success is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
