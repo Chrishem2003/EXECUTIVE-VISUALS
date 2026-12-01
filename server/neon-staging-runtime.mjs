@@ -342,8 +342,11 @@ export async function createNeonStagingRuntime({
         const allowed = await authorizeTransformationSubmit({ ownerId, projectId, planId, operation: "submit" });
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
-        if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
-          throw Object.assign(new Error("Only an approved, owner/project-scoped transformation plan can be queued."),{code:"VIDEO_TRANSFORMATION_PLAN_NOT_APPROVED"});
+        if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt ||
+            !Number.isSafeInteger(plan.approval.approvedCustomerCredits) || plan.approval.approvedCustomerCredits<1 ||
+            !Number.isSafeInteger(plan.approval.customerCreditsPerUsd) || plan.approval.customerCreditsPerUsd<1 ||
+            typeof plan.approval.customerCreditPolicyVersion!=="string" || !plan.approval.customerCreditPolicyVersion.trim()) {
+          throw Object.assign(new Error("Only an approved owner/project-scoped transformation plan with a persisted customer-credit policy snapshot can be queued."),{code:"VIDEO_TRANSFORMATION_PLAN_NOT_APPROVED"});
         }
         if (!transformationWorker.listSupported().includes(plan.approval.adapterId)) {
           throw Object.assign(new Error("The approved transformation adapter is not registered in the dedicated worker."),{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE"});
