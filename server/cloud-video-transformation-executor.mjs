@@ -88,8 +88,13 @@ export function createCloudVideoTransformationExecutor({
    currency:approval.currency,estimatedCostMicros:approval.estimatedCostMicros,approvedBudgetMicros:approval.approvedBudgetMicros,lease});
   if(!task?.id)throw fail("Durable transformation task reservation was not confirmed.","TRANSFORMATION_TASK_RESERVATION_FAILED");
   if(task.state==="succeeded"){
-   if(!task.outputAssetId)throw fail("Completed transformation task is missing its private output asset.","TRANSFORMATION_TASK_LEDGER_CORRUPT");
-   return {planId:plan.id,taskId:task.id,outputAsset:{id:task.outputAssetId},replayed:true};
+   if(!task.outputAssetId||!Number.isSafeInteger(task.actualCostMicros)||task.actualCostMicros<0||
+      task.currency!==approval.currency||typeof task.costEvidenceId!=="string"||!task.costEvidenceId.trim()||
+      typeof task.qaEvidenceId!=="string"||!task.qaEvidenceId.trim())
+    throw fail("Completed transformation task is missing its private output, cost or QA evidence.","TRANSFORMATION_TASK_LEDGER_CORRUPT");
+   return {planId:plan.id,taskId:task.id,providerTaskId:task.providerTaskId||null,
+    outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
+    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,replayed:true};
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
