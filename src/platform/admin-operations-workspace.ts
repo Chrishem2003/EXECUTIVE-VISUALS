@@ -1,6 +1,6 @@
 import { apiRequest } from "../core/api";
 
-import { isAdminOperationsAllowed } from "./admin-operations-capability";
+import { isAdminOperationsAllowed, isOperatorReviewAllowed } from "./admin-operations-capability";
 
 type Overview={users:number;projects:number;assets:number;jobs:number;jobsByStatus:Record<string,number>;queueHealth:{queued:number;running:number;failed24h:number;expiredLeaseJobs:number;missingLeaseJobs:number;oldestQueuedAt:string|null;oldestRunningAt:string|null;oldestQueuedAgeSeconds:number|null;oldestRunningAgeSeconds:number|null;status:"healthy"|"warning"|"critical"};usage30d:{operations:number;estimatedCostMicros:number};generatedAt:string;runtime:{authMode:string;dataPersistence:string;persistentDataRequired:boolean}};
 type UserRow={id:string;email:string;authSource:string;createdAt:string;projects:number;jobs:number;usage30d:number;isSuspended:boolean|null;bannedUntil:string|null;emailVerified:boolean|null;platformAdminRole:string|null;accountStatus:string;ownerProtected:boolean};
@@ -13,9 +13,10 @@ type ProviderRow={id:string;provider:string;status:string;enabled:boolean;config
 type ProviderSummary={total:number;ready:number;disabled:number;unverified:number;needsConfiguration:number;remoteOptInRequired:number;unavailable:number;models:number;qualityVerifiedModels:number};
 type GenerationReadiness={status:"ready"|"blocked";canSubmit:boolean;checks:Record<string,boolean>;blockers:Array<{check:string;message:string}>;videoProvider:{provider:string;model:string|null;status:string;remote:boolean}|null;appDataPersistence:string;appDataPersistenceWarning:string|null;policy:{requestsSubmitted:boolean;providerCredentialsExposed:boolean;chargesInitiated:boolean}};
 type AuditRow={id:number|string;ownerId:string;customerId?:string|null;email:string;eventType:string;subjectType:string;subjectId:string;createdAt:string;durable?:boolean};
+type SubmissionReview={review_id:string;receipt_id:string;job_id:string;task_id:string;provider:string;decision:string;observed_provider_task_id:string|null;opened_by:string;evidence_type:string;evidence_reference:string;evidence_sha256:string;rationale:string;status:string;reviewed_by:string|null;review_evidence_reference:string|null;review_evidence_sha256:string|null;review_rationale:string|null;created_at:string;reviewed_at:string|null};
 type BillingOps={access:"ready"|"restricted"|"partial";provider:any;reconciliation:any;recovery:any;message:string;actionMessage:string};
 let refreshSequence=0;
-const state:{loading:boolean;error:string;overview:Overview|null;users:UserRow[];jobs:JobRow[];providers:ProviderRow[];providerSummary:ProviderSummary;generationReadiness:GenerationReadiness|null;audit:AuditRow[];userQuery:string;billingOps:BillingOps;updatedAt:string}={loading:false,error:"Checking administrator access…",overview:null,users:[],jobs:[],providers:[],providerSummary:{total:0,ready:0,disabled:0,unverified:0,needsConfiguration:0,remoteOptInRequired:0,unavailable:0,models:0,qualityVerifiedModels:0},generationReadiness:null,audit:[],userQuery:"",billingOps:{access:"restricted",provider:null,reconciliation:null,recovery:null,message:"Billing administrator role has not been checked.",actionMessage:""},updatedAt:""};
+const state:{loading:boolean;error:string;overview:Overview|null;users:UserRow[];jobs:JobRow[];providers:ProviderRow[];providerSummary:ProviderSummary;generationReadiness:GenerationReadiness|null;audit:AuditRow[];userQuery:string;billingOps:BillingOps;submissionReviews:SubmissionReview[];submissionReviewMessage:string;updatedAt:string}={loading:false,error:"Checking administrator access…",overview:null,users:[],jobs:[],providers:[],providerSummary:{total:0,ready:0,disabled:0,unverified:0,needsConfiguration:0,remoteOptInRequired:0,unavailable:0,models:0,qualityVerifiedModels:0},generationReadiness:null,audit:[],userQuery:"",billingOps:{access:"restricted",provider:null,reconciliation:null,recovery:null,message:"Billing administrator role has not been checked.",actionMessage:""},submissionReviews:[],submissionReviewMessage:"Review queue has not been loaded.",updatedAt:""};
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const date=(value:string|null|undefined)=>{if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString();};
 const duration=(value:number|null|undefined)=>{if(value===null||value===undefined||!Number.isFinite(value))return "—";const seconds=Math.max(0,Math.floor(value));if(seconds<60)return seconds+"s";const minutes=Math.floor(seconds/60);if(minutes<60)return minutes+"m";const hours=Math.floor(minutes/60);if(hours<24)return hours+"h "+(minutes%60)+"m";return Math.floor(hours/24)+"d "+(hours%24)+"h";};
@@ -62,13 +63,23 @@ function renderComplimentaryAccessPanel(){
  '<button type="submit" class="secondary" '+(!ready||!customers.length?'disabled':'')+'>Grant complimentary Free access</button></form></section>';
 }
 
+export function renderSubmissionReviewPanel(){
+ const rows=state.submissionReviews;
+ return '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">TWO-PERSON PROVIDER RECOVERY</div><h2>Ambiguous submission reviews</h2></div><button class="secondary" type="button" data-submission-review-refresh '+(state.loading?'disabled':'')+'>Refresh reviews</button></div>'+
+ '<p class="muted">Evidence-backed review only. A second, separately authenticated platform operator must approve or reject. This screen does not resubmit provider work, mutate immutable receipts, or release credits. Evidence references and SHA-256 digests are recorded but the referenced evidence bytes are not uploaded or independently verified here.</p>'+
+ (state.submissionReviewMessage?'<div class="notice">'+esc(state.submissionReviewMessage)+'</div>':'')+
+ '<form data-submission-review-open class="admin-ops-user-search"><h3>Open a review for an ambiguous receipt</h3><label>Submission receipt UUID<input name="receiptId" required minlength="36" maxlength="36" placeholder="UUID from the durable Neon submission receipt"></label><label>Finding<select name="decision"><option value="provider_task_found">Provider task found</option><option value="provider_absence_confirmed">Provider absence confirmed</option></select></label><label>Observed provider task ID<input name="providerTaskId" maxlength="240" placeholder="Required only when a provider task was found"></label><label>Evidence type<input name="evidenceType" required maxlength="80" placeholder="Provider dashboard, support case, API lookup"></label><label>Evidence reference<input name="evidenceReference" required maxlength="500" placeholder="URL or immutable evidence reference"></label><label>Evidence SHA-256<input name="evidenceSha256" required pattern="[a-fA-F0-9]{64}" minlength="64" maxlength="64" placeholder="64-character SHA-256 digest"></label><label>Rationale<textarea name="rationale" required minlength="12" maxlength="2000" rows="3" placeholder="Explain the provider evidence and exact submission window"></textarea></label><button type="submit" class="secondary">Open two-person review</button></form>'+
+ (rows.length?'<div class="admin-ops-grid">'+rows.map(row=>'<article class="admin-ops-provider"><div><b>'+esc(row.provider)+' · '+esc(row.decision.replaceAll("_"," "))+'</b><span class="readiness-pill '+(row.status==="approved"?"good":row.status==="rejected"?"warn":"neutral")+'">'+esc(row.status)+'</span></div><small>Receipt '+esc(row.receipt_id)+' · Job '+esc(row.job_id)+' · Task '+esc(row.task_id)+'</small>'+(row.observed_provider_task_id?'<small>Provider task: '+esc(row.observed_provider_task_id)+'</small>':'')+'<small>Opened by '+esc(row.opened_by)+' · '+esc(date(row.created_at))+'</small><small>Opening evidence: '+esc(row.evidence_reference)+' · SHA-256 '+esc(row.evidence_sha256)+'</small><p>'+esc(row.rationale)+'</p>'+(row.reviewed_by?'<small>Reviewed by '+esc(row.reviewed_by)+' · '+esc(date(row.reviewed_at))+'</small><small>Decision evidence: '+esc(row.review_evidence_reference||"—")+' · SHA-256 '+esc(row.review_evidence_sha256||"—")+'</small><p>'+esc(row.review_rationale||"")+'</p>':'<form data-submission-review-decision><input type="hidden" name="reviewId" value="'+esc(row.review_id)+'"><label>Decision<select name="decision"><option value="approved">Approve</option><option value="rejected">Reject</option></select></label><label>Independent evidence reference<input name="evidenceReference" required maxlength="500"></label><label>Independent evidence SHA-256<input name="evidenceSha256" required pattern="[a-fA-F0-9]{64}" minlength="64" maxlength="64"></label><label>Independent rationale<textarea name="rationale" required minlength="12" maxlength="2000" rows="3"></textarea></label><button type="submit" class="secondary">Submit independent decision</button></form>')+'</article>').join("")+'</div>':'<div class="empty">No operator review records are currently visible.</div>')+'</section>';
+}
 export function renderAdminOperationsWorkspace(){
- if(!isAdminOperationsAllowed())return '<div class="notice warning">Administrator access is required to view this workspace.</div>';
+ if(!isAdminOperationsAllowed()&&!isOperatorReviewAllowed())return '<div class="notice warning">Administrator or separately provisioned operator access is required to view this workspace.</div>';
+ if(!isAdminOperationsAllowed())return '<div class="admin-ops-head"><div><div class="eyebrow">RESTRICTED · OPERATOR ACCESS</div><h1>Provider recovery review</h1><p>Two-person review of ambiguous provider submissions. This role cannot access customer accounts, billing or general platform administration.</p></div><button class="secondary" data-admin-ops-refresh>Refresh</button></div>'+renderSubmissionReviewPanel();
  const o=state.overview;
  const metric=(label:string,value:string|number,detail:string)=>'<article class="admin-ops-metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><span>'+esc(detail)+'</span></article>';
  return '<div class="admin-ops-head"><div><div class="eyebrow">RESTRICTED · PLATFORM OPERATIONS</div><h1>Administrator control centre</h1><p>Live operational visibility for accounts, workloads, model providers and audit activity. Sensitive provider credentials are never returned to this screen.</p></div><button class="secondary" data-admin-ops-refresh '+(state.loading?'disabled':'')+'>↻ '+(state.loading?'Refreshing':'Refresh live data')+'</button></div>'+
  (state.error?'<div class="notice '+(state.overview?'':'warning')+'">'+esc(state.error)+'</div>':'')+(adminAccountActionMessage?'<div class="notice">'+esc(adminAccountActionMessage)+'</div>':'')+
  '<section class="admin-ops-metrics">'+metric("Accounts",o?.users??"—","Registered application users")+metric("Projects",o?.projects??"—","Persistent project records")+metric("Private assets",o?.assets??"—","Asset metadata records")+metric("Jobs",o?.jobs??"—","All recorded processing jobs")+'</section>'+
+ renderSubmissionReviewPanel()+
  '<section class="admin-ops-grid"><article class="panel"><div class="eyebrow">WORKER HEALTH</div><h2>Job queue by state</h2><span class="readiness-pill '+(o?.queueHealth?.status==="critical"?"warn":o?.queueHealth?.status==="warning"?"neutral":"good")+'">'+esc(o?.queueHealth?.status||"unknown")+' queue health</span><div class="admin-ops-status-grid">'+Object.entries(o?.jobsByStatus||{}).map(([key,value])=>'<div><span>'+esc(key.replaceAll("_"," "))+'</span><b>'+Number(value).toLocaleString()+'</b></div>').join("")+'</div><div class="admin-ops-status-grid"><div><span>Queued</span><b>'+Number(o?.queueHealth?.queued||0).toLocaleString()+'</b></div><div><span>Running</span><b>'+Number(o?.queueHealth?.running||0).toLocaleString()+'</b></div><div><span>Failed · 24h</span><b>'+Number(o?.queueHealth?.failed24h||0).toLocaleString()+'</b></div><div><span>Expired leases</span><b>'+Number(o?.queueHealth?.expiredLeaseJobs||0).toLocaleString()+'</b></div><div><span>Missing leases</span><b>'+Number(o?.queueHealth?.missingLeaseJobs||0).toLocaleString()+'</b></div></div><p class="muted">Oldest queued: '+esc(duration(o?.queueHealth?.oldestQueuedAgeSeconds))+' ago ('+esc(date(o?.queueHealth?.oldestQueuedAt))+') · oldest running: '+esc(duration(o?.queueHealth?.oldestRunningAgeSeconds))+' ago ('+esc(date(o?.queueHealth?.oldestRunningAt))+')</p><p class="muted">Read-only health snapshot. This view does not retry, cancel or modify jobs.</p></article>'+
  '<article class="panel"><div class="eyebrow">AI USAGE · LAST 30 DAYS</div><h2>'+Number(o?.usage30d.operations||0).toLocaleString()+' operations</h2><div class="admin-ops-cost">'+money(o?.usage30d.estimatedCostMicros||0)+'</div><p class="muted">Estimated provider cost from recorded usage events; not an invoice or settled charge.</p></article></section>'+
  '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">MODEL CONNECTIVITY</div><h2>AI provider readiness</h2></div><span class="muted">Status only · credentials remain server-side</span></div>'+
@@ -93,10 +104,17 @@ export function renderAdminOperationsWorkspace(){
  '<div class="admin-ops-links"><button class="secondary" data-tab="finance">Open financial command centre</button><button class="secondary" data-tab="readiness">Open release readiness</button><button class="secondary" data-tab="engines">Open creative engines</button></div>';
 }
 export async function loadAdminOperationsWorkspace(){
- if(!isAdminOperationsAllowed()){state.error="Administrator access is required to load operations data.";state.loading=false;paint();return;}
+ if(!isAdminOperationsAllowed()&&!isOperatorReviewAllowed()){state.error="Administrator or operator access is required to load this workspace.";state.loading=false;paint();return;}
  const requestId=++refreshSequence;
  state.loading=true;state.error="";paint();
  try{
+  if(!isAdminOperationsAllowed()){
+   const result=await apiRequest<{reviews:SubmissionReview[];policy:any}>("/api/admin/operations/submission-reviews?status=pending&limit=100");
+   if(requestId!==refreshSequence)return;
+   state.submissionReviews=result.reviews||[];state.submissionReviewMessage="Pending reviews loaded. Two-person approval is enforced by the Neon database.";return;
+  }
+  const reviewResult=await apiRequest<{reviews:SubmissionReview[]}>("/api/admin/operations/submission-reviews?limit=100").catch(error=>{state.submissionReviewMessage=error instanceof Error?error.message:"Operator review queue unavailable.";return null;});
+  if(reviewResult)state.submissionReviews=reviewResult.reviews||[];
   const coreResults=await Promise.allSettled([
    apiRequest<{overview:Overview}>("/api/admin/operations/overview"),
    apiRequest<{users:UserRow[]}>("/api/admin/operations/users?limit=100&q="+encodeURIComponent(state.userQuery)),
@@ -145,9 +163,31 @@ export async function loadAdminOperationsWorkspace(){
 }
 function paint(){const view=document.querySelector<HTMLElement>("#view");if(view?.dataset.adminOperations==="true")view.innerHTML=renderAdminOperationsWorkspace();}
 export function initAdminOperationsWorkspace(){
- document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
+ document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]")||target.closest("[data-submission-review-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
  document.addEventListener("submit",async event=>{
   const target=event.target as HTMLElement;
+  const openReviewForm=target.closest<HTMLFormElement>("[data-submission-review-open]");
+  if(openReviewForm){
+   event.preventDefault();
+   const values=new FormData(openReviewForm),decision=String(values.get("decision")||"");
+   const receiptId=String(values.get("receiptId")||"").trim(),providerTaskId=String(values.get("providerTaskId")||"").trim();
+   const body={receiptId,decision,providerTaskId:decision==="provider_task_found"?providerTaskId:null,evidenceType:String(values.get("evidenceType")||"").trim(),evidenceReference:String(values.get("evidenceReference")||"").trim(),evidenceSha256:String(values.get("evidenceSha256")||"").trim().toLowerCase(),rationale:String(values.get("rationale")||"").trim()};
+   if(decision==="provider_task_found"&&!providerTaskId){state.submissionReviewMessage="A provider task ID is required for a task-found review.";paint();return;}
+   const button=openReviewForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(button)button.disabled=true;
+   try{await apiRequest<any>("/api/admin/operations/submission-reviews/open",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});state.submissionReviewMessage="Review opened. A different authorized operator must make the decision.";openReviewForm.reset();await loadAdminOperationsWorkspace();}
+   catch(error){state.submissionReviewMessage=error instanceof Error?error.message:"Review could not be opened.";if(button)button.disabled=false;paint();}
+   return;
+  }
+  const decisionForm=target.closest<HTMLFormElement>("[data-submission-review-decision]");
+  if(decisionForm){
+   event.preventDefault();
+   const values=new FormData(decisionForm),reviewId=String(values.get("reviewId")||"");
+   const body={decision:String(values.get("decision")||""),evidenceReference:String(values.get("evidenceReference")||"").trim(),evidenceSha256:String(values.get("evidenceSha256")||"").trim().toLowerCase(),rationale:String(values.get("rationale")||"").trim()};
+   const button=decisionForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(button)button.disabled=true;
+   try{await apiRequest<any>("/api/admin/operations/submission-reviews/"+encodeURIComponent(reviewId)+"/decision",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});state.submissionReviewMessage="Independent operator decision recorded in the durable Neon audit trail.";await loadAdminOperationsWorkspace();}
+   catch(error){state.submissionReviewMessage=error instanceof Error?error.message:"Operator decision was rejected.";if(button)button.disabled=false;paint();}
+   return;
+  }
   const accessForm=target.closest<HTMLFormElement>("[data-admin-user-access]");
   if(accessForm){
    event.preventDefault();

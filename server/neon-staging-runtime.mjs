@@ -15,6 +15,7 @@ import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
 import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
+import { createNeonVideoTransformationOperatorReviewRepository } from "./neon-video-transformation-operator-review-repository.mjs";
 import { createNeonVideoTransformationFinancials } from "./neon-video-transformation-financials.mjs";
 import { createNeonVideoTransformationWorker, createTransformationActualCostResolver, createTransformationPreflightResolver } from "./neon-video-transformation-worker.mjs";
 
@@ -31,6 +32,7 @@ export async function createNeonStagingRuntime({
   storageOptions = {},
   includeStorage = false,
   quoteCustomerCredits = null,
+  authorizeOperator = null,
   enableVideoApprovals = false,
   enableBatch178Persistence = true,
   workerAdapters = null,
@@ -80,6 +82,8 @@ export async function createNeonStagingRuntime({
     }
     const queue = createNeonPostgresQueue({ pool });
     const videoTransformations = createNeonVideoTransformationRepository({ pool });
+    const operatorReviews = typeof authorizeOperator === "function"
+      ? createNeonVideoTransformationOperatorReviewRepository({ pool, authorizeOperator }) : null;
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
@@ -311,6 +315,7 @@ export async function createNeonStagingRuntime({
       storage,
       videoWorker,
       videoTransformations,
+      operatorReviews,
       videoTransformationWorker: transformationWorker,
       checkReadiness,
       async startVideoWorker() {
