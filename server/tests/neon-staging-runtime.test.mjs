@@ -417,7 +417,7 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
     },
     async end() { ended++; }
   };
-  const audioAdapter = { provider: "elevenlabs", async completeDubbing() { return { status: "completed", settled: true }; } };
+  const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed", settled: true }; } };
   const runtime = await createNeonStagingRuntime({
     env: { ...env, ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true" },
     pool,
