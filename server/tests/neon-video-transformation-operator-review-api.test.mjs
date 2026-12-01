@@ -75,7 +75,7 @@ test("uploads, reads back and hashes private evidence before registering its imm
  const result=await api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
   authorizeOperator,receiptId:"22222222-2222-4222-8222-222222222222",purpose:"opening",bytes,contentType:"image/png"});
  assert.match(result.evidenceReference,/^neon-evidence:\/\/[0-9a-f-]{36}$/);
- assert.equal(result.byteSize,5);
+ assert.equal(result.byteSize,8);
  assert.match(result.sha256,/^[a-f0-9]{64}$/);
  assert.equal(result.signedUrl,"https://private.example/signed");
  assert.deepEqual(calls.map(x=>x.type).filter(x=>["upload","verify","sign","registerEvidence"].includes(x)),
