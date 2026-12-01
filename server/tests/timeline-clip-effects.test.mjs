@@ -55,7 +55,8 @@ test("timeline clip effects reject malformed, duplicate, oversized and unsafe la
   [{...base,brightness:"0.2,drawtext=text=INJECT"}],
   [{...base,sharpen:4}],
   [{...base,enabled:"yes"}],
-  [{...base,name:""}]
+  [{...base,name:""}],
+  [{...base,preset:"arbitrary-filter"}]
  ]){
   assert.throws(()=>buildTimelineClipEffects({timelineEffects:{layers}}),error=>error.code==="INVALID_TIMELINE_EFFECT_STACK");
  }
