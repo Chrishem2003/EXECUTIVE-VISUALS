@@ -22,7 +22,7 @@ const dataDir=await mkdtemp(join(tmpdir(),"ev-api-test-"));
 const webDir=join(dataDir,"web");await mkdir(webDir,{recursive:true});await writeFile(join(webDir,"index.html"),"<!doctype html><html><body>test</body></html>");
 const child=spawn(process.execPath,["server/index.mjs"],{
   cwd:process.cwd(),
-  env:{...process.env,NODE_ENV:"development",AUTH_MODE:"local",AUTH_RATE_LIMIT:"1000",REMOTE_AI_DAILY_REQUEST_LIMIT:"7",API_HOST:"127.0.0.1",API_PORT:String(port),DATA_DIR:dataDir,MEDIA_ROOT:join(dataDir,"media"),WEB_ROOT:webDir,VIDEO_MODEL_PRICING_JSON:JSON.stringify([{provider:"fal",model:"fal-ai/example-video",currency:"USD",sourceUrl:"https://fal.ai/pricing",observedAt:"2026-11-01T00:00:00.000Z",expiresAt:"2027-01-01T00:00:00.000Z",ratesPerSecond:{"720p":0.12},audioSurchargePerSecond:0.02,referenceImageFee:0.03,billingIncrementSeconds:1}]),AI_UPSCALE_QUALITY_EVIDENCE_PATH:"",AI_UPSCALE_ADMIN_EMAILS:"upscale-admin@example.test,upscale-route-admin@example.test",DISABLE_WORKER:"true",D1_STAGING_WORKER_URL:"http://127.0.0.1:"+d1ProxyPort},
+  env:{...process.env,NODE_ENV:"development",AUTH_MODE:"local",AUTH_RATE_LIMIT:"1000",REMOTE_AI_DAILY_REQUEST_LIMIT:"7",ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL:"",ELEVENLABS_DUBBING_WEBHOOK_SECRET:"",API_HOST:"127.0.0.1",API_PORT:String(port),DATA_DIR:dataDir,MEDIA_ROOT:join(dataDir,"media"),WEB_ROOT:webDir,VIDEO_MODEL_PRICING_JSON:JSON.stringify([{provider:"fal",model:"fal-ai/example-video",currency:"USD",sourceUrl:"https://fal.ai/pricing",observedAt:"2026-11-01T00:00:00.000Z",expiresAt:"2027-01-01T00:00:00.000Z",ratesPerSecond:{"720p":0.12},audioSurchargePerSecond:0.02,referenceImageFee:0.03,billingIncrementSeconds:1}]),AI_UPSCALE_QUALITY_EVIDENCE_PATH:"",AI_UPSCALE_ADMIN_EMAILS:"upscale-admin@example.test,upscale-route-admin@example.test",DISABLE_WORKER:"true",D1_STAGING_WORKER_URL:"http://127.0.0.1:"+d1ProxyPort},
   stdio:["ignore","pipe","pipe"]
 });
 let stdout="",stderr="";
@@ -48,6 +48,14 @@ async function register(email){
 async function request(path,options={},cookie){
   return fetch(base+path,{...options,headers:{...(options.headers||{}),...(cookie?{cookie}: {})}});
 }
+
+test("ElevenLabs Dubbing webhook route is method-restricted and fail-closed when not configured",async()=>{
+  const method=await fetch(base+"/api/webhooks/elevenlabs/dubbing");
+  assert.equal(method.status,405);
+  const response=await fetch(base+"/api/webhooks/elevenlabs/dubbing",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).error,"ELEVENLABS_WEBHOOK_NOT_CONFIGURED");
+});
 
 test("health reports local storage and media-engine availability without secrets",async()=>{
   const response=await fetch(base+"/api/health");
