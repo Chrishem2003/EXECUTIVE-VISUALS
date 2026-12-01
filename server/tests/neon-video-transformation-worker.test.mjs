@@ -78,3 +78,19 @@ test("refuses to execute when owner/project authorization fails",async()=>{
 test("requires all explicit staging and remote execution gates",()=>{
  const {deps}=fixture();assert.throws(()=>createNeonVideoTransformationWorker({...deps,env:{...env,VIDEO_GATEWAY_ALLOW_REMOTE:"false"}}),/explicit staging, worker and remote-execution gates/);
 });
+
+test("executes a new approved transformation through authorized private media, provider, QA and cost steps",async()=>{
+ const {worker,calls,deps}=fixture();
+ const authorized=[];
+ deps.authorizeJob=async context=>{authorized.push(context.operation);return true;};
+ deps.tasks={
+  reserveSubmission:async()=>({id:taskId,state:"reserved"}),
+  markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
+  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
+ };
+ const result=await worker.runCycle();
+ assert.equal(result.status,"succeeded");
+ for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
+  assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
+ assert.equal(calls.some(x=>x[0]==="finish"),true);
+});
