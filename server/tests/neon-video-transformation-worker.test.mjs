@@ -42,6 +42,7 @@ function fixture(overrides={}){
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
   reserveCustomerCredits:async()=>({reserved:true,reservationId:"77777777-7777-4777-8777-777777777777",ledgerEntryId:"88888888-8888-4888-8888-888888888888"}),
+  releaseCustomerCredits:async()=>({released:true,ledgerEntryId:"release-ledger-1"}),
   settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"credit-ledger-1"}),
   authorizeJob:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
@@ -61,6 +62,16 @@ test("quarantines ambiguous provider submissions and never retries the paid requ
  const result=await worker.runCycle();assert.equal(result.status,"blocked");
  assert.equal(calls.some(x=>x[0]==="quarantine"),true);assert.equal(calls.some(x=>x[0]==="defer"),false);
 });
+
+test("releases customer credits when a provider definitively rejects before task creation",async()=>{
+ const {worker,calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.adapters.test.submit=async()=>{const error=new Error("rejected");error.code="RUNWAY_REQUEST_REJECTED";error.definitiveNoSubmission=true;throw error;};
+ const result=await worker.runCycle();
+ assert.equal(result.status,"failed");
+ assert.equal(calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
+});
+
 test("defers recoverable polling interruptions without losing the durable task",async()=>{
  const {worker,calls,deps}=fixture();
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task"});
