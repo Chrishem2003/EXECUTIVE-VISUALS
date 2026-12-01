@@ -238,7 +238,7 @@ export function createElevenLabsAudioAdapter({
    }catch(error){
     const state=providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed";
     if(journalCreated)try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
-    if(state==="failed")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED",...scope});}catch{}
+    if(state==="failed"&&error?.code!=="ELEVENLABS_SUBMISSION_REPLAY")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED",...scope});}catch{}
     throw error;
    }
   },
@@ -275,7 +275,7 @@ export function createElevenLabsAudioAdapter({
    }catch(error){
     const state=providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed";
     if(journalCreated)try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED"});}catch{}
-    if(state==="failed")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED",...scope});}catch{}
+    if(state==="failed"&&error?.code!=="ELEVENLABS_SUBMISSION_REPLAY")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED",...scope});}catch{}
     throw error;
    }
   },
