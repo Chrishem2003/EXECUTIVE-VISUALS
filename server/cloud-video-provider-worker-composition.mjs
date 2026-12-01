@@ -200,15 +200,12 @@ export function createProviderAwareCloudVideoWorkerComposition({
       adapters.push(createFalVideoProviderAdapter({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }));
     }
     if (runwayModels.length) {
-      const veoOnly = runwayModels.every(model => model === "veo3.1" || model === "veo3.1_fast");
-      const runwayActualCostResolver = resolveRunwayActualCost || (veoOnly && providerEnv.RUNWAY_WORKSPACE_USAGE_ENABLED === "true"
-        ? createRunwayTaskActualCostResolver({
-            apiKey: providerEnv.RUNWAY_API_KEY || providerEnv.RUNWAYML_API_SECRET,
-            enabled: true, fetchImpl: providerFetch, timeoutMs: Math.min(timeoutMs, 30000)
-          })
-        : null);
+      const runwayActualCostResolver = resolveRunwayActualCost ||
+        (providerEnv.RUNWAY_API_TASK_COST_ENABLED === "true"
+          ? createRunwayTaskActualCostResolver({ enabled: true })
+          : null);
       if (typeof runwayActualCostResolver !== "function") {
-        throw new Error("Runway cloud registration requires an authoritative task-level billing resolver; Veo requires the linked Enterprise workspace usage gate.");
+        throw new Error("Runway API cloud registration requires an explicit task-cost resolver. RUNWAY_WORKSPACE_USAGE_ENABLED reports a separate Enterprise web-app credit pool and cannot settle API-generated tasks.");
       }
       if (runwayModels.some(model => ["aleph2", "magnific_video_upscaler_creative", "ruby", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(model)) &&
           typeof prepareInput !== "function") {

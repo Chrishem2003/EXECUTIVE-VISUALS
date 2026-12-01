@@ -81,7 +81,10 @@ export function createRunwayCloudVideoAdapter({
     if (!key) throw fail("Configure the Runway API key on the server.", "RUNWAY_CONFIG_INVALID");
   };
 
-  async function request(path, { method = "GET", body = null, submission = false } = {}) {
+  async function request(path, { method = "GET", body = null, submission = false, runwayUsageTag = null } = {}) {
+    if (runwayUsageTag !== null && !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
+      throw fail("Runway usage attribution requires a valid, non-PII durable job tag.", "RUNWAY_USAGE_TAG_INVALID");
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -92,6 +95,7 @@ export function createRunwayCloudVideoAdapter({
           headers: {
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
+            ...(runwayUsageTag === null ? {} : { "X-Runway-Tags": runwayUsageTag }),
             accept: "application/json",
             ...(body === null ? {} : { "content-type": "application/json" })
           },
@@ -447,7 +451,7 @@ export function createRunwayCloudVideoAdapter({
       }
     } : {}),
 
-    async submit(input) {
+    async submit(input, { runwayUsageTag = null } = {}) {
       assertEnabled();
       if (!input || input.provider !== "runway" || input.model !== selectedModel) {
         throw fail("Runway job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
@@ -468,7 +472,7 @@ export function createRunwayCloudVideoAdapter({
           throw fail("Seedance draft enhancement requires a valid succeeded preview task, the 1080p tier and the text-to-video enhancement operation.", "RUNWAY_INPUT_INVALID");
         }
         const submitted = await request("/text_to_video", {
-          method: "POST", submission: true,
+          method: "POST", submission: true, runwayUsageTag,
           body: { model: "seedance2_5", draftTaskId: taskId(input.draftTaskId) }
         });
         return { taskId: taskId(submitted.id), status: "queued", metadata: { operation: "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId } };
@@ -480,7 +484,7 @@ export function createRunwayCloudVideoAdapter({
         const outputFormat = input.outputFormat ?? "hdr10";
         if (!["hdr10", "hlg"].includes(outputFormat)) throw fail("Ruby HDR output must be hdr10 or hlg in this MP4 worker.", "RUNWAY_INPUT_INVALID");
         const submitted = await request("/video_to_hdr", {
-          method: "POST", submission: true,
+          method: "POST", submission: true, runwayUsageTag,
           body: { model: "ruby", videoUri: input.videoUri, outputFormat }
         });
         return { taskId: taskId(submitted.id), status: "queued" };
@@ -502,7 +506,7 @@ export function createRunwayCloudVideoAdapter({
         const sharpen = bounded(input.sharpen, "Sharpen");
         const smartGrain = bounded(input.smartGrain, "Smart grain");
         const submitted = await request("/video_upscale", {
-          method: "POST", submission: true,
+          method: "POST", submission: true, runwayUsageTag,
           body: {
             model: selectedModel, videoUri: input.videoUri, resolution, flavor,
             ...(creativity !== undefined ? { creativity } : {}),
@@ -590,13 +594,13 @@ export function createRunwayCloudVideoAdapter({
         } else {
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
-        const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
+        const submitted = await request("/video_to_video", { method: "POST", submission: true, runwayUsageTag, body });
         return { taskId: taskId(submitted.id), status: "queued" };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
         await assertActualCostReady();
-        const submitted = await request(requestPlan.endpoint, { method: "POST", submission: true, body: requestPlan.body });
+        const submitted = await request(requestPlan.endpoint, { method: "POST", submission: true, runwayUsageTag, body: requestPlan.body });
         return { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: new Date().toISOString() } };
       }
 
@@ -667,7 +671,7 @@ export function createRunwayCloudVideoAdapter({
       }
       const submitted = await request(imageToVideo ? "/image_to_video" : "/text_to_video", {
         method: "POST",
-        submission: true,
+        submission: true, runwayUsageTag,
         body: payload
       });
       return { taskId: taskId(submitted.id), status: "queued" };
