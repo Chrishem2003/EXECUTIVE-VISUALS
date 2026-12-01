@@ -38,6 +38,10 @@ CREATE INDEX IF NOT EXISTS ev_provider_audio_reconcile_lease_idx
   ON executive_visuals.provider_audio_submissions(reconcile_lease_expires_at)
   WHERE reconcile_lease_token IS NOT NULL;
 
+DROP POLICY IF EXISTS provider_audio_worker_runtime_scope ON executive_visuals.provider_audio_submissions;
+CREATE POLICY provider_audio_worker_runtime_scope ON executive_visuals.provider_audio_submissions
+ FOR ALL TO executive_visuals_worker_login USING (true) WITH CHECK (true);
+
 CREATE TABLE IF NOT EXISTS executive_visuals.provider_audio_webhook_events (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  event_key text NOT NULL UNIQUE CHECK(event_key ~ '^[a-f0-9]{64}$'),
@@ -74,7 +78,6 @@ CREATE INDEX IF NOT EXISTS ev_provider_audio_webhook_lease_idx
  WHERE state='processing';
 
 ALTER TABLE executive_visuals.provider_audio_webhook_events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE executive_visuals.provider_audio_webhook_events FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON executive_visuals.provider_audio_webhook_events FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON executive_visuals.provider_audio_submissions FROM PUBLIC,anon,authenticated;
 
@@ -228,7 +231,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.record_dubbing_submission_v1(
  p_quote_id text,p_reservation_id text,p_rate_card_version text
 )
 RETURNS TABLE(submission_id uuid,created boolean)
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_id uuid; v_inserted integer;
@@ -308,7 +311,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.persist_dubbing_submission_v1(
  p_provider_project_id text,p_provider_language_id text
 )
 RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
@@ -371,7 +374,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.get_dubbing_task_v1(
  p_provider_project_id text,p_provider_language_id text,p_owner_id uuid,p_project_scope_id uuid
 )
 RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE sql STABLE
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
  SELECT jsonb_build_object(
@@ -393,7 +396,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.resolve_dubbing_project_v1(
  p_provider_project_id text,p_owner_id uuid,p_project_scope_id uuid
 )
 RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE sql STABLE
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
  SELECT jsonb_build_object(
@@ -412,7 +415,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.find_dubbing_task_by_provider_ids_v
  p_provider_project_id text,p_provider_language_id text
 )
 RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE sql STABLE
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
  SELECT jsonb_build_object(
@@ -433,7 +436,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.claim_dubbing_completion_v1(
  p_provider_project_id text,p_provider_language_id text,p_owner_id uuid,p_project_scope_id uuid
 )
 RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
@@ -460,7 +463,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.mark_dubbing_task_state_v1(
  p_provider_language_id text,p_state text,p_output_asset_id uuid,p_error_code text
 )
 RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
@@ -489,7 +492,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.mark_dubbing_project_state_v1(
  p_provider_project_id text,p_state text
 )
 RETURNS integer
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
@@ -518,7 +521,7 @@ RETURNS TABLE(
  source_audio_seconds numeric,reservation_id text,operation text,
  request_hash text,rate_card_version text,state text,lease_token uuid
 )
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 BEGIN
@@ -557,7 +560,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.finish_dubbing_reconciliation_task_
  p_task_id uuid,p_worker_id text,p_lease_token uuid,p_status text,p_error_code text DEFAULT NULL
 )
 RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER
+LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
