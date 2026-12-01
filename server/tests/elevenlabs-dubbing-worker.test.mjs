@@ -82,7 +82,7 @@ test("webhook ingress fails closed when durable persistence does not acknowledge
 });
 test("worker uses the authoritative completion adapter and acknowledges a completed language event",async()=>{
  const repository=eventRepository();
- repository.setNext({id:"event-1",event_key:"a".repeat(64),event_type:"dubbing_language_completed",provider_project_id:providerProjectId,provider_language_id:languageId});
+ repository.setNext({id:"event-1",lease_token:"lease-1",event_key:"a".repeat(64),event_type:"dubbing_language_completed",provider_project_id:providerProjectId,provider_language_id:languageId});
  const calls=[];
  const audioAdapter={provider:"elevenlabs",completeDubbing:async input=>{calls.push(input);return {status:"completed",settled:true,assetId:"private-asset"};},getDubbingStatus:async()=>({status:"completed",outputsAvailable:true})};
  const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter});
@@ -93,7 +93,7 @@ test("worker uses the authoritative completion adapter and acknowledges a comple
 });
 test("worker records project readiness without trusting arbitrary provider output URLs",async()=>{
  const repository=eventRepository();
- repository.setNext({id:"event-2",event_key:"b".repeat(64),event_type:"dubbing_project_ready",provider_project_id:providerProjectId,provider_language_id:null});
+ repository.setNext({id:"event-2",lease_token:"lease-1",event_key:"b".repeat(64),event_type:"dubbing_project_ready",provider_project_id:providerProjectId,provider_language_id:null});
  const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({status:"completed",settled:true}),getDubbingStatus:async()=>({})}});
  const result=await worker.runEventCycle();
  assert.equal(result.status,"processed");
@@ -101,7 +101,7 @@ test("worker records project readiness without trusting arbitrary provider outpu
 });
 test("provider language failure is quarantined for financial reconciliation rather than auto-refunded",async()=>{
  const repository=eventRepository();
- repository.setNext({id:"event-3",event_key:"c".repeat(64),event_type:"dubbing_language_failed",provider_project_id:providerProjectId,provider_language_id:languageId});
+ repository.setNext({id:"event-3",lease_token:"lease-1",event_key:"c".repeat(64),event_type:"dubbing_language_failed",provider_project_id:providerProjectId,provider_language_id:languageId});
  const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({}),getDubbingStatus:async()=>({})}});
  const result=await worker.runEventCycle();
  assert.equal(result.status,"processed");
@@ -110,7 +110,7 @@ test("provider language failure is quarantined for financial reconciliation rath
 });
 test("worker retries an early completion event instead of settling before provider output is ready",async()=>{
  const repository=eventRepository();
- repository.setNext({id:"event-4",event_key:"d".repeat(64),event_type:"dubbing_language_completed",provider_project_id:providerProjectId,provider_language_id:languageId});
+ repository.setNext({id:"event-4",lease_token:"lease-1",event_key:"d".repeat(64),event_type:"dubbing_language_completed",provider_project_id:providerProjectId,provider_language_id:languageId});
  const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({status:"processing",settled:false}),getDubbingStatus:async()=>({})}});
  const result=await worker.runEventCycle();
  assert.equal(result.status,"retry");
