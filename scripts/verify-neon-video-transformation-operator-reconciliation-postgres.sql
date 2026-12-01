@@ -155,6 +155,58 @@ insert into executive_visuals.video_transformation_submission_operator_reviews(
  'Independent reviewer confirms the account, time window and absence evidence.',clock_timestamp()
 );
 
+-- Give the absence case a real customer-credit reservation so the RPC must release
+-- the existing hold exactly once, restore the balance and free the budget reservation.
+insert into executive_visuals.billing_credit_accounts(owner_id)
+ values('f1000001-1000-4000-8000-000000000001') on conflict(owner_id) do nothing;
+insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,idempotency_key,description)
+ values('f1000001-1000-4000-8000-000000000001',1000,'grant','batch207-credit-grant','Disposable CI test credit grant');
+insert into executive_visuals.video_generation_budget_policies(
+ id,owner_id,project_id,provider,model,currency,spend_limit_amount,max_per_job_amount,
+ reserved_amount,spent_amount,rolling_24h_request_limit,enabled
+) values(
+ 'f2000010-2000-4000-8000-000000000010',
+ 'f1000001-1000-4000-8000-000000000001',
+ 'f1000002-1000-4000-8000-000000000002',
+ 'runway','aleph2','USD',10,1,0.0002,0,10,true
+);
+insert into executive_visuals.billing_credit_reservations(
+ id,owner_id,job_id,idempotency_key,reserved_credits
+) values(
+ 'f2000011-2000-4000-8000-000000000011',
+ 'f1000001-1000-4000-8000-000000000001',
+ 'f2000003-2000-4000-8000-000000000003',
+ 'video-transformation:f2000003-2000-4000-8000-000000000003',100
+);
+insert into executive_visuals.billing_credit_ledger(
+ owner_id,amount,event_type,reference_id,idempotency_key,description
+) values(
+ 'f1000001-1000-4000-8000-000000000001',-100,'generation_reserve',
+ 'f2000003-2000-4000-8000-000000000003',
+ 'credit-reserve:video-transformation:f2000003-2000-4000-8000-000000000003',
+ 'Disposable CI test customer-credit reservation'
+);
+insert into executive_visuals.video_transformation_financial_reservations(
+ id,job_id,task_id,plan_id,owner_id,project_id,adapter_id,provider,model,currency,
+ reserved_amount_micros,policy_id,reserved_amount,credit_reservation_id,reserved_credits,
+ idempotency_key,quote_evidence
+) values(
+ 'f2000012-2000-4000-8000-000000000012',
+ 'f2000003-2000-4000-8000-000000000003',
+ 'f2000005-2000-4000-8000-000000000005',
+ 'f2000004-2000-4000-8000-000000000004',
+ 'f1000001-1000-4000-8000-000000000001',
+ 'f1000002-1000-4000-8000-000000000002',
+ 'runway:aleph2','runway','aleph2','USD',200,
+ 'f2000010-2000-4000-8000-000000000010',0.0002,
+ 'f2000011-2000-4000-8000-000000000011',100,
+ 'video-transformation:f2000003-2000-4000-8000-000000000003',
+ '{"currency":"USD","policyVersion":"neon-customer-credit-v1","creditsPerUsd":500000,"providerCostBudgetMicros":200,"reservedCustomerCredits":100}'::jsonb
+);
+insert into executive_visuals.video_generation_usage_reservations(job_id,owner_id,provider,model,capability)
+ values('f2000003-2000-4000-8000-000000000003',
+ 'f1000001-1000-4000-8000-000000000001','runway','aleph2','video.transform');
+
 insert into executive_visuals.video_transformation_submission_operator_review_events(
  review_id,actor_id,event_type,evidence_reference,evidence_sha256,rationale
 ) values
@@ -178,6 +230,37 @@ begin
 end $$;
 
 set local role executive_visuals_worker_login;
+do $
+declare result record; replay_result record;
+begin
+ select * into result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
+  'f2000003-2000-4000-8000-000000000003',
+  'f2000005-2000-4000-8000-000000000005',
+  'worker-batch206',
+  'f200000c-2000-4000-8000-00000000000c',
+  'f1000001-1000-4000-8000-000000000001',
+  'f1000002-1000-4000-8000-000000000002'
+ );
+ if result.resolved is distinct from true or result.released is distinct from true
+  or result.release_id is null or result.replayed is distinct from false then
+  raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_FAILED';
+ end if;
+ select * into replay_result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
+  'f2000003-2000-4000-8000-000000000003',
+  'f2000005-2000-4000-8000-000000000005',
+  'worker-batch206',
+  'f200000c-2000-4000-8000-00000000000c',
+  'f1000001-1000-4000-8000-000000000001',
+  'f1000002-2000-4000-8000-000000000002'
+ );
+ if replay_result.resolved is distinct from true or replay_result.released is distinct from true
+  or replay_result.release_id is distinct from result.release_id or replay_result.replayed is distinct from true then
+  raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_REPLAY_FAILED';
+ end if;
+end $;
+reset role;
+
+
 do $$
 declare result record;
 begin
@@ -236,6 +319,46 @@ begin
  select state,provider_task_id into absence_task_state,absence_provider_task
   from executive_visuals.video_transformation_tasks
   where id='f2000005-2000-4000-8000-000000000005';
+ if (select state from executive_visuals.video_transformation_submission_receipts
+  where id='f2000007-2000-4000-8000-000000000007')<>'rejected'
+  or (select state from executive_visuals.video_transformation_tasks
+  where id='f2000005-2000-4000-8000-000000000005')<>'failed'
+  or (select error_code from executive_visuals.video_transformation_tasks
+  where id='f2000005-2000-4000-8000-000000000005')<>'PROVIDER_TASK_ABSENCE_CONFIRMED'
+  or (select provider_task_id from executive_visuals.video_transformation_tasks
+  where id='f2000005-2000-4000-8000-000000000005') is not null then
+  raise exception 'BATCH207_ABSENCE_TERMINAL_STATE_INVALID';
+ end if;
+ if (select state from executive_visuals.video_transformation_financial_reservations
+  where job_id='f2000003-2000-4000-8000-000000000003')<>'released'
+  or (select state from executive_visuals.billing_credit_reservations
+  where job_id='f2000003-2000-4000-8000-000000000003')<>'released'
+  or (select reserved_amount from executive_visuals.video_generation_budget_policies
+  where id='f2000010-2000-4000-8000-000000000010')<>0
+  or (select count(*) from executive_visuals.video_generation_usage_reservations
+  where job_id='f2000003-2000-4000-8000-000000000003')<>0
+  or (select count(*) from executive_visuals.video_transformation_settlement_receipts
+  where job_id='f2000003-2000-4000-8000-000000000003' and action='released')<>1
+  or (select count(*) from executive_visuals.billing_credit_ledger
+  where owner_id='f1000001-1000-4000-8000-000000000001'
+   and idempotency_key='credit-release:f2000011-2000-4000-8000-000000000011')<>1 then
+  raise exception 'BATCH207_CREDIT_RELEASE_LEDGER_INVALID';
+ end if;
+ if (select coalesce(sum(amount),0) from executive_visuals.billing_credit_ledger
+  where owner_id='f1000001-1000-4000-8000-000000000001')<>1000 then
+  raise exception 'BATCH207_CUSTOMER_CREDIT_BALANCE_NOT_RESTORED';
+ end if;
+ if (select count(*) from executive_visuals.video_transformation_submission_operator_review_events
+  where review_id='f2000008-2000-4000-8000-000000000008' and event_type='absence_resolved'
+   and worker_id='worker-batch206')<>1 then
+  raise exception 'BATCH207_ABSENCE_AUDIT_EVENT_MISSING';
+ end if;
+ if has_function_privilege('executive_visuals_api_login',
+  'executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)','EXECUTE')
+  or not has_function_privilege('executive_visuals_worker_login',
+  'executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)','EXECUTE') then
+  raise exception 'BATCH207_ABSENCE_RPC_ROLE_GRANTS_INVALID';
+ end if;
  select count(*) into events
   from executive_visuals.video_transformation_submission_operator_review_events
   where review_id='f1000008-1000-4000-8000-000000000008' and event_type='reconciled'
