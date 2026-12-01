@@ -412,4 +412,53 @@ BEGIN
   IF events <> 2 THEN RAISE EXCEPTION 'expected exactly two approval/requeue events, got %',events; END IF;
 END $batch184$;
 
+
+-- Personal workflows are approvable only by their owner.
+INSERT INTO executive_visuals.jobs(
+  id,owner_id,job_type,status,input,lease_owner,lease_token,lease_expires_at
+) VALUES (
+  '45454545-4545-4545-8545-454545454545',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'workflow.execute','processing',
+  '{"runId":"44444444-4444-4444-8444-444444444444"}'::jsonb,
+  'personal-approval-worker','47474747-4747-4747-8747-474747474747',
+  clock_timestamp()+interval '10 minutes'
+);
+INSERT INTO executive_visuals.workflow_runs(id,job_id,owner_id,status)
+VALUES (
+  '44444444-4444-4444-8444-444444444444',
+  '45454545-4545-4545-8545-454545454545',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','awaiting_approval'
+);
+INSERT INTO executive_visuals.workflow_node_runs(id,run_id,node_id,status,attempt)
+VALUES (
+  '46464646-4646-4646-8646-464646464646',
+  '44444444-4444-4444-8444-444444444444','personal-approval-checkpoint','awaiting_approval',0
+);
+SET ROLE service_role;
+DO $batch184$
+DECLARE ok boolean;
+BEGIN
+  ok := executive_visuals.approve_workflow_node_v1(
+    '44444444-4444-4444-8444-444444444444',
+    'personal-approval-checkpoint',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '48484848-4848-4848-8848-484848484848'
+  );
+  IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'personal workflow owner approval was not accepted'; END IF;
+END $batch184$;
+RESET ROLE;
+DO $batch184$
+DECLARE j executive_visuals.jobs%ROWTYPE; r executive_visuals.workflow_runs%ROWTYPE;
+  n executive_visuals.workflow_node_runs%ROWTYPE;
+BEGIN
+  SELECT * INTO j FROM executive_visuals.jobs WHERE id='45454545-4545-4545-8545-454545454545';
+  SELECT * INTO r FROM executive_visuals.workflow_runs WHERE id='44444444-4444-4444-8444-444444444444';
+  SELECT * INTO n FROM executive_visuals.workflow_node_runs WHERE id='46464646-4646-4646-8646-464646464646';
+  IF j.status <> 'queued' OR j.lease_token IS NOT NULL OR r.status <> 'queued'
+    OR n.status <> 'completed' OR n.output->>'approved' <> 'true' THEN
+    RAISE EXCEPTION 'personal workflow owner approval did not atomically resume the run';
+  END IF;
+END $batch184$;
+
 \echo 'Lease-fenced workflow PostgreSQL integration checks passed.'
