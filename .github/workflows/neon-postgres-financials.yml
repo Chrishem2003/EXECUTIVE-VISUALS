@@ -216,6 +216,7 @@ jobs:
         run: npm run verify:neon-postgres
       - name: Verify workflow asset tenant and recovery contract tests
         run: npm run verify:neon-tenant-recovery
+      # Uses the committed isolated project/branch/endpoint allowlist; production-capable project IDs must fail closed.
       - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
         run: npm run verify:neon-staging-identity
       - name: Verify Neon branchable Object Storage recovery runbook and safety gates
