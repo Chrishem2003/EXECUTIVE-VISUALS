@@ -1,5 +1,5 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const HASH=/^[a-f0-9]{64}$/i;
+const HASH=/^[a-f0-9]{64}$/;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const text=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is required and must be bounded.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");return value.trim();};
 function validateActor(actorId){if(!UUID.test(String(actorId||"")))throw fail("Operator identity must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_REQUIRED");}
