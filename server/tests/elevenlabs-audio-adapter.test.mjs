@@ -442,7 +442,8 @@ test("prepaid first-language retry reuses the original reservation and never cre
   };},
   fetchImpl:async(url,options={})=>{
    calls.provider.push({url,method:options.method,body:options.body});
-   return{ok:true,status:201,headers:{get:()=>null},json:async()=>({language_id:"lang_retry_123",status:"queued"})};
+   return{ok:true,status:options.method==="POST"?201:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language")?
+    {language_id:"lang_retry_123",status:"queued"}:{status:"ready"}};
   }
  });
  const result=await adapter.retryDubbingLanguage({providerProjectId:"proj_123456",sourceAssetId:"private-source",
