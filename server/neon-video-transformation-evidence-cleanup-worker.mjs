@@ -1,5 +1,8 @@
 import {randomUUID} from "node:crypto";
 
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EVIDENCE_PATH=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\/operator-reviews\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(jpg|png|webp|pdf|txt|vtt|json)$/i;
+
 export function createNeonVideoTransformationEvidenceCleanupWorker({
  repository,storage,workerId="evidence-cleanup-"+randomUUID(),leaseSeconds=60,
  retryBaseSeconds=30,retryMaxSeconds=3600
@@ -19,6 +22,8 @@ export function createNeonVideoTransformationEvidenceCleanupWorker({
    const task=await repository.claim({workerId,leaseSeconds});
    if(!task)return Object.freeze({claimed:false,finished:false,status:"idle"});
    try{
+    if(!UUID.test(String(task.actorId||""))||!EVIDENCE_PATH.test(String(task.objectPath||""))||!task.objectPath.toLowerCase().startsWith(task.actorId.toLowerCase()+"/"))
+     throw Object.assign(new Error("Cleanup lease contains an invalid actor-scoped evidence object key."),{code:"CLEANUP_OBJECT_SCOPE_INVALID"});
     await storage.remove(task.objectPath);
     const completed=await repository.complete({cleanupId:task.cleanupId,workerId,leaseToken:task.leaseToken});
     return Object.freeze({claimed:true,finished:completed,status:completed?"succeeded":"lease_lost"});
