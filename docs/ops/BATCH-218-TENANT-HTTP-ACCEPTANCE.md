@@ -5,7 +5,7 @@
 The new `server/tests/cloud-asset-tenant-http-integration.test.mjs` test boots the actual `server/index.mjs` HTTP server in an isolated temporary directory, registers four independent local-auth identities, and exercises real project-membership and asset routes.
 
 Coverage:
-- Owner creates a project and assigns editor and viewer roles.
+- Owner creates a project and assigns editor and viewer roles; editor upload is allowed.
 - Viewer can read the project, list project assets and download an authorized private asset.
 - Viewer cannot upload or delete project assets.
 - An unrelated account cannot read the project, list its assets, or download its object.
