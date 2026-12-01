@@ -42,3 +42,8 @@ test("pins every cleanup RPC search path and revokes PUBLIC execution",()=>{
  assert.equal(hardened.length,5);
  assert.match(migration,/from public,executive_visuals_api_login,executive_visuals_worker_login/);
 });
+
+test("anchors the cleanup object-key regex and closes its SQL literal",()=>{
+ assert.match(migration,/p_object_path !~ \('\^'\|\|p_actor_id::text\|\|'.*\|json\)\$'\)/);
+ assert.doesNotMatch(migration,/\|json\)\s*or p_reason/);
+});
