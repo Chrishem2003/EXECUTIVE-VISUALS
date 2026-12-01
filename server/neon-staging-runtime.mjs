@@ -330,7 +330,7 @@ export async function createNeonStagingRuntime({
       videoTransformations,
       createEvidenceCleanupRepository() {
         if (closed) throw new Error("Neon staging runtime is closed.");
-        return evidenceCleanupRepository;
+        return createNeonVideoTransformationEvidenceCleanupRepository({pool,authorizeOperator});
       },
       evidenceCleanupWorker,
       createOperatorReviewRepository({authorizeOperator}={}) {
