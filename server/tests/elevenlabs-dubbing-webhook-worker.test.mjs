@@ -43,15 +43,9 @@ test("repeated processing failure moves the event to reconciliation instead of i
 test("worker stops processing when its durable inbox lease cannot be renewed",async()=>{
  const f=fixture("dubbing_language_completed");
  f.worker=createElevenLabsDubbingWebhookWorker({
-  workerId:"dubbing-worker-test",
-  repository:{claim:async()=>f.event,renew:async()=>false,finish:async input=>f.calls.finish.push(input)},
-  audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>new Promise(resolve=>setTimeout(()=>resolve({status:"completed"}),15))}
- });
- // Use a short test-only lease heartbeat and a delayed provider completion.
- f.worker=createElevenLabsDubbingWebhookWorker({
   workerId:"dubbing-worker-test",leaseSeconds:15,heartbeatIntervalMs:1000,
   repository:{claim:async()=>f.event,renew:async()=>false,finish:async input=>f.calls.finish.push(input)},
-  audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({status:"completed"})}
+  audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>new Promise(resolve=>setTimeout(()=>resolve({status:"completed"}),1100))}
  });
  const result=await f.worker.runCycle();
  assert.equal(result.status,"lease_lost");
