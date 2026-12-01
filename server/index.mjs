@@ -1246,7 +1246,7 @@ export function createAppServer() {
         }
         fail(res,404,"OWNER_MFA_ROUTE_NOT_FOUND","Owner authenticator route not found.");return;
       }
-      if(path==="/api/me"&&req.method==="GET"){send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
+      if(path==="/api/me"&&req.method==="GET"){let operatorReview=false;if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&user.emailVerified===true){try{operatorReview=Boolean(await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:user.id}));}catch{operatorReview=false;}}send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),operatorReview,owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
       if(["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal"].includes(path)&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
         const body=await readJson(req,32*1024);
