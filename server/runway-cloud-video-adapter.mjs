@@ -59,12 +59,20 @@ export function createRunwayCloudVideoAdapter({
   ingestOutputs,
   resolveActualCost,
   assertActualCostReady,
+  supportedAleph2OutputFormats = ["mp4"],
   timeoutMs = 30000
 } = {}) {
   const selectedModel = String(model || "").trim();
   if (!["gen4.5", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(selectedModel)) {
     throw fail("This Runway cloud adapter supports only verified Gen-4.5, Seedance, Kling, Gemini Omni, Veo 3.1, Aleph2, Magnific and Ruby profiles.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
   }
+  if (!Array.isArray(supportedAleph2OutputFormats) || !supportedAleph2OutputFormats.length ||
+      supportedAleph2OutputFormats.some(format => !["mp4","prores","png_sequence","sdr_rec709_10bit"].includes(format)) ||
+      new Set(supportedAleph2OutputFormats).size !== supportedAleph2OutputFormats.length ||
+      !supportedAleph2OutputFormats.includes("mp4")) {
+    throw new Error("Aleph 2.0 output formats must be an explicit, unique allowlist containing MP4.");
+  }
+  const aleph2OutputFormatAllowlist = new Set(supportedAleph2OutputFormats);
   const key = String(apiKey || "").trim();
   if (typeof fetchImpl !== "function") throw new Error("Runway cloud adapter requires fetch.");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway timeout is invalid.");
@@ -531,6 +539,9 @@ export function createRunwayCloudVideoAdapter({
           const outputFormat = input.outputFormat ?? "mp4";
           if (!["mp4", "prores", "png_sequence", "sdr_rec709_10bit"].includes(outputFormat)) {
             throw fail("Aleph 2.0 output format is not supported by the Runway Dev video-to-video contract.", "RUNWAY_INPUT_INVALID");
+          }
+          if (!aleph2OutputFormatAllowlist.has(outputFormat)) {
+            throw fail("Aleph 2.0 output format is not verified as enabled for this connected Runway Dev account.", "RUNWAY_OUTPUT_FORMAT_NOT_VERIFIED");
           }
           if (outputFormat === "sdr_rec709_10bit") {
             const width = Number(input.sourceMetadata?.width), height = Number(input.sourceMetadata?.height);
