@@ -12,7 +12,7 @@ create or replace function executive_visuals.transition_video_transformation_tas
  p_task_id uuid,p_job_id uuid,p_worker_id text,p_lease_token uuid,p_expected_state text,p_next_state text,
  p_provider_task_id text default null,p_provider text default null,p_model text default null,
  p_error_code text default null,p_provider_status text default null
-) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $batch200$
 declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformation_tasks%rowtype;
 begin
  select * into j from executive_visuals.jobs where id=p_job_id and status='processing'
@@ -41,10 +41,10 @@ begin
   update executive_visuals.video_transformation_plans set status='failed',updated_at=clock_timestamp() where id=t.plan_id;
  end if;
  return true;
-end $;
+ end $batch200$;
 
 create or replace function executive_visuals.get_video_transformation_task_v1(p_task_id uuid,p_owner_id uuid,p_project_id uuid)
-returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $batch200$
  select jsonb_build_object('id',t.id,'planId',t.plan_id,'jobId',t.job_id,'ownerId',t.owner_id,'projectId',t.project_id,
   'requestHash',t.request_hash,'adapterId',t.adapter_id,'provider',t.provider,'model',t.model,'state',t.state,
   'providerTaskId',t.provider_task_id,'providerStatus',t.provider_status,'outputAssetId',t.output_asset_id,
@@ -54,7 +54,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
   'createdAt',t.created_at,'updatedAt',t.updated_at,'completedAt',t.completed_at)
  from executive_visuals.video_transformation_tasks t
  where t.id=p_task_id and t.owner_id=p_owner_id and t.project_id=p_project_id;
-$;
+ $batch200$;
 
 revoke all on function executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text) from public;
 revoke all on function executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid) from public;
@@ -401,10 +401,6 @@ begin
   evidence=proof,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=0,actual_credits=0,
   state='released',evidence=proof,settled_at=clock_timestamp() where id=fr.id;
- if proof->>'evidenceType'='verified_no_submission' then
-  delete from executive_visuals.video_generation_usage_reservations
-   where job_id=p_job_id and owner_id=j.owner_id and provider=fr.provider and model=fr.model;
- end if;
  if proof->>'evidenceType'='verified_no_submission' then
   delete from executive_visuals.video_generation_usage_reservations where job_id=p_job_id and owner_id=j.owner_id;
  end if;
