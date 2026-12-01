@@ -5,7 +5,7 @@ const stages=["transcribe","translate","glossary_review","dub","subtitle_timing"
 const hash=value=>createHash("sha256").update(value,"utf8").digest("hex");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const parseJson=value=>typeof value==="string"?JSON.parse(value):value;
-function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_scope_id,projectScopeId:r.project_scope_id,provider:r.provider,operation:r.operation,requestHash:r.request_hash,sourceAssetId:r.source_asset_id,targetLanguage:r.target_language,sourceLanguage:r.source_language,sourceAudioSeconds:Number(r.source_audio_seconds),quoteId:r.quote_id,reservationId:r.reservation_id,rateCardVersion:r.rate_card_version,state:r.state,providerProjectId:r.provider_project_id,providerLanguageId:r.provider_language_id,outputAssetId:r.output_asset_id,errorCode:r.error_code,completionClaimWorker:r.completion_claim_worker,completionClaimToken:r.completion_claim_token,completionLeaseExpiresAt:r.completion_lease_expires_at,completionAttemptCount:Number(r.completion_attempt_count)||0,completionCheckpoint:r.completion_checkpoint||"none",createdAt:r.created_at,updatedAt:r.updated_at}:null;}
+function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_scope_id,projectScopeId:r.project_scope_id,provider:r.provider,operation:r.operation,requestHash:r.request_hash,sourceAssetId:r.source_asset_id,targetLanguage:r.target_language,sourceLanguage:r.source_language,sourceAudioSeconds:Number(r.source_audio_seconds),quoteId:r.quote_id,reservationId:r.reservation_id,rateCardVersion:r.rate_card_version,parentRequestHash:r.parent_request_hash||null,retryAttempt:Number(r.retry_attempt)||0,prepaidRetryCount:Number(r.prepaid_retry_count)||0,state:r.state,providerProjectId:r.provider_project_id,providerLanguageId:r.provider_language_id,outputAssetId:r.output_asset_id,errorCode:r.error_code,completionClaimWorker:r.completion_claim_worker,completionClaimToken:r.completion_claim_token,completionLeaseExpiresAt:r.completion_lease_expires_at,completionAttemptCount:Number(r.completion_attempt_count)||0,completionCheckpoint:r.completion_checkpoint||"none",createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function localeRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_id,sourceAssetId:r.source_asset_id,sourceLocale:r.source_locale,targetLocale:r.target_locale,glossaryVersion:r.glossary_version,voiceConsentRef:r.voice_consent_ref,stages:parseJson(r.stages_json)||[],stageOutputs:parseJson(r.stage_outputs_json)||{},revision:Number(r.revision),createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function vectorRow(r){return r?{id:r.id,projectId:r.project_id,title:r.title,revision:Number(r.revision),svg:r.svg_text,contentHash:r.content_hash,width:Number(r.width),height:Number(r.height),createdAt:r.created_at}:null;}
 function assertUuid(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","BATCH178_ID_INVALID");}
@@ -22,11 +22,16 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
  const audio=Object.freeze({
   async recordDubbingSubmission(a={}){
    assertUuid(a.ownerId,"Owner ID");if(a.projectScopeId)assertUuid(a.projectScopeId,"Project ID");
-   try{const r=await scopedQuery(a.ownerId,`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,state)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'submitting') RETURNING id,state`,
-    [randomUUID(),a.ownerId,a.projectScopeId||null,a.provider,a.operation||"dubbing.create",a.requestHash,a.sourceAssetId,a.targetLanguage,a.sourceLanguage||null,a.sourceAudioSeconds,a.quoteId,a.reservationId,a.rateCardVersion]);
+   const operation=a.operation||"dubbing.create",retryAttempt=Number(a.retryAttempt)||0,parentRequestHash=a.parentRequestHash||null;
+   if(operation==="dubbing.language.retry"){
+    if(typeof parentRequestHash!=="string"||!/^[a-f0-9]{64}$/.test(parentRequestHash)||!Number.isInteger(retryAttempt)||retryAttempt<1||retryAttempt>20)
+     throw fail("Prepaid retry requires its original request hash and a bounded retry attempt.","ELEVENLABS_PREPAID_RETRY_INVALID");
+   }else if(parentRequestHash!==null||retryAttempt!==0)throw fail("Only prepaid first-language retry records may reference a parent request.","ELEVENLABS_PREPAID_RETRY_INVALID");
+   try{const r=await scopedQuery(a.ownerId,`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,parent_request_hash,retry_attempt,state)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'submitting') RETURNING id,state`,
+    [randomUUID(),a.ownerId,a.projectScopeId||null,a.provider,operation,a.requestHash,a.sourceAssetId,a.targetLanguage,a.sourceLanguage||null,a.sourceAudioSeconds,a.quoteId,a.reservationId,a.rateCardVersion,parentRequestHash,retryAttempt]);
     return {created:true,id:r.rows[0].id,state:r.rows[0].state};
-   }catch(error){if(error.code==="23505")throw fail("This exact dubbing request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");throw error;}
+   }catch(error){if(error.code==="23505")throw fail("This exact dubbing request or prepaid retry already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");throw error;}
   },
   async markDubbingSubmissionFailure({ownerId,requestHash,state="failed",errorCode="ELEVENLABS_SUBMISSION_FAILED"}={}){
    assertUuid(ownerId,"Owner ID");
@@ -46,7 +51,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async getDubbingProject({providerProjectId,ownerId,projectScopeId}={}){
    assertUuid(ownerId,"Owner ID");assertUuid(projectScopeId,"Project ID");
    if(typeof providerProjectId!=="string"||! /^[A-Za-z0-9_-]{1,120}$/.test(providerProjectId))throw fail("Provider dubbing project ID is invalid.","ELEVENLABS_PROJECT_INVALID");
-   const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' AND provider_project_id=$3 ORDER BY created_at ASC LIMIT 1",[ownerId,projectScopeId,providerProjectId]);
+   const r=await scopedQuery(ownerId,"SELECT p.*,(SELECT count(*)::integer FROM executive_visuals.provider_audio_submissions retry WHERE retry.owner_id=p.owner_id AND retry.provider=p.provider AND retry.parent_request_hash=p.request_hash AND retry.operation='dubbing.language.retry') AS prepaid_retry_count FROM executive_visuals.provider_audio_submissions p WHERE p.owner_id=$1 AND p.project_scope_id=$2 AND p.provider='elevenlabs' AND p.provider_project_id=$3 ORDER BY p.created_at ASC LIMIT 1",[ownerId,projectScopeId,providerProjectId]);
    const row=audioRow(r.rows[0]);
    return row?Object.freeze({...row,authorized:true}):null;
   },
