@@ -148,7 +148,7 @@ test("settles transformation customer credits only against durable task cost evi
    costEvidenceId:"runway-usage-digest",provider:"runway",model:"aleph2"}}]};
   return{rows:[{receipt_id:"a23e4567-e89b-42d3-a456-426614174000",credit_ledger_id:"b23e4567-e89b-42d3-a456-426614174000",
    balance:"8750",actual_credits:"157",replayed:false}]};
- }}}});
+ }} });
  const receipt=await repository.settleCustomerCredits({ownerId:owner,projectId:project,jobId:job,taskId:task,
   providerTaskId:"runway-task-1",actualCostMicros:1250000,currency:"USD",costEvidenceId:"runway-usage-digest",lease:worker});
  assert.equal(receipt.settled,true);assert.equal(receipt.receiptId,"a23e4567-e89b-42d3-a456-426614174000");
