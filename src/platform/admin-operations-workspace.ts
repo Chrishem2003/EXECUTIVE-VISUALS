@@ -187,9 +187,56 @@ export async function loadAdminOperationsWorkspace(){
 }
 function paint(){const view=document.querySelector<HTMLElement>("#view");if(view?.dataset.adminOperations==="true")view.innerHTML=renderAdminOperationsWorkspace();}
 export function initAdminOperationsWorkspace(){
- document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
+ document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]")||target.closest("[data-operator-review-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
  document.addEventListener("submit",async event=>{
   const target=event.target as HTMLElement;
+  const openReviewForm=target.closest<HTMLFormElement>("[data-operator-review-open]");
+  if(openReviewForm){
+   event.preventDefault();
+   const values=new FormData(openReviewForm),receiptId=String(values.get("receiptId")||""),
+    decision=String(values.get("decision")||""),providerTaskId=String(values.get("providerTaskId")||"").trim(),
+    evidenceType=String(values.get("evidenceType")||"").trim(),rationale=String(values.get("rationale")||"").trim(),
+    file=values.get("evidenceFile");
+   if(!(file instanceof File)||!["provider_task_found","provider_absence_confirmed"].includes(decision)||
+      (decision==="provider_task_found"&&!providerTaskId)||rationale.length<12){
+    state.operatorReviewMessage="Choose a valid evidence file, finding and rationale. A provider task ID is required when a task was found.";paint();return;
+   }
+   const button=openReviewForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(button)button.disabled=true;
+   try{
+    state.operatorReviewMessage="Uploading private evidence and verifying the stored bytes…";paint();
+    const evidence=await uploadOperatorEvidence({receiptId,purpose:"opening",file});
+    await apiRequest("/api/admin/operations/transformation-reviews",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+     receiptId,decision,providerTaskId:decision==="provider_task_found"?providerTaskId:null,
+     evidenceType,evidenceReference:evidence.evidenceReference,evidenceSha256:evidence.sha256,rationale
+    })});
+    state.operatorReviewMessage="Evidence verified and review opened. A different AAL2 operator must make the independent decision.";
+    openReviewForm.reset();await loadAdminOperationsWorkspace();
+   }catch(error){state.operatorReviewMessage=error instanceof Error?error.message:"Evidence upload or review opening failed.";if(button)button.disabled=false;paint();}
+   return;
+  }
+  const decisionForm=target.closest<HTMLFormElement>("[data-operator-review-decision]");
+  if(decisionForm){
+   event.preventDefault();
+   const values=new FormData(decisionForm),reviewId=String(values.get("reviewId")||""),
+    receiptId=String(values.get("receiptId")||""),decision=String(values.get("decision")||""),
+    rationale=String(values.get("rationale")||"").trim(),file=values.get("evidenceFile");
+   if(!(file instanceof File)||!["approved","rejected"].includes(decision)||rationale.length<12){
+    state.operatorReviewMessage="Choose an independent evidence file, decision and rationale.";paint();return;
+   }
+   const button=decisionForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(button)button.disabled=true;
+   try{
+    state.operatorReviewMessage="Uploading and verifying independent reviewer evidence…";paint();
+    const evidence=await uploadOperatorEvidence({receiptId,reviewId,purpose:"decision",file});
+    await apiRequest("/api/admin/operations/transformation-reviews/"+encodeURIComponent(reviewId)+"/decision",{
+     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+      decision,evidenceReference:evidence.evidenceReference,evidenceSha256:evidence.sha256,rationale
+     })
+    });
+    state.operatorReviewMessage="Independent two-person decision recorded. The fenced worker will reconcile the approved outcome.";
+    await loadAdminOperationsWorkspace();
+   }catch(error){state.operatorReviewMessage=error instanceof Error?error.message:"Independent review decision failed.";if(button)button.disabled=false;paint();}
+   return;
+  }
   const accessForm=target.closest<HTMLFormElement>("[data-admin-user-access]");
   if(accessForm){
    event.preventDefault();
