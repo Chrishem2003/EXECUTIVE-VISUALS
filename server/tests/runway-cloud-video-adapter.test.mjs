@@ -187,7 +187,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
         }), { status: 200 });
       }
       if (target.startsWith("https://uploads.runway.example/")) return new Response(null, { status: 204 });
-      if (target.endsWith("/video_to_video")) return new Response(JSON.stringify({ id }), { status: 200 });
+      if (target.endsWith("/video_to_video")) return new Response(JSON.stringify({ id, estimatedCost: { credits: 224 } }), { status: 200 });
       throw new Error("unexpected URL " + target);
     }
   });
@@ -200,7 +200,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
   assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
   const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(submitted, { taskId: id, status: "queued", estimatedCostCredits: 224 });
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
