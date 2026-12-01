@@ -156,7 +156,7 @@ test("persists a durable cleanup intent when immediate deletion of an unregister
  const cleanup=calls.find(x=>x.type==="cleanupEnqueue");
  assert.ok(cleanup,"failed compensation must be recorded durably");
  assert.equal(cleanup.args.actorId,"11111111-1111-4111-8111-111111111111");
- assert.match(cleanup.args.objectPath,/^11111111-1111-4111-8111-111111111111\\/operator-reviews\\/22222222-2222-4222-8222-222222222222\\//);
+ assert.ok(cleanup.args.objectPath.startsWith("11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/"));
  assert.equal(cleanup.args.reason,"NEON_STORAGE_HTTP_503");
 });
 
