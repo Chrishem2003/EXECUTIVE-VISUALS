@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonVideoTransformationOperatorReviewApi} from "../neon-video-transformation-operator-review-api.mjs";
 
-function fixture({ready=true,verify=true}={}){
+function fixture({ready=true,verify=true,uploadError=null}={}){
  const calls=[];
  const runtime={
   storage:{
    checkReadiness:async()=>{calls.push({type:"storageReady"});return{ready:true};},
-   upload:async(objectPath,bytes,contentType)=>{calls.push({type:"upload",objectPath,size:bytes.byteLength,contentType});},
+   upload:async(objectPath,bytes,contentType)=>{calls.push({type:"upload",objectPath,size:bytes.byteLength,contentType});if(uploadError)throw uploadError;},
    verifyObject:async(objectPath,expected)=>{calls.push({type:"verify",objectPath,expected});return verify?{size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType}:{size:expected.expectedSize,sha256:"0".repeat(64),contentType:expected.contentType};},
    createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
    remove:async objectPath=>{calls.push({type:"remove",objectPath});return true;}
@@ -129,4 +129,18 @@ test("rejects actual NUL bytes in plain-text evidence before any object storage 
   purpose:"opening",bytes,contentType:"text/plain"}),
   error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
  assert.equal(calls.some(x=>x.type==="upload"),false);
+});
+
+test("compensates a possibly committed object when the upload request times out",async()=>{
+ const {api,calls}=fixture({uploadError:Object.assign(new Error("connection reset after PUT"),{code:"NEON_STORAGE_TIMEOUT"})});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="NEON_STORAGE_TIMEOUT");
+ const upload=calls.find(x=>x.type==="upload");
+ const remove=calls.find(x=>x.type==="remove");
+ assert.ok(upload);
+ assert.ok(remove,"must attempt deletion because the PUT may have committed before the connection failed");
+ assert.equal(remove.objectPath,upload.objectPath);
+ assert.equal(calls.some(x=>x.type==="registerEvidence"),false);
 });
