@@ -170,7 +170,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    const evidenceId=resolved.evidenceReference||resolved.evidenceId;
    if(typeof evidenceId!=="string"||!evidenceId.trim())
     throw fail("Runway usage evidence omitted its authoritative evidence reference.","VIDEO_TRANSFORM_COST_UNVERIFIED");
-   return {actualCostMicros,currency:resolved.currency,evidenceId};
+   return {actualCostMicros,currency:resolved.currency,evidenceId,evidenceType:"provider_usage_reconciliation"};
   }
  });
 }
