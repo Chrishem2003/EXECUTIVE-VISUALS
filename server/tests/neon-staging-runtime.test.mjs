@@ -498,6 +498,9 @@ test("composes a separately gated Neon transformation worker and dispatches only
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
   transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
  const status=await runtime.checkReadiness();
+ assert.equal(status.videoTransformations.repository.ready,true,JSON.stringify(status.videoTransformations.repository));
+ assert.equal(status.queue.ready,true,JSON.stringify(status.queue));
+ assert.equal(status.storage.ready,true,JSON.stringify(status.storage));
  assert.equal(status.videoTransformations.workerConfigured,true);
  assert.equal(status.videoTransformations.workerReady,true);
  assert.deepEqual(status.videoTransformations.supportedAdapters,["runway-aleph2"]);
