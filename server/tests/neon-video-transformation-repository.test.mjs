@@ -42,24 +42,24 @@ test("rejects malformed plan identity, hash, duration and reference lists before
 
 test("approval requires a bounded estimate, covering budget and valid currency",async()=>{
  let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan:approved}]};}}});
- assert.equal((await repository.approvePlan({planId:plan,ownerId,estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"})).status,"approved");
+ assert.equal((await repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"})).status,"approved");
  assert.match(call.sql,/approve_video_transformation_plan_v1/);
- await assert.rejects(repository.approvePlan({planId:plan,ownerId,estimatedCostMicros:201,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}),/covering budget/);
+ await assert.rejects(repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:201,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}),/covering budget/);
 });
 
 test("plan reads require exact owner and project scope",async()=>{
  let values;const repository=createNeonVideoTransformationRepository({pool:{query:async(_sql,args)=>{values=args;return{rows:[{plan:approved}]};}}});
- assert.deepEqual(await repository.get(plan,{ownerId,projectId}),approved);
+ assert.deepEqual(await repository.get(plan,{ownerId:owner,projectId:project}),approved);
  assert.deepEqual(values,[plan,owner,project]);
  const hidden=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plan:null}]})}});
- assert.equal(await hidden.get(plan,{ownerId,projectId}),null);
+ assert.equal(await hidden.get(plan,{ownerId:owner,projectId:project}),null);
 });
 
 test("reserves one durable task against the active job lease and replays its persisted state",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
  }}});
- const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId,projectId,requestHash:hash,lease:worker});
+ const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId,requestHash:hash,lease:worker});
  assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null});
  assert.match(calls[0].sql,/reserve_video_transformation_task_v1/);
  assert.deepEqual(calls[0].values,[job,"worker-a",lease,plan,owner,project,hash]);
@@ -71,7 +71,7 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
   if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
   return{rows:[{changed:true}]};
  }}});
- await repository.tasks.reserveSubmission({planId:plan,ownerId,projectId,requestHash:hash,lease:worker});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  assert.match(calls[2].sql,/transition_video_transformation_task_v1/);
  assert.deepEqual(calls[2].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
@@ -83,14 +83,14 @@ test("provider submission uncertainty is persisted instead of resubmitted",async
   if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"submitting"}}]};
   return{rows:[{changed:true}]};
  }}});
- await repository.tasks.reserveSubmission({planId:plan,ownerId,projectId,requestHash:hash,lease:worker});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmissionUnknown(task,{code:"VIDEO_GATEWAY_TIMEOUT"},worker),true);
  assert.deepEqual(calls.at(-1).values.slice(4,10),["submitting","submission_unknown",null,null,null,"VIDEO_GATEWAY_TIMEOUT"]);
 });
 
 test("successful task settlement carries exact output, actual cost and evidence under the active lease",async()=>{
  let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{changed:true}]};}}});
- await repository.tasks.reserveSubmission({planId:plan,ownerId,projectId,requestHash:hash,lease:worker});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSucceeded(task,{outputAssetId:output,actualCostMicros:125,currency:"USD",
   costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence"},worker),true);
  assert.match(call.sql,/succeed_video_transformation_task_v1/);
