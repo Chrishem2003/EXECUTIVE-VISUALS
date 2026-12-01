@@ -31,6 +31,8 @@ function eventRepository(){
    events.push({...input,id:"event-"+events.length});return {inserted:true};
   },
   claimDubbingWebhookEvent:async()=>next,
+  assertDubbingWebhookEventLease:async()=>true,
+  renewDubbingWebhookEventLease:async()=>true,
   setNext:event=>{next=event;},
   finishDubbingWebhookEvent:async input=>processed.push(input),
   retryDubbingWebhookEvent:async input=>retried.push(input),
