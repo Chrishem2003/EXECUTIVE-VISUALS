@@ -118,7 +118,7 @@ test("sums charge and negative refund rows for an exact workspace generation", (
   assert.equal(summary.chargedCredits, 180);
   assert.equal(summary.refundedCredits, 50);
   assert.equal(summary.netCredits, 130);
-  assert.equal(summary.amountUsd, 1.3);
+  assert.equal("amountUsd" in summary, false);
   assert.equal(summary.transactionCount, 3);
 });
 
