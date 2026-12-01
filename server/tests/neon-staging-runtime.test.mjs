@@ -209,7 +209,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   await assert.rejects(runtime.startVideoWorker(), /worker, financial and private-storage readiness/);
   assert.equal(runtime.videoWorker !== null, true);
   await runtime.close();
-  assert.equal(ended, 0, "a supplied pool remains caller-owned when composition fails");
+  assert.equal(ended, 1);
 });
 
 test("Neon worker composition requires private storage and a complete authorization contract", async () => {
@@ -454,5 +454,5 @@ test("Neon staging runtime refuses to enable dubbing worker without a governed a
     env: { ...env, ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true" },
     pool
   }), /explicit governed audio-adapter composition/);
-  assert.equal(ended, 1);
+  assert.equal(ended, 0, "a supplied pool remains caller-owned when composition fails");
 });
