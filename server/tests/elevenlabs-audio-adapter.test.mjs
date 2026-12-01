@@ -107,3 +107,24 @@ test("ElevenLabs sound effects use exact model pricing, tenant scope, abort prop
  assert.equal(calls.settle[0].usage.billingUnit,"characters");
  assert.equal(calls.provider[0].method,"POST");
 });
+
+test("ElevenLabs refuses to guess sound-effect usage when the provider omits its character-cost receipt",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};
+ }});
+ await assert.rejects(()=>adapter.generateSoundEffect({ownerId,projectId,prompt:"An unmetered sound",modelId:"eleven_text_to_sound_v3"}),{code:"ELEVENLABS_USAGE_UNAVAILABLE"});
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.settle.length,0);
+ assert.equal(calls.release.length,0);
+});
+
+test("ElevenLabs sound effects may let the model choose duration when no duration is supplied",async()=>{
+ const {adapter,calls}=harness();
+ const result=await adapter.generateSoundEffect({ownerId,projectId,prompt:"A cinematic thunderclap"});
+ assert.equal(result.assetId,"private-asset-1");
+ assert.equal(calls.settle[0].usage.durationSeconds,null);
+ assert.equal(calls.settle[0].usage.characterCost,12);
+ assert.equal(JSON.parse(calls.provider[0].body).duration_seconds,undefined);
+});
