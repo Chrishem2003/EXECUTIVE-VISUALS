@@ -30,8 +30,8 @@ create table executive_visuals.video_transformation_submission_operator_reviews 
  check(review_rationale is null or char_length(review_rationale) between 12 and 2000),
  check(reviewed_by is null or reviewed_by<>opened_by)
 );
-create unique index ev_transform_operator_review_pending_uq
- on executive_visuals.video_transformation_submission_operator_reviews(receipt_id) where status='pending';
+create unique index ev_transform_operator_review_receipt_uq
+ on executive_visuals.video_transformation_submission_operator_reviews(receipt_id);
 create index ev_transform_operator_review_queue_idx
  on executive_visuals.video_transformation_submission_operator_reviews(status,created_at desc);
 create index ev_transform_operator_review_job_idx
@@ -117,12 +117,12 @@ begin
   end if;
  end if;
  select * into prior from executive_visuals.video_transformation_submission_operator_reviews
-  where receipt_id=p_receipt_id and status='pending' for update;
+  where receipt_id=p_receipt_id for update;
  if prior.id is not null then
   if prior.opened_by<>p_actor_id or prior.decision<>p_decision
    or prior.observed_provider_task_id is distinct from p_observed_provider_task_id
    or prior.evidence_sha256<>p_evidence_sha256 then
-   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_PENDING_CONFLICT';
+   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_ALREADY_EXISTS';
   end if;
   return query select prior.id,prior.status,true; return;
  end if;
