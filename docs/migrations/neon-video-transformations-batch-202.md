@@ -35,3 +35,10 @@ Runway's `POST /v1/organization/usage` returns daily/model aggregates. Tag filte
 - Apply only to disposable CI PostgreSQL until explicit isolated-staging approval.
 - Direct table access remains denied; RPCs are executable only by `executive_visuals_worker_login`.
 - Validate with `server/tests/neon-video-transformation-submission-migration.test.mjs`, repository/worker tests and PostgreSQL schema verification.
+
+
+## Runway cost-evidence boundary
+
+The official Runway task-detail example documents `estimatedCost.credits`; it does not guarantee a terminal per-task `cost.credits` field. The task-cost resolver accepts only an explicit, non-negative integer `cost.credits` on the exact terminal task receipt. If that field is absent, settlement remains unresolved. It never promotes `estimatedCost` or organization usage aggregates into `actualCostMicros`.
+
+The API-project `POST /v1/organization/usage` endpoint is a secondary reconciliation signal only: it reports daily/model totals, updates hourly, and tag buckets can count a multi-tag generation in more than one bucket. Even with a unique DB-issued job tag and one local submission receipt, this endpoint is not a per-task transaction ledger. Preserve its granularity in evidence and use it for variance investigation, not task settlement.
