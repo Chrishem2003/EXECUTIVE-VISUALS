@@ -71,7 +71,13 @@ export function createNeonVideoTransformationRepository({pool,quoteCustomerCredi
     [planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability,
      estimatedCustomerCredits,approvedCustomerCredits,quoteCustomerCredits.policyVersion,quoteCustomerCredits.creditsPerUsd]);
    const plan=result.rows?.[0]?.plan??null;
-   if(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.status!=="approved"||!object(plan.approval))throw fail("Neon transformation approval returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   if(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.status!=="approved"||!object(plan.approval)||
+      plan.approval.estimatedCustomerCredits!==estimatedCustomerCredits||
+      plan.approval.approvedCustomerCredits!==approvedCustomerCredits||
+      plan.approval.customerCreditPolicyVersion!==quoteCustomerCredits.policyVersion||
+      plan.approval.customerCreditsPerUsd!==quoteCustomerCredits.creditsPerUsd||
+      plan.approval.approvedBudgetMicros!==approvedBudgetMicros)
+    throw fail("Neon transformation approval returned an invalid or mismatched customer-credit policy receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return Object.freeze(plan);
   },
   async list({ownerId,projectId}={}){
