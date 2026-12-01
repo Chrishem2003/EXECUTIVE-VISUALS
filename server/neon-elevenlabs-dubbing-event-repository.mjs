@@ -49,6 +49,16 @@ export function createNeonElevenLabsDubbingEventRepository({pool}={}){
    }
    return Object.freeze({...row});
   },
+  async assertDubbingWebhookEventLease({eventId,workerId,leaseToken}={}){
+   if(!UUID.test(String(eventId||""))||!UUID.test(String(leaseToken||"")))throw new TypeError("Dubbing event ID and lease token must be UUIDs.");
+   const result=await query("select executive_visuals.assert_dubbing_webhook_event_lease_v1($1::uuid,$2,$3::uuid) as valid",[eventId,text(workerId,"Dubbing worker ID"),leaseToken]);
+   return result.rows?.[0]?.valid===true;
+  },
+  async renewDubbingWebhookEventLease({eventId,workerId,leaseToken,leaseSeconds=900}={}){
+   if(!UUID.test(String(eventId||""))||!UUID.test(String(leaseToken||""))||!Number.isInteger(leaseSeconds)||leaseSeconds<30||leaseSeconds>900)throw new TypeError("Dubbing event lease renewal input is invalid.");
+   const result=await query("select executive_visuals.renew_dubbing_webhook_event_lease_v1($1::uuid,$2,$3::uuid,$4) as renewed",[eventId,text(workerId,"Dubbing worker ID"),leaseToken,leaseSeconds]);
+   return result.rows?.[0]?.renewed===true;
+  },
   async finishDubbingWebhookEvent({eventId,workerId,leaseToken}={}){
    if(!UUID.test(String(eventId||""))||!UUID.test(String(leaseToken||"")))throw new TypeError("Dubbing event ID and lease token must be UUIDs.");
    const result=await query("select executive_visuals.finish_dubbing_webhook_event_v1($1::uuid,$2,$3::uuid) as changed",[eventId,text(workerId,"Dubbing worker ID"),leaseToken]);
