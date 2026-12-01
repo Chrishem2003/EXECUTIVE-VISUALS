@@ -71,6 +71,7 @@ export function createCloudVideoTransformationExecutor({
   if(!adapter||typeof adapter.submit!=="function"||typeof adapter.poll!=="function"||typeof adapter.download!=="function")
    throw fail("The approved transformation adapter is not registered.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
   const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[]});
+  try{
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
      prepared.sourceAsset.ownerId!==job.owner_id||prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
    throw fail("Private source-media authorization or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
@@ -113,6 +114,7 @@ export function createCloudVideoTransformationExecutor({
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
+  let submittedAt=task.submittedAt||task.submitted_at||null;
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
@@ -132,7 +134,7 @@ export function createCloudVideoTransformationExecutor({
    let submitted;
    try{
     await ensureLease(lease,signal);
-    submitted=await adapter.submit({request,prepared,signal,idempotencyKey:task.id});
+    submitted=await adapter.submit({request,prepared,job,plan,signal,idempotencyKey:task.id});
    }catch(error){
     await ensureLease(lease,signal);
     if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN"].includes(error?.code)){
@@ -144,12 +146,14 @@ export function createCloudVideoTransformationExecutor({
    }
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
-   await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability,submittedAt:submitted?.submittedAt||null},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   const persistedSubmission=typeof tasks.get==="function"?await tasks.get(task.id):null;
+   submittedAt=persistedSubmission?.submittedAt||persistedSubmission?.submitted_at||submitted?.submittedAt||null;
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
    await ensureLease(lease,signal);
-   result=await adapter.poll({taskId:providerTaskId,signal});
+   result=await adapter.poll({taskId:providerTaskId,job,signal});
    providerState=String(result?.status||"").toUpperCase();
    if(providerState==="SUCCEEDED")break;
    if(["FAILED","CANCELLED","CANCELED"].includes(providerState)){
@@ -164,12 +168,16 @@ export function createCloudVideoTransformationExecutor({
   }
   if(providerState!=="SUCCEEDED")throw fail("Transformation provider polling limit was reached; the task remains recoverable.","VIDEO_TRANSFORM_POLL_LIMIT");
   await ensureLease(lease,signal);
-  const output=await adapter.download({taskId:providerTaskId,result,signal});
+  const output=await adapter.download({taskId:providerTaskId,result,job,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
-  const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
+  const qa=await visualQa.inspect({request,source:prepared.sourceAsset,sourceMetadata:prepared.sourceMetadata,output,ownerId:job.owner_id,projectId:job.project_id,job,plan});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
    throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request});
+  const costSubmittedAt=submittedAt||job.created_at||job.createdAt||null;
+  if(adapter.provider==="runway"&&(!costSubmittedAt||!Number.isFinite(Date.parse(String(costSubmittedAt)))))
+   throw fail("Runway task is missing its durable provider-submission timestamp; usage reconciliation is blocked.","VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING");
+  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request,job,task,
+   submissionMetadata:{submittedAt:costSubmittedAt}});
   if(!cost||!Number.isSafeInteger(cost.actualCostMicros)||cost.actualCostMicros<0||
      cost.currency!==approval.currency||typeof cost.evidenceId!=="string"||!cost.evidenceId.trim())
    throw fail("Exact provider actual-cost evidence is unavailable; output was not published.","VIDEO_TRANSFORM_COST_UNVERIFIED");
@@ -179,7 +187,7 @@ export function createCloudVideoTransformationExecutor({
    throw fail("Actual provider cost exceeded the approved budget; output was not published.","VIDEO_TRANSFORM_BUDGET_EXCEEDED");
   }
   await ensureLease(lease,signal);
-  const published=await mediaIO.publish({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,
+  const published=await mediaIO.publish({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,job,plan,
    idempotencyKey:task.id,output,metadata:{transformationPlanId:plan.id,taskId:task.id,requestHash,providerTaskId,qaEvidenceId:qa.evidenceId,costEvidenceId:cost.evidenceId}});
   if(!published||typeof published.id!=="string"||published.ownerId!==job.owner_id||published.projectId!==job.project_id||published.private!==true)
    throw fail("Private transformation output publication returned an invalid owner-scoped receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
@@ -188,5 +196,12 @@ export function createCloudVideoTransformationExecutor({
    currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,requestHash},lease)!==true)throw fail("Private output was published but durable task settlement lost its worker lease; reconciliation is required.","CLOUD_WORKER_LEASE_LOST");
   onProgress(100);
   return {planId:plan.id,taskId:task.id,providerTaskId,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,replayed:false};
+  }finally{
+   if(typeof prepared?.cleanup==="function"){
+    try{await prepared.cleanup();}catch(error){
+     if(typeof mediaIO.onCleanupError==="function")try{await mediaIO.onCleanupError(error,{jobId:job.id,planId:plan.id});}catch{}
+    }
+   }
+  }
  };
 }
