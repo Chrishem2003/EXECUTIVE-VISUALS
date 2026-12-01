@@ -24,7 +24,8 @@ export function createNeonVideoTransformationEvidenceCleanupWorker({
    try{
     if(!UUID.test(String(task.actorId||""))||!EVIDENCE_PATH.test(String(task.objectPath||""))||!task.objectPath.toLowerCase().startsWith(task.actorId.toLowerCase()+"/"))
      throw Object.assign(new Error("Cleanup lease contains an invalid actor-scoped evidence object key."),{code:"CLEANUP_OBJECT_SCOPE_INVALID"});
-    await storage.remove(task.objectPath);
+    const removed=await storage.remove(task.objectPath);
+    if(removed!==true)throw Object.assign(new Error("Private evidence delete was not confirmed by storage."),{code:"NEON_STORAGE_DELETE_NOT_CONFIRMED"});
     const completed=await repository.complete({cleanupId:task.cleanupId,workerId,leaseToken:task.leaseToken});
     return Object.freeze({claimed:true,finished:completed,status:completed?"succeeded":"lease_lost"});
    }catch(error){
