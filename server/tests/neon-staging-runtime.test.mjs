@@ -4,7 +4,7 @@ import { createNeonStagingRuntime } from "../neon-staging-runtime.mjs";
 
 const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
 
@@ -324,7 +324,7 @@ test("dedicated worker runtime accepts only the separate worker login URL", asyn
     async query() { return { rows: [] }; }
     async end() {}
   }
-  const workerUrl = "postgresql://executive_visuals_worker_login:worker-secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals_clean?sslmode=require";
+  const workerUrl = "postgresql://executive_visuals_worker_login:worker-secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require";
   const workerEnv = {
     ...env,
     NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
@@ -332,12 +332,12 @@ test("dedicated worker runtime accepts only the separate worker login URL", asyn
     NEON_STAGING_PROJECT_ID: "hidden-boat-85273783",
     NEON_STAGING_BRANCH_ID: "br-rapid-cherry-bemy096c",
     NEON_STAGING_ENDPOINT_ID: "ep-floral-bird-bew4kq75",
-    NEON_STAGING_DATABASE_NAME: "executive_visuals_clean",
+    NEON_STAGING_DATABASE_NAME: "executive_visuals",
     NEON_DATABASE_URL: workerUrl
   };
   const runtime = await createNeonStagingRuntime({ env: workerEnv, Pool: FakePool });
   assert.equal(new URL(poolOptions.connectionString).username, "executive_visuals_worker_login");
-  assert.equal(runtime.identity.databaseName, "executive_visuals_clean");
+  assert.equal(runtime.identity.databaseName, "executive_visuals");
   await runtime.close();
 });
 
