@@ -164,7 +164,7 @@
     "verify:tenant-http": "node --test server/tests/cloud-asset-tenant-http-integration.test.mjs",
     "verify:render-neon-worker": "node --test server/tests/render-neon-worker-readiness.test.mjs",
     "preflight:render-neon-worker": "node scripts/verify-render-neon-worker-readiness.mjs",
-    "verify:neon-staging-identity": "node --test server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/render-neon-worker-readiness.test.mjs"
+    "verify:neon-staging-identity": "node --test server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/neon-staging-dubbing-worker-process.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/render-neon-worker-readiness.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
