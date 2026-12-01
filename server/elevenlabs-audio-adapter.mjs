@@ -26,6 +26,8 @@ export function createElevenLabsAudioAdapter({
  ingestPrivateAudio,
  persistDubbingTask,
  recordDubbingSubmission,
+ resolveDubbingProject,
+ hasDubbingEnterpriseEntitlement,
  resolveAuthorizedAsset,
  readPrivateAudio,
  getDubbingTask,
