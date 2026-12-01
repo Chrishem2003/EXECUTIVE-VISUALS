@@ -69,6 +69,10 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   async submit({request,prepared,job,signal,idempotencyKey}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
+   if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
+    throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
+   if(keyframes.length>5)
+    throw fail("Aleph 2.0 accepts at most five keyframe images.","RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED");
    const sourceEnvelope=validateAleph2SourceEnvelope(prepared,request);
    const input={
     provider:"runway",model:"aleph2",operation:"video-to-video",
