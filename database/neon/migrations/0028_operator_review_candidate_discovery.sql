@@ -7,6 +7,7 @@ create or replace function executive_visuals.open_video_transformation_submissio
 ) returns table(review_id uuid,status text,replayed boolean)
 language plpgsql security definer set search_path=pg_catalog,executive_visuals,pg_temp as $function$
 declare r executive_visuals.video_transformation_submission_receipts%rowtype;
+ j executive_visuals.jobs%rowtype;
  t executive_visuals.video_transformation_tasks%rowtype;
  prior executive_visuals.video_transformation_submission_operator_reviews%rowtype;
  new_id uuid;
@@ -21,16 +22,26 @@ begin
   or p_rationale is null or char_length(btrim(p_rationale)) not between 12 and 2000 then
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_ARGUMENTS_INVALID';
  end if;
+ -- Read the receipt identity first, then lock job -> task -> receipt in the
+ -- same order as the worker to avoid operator/worker lock inversion.
  select * into r from executive_visuals.video_transformation_submission_receipts receipt_row
-  where receipt_row.id=p_receipt_id for update;
- if r.id is null or r.state not in ('unknown','dispatching') or r.provider_task_id is not null then
-  raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_RECEIPT_NOT_AMBIGUOUS';
- end if;
+  where receipt_row.id=p_receipt_id;
+ if r.id is null then raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_RECEIPT_NOT_AMBIGUOUS'; end if;
+ select * into j from executive_visuals.jobs job_row
+  where job_row.id=r.job_id and job_row.owner_id=r.owner_id and job_row.project_id=r.project_id
+   and job_row.job_type='video.transform' and job_row.status in ('processing','queued','quarantined') for update;
+ if j.id is null then raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_JOB_NOT_ELIGIBLE'; end if;
  select * into t from executive_visuals.video_transformation_tasks task_row
   where task_row.id=r.task_id and task_row.job_id=r.job_id
    and task_row.owner_id=r.owner_id and task_row.project_id=r.project_id for update;
- if t.id is null or t.provider_task_id is not null or t.state not in ('submitting','submission_unknown') then
+ if t.id is null or t.provider_task_id is not null or t.state not in ('submitting','submission_unknown')
+  or t.provider is distinct from r.provider or t.model is distinct from r.model then
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_TASK_NOT_AMBIGUOUS';
+ end if;
+ select * into r from executive_visuals.video_transformation_submission_receipts receipt_row
+  where receipt_row.id=p_receipt_id and receipt_row.job_id=j.id and receipt_row.task_id=t.id for update;
+ if r.id is null or r.state not in ('unknown','dispatching') or r.provider_task_id is not null then
+  raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_RECEIPT_NOT_AMBIGUOUS';
  end if;
  if p_decision='provider_absence_confirmed' and (r.state<>'unknown' or t.state<>'submission_unknown') then
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_NOT_READY';
