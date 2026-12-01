@@ -14,7 +14,7 @@ function fixture({publicStatus=403,signedStatus=200,deleteStatus=404}={}){
   async remove(path){calls.push("remove");objects.delete(path);return true;}
  };
  const fetchImpl=async(url)=>{
-  calls.push(url.includes("signature=")?"signed-read":objects.size?"unsigned-read":"deleted-read");
+  calls.push(url.includes("signature=")?(objects.size?"signed-read":"deleted-read"):"unsigned-read");
   if(!url.includes("signature="))return new Response(null,{status:publicStatus});
   if(objects.size)return new Response(objects.values().next().value.bytes,{status:signedStatus,headers:{"content-type":"text/plain"}});
   return new Response(null,{status:deleteStatus});
