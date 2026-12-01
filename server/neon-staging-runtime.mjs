@@ -232,6 +232,7 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
+      videoTransformations,
       workflowWorker,
       dubbingWebhookWorker: dubbingWebhookRuntime ? Object.freeze({
         workerId: dubbingWebhookRuntime.workerId,
