@@ -36,7 +36,7 @@ begin
   or p_preservation is null or jsonb_typeof(p_preservation) is distinct from 'array'
   or p_subject_consent_confirmed is null or p_rights_confirmed is distinct from true
   or (p_operation='person_replace' and p_subject_consent_confirmed is distinct from true)
-  or p_request_hash is null or char_length(p_request_hash)<>64 or p_request_hash !~ '^[a-f0-9]{64}
+  or p_request_hash is null or char_length(p_request_hash)<>64 or p_request_hash !~ '^[a-f0-9]{64}$'
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 180 then
   raise exception 'VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID' using errcode='22023';
  end if;
@@ -48,7 +48,7 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_REFERENCE_INVALID' using errcode='22023';
  end if;
  if exists(select 1 from jsonb_array_elements_text(p_reference_asset_ids) x(value)
-  where char_length(x.value)<>36 or x.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}) then) then
+   where char_length(x.value)<>36 or x.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$') then
   raise exception 'VIDEO_TRANSFORMATION_REFERENCE_INVALID' using errcode='22023';
  end if;
  if exists(select 1 from jsonb_array_elements(p_preservation) x where jsonb_typeof(x.value)<>'string') then
@@ -127,7 +127,7 @@ declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
 begin
  if p_estimated_cost_micros is null or p_estimated_cost_micros<0
   or p_approved_budget_micros is null or p_approved_budget_micros<p_estimated_cost_micros
-  or p_currency is null or char_length(p_currency)<>3 or p_currency !~ '^[A-Z]{3}
+  or p_currency is null or char_length(p_currency)<>3 or p_currency !~ '^[A-Z]{3}$'
   or p_adapter_id is null or char_length(btrim(p_adapter_id)) not between 1 and 80
   or p_capability is null or char_length(btrim(p_capability)) not between 1 and 120 then
   raise exception 'VIDEO_TRANSFORMATION_APPROVAL_INVALID' using errcode='22023';
