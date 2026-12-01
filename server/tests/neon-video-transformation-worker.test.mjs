@@ -34,7 +34,7 @@ function fixture(overrides={}){
   providerTaskId:"provider-task",provider:"test-provider",model:"test-model"}),
   beginSubmission:async(_id,args)=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
   recordProviderReceipt:async(_id,args)=>({receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+jobId,replayed:false}),
-  markSubmissionReceiptUnknown:async()=>true,
+  markSubmissionReceiptUnknown:async()=>true,markSubmissionReceiptRejected:async()=>true,
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
