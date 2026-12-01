@@ -117,7 +117,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,
   submission_table_ready:true,submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,
-  submission_unknown_ready:true,get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,operator_reconciliation_ready:true
+  submission_unknown_ready:true,get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,operator_reconciliation_ready:true,operator_absence_resolution_ready:true,operator_absence_worker_grant_ready:true,operator_absence_readiness_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
@@ -257,3 +257,60 @@ test("approved provider reconciliation requires the exact worker lease context",
   error=>error.code==="NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
  assert.equal(calls,0);
 });
+
+test("automatically resolves an independently approved provider absence and returns the released-credit receipt",async()=>{
+ const calls=[];let taskReads=0;
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"submission_unknown",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1")){
+   taskReads++;
+   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,
+    state:taskReads===1?"submission_unknown":"failed",
+    errorCode:taskReads===1?null:"PROVIDER_TASK_ABSENCE_CONFIRMED"}}]};
+  }
+  if(sql.includes("get_video_transformation_submission_receipt_v1"))return{rows:[{
+   attempt_id:"923e4567-e89b-42d3-a456-426614174000",provider:"runway",model:"aleph2",
+   usage_tag:"evjob:"+job,state:"unknown",provider_task_id:null,conflict_count:"0"
+  }]};
+  if(sql.includes("reconcile_approved_video_transformation_submission_v1"))return{rows:[{
+   reconciled:false,receipt_id:null,provider_task_id:null,provider:null,model:null,replayed:false
+  }]};
+  if(sql.includes("resolve_approved_video_transformation_provider_absence_v1"))return{rows:[{
+   resolved:true,released:true,release_id:"a23e4567-e89b-42d3-a456-426614174000",balance:"500",replayed:false
+  }]};
+  throw new Error("Unexpected SQL: "+sql);
+ }}});
+ const result=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(result.state,"failed");
+ assert.equal(result.errorCode,"PROVIDER_TASK_ABSENCE_CONFIRMED");
+ assert.equal(result.customerCreditsReleased,true);
+ assert.equal(result.customerCreditReleaseId,"a23e4567-e89b-42d3-a456-426614174000");
+ assert.equal(calls.some(x=>x.sql.includes("resolve_approved_video_transformation_provider_absence_v1")),true);
+ assert.equal(calls.some(x=>x.sql.includes("begin_video_transformation_submission_v1")),false);
+});
+
+test("does not resolve an absence review until the database confirms two-person approval",async()=>{
+ const calls=[];let taskReads=0;
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
+  calls.push(sql);
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"submission_unknown",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1")){taskReads++;return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"submission_unknown"}}]};}
+  if(sql.includes("get_video_transformation_submission_receipt_v1"))return{rows:[{
+   attempt_id:"923e4567-e89b-42d3-a456-426614174000",provider:"runway",model:"aleph2",
+   usage_tag:"evjob:"+job,state:"unknown",provider_task_id:null,conflict_count:"0"
+  }]};
+  if(sql.includes("reconcile_approved_video_transformation_submission_v1"))return{rows:[{
+   reconciled:false,receipt_id:null,provider_task_id:null,provider:null,model:null,replayed:false
+  }]};
+  if(sql.includes("resolve_approved_video_transformation_provider_absence_v1"))return{rows:[{
+   resolved:false,released:false,release_id:null,balance:"500",replayed:false
+  }]};
+  throw new Error("Unexpected SQL: "+sql);
+ }}});
+ const result=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(result.state,"submission_unknown");
+ assert.equal(result.customerCreditsReleased,false);
+ assert.equal(calls.some(x=>x.includes("resolve_approved_video_transformation_provider_absence_v1")),true);
+});
+
