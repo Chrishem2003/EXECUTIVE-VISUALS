@@ -129,7 +129,8 @@ begin
  if prior.id is not null then
   if prior.action<>'settled' or prior.actual_amount_micros<>p_actual_amount_micros
    or prior.actual_credits<>p_actual_credits or prior.provider_task_id<>t.provider_task_id
-   or prior.evidence<>p_evidence then
+   or (prior.evidence-'taskStatus')<>(p_evidence-'taskStatus')
+   or coalesce(prior.evidence->>'taskStatus','succeeded')<>coalesce(p_evidence->>'taskStatus','succeeded') then
    raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_REPLAY_CONFLICT';
   end if;
   select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
