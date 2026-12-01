@@ -31,7 +31,7 @@ export function createCloudVideoTransformationExecutor({
 }={}){
  const required=[
   [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
-  [tasks,"markSubmitted"],[tasks,"markSubmissionUnknown"],[tasks,"markProcessing"],
+  [tasks,"markSubmitted"],[tasks,"markSubmissionUnknown"],[tasks,"markSubmissionRetryable"],[tasks,"markProcessing"],
   [tasks,"markFailed"],[tasks,"markSucceeded"],[mediaIO,"prepareInput"],
   [mediaIO,"publish"],[visualQa,"inspect"]
  ];
@@ -185,6 +185,12 @@ export function createCloudVideoTransformationExecutor({
     if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN"].includes(error?.code)){
      if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease)!==true)throw fail("Could not persist ambiguous provider submission under the active lease.","CLOUD_WORKER_LEASE_LOST");
      throw fail("Provider submission may have been accepted. The task is held for reconciliation.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+    }
+    if(error?.definitiveNoSubmission===true&&error?.retryable===true&&
+       ["RUNWAY_RATE_LIMITED","RUNWAY_SERVER_ERROR"].includes(error?.code)){
+     if(await tasks.markSubmissionRetryable(task.id,{code:error.code},lease)!==true)
+      throw fail("Retryable provider rejection could not safely reset the transformation submission state.","CLOUD_WORKER_LEASE_LOST");
+     throw error;
     }
     if(error?.definitiveNoSubmission===true){
      const providerRejectionCode=String(error?.code||"PROVIDER_REJECTED").slice(0,60);
