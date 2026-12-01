@@ -194,7 +194,8 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   const input = {
     provider: "runway", model: "aleph2", operation: "video-to-video",
     prompt: "Preserve the actor and camera motion; replace the background.",
-    sourceVideoAssetId: "source-asset", keyframeAssetIds: ["guide-asset"]
+    sourceVideoAssetId: "source-asset", keyframeAssetIds: ["guide-asset"],
+    outputFormat: "prores", sourceMetadata: { width: 1920, height: 1080 }
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
@@ -207,9 +208,26 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
     model: "aleph2", videoUri: "runway://ephemeral/asset-1",
     promptText: "Preserve the actor and camera motion; replace the background.",
     keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
-    outputFormat: "mp4"
+    outputFormat: "prores"
   });
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);
+});
+
+
+test("Aleph 2.0 accepts only documented output formats and requires verified dimensions for 10-bit SDR",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"aleph2",fetchImpl:async(url,options={})=>{
+  calls.push({url:String(url),options});
+  if(String(url).endsWith("/video_to_video"))return new Response(JSON.stringify({id}),{status:200});
+  throw new Error("unexpected URL "+url);
+ }});
+ const baseInput={provider:"runway",model:"aleph2",operation:"video-to-video",
+  videoUri:"runway://ephemeral/source",prompt:"Make the background a warm sunset."};
+ await assert.rejects(()=>adapter.submit({...baseInput,outputFormat:"hdr_exr_sequence"}),error=>error.code==="RUNWAY_INPUT_INVALID");
+ await assert.rejects(()=>adapter.submit({...baseInput,outputFormat:"sdr_rec709_10bit"}),error=>error.code==="RUNWAY_INPUT_INVALID");
+ await adapter.submit({...baseInput,outputFormat:"sdr_rec709_10bit",sourceMetadata:{width:1920,height:1080}});
+ const body=JSON.parse(calls[0].options.body);
+ assert.equal(body.outputFormat,"sdr_rec709_10bit");
 });
 
 test("video-to-video requires an owner-scoped input resolver and never accepts unresolved asset IDs", async () => {
