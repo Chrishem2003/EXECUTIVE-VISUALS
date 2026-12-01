@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import {
+ createElevenLabsDubbingWebhookHandler,
+ createElevenLabsDubbingWorker,
+ verifyElevenLabsWebhook
+} from "../elevenlabs-dubbing-worker.mjs";
+
+const secret="test-webhook-secret-at-least-16";
+const ownerId="123e4567-e89b-42d3-a456-426614174000";
+const projectScopeId="423e4567-e89b-42d3-a456-426614174000";
+const providerProjectId="proj_123456";
+const languageId="lang_123456";
+const nowSeconds=1_800_000_000;
+function signed(type="dubbing_language_completed",data={project_id:providerProjectId,language_id:languageId},timestamp=nowSeconds){
+ const rawBody=Buffer.from(JSON.stringify({type,event_timestamp:timestamp,data}));
+ const t=String(timestamp),v0=createHmac("sha256",secret).update(t+".").update(rawBody).digest("hex");
+ return {rawBody,signature:"t="+t+",v0="+v0};
+}
+function eventRepository(){
+ const events=[],processed=[],retried=[],projectStates=[],taskStates=[],reconciled=[];
+ let next=null;
+ return {
+  events,processed,retried,projectStates,taskStates,reconciled,
+  enqueueDubbingWebhookEvent:async input=>{
+   if(events.some(event=>event.eventKey===input.eventKey))return {inserted:false};
+   events.push({...input,id:"event-"+events.length});return {inserted:true};
+  },
+  claimDubbingWebhookEvent:async()=>next,
+  setNext:event=>{next=event;},
+  finishDubbingWebhookEvent:async input=>processed.push(input),
+  retryDubbingWebhookEvent:async input=>retried.push(input),
+  findDubbingTaskByProviderIds:async()=>({provider:"elevenlabs",ownerId,projectScopeId}),
+  markDubbingProjectState:async input=>projectStates.push(input),
+  markDubbingTaskState:async input=>taskStates.push(input),
+  claimDubbingReconciliationBatch:async()=>[],
+  finishDubbingReconciliationTask:async input=>reconciled.push(input)
+ };
+}
+
+test("verifies ElevenLabs HMAC signatures over the exact raw request body",()=>{
+ const signedEvent=signed();
+ const result=verifyElevenLabsWebhook({...signedEvent,secret,nowSeconds});
+ assert.equal(result.type,"dubbing_language_completed");
+ assert.equal(result.projectId,providerProjectId);
+ assert.equal(result.languageId,languageId);
+ assert.match(result.rawBodySha256,/^[a-f0-9]{64}$/);
+});
+test("rejects missing, stale, malformed and tampered webhook signatures",()=>{
+ const valid=signed();
+ assert.throws(()=>verifyElevenLabsWebhook({...valid,secret:"",nowSeconds}),{code:"ELEVENLABS_WEBHOOK_SECRET_MISSING"});
+ assert.throws(()=>verifyElevenLabsWebhook({...valid,secret,signature:"",nowSeconds}),{code:"ELEVENLABS_WEBHOOK_SIGNATURE_INVALID"});
+ assert.throws(()=>verifyElevenLabsWebhook({...valid,secret,nowSeconds:nowSeconds+1801}),{code:"ELEVENLABS_WEBHOOK_SIGNATURE_STALE"});
+ const changed=Buffer.from(valid.rawBody);changed[changed.length-2]^=1;
+ assert.throws(()=>verifyElevenLabsWebhook({rawBody:changed,signature:valid.signature,secret,nowSeconds}),{code:"ELEVENLABS_WEBHOOK_SIGNATURE_INVALID"});
+});
+test("rejects unsupported event types, malformed identifiers and oversized bodies",()=>{
+ const invalid=signed("post_call_transcription");
+ assert.throws(()=>verifyElevenLabsWebhook({...invalid,secret,nowSeconds}),{code:"ELEVENLABS_WEBHOOK_EVENT_INVALID"});
+ const badId=signed("dubbing_language_completed",{project_id:"../bad",language_id:languageId});
+ assert.throws(()=>verifyElevenLabsWebhook({...badId,secret,nowSeconds}),{code:"ELEVENLABS_WEBHOOK_EVENT_INVALID"});
+ assert.throws(()=>verifyElevenLabsWebhook({rawBody:Buffer.alloc(256*1024+1),signature:"",secret,nowSeconds}),{code:"ELEVENLABS_WEBHOOK_BODY_INVALID"});
+});
+test("webhook ingress durably enqueues only minimal event data and deduplicates exact retries",async()=>{
+ const repository=eventRepository();
+ const handler=createElevenLabsDubbingWebhookHandler({secret,repository,nowSeconds:()=>nowSeconds});
+ const input=signed();
+ const first=await handler.handle(input),duplicate=await handler.handle(input);
+ assert.equal(first.status,"queued");assert.equal(duplicate.status,"duplicate");
+ assert.equal(repository.events.length,1);
+ assert.equal(repository.events[0].providerProjectId,providerProjectId);
+ assert.equal(repository.events[0].providerLanguageId,languageId);
+ assert.equal("outputs" in repository.events[0],false);
+});
+test("webhook ingress fails closed when durable persistence does not acknowledge the event",async()=>{
+ const handler=createElevenLabsDubbingWebhookHandler({secret,repository:{enqueueDubbingWebhookEvent:async()=>null},nowSeconds:()=>nowSeconds});
+ await assert.rejects(()=>handler.handle(signed()),{code:"ELEVENLABS_WEBHOOK_PERSISTENCE_FAILED",status:503});
+});
+test("worker uses the authoritative completion adapter and acknowledges a completed language event",async()=>{
+ const repository=eventRepository();
+ repository.setNext({id:"event-1",event_key:"a".repeat(64),event_type:"dubbing_language_completed",provider_project_id:providerProjectId,provider_language_id:languageId});
+ const calls=[];
+ const audioAdapter={provider:"elevenlabs",completeDubbing:async input=>{calls.push(input);return {status:"completed",settled:true,assetId:"private-asset"};},getDubbingStatus:async()=>({status:"completed",outputsAvailable:true})};
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter});
+ const result=await worker.runEventCycle();
+ assert.equal(result.status,"processed");
+ assert.deepEqual(calls[0],{projectId:providerProjectId,languageId,ownerId,projectScopeId});
+ assert.equal(repository.processed.length,1);
+});
+test("worker records project readiness without trusting arbitrary provider output URLs",async()=>{
+ const repository=eventRepository();
+ repository.setNext({id:"event-2",event_key:"b".repeat(64),event_type:"dubbing_project_ready",provider_project_id:providerProjectId,provider_language_id:null});
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({status:"completed",settled:true}),getDubbingStatus:async()=>({})}});
+ const result=await worker.runEventCycle();
+ assert.equal(result.status,"processed");
+ assert.equal(repository.projectStates[0].state,"ready");
+});
+test("provider language failure is quarantined for financial reconciliation rather than auto-refunded",async()=>{
+ const repository=eventRepository();
+ repository.setNext({id:"event-3",event_key:"c".repeat(64),event_type:"dubbing_language_failed",provider_project_id:providerProjectId,provider_language_id:languageId});
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({}),getDubbingStatus:async()=>({})}});
+ const result=await worker.runEventCycle();
+ assert.equal(result.status,"processed");
+ assert.equal(repository.taskStates[0].state,"reconciliation_required");
+ assert.match(repository.taskStates[0].note,/Reconcile provider charges/);
+});
+test("worker retries an early completion event instead of settling before provider output is ready",async()=>{
+ const repository=eventRepository();
+ repository.setNext({id:"event-4",event_key:"d".repeat(64),event_type:"dubbing_language_completed",provider_project_id:providerProjectId,provider_language_id:languageId});
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({status:"processing",settled:false}),getDubbingStatus:async()=>({})}});
+ const result=await worker.runEventCycle();
+ assert.equal(result.status,"retry");
+ assert.equal(repository.retried[0].retryable,true);
+});
+test("polling reconciliation recovers completed tasks when webhook delivery is missed",async()=>{
+ const repository=eventRepository();
+ repository.claimDubbingReconciliationBatch=async()=>[{id:"task-1",provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,languageId}];
+ const statusCalls=[],completionCalls=[];
+ const audioAdapter={provider:"elevenlabs",getDubbingStatus:async(...args)=>{statusCalls.push(args);return {status:"completed",outputsAvailable:true};},completeDubbing:async input=>{completionCalls.push(input);return {status:"completed",settled:true,assetId:"private-asset"};}};
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter});
+ const result=await worker.runReconciliationCycle();
+ assert.equal(result.claimed,1);assert.equal(result.results[0].status,"completed");
+ assert.equal(statusCalls.length,1);assert.equal(completionCalls.length,1);
+ assert.equal(repository.reconciled[0].status,"completed");
+});
