@@ -137,6 +137,23 @@ begin
  insert into executive_visuals.billing_credit_accounts(owner_id) values(p_owner_id) on conflict(owner_id) do nothing;
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=p_owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
+ provider_amount:=p_reserved_amount_micros::numeric/1000000;
+ select * into policy_row from executive_visuals.video_generation_budget_policies
+  where owner_id=p_owner_id and project_id is not distinct from j.project_id
+   and provider=p_provider and model=p_model for update;
+ if policy_row.id is null or not policy_row.enabled or policy_row.currency<>p_currency then
+  raise exception 'VIDEO_TRANSFORMATION_BUDGET_POLICY_DISABLED_OR_MISSING';
+ end if;
+ if provider_amount>policy_row.max_per_job_amount
+  or policy_row.reserved_amount+policy_row.spent_amount+provider_amount>policy_row.spend_limit_amount then
+  raise exception 'VIDEO_TRANSFORMATION_BUDGET_LIMIT_EXCEEDED';
+ end if;
+ if policy_row.rolling_24h_request_limit>0 and
+  (select count(*) from executive_visuals.video_generation_usage_reservations u
+   where u.owner_id=p_owner_id and u.provider=p_provider and u.model=p_model
+    and u.created_at>clock_timestamp()-interval '24 hours')>=policy_row.rolling_24h_request_limit then
+  raise exception 'VIDEO_TRANSFORMATION_BUDGET_ROLLING_REQUEST_LIMIT';
+ end if;
  select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  select coalesce(sum(reserved_credits),0) into reserved_now from executive_visuals.billing_credit_reservations where owner_id=p_owner_id and state='reserved';
  if balance_now-reserved_now<p_reserved_credits then raise exception 'BILLING_INSUFFICIENT_CREDITS'; end if;
@@ -147,10 +164,14 @@ begin
   'Video transformation customer-credit reservation',p_quote_evidence);
  insert into executive_visuals.video_transformation_financial_reservations(
   job_id,task_id,plan_id,owner_id,project_id,adapter_id,provider,model,currency,
-  reserved_amount_micros,credit_reservation_id,reserved_credits,idempotency_key,quote_evidence
+  reserved_amount_micros,policy_id,reserved_amount,credit_reservation_id,reserved_credits,idempotency_key,quote_evidence
  ) values(p_job_id,p_task_id,p_plan_id,p_owner_id,p_project_id,p_adapter_id,p_provider,p_model,p_currency,
-  p_reserved_amount_micros,credit_id,p_reserved_credits,p_idempotency_key,p_quote_evidence)
+  p_reserved_amount_micros,policy_row.id,provider_amount,credit_id,p_reserved_credits,p_idempotency_key,p_quote_evidence)
  returning id into financial_id;
+ insert into executive_visuals.video_generation_usage_reservations(job_id,owner_id,provider,model,capability)
+ values(p_job_id,p_owner_id,p_provider,p_model,'video.transform');
+ update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount+provider_amount,updated_at=clock_timestamp()
+  where id=policy_row.id;
  update executive_visuals.video_transformation_plans set status='running',updated_at=clock_timestamp()
   where id=p_plan_id and status in ('approved','queued');
  return query select financial_id,credit_id,balance_now-reserved_now-p_reserved_credits,false;
