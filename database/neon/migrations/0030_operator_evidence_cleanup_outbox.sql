@@ -45,7 +45,8 @@ declare row_value executive_visuals.video_transformation_operator_evidence_clean
 begin
  if p_cleanup_id is null or p_actor_id is null or p_object_path is null
   or char_length(p_object_path) not between 1 and 1024
-  or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp|pdf|txt|vtt|json) is null or char_length(p_reason) not between 1 and 240 then
+  or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png|webp|pdf|txt|vtt|json)$')
+  or p_reason is null or char_length(p_reason) not between 1 and 240 then
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_ARGUMENTS_INVALID';
  end if;
  insert into executive_visuals.video_transformation_operator_evidence_cleanup(id,actor_id,object_path,reason)
