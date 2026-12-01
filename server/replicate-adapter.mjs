@@ -78,9 +78,14 @@ export function createReplicateAdapter({
       if (Number.isInteger(cancelAfterSeconds)) headers["Cancel-After"] = String(cancelAfterSeconds) + "s";
       const response = await fetchImpl(API + path, {
         method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: controller.signal
+        signal: controller.signal,
+        redirect: "error"
       });
       const raw = await response.text();
+      if (Buffer.byteLength(raw, "utf8") > 1024 * 1024) {
+        if (method === "POST") throw fail("Replicate submission response exceeded 1 MiB; reconcile before retrying.", "REPLICATE_SUBMISSION_AMBIGUOUS", 503);
+        throw fail("Replicate response exceeded 1 MiB.", "REPLICATE_INVALID_RESPONSE", 502);
+      }
       let data = null;
       if (raw) {
         try { data = JSON.parse(raw); }
