@@ -180,3 +180,64 @@ test("ElevenLabs transcription requires a verified rate card before provider req
  await assert.rejects(()=>adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source"}),{code:"ELEVENLABS_PRICE_UNVERIFIED"});
  assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
 });
+
+
+test("additional dubbing language targets are tenant-scoped, separately quoted, journaled and settled after completion",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:201,headers:{get:()=>null},json:async()=>({language_id:"lang_123456",status:"queued",target_language:"fr"})};
+ }});
+ const result=await adapter.addDubbingLanguage({providerProjectId:"proj_123456",sourceAssetId:"private-source",targetLanguage:"fr",ownerId,projectId,estimate:{maximumUsd:0.05},idempotencyKey:"dub:fr"});
+ assert.equal(result.status,"queued");assert.equal(result.languageId,"lang_123456");
+ assert.equal(calls.reserve[0].operation,"dubbing.language.create");
+ assert.equal(calls.reserve[0].ownerId,ownerId);assert.equal(calls.reserve[0].projectId,projectId);
+ assert.equal(calls.journal[0].reservationId,"reservation-1");
+ assert.equal(calls.persist[0].operation,"dubbing.language.create");
+ assert.match(calls.provider[0].url,/dubbing\/project\/proj_123456\/language$/);
+ assert.deepEqual(JSON.parse(calls.provider[0].body),{target_language:"fr"});
+});
+test("additional dubbing language refuses unapproved or cross-tenant provider projects before reservation",async()=>{
+ const {adapter,calls}=harness({resolveDubbingProject:async()=>({authorized:true,ownerId:"other-owner",projectScopeId:projectId,providerProjectId:"proj_123456",sourceAssetId:"private-source",sourceAudioSeconds:4,state:"ready"})});
+ await assert.rejects(()=>adapter.addDubbingLanguage({providerProjectId:"proj_123456",sourceAssetId:"private-source",targetLanguage:"es",ownerId,projectId}),{code:"ELEVENLABS_DUBBING_PROJECT_FORBIDDEN"});
+ assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
+});
+test("dubbing source transcript access is scoped and validates segment timing",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({language:"en",revision:2,segments:[{id:"segment_123",text:"Hello",speaker_id:"speaker_0",start_s:0,end_s:1}]})};
+ }});
+ const result=await adapter.getDubbingTranscript({providerProjectId:"proj_123456",ownerId,projectScopeId:projectId});
+ assert.equal(result.revision,2);assert.equal(result.segments[0].text,"Hello");
+ assert.equal(calls.projectLookup.length,1);assert.match(calls.provider[0].url,/\/transcript$/);
+});
+test("dubbing translation editing is Enterprise-entitlement gated before provider mutation",async()=>{
+ const {adapter,calls}=harness({hasDubbingEnterpriseEntitlement:async()=>false});
+ await assert.rejects(()=>adapter.updateDubbingTranslation({projectId:"proj_123456",languageId:"lang_123456",segmentId:"segment_123",translation:"Bonjour",ownerId,projectScopeId:projectId}),{code:"ELEVENLABS_ENTERPRISE_REQUIRED"});
+ assert.equal(calls.provider.length,0);
+});
+test("dubbing translation editing records the provider revision and returns stale output state",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,body:options.body});
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({revision:3})};
+ }});
+ const result=await adapter.updateDubbingTranslation({projectId:"proj_123456",languageId:"lang_123456",segmentId:"segment_123",translation:"Bonjour",ownerId,projectScopeId:projectId});
+ assert.equal(result.revision,3);assert.equal(result.status,"stale");
+ assert.deepEqual(JSON.parse(calls.provider[0].body),{translation:"Bonjour"});
+});
+test("dubbing regeneration requires a settled target, approved fresh quote and durable journal",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  return {ok:true,status:202,headers:{get:()=>null},json:async()=>({status:"queued",revision:2,output_revision:1})};
+ }});
+ const result=await adapter.regenerateDubbingLanguage({projectId:"proj_123456",languageId:"lang_123456",sourceAssetId:"private-source",ownerId,projectScopeId:projectId,estimate:{maximumUsd:0.05},idempotencyKey:"dub:regen:2"});
+ assert.equal(result.status,"queued");assert.equal(result.revision,2);
+ assert.equal(calls.reserve[0].operation,"dubbing.language.regenerate");
+ assert.equal(calls.journal[0].operation,"dubbing.language.regenerate");
+ assert.equal(calls.persist[0].reservationId,"reservation-1");
+ assert.match(calls.provider[1].url,/transcript\/regenerate$/);
+});
+test("dubbing status refuses unowned provider identifiers before provider lookup",async()=>{
+ const {adapter,calls}=harness({getDubbingTask:async()=>null});
+ await assert.rejects(()=>adapter.getDubbingStatus("proj_123456","lang_123456",{ownerId,projectScopeId:projectId}),{code:"ELEVENLABS_TASK_FORBIDDEN"});
+ assert.equal(calls.provider.length,0);
+});
