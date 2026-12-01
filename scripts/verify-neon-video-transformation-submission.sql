@@ -4,6 +4,7 @@ DECLARE
  fn record;
 BEGIN
  IF to_regclass('executive_visuals.video_transformation_submission_receipts') IS NULL
+  OR to_regclass('executive_visuals.video_transformation_submission_conflicts') IS NULL
   OR to_regprocedure('executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') IS NULL
   OR to_regprocedure('executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)') IS NULL
   OR to_regprocedure('executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text)') IS NULL
@@ -12,6 +13,8 @@ BEGIN
   RAISE EXCEPTION 'BATCH_202_SUBMISSION_SCHEMA_MISSING';
  END IF;
  IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_submission_receipts','SELECT,INSERT,UPDATE,DELETE')
+  OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_submission_conflicts','SELECT,INSERT,UPDATE,DELETE')
+  OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_submission_conflicts','SELECT,INSERT,UPDATE,DELETE')
   OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_submission_receipts','SELECT,INSERT,UPDATE,DELETE') THEN
   RAISE EXCEPTION 'BATCH_202_SUBMISSION_TABLE_DIRECT_ACCESS_MUST_REMAIN_DENIED';
  END IF;
