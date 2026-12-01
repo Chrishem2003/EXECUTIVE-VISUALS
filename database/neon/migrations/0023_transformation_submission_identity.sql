@@ -196,7 +196,7 @@ end;
 $function$;
 
 create or replace function executive_visuals.get_video_transformation_submission_readiness_v1()
-returns table(receipt_table_ready boolean,conflict_table_ready boolean,identity_guard_ready boolean,
+returns table(receipt_table_ready boolean,conflict_table_ready boolean,identity_guard_ready boolean,begin_rpc_ready boolean,
  provider_receipt_rpc_ready boolean,unknown_rpc_ready boolean,reject_rpc_ready boolean,unique_provider_task_ready boolean)
 language sql stable security definer set search_path=pg_catalog,executive_visuals as $function$
  select to_regclass('executive_visuals.video_transformation_submission_receipts') is not null,
