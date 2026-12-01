@@ -89,7 +89,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    const input={
     provider:"runway",model:"aleph2",operation:"video-to-video",
     prompt:request.prompt,durationSeconds:sourceEnvelope.durationSeconds,
-    sourceMetadata:sourceEnvelope,
+    outputFormat:request.outputFormat||"mp4",sourceMetadata:sourceEnvelope,
     sourceVideoAssetId:request.sourceAsset?.id,
     keyframeAssetIds:keyframes.map(frame=>frame.assetId),
     keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
