@@ -65,4 +65,8 @@ create index if not exists ev_provider_audio_completion_lease
   on executive_visuals.provider_audio_submissions(completion_lease_expires_at)
   where state='processing' and completion_claim_token is not null;
 
+-- The Batch 178 repository uses owner-scoped direct DML under FORCE RLS.
+-- Table grants alone are insufficient without schema USAGE for the runtime roles.
+grant usage on schema executive_visuals to executive_visuals_api_login,executive_visuals_worker_login;
+
 commit;
