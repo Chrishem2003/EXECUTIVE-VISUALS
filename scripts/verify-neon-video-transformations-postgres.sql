@@ -5,7 +5,9 @@ DECLARE
   fn record;
 BEGIN
   IF to_regclass('executive_visuals.video_transformation_plans') IS NULL
-     OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL THEN
+     OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+       WHERE table_schema='executive_visuals' AND table_name='video_transformation_plans' AND column_name='keyframes') THEN
     RAISE EXCEPTION 'BATCH_190_TRANSFORMATION_TABLES_MISSING';
   END IF;
 
@@ -19,7 +21,13 @@ BEGIN
   IF NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.list_video_transformation_plans_v1(uuid,uuid)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
@@ -31,6 +39,12 @@ BEGIN
 
   IF has_function_privilege('executive_visuals_api_login',
     'executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)','EXECUTE')
+    OR has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE')
+    OR has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)','EXECUTE')
+    OR has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.list_video_transformation_plans_v1(uuid,uuid)','EXECUTE')
     OR has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE')
     OR EXISTS (
@@ -48,8 +62,8 @@ BEGIN
     JOIN pg_namespace n ON n.oid=p.pronamespace
     WHERE n.nspname='executive_visuals'
       AND p.proname IN (
-        'create_video_transformation_plan_v1','approve_video_transformation_plan_v1',
-        'get_video_transformation_plan_v1','reserve_video_transformation_task_v1',
+        'create_video_transformation_plan_v1','create_video_transformation_plan_v2','approve_video_transformation_plan_v1',
+        'get_video_transformation_plan_v1','list_video_transformation_plans_v1','reserve_video_transformation_task_v1',
         'transition_video_transformation_task_v1','succeed_video_transformation_task_v1',
         'get_video_transformation_task_v1'
       )
