@@ -75,7 +75,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
   if(audioAdapter!==null&&(audioAdapter.provider!=="elevenlabs"||
     typeof audioAdapter.generateSpeech!=="function"||
     typeof audioAdapter.generateSoundEffect!=="function"||
-    typeof audioAdapter.createDubbing!=="function"||typeof audioAdapter.transcribeAudio!=="function"||typeof audioAdapter.alignAudio!=="function")){
+    typeof audioAdapter.createDubbing!=="function"||typeof audioAdapter.addDubbingLanguage!=="function"||typeof audioAdapter.transcribeAudio!=="function"||typeof audioAdapter.alignAudio!=="function")){
     throw new TypeError("Neon workflow audio requires a complete governed ElevenLabs adapter.");
   }
   return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey}={}){
@@ -122,7 +122,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
-    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.transcribe"||node.kind==="voice.transcribe"||node.kind==="audio.align"){
+    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.dubbing.add_language"||node.kind==="audio.transcribe"||node.kind==="voice.transcribe"||node.kind==="audio.align"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
@@ -136,6 +136,16 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         }
         output=outputFor(node,result.assetId);
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
+      }else if(node.kind==="audio.dubbing.add_language"){
+        const providerProjectId=requiredText(config.providerProjectId??values.providerProjectId,"Dubbing provider project ID",120);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
+        const result=await audioAdapter.addDubbingLanguage({ownerId,projectId,providerProjectId,sourceAssetId,targetLanguage,estimate,signal,idempotencyKey});
+        if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||!["queued","processing"].includes(result.status)){
+          throw blocked("Additional dubbing language was not durably journaled and linked to its provider target.","WORKFLOW_DUBBING_LANGUAGE_UNVERIFIED");
+        }
+        output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
+        Object.assign(output,{status:result.status,provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,operation:result.operation});
       }else if(node.kind==="audio.transcribe"||node.kind==="voice.transcribe"){
         const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,diarize:config.diarize!==false,numSpeakers:config.numSpeakers,tagAudioEvents:config.tagAudioEvents!==false,estimate,signal,idempotencyKey});
