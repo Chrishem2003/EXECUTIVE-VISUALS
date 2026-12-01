@@ -32,3 +32,11 @@ test("routes private evidence uploads through the same request-scoped authorizat
  assert.match(source,/neonTransformationOperatorReviewApi\.uploadEvidence/);
  assert.match(source,/bytes\.toString\("base64"\)!==body\.dataBase64/);
 });
+
+test("serves private evidence only through a fresh operator session and a short-lived signed redirect",()=>{
+ assert.match(source,/operatorReviewEvidenceMatch/);
+ assert.match(source,/createEvidenceViewUrl/);
+ assert.match(source,/res\.writeHead\(302/);
+ assert.match(source,/read_submission_review_evidence/);
+ assert.match(source,/cache-control":"no-store/);
+});
