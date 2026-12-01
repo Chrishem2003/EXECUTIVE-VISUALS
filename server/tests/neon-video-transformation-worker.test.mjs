@@ -112,7 +112,8 @@ test("keeps customer credits reserved when a failed provider task has non-zero c
  deps.releaseCustomerCredits=async()=>{releaseAttempted=true;return{released:false};};
  const activeWorker=createNeonVideoTransformationWorker(deps);
  const result=await activeWorker.runCycle();
- assert.equal(result.status,"failed");
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"VIDEO_TRANSFORM_CUSTOMER_RESOLUTION_REQUIRED");
  assert.equal(calls.some(x=>x[0]==="record-terminal-cost"),true);
  assert.equal(releaseAttempted,true);
 });
