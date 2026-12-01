@@ -103,7 +103,7 @@ function timelineDurationSeconds(timeline){
  * by the app's verified authentication middleware; request bodies never set
  * owner_id. Service-role credentials remain inside this server-only module.
  */
-export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,projectRepository,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
+export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,projectRepository,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),transformationDispatch=null,runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
  if(!url||!serviceRoleKey)throw new Error("Cloud timeline API requires server-side Supabase credentials.");
  if(typeof fetchImpl!=="function")throw new Error("Cloud timeline API requires fetch.");
  if(!Number.isInteger(maxJobBytes)||maxJobBytes<1024||maxJobBytes>10*1024*1024)throw new Error("Cloud timeline API payload limit is invalid.");
@@ -611,7 +611,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    const preservationOptions=new Set(["camera_motion","timing","composition","source_audio","subject_identity","pose","lighting","background"]);
    const mapTransformation=row=>{
     const input=row.input||{},approval=row.estimated_cost||{};
-    return {id:row.id,projectId:row.project_id,sourceAssetId:input.sourceAssetId,operation:input.operation,prompt:input.prompt,durationSeconds:input.durationSeconds,referenceAssetIds:input.referenceAssetIds||[],preservation:input.preservation||[],status:row.status==="cancelled"?"cancelled":row.status==="draft"?"draft":row.approved_at?"approved":row.status,rightsConfirmed:input.rightsConfirmed===true,subjectConsentConfirmed:input.subjectConsentConfirmed===true,approval:row.approved_at?{id:approval.approvalId,estimatedCostMicros:approval.estimatedCostMicros,approvedBudgetMicros:approval.approvedBudgetMicros,currency:approval.currency,adapterId:approval.adapterId,capability:approval.capability,approvedAt:row.approved_at}:null,createdAt:row.created_at,updatedAt:row.updated_at};
+    return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,sourceAssetId:input.sourceAssetId,operation:input.operation,prompt:input.prompt,durationSeconds:input.durationSeconds,referenceAssetIds:input.referenceAssetIds||[],preservation:input.preservation||[],status:row.status==="cancelled"?"cancelled":row.status==="draft"?"draft":row.status==="awaiting_approval"&&row.approved_at?"approved":row.status,rightsConfirmed:input.rightsConfirmed===true,subjectConsentConfirmed:input.subjectConsentConfirmed===true,approval:row.approved_at?{id:approval.approvalId,estimatedCostMicros:approval.estimatedCostMicros,approvedBudgetMicros:approval.approvedBudgetMicros,currency:approval.currency,adapterId:approval.adapterId,capability:approval.capability,approvedAt:row.approved_at}:null,execution:input.execution||null,createdAt:row.created_at,updatedAt:row.updated_at};
    };
    if(path==="/api/cloud/transformations"&&method==="GET"){
     const projectId=String(query.projectId||"");
@@ -686,7 +686,30 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     if(cloudTransformationMatch[2]==="submit"&&method==="POST"){
      if(await allow({ownerId,projectId:row.project_id,action:"write"})!==true)return response(403,{error:{code:"EDITOR_REQUIRED",message:"Owner or editor access is required."}});
      if(!row.approved_at||!row.approved_by)return response(409,{error:{code:"TRANSFORMATION_APPROVAL_REQUIRED",message:"Approve the plan and budget before submission."}});
-     return response(409,{error:{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE",message:"No verified video-transformation adapter is enabled. No provider request or charge was made."}});
+     if(row.status==="queued"&&row.input?.execution)return response(200,{plan:mapTransformation(row),idempotentReplay:true,providerRequestsSubmitted:false});
+     if(row.status!=="awaiting_approval")return response(409,{error:{code:"TRANSFORMATION_STATE_CONFLICT",message:"Only an approved, not-yet-submitted transformation can be dispatched."}});
+     if(typeof transformationDispatch!=="function")return response(503,{error:{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE",message:"The verified transformation-to-video queue bridge is not configured. No provider request or charge was made."}});
+     if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"TRANSFORMATION_SOURCE_PROBE_UNAVAILABLE",message:"Authenticated private source probing is unavailable. No provider request or charge was made."}});
+     const readiness=buildTransformationReadinessReport(await transformationReadiness({ownerId,projectId:row.project_id,planId:row.id,operation:row.input?.operation}));
+     if(readiness.canSubmit!==true)return response(409,{error:{code:"TRANSFORMATION_READINESS_BLOCKED",message:"One or more verified execution gates are not ready. No provider request or charge was made.",missing:readiness.missing},readiness});
+     let sourceMetadata;
+     try{sourceMetadata=await sourceResolver.resolveMetadata({ownerId,projectId:row.project_id,assetId:row.input?.sourceAssetId});}
+     catch(error){return response(error?.code==="CLOUD_ASSET_NOT_FOUND"||error?.code==="CLOUD_ASSET_ACCESS_DENIED"?404:422,{error:{code:error?.code||"TRANSFORMATION_SOURCE_PROBE_FAILED",message:"The private source video could not be verified. No provider request or charge was made."}});}
+     const dispatched=await transformationDispatch({ownerId,projectId:row.project_id,plan:mapTransformation(row),sourceMetadata});
+     if(!dispatched||!Number.isInteger(dispatched.status)||dispatched.status<200||dispatched.status>=300)return response(dispatched?.status||503,dispatched?.body||{error:{code:"TRANSFORMATION_DISPATCH_UNCONFIRMED",message:"The durable video queue did not confirm submission."}});
+     const jobs=Array.isArray(dispatched.body?.jobs)?dispatched.body.jobs:[];
+     const execution={videoApprovalId:dispatched.body?.videoApprovalId||null,jobIds:jobs.map(job=>job.jobId).filter(id=>safeId(id)),provider:dispatched.body?.provider||"runway",model:dispatched.body?.model||"aleph2",submittedAt:new Date().toISOString(),providerRequestsSubmitted:false};
+     if(!execution.videoApprovalId||!execution.jobIds.length)return response(502,{error:{code:"TRANSFORMATION_QUEUE_RECEIPT_INVALID",message:"The durable queue response did not contain a verifiable approval and job receipt. Retry the same transformation safely."},providerRequestsSubmitted:false});
+     const nextInput={...row.input,execution};
+     const updated=await request("jobs?id=eq."+encodeURIComponent(row.id)+"&status=eq.awaiting_approval",{method:"PATCH",prefer:"return=representation",body:{status:"queued",input:nextInput,updated_at:execution.submittedAt}});
+     if(!Array.isArray(updated)||updated.length!==1){
+      const latest=await request("jobs?select=id,owner_id,project_id,job_type,status,input,estimated_cost,approved_by,approved_at,created_at,updated_at&id=eq."+encodeURIComponent(row.id)+"&job_type=eq.video.transform.plan&limit=1");
+      const current=Array.isArray(latest)?latest[0]:null;
+      if(current?.status==="queued"&&current.input?.execution?.videoApprovalId===execution.videoApprovalId)return response(200,{plan:mapTransformation(current),idempotentReplay:true,providerRequestsSubmitted:false});
+      return response(409,{error:{code:"TRANSFORMATION_STATE_CONFLICT",message:"The video queue accepted the job, but the transformation plan receipt could not be reconciled. Retry the same request safely."},videoApprovalId:execution.videoApprovalId,jobIds:execution.jobIds,providerRequestsSubmitted:false});
+     }
+     await request("job_events",{method:"POST",body:{job_id:row.id,owner_id:ownerId,event_type:"transformation.submitted",event_data:{videoApprovalId:execution.videoApprovalId,jobIds:execution.jobIds,provider:execution.provider,model:execution.model,providerRequestsSubmitted:false}}});
+     return response(dispatched.status,{plan:mapTransformation(updated[0]),execution,providerRequestsSubmitted:false});
     }
    }
    if(path==="/api/cloud/jobs"&&method==="GET"){
