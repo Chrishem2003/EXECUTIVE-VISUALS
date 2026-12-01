@@ -118,3 +118,16 @@ test("Replicate webhook verification rejects tampering, stale timestamps and mal
   assert.throws(() => adapter.verifyWebhook(signedWebhook(rawBody, secret, 1)), error => error.code === "REPLICATE_WEBHOOK_REPLAY_REJECTED");
   assert.throws(() => adapter.verifyWebhook({ ...valid, webhookSignature: "v2,invalid" }), error => error.code === "REPLICATE_WEBHOOK_SIGNATURE_INVALID");
 });
+
+test("Replicate oversized submission responses require reconciliation and are never retried", async () => {
+  let calls = 0;
+  const adapter = createReplicateAdapter({
+    ...base,
+    fetchImpl: async () => {
+      calls++;
+      return { ok: true, status: 200, text: async () => "x".repeat(1024 * 1024 + 1) };
+    }
+  });
+  await assert.rejects(adapter.createPrediction({ model, input: { prompt: "test" } }), error => error.code === "REPLICATE_SUBMISSION_AMBIGUOUS");
+  assert.equal(calls, 1);
+});
