@@ -241,3 +241,21 @@ test("dubbing status refuses unowned provider identifiers before provider lookup
  await assert.rejects(()=>adapter.getDubbingStatus("proj_123456","lang_123456",{ownerId,projectScopeId:projectId}),{code:"ELEVENLABS_TASK_FORBIDDEN"});
  assert.equal(calls.provider.length,0);
 });
+
+
+test("initial Dubbing v2 project creation reserves the prepaid first language and persists the provider handles",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,body:options.body});
+  return {ok:true,status:201,headers:{get:()=>null},json:async()=>({project_id:"proj_123456",language_ids:["lang_123456"],status:"queued"})};
+ }});
+ const result=await adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr",sourceLanguage:"en",estimate:{maximumUsd:0.1},idempotencyKey:"dub:first:fr"});
+ assert.equal(result.status,"queued");assert.equal(result.projectId,"proj_123456");assert.equal(result.languageId,"lang_123456");
+ assert.equal(calls.reserve[0].operation,"dubbing.create");assert.equal(calls.journal[0].operation,"dubbing.create");
+ assert.equal(calls.persist[0].reservationId,"reservation-1");assert.equal(calls.provider.length,1);
+ assert.match(calls.provider[0].url,/\/v1\/dubbing\/project$/);
+});
+test("initial Dubbing v2 creation rejects a source asset from another tenant before reservation",async()=>{
+ const {adapter,calls}=harness({resolveAuthorizedAsset:async()=>({authorized:true,ownerId:"other-owner",projectId,durationSeconds:4,mediaType:"audio/mpeg",downloadUrl:"https://storage.googleapis.com/private-bucket/audio.mp3"})});
+ await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr"}),{code:"ELEVENLABS_SOURCE_ASSET_REQUIRED"});
+ assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
+});
