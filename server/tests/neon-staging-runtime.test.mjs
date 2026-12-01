@@ -118,7 +118,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(typeof runtime.batch178Repositories.audio.recordDubbingSubmission, "function");
   assert.equal(status.batch178Persistence.ready, false, "Batch 178 persistence remains gated until its owner-RLS migration is applied and verified");
 
@@ -469,6 +469,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const calls=[];
  const pool={async query(sql,values){
   calls.push({sql,values});
+  if(sql.includes("video_transformation_credit_policies"))return{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]};
   if(sql.includes("video_transformation_plans"))return{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,
    approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]};
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,
