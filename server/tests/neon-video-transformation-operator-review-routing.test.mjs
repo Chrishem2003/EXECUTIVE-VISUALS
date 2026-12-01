@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const source=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
+
+test("wires the request-scoped operator review API into the Neon staging runtime",()=>{
+ assert.match(source,/createNeonVideoTransformationOperatorReviewApi\(\{runtime:neonStagingApprovalRuntime\.runtime\}\)/);
+ assert.match(source,/createOperatorReviewRepository/);
+ assert.match(source,/\/api\/admin\/operations\/transformation-reviews/);
+});
+
+test("requires platform administrator identity and a current owner AAL2 session for every review action",()=>{
+ assert.match(source,/isRecentOwnerAal2\(user\)!==true/);
+ assert.match(source,/actorId===user\.id&&isPlatformAdministrator\(user\)===true&&isRecentOwnerAal2\(user\)===true/);
+ assert.match(source,/list_submission_reviews","open_submission_review","decide_submission_review/);
+});
+
+test("does not accept actor identity or unsupported fields from operator request bodies",()=>{
+ assert.match(source,/const allowed=new Set\(\["receiptId","decision","providerTaskId","evidenceType","evidenceReference","evidenceSha256","rationale"\]\)/);
+ assert.match(source,/const allowed=new Set\(\["decision","evidenceReference","evidenceSha256","rationale"\]\)/);
+ assert.match(source,/actorId:user\.id,authorizeOperator/);
+});
