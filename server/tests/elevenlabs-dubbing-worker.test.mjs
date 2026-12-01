@@ -185,3 +185,15 @@ test("raw-body HTTP adapter rejects invalid signatures without acknowledging pro
  assert.equal(result.status,"rejected");assert.equal(response.status,401);
  assert.equal(repository.events.length,0);
 });
+
+
+test("runtime composes the Neon webhook inbox and tenant-scoped task repository for a worker pool",()=>{
+ const pool={query:async()=>({rows:[]})};
+ const runtime=createElevenLabsDubbingRuntime({
+  workerId:"dubbing-neon-worker",pool,
+  adapterOptions:{enabled:false,allowRemote:false,apiKey:"",fetchImpl:async()=>{throw new Error("provider must remain disabled");},
+   authorizeAndReserve:async()=>({approved:false}),settleActualCost:async()=>({settled:false}),releaseReservation:async()=>({released:true})}
+ });
+ for(const method of ["claimDubbingWebhookEvent","enqueueDubbingWebhookEvent","recordDubbingSubmission","persistDubbingTask","getDubbingTask","resolveDubbingProject","claimDubbingCompletion","markDubbingState","findDubbingTaskByProviderIds","markDubbingProjectState","markDubbingTaskState","claimDubbingReconciliationBatch","finishDubbingReconciliationTask"])
+  assert.equal(typeof runtime.repository[method],"function",method);
+});
