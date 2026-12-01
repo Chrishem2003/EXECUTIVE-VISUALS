@@ -188,7 +188,7 @@ test("reconciles a persisted accepted provider receipt after a crash before task
   }
   if(sql.includes("transition_video_transformation_task_v1"))return{rows:[{changed:true}]};
   throw new Error("Unexpected SQL: "+sql);
- }}}});
+ }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(receipt.state,"submitted");
  assert.equal(receipt.providerTaskId,"provider-task-after-crash");
