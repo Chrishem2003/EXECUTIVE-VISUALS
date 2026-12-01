@@ -560,7 +560,7 @@ test("evidence cleanup worker is opt-in and fails closed until its outbox and st
   NEON_DATABASE_URL:"postgresql://executive_visuals_worker_login:worker-password@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
   NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
- const storage={async checkReadiness(){return{ready:true};},async remove(){return true;}};
+ const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true,storage:"private",provider:"neon-object-storage"};},async remove(){return true;}};
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,storage,includeStorage:true,workerId:"cleanup-test"});
  assert.equal(runtime.evidenceCleanupWorker.workerId,"cleanup-test-evidence-cleanup");
  const readiness=await runtime.checkReadiness();
