@@ -27,11 +27,12 @@ test("moment-scoped effects change live preview only inside their clip-local tim
   {id:"relight",startSeconds:2,endSeconds:4,effects:{brightness:0.2,contrast:1.2,saturation:0.8,sharpen:0.4}}
  ]}};
  const outside=timelineClipPreviewEffectValues(clip,1);
- assert.deepEqual(outside,{brightness:0.05,contrast:1.1,saturation:0.9,intercept:0.050000000000000044});
+ assert.deepEqual(outside,{brightness:0.05,contrast:1.1,saturation:0.9,intercept:0});
  const inside=timelineClipPreviewEffectValues(clip,3);
  assert.equal(inside.contrast,1.32);
  assert.equal(inside.saturation,0.7200000000000001);
- assert.ok(Math.abs(inside.intercept-0.154)<1e-9);
+ assert.ok(Math.abs(inside.intercept-0.1)<1e-9);
+ assert.ok(Math.abs(inside.brightness-0.26)<1e-9);
  assert.equal(timelineClipPreviewFilter(clip,1),"url(#ev-timeline-clip-effects)");
  assert.equal(timelineClipPreviewFilter({metadata:{timelineEffectSegments:clip.metadata.timelineEffectSegments}},1),"none");
  assert.equal(timelineClipPreviewFilter({metadata:{timelineEffectSegments:clip.metadata.timelineEffectSegments}},3),"url(#ev-timeline-clip-effects)");
