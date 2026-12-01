@@ -32,4 +32,5 @@ test("consumes each evidence object once and keeps evidence metadata immutable",
  assert.match(migration,/consumed_at is null/);
  assert.match(migration,/old\.consumed_at is not null or new\.consumed_at is null/);
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_IMMUTABLE/);
+ assert.match(migration,/if tg_op='DELETE' then raise exception/);
 });
