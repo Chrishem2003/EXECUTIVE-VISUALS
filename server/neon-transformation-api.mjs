@@ -79,7 +79,7 @@ export function createNeonTransformationApi({repository,authorizeProjectWrite,au
    if(!adapterId||adapterId.length>80||!capability||capability.length>120)throw fail("A declared adapter and capability are required.","TRANSFORMATION_ADAPTER_REQUIRED");
    await repository.approvePlan({planId,ownerId,estimatedCostMicros:estimate,approvedBudgetMicros:budget,currency,adapterId,capability});
    const approved=await repository.getOwned(planId,{ownerId});
-   if(!approved||approved.status!=="approved"||approved.approval?.ownerId===false)throw fail("Durable transformation approval was not confirmed by read-after-write.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT",503);
+   if(!approved||approved.status!=="approved"||!approved.approval?.id)throw fail("Durable transformation approval was not confirmed by read-after-write.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT",503);
    return approved;
   }
  });
