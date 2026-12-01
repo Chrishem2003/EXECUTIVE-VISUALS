@@ -20,6 +20,7 @@ const QUARANTINE=new Set([
 
 export function createTransformationActualCostResolver(adapters){
  if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ for(const [id,adapter] of Object.entries(adapters))if(typeof adapter?.resolveActualCost!=="function")throw new Error("Transformation adapter "+id+" requires an authoritative actual-cost resolver.");
  return async function resolveActualCost({adapterId,...context}={}){
   const adapter=adapters[adapterId];
   if(typeof adapter?.resolveActualCost!=="function")throw fail("The selected transformation adapter has no authoritative actual-cost resolver.","VIDEO_TRANSFORM_COST_UNVERIFIED");
@@ -28,6 +29,7 @@ export function createTransformationActualCostResolver(adapters){
 }
 export function createTransformationPreflightResolver(adapters){
  if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ for(const [id,adapter] of Object.entries(adapters))if(typeof adapter?.preflight!=="function")throw new Error("Transformation adapter "+id+" requires a non-billable quote preflight.");
  return async function preflightTransformation({adapterId,...context}={}){
   const adapter=adapters[adapterId];
   if(typeof adapter?.preflight!=="function")throw fail("The selected transformation adapter has no non-billable pricing preflight.","VIDEO_TRANSFORM_PREFLIGHT_REJECTED");
