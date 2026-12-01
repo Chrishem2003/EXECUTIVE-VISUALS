@@ -108,6 +108,16 @@ begin
  if exists(select 1 from jsonb_array_elements(p_preservation) x where jsonb_typeof(x)<>'string') then
   raise exception 'VIDEO_TRANSFORMATION_PRESERVATION_INVALID' using errcode='22023';
  end if;
+ if (select count(distinct value) from jsonb_array_elements_text(p_reference_asset_ids))<>jsonb_array_length(p_reference_asset_ids) then
+  raise exception 'VIDEO_TRANSFORMATION_REFERENCE_DUPLICATE' using errcode='22023';
+ end if;
+ if exists(select 1 from jsonb_array_elements_text(p_preservation) x(value)
+  where x.value not in ('camera_movement','camera_motion','timing','composition','source_audio','subject_identity','pose_movement','pose','lighting','background')) then
+  raise exception 'VIDEO_TRANSFORMATION_PRESERVATION_INVALID' using errcode='22023';
+ end if;
+ if (select count(distinct value) from jsonb_array_elements_text(p_preservation))<>jsonb_array_length(p_preservation) then
+  raise exception 'VIDEO_TRANSFORMATION_PRESERVATION_DUPLICATE' using errcode='22023';
+ end if;
  if not exists(select 1 from executive_visuals.workflow_assets a where a.id=p_source_asset_id
   and a.owner_id=p_owner_id and a.project_id=p_project_id and a.state='ready'
   and a.media_type like 'video/%') then
@@ -239,8 +249,11 @@ begin
   model=coalesce(p_model,model),provider_status=case when p_provider_status is null then provider_status else left(p_provider_status,40) end,error_code=case when p_error_code is null then error_code else left(p_error_code,100) end,
   updated_at=clock_timestamp(),completed_at=case when p_next_state='failed' then clock_timestamp() else completed_at end
  where id=p_task_id;
+ if p_next_state='failed' then
+  update executive_visuals.video_transformation_plans set status='failed',updated_at=clock_timestamp() where id=t.plan_id;
+ end if;
  return true;
-end $$;
+end $;
 
 create or replace function executive_visuals.succeed_video_transformation_task_v1(
  p_task_id uuid,p_job_id uuid,p_worker_id text,p_lease_token uuid,p_output_asset_id uuid,
