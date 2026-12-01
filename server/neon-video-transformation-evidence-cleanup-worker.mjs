@@ -1,0 +1,40 @@
+import {randomUUID} from "node:crypto";
+
+export function createNeonVideoTransformationEvidenceCleanupWorker({
+ repository,storage,workerId="evidence-cleanup-"+randomUUID(),leaseSeconds=60,
+ retryBaseSeconds=30,retryMaxSeconds=3600
+}={}){
+ if(!repository||typeof repository.claim!=="function"||typeof repository.complete!=="function"||
+    typeof repository.fail!=="function"||typeof repository.recoverExpired!=="function")
+  throw new Error("Evidence cleanup worker requires a lease-fenced durable repository.");
+ if(!storage||typeof storage.remove!=="function"||typeof storage.checkReadiness!=="function")
+  throw new Error("Evidence cleanup worker requires private object storage with delete and readiness operations.");
+ if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||
+    !Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>600||
+    !Number.isInteger(retryBaseSeconds)||retryBaseSeconds<1||retryBaseSeconds>3600||
+    !Number.isInteger(retryMaxSeconds)||retryMaxSeconds<retryBaseSeconds||retryMaxSeconds>86400)
+  throw new Error("Evidence cleanup worker configuration is invalid.");
+ return Object.freeze({
+  async runCycle(){
+   const task=await repository.claim({workerId,leaseSeconds});
+   if(!task)return Object.freeze({claimed:false,finished:false,status:"idle"});
+   try{
+    await storage.remove(task.objectPath);
+    const completed=await repository.complete({cleanupId:task.cleanupId,workerId,leaseToken:task.leaseToken});
+    return Object.freeze({claimed:true,finished:completed,status:completed?"succeeded":"lease_lost"});
+   }catch(error){
+    const exponent=Math.max(0,Math.min(10,task.attempts-1));
+    const retryDelaySeconds=Math.min(retryMaxSeconds,retryBaseSeconds*(2**exponent));
+    const state=await repository.fail({cleanupId:task.cleanupId,workerId,leaseToken:task.leaseToken,
+     errorCode:error?.code||"NEON_STORAGE_DELETE_FAILED",retryDelaySeconds});
+    return Object.freeze({claimed:true,finished:false,status:state});
+   }
+  },
+  async recoverExpired(limit=100){return repository.recoverExpired(limit);},
+  async checkReadiness(){
+   const [database,objectStorage]=await Promise.all([repository.checkReadiness(),storage.checkReadiness()]);
+   return Object.freeze({ready:database?.ready===true&&objectStorage?.ready===true,database,storage:objectStorage});
+  },
+  workerId
+ });
+}
