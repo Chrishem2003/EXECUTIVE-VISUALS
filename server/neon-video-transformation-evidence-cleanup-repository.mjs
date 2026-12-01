@@ -20,10 +20,27 @@ export function createNeonVideoTransformationEvidenceCleanupRepository({pool,aut
      has_function_privilege('executive_visuals_worker_login','executive_visuals.claim_video_transform_operator_evidence_cleanup_v1(text,integer)','EXECUTE') as worker_claim_ready,
      has_function_privilege('executive_visuals_worker_login','executive_visuals.complete_video_transform_operator_evidence_cleanup_v1(uuid,text,uuid)','EXECUTE') as worker_complete_ready,
      has_function_privilege('executive_visuals_worker_login','executive_visuals.fail_video_transform_operator_evidence_cleanup_v1(uuid,text,uuid,text,integer)','EXECUTE') as worker_fail_ready,
-     has_function_privilege('executive_visuals_worker_login','executive_visuals.recover_video_transform_operator_evidence_cleanup_v1(integer)','EXECUTE') as worker_recovery_ready`);
+     has_function_privilege('executive_visuals_worker_login','executive_visuals.recover_video_transform_operator_evidence_cleanup_v1(integer)','EXECUTE') as worker_recovery_ready,
+     (select count(*)=5 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='executive_visuals' and p.proname in (
+       'enqueue_video_transform_operator_evidence_cleanup_v1','claim_video_transform_operator_evidence_cleanup_v1',
+       'complete_video_transform_operator_evidence_cleanup_v1','fail_video_transform_operator_evidence_cleanup_v1',
+       'recover_video_transform_operator_evidence_cleanup_v1') and p.prosecdef
+       and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) config(setting) where setting like 'search_path=pg_catalog%pg_temp')
+       and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl where acl.grantee=0 and acl.privilege_type='EXECUTE')) as rpc_security_ready,
+     (has_function_privilege('executive_visuals_api_login','executive_visuals.enqueue_video_transform_operator_evidence_cleanup_v1(uuid,uuid,text,text)','EXECUTE')
+      and not has_function_privilege('executive_visuals_worker_login','executive_visuals.enqueue_video_transform_operator_evidence_cleanup_v1(uuid,uuid,text,text)','EXECUTE')
+      and has_function_privilege('executive_visuals_worker_login','executive_visuals.claim_video_transform_operator_evidence_cleanup_v1(text,integer)','EXECUTE')
+      and not has_function_privilege('executive_visuals_api_login','executive_visuals.claim_video_transform_operator_evidence_cleanup_v1(text,integer)','EXECUTE')
+      and has_function_privilege('executive_visuals_worker_login','executive_visuals.complete_video_transform_operator_evidence_cleanup_v1(uuid,text,uuid)','EXECUTE')
+      and not has_function_privilege('executive_visuals_api_login','executive_visuals.complete_video_transform_operator_evidence_cleanup_v1(uuid,text,uuid)','EXECUTE')
+      and has_function_privilege('executive_visuals_worker_login','executive_visuals.fail_video_transform_operator_evidence_cleanup_v1(uuid,text,uuid,text,integer)','EXECUTE')
+      and not has_function_privilege('executive_visuals_api_login','executive_visuals.fail_video_transform_operator_evidence_cleanup_v1(uuid,text,uuid,text,integer)','EXECUTE')
+      and has_function_privilege('executive_visuals_worker_login','executive_visuals.recover_video_transform_operator_evidence_cleanup_v1(integer)','EXECUTE')
+      and not has_function_privilege('executive_visuals_api_login','executive_visuals.recover_video_transform_operator_evidence_cleanup_v1(integer)','EXECUTE')) as role_privileges_ready`);
     const row=result.rows?.[0]||{};
-    return Object.freeze({ready:Object.keys(row).length===7&&Object.values(row).every(value=>value===true),...row});
-   }catch{return Object.freeze({ready:false,cleanup_table_ready:false,cleanup_events_ready:false,api_enqueue_ready:false,worker_claim_ready:false,worker_complete_ready:false,worker_fail_ready:false,worker_recovery_ready:false});}
+    return Object.freeze({ready:Object.keys(row).length===9&&Object.values(row).every(value=>value===true),...row});
+   }catch{return Object.freeze({ready:false,cleanup_table_ready:false,cleanup_events_ready:false,api_enqueue_ready:false,worker_claim_ready:false,worker_complete_ready:false,worker_fail_ready:false,worker_recovery_ready:false,rpc_security_ready:false,role_privileges_ready:false});}
   },
   async enqueue({actorId,objectPath,reason="UPLOAD_COMPENSATION_FAILED",cleanupId=randomUUID()}={}){
    if(!UUID.test(String(actorId||""))||!UUID.test(String(cleanupId||"")))throw fail("Cleanup actor and operation IDs must be UUIDs.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_INPUT_INVALID");
