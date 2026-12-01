@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { approvedNeonStagingIdentity } from "./fixtures/neon-staging-identity.mjs";
 
 const env = {
+  ...approvedNeonStagingIdentity,
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
   ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true",
