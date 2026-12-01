@@ -23,6 +23,9 @@ export function createNeonStagingElevenLabsAudioAdapter({
  if(typeof fetchImpl!=="function"||!String(env.ELEVENLABS_API_KEY||"").trim()||!provider?.assets||typeof provider.assets.get!=="function"||
   typeof provider.assets.createSignedUrl!=="function"||typeof provider.ingestPrivateAudio!=="function")
   throw fail("Neon staging provider composition must expose authorized private assets and FFprobe-backed audio ingestion.","ELEVENLABS_PRIVATE_INGESTION_REQUIRED");
+ if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000||
+  !Number.isSafeInteger(maxSourceBytes)||maxSourceBytes<1024||maxSourceBytes>512*1024*1024)
+  throw fail("ElevenLabs source download bounds are invalid.","ELEVENLABS_SOURCE_MEDIA_INVALID");
  const audio=batch178Repositories?.audio;
  const repositoryMethods=["recordDubbingSubmission","persistDubbingTask","getDubbingTask","getDubbingProject",
   "claimDubbingCompletion","renewDubbingCompletion","checkpointDubbingOutput","markDubbingState"];
@@ -48,8 +51,9 @@ export function createNeonStagingElevenLabsAudioAdapter({
   const durationSeconds=Number(asset.metadata?.durationSeconds);
   const signed=await provider.assets.createSignedUrl({ownerId,assetId,expiresIn:300});
   const url=new URL(signed?.url||"");
-  if(url.protocol!=="https:"||url.hostname!==storageHost||url.username||url.password||url.port||url.hash)
-   throw fail("Private asset signer returned a URL outside the configured Neon storage origin.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
+  if(signed?.asset?.id!==asset.id||signed.asset.ownerId!==ownerId||signed.asset.projectId!==projectId||
+   url.protocol!=="https:"||url.hostname!==storageHost||url.username||url.password||url.port||url.hash)
+   throw fail("Private asset signer returned a URL outside the configured Neon storage origin or asset scope.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
   return Object.freeze({
    authorized:true,ownerId,projectId,assetId:asset.id,name:asset.name,mediaType:asset.mediaType,
    durationSeconds:Number.isFinite(durationSeconds)?durationSeconds:null,downloadUrl:url.toString()
@@ -63,9 +67,18 @@ export function createNeonStagingElevenLabsAudioAdapter({
   catch{throw fail("Private source media could not be downloaded from the configured Neon storage origin.","ELEVENLABS_SOURCE_DOWNLOAD_FAILED");}
   if(!response.ok)throw fail("Private source media download failed.","ELEVENLABS_SOURCE_DOWNLOAD_FAILED");
   const declared=Number(response.headers?.get?.("content-length")||0);
-  if(declared>maxSourceBytes)throw fail("Private source media exceeds the bounded ElevenLabs input size.","ELEVENLABS_SOURCE_MEDIA_INVALID");
-  const bytes=new Uint8Array(await response.arrayBuffer());
-  if(bytes.byteLength<4||bytes.byteLength>maxSourceBytes)throw fail("Private source media is empty or exceeds the bounded ElevenLabs input size.","ELEVENLABS_SOURCE_MEDIA_INVALID");
+  if(declared>maxSourceBytes||!response.body?.getReader)throw fail("Private source media exceeds the bounded input size or cannot be streamed safely.","ELEVENLABS_SOURCE_MEDIA_INVALID");
+  const reader=response.body.getReader(),chunks=[];let total=0;
+  try{
+   while(true){
+    const {done,value}=await reader.read();if(done)break;
+    total+=value.byteLength;
+    if(total>maxSourceBytes){await reader.cancel().catch(()=>{});throw fail("Private source media exceeds the bounded ElevenLabs input size.","ELEVENLABS_SOURCE_MEDIA_INVALID");}
+    chunks.push(Buffer.from(value));
+   }
+  }finally{reader.releaseLock();}
+  if(total<4)throw fail("Private source media is empty or exceeds the bounded ElevenLabs input size.","ELEVENLABS_SOURCE_MEDIA_INVALID");
+  const bytes=Buffer.concat(chunks,total);
   const returnedMime=String(response.headers?.get?.("content-type")||asset.mediaType).split(";")[0].trim().toLowerCase();
   if(returnedMime!==asset.mediaType)throw fail("Private source media content type does not match its authorized asset metadata.","ELEVENLABS_SOURCE_MEDIA_INVALID");
   return Object.freeze({bytes,mimeType:asset.mediaType,filename:asset.name});
