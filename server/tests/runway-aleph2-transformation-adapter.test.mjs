@@ -14,7 +14,7 @@ function fixture(){
   async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
-  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.owner_id+"/"+job.project_id+"/66666666-6666-4666-8666-666666666666/output.mp4",
+  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
   mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
