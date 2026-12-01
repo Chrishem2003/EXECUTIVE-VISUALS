@@ -36,7 +36,7 @@ test("no-submission release cannot refund an ambiguous or already submitted task
  const sql=await readFile(migrationUrl,"utf8");
  const release=sql.slice(sql.indexOf("create or replace function executive_visuals.release_unsubmitted_video_transformation_credits_v1"));
  assert.match(release,/t\.state<>'failed' or t\.provider_task_id is not null or fr\.state<>'reserved'/);
- assert.match(release,/evidenceType','')<>'verified_no_submission'/);
+ assert.ok(release.includes("coalesce(p_evidence->>'evidenceType','')<>'verified_no_submission'"));
 });
 
 test("PostgreSQL verification checks direct-table denial and worker-only financial RPC grants",async()=>{
