@@ -607,8 +607,8 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     const evidence=await transformationReadiness({ownerId,projectId});
     return response(200,{readiness:buildTransformationReadinessReport(evidence)});
    }
-   const transformationOps=new Set(["vehicle_replace","wardrobe_replace","object_replace","background_replace","person_replace","style_transfer","object_remove","relight"]);
-   const preservationOptions=new Set(["camera_motion","timing","composition","source_audio","subject_identity","pose","lighting","background"]);
+   const transformationOps=new Set(["vehicle_replace","wardrobe_replace","wardrobe_transform","object_replace","background_replace","person_replace","style_transfer","visual_restyle","object_remove","relight"]);
+   const preservationOptions=new Set(["camera_motion","camera_movement","timing","composition","source_audio","subject_identity","pose","pose_movement","lighting","background"]);
    const mapTransformation=row=>{
     const input=row.input||{},approval=row.estimated_cost||{};
     return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,sourceAssetId:input.sourceAssetId,operation:input.operation,prompt:input.prompt,durationSeconds:input.durationSeconds,referenceAssetIds:input.referenceAssetIds||[],preservation:input.preservation||[],status:row.status==="cancelled"?"cancelled":row.status==="draft"?"draft":row.status==="awaiting_approval"&&row.approved_at?"approved":row.status,rightsConfirmed:input.rightsConfirmed===true,subjectConsentConfirmed:input.subjectConsentConfirmed===true,approval:row.approved_at?{id:approval.approvalId,estimatedCostMicros:approval.estimatedCostMicros,approvedBudgetMicros:approval.approvedBudgetMicros,currency:approval.currency,adapterId:approval.adapterId,capability:approval.capability,approvedAt:row.approved_at}:null,execution:input.execution||null,createdAt:row.created_at,updatedAt:row.updated_at};
