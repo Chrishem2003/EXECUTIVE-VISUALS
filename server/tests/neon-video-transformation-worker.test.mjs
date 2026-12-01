@@ -96,3 +96,13 @@ test("executes a new approved transformation through authorized private media, p
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
+
+test("quarantines expired or mismatched cost preflight before the provider submission boundary",async()=>{
+ const {worker,calls,deps,job}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ job.input.preflightQuote.expiresAt="2020-01-01T00:00:00.000Z";
+ let submitted=false;deps.adapters.test.submit=async()=>{submitted=true;return{taskId:"must-not-submit"};};
+ const result=await worker.runCycle();
+ assert.equal(result.status,"blocked");assert.equal(submitted,false);
+ assert.equal(calls.some(x=>x[0]==="quarantine"),true);
+});
