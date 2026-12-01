@@ -1,5 +1,3 @@
-const fail=(message,code)=>Object.assign(new Error(message),{code});
-
 export function createElevenLabsDubbingWebhookWorker({
  workerId,repository,audioAdapter,maxAttempts=6,leaseSeconds=90,heartbeatIntervalMs=Math.max(1000,Math.floor(leaseSeconds*1000/3))
 }={}){
