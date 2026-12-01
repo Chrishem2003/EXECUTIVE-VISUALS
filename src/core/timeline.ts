@@ -249,7 +249,7 @@ export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
   if(!String(newTrackId||"").trim())throw new Error("A new localized audio track ID is required.");
   const usedNames=new Set(timeline.tracks.map(track=>track.name));
   let trackName=baseName,suffix=2;
-  while(usedNames.has(trackName)){trackName=baseName+" ("+suffix+++ ")";if(suffix>1000)throw new Error("Unable to allocate a unique localized audio track name.");}
+  while(usedNames.has(trackName)){trackName=baseName+" ("+suffix+")";suffix++;if(suffix>1000)throw new Error("Unable to allocate a unique localized audio track name.");}
   targetTrackId=newTrackId;
   next=addTrack(timeline,{id:targetTrackId,name:trackName,kind:"audio",enabled:true,locked:false,clips:[]});
  }
@@ -259,7 +259,7 @@ export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
   timelineStart:rational(startFrame,fps),
   duration:rational(durationFrames,fps),
   enabled:true,
-  metadata:{generated:true,source:"workflow-dubbing-localization",role:"localized-dialogue",provider:"elevenlabs",locale,localizationProjectId,languageId,sourceAssetId,mediaType:mime
+  metadata:{generated:true,source:"workflow-dubbing-localization",role:"localized-dialogue",provider:"elevenlabs",locale,localizationProjectId,languageId,sourceAssetId,mediaType:mime}
  };
  return addClip(next,targetTrackId,clip);
 }
