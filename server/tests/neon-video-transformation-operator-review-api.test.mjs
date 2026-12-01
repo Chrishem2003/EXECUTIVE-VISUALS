@@ -9,6 +9,7 @@ function fixture({ready=true}={}){
   return{
    checkReadiness:async()=>({ready}),
    listReviews:async args=>{calls.push({type:"list",args});return[{review_id:"review-1"}];},
+   listCandidates:async args=>{calls.push({type:"candidates",args});return[{receipt_id:"receipt-1"}];},
    openReview:async args=>{calls.push({type:"open",args});return{reviewId:"review-1",status:"pending",replayed:false};},
    decideReview:async args=>{calls.push({type:"decide",args});return{reviewId:"review-1",status:"approved",replayed:false};}
   };
@@ -49,4 +50,12 @@ test("requires a request-scoped authorization callback",async()=>{
  const {api}=fixture();
  await assert.rejects(()=>api.listReviews({actorId:"11111111-1111-4111-8111-111111111111"}),
   error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_AUTH_REQUIRED");
+});
+
+test("lists ambiguous submission candidates through the same request-scoped authorization boundary",async()=>{
+ const {api,calls}=fixture();const authorizeOperator=async()=>true;
+ const candidates=await api.listCandidates({actorId:"11111111-1111-4111-8111-111111111111",authorizeOperator,limit:25});
+ assert.deepEqual(candidates,[{receipt_id:"receipt-1"}]);
+ assert.equal(calls[0].authorizeOperator,authorizeOperator);
+ assert.deepEqual(calls[1],{type:"candidates",args:{actorId:"11111111-1111-4111-8111-111111111111",limit:25}});
 });
