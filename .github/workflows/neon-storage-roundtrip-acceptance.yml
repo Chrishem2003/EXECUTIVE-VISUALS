@@ -18,6 +18,7 @@ jobs:
       NEON_STORAGE_ACCESS_KEY_ID: ${{ secrets.NEON_STORAGE_ACCESS_KEY_ID }}
       NEON_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
       NEON_STORAGE_BUCKET: ${{ vars.NEON_STORAGE_BUCKET }}
+      NEON_STORAGE_INTEGRATION_ENABLED: "true"
     steps:
       - name: Check out selected staging branch
         uses: actions/checkout@v4
@@ -26,4 +27,4 @@ jobs:
         with:
           node-version: "22.23.4"
       - name: Run isolated storage round-trip
-        run: npm run accept:neon-storage-roundtrip
+        run: npm run verify:neon-storage-live
