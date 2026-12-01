@@ -6,7 +6,7 @@ function id(value,label){if(!UUID.test(String(value||"")))throw new Error(label+
 function text(value,label,max=240){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
 function jsonObject(value,label,maxBytes=65536){if(!object(value)||Buffer.byteLength(JSON.stringify(value),"utf8")>maxBytes)throw new Error(label+" must be a bounded JSON object.");}
 
-export function createNeonVideoTransformationRepository({pool}={}){
+export function createNeonVideoTransformationRepository({pool,quoteCustomerCredits=null}={}){
  if(!pool||typeof pool.query!=="function")throw new Error("Neon video transformation repository requires a pg-compatible pool.");
  const taskContext=new Map();
  async function query(sql,values=[]){
@@ -53,13 +53,31 @@ export function createNeonVideoTransformationRepository({pool}={}){
   },
   async approvePlan({planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability}={}){
    id(planId,"Transformation plan ID");id(ownerId,"Owner ID");
-   if(!Number.isSafeInteger(estimatedCostMicros)||estimatedCostMicros<0||!Number.isSafeInteger(approvedBudgetMicros)||approvedBudgetMicros<estimatedCostMicros)throw new Error("Transformation approval requires a non-negative estimate and a covering budget.");
-   if(!/^[A-Z]{3}$/.test(String(currency||"")))throw new Error("Transformation currency must be an ISO-style three-letter code.");
+   if(!Number.isSafeInteger(estimatedCostMicros)||estimatedCostMicros<1||!Number.isSafeInteger(approvedBudgetMicros)||approvedBudgetMicros<estimatedCostMicros||approvedBudgetMicros>1000000000000)throw new Error("Transformation approval requires a positive bounded estimate and a covering budget.");
+   if(currency!=="USD")throw new Error("Transformation customer-credit approval currently requires USD pricing.");
    text(adapterId,"Transformation adapter ID",80);text(capability,"Transformation capability",120);
-   const result=await query("select executive_visuals.approve_video_transformation_plan_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5,$6,$7) as plan",
-    [planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability]);
+   if(typeof quoteCustomerCredits!=="function"||
+      !Number.isSafeInteger(quoteCustomerCredits.creditsPerUsd)||quoteCustomerCredits.creditsPerUsd<1||
+      typeof quoteCustomerCredits.policyVersion!=="string"||!quoteCustomerCredits.policyVersion.trim()){
+    throw fail("Transformation approval requires the server-side customer-credit policy and immutable policy version.","VIDEO_CUSTOMER_CREDIT_POLICY_REQUIRED");
+   }
+   const estimatedCustomerCredits=quoteCustomerCredits({currency,amountMicros:estimatedCostMicros});
+   const approvedCustomerCredits=quoteCustomerCredits({currency,amountMicros:approvedBudgetMicros});
+   if(!Number.isSafeInteger(estimatedCustomerCredits)||estimatedCustomerCredits<1||
+      !Number.isSafeInteger(approvedCustomerCredits)||approvedCustomerCredits<estimatedCustomerCredits){
+    throw fail("Transformation customer-credit quote is invalid or does not cover the approved provider budget.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+   }
+   const result=await query("select executive_visuals.approve_video_transformation_plan_v2($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5,$6,$7,$8::bigint,$9::bigint,$10,$11::bigint) as plan",
+    [planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability,
+     estimatedCustomerCredits,approvedCustomerCredits,quoteCustomerCredits.policyVersion,quoteCustomerCredits.creditsPerUsd]);
    const plan=result.rows?.[0]?.plan??null;
-   if(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.status!=="approved"||!object(plan.approval))throw fail("Neon transformation approval returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   if(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.status!=="approved"||!object(plan.approval)||
+      plan.approval.estimatedCustomerCredits!==estimatedCustomerCredits||
+      plan.approval.approvedCustomerCredits!==approvedCustomerCredits||
+      plan.approval.customerCreditPolicyVersion!==quoteCustomerCredits.policyVersion||
+      plan.approval.customerCreditsPerUsd!==quoteCustomerCredits.creditsPerUsd||
+      plan.approval.approvedBudgetMicros!==approvedBudgetMicros)
+    throw fail("Neon transformation approval returned an invalid or mismatched customer-credit policy receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return Object.freeze(plan);
   },
   async list({ownerId,projectId}={}){
@@ -98,9 +116,11 @@ export function createNeonVideoTransformationRepository({pool}={}){
     return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
-     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
+     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null,
+     errorCode:persisted.errorCode??null,createdAt:persisted.createdAt??null});
    },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
+   markSubmissionRetryable:(taskId,details,lease)=>transition(taskId,lease,"reserved",details),
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
    async markSubmissionUnknown(taskId,details,lease){const changed=await transition(taskId,lease,"submission_unknown",details);if(changed)taskContext.delete(taskId);return changed;},
    markProcessing:(taskId,details,lease)=>transition(taskId,lease,"processing",details),
@@ -119,7 +139,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
    }
   }),
   async checkReadiness(){
-   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready");
+   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v2(uuid,uuid,bigint,bigint,text,text,text,bigint,bigint,text,bigint)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready,to_regclass('executive_visuals.video_transformation_credit_reservations') is not null as customer_credit_reservations_ready,to_regclass('executive_visuals.video_transformation_cost_ledger') is not null as transformation_cost_ledger_ready,to_regprocedure('executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') is not null as reserve_customer_credits_ready,to_regprocedure('executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,bigint,text,jsonb)') is not null as settle_customer_credits_ready,to_regprocedure('executive_visuals.release_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,jsonb)') is not null as release_customer_credits_ready");
    const row=result.rows?.[0]||{};
    return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
   }

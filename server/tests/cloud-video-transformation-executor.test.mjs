@@ -17,7 +17,8 @@ function fixture(overrides={}){
   durationSeconds:5,referenceAssetIds:[],preservation:["camera_motion","timing","composition","source_audio"],
   rightsConfirmed:true,subjectConsentConfirmed:false,requestHash:"a".repeat(64),
   approval:{approvedAt:"2026-12-01T00:00:00.000Z",adapterId:"test-adapter",capability:"test-model",
-   estimatedCostMicros:100,budgetApprovedMicros:200,approvedBudgetMicros:200,currency:"USD"}};
+   estimatedCostMicros:100,budgetApprovedMicros:200,approvedBudgetMicros:200,currency:"USD",
+   estimatedCustomerCredits:100,approvedCustomerCredits:200,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
@@ -29,6 +30,7 @@ function fixture(overrides={}){
   markSubmitting:async()=>{calls.push("submitting");return true;},
   markSubmitted:async()=>{calls.push("submitted");return true;},
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
+  markSubmissionRetryable:async(_id,details)=>{calls.push(["retryable",details]);return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
   markSucceeded:async(_id,details)=>{calls.push(["succeeded",details]);return true;}
@@ -41,6 +43,11 @@ function fixture(overrides={}){
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
   resolveActualCost:async()=>({actualCostMicros:125,currency:"USD",evidenceId:"cost-evidence-1"}),
+  reserveCustomerCredits:async()=>{calls.push("customer-credit-reserve");return{
+   reserved:true,reservationId:"99999999-9999-4999-8999-999999999999",
+   ledgerEntryId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};},
+  releaseCustomerCredits:async()=>{calls.push("customer-credit-release");return{
+   released:true,ledgerEntryId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"};},
   adapters:{"test-adapter":adapter},assertLease:async()=>true,sleepImpl:async()=>{},pollIntervalMs:1000,maxPolls:2,
   ...overrides
  };
@@ -54,8 +61,52 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(result.actualCostMicros,125);
  assert.equal(result.qaEvidenceId,"qa-evidence-1");
  assert.equal(calls.includes("submit"),true);
+ assert.equal(calls.indexOf("customer-credit-reserve")<calls.indexOf("submit"),true);
+ assert.equal(result.costEvidenceId,"cost-evidence-1");
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+});
+
+
+test("does not submit to the provider when approved customer credits cannot be reserved",async()=>{
+ const {execute,calls,dependencies}=fixture({
+  reserveCustomerCredits:async()=>{const error=new Error("BILLING_INSUFFICIENT_CREDITS");error.code="BILLING_INSUFFICIENT_CREDITS";throw error;}
+ });
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT"});
+ assert.equal(calls.includes("submit"),false);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="failed"&&x[1].code==="VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT"),true);
+});
+
+
+
+test("returns the task to reserved state only for documented retryable no-submission responses",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{
+  const error=new Error("rate limited");error.code="RUNWAY_RATE_LIMITED";error.retryable=true;error.definitiveNoSubmission=true;throw error;
+ };
+ await assert.rejects(()=>execute({job}),error=>error.code==="RUNWAY_RATE_LIMITED"&&error.retryable===true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="retryable"&&x[1].code==="RUNWAY_RATE_LIMITED"),true);
+ assert.equal(calls.includes("customer-credit-release"),false);
+});
+
+test("releases reserved customer credits only when the provider proves no task was created",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{
+  const error=new Error("HTTP 400 rejected");error.code="RUNWAY_REQUEST_REJECTED";error.definitiveNoSubmission=true;throw error;
+ };
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_REJECTED"});
+ assert.equal(calls.includes("customer-credit-reserve"),true);
+ assert.equal(calls.includes("customer-credit-release"),true);
+ assert.equal(calls.includes("submit"),false);
+});
+
+test("keeps reserved customer credits held when provider submission outcome is ambiguous",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{
+  const error=new Error("unknown");error.code="VIDEO_GATEWAY_SUBMISSION_UNKNOWN";throw error;
+ };
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.includes("customer-credit-release"),false);
 });
 
 test("does not publish when visual QA does not pass",async()=>{

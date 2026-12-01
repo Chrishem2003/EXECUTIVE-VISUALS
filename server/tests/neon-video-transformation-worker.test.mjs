@@ -28,11 +28,12 @@ function fixture(overrides={}){
   operation:"object_replace",prompt:"Replace the red car with a blue electric car",targetDescription:"Blue electric car",
   durationSeconds:5,referenceAssetIds:[],preservation:["camera_motion","timing","composition","source_audio"],
   rightsConfirmed:true,subjectConsentConfirmed:false,requestHash:"a".repeat(64),status:"approved",
-  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD"}};
+  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",
+   estimatedCustomerCredits:100,approvedCustomerCredits:200,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
  const tasks={reserveSubmission:async()=>({id:taskId,state:"succeeded",outputAssetId:outputId,
   actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence"}),
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
-  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
+  markSubmissionRetryable:async()=>true,markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
@@ -40,6 +41,8 @@ function fixture(overrides={}){
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
+  reserveCustomerCredits:async()=>({reserved:true,reservationId:"77777777-7777-4777-8777-777777777777",ledgerEntryId:"88888888-8888-4888-8888-888888888888"}),
+  releaseCustomerCredits:async()=>({released:true,ledgerEntryId:"release-ledger-1"}),
   settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"credit-ledger-1"}),
   authorizeJob:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
@@ -59,6 +62,27 @@ test("quarantines ambiguous provider submissions and never retries the paid requ
  const result=await worker.runCycle();assert.equal(result.status,"blocked");
  assert.equal(calls.some(x=>x[0]==="quarantine"),true);assert.equal(calls.some(x=>x[0]==="defer"),false);
 });
+
+
+test("defers a documented Runway rate-limit response while retaining the existing credit reservation",async()=>{
+ const {worker,calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.adapters.test.submit=async()=>{const error=new Error("rate limited");error.code="RUNWAY_RATE_LIMITED";error.retryable=true;error.definitiveNoSubmission=true;throw error;};
+ const result=await worker.runCycle();
+ assert.equal(result.status,"queued");
+ assert.equal(calls.some(x=>x[0]==="defer"),true);
+ assert.equal(calls.some(x=>x[0]==="finish"),false);
+});
+
+test("releases customer credits when a provider definitively rejects before task creation",async()=>{
+ const {worker,calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.adapters.test.submit=async()=>{const error=new Error("rejected");error.code="RUNWAY_REQUEST_REJECTED";error.definitiveNoSubmission=true;throw error;};
+ const result=await worker.runCycle();
+ assert.equal(result.status,"failed");
+ assert.equal(calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
+});
+
 test("defers recoverable polling interruptions without losing the durable task",async()=>{
  const {worker,calls,deps}=fixture();
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task"});
@@ -90,12 +114,12 @@ test("executes a new approved transformation through authorized private media, p
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
-  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
+  markSubmissionRetryable:async()=>true,markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
  };
  const activeWorker=createNeonVideoTransformationWorker(deps);
  const result=await activeWorker.runCycle();
  assert.equal(result.status,"succeeded");
- for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
+ for(const operation of ["execute","prepare_private_input","reserve_customer_credits","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });

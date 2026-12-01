@@ -4,9 +4,9 @@ import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RETRYABLE=new Set([
- "NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR","VIDEO_TRANSFORM_POLL_LIMIT",
- "VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","RUNWAY_UNAVAILABLE","RUNWAY_SERVER_ERROR",
- "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED"
+ "NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR","NEON_FINANCIAL_DATABASE_ERROR","VIDEO_TRANSFORM_POLL_LIMIT",
+ "VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","RUNWAY_UNAVAILABLE","RUNWAY_SERVER_ERROR","RUNWAY_RATE_LIMITED",
+ "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED","TRANSFORMATION_CUSTOMER_RELEASE_UNRESOLVED"
 ]);
 const QUARANTINE=new Set([
  "VIDEO_GATEWAY_SUBMISSION_UNKNOWN","RUNWAY_SUBMISSION_UNKNOWN","TRANSFORMATION_PLAN_SCOPE_INVALID",
@@ -15,7 +15,8 @@ const QUARANTINE=new Set([
  "VIDEO_TRANSFORM_BUDGET_EXCEEDED","VIDEO_TRANSFORM_VISUAL_QA_FAILED",
  "VIDEO_TRANSFORM_PUBLICATION_INVALID","VIDEO_TRANSFORM_PREFLIGHT_STALE","VIDEO_TENANT_AUTHORIZATION_DENIED",
  "TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID","TRANSFORMATION_TASK_LEDGER_CORRUPT",
- "TRANSFORMATION_TASK_TERMINAL","TRANSFORMATION_TASK_STATE_CONFLICT","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID"
+ "TRANSFORMATION_TASK_TERMINAL","TRANSFORMATION_TASK_STATE_CONFLICT","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID",
+ "VIDEO_TRANSFORM_PROVIDER_FAILURE_UNRECONCILED"
 ]);
 
 export function createTransformationActualCostResolver(adapters){
@@ -40,7 +41,7 @@ function requiredFunction(value,label){if(typeof value!=="function")throw new Er
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
 export function createNeonVideoTransformationWorker({
- queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,settleCustomerCredits,
+ queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,reserveCustomerCredits,releaseCustomerCredits,settleCustomerCredits,
  authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
@@ -55,12 +56,15 @@ export function createNeonVideoTransformationWorker({
   [queue,"recover","expired-job recovery"],[plans,"get","a tenant-scoped plan repository"],
   [plans,"assertLease","a database-backed lease assertion"],[tasks,"reserveSubmission","durable task reservation"],[tasks,"markSubmitting","task submission transition"],
   [tasks,"markSubmitted","provider receipt transition"],[tasks,"markSubmissionUnknown","submission uncertainty transition"],
+  [tasks,"markSubmissionRetryable","verified retryable submission reset"],
   [tasks,"markProcessing","provider processing transition"],[tasks,"markFailed","task failure transition"],
   [tasks,"markSucceeded","task success settlement"],
   [mediaIO,"prepareInput","private source preparation"],[mediaIO,"publish","private output publication"],
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
+ requiredFunction(reserveCustomerCredits,"idempotent customer-credit reservation before provider submission");
+ requiredFunction(releaseCustomerCredits,"verified no-submission customer-credit release");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
  requiredFunction(authorizeJob,"owner/project authorization");
  requiredText(workerId,"worker identity");
@@ -146,8 +150,21 @@ export function createNeonVideoTransformationWorker({
       throw fail("Actual-cost reconciliation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
      return resolveActualCost({...args,job});
     };
+    const guardedCreditReservation=async args=>{
+     await assertQueueLease();
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"reserve_customer_credits"})!==true)
+      throw fail("Customer-credit reservation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     return reserveCustomerCredits({...args,job});
+    };
+    const guardedCreditRelease=async args=>{
+     await assertQueueLease();
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_customer_credits"})!==true)
+      throw fail("Customer-credit release authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     return releaseCustomerCredits({...args,job});
+    };
     const execute=createCloudVideoTransformationExecutor({
-     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,adapters:guardedAdapters,
+     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,
+     reserveCustomerCredits:guardedCreditReservation,releaseCustomerCredits:guardedCreditRelease,adapters:guardedAdapters,
      assertLease:context=>plans.assertLease(context),requirePreflight:true
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
@@ -158,8 +175,11 @@ export function createNeonVideoTransformationWorker({
     try{
      settlement=await settleCustomerCredits({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
+      provider:result.provider,model:result.model,providerTaskId:result.providerTaskId,
       actualCostMicros:result.actualCostMicros,currency:result.currency,
-      idempotencyKey:"video-transformation:"+result.taskId,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
+      costEvidenceId:result.costEvidenceId,costEvidenceType:result.costEvidenceType,
+      idempotencyKey:"video-transformation:"+result.taskId,
+      lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
      });
     }catch{
      throw fail("Customer-credit settlement could not be confirmed; the completed transformation will be replayed against the same idempotency key.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
