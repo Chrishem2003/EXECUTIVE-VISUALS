@@ -229,7 +229,14 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowWorker,
-      dubbingWebhookWorker: dubbingWebhookRuntime,
+      dubbingWebhookWorker: dubbingWebhookRuntime ? Object.freeze({
+        workerId: dubbingWebhookRuntime.workerId,
+        status: () => dubbingWebhookRuntime.status(),
+        async checkReadiness() {
+          const readiness = await checkReadiness();
+          return readiness.dubbingWebhookWorker;
+        }
+      }) : null,
       videoApprovals,
       batch178Repositories,
       customerCredits: financials,
