@@ -33,7 +33,7 @@ function fixture(overrides={}){
   actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence",
   providerTaskId:"provider-task",provider:"test-provider",model:"test-model"}),
   beginSubmission:async(_id,args)=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
-  recordProviderReceipt:async(_id,args)=>({receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+jobId,replayed:false}),
+  recordProviderReceipt:async(_id,args)=>({receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+jobId,replayed:false,conflict:false}),
   markSubmissionReceiptUnknown:async()=>true,markSubmissionReceiptRejected:async()=>true,
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
