@@ -82,13 +82,17 @@ export function createNeonStagingApplicationDispatch({
       "VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID","VIDEO_TRANSFORMATION_IDEMPOTENCY_CONFLICT","VIDEO_TRANSFORMATION_SOURCE_SCOPE_INVALID",
       "VIDEO_TRANSFORMATION_REFERENCE_SCOPE_INVALID","VIDEO_TRANSFORMATION_KEYFRAME_SCOPE_INVALID",
       "VIDEO_TRANSFORMATION_KEYFRAME_INVALID","VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID",
-      "VIDEO_TRANSFORMATION_PLAN_NOT_APPROVABLE","VIDEO_TRANSFORMATION_APPROVAL_INVALID","VIDEO_TENANT_AUTHORIZATION_DENIED"]);
+      "VIDEO_TRANSFORMATION_PLAN_NOT_APPROVABLE","VIDEO_TRANSFORMATION_APPROVAL_INVALID","VIDEO_TENANT_AUTHORIZATION_DENIED","NEON_VIDEO_TRANSFORMATION_SCHEMA_NOT_READY"]);
     const status=code.includes("SCOPE")||code.includes("NOT_FOUND")?404:
       code.includes("CONFLICT")||code.includes("NOT_APPROVABLE")?409:
       code.includes("DATABASE")?503:known.has(code)?422:400;
     return {status,body:{error:{code:known.has(code)?code:"NEON_STAGING_TRANSFORMATION_FAILED",
       message:known.has(code)?String(error?.message||"Transformation request failed.").slice(0,300):
        "Transformation request could not be confirmed. Verify the plan state before retrying."}}};
+  }
+  async function transformationRepositoryReady(){
+    try{return (await runtime.videoTransformations.checkReadiness())?.ready===true;}
+    catch{return false;}
   }
   async function createTransformationDraft({ownerId,body,idempotencyKey}={}){
     if(!UUID.test(String(ownerId||""))||!body||typeof body!=="object"||Array.isArray(body))
@@ -103,6 +107,7 @@ export function createNeonStagingApplicationDispatch({
     if(!allowedWrite)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     if(typeof idempotencyKey!=="string"||idempotencyKey.trim().length<8||idempotencyKey.trim().length>180)
       return {status:400,body:{error:{code:"VIDEO_TRANSFORMATION_IDEMPOTENCY_KEY_REQUIRED",message:"Provide an idempotency key of 8 to 180 characters."}}};
+    if(!await transformationRepositoryReady())return {status:503,body:{error:{code:"NEON_VIDEO_TRANSFORMATION_SCHEMA_NOT_READY",message:"The Neon transformation schema and required RPCs have not passed staging readiness."}}};
     try{
       const prompt=String(body.prompt||"");
       const normalized=normalizeVideoTransformationRequest({
@@ -131,6 +136,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:400,body:{error:{code:"VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID",message:"A valid authenticated account and project are required."}}};
     let allowed=false;try{allowed=await canActorReadProject(ownerId,projectId);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}}};
+    if(!await transformationRepositoryReady())return {status:503,body:{error:{code:"NEON_VIDEO_TRANSFORMATION_SCHEMA_NOT_READY",message:"The Neon transformation schema and required RPCs have not passed staging readiness."}}};
     try{return {status:200,body:{plans:await runtime.videoTransformations.list({ownerId,projectId})}};}
     catch(error){return transformationError(error);}
   }
@@ -139,6 +145,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:400,body:{error:{code:"VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID",message:"Valid account, project and plan IDs are required."}}};
     let allowed=false;try{allowed=await canActorReadProject(ownerId,projectId);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}}};
+    if(!await transformationRepositoryReady())return {status:503,body:{error:{code:"NEON_VIDEO_TRANSFORMATION_SCHEMA_NOT_READY",message:"The Neon transformation schema and required RPCs have not passed staging readiness."}}};
     try{
       const plan=await runtime.videoTransformations.get(planId,{ownerId,projectId});
       return plan?{status:200,body:{plan}}:{status:404,body:{error:{code:"VIDEO_TRANSFORMATION_NOT_FOUND",message:"Transformation plan not found."}}};
@@ -152,6 +159,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:400,body:{error:{code:"VIDEO_TRANSFORMATION_APPROVAL_INVALID",message:"Approval contains unsupported fields."}}};
     let allowedApproval=false;try{allowedApproval=await canActorApproveProject(ownerId,projectId);}catch{}
     if(!allowedApproval)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or approval permission required."}}};
+    if(!await transformationRepositoryReady())return {status:503,body:{error:{code:"NEON_VIDEO_TRANSFORMATION_SCHEMA_NOT_READY",message:"The Neon transformation schema and required RPCs have not passed staging readiness."}}};
     try{
       const plan=await runtime.videoTransformations.get(planId,{ownerId,projectId});
       if(!plan)return {status:404,body:{error:{code:"VIDEO_TRANSFORMATION_NOT_FOUND",message:"Transformation plan not found."}}};
