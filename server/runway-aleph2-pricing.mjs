@@ -13,7 +13,7 @@ const fail = (message, code = "RUNWAY_ALEPH2_QUOTE_INVALID") =>
  * model rate; the 56-credit minimum applies to the base generation charge.
  */
 export function quoteRunwayAleph2({
-  durationSeconds, outputFormat = "mp4", width = null, height = null
+  durationSeconds, outputFormat = "mp4"
 } = {}) {
   if (!Number.isFinite(durationSeconds) || durationSeconds < 2 || durationSeconds > 30) {
     throw fail("Aleph 2.0 quote duration must be between 2 and 30 seconds.");
