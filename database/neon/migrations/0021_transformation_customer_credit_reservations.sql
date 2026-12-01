@@ -46,6 +46,7 @@ create table if not exists executive_visuals.video_transformation_credit_reserva
  actual_credits bigint check(actual_credits is null or actual_credits>=0),
  state text not null default 'reserved' check(state in ('reserved','settled','released')),
  idempotency_key text not null unique check(char_length(idempotency_key) between 1 and 200),
+ reservation_ledger_id uuid not null references executive_visuals.billing_credit_ledger(id) on delete restrict,
  settlement_ledger_id uuid references executive_visuals.billing_credit_ledger(id) on delete restrict,
  evidence jsonb not null default '{}'::jsonb check(jsonb_typeof(evidence)='object'),
  created_at timestamptz not null default clock_timestamp(),
@@ -182,14 +183,8 @@ begin
   and owner_id=p_owner_id and project_id=p_project_id for update;
  if not found or p.approval_id is null or p.status not in ('approved','queued','running')
   or p.approved_customer_credits is null or p.customer_credits_per_usd is null
-  or p.customer_credit_policy_version is null or p.currency<>'USD'
-  or p.provider is not null then
-  -- Provider/model are bound to the approved adapter identity below; the plan
-  -- table intentionally has no independent provider field.
-  if not found or p.approval_id is null or p.approved_customer_credits is null
-   or p.customer_credits_per_usd is null or p.customer_credit_policy_version is null or p.currency<>'USD' then
-   raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_CREDIT_APPROVAL_MISSING' using errcode='42501';
-  end if;
+  or p.customer_credit_policy_version is null or p.currency<>'USD' then
+  raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_CREDIT_APPROVAL_MISSING' using errcode='42501';
  end if;
  if lower(split_part(p.adapter_id,':',1))<>lower(p_provider)
   or lower(split_part(p.adapter_id,':',2))<>lower(p_model) then
@@ -205,7 +200,7 @@ begin
    raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_CONFLICT' using errcode='23505';
   end if;
   select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
-  return query select r.id,r.settlement_ledger_id,balance_now,true; return;
+  return query select r.id,r.reservation_ledger_id,balance_now,true; return;
  end if;
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=p_owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE' using errcode='42501'; end if;
@@ -218,9 +213,10 @@ begin
    'approvedBudgetMicros',p.approved_budget_micros,'policyVersion',p.customer_credit_policy_version))
  returning id into ledger_id;
  insert into executive_visuals.video_transformation_credit_reservations(
-  task_id,job_id,owner_id,project_id,provider,model,currency,reserved_amount_micros,reserved_credits,idempotency_key
+  task_id,job_id,owner_id,project_id,provider,model,currency,reserved_amount_micros,reserved_credits,
+  idempotency_key,reservation_ledger_id
  ) values(p_task_id,p_job_id,p_owner_id,p_project_id,p_provider,p_model,p.currency,p.approved_budget_micros,
-  p.approved_customer_credits,p_idempotency_key) returning id into reservation_uuid;
+  p.approved_customer_credits,p_idempotency_key,ledger_id) returning id into reservation_uuid;
  select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  return query select reservation_uuid,ledger_id,balance_now,false;
 end $$;
