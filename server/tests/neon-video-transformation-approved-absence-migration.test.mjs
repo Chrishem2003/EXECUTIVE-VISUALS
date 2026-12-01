@@ -79,3 +79,8 @@ test("idempotent absence replay survives a worker lease handoff",()=>{
  assert.match(migration,/event_row\.review_id=review_row\.id and event_row\.event_type='absence_resolved'[\s\S]*?order by event_row\.created_at desc limit 1/);
  assert.doesNotMatch(migration,/event_row\.event_type='absence_resolved'[\s\S]{0,120}event_row\.worker_id=p_worker_id/);
 });
+
+
+test("pins pg_temp last for every privileged absence-resolution function",()=>{
+ assert.match(migration,/set search_path=pg_catalog,executive_visuals,pg_temp/);
+});
