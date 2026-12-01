@@ -217,11 +217,14 @@ export function createNeonVideoTransformationRepository({pool}={}){
    const row=result.rows?.[0]||{};
    const financial=await query("select to_regclass('executive_visuals.video_transformation_credit_policies') is not null as policy_ready,"+
     "to_regclass('executive_visuals.video_transformation_financial_reservations') is not null as reservation_ready,"+
+    "exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='video_transformation_tasks' and column_name='submitted_at' and data_type='timestamp with time zone') as submission_timestamp_ready,"+
+    "to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_rpc_ready,"+
     "to_regprocedure('executive_visuals.reserve_video_transformation_financials_v1(uuid,uuid,text,uuid)') is not null as reserve_rpc_ready,"+
     "to_regprocedure('executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,text,bigint,text,jsonb)') is not null as settle_rpc_ready,"+
     "to_regprocedure('executive_visuals.release_video_transformation_financials_v1(uuid,uuid,text,uuid,jsonb)') is not null as release_rpc_ready");
    const financialRow=financial.rows?.[0]||{};
-   financialRow.reservation_ready=financialRow.reservation_ready===true&&financialRow.reserve_rpc_ready===true;
+   financialRow.reservation_ready=financialRow.reservation_ready===true&&financialRow.reserve_rpc_ready===true&&
+    financialRow.submission_timestamp_ready===true&&financialRow.get_task_rpc_ready===true;
    financialRow.settlement_ready=financialRow.settle_rpc_ready===true;
    financialRow.release_ready=financialRow.release_rpc_ready===true;
    return Object.freeze({ready:Object.values(row).every(value=>value===true)&&
