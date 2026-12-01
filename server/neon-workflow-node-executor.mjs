@@ -106,11 +106,11 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
-    }else if(node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
+    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
-      if(node.kind==="audio.speech.generate"){
+      if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
         const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
