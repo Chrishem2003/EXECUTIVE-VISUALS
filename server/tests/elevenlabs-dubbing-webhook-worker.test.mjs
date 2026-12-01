@@ -65,12 +65,12 @@ test("worker renews both the inbox and underlying dubbing task lease",async()=>{
  const f=fixture("dubbing_language_completed",{
   completeDubbing:async({onLease})=>{
    onLease({projectId:"proj_123456",languageId:"lang_123456",ownerId:owner,projectScopeId:project,workerId:"dubbing-worker-test",claimToken:"523e4567-e89b-42d3-a456-426614174000",leaseSeconds:15});
-   await new Promise(resolve=>setTimeout(resolve,1100));
+   await new Promise(resolve=>setTimeout(resolve,1250));
    return {status:"completed",settled:true};
   }
  });
  f.worker=createElevenLabsDubbingWebhookWorker({workerId:"dubbing-worker-test",repository:{
-  claim:async()=>f.event,renew:async()=>true,finish:async input=>f.calls.finish.push(input)
+  claim:async()=>f.event,renew:async()=>{f.calls.renewInbox++;return true;},finish:async input=>f.calls.finish.push(input)
  },audioAdapter:f.audioAdapter,leaseSeconds:15,heartbeatIntervalMs:1000});
  const result=await f.worker.runCycle();
  assert.equal(result.status,"processed");
