@@ -36,6 +36,8 @@ test("provider task receipt is one-to-one, immutable and cannot be rebound",asyn
   sql.indexOf("create or replace function executive_visuals.mark_video_transformation_submission_unknown_v1"));
  assert.match(receipt,/video_transformation_submission_conflicts/);
  assert.match(receipt,/insert into executive_visuals.video_transformation_submission_conflicts/);
+ assert.match(receipt,/conflicting_task_id/);
+ assert.match(receipt,/where provider=p_provider and provider_task_id=p_provider_task_id and task_id<>p_task_id/);
  assert.match(receipt,/return query select r\\.id,r\\.usage_tag,true,true/);
  assert.match(receipt,/r\.state='submitted'/);
  assert.match(receipt,/provider_task_id=p_provider_task_id/);
