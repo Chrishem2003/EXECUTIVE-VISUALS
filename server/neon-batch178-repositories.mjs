@@ -56,12 +56,12 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async renewDubbingCompletion({projectId,languageId,ownerId,projectScopeId,workerId,claimToken,leaseSeconds=90}={}){
    if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||!UUID.test(String(claimToken||""))||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw fail("Dubbing completion renewal arguments are invalid.","ELEVENLABS_COMPLETION_RENEW_INVALID");
    const r=await scopedQuery(ownerId,`UPDATE executive_visuals.provider_audio_submissions
-    SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>$8),updated_at=clock_timestamp()
+    SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>$7),updated_at=clock_timestamp()
     WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3
      AND ($4::uuid IS NULL OR project_scope_id=$4) AND state='processing'
      AND completion_claim_worker=$5 AND completion_claim_token=$6::uuid
      AND completion_lease_expires_at>clock_timestamp() RETURNING id`,
-    [ownerId,projectId,languageId,projectScopeId||null,workerId,claimToken,leaseSeconds,leaseSeconds]);
+    [ownerId,projectId,languageId,projectScopeId||null,workerId,claimToken,leaseSeconds]);
    return r.rowCount===1;
   },
   async checkpointDubbingOutput({projectId,languageId,ownerId,projectScopeId,workerId,claimToken,assetId}={}){
