@@ -92,7 +92,7 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    return Object.freeze({recorded:true,costReceiptId:row.cost_receipt_id,actualCostMicros,
     budgetOverrunMicros:Number(row.budget_overrun_micros),replayed:row.replayed});
   },
-  async releaseUnsubmitted({job,lease,code,taskId=null}={}){
+  async releaseVerified({job,lease,code,taskId=null}={}){
    leaseArgs(job,lease);requiredText(code,"No-submission failure code",100);
    if(taskId!==null)requiredId(taskId,"Transformation task ID");
    const proof={evidenceType:"verified_no_submission",evidenceId:code,
