@@ -135,7 +135,8 @@ begin
  if t.id is null or t.state not in ('failed','cancelled') or t.provider_task_id is null
   or t.actual_cost_micros is distinct from 0 or t.currency<>'USD' or t.cost_evidence_id is null
   or fr.id is null or fr.state not in ('cost_recorded','released') or fr.actual_amount_micros is distinct from 0
-  or cr.id is null then
+  or cr.id is null or cr.owner_id is distinct from p_owner_id
+  or cr.reserved_credits is distinct from fr.reserved_credits then
   select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
   return query select null::uuid,false,current_balance,false; return;
  end if;
