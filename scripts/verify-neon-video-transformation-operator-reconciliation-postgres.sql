@@ -216,7 +216,7 @@ insert into executive_visuals.video_transformation_submission_operator_review_ev
   'evidence://independent-review/absence',repeat('f',64),'Independent reviewer confirms the account, time window and absence evidence.');
 
 -- Direct state changes cannot bypass the immutable unknown-receipt guard.
-do $$$
+do $$
 begin
  begin
   update executive_visuals.video_transformation_submission_receipts
@@ -261,7 +261,7 @@ end $$;
 
 
 
-do $$$
+do $$
 declare result record;
 begin
  select * into result from executive_visuals.reconcile_approved_video_transformation_submission_v1(
@@ -305,7 +305,7 @@ begin
 end $$;
 reset role;
 
-do $$$
+do $$
 declare receipt_state text; receipt_task text; task_state text; task_provider_id text; events integer; absence_receipt_state text; absence_task_state text; absence_provider_task text;
 begin
  select state,provider_task_id into receipt_state,receipt_task
