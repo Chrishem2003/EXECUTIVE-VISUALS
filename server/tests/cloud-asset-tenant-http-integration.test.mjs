@@ -7,7 +7,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 
-const origin="https://executive-visuals-1.onrender.com";\nconst worker="https://executive-visuals-d1-staging.chrishem.workers.dev";
+const origin="https://executive-visuals-1.onrender.com";
+const worker="https://executive-visuals-d1-staging.chrishem.workers.dev";
 const owner={email:"tenant-owner@example.test",password:"Owner-test-password-2026!"};
 const editor={email:"tenant-editor@example.test",password:"Editor-test-password-2026!"};
 const viewer={email:"tenant-viewer@example.test",password:"Viewer-test-password-2026!"};
@@ -59,7 +60,10 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
   return cookie;
  }
  await wait();
- const ownerCookie=await register(owner),editorCookie=await register(editor),viewerCookie=await register(viewer),outsiderCookie=await register(outsider);\n const viewerIdentityResponse=await call("/api/me",{cookie:viewerCookie});\n assert.equal(viewerIdentityResponse.status,200);\n const viewerId=(await viewerIdentityResponse.json()).user.id;
+ const ownerCookie=await register(owner),editorCookie=await register(editor),viewerCookie=await register(viewer),outsiderCookie=await register(outsider);
+ const viewerIdentityResponse=await call("/api/me",{cookie:viewerCookie});
+ assert.equal(viewerIdentityResponse.status,200);
+ const viewerId=(await viewerIdentityResponse.json()).user.id;
 
  const created=await call("/api/projects",{method:"POST",cookie:ownerCookie,body:{name:"Tenant isolation acceptance project"}});
  assert.equal(created.status,201,await created.clone().text());
