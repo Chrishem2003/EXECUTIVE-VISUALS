@@ -86,7 +86,7 @@ test("lists review cases only after explicit operator authorization",async()=>{
 test("requires API-only grants and pinned search paths before exposing operator review controls",async()=>{
  const readiness={review_table_ready:true,review_events_ready:true,open_review_ready:true,
   decide_review_ready:true,list_reviews_ready:true,list_candidates_ready:true,review_rpc_search_paths_ready:true,
-  review_rpc_least_privilege_ready:true,evidence_table_ready:true,register_evidence_ready:true,evidence_guard_ready:true};
+  review_rpc_least_privilege_ready:true,evidence_table_ready:true,register_evidence_ready:true,evidence_guard_ready:true,get_evidence_ready:true};
  let sql="";
  const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query)=>{
   sql=query;return{rows:[readiness]};
@@ -141,4 +141,18 @@ test("evidence registration validates purpose, review scope, bytes and digest be
   purpose:"decision",reviewId:null,objectPath:"invalid",contentType:"image/png",byteSize:1,sha256:hash}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
  assert.equal(calls,0);
+});
+
+test("reads evidence metadata only after request-scoped operator authorization",async()=>{
+ let values,sql;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query,args)=>{
+  sql=query;values=args;return{rows:[{evidence_id:review,receipt_id:receipt,review_id:null,purpose:"opening",
+   object_path:actorA+"/operator-reviews/"+receipt+"/"+review+".png",content_type:"image/png",
+   byte_size:"64",sha256:hash,consumed_at:"2026-12-01T00:00:00Z"}]};
+ }},authorizeOperator:async identity=>identity.actorId===actorB&&identity.operation==="read_submission_review_evidence"});
+ const result=await repo.getEvidence({evidenceId:review,actorId:actorB});
+ assert.equal(result.evidenceId,review);
+ assert.equal(result.byteSize,64);
+ assert.match(sql,/get_video_transformation_submission_operator_review_evidence_v1/);
+ assert.deepEqual(values,[review]);
 });
