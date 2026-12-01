@@ -87,7 +87,7 @@ export function createElevenLabsAudioAdapter({
   if(typeof resolveAuthorizedAsset!=="function"||typeof readPrivateAudio!=="function")
    throw fail("Audio analysis requires an authorized private asset resolver and byte reader.","ELEVENLABS_SOURCE_CONFIGURATION_REQUIRED");
   const source=await resolveAuthorizedAsset({assetId,ownerId,projectId,action});
-  if(!source||source.authorized!==true||source.ownerId&&source.ownerId!==ownerId||source.projectId&&source.projectId!==projectId)
+  if(!source||source.authorized!==true||source.ownerId!==ownerId||source.projectId!==projectId)
    throw fail("Source audio is not authorized for this owner and project.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
   const durationSeconds=Number(source.durationSeconds);
   if(!Number.isFinite(durationSeconds)||durationSeconds<0.1||durationSeconds>10800)
