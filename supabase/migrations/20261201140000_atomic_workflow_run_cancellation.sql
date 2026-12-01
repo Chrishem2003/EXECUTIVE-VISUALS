@@ -34,8 +34,8 @@ BEGIN
   SELECT event_data->>'runId'
   INTO v_existing_run_id
   FROM executive_visuals.job_events
-  WHERE owner_id = p_actor_id
-    AND event_type = 'workflow.run.cancelled'
+  WHERE event_type = 'workflow.run.cancelled'
+    AND event_data->>'actorId' = p_actor_id::text
     AND event_data->>'requestId' = p_request_id::text
   ORDER BY id
   LIMIT 1;
