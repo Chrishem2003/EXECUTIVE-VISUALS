@@ -10,7 +10,7 @@ import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-poli
  * worker; this API process never substitutes the active Supabase worker.
  */
 export async function createNeonStagingApprovalDispatch({
-  env=process.env,db,canWriteProject,authorizeProjectWrite=null,authorizeProjectRead=null,authorizeProjectApproval=null,audit,createRuntime=createNeonStagingRuntime,
+  env=process.env,db,canWriteProject,authorizeProjectWrite=null,authorizeProjectRead=null,authorizeProjectApproval=null,authorizeOperator=null,audit,createRuntime=createNeonStagingRuntime,
   runtimeOptions={}
 }={}){
   if(env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED!=="true"){
@@ -38,6 +38,7 @@ export async function createNeonStagingApprovalDispatch({
       ...runtimeOptions,
       env,
       quoteCustomerCredits,
+      authorizeOperator,
       authorizeTransformationSubmit:runtimeOptions.authorizeTransformationSubmit||authorizeWrite,
       authorizeTransformationJob:runtimeOptions.authorizeTransformationJob||authorizeWrite,
       enableVideoApprovals: true
