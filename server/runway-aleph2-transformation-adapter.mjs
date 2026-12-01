@@ -68,6 +68,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
  return Object.freeze({
   id,provider:"runway",model:"aleph2",capabilities:declared,
   async preflight(context){
+   if((context?.plan?.outputFormat||"mp4")==="png_sequence")
+    throw fail("PNG-sequence pricing is available, but this worker does not yet publish verified frame archives and companion audio as timeline-ready private assets.","RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED");
    if(typeof runwayAdapter.assertActualCostReady!=="function")
     throw fail("Aleph 2.0 requires linked-workspace per-task billing readiness before submission.","RUNWAY_TASK_BILLING_DISABLED");
    await runwayAdapter.assertActualCostReady();
@@ -86,6 +88,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
    if(keyframes.length>5)
     throw fail("Aleph 2.0 accepts at most five keyframe images.","RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED");
+   if(request.outputFormat==="png_sequence")
+    throw fail("PNG-sequence output is not enabled until archive inspection and frame/audio publication are implemented.","RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED");
    const sourceEnvelope=validateAleph2SourceEnvelope(prepared,request);
    const input={
     provider:"runway",model:"aleph2",operation:"video-to-video",
