@@ -74,7 +74,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    const plan=context?.plan||{};
    return createRunwayAleph2PreflightQuote({
     adapterId:id,requestHash:context?.requestHash,durationSeconds:plan.durationSeconds,
-    outputFormat:plan.outputFormat||"mp4"
+    outputFormat:plan.outputFormat||"mp4",
+    width:context?.sourceMetadata?.width??null,height:context?.sourceMetadata?.height??null
    });
   },
   async submit({request,prepared,job,signal,idempotencyKey}={}){
