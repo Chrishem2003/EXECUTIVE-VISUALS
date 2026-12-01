@@ -16,7 +16,7 @@ function fixture(){
   async ingestOutputs(input){calls.push(["ingest",input]);return{assetIds:["private-stage-asset"],private:true};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
- return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example"}),calls,runwayAdapter};
+ return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example",preflightQuote:async context=>({verified:true,adapterId:context.adapterId,model:context.model,estimatedCostMicros:100,currency:"USD",requestHash:context.requestHash,expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})}),calls,runwayAdapter};
 }
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
@@ -48,6 +48,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
  const {runwayAdapter}=fixture();
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities}),/allowlist validator/);
+ assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true}),/pricing preflight/);
  const {adapter}=fixture();
  const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
  assert.equal(result.assetIds[0],"private-stage-asset");
@@ -71,4 +72,11 @@ test("rejects provider output outside the configured host allowlist and non-priv
  await assert.rejects(()=>allowed.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED"});
+});
+
+test("provides a non-billable quote preflight bound to the approved request hash",async()=>{
+ const {adapter}=fixture();
+ const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1"}});
+ assert.equal(quote.verified,true);assert.equal(quote.adapterId,"runway:aleph2");
+ assert.equal(quote.model,"aleph2");assert.equal(quote.requestHash,"a".repeat(64));
 });
