@@ -145,7 +145,7 @@ export async function startNeonStagingWorkerProcess({
       onEvidenceCleanupEvent: event => {
         const record = Object.freeze({ ...event, component: "neon.operator_evidence_cleanup" });
         const line = JSON.stringify(record) + "\n";
-        const failed = typeof event?.type === "string" && event.type.endsWith("_failed");
+        const failed = (typeof event?.type === "string" && event.type.endsWith("_failed")) || event?.status === "dead_letter";
         (failed ? processRef?.stderr : processRef?.stdout)?.write?.(line);
       },
       ...(transformationEnabled ? {
