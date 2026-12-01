@@ -223,10 +223,11 @@ export function createElevenLabsAudioAdapter({
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
    const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)throw fail("An approved quote and both reservations are required before dubbing.","ELEVENLABS_APPROVAL_REQUIRED");
-   let providerCreated=false;
+   let providerCreated=false,journalCreated=false;
    try{
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
     if(!journal?.created)throw fail("Dubbing request was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
+    journalCreated=true;
     const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);if(dubbingWebhookIds.length)form.append("webhook_ids",JSON.stringify(dubbingWebhookIds));
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
     providerCreated=true;
@@ -236,7 +237,7 @@ export function createElevenLabsAudioAdapter({
     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:providerProjectId,projectScopeId:projectId,languageId,targetLanguage:target});
    }catch(error){
     const state=providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed";
-    try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
+    if(journalCreated)try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
     if(state==="failed")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED",...scope});}catch{}
     throw error;
    }
@@ -261,10 +262,11 @@ export function createElevenLabsAudioAdapter({
    const requestHash=sha({provider:"elevenlabs",operation,input,ownerId,projectId,idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
    const reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)throw fail("An approved quote and customer/provider reservations are required for every additional language.","ELEVENLABS_APPROVAL_REQUIRED");
-   let providerCreated=false;
+   let providerCreated=false,journalCreated=false;
    try{
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation,ownerId,projectScopeId:projectId,providerProjectId:providerProject,sourceAssetId:assetId,targetLanguage:target,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
     if(!journal?.created)throw fail("Additional-language submission was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
+    journalCreated=true;
     const payload=await request("/v1/dubbing/project/"+encodeURIComponent(providerProject)+"/language",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target_language:target}),signal});
     providerCreated=true;
     const languageId=safeId(payload.language_id);
@@ -272,7 +274,7 @@ export function createElevenLabsAudioAdapter({
     return Object.freeze({provider:"elevenlabs",status:String(payload.status||"queued"),projectId:providerProject,projectScopeId:projectId,languageId,targetLanguage:target,operation});
    }catch(error){
     const state=providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed";
-    try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED"});}catch{}
+    if(journalCreated)try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED"});}catch{}
     if(state==="failed")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED",...scope});}catch{}
     throw error;
    }
