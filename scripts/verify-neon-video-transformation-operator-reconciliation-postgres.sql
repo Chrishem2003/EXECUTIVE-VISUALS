@@ -230,7 +230,7 @@ begin
 end $$;
 
 set local role executive_visuals_worker_login;
-do $
+do $batch207_first$
 declare result record;
 begin
  select * into result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
@@ -245,7 +245,7 @@ begin
   or result.release_id is null or result.replayed is distinct from false then
   raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_FAILED';
  end if;
-end $;
+end $batch207_first$;
 
 -- Simulate a legitimate lease handoff as the database owner, then replay as the new worker.
 reset role;
