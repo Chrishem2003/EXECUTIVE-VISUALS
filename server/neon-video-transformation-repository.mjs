@@ -80,8 +80,15 @@ export function createNeonVideoTransformationRepository({pool}={}){
      [lease.jobId,lease.workerId,lease.leaseToken,planId,ownerId,projectId,requestHash.toLowerCase()]);
     const row=result.rows?.[0];
     if(!row||!UUID.test(String(row.task_id||""))||typeof row.state!=="string")throw fail("Neon transformation task reservation returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
-    taskContext.set(row.task_id,{jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId});
-    return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,outputAssetId:row.output_asset_id||null});
+    const context={jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId};
+    taskContext.set(row.task_id,context);
+    const persisted=await getTask(row.task_id,context);
+    if(!persisted||persisted.id!==row.task_id||persisted.state!==row.state)
+     throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
+     outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
+     currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
+     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
    },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
