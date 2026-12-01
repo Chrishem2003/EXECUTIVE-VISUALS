@@ -290,8 +290,7 @@ begin
   and job_id=p_job_id and owner_id=t.owner_id for update;
  if not found then raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_MISSING' using errcode='42501'; end if;
  if r.state='settled' then
-  if r.actual_amount_micros<>p_actual_cost_micros or
-   coalesce(r.evidence->>'evidenceReference','')<>coalesce(p_evidence->>'evidenceReference','') then
+  if r.actual_amount_micros<>p_actual_cost_micros or r.evidence<>p_evidence then
    raise exception 'VIDEO_TRANSFORMATION_CREDIT_SETTLEMENT_CONFLICT' using errcode='23505';
   end if;
   select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=t.owner_id;
@@ -356,6 +355,7 @@ begin
  select * into r from executive_visuals.video_transformation_credit_reservations where task_id=p_task_id for update;
  if not found then raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_MISSING' using errcode='42501'; end if;
  if r.state='released' then
+  if r.evidence<>p_evidence then raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_CONFLICT' using errcode='23505'; end if;
   select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=t.owner_id;
   return query select balance_now,r.settlement_ledger_id,true; return;
  end if;
