@@ -70,6 +70,8 @@ test("settles verified actual provider cost with the same customer-credit policy
  assert.equal(calls[0].values[6],1_500_000);
  assert.equal(calls[0].values[7],150);
  assert.equal(JSON.parse(calls[0].values[8]).providerTaskId,"provider-task-1");
+ assert.equal(JSON.parse(calls[0].values[8]).customerCreditPolicyVersion,"neon-customer-credit-v1");
+ assert.equal(JSON.parse(calls[0].values[8]).customerCreditsPerUsd,100);
 });
 
 test("supports fully refunded provider cost as a zero-credit settlement",async()=>{
