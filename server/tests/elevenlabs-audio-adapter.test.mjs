@@ -284,3 +284,10 @@ test("dubbing completion privately ingests final audio and settles the exact add
  assert.equal(calls.completionClaims.length,1);assert.equal(calls.ingest[0].operation,"dubbing.complete");
  assert.equal(calls.settle[0].operation,"dubbing.language.create");assert.equal(calls.states.at(-1).state,"completed");
 });
+
+
+test("dubbing regeneration is blocked without a verified Enterprise entitlement before provider requests or reservations",async()=>{
+ const {adapter,calls}=harness({hasDubbingEnterpriseEntitlement:async()=>false});
+ await assert.rejects(()=>adapter.regenerateDubbingLanguage({projectId:"proj_123456",languageId:"lang_123456",sourceAssetId:"private-source",ownerId,projectScopeId:projectId,estimate:{maximumUsd:0.05}}),{code:"ELEVENLABS_ENTERPRISE_REQUIRED"});
+ assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
+});
