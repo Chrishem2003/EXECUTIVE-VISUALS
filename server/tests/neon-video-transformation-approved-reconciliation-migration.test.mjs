@@ -54,3 +54,10 @@ test("unknown submission receipts can only advance through the scoped reconcilia
 test("fails closed when the privileged reconciliation transaction flag is absent",()=>{
  assert.match(migration,/coalesce\(current_setting\('executive_visuals\.operator_reconciliation',true\),'off'\)='on'/);
 });
+
+
+test("qualifies receipt and task columns to avoid PL/pgSQL output-variable ambiguity",()=>{
+ assert.match(migration,/review_row\.receipt_id=r\.id/);
+ assert.match(migration,/receipt_row\.provider_task_id=review\.observed_provider_task_id/);
+ assert.match(migration,/task_row\.provider_task_id=review\.observed_provider_task_id/);
+});
