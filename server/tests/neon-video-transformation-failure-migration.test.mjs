@@ -22,7 +22,7 @@ test("terminal provider cost is lease-fenced, task-scoped and recorded even when
  assert.match(sql,/greatest\(p_actual_amount_micros-fr\.reserved_amount_micros,0\)/);
  assert.match(sql,/spent_amount=spent_amount\+\(p_actual_amount_micros::numeric\/1000000\)/);
  assert.match(sql,/state='cost_recorded'/);
- assert.match(sql,/evidenceType','')<>'provider_task_cost'/);
+ assert.ok(sql.includes("coalesce(p_evidence->>'evidenceType','')<>'provider_task_cost'"));
 });
 
 test("automatic refund requires a durable zero-cost provider receipt and terminal task",async()=>{
