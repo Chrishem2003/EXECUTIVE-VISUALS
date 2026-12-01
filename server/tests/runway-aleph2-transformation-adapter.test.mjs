@@ -122,7 +122,7 @@ test("rejects provider output outside the configured host allowlist and non-priv
 
 test("provides a non-billable quote preflight bound to the approved request hash",async()=>{
  const {adapter,calls}=fixture();
- const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1",durationSeconds:8}});
+ const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1",durationSeconds:8},sourceMetadata:{durationSeconds:8,width:1920,height:1080,fps:24}});
  assert.equal(quote.verified,true);assert.equal(quote.adapterId,"runway:aleph2");
  assert.equal(quote.model,"aleph2");assert.equal(quote.requestHash,"a".repeat(64));
  assert.equal(calls.some(x=>x[0]==="billing-ready"),true);
