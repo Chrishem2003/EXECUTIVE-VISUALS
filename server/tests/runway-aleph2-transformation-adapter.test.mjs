@@ -22,7 +22,7 @@ function fixture(){
 }
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
- const result=await adapter.submit({job,signal:new AbortController().signal,idempotencyKey:"task-1",
+ const result=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},signal:new AbortController().signal,idempotencyKey:"task-1",
   request:{prompt:"Replace the car with a blue electric car",durationSeconds:8,
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
    keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
@@ -31,6 +31,37 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
  assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
  assert.equal(calls[0][1].keyframes[0].at,4);
  assert.equal(calls[0][2].job,job);
+});
+test("enforces Aleph 2.0 source duration, frame-rate and resolution limits before provider upload",async()=>{
+ const {adapter,calls}=fixture();
+ const request={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
+ const submit=(sourceMetadata,durationSeconds=8)=>adapter.submit({job,prepared:{sourceMetadata},signal:new AbortController().signal,request:{...request,durationSeconds}});
+ await assert.rejects(()=>submit({durationSeconds:1.99,fps:24,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_DURATION_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:30.01,fps:24,width:1920,height:1080},30.01),{code:"RUNWAY_ALEPH2_DURATION_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:8,fps:30.01,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:8,fps:"30000/1001",width:2048,height:1080}),{code:"RUNWAY_ALEPH2_RESOLUTION_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:8,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0,"invalid media must be rejected before ephemeral provider upload");
+});
+test("enforces the documented prompt and five-keyframe limits before provider upload",async()=>{
+ const {adapter,calls}=fixture();
+ const base={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"}};
+ const prepared={sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}};
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,prompt:"x".repeat(1001)}}),
+  {code:"RUNWAY_ALEPH2_PROMPT_INVALID"});
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,prompt:" "}}),
+  {code:"RUNWAY_ALEPH2_PROMPT_INVALID"});
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,keyframes:Array.from({length:6},(_,i)=>({assetId:String(i),at:i}))}}),
+  {code:"RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
+});
+test("requires keyframe timestamps to be within the probed source duration",async()=>{
+ const {adapter,calls}=fixture();
+ await assert.rejects(()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},
+  signal:new AbortController().signal,request:{prompt:"Preserve the shot",durationSeconds:8,
+   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:8}]}}),
+  {code:"RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
 });
 test("normalizes Runway status and ingests output privately with task-scoped idempotency",async()=>{
  const {adapter,calls}=fixture();
