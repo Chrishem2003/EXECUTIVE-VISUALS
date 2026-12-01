@@ -1,4 +1,10 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createCloudAssetAuthorizer } from "./cloud-asset-auth.mjs";
+import { createCloudMediaAssetIO } from "./cloud-media-io.mjs";
+import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs";
+import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
+import { createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
 import { createCloudAssetService } from "./cloud-asset-service.mjs";
 import { createFfprobeVideoOutputValidator, createPrivateVideoOutputIngestor } from "./private-video-output-ingestion.mjs";
 import { createFalVideoProviderAdapter } from "./fal-video-provider-registration.mjs";
@@ -50,11 +56,17 @@ export function createNeonStagingProviderAdapters({
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
+  const runwayAleph2TransformationRequested =
+    env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true" && env.RUNWAY_ALEPH2_TRANSFORMATION_ENABLED === "true";
   let runwayOutputHosts = [];
-  if (runwayRouterRequested) {
-    if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
-        !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
-      throw new Error("Runway Model Router requires its explicit remote gate, router configuration ID and server-side API key.");
+  if (runwayRouterRequested || runwayAleph2TransformationRequested) {
+    const runwayApiKey=String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim();
+    if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !runwayApiKey ||
+        runwayRouterRequested && !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim()) {
+      throw new Error("Runway execution requires its explicit remote gate, server-side API key and router configuration when the model router is enabled.");
+    }
+    if (runwayAleph2TransformationRequested && env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true") {
+      throw new Error("Aleph 2.0 transformations require RUNWAY_WORKSPACE_USAGE_ENABLED=true for authoritative per-task cost settlement.");
     }
     runwayOutputHosts = String(env.RUNWAY_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
     if (runwayOutputHosts.length < 1 || runwayOutputHosts.length > 100 ||
@@ -130,9 +142,9 @@ export function createNeonStagingProviderAdapters({
     throw new Error("Neon staging requires at least one explicitly configured, billing-capable video provider adapter.");
   }
 
-  const authorizeJob = async ({ ownerId, projectId } = {}) => {
+  const authorizeJob = async ({ ownerId, projectId, job } = {}) => {
     if (typeof ownerId !== "string" || typeof projectId !== "string" ||
-        !projectId.trim()) return false;
+        !projectId.trim() || job && (job.owner_id!==ownerId || job.project_id!==projectId)) return false;
     try {
       return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
     } catch {
@@ -140,11 +152,156 @@ export function createNeonStagingProviderAdapters({
     }
   };
 
+  let transformationDependencies=null;
+  if(runwayAleph2TransformationRequested){
+    const runwayApiKey=String(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET||"").trim();
+    const cloudMediaIO=createCloudMediaAssetIO({
+      assets:privateAssets.assets,fetchImpl,maxBytes:maxBytesPerOutput,timeoutMs:Math.min(timeoutMs,30000)
+    });
+    const runwayUsage=createRunwayTaskActualCostResolver({apiKey:runwayApiKey,enabled:true,fetchImpl});
+    const prepareRunwayInput=async(_input,{prepared}={})=>{
+      if(!prepared?.sourceVideo?.buffer||!Array.isArray(prepared.keyframes))
+        throw Object.assign(new Error("Aleph 2.0 requires verified private source media and timestamped keyframes."),{code:"RUNWAY_ALEPH2_INPUT_INVALID"});
+      return {sourceVideo:prepared.sourceVideo,keyframes:prepared.keyframes};
+    };
+    const runwayAdapter=createRunwayCloudVideoAdapter({
+      apiKey:runwayApiKey,model:"aleph2",enabled:env.VIDEO_GATEWAY_ENABLED==="true",
+      allowRemote:env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",
+      fetchImpl,prepareInput:prepareRunwayInput,ingestOutputs,
+      resolveActualCost:runwayUsage,assertActualCostReady:()=>runwayUsage.assertAvailable()
+    });
+    const capabilities=Object.freeze({
+      adapterId:"runway:aleph2",provider:"runway",model:"aleph2",
+      operations:Object.freeze(["object_replace","background_replace","style_transfer","visual_restyle","relight"]),
+      maxDurationSeconds:30,maxReferenceImages:0,maxKeyframes:5,maxWidth:1920,maxHeight:1080,maxFps:30,
+      supportedOutputFormats:Object.freeze(["mp4"]),
+      preservation:Object.freeze(["camera_motion","timing","composition","source_audio"])
+    });
+    const hostAllowed=hostname=>runwayOutputHosts.some(rule=>{
+      const value=rule.toLowerCase(),host=String(hostname||"").toLowerCase();
+      return value.startsWith("*.")?host.endsWith(value.slice(1))&&host!==value.slice(2):host===value;
+    });
+    const validateOutputUrl=async value=>{
+      if(typeof value!=="string"||value.length>8192)return false;
+      try{
+        const url=new URL(value);
+        return url.protocol==="https:"&&!url.username&&!url.password&&!url.hash&&
+          (!url.port||url.port==="443")&&hostAllowed(url.hostname);
+      }catch{return false;}
+    };
+    const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl});
+    const materializeInputs=async({ownerId,projectId,sourceAssetId,referenceAssetIds=[],keyframes=[]}={})=>{
+      if(!await authorizeJob({ownerId,projectId}))throw Object.assign(new Error("Transformation source access is not authorized."),{code:"VIDEO_TRANSFORMATION_ACCESS_DENIED"});
+      if(!Array.isArray(referenceAssetIds)||referenceAssetIds.length!==0)
+        throw Object.assign(new Error("Aleph 2.0 currently accepts timestamped keyframes, not un-timed reference images."),{code:"RUNWAY_ALEPH2_REFERENCES_UNSUPPORTED"});
+      if(!Array.isArray(keyframes)||keyframes.length>5)
+        throw Object.assign(new Error("Aleph 2.0 accepts at most five timestamped keyframes."),{code:"RUNWAY_ALEPH2_KEYFRAMES_INVALID"});
+      const handles=[];
+      let cleaned=false;
+      const cleanup=async()=>{
+        if(cleaned)return;cleaned=true;
+        const errors=[];
+        for(const handle of handles.reverse())try{await handle.cleanup();}catch(error){errors.push(error);}
+        if(errors.length)throw new AggregateError(errors,"Private transformation input cleanup failed.");
+      };
+      try{
+        const source=await cloudMediaIO.materialize({ownerId,assetId:sourceAssetId});handles.push(source);
+        const sourceAsset=source.asset;
+        if(sourceAsset.ownerId!==ownerId||sourceAsset.projectId!==projectId||
+           typeof sourceAsset.mediaType!=="string"||!sourceAsset.mediaType.startsWith("video/"))
+          throw Object.assign(new Error("Transformation source asset is outside the authorized project or is not video."),{code:"RUNWAY_ALEPH2_SOURCE_SCOPE_INVALID"});
+        const sourceValidation=await validateMedia({path:source.path,contentType:sourceAsset.mediaType,size:source.size});
+        if(sourceValidation.valid!==true||!sourceValidation.metadata)
+          throw Object.assign(new Error("FFprobe could not validate the private transformation source video."),{code:"RUNWAY_ALEPH2_SOURCE_INVALID"});
+        const sourceMetadata={...sourceValidation.metadata,fps:sourceValidation.metadata.frameRate};
+        if(!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<2||sourceMetadata.durationSeconds>30||
+           !Number.isFinite(sourceMetadata.fps)||sourceMetadata.fps>30||
+           sourceMetadata.width>1920||sourceMetadata.height>1080)
+          throw Object.assign(new Error("Aleph 2.0 source must be 2–30 seconds, at most 30 fps and no larger than 1080p."),{code:"RUNWAY_ALEPH2_SOURCE_PROFILE_UNSUPPORTED"});
+        const sourceVideo={buffer:await readFile(source.path),
+          filename:String(sourceAsset.originalName||sourceAsset.name||"source.mp4").replace(/[^A-Za-z0-9._-]/g,"_").slice(0,120),
+          mimeType:sourceAsset.mediaType};
+        const resolvedKeyframes=[];
+        let priorAt=-1;
+        for(const frame of keyframes){
+          if(!frame||typeof frame.assetId!=="string"||!Number.isFinite(frame.at)||frame.at<0||frame.at>1||frame.at<=priorAt)
+            throw Object.assign(new Error("Aleph 2.0 keyframes must have unique assets and strictly increasing normalized timestamps."),{code:"RUNWAY_ALEPH2_KEYFRAMES_INVALID"});
+          priorAt=frame.at;
+          const handle=await cloudMediaIO.materialize({ownerId,assetId:frame.assetId});handles.push(handle);
+          const asset=handle.asset;
+          if(asset.ownerId!==ownerId||asset.projectId!==projectId||
+             !["image/jpeg","image/png","image/webp"].includes(asset.mediaType))
+            throw Object.assign(new Error("Aleph 2.0 keyframe assets must be private JPEG, PNG or WebP images in the same project."),{code:"RUNWAY_ALEPH2_KEYFRAME_SCOPE_INVALID"});
+          resolvedKeyframes.push({assetId:asset.id,ownerId,projectId,mediaType:asset.mediaType,
+            buffer:await readFile(handle.path),filename:String(asset.originalName||asset.name||"keyframe.png").replace(/[^A-Za-z0-9._-]/g,"_").slice(0,120),
+            mimeType:asset.mediaType,at:frame.at});
+        }
+        return {sourceAsset:{...sourceAsset,media_type:sourceAsset.mediaType,metadata:sourceMetadata},
+          sourceMetadata,sourceVideo,keyframes:resolvedKeyframes,cleanup};
+      }catch(error){await cleanup().catch(()=>{});throw error;}
+    };
+    const getOutputAsset=async({ownerId,projectId,output}={})=>{
+      const item=output?.privateObjects?.[0];
+      if(!item||output.privateObjects.length!==1||item.private!==true||item.ownerId!==ownerId||
+         item.projectId!==projectId||typeof item.assetId!=="string")
+        throw Object.assign(new Error("Aleph 2.0 output is not a single private project-owned asset."),{code:"RUNWAY_ALEPH2_OUTPUT_SCOPE_INVALID"});
+      const asset=await privateAssets.assets.get({ownerId,assetId:item.assetId});
+      if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready"||
+         !String(asset.mediaType||"").startsWith("video/"))
+        throw Object.assign(new Error("Aleph 2.0 output asset is not ready in the authorized private project."),{code:"RUNWAY_ALEPH2_OUTPUT_ASSET_INVALID"});
+      return {item,asset};
+    };
+    const mediaIO=Object.freeze({
+      prepareInput:materializeInputs,
+      async publish({ownerId,projectId,output}={}){
+        const {asset}=await getOutputAsset({ownerId,projectId,output});
+        return {id:asset.id,ownerId,projectId,private:true};
+      }
+    });
+    const visualQa=Object.freeze({
+      async inspect({source,sourceMetadata,output,ownerId,projectId}={}){
+        const {item,asset}=await getOutputAsset({ownerId,projectId,output});
+        const metadata=asset.metadata||{},validation=metadata.validation||{};
+        const duration=Number(validation.durationSeconds),frameRate=Number(validation.frameRate);
+        const sourceDuration=Number(sourceMetadata?.durationSeconds);
+        const tolerance=Math.max(1,sourceDuration*0.05);
+        const passed=metadata.validated===true&&metadata.provider==="runway"&&metadata.model==="aleph2"&&
+          metadata.providerTaskId===output.providerTaskId&&
+          Number.isFinite(duration)&&duration>=2&&duration<=30&&
+          Number.isFinite(frameRate)&&frameRate>0&&frameRate<=30&&
+          Number(validation.width)>0&&Number(validation.height)>0&&
+          Number(validation.width)<=1920&&Number(validation.height)<=1080&&
+          Number.isFinite(sourceDuration)&&Math.abs(duration-sourceDuration)<=tolerance&&
+          (Number(sourceMetadata?.audioStreamCount||0)===0||Number(validation.audioStreamCount||0)>0);
+        if(!passed)return {passed:false,reason:"ALEPH2_OUTPUT_TECHNICAL_QA_FAILED"};
+        const evidence=createHash("sha256").update(JSON.stringify({
+          sourceAssetId:source?.id,sourceSha256:source?.sha256,outputAssetId:asset.id,outputSha256:asset.sha256,
+          providerTaskId:output.providerTaskId,durationSeconds:duration,frameRate,width:validation.width,
+          height:validation.height,audioStreamCount:validation.audioStreamCount
+        })).digest("hex");
+        return {passed:true,evidenceId:"ffprobe-sha256:"+evidence};
+      }
+    });
+    const preflight=async context=>{
+      const plan=context?.plan||context;
+      const ownerId=context?.ownerId||plan?.ownerId,projectId=context?.projectId||plan?.projectId;
+      if(!await authorizeJob({ownerId,projectId}))throw Object.assign(new Error("Transformation preflight is not authorized for this project."),{code:"VIDEO_TRANSFORMATION_ACCESS_DENIED"});
+      const prepared=await mediaIO.prepareInput({ownerId,projectId,sourceAssetId:plan?.sourceAssetId,
+        referenceAssetIds:plan?.referenceAssetIds||[],keyframes:plan?.keyframes||[]});
+      try{return await adapter.preflight({...context,plan,requestHash:context?.requestHash||plan?.requestHash,sourceMetadata:prepared.sourceMetadata});}
+      finally{await prepared.cleanup().catch(()=>{});}
+    };
+    transformationDependencies=Object.freeze({
+      adapters:Object.freeze([adapter]),mediaIO,visualQa,authorizeJob,authorizeSubmit:authorizeJob,preflight
+    });
+  }
+
   return Object.freeze({
     adapters: Object.freeze(adapters),
     storage: neonStorage,
     assets: privateAssets.assets,
     authorizeJob,
+    transformationDependencies,
     readiness: Object.freeze({
       provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",
       model: adapters.length === 1 ? adapters[0].model : null,
