@@ -267,12 +267,15 @@ export function createNeonStagingProviderAdapters({
         const duration=Number(validation.durationSeconds),frameRate=Number(validation.frameRate);
         const sourceDuration=Number(sourceMetadata?.durationSeconds);
         const tolerance=Math.max(1,sourceDuration*0.05);
+        const sourceRatio=Number(sourceMetadata?.width)/Number(sourceMetadata?.height);
+        const outputRatio=Number(validation.width)/Number(validation.height);
         const passed=metadata.validated===true&&metadata.provider==="runway"&&metadata.model==="aleph2"&&
           metadata.providerTaskId===output.providerTaskId&&
           Number.isFinite(duration)&&duration>=2&&duration<=30&&
           Number.isFinite(frameRate)&&frameRate>0&&frameRate<=30&&
           Number(validation.width)>0&&Number(validation.height)>0&&
           Math.max(Number(validation.width),Number(validation.height))<=1920&&Number(validation.width)*Number(validation.height)<=1920*1080&&
+          Number.isFinite(sourceRatio)&&Number.isFinite(outputRatio)&&Math.abs(outputRatio-sourceRatio)<=0.02&&
           Number.isFinite(sourceDuration)&&Math.abs(duration-sourceDuration)<=tolerance&&
           (Number(sourceMetadata?.audioStreamCount||0)===0||Number(validation.audioStreamCount||0)>0);
         if(!passed)return {passed:false,reason:"ALEPH2_OUTPUT_TECHNICAL_QA_FAILED"};
