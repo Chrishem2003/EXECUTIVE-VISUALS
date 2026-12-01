@@ -168,8 +168,8 @@ begin
   raise exception 'PROVIDER_AUDIO_APPROVAL_INVALID_OR_EXPIRED';
  end if;
  select * into policy_row from executive_visuals.video_generation_budget_policies
-  where owner_id=p_owner_id and project_id is not distinct from p_project_scope_id
-   and provider=q.provider and model=q.model for update;
+  where owner_id=p_owner_id and (project_id=p_project_scope_id or project_id is null)
+   and provider=q.provider and model=q.model order by (project_id is null) asc limit 1 for update;
  if policy_row.id is null or not policy_row.enabled or policy_row.currency<>q.currency then
   raise exception 'PROVIDER_AUDIO_BUDGET_POLICY_DISABLED_OR_MISSING';
  end if;
