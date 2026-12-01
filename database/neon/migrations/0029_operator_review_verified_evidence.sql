@@ -96,7 +96,8 @@ create trigger ev_transform_operator_review_evidence_guard
 create or replace function executive_visuals.reject_video_transformation_submission_operator_review_evidence_mutation_v1()
 returns trigger language plpgsql set search_path=pg_catalog,executive_visuals,pg_temp as $function$
 begin
- if tg_op='DELETE' or new.id is distinct from old.id or new.receipt_id is distinct from old.receipt_id
+ if tg_op='DELETE' then raise exception 'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_IMMUTABLE'; end if;
+ if new.id is distinct from old.id or new.receipt_id is distinct from old.receipt_id
   or new.review_id is distinct from old.review_id or new.actor_id is distinct from old.actor_id
   or new.purpose is distinct from old.purpose or new.object_path is distinct from old.object_path
   or new.content_type is distinct from old.content_type or new.byte_size is distinct from old.byte_size
