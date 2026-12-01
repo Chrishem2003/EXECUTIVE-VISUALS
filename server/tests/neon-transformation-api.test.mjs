@@ -16,11 +16,11 @@ function fixture(overrides={}){
  const repository={
   createPlan:async input=>{calls.push(["create",input]);return{planId,replayed:false};},
   getOwned:async()=>plan,list:async()=>[plan],
-  approvePlan:async input=>{calls.push(["approve",input]);return{...plan,status:"approved",approval:{...input}};}
+  approvePlan:async input=>{calls.push(["approve",input]);Object.assign(plan,{status:"approved",approval:{id:"623e4567-e89b-42d3-a456-426614174000",...input}});return plan;}
  };
  const api=createNeonTransformationApi({
   repository,authorizeProjectWrite:async()=>true,authorizeProjectRead:async()=>true,
-  resolveAsset:async({assetId})=>({id:assetId,projectId,mediaType:assetId===source?"video/mp4":"image/png"}),
+  resolveAsset:async({assetId,projectId:requestedProject})=>({id:assetId,projectId:requestedProject,mediaType:assetId===source?"video/mp4":"image/png"}),
   ...overrides
  });
  return {api,calls,plan};
@@ -43,9 +43,9 @@ test("rejects project access failures before reading or writing private assets",
 });
 
 test("rejects source and reference assets outside their required media type",async()=>{
- const {api}=fixture({resolveAsset:async({assetId})=>({id:assetId,projectId,mediaType:"image/png"})});
+ const {api}=fixture({resolveAsset:async({assetId,projectId:requestedProject})=>({id:assetId,projectId:requestedProject,mediaType:"image/png"})});
  await assert.rejects(()=>api.create({ownerId:owner,body,idempotencyKey:"transform-001"}),{code:"SOURCE_VIDEO_INVALID"});
- const {api:api2}=fixture({resolveAsset:async({assetId})=>({id:assetId,projectId,mediaType:assetId===source?"video/mp4":"video/mp4"})});
+ const {api:api2}=fixture({resolveAsset:async({assetId,projectId:requestedProject})=>({id:assetId,projectId:requestedProject,mediaType:assetId===source?"video/mp4":"video/mp4"})});
  await assert.rejects(()=>api2.create({ownerId:owner,body,idempotencyKey:"transform-001"}),{code:"REFERENCE_ASSET_INVALID"});
 });
 
