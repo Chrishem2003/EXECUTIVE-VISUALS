@@ -611,7 +611,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    const preservationOptions=new Set(["camera_motion","camera_movement","timing","composition","source_audio","subject_identity","pose","pose_movement","lighting","background"]);
    const mapTransformation=row=>{
     const input=row.input||{},approval=row.estimated_cost||{};
-    return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,sourceAssetId:input.sourceAssetId,operation:input.operation,prompt:input.prompt,durationSeconds:input.durationSeconds,referenceAssetIds:input.referenceAssetIds||[],preservation:input.preservation||[],status:row.status==="cancelled"?"cancelled":row.status==="draft"?"draft":row.status==="awaiting_approval"&&row.approved_at?"approved":row.status,rightsConfirmed:input.rightsConfirmed===true,subjectConsentConfirmed:input.subjectConsentConfirmed===true,approval:row.approved_at?{id:approval.approvalId,estimatedCostMicros:approval.estimatedCostMicros,approvedBudgetMicros:approval.approvedBudgetMicros,currency:approval.currency,adapterId:approval.adapterId,capability:approval.capability,approvedAt:row.approved_at}:null,execution:input.execution||null,createdAt:row.created_at,updatedAt:row.updated_at};
+    return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,sourceAssetId:input.sourceAssetId,operation:input.operation,prompt:input.prompt,durationSeconds:input.durationSeconds,referenceAssetIds:input.referenceAssetIds||[],keyframes:input.keyframes||[],preservation:input.preservation||[],status:row.status==="cancelled"?"cancelled":row.status==="draft"?"draft":row.status==="awaiting_approval"&&row.approved_at?"approved":row.status,rightsConfirmed:input.rightsConfirmed===true,subjectConsentConfirmed:input.subjectConsentConfirmed===true,approval:row.approved_at?{id:approval.approvalId,estimatedCostMicros:approval.estimatedCostMicros,approvedBudgetMicros:approval.approvedBudgetMicros,currency:approval.currency,adapterId:approval.adapterId,capability:approval.capability,approvedAt:row.approved_at}:null,execution:input.execution||null,createdAt:row.created_at,updatedAt:row.updated_at};
    };
    if(path==="/api/cloud/transformations"&&method==="GET"){
     const projectId=String(query.projectId||"");
@@ -622,7 +622,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    }
    if(path==="/api/cloud/transformations"&&method==="POST"){
     if(!body||typeof body!=="object"||Array.isArray(body))return response(400,{error:{code:"TRANSFORMATION_BODY_INVALID",message:"Transformation request must be a JSON object."}});
-    const allowedFields=new Set(["projectId","sourceAssetId","operation","prompt","durationSeconds","referenceAssetIds","preservation","rightsConfirmed","subjectConsentConfirmed"]);
+    const allowedFields=new Set(["projectId","sourceAssetId","operation","prompt","durationSeconds","referenceAssetIds","keyframes","preservation","rightsConfirmed","subjectConsentConfirmed"]);
     if(Object.keys(body).some(field=>!allowedFields.has(field)))return response(400,{error:{code:"TRANSFORMATION_FIELD_UNSUPPORTED",message:"Transformation request contains an unsupported field."}});
     if(typeof body.projectId!=="string"||typeof body.sourceAssetId!=="string"||typeof body.operation!=="string")return response(400,{error:{code:"TRANSFORMATION_INPUT_INVALID",message:"Project, source asset and operation values must be strings."}});
     const projectId=body.projectId.trim(),sourceAssetId=body.sourceAssetId.trim(),operation=body.operation.trim();
@@ -640,12 +640,23 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     if(refs.length>4)return response(400,{error:{code:"REFERENCE_LIMIT_EXCEEDED",message:"Use no more than four reference images."}});
     if(new Set(refs).size!==refs.length)return response(400,{error:{code:"REFERENCE_ASSET_INVALID",message:"Reference asset IDs cannot contain duplicates."}});
     for(const id of refs){const asset=await service.assets.get({ownerId,assetId:id});if(asset.projectId!==projectId||!asset.mediaType.startsWith("image/"))return response(422,{error:{code:"REFERENCE_ASSET_INVALID",message:"Every reference must be a project image asset."}});}
+    if(body.keyframes!==undefined&&(!Array.isArray(body.keyframes)||body.keyframes.length>5||refs.length))return response(400,{error:{code:"TRANSFORMATION_KEYFRAME_INVALID",message:"Provide up to five timestamped keyframes, and do not combine them with legacy referenceAssetIds."}});
+    const keyframes=body.keyframes===undefined?[]:body.keyframes;
+    let previousKeyframeAt=-1;
+    for(const [index,keyframe] of keyframes.entries()){
+     if(!keyframe||typeof keyframe!=="object"||Array.isArray(keyframe)||Object.keys(keyframe).some(field=>!["assetId","at"].includes(field))||
+        typeof keyframe.assetId!=="string"||!safeId(keyframe.assetId)||typeof keyframe.at!=="number"||!Number.isFinite(keyframe.at)||keyframe.at<0||keyframe.at>1||keyframe.at<=previousKeyframeAt)
+      return response(400,{error:{code:"TRANSFORMATION_KEYFRAME_INVALID",message:"Keyframe "+(index+1)+" requires a project image ID and a strictly increasing normalized timestamp from 0 to 1."}});
+     previousKeyframeAt=keyframe.at;
+     const asset=await service.assets.get({ownerId,assetId:keyframe.assetId});
+     if(asset.projectId!==projectId||!asset.mediaType.startsWith("image/"))return response(422,{error:{code:"TRANSFORMATION_KEYFRAME_ASSET_INVALID",message:"Every keyframe must reference a private image asset in this project."}});
+    }
     if(body.preservation!==undefined&&(!Array.isArray(body.preservation)||body.preservation.length>10||body.preservation.some(value=>typeof value!=="string"||!preservationOptions.has(value))))return response(400,{error:{code:"TRANSFORMATION_PRESERVATION_INVALID",message:"Preservation options contain an unsupported or invalid value."}});
     const preservation=body.preservation===undefined?[]:[...body.preservation];
     if(new Set(preservation).size!==preservation.length)return response(400,{error:{code:"TRANSFORMATION_PRESERVATION_INVALID",message:"Preservation options cannot contain duplicates."}});
     const key=typeof idempotencyKey==="string"?idempotencyKey.trim():"";
     if(key.length<8||key.length>180)return response(400,{error:{code:"IDEMPOTENCY_KEY_REQUIRED",message:"An idempotency key of 8 to 180 characters is required."}});
-    const input={projectId,sourceAssetId,operation,prompt,durationSeconds:duration,referenceAssetIds:refs,preservation,rightsConfirmed:true,subjectConsentConfirmed:body.subjectConsentConfirmed===true};
+    const input={projectId,sourceAssetId,operation,prompt,durationSeconds:duration,referenceAssetIds:refs,keyframes,preservation,rightsConfirmed:true,subjectConsentConfirmed:body.subjectConsentConfirmed===true};
     const existing=await request("jobs?select=id,owner_id,project_id,job_type,status,input,estimated_cost,approved_by,approved_at,created_at,updated_at&owner_id=eq."+encodeURIComponent(ownerId)+"&idempotency_key=eq."+encodeURIComponent(key)+"&limit=1");
     if(Array.isArray(existing)&&existing[0]){
      const row=existing[0];
