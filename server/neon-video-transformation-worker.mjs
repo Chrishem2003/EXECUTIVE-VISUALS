@@ -200,21 +200,26 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
+    let creditRelease={released:false};
     try{
      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_unsubmitted_customer_credits"})===true){
-      const released=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
-      if(released?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:released.releaseId||null});
+      creditRelease=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
+      if(creditRelease?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:creditRelease.releaseId||null});
      }
     }catch{
      const deferred=await queue.defer(job.id,workerId,job.lease_token,deferSeconds,{code:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED",message:"Customer-credit release could not be confirmed; retrying safely."});
      if(deferred===true)return {claimed:true,finished:true,status:"queued",jobId:job.id,reason:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED"};
      return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     }
-    if(QUARANTINE.has(code)){
-     const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{code,message});
+    if(QUARANTINE.has(code)||(code==="VIDEO_TRANSFORM_PROVIDER_FAILED"&&creditRelease?.released!==true)){
+     const quarantineCode=code==="VIDEO_TRANSFORM_PROVIDER_FAILED"?"VIDEO_TRANSFORM_CUSTOMER_RESOLUTION_REQUIRED":code;
+     const quarantineMessage=code==="VIDEO_TRANSFORM_PROVIDER_FAILED"&&creditRelease?.released!==true
+      ?message+" Final provider cost is recorded; the non-zero customer-credit hold requires explicit review."
+      :message;
+     const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{code:quarantineCode,message:quarantineMessage});
      if(quarantined!==true)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
-     onEvent({type:"video.transformation.quarantined",jobId:job.id,code});
-     return {claimed:true,finished:true,status:"blocked",jobId:job.id,reason:code};
+     onEvent({type:"video.transformation.quarantined",jobId:job.id,code:quarantineCode});
+     return {claimed:true,finished:true,status:"blocked",jobId:job.id,reason:quarantineCode};
     }
     if(error?.retryable===true||RETRYABLE.has(code)){
      const delay=Number.isInteger(error?.retryAfterSeconds)&&error.retryAfterSeconds>=5&&error.retryAfterSeconds<=900?error.retryAfterSeconds:deferSeconds;
