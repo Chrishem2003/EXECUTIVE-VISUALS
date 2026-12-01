@@ -528,8 +528,19 @@ export function createRunwayCloudVideoAdapter({
             (index > 0 && frame.at <= keyframes[index - 1].at))) {
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
+          const outputFormat = input.outputFormat ?? "mp4";
+          if (!["mp4", "prores", "png_sequence", "sdr_rec709_10bit"].includes(outputFormat)) {
+            throw fail("Aleph 2.0 output format is not supported by the Runway Dev video-to-video contract.", "RUNWAY_INPUT_INVALID");
+          }
+          if (outputFormat === "sdr_rec709_10bit") {
+            const width = Number(input.sourceMetadata?.width), height = Number(input.sourceMetadata?.height);
+            if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+                width > 1920 || height > 1080 || width * height > 1920 * 1080) {
+              throw fail("Aleph 2.0 10-bit SDR output requires verified source dimensions within the 1080p input limit.", "RUNWAY_INPUT_INVALID");
+            }
+          }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
-            ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
+            ...(keyframes.length ? { keyframes } : {}), outputFormat };
         } else if (selectedModel === "seedance2_5") {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
