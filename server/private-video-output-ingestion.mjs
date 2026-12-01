@@ -8,10 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { buildCloudAssetObjectPath } from "./cloud-storage.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 const RESPONSE_TYPES = new Set([...VIDEO_TYPES, "application/octet-stream"]);
+const VIDEO_EXTENSIONS = Object.freeze({ "video/mp4":"mp4", "video/webm":"webm", "video/quicktime":"mov" });
 
 function fail(message, code) { return Object.assign(new Error(message), { code }); }
 
@@ -278,6 +280,7 @@ export function createPrivateVideoOutputIngestor({
       const directory = await mkdtemp(join(tempRoot, "ev-video-output-"));
       const created = [];
       const assetIds = [];
+      const privateObjects = [];
       let totalBytes = 0;
       try {
         for (let index = 0; index < task.outputUrls.length; index++) {
@@ -299,12 +302,21 @@ export function createPrivateVideoOutputIngestor({
                 (existing.projectId || null) !== (job.project_id || null) || !String(existing.mediaType || "").startsWith("video/")) {
               throw fail("Existing provider output asset does not match the job scope.", "VIDEO_OUTPUT_ASSET_REGISTRATION_INVALID");
             }
-            if (!Number.isSafeInteger(existing.size) || existing.size < 1 || existing.size > maxBytesPerOutput) {
-              throw fail("Existing provider output asset size is invalid.", "VIDEO_OUTPUT_ASSET_REGISTRATION_INVALID");
+            if (!Number.isSafeInteger(existing.size) || existing.size < 1 || existing.size > maxBytesPerOutput ||
+                typeof existing.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(existing.sha256) ||
+                typeof existing.name !== "string" || !existing.name.trim() || !VIDEO_EXTENSIONS[existing.mediaType]) {
+              throw fail("Existing provider output asset metadata is invalid.", "VIDEO_OUTPUT_ASSET_REGISTRATION_INVALID");
             }
             totalBytes += existing.size;
             if (totalBytes > maxTotalBytes) throw fail("Provider output collection exceeds its total size limit.", "VIDEO_OUTPUT_TOTAL_TOO_LARGE");
             assetIds.push(existing.id);
+            privateObjects.push(Object.freeze({
+              assetId: existing.id, ownerId: job.owner_id, projectId: job.project_id || null,
+              objectPath: buildCloudAssetObjectPath({ ownerId: job.owner_id, projectId: job.project_id || null,
+                assetId: existing.id, filename: "original." + VIDEO_EXTENSIONS[existing.mediaType] }),
+              mediaType: existing.mediaType, byteSize: existing.size, sha256: existing.sha256,
+              originalName: existing.name, private: true
+            }));
             continue;
           }
           const address = await resolvePinnedAddress(url.hostname, resolver);
@@ -350,9 +362,22 @@ export function createPrivateVideoOutputIngestor({
             }
             throw fail("Private asset registration returned an invalid ownership record.", "VIDEO_OUTPUT_ASSET_REGISTRATION_INVALID");
           }
+          if (!VIDEO_EXTENSIONS[asset.mediaType] || !Number.isSafeInteger(asset.size) ||
+              typeof asset.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(asset.sha256) ||
+              typeof asset.name !== "string" || !asset.name.trim()) {
+            throw fail("Private asset registration omitted its canonical checksum and media receipt.", "VIDEO_OUTPUT_ASSET_REGISTRATION_INVALID");
+          }
+          privateObjects.push(Object.freeze({
+            assetId: asset.id, ownerId: job.owner_id, projectId: job.project_id || null,
+            objectPath: buildCloudAssetObjectPath({ ownerId: job.owner_id, projectId: job.project_id || null,
+              assetId: asset.id, filename: "original." + VIDEO_EXTENSIONS[asset.mediaType] }),
+            mediaType: asset.mediaType, byteSize: asset.size, sha256: asset.sha256,
+            originalName: asset.name, private: true
+          }));
         }
         return Object.freeze({
           assetIds: Object.freeze([...assetIds]),
+          privateObjects: Object.freeze([...privateObjects]),
           usage: Object.freeze({ outputCount: created.length, totalBytes })
         });
       } catch (error) {
