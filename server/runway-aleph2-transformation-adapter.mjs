@@ -27,8 +27,8 @@ function validateAleph2SourceEnvelope(prepared,request){
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||Math.max(width,height)>1920||width*height>1920*1080)
   throw fail("Aleph 2.0 requires verified source dimensions no larger than 1080p.","RUNWAY_ALEPH2_RESOLUTION_UNSUPPORTED");
  const frames=Array.isArray(request?.keyframes)?request.keyframes:[];
- if(frames.some(frame=>!Number.isFinite(Number(frame.at))||Number(frame.at)<0||Number(frame.at)>=duration))
-  throw fail("Aleph 2.0 keyframe timestamps must fall inside the probed source duration.","RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID");
+ if(frames.some(frame=>!Number.isFinite(Number(frame.at))||Number(frame.at)<0||Number(frame.at)>=1))
+  throw fail("Aleph 2.0 keyframe positions must be normalized within the source timeline.","RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID");
  return Object.freeze({durationSeconds:duration,fps,width,height});
 }
 
@@ -183,11 +183,14 @@ export function createRunwayAleph2InputResolver(){
      typeof source.filename!=="string"||typeof source.mimeType!=="string"||!source.mimeType.startsWith("video/"))
    throw fail("Runway Aleph2 requires owner-scoped private source bytes from the Neon media resolver.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
   const requested=Array.isArray(input?.keyframes)?input.keyframes:[];
-  if(frames.length!==requested.length||frames.some((frame,index)=>frame?.assetId!==requested[index].assetId||
-     frame.ownerId!==job.owner_id||frame.projectId!==job.project_id||!String(frame.mediaType||"").startsWith("image/")||!(frame?.buffer instanceof Uint8Array)||
-     frame.buffer.byteLength<1||typeof frame.filename!=="string"||typeof frame.mimeType!=="string"||
-     !frame.mimeType.startsWith("image/")||frame.at!==requested[index].at))
-   throw fail("Runway Aleph2 keyframe bytes do not match the approved asset IDs and timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-  return {sourceVideo:source,keyframes:frames};
+  const duration=Number(prepared?.sourceMetadata?.durationSeconds);
+  if(!Number.isFinite(duration)||duration<2||duration>30||frames.length!==requested.length||
+     frames.some((frame,index)=>frame?.assetId!==requested[index].assetId||
+      frame.ownerId!==job.owner_id||frame.projectId!==job.project_id||!String(frame.mediaType||"").startsWith("image/")||!(frame?.buffer instanceof Uint8Array)||
+      frame.buffer.byteLength<1||typeof frame.filename!=="string"||typeof frame.mimeType!=="string"||
+      !frame.mimeType.startsWith("image/")||!Number.isFinite(Number(requested[index].at))||
+      Number(requested[index].at)<0||Number(requested[index].at)>=1||frame.at!==requested[index].at))
+   throw fail("Runway Aleph2 keyframe bytes do not match the approved asset IDs and normalized timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
+  return {sourceVideo:source,keyframes:frames.map((frame,index)=>({...frame,at:Number(requested[index].at)*duration}))};
  };
 }
