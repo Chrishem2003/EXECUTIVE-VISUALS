@@ -1,6 +1,6 @@
 import { apiRequest } from "../core/api";
 
-import { isAdminOperationsAllowed } from "./admin-operations-capability";
+import { isAdminOperationsAllowed, isOperatorReviewAllowed } from "./admin-operations-capability";
 
 type Overview={users:number;projects:number;assets:number;jobs:number;jobsByStatus:Record<string,number>;queueHealth:{queued:number;running:number;failed24h:number;expiredLeaseJobs:number;missingLeaseJobs:number;oldestQueuedAt:string|null;oldestRunningAt:string|null;oldestQueuedAgeSeconds:number|null;oldestRunningAgeSeconds:number|null;status:"healthy"|"warning"|"critical"};usage30d:{operations:number;estimatedCostMicros:number};generatedAt:string;runtime:{authMode:string;dataPersistence:string;persistentDataRequired:boolean}};
 type UserRow={id:string;email:string;authSource:string;createdAt:string;projects:number;jobs:number;usage30d:number;isSuspended:boolean|null;bannedUntil:string|null;emailVerified:boolean|null;platformAdminRole:string|null;accountStatus:string;ownerProtected:boolean};
@@ -13,9 +13,12 @@ type ProviderRow={id:string;provider:string;status:string;enabled:boolean;config
 type ProviderSummary={total:number;ready:number;disabled:number;unverified:number;needsConfiguration:number;remoteOptInRequired:number;unavailable:number;models:number;qualityVerifiedModels:number};
 type GenerationReadiness={status:"ready"|"blocked";canSubmit:boolean;checks:Record<string,boolean>;blockers:Array<{check:string;message:string}>;videoProvider:{provider:string;model:string|null;status:string;remote:boolean}|null;appDataPersistence:string;appDataPersistenceWarning:string|null;policy:{requestsSubmitted:boolean;providerCredentialsExposed:boolean;chargesInitiated:boolean}};
 type AuditRow={id:number|string;ownerId:string;customerId?:string|null;email:string;eventType:string;subjectType:string;subjectId:string;createdAt:string;durable?:boolean};
+type SubmissionReview={review_id:string;receipt_id:string;job_id:string;task_id:string;provider:string;decision:string;observed_provider_task_id:string|null;opened_by:string;evidence_type:string;evidence_reference:string;evidence_sha256:string;rationale:string;status:string;reviewed_by:string|null;review_evidence_reference:string|null;review_evidence_sha256:string|null;review_rationale:string|null;created_at:string;reviewed_at:string|null};
+type OperatorCandidate={receipt_id:string;job_id:string;task_id:string;owner_id:string;project_id:string;provider:string;model:string;receipt_state:string;task_state:string;job_status:string;created_at:string;updated_at:string;lease_expires_at:string|null;usage_tag:string};
+type OperatorEvidence={evidenceId:string;evidenceReference:string;objectPath:string;contentType:string;byteSize:number;sha256:string;signedUrl:string;expiresInSeconds:number};
 type BillingOps={access:"ready"|"restricted"|"partial";provider:any;reconciliation:any;recovery:any;message:string;actionMessage:string};
 let refreshSequence=0;
-const state:{loading:boolean;error:string;overview:Overview|null;users:UserRow[];jobs:JobRow[];providers:ProviderRow[];providerSummary:ProviderSummary;generationReadiness:GenerationReadiness|null;audit:AuditRow[];userQuery:string;billingOps:BillingOps;updatedAt:string}={loading:false,error:"Checking administrator access…",overview:null,users:[],jobs:[],providers:[],providerSummary:{total:0,ready:0,disabled:0,unverified:0,needsConfiguration:0,remoteOptInRequired:0,unavailable:0,models:0,qualityVerifiedModels:0},generationReadiness:null,audit:[],userQuery:"",billingOps:{access:"restricted",provider:null,reconciliation:null,recovery:null,message:"Billing administrator role has not been checked.",actionMessage:""},updatedAt:""};
+const state:{loading:boolean;error:string;overview:Overview|null;users:UserRow[];jobs:JobRow[];providers:ProviderRow[];providerSummary:ProviderSummary;generationReadiness:GenerationReadiness|null;audit:AuditRow[];userQuery:string;billingOps:BillingOps;operatorCandidates:OperatorCandidate[];submissionReviews:SubmissionReview[];operatorReviewMessage:string;updatedAt:string}={loading:false,error:"Checking administrator access…",overview:null,users:[],jobs:[],providers:[],providerSummary:{total:0,ready:0,disabled:0,unverified:0,needsConfiguration:0,remoteOptInRequired:0,unavailable:0,models:0,qualityVerifiedModels:0},generationReadiness:null,audit:[],userQuery:"",billingOps:{access:"restricted",provider:null,reconciliation:null,recovery:null,message:"Billing administrator role has not been checked.",actionMessage:""},operatorCandidates:[],submissionReviews:[],operatorReviewMessage:"Recovery queue has not been loaded.",updatedAt:""};
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const date=(value:string|null|undefined)=>{if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString();};
 const duration=(value:number|null|undefined)=>{if(value===null||value===undefined||!Number.isFinite(value))return "—";const seconds=Math.max(0,Math.floor(value));if(seconds<60)return seconds+"s";const minutes=Math.floor(seconds/60);if(minutes<60)return minutes+"m";const hours=Math.floor(minutes/60);if(hours<24)return hours+"h "+(minutes%60)+"m";return Math.floor(hours/24)+"d "+(hours%24)+"h";};
@@ -27,6 +30,41 @@ function renderGenerationReadiness(){
  const checks=Object.entries(readiness.checks).map(([key,ok])=>'<span class="readiness-pill '+(ok?"good":"warn")+'">'+esc(key.replace(/([A-Z])/g," $1").replace(/^./,value=>value.toUpperCase()))+": "+(ok?"passed":"blocked")+'</span>').join("");
  const blockers=readiness.blockers.length?'<ul>'+readiness.blockers.map(item=>'<li>'+esc(item.message)+'</li>').join("")+'</ul>':'<p class="muted">Infrastructure gates are ready. Each generation still requires user authorization, a valid cost estimate and a recorded budget approval.</p>';
  return '<article class="admin-ops-provider admin-ops-generation-readiness"><div><b>Video generation execution gate</b><span class="readiness-pill '+(readiness.canSubmit?"good":"warn")+'">'+(readiness.canSubmit?"Ready for approved submissions":"Blocked · prerequisites missing")+'</span></div><p>'+esc(readiness.videoProvider?readiness.videoProvider.provider+" · "+(readiness.videoProvider.model||"model not selected")+" · "+readiness.videoProvider.status:"No ready video provider")+'</p><div class="admin-ops-tags">'+checks+'</div>'+blockers+(readiness.appDataPersistenceWarning?'<p class="notice warning">'+esc(readiness.appDataPersistenceWarning)+'</p>':'')+'<small>Diagnostic only · no provider request, generation job or charge was submitted.</small></article>';
+}
+async function evidenceBase64(file:File):Promise<string>{
+ if(file.size<1||file.size>8*1024*1024)throw new Error("Evidence files must be between 1 byte and 8 MiB.");
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ let binary="";
+ for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+ return btoa(binary);
+}
+async function uploadOperatorEvidence({receiptId,reviewId=null,purpose,file}:{receiptId:string;reviewId?:string|null;purpose:"opening"|"decision";file:File}):Promise<OperatorEvidence>{
+ const supported=["image/jpeg","image/png","image/webp","application/pdf","text/plain","text/vtt","application/json"];
+ if(!supported.includes(file.type))throw new Error("Use a PNG, JPEG, WebP, PDF, plain-text, VTT or JSON evidence file.");
+ const dataBase64=await evidenceBase64(file);
+ const result=await apiRequest<{evidence:OperatorEvidence}>("/api/admin/operations/transformation-reviews/evidence",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({receiptId,reviewId,purpose,contentType:file.type,dataBase64})
+ });
+ return result.evidence;
+}
+async function refreshOperatorRecoveryQueue(){
+ const [candidateResult,reviewResult]=await Promise.all([
+  apiRequest<{candidates:OperatorCandidate[]}>("/api/admin/operations/transformation-reviews/candidates?limit=100"),
+  apiRequest<{reviews:SubmissionReview[]}>("/api/admin/operations/transformation-reviews?limit=100")
+ ]);
+ state.operatorCandidates=candidateResult.candidates||[];
+ state.submissionReviews=reviewResult.reviews||[];
+ state.operatorReviewMessage="Loaded "+state.operatorCandidates.length+" ambiguous submissions and "+state.submissionReviews.length+" review records.";
+}
+function evidenceViewLink(reference:string|null|undefined):string{
+ const match=String(reference||"").match(/^neon-evidence:\/\/([0-9a-f-]{36})$/i);
+ return match?'<a href="/api/admin/operations/transformation-reviews/evidence/'+encodeURIComponent(match[1])+'" target="_blank" rel="noopener noreferrer">View private evidence</a>':'';
+}
+function renderSubmissionReviewPanel(){
+ const candidates=state.operatorCandidates.map(row=>'<article class="admin-ops-provider"><div><b>'+esc(row.provider)+' · '+esc(row.model)+'</b><span class="readiness-pill neutral">'+esc(row.receipt_state)+' / '+esc(row.task_state)+'</span></div><small>Receipt '+esc(row.receipt_id)+'</small><small>Job '+esc(row.job_id)+' · Task '+esc(row.task_id)+'</small><small>Project '+esc(row.project_id)+' · Queue '+esc(row.job_status)+'</small><small>Dispatch '+esc(date(row.created_at))+' · Lease expires '+esc(date(row.lease_expires_at))+'</small><form data-operator-review-open><input type="hidden" name="receiptId" value="'+esc(row.receipt_id)+'"><label>Provider finding<select name="decision"><option value="provider_task_found">Provider task found</option><option value="provider_absence_confirmed">Provider confirms no task</option></select></label><label>Observed provider task ID<input name="providerTaskId" maxlength="240" placeholder="Required if task was found"></label><label>Evidence type<input name="evidenceType" required maxlength="80" value="provider_dashboard"></label><label>Evidence file<input name="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,text/vtt,application/json" required></label><label>Investigation rationale<textarea name="rationale" required minlength="12" maxlength="2000" rows="3" placeholder="Record provider account, exact time window and evidence details"></textarea></label><button type="submit" class="secondary">Upload evidence and open review</button></form></article>').join("");
+ const reviews=state.submissionReviews.map(row=>'<article class="admin-ops-provider"><div><b>'+esc(row.provider)+' · '+esc(row.decision.replaceAll("_"," "))+'</b><span class="readiness-pill '+(row.status==="approved"?"good":row.status==="rejected"?"warn":"neutral")+'">'+esc(row.status)+'</span></div><small>Receipt '+esc(row.receipt_id)+' · Job '+esc(row.job_id)+' · Task '+esc(row.task_id)+'</small><small>Opened by '+esc(row.opened_by)+' · '+esc(date(row.created_at))+'</small><small>Opening evidence '+esc(row.evidence_reference)+' · SHA-256 '+esc(row.evidence_sha256)+'</small>'+evidenceViewLink(row.evidence_reference)+'<p>'+esc(row.rationale)+'</p>'+(row.status==="pending"?'<form data-operator-review-decision><input type="hidden" name="reviewId" value="'+esc(row.review_id)+'"><input type="hidden" name="receiptId" value="'+esc(row.receipt_id)+'"><label>Independent decision<select name="decision"><option value="approved">Approve evidence</option><option value="rejected">Reject evidence</option></select></label><label>Independent evidence file<input name="evidenceFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,text/vtt,application/json" required></label><label>Independent rationale<textarea name="rationale" required minlength="12" maxlength="2000" rows="3" placeholder="Explain your independent verification"></textarea></label><button type="submit" class="secondary">Upload evidence and record decision</button></form>':'<small>Reviewed by '+esc(row.reviewed_by||"—")+' · '+esc(date(row.reviewed_at))+'</small><small>Decision evidence '+esc(row.review_evidence_reference||"—")+' · SHA-256 '+esc(row.review_evidence_sha256||"—")+'</small>'+evidenceViewLink(row.review_evidence_reference)+'<p>'+esc(row.review_rationale||"")+'</p>')+'</article>').join("");
+ return '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">TWO-PERSON PROVIDER RECOVERY</div><h2>Ambiguous submission control centre</h2></div><button class="secondary" type="button" data-operator-review-refresh '+(state.loading?'disabled':'')+'>Refresh recovery queue</button></div><p class="muted">The queue discovers ambiguous durable submissions automatically. Opening and decision evidence are uploaded to private Neon object storage, read back and SHA-256 verified before the database accepts their immutable references. A different AAL2 operator must make the second decision. No provider resubmission occurs here.</p>'+(state.operatorReviewMessage?'<div class="notice">'+esc(state.operatorReviewMessage)+'</div>':'')+'<h3>Unreviewed ambiguous submissions</h3>'+(state.operatorCandidates.length?'<div class="admin-ops-grid">'+candidates+'</div>':'<div class="empty">No ambiguous submissions currently require review.</div>')+'<h3>Two-person review history</h3>'+(state.submissionReviews.length?'<div class="admin-ops-grid">'+reviews+'</div>':'<div class="empty">No operator review records are available.</div>')+'</section>';
 }
 function statusClass(value:string){return ["ready","succeeded","completed","active"].includes(value)?"good":["failed","disabled","needs_configuration","remote_opt_in_required"].includes(value)?"warn":"neutral";}
 function renderAdminSecurityPanel(){
@@ -63,10 +101,11 @@ function renderComplimentaryAccessPanel(){
 }
 
 export function renderAdminOperationsWorkspace(){
- if(!isAdminOperationsAllowed())return '<div class="notice warning">Administrator access is required to view this workspace.</div>';
+ if(!isAdminOperationsAllowed()&&!isOperatorReviewAllowed())return '<div class="notice warning">Administrator or separately provisioned operator access is required to view this workspace.</div>';
+ if(!isAdminOperationsAllowed())return '<div class="admin-ops-head"><div><div class="eyebrow">RESTRICTED · OPERATOR ACCESS</div><h1>Provider recovery review</h1><p>Two-person review of ambiguous provider submissions. This role cannot access billing or general platform administration.</p></div><button class="secondary" data-operator-review-refresh>Refresh</button></div>'+renderSubmissionReviewPanel();
  const o=state.overview;
  const metric=(label:string,value:string|number,detail:string)=>'<article class="admin-ops-metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><span>'+esc(detail)+'</span></article>';
- return '<div class="admin-ops-head"><div><div class="eyebrow">RESTRICTED · PLATFORM OPERATIONS</div><h1>Administrator control centre</h1><p>Live operational visibility for accounts, workloads, model providers and audit activity. Sensitive provider credentials are never returned to this screen.</p></div><button class="secondary" data-admin-ops-refresh '+(state.loading?'disabled':'')+'>↻ '+(state.loading?'Refreshing':'Refresh live data')+'</button></div>'+
+ return '<div class="admin-ops-head"><div><div class="eyebrow">RESTRICTED · PLATFORM OPERATIONS</div><h1>Administrator control centre</h1><p>Live operational visibility for accounts, workloads, model providers and audit activity. Sensitive provider credentials are never returned to this screen.</p></div><button class="secondary" data-admin-ops-refresh '+(state.loading?'disabled':'')+'>↻ '+(state.loading?'Refreshing':'Refresh live data')+'</button></div>'+renderSubmissionReviewPanel()+
  (state.error?'<div class="notice '+(state.overview?'':'warning')+'">'+esc(state.error)+'</div>':'')+(adminAccountActionMessage?'<div class="notice">'+esc(adminAccountActionMessage)+'</div>':'')+
  '<section class="admin-ops-metrics">'+metric("Accounts",o?.users??"—","Registered application users")+metric("Projects",o?.projects??"—","Persistent project records")+metric("Private assets",o?.assets??"—","Asset metadata records")+metric("Jobs",o?.jobs??"—","All recorded processing jobs")+'</section>'+
  '<section class="admin-ops-grid"><article class="panel"><div class="eyebrow">WORKER HEALTH</div><h2>Job queue by state</h2><span class="readiness-pill '+(o?.queueHealth?.status==="critical"?"warn":o?.queueHealth?.status==="warning"?"neutral":"good")+'">'+esc(o?.queueHealth?.status||"unknown")+' queue health</span><div class="admin-ops-status-grid">'+Object.entries(o?.jobsByStatus||{}).map(([key,value])=>'<div><span>'+esc(key.replaceAll("_"," "))+'</span><b>'+Number(value).toLocaleString()+'</b></div>').join("")+'</div><div class="admin-ops-status-grid"><div><span>Queued</span><b>'+Number(o?.queueHealth?.queued||0).toLocaleString()+'</b></div><div><span>Running</span><b>'+Number(o?.queueHealth?.running||0).toLocaleString()+'</b></div><div><span>Failed · 24h</span><b>'+Number(o?.queueHealth?.failed24h||0).toLocaleString()+'</b></div><div><span>Expired leases</span><b>'+Number(o?.queueHealth?.expiredLeaseJobs||0).toLocaleString()+'</b></div><div><span>Missing leases</span><b>'+Number(o?.queueHealth?.missingLeaseJobs||0).toLocaleString()+'</b></div></div><p class="muted">Oldest queued: '+esc(duration(o?.queueHealth?.oldestQueuedAgeSeconds))+' ago ('+esc(date(o?.queueHealth?.oldestQueuedAt))+') · oldest running: '+esc(duration(o?.queueHealth?.oldestRunningAgeSeconds))+' ago ('+esc(date(o?.queueHealth?.oldestRunningAt))+')</p><p class="muted">Read-only health snapshot. This view does not retry, cancel or modify jobs.</p></article>'+
@@ -93,10 +132,17 @@ export function renderAdminOperationsWorkspace(){
  '<div class="admin-ops-links"><button class="secondary" data-tab="finance">Open financial command centre</button><button class="secondary" data-tab="readiness">Open release readiness</button><button class="secondary" data-tab="engines">Open creative engines</button></div>';
 }
 export async function loadAdminOperationsWorkspace(){
- if(!isAdminOperationsAllowed()){state.error="Administrator access is required to load operations data.";state.loading=false;paint();return;}
+ if(!isAdminOperationsAllowed()&&!isOperatorReviewAllowed()){state.error="Administrator or operator access is required to load this workspace.";state.loading=false;paint();return;}
  const requestId=++refreshSequence;
  state.loading=true;state.error="";paint();
+ if(!isAdminOperationsAllowed()){
+  try{await refreshOperatorRecoveryQueue();}
+  catch(error){state.operatorReviewMessage=error instanceof Error?error.message:"Operator recovery queue unavailable.";}
+  finally{if(requestId===refreshSequence){state.loading=false;paint();}}
+  return;
+ }
  try{
+  await refreshOperatorRecoveryQueue().catch(error=>{state.operatorReviewMessage=error instanceof Error?error.message:"Operator recovery queue unavailable.";});
   const coreResults=await Promise.allSettled([
    apiRequest<{overview:Overview}>("/api/admin/operations/overview"),
    apiRequest<{users:UserRow[]}>("/api/admin/operations/users?limit=100&q="+encodeURIComponent(state.userQuery)),
@@ -145,9 +191,56 @@ export async function loadAdminOperationsWorkspace(){
 }
 function paint(){const view=document.querySelector<HTMLElement>("#view");if(view?.dataset.adminOperations==="true")view.innerHTML=renderAdminOperationsWorkspace();}
 export function initAdminOperationsWorkspace(){
- document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
+ document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]")||target.closest("[data-operator-review-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
  document.addEventListener("submit",async event=>{
   const target=event.target as HTMLElement;
+  const openReviewForm=target.closest<HTMLFormElement>("[data-operator-review-open]");
+  if(openReviewForm){
+   event.preventDefault();
+   const values=new FormData(openReviewForm),receiptId=String(values.get("receiptId")||""),
+    decision=String(values.get("decision")||""),providerTaskId=String(values.get("providerTaskId")||"").trim(),
+    evidenceType=String(values.get("evidenceType")||"").trim(),rationale=String(values.get("rationale")||"").trim(),
+    file=values.get("evidenceFile");
+   if(!(file instanceof File)||!["provider_task_found","provider_absence_confirmed"].includes(decision)||
+      (decision==="provider_task_found"&&!providerTaskId)||rationale.length<12){
+    state.operatorReviewMessage="Choose a valid evidence file, finding and rationale. A provider task ID is required when a task was found.";paint();return;
+   }
+   const button=openReviewForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(button)button.disabled=true;
+   try{
+    state.operatorReviewMessage="Uploading private evidence and verifying the stored bytes…";paint();
+    const evidence=await uploadOperatorEvidence({receiptId,purpose:"opening",file});
+    await apiRequest("/api/admin/operations/transformation-reviews",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+     receiptId,decision,providerTaskId:decision==="provider_task_found"?providerTaskId:null,
+     evidenceType,evidenceReference:evidence.evidenceReference,evidenceSha256:evidence.sha256,rationale
+    })});
+    state.operatorReviewMessage="Evidence verified and review opened. A different AAL2 operator must make the independent decision.";
+    openReviewForm.reset();await loadAdminOperationsWorkspace();
+   }catch(error){state.operatorReviewMessage=error instanceof Error?error.message:"Evidence upload or review opening failed.";if(button)button.disabled=false;paint();}
+   return;
+  }
+  const decisionForm=target.closest<HTMLFormElement>("[data-operator-review-decision]");
+  if(decisionForm){
+   event.preventDefault();
+   const values=new FormData(decisionForm),reviewId=String(values.get("reviewId")||""),
+    receiptId=String(values.get("receiptId")||""),decision=String(values.get("decision")||""),
+    rationale=String(values.get("rationale")||"").trim(),file=values.get("evidenceFile");
+   if(!(file instanceof File)||!["approved","rejected"].includes(decision)||rationale.length<12){
+    state.operatorReviewMessage="Choose an independent evidence file, decision and rationale.";paint();return;
+   }
+   const button=decisionForm.querySelector<HTMLButtonElement>('button[type="submit"]');if(button)button.disabled=true;
+   try{
+    state.operatorReviewMessage="Uploading and verifying independent reviewer evidence…";paint();
+    const evidence=await uploadOperatorEvidence({receiptId,reviewId,purpose:"decision",file});
+    await apiRequest("/api/admin/operations/transformation-reviews/"+encodeURIComponent(reviewId)+"/decision",{
+     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+      decision,evidenceReference:evidence.evidenceReference,evidenceSha256:evidence.sha256,rationale
+     })
+    });
+    state.operatorReviewMessage="Independent two-person decision recorded. The fenced worker will reconcile the approved outcome.";
+    await loadAdminOperationsWorkspace();
+   }catch(error){state.operatorReviewMessage=error instanceof Error?error.message:"Independent review decision failed.";if(button)button.disabled=false;paint();}
+   return;
+  }
   const accessForm=target.closest<HTMLFormElement>("[data-admin-user-access]");
   if(accessForm){
    event.preventDefault();

@@ -59,7 +59,7 @@ import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabase
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
-import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
+import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth, isRecentPlatformAdminAal2 } from "./owner-admin-security.mjs";
 import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -1238,7 +1238,7 @@ export function createAppServer() {
         }
         fail(res,404,"OWNER_MFA_ROUTE_NOT_FOUND","Owner authenticator route not found.");return;
       }
-      if(path==="/api/me"&&req.method==="GET"){send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
+      if(path==="/api/me"&&req.method==="GET"){let operatorReview=false;if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&user.emailVerified===true){try{operatorReview=Boolean(await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:user.id}));}catch{operatorReview=false;}}send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),operatorReview,owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
       if(["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal"].includes(path)&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
         const body=await readJson(req,32*1024);
@@ -1351,7 +1351,11 @@ export function createAppServer() {
           fail(res,502,"D1_STAGING_UNAVAILABLE",error?.name==="TimeoutError"?"The staging Worker did not respond in time.":"The isolated D1 staging Worker could not be reached.");return;
         }
       }
-      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test";
+      const operatorReviewRoot="/api/admin/operations/transformation-reviews";
+      const operatorReviewEndpoint=path===operatorReviewRoot||path===operatorReviewRoot+"/candidates"||
+        path===operatorReviewRoot+"/evidence"||/^\/api\/admin\/operations\/transformation-reviews\/[0-9a-f-]{36}\/decision$/i.test(path)||
+        /^\/api\/admin\/operations\/transformation-reviews\/evidence\/[0-9a-f-]{36}$/i.test(path);
+      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test"||operatorReviewEndpoint;
       if((path.startsWith("/api/admin/")||path.startsWith("/api/finance/"))&&!hasDedicatedAdminGate&&!isPlatformAdministrator(user)){
         audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
         if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
@@ -1360,28 +1364,40 @@ export function createAppServer() {
         fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
       }
       if(path.startsWith("/api/admin/operations/")){
-        if(!isPlatformAdministrator(user)){
+        if(!isPlatformAdministrator(user)&&!operatorReviewEndpoint){
           audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
           if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
             void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
         }
-        const operatorReviewPath="/api/admin/operations/transformation-reviews";
+        const operatorReviewPath=operatorReviewRoot;
         const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
+        const operatorReviewEvidenceMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/evidence\/([0-9a-f-]{36})$/i);
         if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
            (path===operatorReviewPath+"/candidates"&&req.method==="GET")||
+           (path===operatorReviewPath+"/evidence"&&req.method==="POST")||
+           (operatorReviewEvidenceMatch&&req.method==="GET")||
            (operatorReviewDecisionMatch&&req.method==="POST")){
           if(!neonTransformationOperatorReviewApi){
             fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
           }
-          if(isRecentOwnerAal2(user)!==true){
+          let platformOperatorRole=null;
+          if(!isPlatformOwnerIdentity(user)){
+            if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||user.emailVerified!==true){
+              fail(res,403,"PLATFORM_OPERATOR_REQUIRED","A verified, separately provisioned platform-operator role is required.");return;
+            }
+            try{platformOperatorRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:user.id});}
+            catch{fail(res,503,"PLATFORM_OPERATOR_LOOKUP_FAILED","Platform-operator authorization could not be verified.");return;}
+            if(!platformOperatorRole){fail(res,403,"PLATFORM_OPERATOR_REQUIRED","A separately provisioned platform-operator role is required.");return;}
+          }
+          if(isRecentPlatformAdminAal2(user)!==true){
             audit(db,user.id,"admin.transformation_review.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
-            fail(res,403,"OWNER_AAL2_REQUIRED","Operator recovery requires a current verified platform-owner AAL2 session.");return;
+            fail(res,403,"PLATFORM_OPERATOR_AAL2_REQUIRED","Operator recovery requires a current verified AAL2 session.");return;
           }
           const authorizeOperator=async({actorId,operation})=>
-            actorId===user.id&&isPlatformAdministrator(user)===true&&isRecentOwnerAal2(user)===true&&
-            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review"].includes(operation);
+            actorId===user.id&&(isPlatformOwnerIdentity(user)===true||Boolean(platformOperatorRole))&&isRecentPlatformAdminAal2(user)===true&&
+            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review","upload_submission_review_evidence","read_submission_review_evidence"].includes(operation);
           const operatorReviewFailure=(error)=>{
             const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
             const status=error?.status||(
@@ -1393,6 +1409,42 @@ export function createAppServer() {
             fail(res,status,code,status>=500?"Operator recovery storage is unavailable or not ready.":error?.message||"Operator review request was rejected.");
           };
           try{
+            if(operatorReviewEvidenceMatch&&req.method==="GET"){
+              const evidence=await neonTransformationOperatorReviewApi.createEvidenceViewUrl({
+                actorId:user.id,authorizeOperator,evidenceId:operatorReviewEvidenceMatch[1]
+              });
+              res.writeHead(302,{"location":evidence.signedUrl,"cache-control":"no-store","referrer-policy":"no-referrer"});
+              res.end();return;
+            }
+            if(req.method==="POST"){
+              if(!rateAllowed("operator-review:"+user.id+":"+path,10,60000)){fail(res,429,"RATE_LIMITED","Too many operator recovery actions.");return;}
+              try{
+                const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();
+                assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});
+              }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+            }
+            const body=req.method==="POST"?await readJson(req,path===operatorReviewPath+"/evidence"?12*1024*1024:32*1024):null;
+            if(req.method==="POST"&&(!body||typeof body!=="object"||Array.isArray(body))){
+              fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body must be a JSON object.");return;
+            }
+            if(path===operatorReviewPath+"/evidence"&&req.method==="POST"){
+              const allowed=new Set(["receiptId","reviewId","purpose","contentType","dataBase64"]);
+              if(Object.keys(body).some(key=>!allowed.has(key))||typeof body.dataBase64!=="string"||
+                 body.dataBase64.length>11184812||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.dataBase64)){
+                fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Evidence upload must contain only a supported base64 file and its review scope.");return;
+              }
+              const bytes=Buffer.from(body.dataBase64,"base64");
+              if(bytes.length<1||bytes.length>8388608||bytes.toString("base64")!==body.dataBase64){
+                fail(res,413,"VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_SIZE_INVALID","Evidence must be a valid file no larger than 8 MiB.");return;
+              }
+              const evidence=await neonTransformationOperatorReviewApi.uploadEvidence({
+                actorId:user.id,authorizeOperator,receiptId:body.receiptId,reviewId:body.reviewId??null,
+                purpose:body.purpose,bytes,contentType:body.contentType
+              });
+              audit(db,user.id,"admin.transformation_review.evidence_uploaded","submission_review_evidence",evidence.evidenceId,
+                {receiptId:body.receiptId,purpose:body.purpose,contentType:evidence.contentType,byteSize:evidence.byteSize,sha256:evidence.sha256});
+              send(res,201,{evidence},cors);return;
+            }
             if(path===operatorReviewPath+"/candidates"&&req.method==="GET"){
               const limit=Number(url.searchParams.get("limit")||100);
               const candidates=await neonTransformationOperatorReviewApi.listCandidates({actorId:user.id,authorizeOperator,limit});
@@ -1403,10 +1455,6 @@ export function createAppServer() {
               const limit=Number(url.searchParams.get("limit")||100);
               const reviews=await neonTransformationOperatorReviewApi.listReviews({actorId:user.id,authorizeOperator,status,limit});
               send(res,200,{reviews,policy:{twoPersonApprovalRequired:true,providerAbsenceDoesNotAuthorizeRetry:true}},cors);return;
-            }
-            const body=await readJson(req,32*1024);
-            if(!body||typeof body!=="object"||Array.isArray(body)){
-              fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body must be a JSON object.");return;
             }
             if(path===operatorReviewPath&&req.method==="POST"){
               const allowed=new Set(["receiptId","decision","providerTaskId","evidenceType","evidenceReference","evidenceSha256","rationale"]);

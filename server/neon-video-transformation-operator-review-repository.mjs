@@ -75,12 +75,59 @@ export function createNeonVideoTransformationOperatorReviewRepository({
        and not has_function_privilege('executive_visuals_worker_login',p.oid,'EXECUTE')
        and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
         where acl.grantee=0 and acl.privilege_type='EXECUTE')) as review_rpc_least_privilege_ready
+      ,to_regclass('executive_visuals.video_transformation_submission_operator_review_evidence') is not null as evidence_table_ready,
+      case when to_regprocedure('executive_visuals.register_video_transform_operator_evidence_v1(uuid,uuid,uuid,uuid,text,text,text,bigint,text)') is not null
+       then has_function_privilege('executive_visuals_api_login','executive_visuals.register_video_transform_operator_evidence_v1(uuid,uuid,uuid,uuid,text,text,text,bigint,text)','EXECUTE')
+        and not has_function_privilege('executive_visuals_worker_login','executive_visuals.register_video_transform_operator_evidence_v1(uuid,uuid,uuid,uuid,text,text,text,bigint,text)','EXECUTE')
+        and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='executive_visuals' and p.proname='register_video_transform_operator_evidence_v1'
+          and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) as config(setting) where setting like 'search_path=pg_catalog%pg_temp')
+          and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl where acl.grantee=0 and acl.privilege_type='EXECUTE'))
+       else false end as register_evidence_ready,
+      exists(select 1 from pg_trigger where tgrelid='executive_visuals.video_transformation_submission_operator_reviews'::regclass
+       and tgname='ev_transform_operator_review_evidence_guard' and not tgisinternal) as evidence_guard_ready,
+      case when to_regprocedure('executive_visuals.get_video_transform_operator_evidence_v1(uuid)') is not null
+       then has_function_privilege('executive_visuals_api_login','executive_visuals.get_video_transform_operator_evidence_v1(uuid)','EXECUTE')
+        and not has_function_privilege('executive_visuals_worker_login','executive_visuals.get_video_transform_operator_evidence_v1(uuid)','EXECUTE')
+        and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='executive_visuals' and p.proname='get_video_transform_operator_evidence_v1'
+          and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting where setting like 'search_path=pg_catalog%pg_temp')
+          and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl where acl.grantee=0 and acl.privilege_type='EXECUTE'))
+       else false end as get_evidence_ready
     `);
     const row=result.rows?.[0]||{};
-    return Object.freeze({ready:Object.values(row).length===8&&Object.values(row).every(value=>value===true),...row});
+    return Object.freeze({ready:Object.values(row).length===12&&Object.values(row).every(value=>value===true),...row});
    }catch{return Object.freeze({ready:false,review_table_ready:false,review_events_ready:false,
     open_review_ready:false,decide_review_ready:false,list_reviews_ready:false,list_candidates_ready:false,
-    review_rpc_search_paths_ready:false,review_rpc_least_privilege_ready:false});}
+    review_rpc_search_paths_ready:false,review_rpc_least_privilege_ready:false,evidence_table_ready:false,register_evidence_ready:false,evidence_guard_ready:false,get_evidence_ready:false});}
+  },
+  async getEvidence({evidenceId,actorId}={}){
+   validateActor(actorId);
+   if(!UUID.test(String(evidenceId||"")))throw fail("Operator evidence ID must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   await authorize(actorId,"read_submission_review_evidence",{evidenceId});
+   const result=await query("select * from executive_visuals.get_video_transform_operator_evidence_v1($1::uuid)",[evidenceId]);
+   const row=result.rows?.[0];
+   if(!row)throw fail("Operator evidence was not found.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_NOT_FOUND");
+   return Object.freeze({evidenceId:row.evidence_id,receiptId:row.receipt_id,reviewId:row.review_id,purpose:row.purpose,
+    objectPath:row.object_path,contentType:row.content_type,byteSize:Number(row.byte_size),sha256:row.sha256,consumedAt:row.consumed_at});
+  },
+  async registerEvidence({evidenceId,receiptId,reviewId=null,actorId,purpose,objectPath,contentType,byteSize,sha256}={}){
+   validateActor(actorId);
+   if(!UUID.test(String(evidenceId||""))||!UUID.test(String(receiptId||""))||
+      (reviewId!==null&&!UUID.test(String(reviewId||"")))||
+      !["opening","decision"].includes(purpose)||
+      (purpose==="opening"&&reviewId!==null)||(purpose==="decision"&&reviewId===null))
+    throw fail("Operator evidence scope is invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   await authorize(actorId,"upload_submission_review_evidence",{receiptId,reviewId,purpose});
+   text(objectPath,"Evidence object path",1024);text(contentType,"Evidence content type",100);
+   if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>8388608||!HASH.test(String(sha256||"")))
+    throw fail("Operator evidence size or digest is invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   const result=await query("select * from executive_visuals.register_video_transform_operator_evidence_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8::bigint,$9)",
+    [evidenceId,receiptId,reviewId,actorId,purpose,objectPath,contentType,byteSize,sha256]);
+   const row=result.rows?.[0];
+   if(!row||row.evidence_id!==evidenceId||row.sha256!==sha256)
+    throw fail("Neon operator evidence registration returned an invalid receipt.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_INVALID_RECEIPT");
+   return Object.freeze({evidenceId:row.evidence_id,evidenceReference:row.evidence_reference,objectPath:row.object_path,contentType:row.content_type,byteSize:Number(row.byte_size),sha256:row.sha256});
   },
   async openReview({receiptId,actorId,decision,providerTaskId=null,evidenceType,evidenceReference,evidenceSha256,rationale}={}){
    if(!UUID.test(String(receiptId||"")))throw fail("Submission receipt ID must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");

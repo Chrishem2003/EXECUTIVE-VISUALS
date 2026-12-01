@@ -12,9 +12,11 @@ test("wires the request-scoped operator review API into the Neon staging runtime
  assert.match(source,/operatorReviewPath\+"\/candidates"/);
 });
 
-test("requires platform administrator identity and a current owner AAL2 session for every review action",()=>{
- assert.match(source,/isRecentOwnerAal2\(user\)!==true/);
- assert.match(source,/actorId===user\.id&&isPlatformAdministrator\(user\)===true&&isRecentOwnerAal2\(user\)===true/);
+test("requires a separately provisioned platform operator and a current verified AAL2 session",()=>{
+ assert.match(source,/isRecentPlatformAdminAal2\(user\)!==true/);
+ assert.match(source,/getSupabasePlatformAdminRole/);
+ assert.match(source,/platformOperatorRole/);
+ assert.match(source,/upload_submission_review_evidence/);
  assert.match(source,/list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review/);
 });
 
@@ -22,4 +24,19 @@ test("does not accept actor identity or unsupported fields from operator request
  assert.match(source,/const allowed=new Set\(\["receiptId","decision","providerTaskId","evidenceType","evidenceReference","evidenceSha256","rationale"\]\)/);
  assert.match(source,/const allowed=new Set\(\["decision","evidenceReference","evidenceSha256","rationale"\]\)/);
  assert.match(source,/actorId:user\.id,authorizeOperator/);
+});
+
+test("routes private evidence uploads through the same request-scoped authorization boundary",()=>{
+ assert.match(source,/operatorReviewPath\+"\/evidence"&&req\.method==="POST"/);
+ assert.match(source,/upload_submission_review_evidence/);
+ assert.match(source,/neonTransformationOperatorReviewApi\.uploadEvidence/);
+ assert.match(source,/bytes\.toString\("base64"\)!==body\.dataBase64/);
+});
+
+test("serves private evidence only through a fresh operator session and a short-lived signed redirect",()=>{
+ assert.match(source,/operatorReviewEvidenceMatch/);
+ assert.match(source,/createEvidenceViewUrl/);
+ assert.match(source,/res\.writeHead\(302/);
+ assert.match(source,/read_submission_review_evidence/);
+ assert.match(source,/cache-control":"no-store/);
 });
