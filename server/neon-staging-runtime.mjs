@@ -115,6 +115,8 @@ export async function createNeonStagingRuntime({
       : null;
     const transformationWorkerRequested = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true";
     if (transformationWorkerRequested && (!Array.isArray(transformationAdapters) || transformationAdapters.length < 1 ||
+        transformationAdapters.some(adapter => !adapter || typeof adapter.id !== "string" || !adapter.id.trim() || adapter.id.length > 80) ||
+        new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
         typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
@@ -314,7 +316,7 @@ export async function createNeonStagingRuntime({
         const allowed = await authorizeTransformationSubmit({ ownerId, projectId, planId, operation: "submit" });
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
-        if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
+        if (!plan || !["approved","queued","running"].includes(plan.status) || !plan.approval?.approvedAt) {
           throw new Error("Only an approved, owner/project-scoped transformation plan can be queued.");
         }
         if (!transformationWorker.listSupported().includes(plan.approval.adapterId)) {
