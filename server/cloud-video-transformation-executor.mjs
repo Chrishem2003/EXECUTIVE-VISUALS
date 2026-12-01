@@ -70,6 +70,8 @@ export function createCloudVideoTransformationExecutor({
   const adapter=adapters[approval.adapterId];
   if(!adapter||typeof adapter.submit!=="function"||typeof adapter.poll!=="function"||typeof adapter.download!=="function")
    throw fail("The approved transformation adapter is not registered.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
+  if(adapter.requiresProviderEstimate===true&&typeof tasks.recordProviderEstimate!=="function")
+   throw fail("The selected provider requires durable recording of its own task estimate before polling.","TRANSFORMATION_WORKER_NOT_READY");
   const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[]});
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
      prepared.sourceAsset.ownerId!==job.owner_id||prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
@@ -145,6 +147,25 @@ export function createCloudVideoTransformationExecutor({
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
    await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   if(adapter.requiresProviderEstimate===true){
+    const credits=submitted?.estimatedCostCredits;
+    if(!Number.isSafeInteger(credits)||credits<1){
+     try{if(typeof adapter.cancel==="function")await adapter.cancel({taskId:providerTaskId,signal});}catch{}
+     throw fail("Runway created a task but omitted its authoritative estimatedCost.credits; cancellation was requested and the task is quarantined for manual reconciliation.","VIDEO_TRANSFORM_PROVIDER_ESTIMATE_MISSING");
+    }
+    const providerEstimateMicros=credits*10000;
+    if(!Number.isSafeInteger(providerEstimateMicros)){
+     try{if(typeof adapter.cancel==="function")await adapter.cancel({taskId:providerTaskId,signal});}catch{}
+     throw fail("Runway's task estimate exceeded safe integer billing bounds; cancellation was requested and reconciliation is required.","VIDEO_TRANSFORM_PROVIDER_ESTIMATE_INVALID");
+    }
+    await ensureLease(lease);
+    if(await tasks.recordProviderEstimate(task.id,providerEstimateMicros,lease)!==true)
+     throw fail("Runway's task estimate could not be durably recorded under the active lease.","CLOUD_WORKER_LEASE_LOST");
+    if(providerEstimateMicros>approval.approvedBudgetMicros){
+     try{if(typeof adapter.cancel==="function")await adapter.cancel({taskId:providerTaskId,signal});}catch{}
+     throw fail("Runway's own task estimate exceeds the approved provider budget. Cancellation was requested, but Runway does not guarantee a refund or that an already-running task stops; reconcile the charge before further action.","VIDEO_TRANSFORM_PROVIDER_ESTIMATE_EXCEEDS_BUDGET");
+    }
+   }
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
