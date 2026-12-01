@@ -578,6 +578,7 @@ BEGIN
 END;
 $function$;
 
+GRANT USAGE ON SCHEMA executive_visuals TO executive_visuals_api_login,executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.record_dubbing_submission_v1(uuid,uuid,text,text,uuid,text,text,text,text,numeric,text,text,text) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.persist_dubbing_submission_v1(uuid,uuid,text,text,text) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_dubbing_task_v1(text,text,uuid,uuid) TO executive_visuals_worker_login;
