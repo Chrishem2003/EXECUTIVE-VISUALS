@@ -224,9 +224,10 @@ begin
   evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=amount_value,
   actual_credits=credits_value,state='settled',evidence=p_evidence,settled_at=clock_timestamp() where id=fr.id;
- select id into bp.id from executive_visuals.video_generation_budget_policies
+ select * into bp from executive_visuals.video_generation_budget_policies
   where owner_id=j.owner_id and project_id is not distinct from j.project_id and provider=fr.provider and model=fr.model for update;
  if bp.id is null then raise exception 'VIDEO_TRANSFORMATION_PROVIDER_BUDGET_POLICY_MISSING'; end if;
+ if bp.reserved_amount<fr.reserved_amount then raise exception 'VIDEO_TRANSFORMATION_PROVIDER_BUDGET_RESERVATION_MISSING'; end if;
  update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount-fr.reserved_amount,
   spent_amount=spent_amount+amount_value,updated_at=clock_timestamp() where id=bp.id;
  insert into executive_visuals.video_transformation_customer_settlements(task_id,job_id,owner_id,credit_ledger_id,actual_credits,evidence)
