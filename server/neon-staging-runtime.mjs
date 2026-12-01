@@ -15,6 +15,7 @@ import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
 import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
+import { createNeonVideoTransformationOperatorReviewRepository } from "./neon-video-transformation-operator-review-repository.mjs";
 import { createNeonVideoTransformationFinancials } from "./neon-video-transformation-financials.mjs";
 import { createNeonVideoTransformationWorker, createTransformationActualCostResolver, createTransformationPreflightResolver } from "./neon-video-transformation-worker.mjs";
 
@@ -311,6 +312,10 @@ export async function createNeonStagingRuntime({
       storage,
       videoWorker,
       videoTransformations,
+      createOperatorReviewRepository({authorizeOperator}={}) {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        return createNeonVideoTransformationOperatorReviewRepository({pool,authorizeOperator});
+      },
       videoTransformationWorker: transformationWorker,
       checkReadiness,
       async startVideoWorker() {
