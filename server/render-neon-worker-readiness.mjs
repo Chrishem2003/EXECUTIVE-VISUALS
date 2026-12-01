@@ -1,3 +1,4 @@
+import {resolveNeonStagingIdentity} from "./neon-staging-identity.mjs";
 const ALLOWED_BRANCH_NAMES=new Set(["staging","executive-visuals-staging"]);
 const RESOURCE_ID=/^[a-z0-9-]{1,60}$/;
 
@@ -40,6 +41,15 @@ export function evaluateRenderNeonWorkerReadiness({env=process.env,render={}}={}
  const apiDatabaseUrl=String(env.NEON_DATABASE_URL||"").trim();
  let workerDatabase=null;
  try{workerDatabase=new URL(workerDatabaseUrl);}catch{add(blockers,"NEON_WORKER_DATABASE_URL_INVALID");}
+ try{
+  resolveNeonStagingIdentity({
+   env:{...env,NEON_DATABASE_URL:workerDatabaseUrl},
+   requireEndpointBinding:true,
+   expectedRole:"executive_visuals_worker_login"
+  });
+ }catch{
+  add(blockers,"NEON_STAGING_IDENTITY_NOT_APPROVED");
+ }
  if(workerDatabase){
   if(!["postgres:","postgresql:"].includes(workerDatabase.protocol)||
      decodeURIComponent(workerDatabase.username)!=="executive_visuals_worker_login"||
