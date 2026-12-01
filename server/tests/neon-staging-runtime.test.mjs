@@ -105,7 +105,7 @@ test("composes Neon queue, submission and financial adapters without network act
   };
   const runtime = await createNeonStagingRuntime({ env, pool });
   assert.equal(runtime.backend, "neon-postgres");
-  assert.equal(runtime.branch, "executive-visuals-staging");
+  assert.equal(runtime.branch, "staging");
   assert.equal(typeof runtime.queue.claim, "function");
   assert.equal(typeof runtime.submissions.prepare, "function");
   assert.equal(typeof runtime.financials.reserve, "function");
