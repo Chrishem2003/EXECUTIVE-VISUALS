@@ -50,7 +50,8 @@ function fixture({assetOverrides={},audioOverrides={},governanceOverrides={},fet
   calls.provider.push({url:String(url),method:options.method,body:options.body});
   if(String(url).includes("storage.googleapis.com"))return{ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4,5,6]).buffer};
   if(String(url).includes("/language/"))return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"completed",target_language:"fr-FR",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.flac?signature=temporary"}})};
-  if(String(url).includes("/v1/dubbing/project")&&options.method==="POST")return{ok:true,status:201,headers:{get:()=>null},json:async()=>({project_id:"proj_123456",language_ids:["lang_123456"],status:"queued"})};
+  if(String(url).endsWith("/language")&&options.method==="POST")return{ok:true,status:201,headers:{get:()=>null},json:async()=>({language_id:"lang_987654",status:"queued"})};
+  if(String(url).endsWith("/v1/dubbing/project")&&options.method==="POST")return{ok:true,status:201,headers:{get:()=>null},json:async()=>({project_id:"proj_123456",language_ids:["lang_123456"],status:"queued"})};
   return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"ready"})};
  };
  const adapter=createNeonStagingElevenLabsAudioAdapter({
@@ -61,7 +62,8 @@ function fixture({assetOverrides={},audioOverrides={},governanceOverrides={},fet
 }
 
 test("Neon staging composition fails closed unless explicit remote gates and owner-scoped financial governance are present",()=>{
- const base={env,provider:{assets:{get(){},createSignedUrl(){}},ingestPrivateAudio(){}},batch178Repositories:{audio:{}},workerId:"worker-1"};
+ const audio={recordDubbingSubmission(){},persistDubbingTask(){},getDubbingTask(){},getDubbingProject(){},claimDubbingCompletion(){},renewDubbingCompletion(){},checkpointDubbingOutput(){},markDubbingState(){}};
+ const base={env,provider:{assets:{get(){},createSignedUrl(){}},ingestPrivateAudio(){}},batch178Repositories:{audio},workerId:"worker-1"};
  assert.throws(()=>createNeonStagingElevenLabsAudioAdapter({...base,governance:null}),error=>error.code==="ELEVENLABS_GOVERNANCE_REQUIRED");
  assert.throws(()=>createNeonStagingElevenLabsAudioAdapter({...base,env:{...env,ELEVENLABS_AUDIO_ALLOW_REMOTE:"false"},governance:{}}),error=>error.code==="ELEVENLABS_REMOTE_DISABLED");
 });
