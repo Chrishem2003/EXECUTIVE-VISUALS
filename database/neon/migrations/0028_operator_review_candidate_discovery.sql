@@ -92,7 +92,7 @@ begin
  return query
  select receipt_row.id,receipt_row.job_id,receipt_row.task_id,receipt_row.owner_id,receipt_row.project_id,
   receipt_row.provider,receipt_row.model,receipt_row.state,task_row.state,job_row.status,
-  receipt_row.created_at,receipt_row.updated_at,job_row.lease_expires_at,receipt_row.usage_tag
+  receipt_row.dispatch_started_at,receipt_row.updated_at,job_row.lease_expires_at,receipt_row.usage_tag
  from executive_visuals.video_transformation_submission_receipts receipt_row
  join executive_visuals.video_transformation_tasks task_row
   on task_row.id=receipt_row.task_id and task_row.job_id=receipt_row.job_id
@@ -105,7 +105,7 @@ begin
   and task_row.provider=receipt_row.provider and task_row.model=receipt_row.model
   and job_row.job_type='video.transform' and job_row.status in ('processing','queued','quarantined')
   and review_row.id is null
- order by job_row.updated_at desc,receipt_row.created_at desc
+ order by job_row.updated_at desc,receipt_row.dispatch_started_at desc
  limit p_limit;
 end;
 $function$;
