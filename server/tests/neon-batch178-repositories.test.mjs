@@ -107,3 +107,10 @@ test("dubbing project lookup rejects malformed provider identifiers before datab
  await assert.rejects(()=>repos.audio.getDubbingProject({providerProjectId:"bad/project",ownerId,projectScopeId:projectId}),error=>error.code==="ELEVENLABS_PROJECT_INVALID");
  assert.equal(pool.calls.length,0);
 });
+
+
+test("dubbing submission failures are durably classified without changing tenant scope",async()=>{
+ const pool=mockPool(),repos=createNeonBatch178Repositories({pool});
+ await assert.rejects(()=>repos.audio.markDubbingSubmissionFailure({ownerId,requestHash:"bad",state:"failed"}),error=>error.code==="ELEVENLABS_REQUEST_HASH_INVALID");
+ assert.equal(pool.calls.length,0);
+});
