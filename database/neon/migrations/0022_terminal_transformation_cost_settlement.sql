@@ -100,6 +100,8 @@ begin
  if t.id is null or coalesce(p_evidence->>'taskStatus','') not in ('succeeded','failed','cancelled')
   or (t.state='succeeded' and p_evidence->>'taskStatus'<>'succeeded')
   or (t.state='failed' and p_evidence->>'taskStatus' not in ('failed','cancelled'))
+  or (t.state='failed' and upper(t.provider_status)='FAILED' and p_evidence->>'taskStatus'<>'failed')
+  or (t.state='failed' and upper(t.provider_status) in ('CANCELED','CANCELLED') and p_evidence->>'taskStatus'<>'cancelled')
   or p_actual_amount_micros<>t.actual_cost_micros
   or coalesce(p_evidence->>'providerTaskId','')<>coalesce(t.provider_task_id,'')
   or coalesce(p_evidence->>'provider','')<>coalesce(t.provider,'')
