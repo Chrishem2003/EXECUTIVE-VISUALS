@@ -33,7 +33,11 @@ function dbFixture(existing=null){
  const state={existing,inserts:[],queries:[]};
  const db={prepare(sql){return{
   get(...args){state.queries.push({sql,args});return state.existing;},
-  run(...args){state.inserts.push({sql,args});return {changes:1};}
+  run(...args){
+   state.inserts.push({sql,args});
+   state.existing={id:args[0],owner_id:args[1],project_id:args[2],idempotency_key:args[3],request_hash:args[4],snapshot_json:args[5],currency:args[6],quoted_amount_micros:args[7],budget_ceiling_micros:args[8],status:"approved_pending_submission"};
+   return {changes:1};
+  }
  };}};
  return {db,state};
 }
@@ -106,7 +110,7 @@ test("transformation submission refuses stale prices, missing queue release and 
  const disabled=await noQueue.submit({ownerId:owner,projectId:project,plan:makePlan(),sourceMetadata});
  assert.equal(disabled.status,503);
  assert.equal(disabled.body.error.code,"VIDEO_GENERATION_DISPATCH_DISABLED");
- assert.equal(state.inserts.length,1);
+ assert.equal(state.inserts.length,0);
  const noProvider=createTransformationVideoDispatch({
   db,getSubmitDispatch:()=>({submit:async()=>{calls++;return {status:202,body:{}};}}),
   getProviderCatalog:()=>({providers:[]}),getPricingCatalog:()=>pricingCatalog,now
@@ -118,16 +122,18 @@ test("transformation submission refuses stale prices, missing queue release and 
 });
 
 test("transformation dispatch reuses the same immutable video approval on idempotent retry",async()=>{
- const existing={id:"77777777-7777-4777-8777-777777777777",request_hash:"",project_id:project,currency:"USD",quoted_amount_micros:800000,budget_ceiling_micros:1000000};
- const {db,state}=dbFixture(existing);
- let submitted=0;
+ const {db,state}=dbFixture();
+ const submitted=[];
  const dispatch=createTransformationVideoDispatch({
-  db,getSubmitDispatch:()=>({submit:async()=>{submitted++;return {status:200,body:{jobs:[{jobId:"66666666-6666-4666-8666-666666666666",shotIndex:0,status:"queued"}]}};}}),
+  db,getSubmitDispatch:()=>({submit:async input=>{submitted.push(input);return {status:202,body:{jobs:[{jobId:"66666666-6666-4666-8666-666666666666",shotIndex:0,status:"queued"}]}};}}),
   getProviderCatalog:()=>providerCatalog,getPricingCatalog:()=>pricingCatalog,now
  });
  const first=await dispatch.submit({ownerId:owner,projectId:project,plan:makePlan(),sourceMetadata});
- assert.equal(first.status,409);
- assert.equal(first.body.error.code,"TRANSFORMATION_IDEMPOTENCY_CONFLICT");
- assert.equal(state.inserts.length,0);
- assert.equal(submitted,0);
+ const second=await dispatch.submit({ownerId:owner,projectId:project,plan:makePlan(),sourceMetadata});
+ assert.equal(first.status,202);
+ assert.equal(second.status,202);
+ assert.equal(state.inserts.length,1);
+ assert.equal(submitted.length,2);
+ assert.equal(submitted[0].approvalId,submitted[1].approvalId);
+ assert.equal(second.body.videoApprovalId,first.body.videoApprovalId);
 });
