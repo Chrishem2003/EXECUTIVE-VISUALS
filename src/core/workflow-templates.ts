@@ -114,7 +114,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
    port("asset","asset"),port("media","media"),port("audio","audio"),port("video","video")
   ],{x:40,y:220},{assetId:""}),
   node("approve-dubbing","approval","Approve dubbing and paid language generation",[
-   port("source","media",true),port("languages","structured-data",true)
+   port("source","media",true)
   ],[port("result","any"),port("approved","structured-data")],{x:390,y:220},{targetLanguages:languages}),
   node("create-dubbing-project","audio.dubbing.create","Create first language and dubbing project",[
    port("audio","audio",true),port("approval","any",true)
@@ -123,7 +123,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
  const edges:WorkflowEdge[]=[
   {id:"source-to-approval",sourceNodeId:"source-video",sourcePortId:"media",targetNodeId:"approve-dubbing",targetPortId:"source"},
   {id:"languages-to-approval",sourceNodeId:"approve-dubbing",sourcePortId:"approved",targetNodeId:"create-dubbing-project",targetPortId:"approval"},
-  {id:"source-to-create",sourceNodeId:"source-video",sourcePortId:"audio",targetNodeId:"create-dubbing-project",targetPortId:"audio"}
+  {id:"source-to-create",sourceNodeId:"source-video",sourcePortId:"media",targetNodeId:"create-dubbing-project",targetPortId:"audio"}
  ];
  for(let index=1;index<languages.length;index++){
   const language=languages[index],nodeId="add-language-"+index;
@@ -133,7 +133,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
   ],[port("providerProjectId","structured-data"),port("languageId","structured-data"),port("targetLanguage","structured-data"),port("status","text")],{x,y},{targetLanguage:language,estimate:{}}));
   edges.push(
    {id:"project-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"providerProjectId",targetNodeId:nodeId,targetPortId:"providerProjectId"},
-   {id:"source-to-"+nodeId,sourceNodeId:"source-video",sourcePortId:"audio",targetNodeId:nodeId,targetPortId:"audio"},
+   {id:"source-to-"+nodeId,sourceNodeId:"source-video",sourcePortId:"media",targetNodeId:nodeId,targetPortId:"audio"},
    {id:"approval-to-"+nodeId,sourceNodeId:"approve-dubbing",sourcePortId:"approved",targetNodeId:nodeId,targetPortId:"approval"}
   );
  }
