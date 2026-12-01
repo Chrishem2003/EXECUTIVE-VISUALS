@@ -6,10 +6,10 @@ The existing Render workspace was inspected without changing services, environme
 
 | Existing service | Type | Plan | Branch | Auto deploy | Current state |
 |---|---|---|---|---|---|
-| EXECUTIVE-VISUALS | Web service | Free | main | On | Existing production service |
-| executive-visuals-cloud-staging | Web service | Free | feat/batch-178-179-staging-integration-2026-11-30 | Off | Existing staging service |
+| EXECUTIVE-VISUALS | Web service | Free | main | On | Existing production service; no Render health-check path was configured in the inspected service details |
+| executive-visuals-cloud-staging | Web service | Free | feat/batch-178-179-staging-integration-2026-11-30 | Off | Existing staging service; `/api/health` is configured |
 
-No dedicated background worker is currently deployed.
+No dedicated background worker is currently deployed. Neither returned Free web-service configuration included a persistent disk. Render documents that Free web services have ephemeral filesystems and cannot attach persistent disks; local SQLite/media files must therefore not be treated as durable on these services.
 
 The repository's existing `render.yaml` does not describe the current staging service: it names a different service, uses an older feature branch, sets autoDeploy true, selects the starter plan and declares a persistent disk. Do not sync this blueprint or use it to modify the existing Render services until an owner-reviewed reconciliation is prepared.
 
@@ -22,7 +22,7 @@ References:
 - https://render.com/docs/free
 - https://render.com/pricing
 
-The existing Free web services are not substitutes for a dedicated background worker: free web services can spin down after 15 minutes without inbound traffic, and their local filesystem is ephemeral. They are unsuitable for a continuously polling worker that depends on local media or durable SQLite state.
+The existing Free web services are not substitutes for a dedicated background worker: free web services can spin down after 15 minutes without inbound traffic, and their local filesystem is ephemeral. They are unsuitable for a continuously polling worker that depends on local media or durable SQLite state. The production service also lacks a configured Render health-check path in the inspected settings; add and verify this in staging before proposing any production service update.
 
 ## Worker configuration preflight
 
