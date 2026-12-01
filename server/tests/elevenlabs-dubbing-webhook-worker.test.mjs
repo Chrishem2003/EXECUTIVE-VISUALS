@@ -6,7 +6,7 @@ const owner="123e4567-e89b-42d3-a456-426614174000",project="223e4567-e89b-42d3-a
 function fixture(eventType="dubbing_language_completed",overrides={}){
  const calls={claim:0,finish:[],complete:[]};
  const event={id:"423e4567-e89b-42d3-a456-426614174000",claimToken:"523e4567-e89b-42d3-a456-426614174000",ownerId:owner,projectScopeId:project,eventType,providerProjectId:"proj_123456",providerLanguageId:"lang_123456",attemptCount:1};
- const repository={claim:async()=>{calls.claim++;return event;},finish:async input=>{calls.finish.push(input);}};
+ const repository={claim:async()=>{calls.claim++;return event;},renew:async()=>true,finish:async input=>{calls.finish.push(input);}};
  const audioAdapter={provider:"elevenlabs",completeDubbing:async input=>{calls.complete.push(input);return {status:"completed",settled:true};},...overrides};
  return {worker:createElevenLabsDubbingWebhookWorker({workerId:"dubbing-worker-test",repository,audioAdapter}),calls,event};
 }
@@ -38,6 +38,24 @@ test("repeated processing failure moves the event to reconciliation instead of i
  const f=fixture("dubbing_language_completed",{completeDubbing:async()=>{throw Object.assign(new Error("temporary"),{code:"TEMPORARY"});}});
  f.event.attemptCount=6;
  const result=await f.worker.runCycle();assert.equal(result.status,"reconciliation_required");
+});
+
+test("worker stops processing when its durable inbox lease cannot be renewed",async()=>{
+ const f=fixture("dubbing_language_completed");
+ f.worker=createElevenLabsDubbingWebhookWorker({
+  workerId:"dubbing-worker-test",
+  repository:{claim:async()=>f.event,renew:async()=>false,finish:async input=>f.calls.finish.push(input)},
+  audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>new Promise(resolve=>setTimeout(()=>resolve({status:"completed"}),15))}
+ });
+ // Use a short test-only lease heartbeat and a delayed provider completion.
+ f.worker=createElevenLabsDubbingWebhookWorker({
+  workerId:"dubbing-worker-test",leaseSeconds:15,heartbeatIntervalMs:1000,
+  repository:{claim:async()=>f.event,renew:async()=>false,finish:async input=>f.calls.finish.push(input)},
+  audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({status:"completed"})}
+ });
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"lease_lost");
+ assert.equal(f.calls.finish.length,0);
 });
 test("worker requires durable lease repository and governed adapter",()=>{
  assert.throws(()=>createElevenLabsDubbingWebhookWorker({workerId:"x"}),/repository/i);
