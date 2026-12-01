@@ -54,3 +54,8 @@ test("worker stops processing when its durable inbox lease cannot be renewed",as
 test("worker requires durable lease repository and governed adapter",()=>{
  assert.throws(()=>createElevenLabsDubbingWebhookWorker({workerId:"x"}),/repository/i);
 });
+
+test("webhook worker delegates expired-lease recovery to atomic claim-time reclamation",async()=>{
+ const f=fixture();
+ assert.equal(await f.worker.recoverExpired(100),0);
+});
