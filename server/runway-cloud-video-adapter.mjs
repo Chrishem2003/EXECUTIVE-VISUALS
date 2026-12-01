@@ -40,7 +40,7 @@ const UPLOAD_TYPES = Object.freeze({
   "audio/flac": ".flac",
   "audio/x-flac": ".flac"
 });
-const isRunwayUri = value => typeof value === "string" && /^runway:\/\/[A-Za-z0-9._~:/?@!const isRunwayUri = value => typeof value === "string" && /^runway:\/\/[A-Za-z0-9._~:/?@!const fail = (message, code) => Object.assign(new Error(message), { code });'()*+,;=%-]{1,4980}$/.test(value);'()*+,;=%-]{1,4980}$/.test(value);
+const isRunwayUri = value => typeof value === "string" && /^runway:\/\/[A-Za-z0-9._~:\/?@!$&'()*+,;=%-]{1,4980}$/.test(value);
 
 /**
  * Runway Gen-4.5 text-to-video adapter for the shared durable worker.
