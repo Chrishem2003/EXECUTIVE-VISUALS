@@ -23,10 +23,8 @@ function validateAleph2SourceEnvelope(prepared,request){
   throw fail("Aleph 2.0 requires a probed source video between 2 and 30 seconds.","RUNWAY_ALEPH2_DURATION_UNSUPPORTED");
  if(!Number.isFinite(fps)||fps>30)
   throw fail("Aleph 2.0 requires verified source frame-rate metadata at or below 30 FPS.","RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED");
- if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>1920||height>1920)
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||Math.max(width,height)>1920||width*height>1920*1080)
   throw fail("Aleph 2.0 requires verified source dimensions no larger than 1080p.","RUNWAY_ALEPH2_RESOLUTION_UNSUPPORTED");
- if(Number(request?.durationSeconds)!==duration)
-  throw fail("Approved transformation duration does not match the probed source duration.","RUNWAY_ALEPH2_DURATION_MISMATCH");
  const frames=Array.isArray(request?.keyframes)?request.keyframes:[];
  if(frames.some(frame=>!Number.isFinite(Number(frame.at))||Number(frame.at)<0||Number(frame.at)>=duration))
   throw fail("Aleph 2.0 keyframe timestamps must fall inside the probed source duration.","RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID");
