@@ -40,8 +40,8 @@ test("terminal provider failures and cancellations settle from exact final-cost 
  assert.match(sql,/record_video_transformation_terminal_cost_v1/);
  assert.match(sql,/state in/);assert.match(sql,/taskStatus/);
  assert.match(sql,/p.status not in/);assert.match(sql,/p.status=/);
- assert.match(sql,/grant execute on function executive_visuals\\.record_video_transformation_terminal_cost_v1[\\s\\S]*to executive_visuals_worker_login/i);
- assert.match(sql,/revoke all on function executive_visuals\\.record_video_transformation_terminal_cost_v1[\\s\\S]*from public/i);
+ assert.match(sql,/grant execute on function executive_visuals\.record_video_transformation_terminal_cost_v1[\s\S]*to executive_visuals_worker_login/i);
+ assert.match(sql,/revoke all on function executive_visuals\.record_video_transformation_terminal_cost_v1[\s\S]*from public/i);
 });
 test("no-submission release cannot refund an ambiguous or already submitted task",async()=>{
  const sql=await readFile(migrationUrl,"utf8");
