@@ -36,9 +36,8 @@ export function createElevenLabsAudioAdapter({
  timeoutMs=60000
 }={}){
  if(typeof fetchImpl!=="function"||typeof authorizeAndReserve!=="function"||
-    typeof settleActualCost!=="function"||typeof releaseReservation!=="function"||
-    typeof ingestPrivateAudio!=="function"||typeof resolveVoice!=="function")
-  throw fail("ElevenLabs requires governance, cost settlement, voice authorization and private audio ingestion dependencies.","ELEVENLABS_GOVERNANCE_REQUIRED");
+    typeof settleActualCost!=="function"||typeof releaseReservation!=="function")
+  throw fail("ElevenLabs requires governance, cost settlement and reservation-release dependencies.","ELEVENLABS_GOVERNANCE_REQUIRED");
  const assertEnabled=()=>{if(!enabled)throw fail("ElevenLabs audio is disabled.","ELEVENLABS_DISABLED");if(!allowRemote)throw fail("ElevenLabs remote execution requires explicit opt-in.","ELEVENLABS_REMOTE_DISABLED");if(!apiKey)throw fail("ElevenLabs server API key is not configured.","ELEVENLABS_CONFIGURATION_REQUIRED");};
  const request=async(path,{method="GET",body,headers={},signal,responseType="json"}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -57,6 +56,7 @@ export function createElevenLabsAudioAdapter({
  const rateCardFor=(operation,model)=>rateCards?.[operation]?.[model]||rateCards?.[operation]||rateCard;
  async function executeTranscript({operation,input,estimate,run,usageFromResponse,ownerId,projectId,idempotencyKey}){
   assertEnabled();
+  if(typeof ingestPrivateAudio!=="function")throw fail("Audio generation requires a private output ingestor.","ELEVENLABS_PRIVATE_INGESTION_REQUIRED");
   const scope=requireScope(ownerId,projectId);
   const selectedRateCard=rateCardFor(operation,input?.modelId);
   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
@@ -135,6 +135,7 @@ export function createElevenLabsAudioAdapter({
    const scope=requireScope(ownerId,projectId);
    const content=bounded(text,50000,"Speech text");
    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(String(voiceId||"")))throw fail("A valid voice ID is required.","ELEVENLABS_VOICE_INVALID");
+   if(typeof resolveVoice!=="function")throw fail("Speech generation requires a project-scoped voice authorization resolver.","ELEVENLABS_VOICE_CONFIGURATION_REQUIRED");
    const voice=await resolveVoice({voiceId,action:"text_to_speech",...scope});
    if(!voice||voice.authorized!==true||voice.consentVerified!==true||voice.voiceId!==voiceId)
     throw fail("The selected voice is not authorized for this project or lacks verified consent.","ELEVENLABS_VOICE_CONSENT_REQUIRED");
