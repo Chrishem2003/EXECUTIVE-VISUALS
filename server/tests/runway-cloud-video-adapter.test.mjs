@@ -1278,3 +1278,22 @@ test("marks documented Runway 429 rate limits as explicitly retryable", async ()
     error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60
   );
 });
+
+
+test("sends the durable non-PII transformation tag on the billable generation request",async()=>{
+ let call;
+ const adapter=createRunwayCloudVideoAdapter({...base,fetchImpl:async(url,options)=>{
+  call={url:String(url),options};return new Response(JSON.stringify({id}),{status:200});
+ }});
+ await adapter.submit({provider:"runway",model:"gen4.5",prompt:"A cinematic sunrise",durationSeconds:5,aspectRatio:"16:9"},
+  {runwayUsageTag:"evjob:497f6eca-6276-4993-bfeb-53cbbbba6f08"});
+ assert.equal(call.options.headers["X-Runway-Tags"],"evjob:497f6eca-6276-4993-bfeb-53cbbbba6f08");
+});
+
+test("rejects malformed or PII-style usage tags before making a provider request",async()=>{
+ let calls=0;
+ const adapter=createRunwayCloudVideoAdapter({...base,fetchImpl:async()=>{calls++;return new Response(JSON.stringify({id}),{status:200});}});
+ await assert.rejects(()=>adapter.submit({provider:"runway",model:"gen4.5",prompt:"A cinematic sunrise",durationSeconds:5},
+  {runwayUsageTag:"evjob:not-a-uuid"}),error=>error.code==="RUNWAY_USAGE_TAG_INVALID");
+ assert.equal(calls,0);
+});
