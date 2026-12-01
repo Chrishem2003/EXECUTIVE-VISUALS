@@ -1266,7 +1266,7 @@ test("quarantines undocumented HTTP 500 task-creation responses", async () => {
   });
   await assert.rejects(
     () => adapter.submit(input),
-    error => error.code === "RUNWAY_SUBMISSION_UNKNOWN"
+    error => error.code === "RUNWAY_SUBMISSION_UNKNOWN" && error.definitiveNoSubmission !== true
   );
 });
 
