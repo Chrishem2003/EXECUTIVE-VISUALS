@@ -87,9 +87,8 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
      catch(cleanupError){
       if(!cleanupRepository)throw fail("Private evidence upload failed and cleanup could not be durably recorded.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
       try{
-       const cleanup=await cleanupRepository.enqueue({actorId,objectPath,
+       await cleanupRepository.enqueue({actorId,objectPath,
         reason:cleanupError?.code||"UPLOAD_COMPENSATION_FAILED"});
-       Object.defineProperty(error,"cleanupReceipt",{value:cleanup,enumerable:false});
       }catch{
        throw fail("Private evidence upload failed and the cleanup intent could not be persisted; manual reconciliation is required.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
       }
