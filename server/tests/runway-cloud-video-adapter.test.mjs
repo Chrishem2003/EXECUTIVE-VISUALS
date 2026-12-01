@@ -231,6 +231,7 @@ test("requires a valid unique job tag and rejects unsupported Aleph output setti
   };
   await assert.rejects(() => adapter.submit({ ...common, runwayUsageTag: "evjob:not-a-uuid" }), error => error.code === "RUNWAY_USAGE_TAG_REQUIRED");
   await assert.rejects(() => adapter.submit({ ...common, outputFormat: "exr" }), error => error.code === "RUNWAY_INPUT_INVALID");
+  await assert.rejects(() => adapter.submit({ ...common, outputFormat: "png_sequence" }), error => error.code === "RUNWAY_INPUT_INVALID");
   await assert.rejects(() => adapter.submit({ ...common, outputFormat: "prores", proresProfile: "bad-profile" }), error => error.code === "RUNWAY_INPUT_INVALID");
   assert.equal(calls, 0);
 });
