@@ -91,14 +91,40 @@ export function createNeonVideoTransformationRepository({pool}={}){
     if(!row||!UUID.test(String(row.task_id||""))||typeof row.state!=="string")throw fail("Neon transformation task reservation returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
     const context={jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId};
     taskContext.set(row.task_id,context);
-    const persisted=await getTask(row.task_id,context);
-    if(!persisted||persisted.id!==row.task_id||persisted.state!==row.state)
+    let persisted=await getTask(row.task_id,context);
+    if(!persisted||persisted.id!==row.task_id)
      throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
-    if(["succeeded","failed","cancelled"].includes(row.state))taskContext.delete(row.task_id);
-    return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
-     outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
+    if(persisted.state==="submitting"&&!persisted.providerTaskId){
+     const submission=await this.tasks.getSubmissionReceipt(row.task_id,lease);
+     if(submission?.state==="submitted"&&submission.providerTaskId&&submission.conflictCount===0){
+      if(await transition(row.task_id,lease,"submitted",{providerTaskId:submission.providerTaskId,provider:submission.provider,model:submission.model})!==true)
+       throw fail("Persisted provider receipt could not be reconciled under the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+      persisted=await getTask(row.task_id,context);
+     }
+    }
+    if(persisted.state!==row.state&&!(row.state==="submitting"&&persisted.state==="submitted"))
+     throw fail("Neon transformation task state diverged from its durable reservation receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    if(["succeeded","failed","cancelled"].includes(persisted.state))taskContext.delete(row.task_id);
+    return Object.freeze({id:row.task_id,state:persisted.state,providerTaskId:persisted.providerTaskId||null,
+     outputAssetId:persisted.outputAssetId||row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
      qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
+   },
+   async getSubmissionReceipt(taskId,lease){
+    id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
+    if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)
+     throw fail("Submission receipt lookup is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+    const result=await query("select * from executive_visuals.get_video_transformation_submission_receipt_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid)",
+     [context.jobId,taskId,context.workerId,context.leaseToken,context.ownerId,context.projectId]);
+    const row=result.rows?.[0]??null;
+    if(row===null)return null;
+    if(!UUID.test(String(row.attempt_id||""))||typeof row.provider!=="string"||typeof row.model!=="string"||
+       typeof row.usage_tag!=="string"||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
+       !Number.isSafeInteger(Number(row.conflict_count))||
+       row.provider_task_id!==null&&typeof row.provider_task_id!=="string")
+     throw fail("Neon submission receipt lookup returned an invalid durable record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    return Object.freeze({attemptId:row.attempt_id,provider:row.provider,model:row.model,usageTag:row.usage_tag,
+     state:row.state,providerTaskId:row.provider_task_id||null,conflictCount:Number(row.conflict_count)});
    },
    async beginSubmission(taskId,{provider,model,idempotencyKey,lease}={}){
     id(taskId,"Transformation task ID");text(provider,"Provider",100);text(model,"Model",160);text(idempotencyKey,"Submission idempotency key",200);
@@ -162,7 +188,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
    }
   }),
   async checkReadiness(){
-   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready,to_regclass('executive_visuals.video_transformation_submission_receipts') is not null as submission_table_ready,to_regclass('executive_visuals.video_transformation_submission_conflicts') is not null as submission_conflicts_ready,to_regprocedure('executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') is not null as begin_submission_ready,to_regprocedure('executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)') is not null as provider_receipt_ready,to_regprocedure('executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null as submission_unknown_ready,to_regprocedure('executive_visuals.reject_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null as submission_reject_ready,to_regclass('executive_visuals.ev_transform_submission_provider_task_uq') is not null as submission_unique_task_ready");
+   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready,to_regclass('executive_visuals.video_transformation_submission_receipts') is not null as submission_table_ready,to_regclass('executive_visuals.video_transformation_submission_conflicts') is not null as submission_conflicts_ready,to_regprocedure('executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') is not null as begin_submission_ready,to_regprocedure('executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)') is not null as provider_receipt_ready,to_regprocedure('executive_visuals.get_video_transformation_submission_receipt_v1(uuid,uuid,text,uuid,uuid,uuid)') is not null as get_submission_receipt_ready,to_regprocedure('executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null as submission_unknown_ready,to_regprocedure('executive_visuals.reject_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null as submission_reject_ready,to_regclass('executive_visuals.ev_transform_submission_provider_task_uq') is not null as submission_unique_task_ready");
    const row=result.rows?.[0]||{};
    return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
   }
