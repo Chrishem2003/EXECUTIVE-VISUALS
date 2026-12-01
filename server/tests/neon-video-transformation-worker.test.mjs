@@ -69,7 +69,6 @@ test("quarantines provider-estimate overruns after recording and best-effort can
  deps.adapters.test.submit=async()=>({taskId:"provider-task",estimatedCostCredits:300});
  deps.adapters.test.cancel=async()=>{calls.push(["cancel"]);return true;};
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
- deps.plans.get=async()=>({...deps.plans.get,});
  const plan=await deps.plans.get();
  plan.approval.approvedBudgetMicros=2000000;
  deps.plans.get=async()=>plan;
