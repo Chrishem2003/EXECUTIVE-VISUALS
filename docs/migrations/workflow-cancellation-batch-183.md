@@ -41,3 +41,9 @@ This batch adds the durable cancellation primitive and server-side RPC client. I
 - No deployment, secret changes, billing changes or paid infrastructure.
 - No historical SQLite data is modified or deleted.
 - Stacked on #968, #967 and the lease-fenced foundation #952.
+
+## Verification fixture stabilization
+
+The existing main quality workflow also exposed two time-bound test fixtures whose fixed timestamps had expired at the current test date:
+- The personal assurance record inherited a due date at midnight on the current day, making it overdue by the time CI ran. Its fixture now uses a future due date so the test continues to assert one deliberately overdue record.
+- The video pricing fixture expired at midnight on the current day, so otherwise-valid cost-estimate and multi-shot quote tests correctly returned unavailable. The fixture expiry is extended to 2027-01-01; production pricing validation remains unchanged and continues to reject expired schedules.
