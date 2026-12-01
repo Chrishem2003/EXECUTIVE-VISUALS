@@ -74,9 +74,12 @@ export function createFfprobeVideoOutputValidator({
         width > maxWidth || height > maxHeight || width * height > maxWidth * maxHeight) {
       return { valid: false, reason: "VIDEO_DIMENSIONS_INVALID" };
     }
-    const frameRateParts=String(video.avg_frame_rate||video.r_frame_rate||"").split("/");
-    const frameRateNumerator=Number(frameRateParts[0]),frameRateDenominator=Number(frameRateParts[1]||1);
-    const frameRate=frameRateNumerator/frameRateDenominator;
+    const parseFrameRate=value=>{
+      const parts=String(value||"").split("/");
+      const numerator=Number(parts[0]),denominator=Number(parts[1]||1),rate=numerator/denominator;
+      return Number.isFinite(rate)&&rate>0?rate:null;
+    };
+    const frameRate=parseFrameRate(video.avg_frame_rate)??parseFrameRate(video.r_frame_rate);
     let mediaType;
     if (formatNames.some(name => ["webm", "matroska"].includes(name))) mediaType = "video/webm";
     else if (formatNames.some(name => ["mov", "mp4", "m4v", "3gp"].includes(name))) mediaType = contentType === "video/quicktime" ? "video/quicktime" : "video/mp4";
