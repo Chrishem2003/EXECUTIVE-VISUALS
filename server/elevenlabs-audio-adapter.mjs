@@ -377,16 +377,23 @@ export function createElevenLabsAudioAdapter({
      request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId)),{signal}),
      request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId))+"/language/"+encodeURIComponent(safeId(languageId)),{signal})
     ]);
-    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
+    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,revision:Number(languageState.revision)||0,outputRevision:Number(languageState.output_revision)||0,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
     if(["failed","error"].includes(state.status)){
      await releaseReservation({reservationId:task.reservationId,reasonCode:"ELEVENLABS_DUBBING_FAILED",ownerId,projectId:projectScopeId});
      await markDubbingState({...lease,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
      return Object.freeze({status:"failed",projectId,languageId,settled:false,reservationReleased:true});
     }
+    if(state.projectStatus!=="ready")return Object.freeze({status:"project_"+state.projectStatus,projectId,languageId});
+    if(state.status==="stale"||(state.status==="completed"&&state.outputRevision!==state.revision))
+     return Object.freeze({status:"stale",projectId,languageId,revision:state.revision,outputRevision:state.outputRevision});
     if(state.status!=="completed"||!state.outputs?.lossless_audio)return Object.freeze({status:state.status,projectId,languageId});
     if(!assetId){
      const audioUrl=new URL(state.outputs.lossless_audio);
      if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.port||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
+     const outputExtension=audioUrl.pathname.toLowerCase().endsWith(".flac")?"flac":audioUrl.pathname.toLowerCase().endsWith(".wav")?"wav":null;
+     if(!outputExtension)throw fail("ElevenLabs dubbing output must be a verified lossless FLAC or WAV file.","ELEVENLABS_OUTPUT_FORMAT_UNSUPPORTED");
+     const outputMimeType=outputExtension==="flac"?"audio/flac":"audio/wav";
+     const outputLocale=String(state.targetLanguage||"und").replace(/[^A-Za-z0-9-]/g,"-").slice(0,35);
      const downloadController=new AbortController(),downloadTimer=setTimeout(()=>downloadController.abort(),timeoutMs);
      const combinedSignal=signal?AbortSignal.any([downloadController.signal,signal]):downloadController.signal;
      let bytes;
@@ -399,7 +406,7 @@ export function createElevenLabsAudioAdapter({
      }finally{clearTimeout(downloadTimer);}
      const idempotencyKey="elevenlabs:dubbing:output:"+(task.requestHash||sha({ownerId,projectScopeId,projectId,languageId}));
      if(signal?.aborted)throw fail("Dubbing completion lease was lost before private output ingestion.","ELEVENLABS_COMPLETION_LEASE_LOST");
-     const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",idempotencyKey,signal,bytes,mimeType:"audio/wav",metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash,idempotencyKey}});
+     const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",ownerId,projectId:projectScopeId,filename:"dubbed-"+outputLocale+"."+outputExtension,idempotencyKey,signal,bytes,mimeType:outputMimeType,metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash,idempotencyKey}});
      if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
      assetId=asset.assetId;
      if(signal?.aborted)throw fail("Dubbing completion lease was lost during private output ingestion.","ELEVENLABS_COMPLETION_LEASE_LOST");
