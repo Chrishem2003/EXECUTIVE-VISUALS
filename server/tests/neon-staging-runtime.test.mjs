@@ -465,7 +465,8 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const ownerId="11111111-1111-4111-8111-111111111111";
  const projectId="22222222-2222-4222-8222-222222222222";
  const plan={id:planId,ownerId,projectId,status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
-  adapterId:"runway-aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD"}};
+  adapterId:"runway-aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD",
+  estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"test-policy-v1",customerCreditsPerUsd:100}};
  const calls=[];
  const pool={async query(sql,values){
   calls.push({sql,values});
