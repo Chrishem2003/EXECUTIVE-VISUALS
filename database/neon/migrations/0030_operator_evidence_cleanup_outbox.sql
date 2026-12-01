@@ -78,7 +78,7 @@ begin
  select q.id into selected_id from executive_visuals.video_transformation_operator_evidence_cleanup q
   where q.state='pending' and q.available_at<=clock_timestamp() and q.attempts<q.max_attempts
   order by q.available_at,q.created_at
-  for update skip locked limit 1;
+  limit 1 for update skip locked;
  if selected_id is null then return; end if;
  return query
  with claimed as (
@@ -154,7 +154,7 @@ begin
  with expired as (
   select q.id from executive_visuals.video_transformation_operator_evidence_cleanup q
    where q.state='leased' and q.lease_expires_at<=clock_timestamp()
-   order by q.lease_expires_at for update skip locked limit p_limit
+   order by q.lease_expires_at limit p_limit for update skip locked
  ), changed as (
   update executive_visuals.video_transformation_operator_evidence_cleanup q
    set state=case when q.attempts>=q.max_attempts then 'dead_letter' else 'pending' end,
