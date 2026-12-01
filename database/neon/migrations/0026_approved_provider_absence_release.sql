@@ -16,7 +16,7 @@ alter table executive_visuals.video_transformation_submission_operator_review_ev
 -- Narrow, transaction-local authority for unknown -> rejected only after the
 -- absence-resolution RPC has validated the approved two-person review.
 create or replace function executive_visuals.reject_video_transformation_submission_identity_mutation_v1()
-returns trigger language plpgsql set search_path=pg_catalog,executive_visuals,pg_temp as $function$
+returns trigger language plpgsql set search_path=pg_catalog,executive_visuals,pg_temp,pg_temp as $function$
 begin
  if new.id is distinct from old.id or new.job_id is distinct from old.job_id
   or new.task_id is distinct from old.task_id or new.owner_id is distinct from old.owner_id
@@ -51,7 +51,7 @@ $function$;
 create or replace function executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
  p_job_id uuid,p_task_id uuid,p_worker_id text,p_lease_token uuid,p_owner_id uuid,p_project_id uuid
 ) returns table(resolved boolean,released boolean,release_id uuid,balance bigint,replayed boolean)
-language plpgsql security definer set search_path=pg_catalog,executive_visuals,pg_temp as $function$
+language plpgsql security definer set search_path=pg_catalog,executive_visuals,pg_temp,pg_temp as $function$
 declare
  j executive_visuals.jobs%rowtype;
  t executive_visuals.video_transformation_tasks%rowtype;
@@ -193,7 +193,7 @@ $function$;
 create or replace function executive_visuals.get_video_transformation_operator_absence_readiness_v1()
 returns table(absence_resolution_rpc_ready boolean,worker_only_grant_ready boolean,
  absence_event_type_ready boolean,unsubmitted_credit_release_ready boolean)
-language sql stable security definer set search_path=pg_catalog,executive_visuals,pg_temp as $function$
+language sql stable security definer set search_path=pg_catalog,executive_visuals,pg_temp,pg_temp as $function$
  select
   to_regprocedure('executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)') is not null,
   has_function_privilege('executive_visuals_worker_login',
