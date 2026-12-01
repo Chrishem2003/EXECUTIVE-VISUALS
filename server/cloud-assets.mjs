@@ -160,7 +160,7 @@ export function createCloudAssetRepository({
              existing.original_name===name&&existing.media_type===mediaType&&Number(existing.byte_size)===bytes.byteLength&&
              existing.sha256===sha256&&existing.storage_bucket==="executive-visuals-media"&&existing.object_path===objectPath&&
              existing.derivative_of===(derivativeOf||null)&&!existing.deleted_at&&
-             JSON.stringify(existing.metadata||{})===JSON.stringify(metadata))return publicAsset(existing);
+             canonicalJson(existing.metadata||{})===canonicalJson(metadata))return publicAsset(existing);
         }catch{}
       }
       return compensateUpload(objectPath,error);
