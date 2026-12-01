@@ -59,6 +59,29 @@ test("quarantines ambiguous provider submissions and never retries the paid requ
  const result=await worker.runCycle();assert.equal(result.status,"blocked");
  assert.equal(calls.some(x=>x[0]==="quarantine"),true);assert.equal(calls.some(x=>x[0]==="defer"),false);
 });
+test("quarantines provider-estimate overruns after recording and best-effort cancellation",async()=>{
+ const {calls,deps}=fixture();
+ deps.tasks={reserveSubmission:async()=>({id:taskId,state:"reserved"}),
+  markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
+  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true,
+  recordProviderEstimate:async(_id,amount)=>{calls.push(["estimate",amount]);return true;}};
+ deps.adapters.test.requiresProviderEstimate=true;
+ deps.adapters.test.submit=async()=>({taskId:"provider-task",estimatedCostCredits:300});
+ deps.adapters.test.cancel=async()=>{calls.push(["cancel"]);return true;};
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.plans.get=async()=>({...deps.plans.get,});
+ const plan=await deps.plans.get();
+ plan.approval.approvedBudgetMicros=2000000;
+ deps.plans.get=async()=>plan;
+ const worker=createNeonVideoTransformationWorker(deps);
+ const result=await worker.runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="estimate"&&x[1]===3000000),true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="cancel"),true);
+ assert.equal(calls.some(x=>x[0]==="quarantine"),true);
+ assert.equal(calls.some(x=>x[0]==="finish"),false);
+});
+
 test("defers recoverable polling interruptions without losing the durable task",async()=>{
  const {worker,calls,deps}=fixture();
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task"});
