@@ -9,10 +9,10 @@ BEGIN
     RAISE EXCEPTION 'BATCH_190_TRANSFORMATION_TABLES_MISSING';
   END IF;
 
-  IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_plans','SELECT')
-     OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_tasks','SELECT')
-     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_plans','SELECT')
-     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_tasks','SELECT') THEN
+  IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_plans','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_tasks','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_plans','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_tasks','SELECT,INSERT,UPDATE,DELETE') THEN
     RAISE EXCEPTION 'BATCH_190_DIRECT_TABLE_ACCESS_MUST_REMAIN_DENIED';
   END IF;
 
@@ -33,8 +33,12 @@ BEGIN
     'executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)','EXECUTE')
     OR has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE')
-    OR has_function_privilege('public',
-    'executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE') THEN
+    OR EXISTS (
+      SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+      WHERE n.nspname='executive_visuals' AND p.proname='create_video_transformation_plan_v1'
+        AND acl.grantee=0 AND acl.privilege_type='EXECUTE'
+    ) THEN
     RAISE EXCEPTION 'BATCH_190_RUNTIME_RPC_PRIVILEGE_BOUNDARY_INVALID';
   END IF;
 
