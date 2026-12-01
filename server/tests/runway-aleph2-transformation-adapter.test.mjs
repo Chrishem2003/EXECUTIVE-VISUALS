@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createRunwayAleph2TransformationAdapter,createRunwayAleph2ActualCostResolver} from "../runway-aleph2-transformation-adapter.mjs";
+import {createRunwayAleph2TransformationAdapter,createRunwayAleph2ActualCostResolver,createRunwayAleph2InputResolver} from "../runway-aleph2-transformation-adapter.mjs";
 
 const job={id:"11111111-1111-4111-8111-111111111111",owner_id:"22222222-2222-4222-8222-222222222222",
  project_id:"33333333-3333-4333-8333-333333333333",lease_owner:"worker-1"};
@@ -81,4 +81,15 @@ test("provides a non-billable quote preflight bound to the approved request hash
  const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1"}});
  assert.equal(quote.verified,true);assert.equal(quote.adapterId,"runway:aleph2");
  assert.equal(quote.model,"aleph2");assert.equal(quote.requestHash,"a".repeat(64));
+});
+
+test("resolves only owner-scoped source and keyframe buffers prepared by the Neon media boundary",async()=>{
+ const resolve=createRunwayAleph2InputResolver();
+ const prepared={sourceVideo:{buffer:Buffer.from("video"),filename:"source.mp4",mimeType:"video/mp4"},
+  keyframes:[{buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:2}]};
+ const result=await resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:2}]},{prepared,job});
+ assert.equal(result.sourceVideo,prepared.sourceVideo);assert.equal(result.keyframes[0].at,2);
+ await assert.rejects(()=>resolve({keyframes:[]},{prepared:{...prepared,keyframes:[]},job:{}}),{code:"VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED"});
+ await assert.rejects(()=>resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:3}]},{prepared,job}),
+  {code:"VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED"});
 });
