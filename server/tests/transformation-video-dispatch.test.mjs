@@ -145,7 +145,7 @@ test("Aleph 2.0 compiler preserves up to five explicit keyframe timestamps",()=>
   {assetId:reference,at:0.7},{assetId:reference,at:1}
  ];
  const result=buildAleph2TransformationShots({plan:makePlan({keyframes}),sourceMetadata,providerCatalog});
- assert.deepEqual(result.dispatchShots[0].keyframes,keyframes);
+ assert.deepEqual(result.dispatchShots[0].keyframes,keyframes.map(item=>({assetId:item.assetId,at:item.at*sourceMetadata.durationSeconds})));
  assert.throws(()=>buildAleph2TransformationShots({plan:makePlan({keyframes:[...keyframes,{assetId:reference,at:1}]}),sourceMetadata,providerCatalog}),e=>e.code==="TRANSFORMATION_KEYFRAME_LIMIT");
  assert.throws(()=>buildAleph2TransformationShots({plan:makePlan({keyframes:[{assetId:reference,at:0.5},{assetId:reference,at:0.4}]}),sourceMetadata,providerCatalog}),e=>e.code==="TRANSFORMATION_KEYFRAME_INVALID");
 });
