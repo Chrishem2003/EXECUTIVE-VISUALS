@@ -26,15 +26,15 @@ export function buildTimelineClipEffects(metadata={}){
  compileLayer(effects,preScale,postScale,"base");
 
  if(effects.layers!==undefined){
-  if(!Array.isArray(effects.layers)||effects.layers.length>12)fail("A timeline clip can contain at most 12 effect layers.");
+  if(!Array.isArray(effects.layers)||effects.layers.length>12)throw fail("A timeline clip can contain at most 12 effect layers.");
   const ids=new Set();
   for(const layer of effects.layers){
    if(!layer||typeof layer!=="object"||Array.isArray(layer)||typeof layer.id!=="string"||!layer.id.trim()||layer.id.length>160||ids.has(layer.id)||
       typeof layer.name!=="string"||!layer.name.trim()||layer.name.length>80||
-      typeof layer.preset!=="string"||!PRESETS.has(layer.preset)||typeof layer.enabled!=="boolean")fail("Timeline effect layer identity or state is invalid.");
+      typeof layer.preset!=="string"||!PRESETS.has(layer.preset)||typeof layer.enabled!=="boolean")throw fail("Timeline effect layer identity or state is invalid.");
    ids.add(layer.id);
    for(const [key,min,max] of [["brightness",-0.5,0.5],["contrast",0.5,2],["saturation",0,2],["denoise",0,10],["sharpen",0,1]]){
-    if(typeof layer[key]!=="number"||!Number.isFinite(layer[key])||layer[key]<min||layer[key]>max)fail("Timeline effect layer "+key+" is outside its supported range.");
+    if(typeof layer[key]!=="number"||!Number.isFinite(layer[key])||layer[key]<min||layer[key]>max)throw fail("Timeline effect layer "+key+" is outside its supported range.");
    }
    if(layer.enabled)compileLayer(layer,preScale,postScale,layer.name);
   }
