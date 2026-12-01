@@ -11,6 +11,10 @@ function poolFor(responseFactory) {
   const calls=[];
   const pool={
     calls,
+    async query(sql,values=[]) {
+      calls.push({sql,values});
+      return responseFactory(sql,values);
+    },
     async connect() {
       return {
         async query(sql,values=[]) {
