@@ -110,9 +110,11 @@ export function createNeonVideoTransformationRepository({pool,quoteCustomerCredi
     return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
-     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
+     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null,
+     errorCode:persisted.errorCode??null});
    },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
+   markSubmissionRetryable:(taskId,details,lease)=>transition(taskId,lease,"reserved",details),
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
    async markSubmissionUnknown(taskId,details,lease){const changed=await transition(taskId,lease,"submission_unknown",details);if(changed)taskContext.delete(taskId);return changed;},
    markProcessing:(taskId,details,lease)=>transition(taskId,lease,"processing",details),
