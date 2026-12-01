@@ -209,6 +209,7 @@ export function createCloudVideoTransformationExecutor({
      throw fail("Unreconciled provider failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
     throw fail("Provider failed without authoritative proof that no billable task was created; customer credits remain reserved for reconciliation.","VIDEO_TRANSFORM_PROVIDER_FAILURE_UNRECONCILED");
    }
+   submissionMetadata={submittedAt:submitted?.metadata?.submittedAt||job.created_at||job.createdAt};
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
    await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
@@ -236,7 +237,8 @@ export function createCloudVideoTransformationExecutor({
   const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
    throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request});
+  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
+   providerTaskId,result,request,submissionMetadata});
   if(!cost||!Number.isSafeInteger(cost.actualCostMicros)||cost.actualCostMicros<0||
      cost.currency!==approval.currency||typeof cost.evidenceId!=="string"||!cost.evidenceId.trim())
    throw fail("Exact provider actual-cost evidence is unavailable; output was not published.","VIDEO_TRANSFORM_COST_UNVERIFIED");
