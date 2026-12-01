@@ -162,7 +162,7 @@ export async function createNeonStagingRuntime({
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...transformationWorkerProcessOptions, worker: transformationWorker })
       : null;
     const evidenceCleanupWorkerRequested = env.NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED === "true";
-    if (evidenceCleanupWorkerRequested && (!includeStorage || typeof storage?.remove !== "function" || typeof storage?.checkReadiness !== "function")) {
+    if (evidenceCleanupWorkerRequested && (!includeStorage || storage?.bucket !== "executive-visuals-media" || typeof storage?.remove !== "function" || typeof storage?.checkReadiness !== "function")) {
       throw new Error("Operator evidence cleanup worker requires the explicitly configured private Neon storage adapter.");
     }
     const evidenceCleanupWorker = evidenceCleanupWorkerRequested
@@ -272,7 +272,7 @@ export async function createNeonStagingRuntime({
         }),
         storage: storageStatus,
         evidenceCleanup: Object.freeze({repository:evidenceCleanupStatus,workerConfigured:Boolean(evidenceCleanupWorker&&evidenceCleanupWorkerProcess),
-          workerReady:evidenceCleanupStatus.ready===true&&storageStatus?.ready===true&&Boolean(evidenceCleanupWorker&&evidenceCleanupWorkerProcess),
+          workerReady:evidenceCleanupStatus.ready===true&&storageStatus?.ready===true&&storageStatus?.storage==="private"&&storageStatus?.provider==="neon-object-storage"&&Boolean(evidenceCleanupWorker&&evidenceCleanupWorkerProcess),
           ...(evidenceCleanupWorkerProcess?.status()||{running:false,cycles:0,claimed:0,finished:0,recovered:0,failures:0,stopRequested:false,lastCycleAt:null,lastRecoveryAt:null,lastErrorCode:null})}),
         videoTransformations: Object.freeze({
           repository: transformationStatus,
