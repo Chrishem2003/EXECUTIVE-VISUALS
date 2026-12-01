@@ -151,5 +151,5 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE NOTICE 'Batches 190/200 transformation schema, wallet reservation, settlement, least-privilege RPC grants and pinned search paths verified.';
+  RAISE NOTICE 'Batches 190/200/201 transformation schema, keyframe lifecycle, wallet reservations, terminal provider-cost receipts, zero-cost release, least-privilege RPC grants and pinned search paths verified.';
 END $$;
