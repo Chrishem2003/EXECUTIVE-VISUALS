@@ -133,8 +133,8 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
    'id',p.approval_id,'estimatedCostMicros',p.estimated_cost_micros,'approvedBudgetMicros',p.approved_budget_micros,
    'currency',p.currency,'adapterId',p.adapter_id,'capability',p.capability,'approvedAt',p.approved_at) end
  ) order by p.created_at desc),'[]'::jsonb)
- from executive_visuals.video_transformation_plans p
- where p.owner_id=p_owner_id and p.project_id=p_project_id;
+ from (select * from executive_visuals.video_transformation_plans
+  where owner_id=p_owner_id and project_id=p_project_id order by created_at desc limit 100) p;
 $;
 
 revoke all on function executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text) from public;
