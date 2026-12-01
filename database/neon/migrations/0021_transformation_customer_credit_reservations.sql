@@ -332,7 +332,8 @@ declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformati
 begin
  if p_task_id is null or p_job_id is null or jsonb_typeof(coalesce(p_evidence,'{}'::jsonb))<>'object'
   or coalesce(p_evidence->>'evidenceType','')<>'verified_no_submission'
-  or coalesce(p_evidence->>'evidenceId','')='' or coalesce(p_evidence->>'evidenceReference','')='' then
+  or coalesce(p_evidence->>'evidenceId','')='' or coalesce(p_evidence->>'evidenceReference','')=''
+  or coalesce(p_evidence->>'providerRejectionCode','')='' then
   raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_EVIDENCE_INVALID' using errcode='22023';
  end if;
  select * into j from executive_visuals.jobs where id=p_job_id and status='processing'
@@ -341,7 +342,8 @@ begin
  if not found then raise exception 'VIDEO_TRANSFORMATION_JOB_LEASE_INVALID' using errcode='42501'; end if;
  select * into t from executive_visuals.video_transformation_tasks where id=p_task_id and job_id=p_job_id
   and owner_id=j.owner_id and project_id=j.project_id for update;
- if not found or t.provider_task_id is not null or t.state not in ('failed','cancelled') then
+ if not found or t.provider_task_id is not null or t.state<>'failed'
+  or t.error_code not like 'VIDEO_TRANSFORM_PROVIDER_REJECTED:%' then
   raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_NOT_VERIFIED' using errcode='42501';
  end if;
  select * into r from executive_visuals.video_transformation_credit_reservations where task_id=p_task_id for update;
