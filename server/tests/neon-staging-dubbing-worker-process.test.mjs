@@ -6,7 +6,7 @@ const env = {
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
   ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   NEON_STAGING_DATABASE_NAME: "executive_visuals",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
   NEON_DATABASE_URL: "postgresql://executive_visuals_api_login:api-password@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
@@ -42,7 +42,7 @@ test("dedicated Neon process starts dubbing worker only after its own readiness 
       return {
         workerReady: true,
         storage: { ready: true },
-        branch: "executive-visuals-staging",
+        branch: "staging",
         dubbingWebhookWorker: { ready: true }
       };
     },
@@ -81,7 +81,7 @@ test("dubbing worker is not started when its inbox readiness is incomplete", asy
           return {
             workerReady: true,
             storage: { ready: true },
-            branch: "executive-visuals-staging",
+            branch: "staging",
             dubbingWebhookWorker: { ready: false }
           };
         },
