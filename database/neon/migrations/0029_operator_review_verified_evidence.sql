@@ -36,6 +36,14 @@ begin
   or p_object_path is null or char_length(p_object_path) not between 1 and 1024
   or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/'||p_receipt_id::text||'/'||p_evidence_id::text||'[.][A-Za-z0-9]{1,8}$')
   or p_content_type is null or p_content_type not in ('image/jpeg','image/png','image/webp','application/pdf','text/plain','text/vtt','application/json')
+  or right(lower(p_object_path),length(case p_content_type
+    when 'image/jpeg' then '.jpg' when 'image/png' then '.png' when 'image/webp' then '.webp'
+    when 'application/pdf' then '.pdf' when 'text/plain' then '.txt'
+    when 'text/vtt' then '.vtt' when 'application/json' then '.json' end))
+   <> case p_content_type
+    when 'image/jpeg' then '.jpg' when 'image/png' then '.png' when 'image/webp' then '.webp'
+    when 'application/pdf' then '.pdf' when 'text/plain' then '.txt'
+    when 'text/vtt' then '.vtt' when 'application/json' then '.json' end
   or p_byte_size is null or p_byte_size not between 1 and 8388608
   or p_sha256 is null or p_sha256 !~ '^[a-f0-9]{64}$'
   or (p_purpose='opening' and p_review_id is not null)
