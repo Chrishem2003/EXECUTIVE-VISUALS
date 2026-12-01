@@ -16,6 +16,8 @@ create table executive_visuals.video_transformation_financial_reservations (
  currency text not null check(currency ~ '^[A-Z]{3}$'),
  reserved_amount_micros bigint not null check(reserved_amount_micros>0),
  actual_amount_micros bigint check(actual_amount_micros is null or actual_amount_micros>=0),
+ policy_id uuid not null references executive_visuals.video_generation_budget_policies(id) on delete restrict,
+ reserved_amount numeric(14,6) not null check(reserved_amount>0),
  credit_reservation_id uuid not null unique references executive_visuals.billing_credit_reservations(id) on delete restrict,
  reserved_credits bigint not null check(reserved_credits>0),
  actual_credits bigint check(actual_credits is null or actual_credits>=0),
@@ -82,7 +84,8 @@ declare j executive_visuals.jobs%rowtype; p executive_visuals.video_transformati
  t executive_visuals.video_transformation_tasks%rowtype;
  fr executive_visuals.video_transformation_financial_reservations%rowtype;
  cr executive_visuals.billing_credit_reservations%rowtype;
- balance_now bigint; reserved_now bigint; credit_id uuid; financial_id uuid;
+ policy_row executive_visuals.video_generation_budget_policies%rowtype;
+ balance_now bigint; reserved_now bigint; credit_id uuid; financial_id uuid; provider_amount numeric(14,6);
 begin
  if p_job_id is null or p_task_id is null or p_plan_id is null or p_owner_id is null or p_project_id is null
   or p_worker_id is null or char_length(btrim(p_worker_id)) not between 1 and 128 or p_lease_token is null
@@ -161,6 +164,7 @@ language plpgsql security definer set search_path=pg_catalog,executive_visuals a
 declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformation_tasks%rowtype;
  fr executive_visuals.video_transformation_financial_reservations%rowtype;
  cr executive_visuals.billing_credit_reservations%rowtype;
+ policy_row executive_visuals.video_generation_budget_policies%rowtype;
  prior executive_visuals.video_transformation_settlement_receipts%rowtype;
  delta bigint; current_balance bigint; ledger_id uuid; receipt_id uuid;
 begin
@@ -237,6 +241,7 @@ create or replace function executive_visuals.release_unsubmitted_video_transform
 language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformation_tasks%rowtype;
  fr executive_visuals.video_transformation_financial_reservations%rowtype; cr executive_visuals.billing_credit_reservations%rowtype;
+ policy_row executive_visuals.video_generation_budget_policies%rowtype;
  receipt executive_visuals.video_transformation_settlement_receipts%rowtype; ledger_id uuid; receipt_id uuid; current_balance bigint;
 begin
  if p_job_id is null or p_owner_id is null or p_project_id is null or p_worker_id is null
