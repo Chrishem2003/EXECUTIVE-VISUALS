@@ -163,6 +163,10 @@ export function createNeonVideoTransformationRepository({pool}={}){
   async releaseCustomerCredits({ownerId,projectId,jobId,taskId,lease,evidence:proof}={}){
    id(ownerId,"Owner ID");id(projectId,"Project ID");id(jobId,"Job ID");id(taskId,"Transformation task ID");
    id(lease?.leaseToken,"Worker lease token");text(lease?.workerId,"Worker ID",128);evidenceObject(proof);
+   if(!["verified_no_submission","verified_no_charge_cancellation"].includes(proof.evidenceType)||
+      typeof proof.evidenceId!=="string"||!proof.evidenceId.trim()||
+      typeof proof.evidenceReference!=="string"||!proof.evidenceReference.trim())
+    throw fail("Transformation reservation release requires explicit provider no-charge evidence.","NEON_VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_INVALID");
    const task=await getTask(taskId,{jobId,ownerId,projectId});
    if(!task||!["failed","cancelled"].includes(task.state))throw fail("Only a terminal transformation with verified no-charge evidence can release its reservation.","NEON_VIDEO_TRANSFORMATION_RELEASE_NOT_ALLOWED");
    const result=await query("select * from executive_visuals.release_video_transformation_financials_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::jsonb)",
@@ -175,8 +179,15 @@ export function createNeonVideoTransformationRepository({pool}={}){
   async checkReadiness(){
    const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready");
    const row=result.rows?.[0]||{};
-   const financial=await query("select * from executive_visuals.get_video_transformation_financial_readiness_v1()");
+   const financial=await query("select to_regclass('executive_visuals.video_transformation_credit_policies') is not null as policy_ready,"+
+    "to_regclass('executive_visuals.video_transformation_financial_reservations') is not null as reservation_ready,"+
+    "to_regprocedure('executive_visuals.reserve_video_transformation_financials_v1(uuid,uuid,text,uuid)') is not null as reserve_rpc_ready,"+
+    "to_regprocedure('executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,text,bigint,text,jsonb)') is not null as settle_rpc_ready,"+
+    "to_regprocedure('executive_visuals.release_video_transformation_financials_v1(uuid,uuid,text,uuid,jsonb)') is not null as release_rpc_ready");
    const financialRow=financial.rows?.[0]||{};
+   financialRow.reservation_ready=financialRow.reservation_ready===true&&financialRow.reserve_rpc_ready===true;
+   financialRow.settlement_ready=financialRow.settle_rpc_ready===true;
+   financialRow.release_ready=financialRow.release_rpc_ready===true;
    return Object.freeze({ready:Object.values(row).every(value=>value===true)&&
     financialRow.policy_ready===true&&financialRow.reservation_ready===true&&
     financialRow.settlement_ready===true&&financialRow.release_ready===true,
