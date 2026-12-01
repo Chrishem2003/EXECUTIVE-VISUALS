@@ -67,9 +67,9 @@ begin
   end if;
  end loop;
  for frame in select value from jsonb_array_elements(p_keyframes) loop
-  if jsonb_typeof(frame)<>'object' or exists(select 1 from jsonb_object_keys(frame) k where k not in ('assetId','at'))
-   or jsonb_typeof(frame->'assetId')<>'string' or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-   or jsonb_typeof(frame->'at')<>'number' then
+  if jsonb_typeof(frame)<>'object' or exists(select 1 from jsonb_object_keys(frame) as key_name(key) where key not in ('assetId','at'))
+   or jsonb_typeof(frame->'assetId') is distinct from 'string' or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+   or jsonb_typeof(frame->'at') is distinct from 'number' then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_INVALID' using errcode='22023';
   end if;
   frame_id:=(frame->>'assetId')::uuid;frame_at:=(frame->>'at')::numeric;
@@ -100,6 +100,55 @@ begin
  end if;
  return query select existing.id,(inserted=0);
 end $$;
+
+create or replace function executive_visuals.approve_video_transformation_plan_v1(
+ p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
+ p_currency text,p_adapter_id text,p_capability text
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
+begin
+ if p_estimated_cost_micros is null or p_estimated_cost_micros<0
+  or p_approved_budget_micros is null or p_approved_budget_micros<p_estimated_cost_micros
+  or p_currency is null or p_currency !~ '^[A-Z]{3}(p_plan_id uuid,p_owner_id uuid,p_project_id uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
+ select jsonb_build_object('id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
+  'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
+  'referenceAssetIds',p.reference_asset_ids,'keyframes',p.keyframes,'preservation',p.preservation,'status',p.status,
+  'rightsConfirmed',p.rights_confirmed,'subjectConsentConfirmed',p.subject_consent_confirmed,'requestHash',p.request_hash,
+  'approval',case when p.approval_id is null then null else jsonb_build_object('id',p.approval_id,
+   'estimatedCostMicros',p.estimated_cost_micros,'approvedBudgetMicros',p.approved_budget_micros,
+   'currency',p.currency,'adapterId',p.adapter_id,'capability',p.capability,'approvedAt',p.approved_at) end)
+ from executive_visuals.video_transformation_plans p
+ where p.id=p_plan_id and p.owner_id=p_owner_id and p.project_id=p_project_id;
+$$;
+
+revoke all on function executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text) from public;
+grant execute on function executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text) to executive_visuals_api_login;
+revoke all on function executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid) from public;
+grant execute on function executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid) to executive_visuals_api_login,executive_visuals_worker_login;
+
+commit;
+
+  or p_adapter_id is null or char_length(btrim(p_adapter_id)) not between 1 and 80
+  or p_capability is null or char_length(btrim(p_capability)) not between 1 and 120 then
+  raise exception 'VIDEO_TRANSFORMATION_APPROVAL_INVALID' using errcode='22023';
+ end if;
+ select * into p from executive_visuals.video_transformation_plans
+  where id=p_plan_id and owner_id=p_owner_id for update;
+ if not found or p.status<>'draft' then raise exception 'VIDEO_TRANSFORMATION_PLAN_NOT_APPROVABLE' using errcode='40001'; end if;
+ approval:=gen_random_uuid();
+ update executive_visuals.video_transformation_plans set status='approved',approval_id=approval,
+  estimated_cost_micros=p_estimated_cost_micros,approved_budget_micros=p_approved_budget_micros,
+  currency=p_currency,adapter_id=p_adapter_id,capability=p_capability,approved_at=clock_timestamp(),updated_at=clock_timestamp()
+ where id=p_plan_id;
+ return jsonb_build_object('id',p_plan_id,'ownerId',p_owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
+  'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
+  'referenceAssetIds',p.reference_asset_ids,'keyframes',p.keyframes,'preservation',p.preservation,'status','approved',
+  'rightsConfirmed',p.rights_confirmed,'subjectConsentConfirmed',p.subject_consent_confirmed,'requestHash',p.request_hash,
+  'approval',jsonb_build_object('id',approval,'estimatedCostMicros',p_estimated_cost_micros,
+  'approvedBudgetMicros',p_approved_budget_micros,'currency',p_currency,'adapterId',p_adapter_id,
+  'capability',p_capability,'approvedAt',clock_timestamp()));
+end $;
 
 create or replace function executive_visuals.get_video_transformation_plan_v1(p_plan_id uuid,p_owner_id uuid,p_project_id uuid)
 returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
