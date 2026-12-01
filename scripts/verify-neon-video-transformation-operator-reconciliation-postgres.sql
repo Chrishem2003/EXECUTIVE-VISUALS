@@ -409,4 +409,33 @@ begin
  end if;
 end $$;
 
+do $batch208$
+declare review_rpc_count integer; unsafe_review_rpcs text;
+begin
+ select count(*) into review_rpc_count from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname='executive_visuals' and p.proname in (
+   'open_video_transformation_submission_operator_review_v1',
+   'decide_video_transformation_submission_operator_review_v1',
+   'list_video_transformation_submission_operator_reviews_v1'
+  );
+ if review_rpc_count<>3 then raise exception 'BATCH208_OPERATOR_REVIEW_RPC_COUNT_INVALID'; end if;
+ select string_agg(p.proname,',') into unsafe_review_rpcs
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname='executive_visuals' and p.proname in (
+   'open_video_transformation_submission_operator_review_v1',
+   'decide_video_transformation_submission_operator_review_v1',
+   'list_video_transformation_submission_operator_reviews_v1'
+  ) and (
+   not exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting
+    where setting like 'search_path=pg_catalog%pg_temp')
+   or not has_function_privilege('executive_visuals_api_login',p.oid,'EXECUTE')
+   or has_function_privilege('executive_visuals_worker_login',p.oid,'EXECUTE')
+   or exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+    where acl.grantee=0 and acl.privilege_type='EXECUTE')
+  );
+ if unsafe_review_rpcs is not null then
+  raise exception 'BATCH208_OPERATOR_REVIEW_RPC_SECURITY_INVALID: %',unsafe_review_rpcs;
+ end if;
+end $batch208$;
+
 rollback;
