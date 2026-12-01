@@ -275,7 +275,7 @@ BEGIN
     '{}'::jsonb
   );
   IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'project editor cancellation replay was not accepted'; END IF;
-END $;
+END $batch183$;
 RESET ROLE;
 
 \echo 'Lease-fenced workflow PostgreSQL integration checks passed.'
