@@ -206,7 +206,7 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
-    if(error?.verifiedNoSubmission===true&&error?.noChargeEvidence&&typeof error.noChargeEvidence==="object"){
+    if(creditReservation&&error?.verifiedNoSubmission===true&&error?.noChargeEvidence&&typeof error.noChargeEvidence==="object"){
      try{
       await assertQueueLease();
       if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_customer_credits"})===true)
