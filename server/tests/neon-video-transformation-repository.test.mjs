@@ -116,7 +116,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
  const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,
-  submission_table_ready:true,begin_submission_ready:true,provider_receipt_ready:true,
+  submission_table_ready:true,submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,
   submission_unknown_ready:true,submission_reject_ready:true,submission_unique_task_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
