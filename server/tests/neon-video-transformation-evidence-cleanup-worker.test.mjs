@@ -49,3 +49,17 @@ test("requires both database and private storage readiness",async()=>{
  const {worker}=fixture();
  assert.equal((await worker.checkReadiness()).ready,true);
 });
+
+test("refuses to delete a cleanup key outside the claimed actor evidence namespace",async()=>{
+ const {worker,calls}=fixture();
+ const repository={claim:async()=>({...task,objectPath:"99999999-9999-4999-8999-999999999999/private/other.mp4"}),
+  complete:async()=>true,fail:async args=>{calls.push({type:"fail",args});return"dead_letter";},
+  recoverExpired:async()=>0,checkReadiness:async()=>({ready:true})};
+ const guarded=createNeonVideoTransformationEvidenceCleanupWorker({repository,
+  storage:{bucket:"executive-visuals-media",checkReadiness:async()=>({ready:true,storage:"private",provider:"neon-object-storage"}),
+   remove:async path=>calls.push({type:"remove",path})},workerId:"staging-evidence-cleanup"});
+ const result=await guarded.runCycle();
+ assert.equal(result.status,"dead_letter");
+ assert.equal(calls.some(x=>x.type==="remove"),false);
+ assert.equal(calls.find(x=>x.type==="fail").args.errorCode,"CLEANUP_OBJECT_SCOPE_INVALID");
+});
