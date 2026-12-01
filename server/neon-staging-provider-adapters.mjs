@@ -247,6 +247,7 @@ export function createNeonStagingProviderAdapters({
       const metadata=asset?.metadata||{};
       if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready"||
          !String(asset.mediaType||"").startsWith("video/")||item.sha256!==asset.sha256||
+         !/^[a-f0-9]{64}$/i.test(String(asset.sha256||""))||
          metadata.source!=="video-generation"||metadata.validated!==true||metadata.provider!=="runway"||
          metadata.model!=="aleph2"||metadata.providerTaskId!==output.providerTaskId)
         throw Object.assign(new Error("Aleph 2.0 output asset is not a verified private result for this exact provider task and project."),{code:"RUNWAY_ALEPH2_OUTPUT_ASSET_INVALID"});
