@@ -169,7 +169,7 @@ export function createNeonStagingProviderAdapters({
     const capabilities=Object.freeze({
       adapterId:"runway:aleph2",provider:"runway",model:"aleph2",
       operations:Object.freeze(["object_replace","background_replace","style_transfer","visual_restyle","relight"]),
-      maxDurationSeconds:30,maxReferenceImages:0,maxKeyframes:5,maxWidth:1920,maxHeight:1080,maxFps:30,
+      maxDurationSeconds:30,maxReferenceImages:0,maxKeyframes:5,maxWidth:1920,maxHeight:1920,maxPixels:1920*1080,maxFps:30,
       supportedOutputFormats:Object.freeze(["mp4"]),
       preserves:Object.freeze(["camera_motion","timing","composition","source_audio"])
     });
@@ -212,7 +212,7 @@ export function createNeonStagingProviderAdapters({
         const sourceMetadata={...sourceValidation.metadata,fps:sourceValidation.metadata.frameRate};
         if(!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<2||sourceMetadata.durationSeconds>30||
            !Number.isFinite(sourceMetadata.fps)||sourceMetadata.fps>30||
-           sourceMetadata.width>1920||sourceMetadata.height>1080)
+           Math.max(sourceMetadata.width,sourceMetadata.height)>1920||sourceMetadata.width*sourceMetadata.height>1920*1080)
           throw Object.assign(new Error("Aleph 2.0 source must be 2–30 seconds, at most 30 fps and no larger than 1080p."),{code:"RUNWAY_ALEPH2_SOURCE_PROFILE_UNSUPPORTED"});
         const sourceVideo={buffer:await readFile(source.path),
           filename:String(sourceAsset.originalName||sourceAsset.name||"source.mp4").replace(/[^A-Za-z0-9._-]/g,"_").slice(0,120),
@@ -269,7 +269,7 @@ export function createNeonStagingProviderAdapters({
           Number.isFinite(duration)&&duration>=2&&duration<=30&&
           Number.isFinite(frameRate)&&frameRate>0&&frameRate<=30&&
           Number(validation.width)>0&&Number(validation.height)>0&&
-          Number(validation.width)<=1920&&Number(validation.height)<=1080&&
+          Math.max(Number(validation.width),Number(validation.height))<=1920&&Number(validation.width)*Number(validation.height)<=1920*1080&&
           Number.isFinite(sourceDuration)&&Math.abs(duration-sourceDuration)<=tolerance&&
           (Number(sourceMetadata?.audioStreamCount||0)===0||Number(validation.audioStreamCount||0)>0);
         if(!passed)return {passed:false,reason:"ALEPH2_OUTPUT_TECHNICAL_QA_FAILED"};
