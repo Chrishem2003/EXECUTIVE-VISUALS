@@ -58,7 +58,9 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    if(evidenceType!=="provider_usage_reconciliation")throw new Error("Transformation settlement requires linked provider usage reconciliation evidence.");
    const actualCredits=quoteCustomerCredits({currency,amountMicros:actualCostMicros});
    if(!Number.isSafeInteger(actualCredits)||actualCredits<0)throw fail("Actual customer-credit settlement could not be quoted safely.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
-   const proof={provider,model,providerTaskId,evidenceType,evidenceId,evidenceReference};
+   const proof={provider,model,providerTaskId,evidenceType,evidenceId,evidenceReference,
+    customerCreditPolicyVersion:quoteCustomerCredits.policyVersion,
+    customerCreditsPerUsd:quoteCustomerCredits.creditsPerUsd};
    const result=await query("select * from executive_visuals.settle_video_transformation_customer_credits_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7::bigint,$8::bigint,$9::jsonb)",
     [job.id,taskId,lease.workerId,lease.leaseToken,job.owner_id,job.project_id,actualCostMicros,actualCredits,JSON.stringify(proof)]);
    const row=result.rows?.[0];
