@@ -178,9 +178,20 @@ VALUES (
   '99999999-9999-4999-8999-999999999999','render-shot-c','running',1
 );
 SET ROLE service_role;
-DO $$
-DECLARE ok boolean;
+DO $
+DECLARE ok boolean; denied boolean := false;
 BEGIN
+  BEGIN
+    PERFORM executive_visuals.cancel_workflow_run_v1(
+      '99999999-9999-4999-8999-999999999999',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      '18181818-1818-4818-8818-181818181818',
+      '{}'::jsonb
+    );
+  EXCEPTION WHEN insufficient_privilege THEN denied := true;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'non-owner was allowed to cancel a personal workflow'; END IF;
+
   ok := executive_visuals.cancel_workflow_run_v1(
     '99999999-9999-4999-8999-999999999999',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
