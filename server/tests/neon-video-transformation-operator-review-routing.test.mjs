@@ -23,3 +23,10 @@ test("does not accept actor identity or unsupported fields from operator request
  assert.match(source,/const allowed=new Set\(\["decision","evidenceReference","evidenceSha256","rationale"\]\)/);
  assert.match(source,/actorId:user\.id,authorizeOperator/);
 });
+
+test("routes private evidence uploads through the same request-scoped authorization boundary",()=>{
+ assert.match(source,/operatorReviewPath\+"\/evidence"&&req\.method==="POST"/);
+ assert.match(source,/upload_submission_review_evidence/);
+ assert.match(source,/neonTransformationOperatorReviewApi\.uploadEvidence/);
+ assert.match(source,/bytes\.toString\("base64"\)!==body\.dataBase64/);
+});
