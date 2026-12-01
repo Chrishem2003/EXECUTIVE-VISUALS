@@ -322,6 +322,8 @@ export function createElevenLabsAudioAdapter({
   },
   async regenerateDubbingLanguage({projectId,languageId,sourceAssetId,ownerId,projectScopeId,estimate,signal,idempotencyKey}={}){
    assertEnabled();const scope=requireScope(ownerId,projectScopeId),project=safeId(projectId),language=safeId(languageId),assetId=bounded(sourceAssetId,160,"Source asset ID");
+   if(typeof hasDubbingEnterpriseEntitlement!=="function"||await hasDubbingEnterpriseEntitlement({ownerId,projectScopeId,feature:"dubbing.transcript_edit"})!==true)
+    throw fail("Dubbing transcript regeneration requires a verified Enterprise entitlement.","ELEVENLABS_ENTERPRISE_REQUIRED");
    if(typeof getDubbingTask!=="function"||typeof recordDubbingSubmission!=="function"||typeof persistDubbingTask!=="function")throw fail("Dubbing regeneration requires durable task lookup and journaling.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const task=await getDubbingTask({projectId:project,languageId:language,ownerId,projectScopeId});
    if(!task||task.provider!=="elevenlabs"||task.ownerId!==ownerId||task.projectScopeId!==projectScopeId||task.sourceAssetId!==assetId)throw fail("Dubbing language is not authorized for this owner and source asset.","ELEVENLABS_TASK_FORBIDDEN");
