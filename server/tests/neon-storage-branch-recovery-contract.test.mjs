@@ -9,7 +9,7 @@ const workflow=await readFile(new URL("../../.github/workflows/neon-storage-roun
 test("recovery docs distinguish PITR from Reset from parent for Object Storage",()=>{
  assert.match(recovery,/Instant restore \/ PITR[\s\S]*?\*\*Unchanged\*\*/);
  assert.match(recovery,/Reset from parent[\s\S]*?resets child buckets\/objects/i);
- assert.match(recovery,/child inherits the parent's buckets and objects/i);
+ assert.match(recovery,/child Neon branch inherits the parent's buckets and objects/i);
  assert.match(recovery,/child-only sentinel is readable/);
  assert.match(recovery,/original sentinel is still readable/);
  assert.match(recovery,/not yet executed/i);
