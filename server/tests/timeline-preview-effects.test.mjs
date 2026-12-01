@@ -20,3 +20,30 @@ test("invalid and out-of-range effect values are clamped before preview",()=>{
  assert.equal(values.saturation,1);
  assert.equal(values.intercept,0.75);
 });
+
+
+test("moment-scoped effects change live preview only inside their clip-local time windows",()=>{
+ const clip={metadata:{timelineEffects:{brightness:0.05,contrast:1.1,saturation:0.9},timelineEffectSegments:[
+  {id:"relight",startSeconds:2,endSeconds:4,effects:{brightness:0.2,contrast:1.2,saturation:0.8,sharpen:0.4}}
+ ]}};
+ const outside=timelineClipPreviewEffectValues(clip,1);
+ assert.deepEqual(outside,{brightness:0.05,contrast:1.1,saturation:0.9,intercept:0.050000000000000044});
+ const inside=timelineClipPreviewEffectValues(clip,3);
+ assert.equal(inside.contrast,1.32);
+ assert.equal(inside.saturation,0.7200000000000001);
+ assert.ok(Math.abs(inside.intercept-0.154)<1e-9);
+ assert.equal(timelineClipPreviewFilter(clip,1),"url(#ev-timeline-clip-effects)");
+ assert.equal(timelineClipPreviewFilter({metadata:{timelineEffectSegments:clip.metadata.timelineEffectSegments}},1),"none");
+ assert.equal(timelineClipPreviewFilter({metadata:{timelineEffectSegments:clip.metadata.timelineEffectSegments}},3),"url(#ev-timeline-clip-effects)");
+});
+
+test("moment preview ignores malformed and out-of-range effect windows",()=>{
+ const clip={metadata:{timelineEffectSegments:[
+  {startSeconds:3,endSeconds:2,effects:{brightness:0.5}},
+  {startSeconds:0,endSeconds:5,effects:{brightness:0.1,contrast:1.1,saturation:1.2}}
+ ]}};
+ const values=timelineClipPreviewEffectValues(clip,2);
+ assert.equal(values.brightness,0.1);
+ assert.equal(values.contrast,1.1);
+ assert.equal(values.saturation,1.2);
+});
