@@ -68,7 +68,7 @@ export function createElevenLabsDubbingWebhookReceiver({secret,repository,now=Da
    try{
     const receipt=await repository.ingest(event);
     if(!receipt||receipt.accepted!==true)throw fail("Webhook event could not be durably recorded.","ELEVENLABS_WEBHOOK_INBOX_UNAVAILABLE",503);
-    return Object.freeze({status:202,body:{received:true,replayed:receipt.replayed===true,eventId:receipt.eventId||null}});
+    return Object.freeze({status:200,body:{received:true,replayed:receipt.replayed===true,eventId:receipt.eventId||null}});
    }catch(error){
     return Object.freeze({status:error.status||503,body:{error:{code:error.code||"ELEVENLABS_WEBHOOK_INBOX_UNAVAILABLE",message:"Verified webhook could not be durably recorded. Provider retry is required."}}});
    }
