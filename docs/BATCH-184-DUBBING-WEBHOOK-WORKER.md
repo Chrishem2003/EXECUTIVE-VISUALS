@@ -40,11 +40,13 @@ The host must provide:
 - private source authorization and private output ingestion;
 - a publicly reachable HTTPS callback route using handleElevenLabsDubbingWebhookRequest.
 
-The raw-body HTTP adapter must run before any JSON body parser. It returns HTTP 200 only after the event inbox confirms durable insertion or duplicate receipt. The callback secret is injected at runtime and is never stored in this repository.
+The raw-body HTTP adapter must run before any JSON body parser. It returns HTTP 200 only after the event inbox confirms durable insertion or duplicate receipt. The callback secret is injected at runtime and is never stored in this repository. The API pool is separate from the worker-role pool; the public route can enqueue events but cannot claim or process them.
 
 ## Configuration and activation
 
 - ELEVENLABS_DUBBING_WEBHOOK_IDS: comma-separated IDs of up to three already-created ElevenLabs workspace webhooks. The provider rejects unknown/disabled IDs. No webhook is created automatically.
+- ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL: pooled Neon URL using the dedicated executive_visuals_api_login role; used only by the API to enqueue signed event receipts.
+- ELEVENLABS_DUBBING_WEBHOOK_SECRET: signing secret stored in the deployment secret manager. The API route remains fail-closed (503) until both this and the API database URL are present.
 - The webhook signing secret must be stored in the deployment's secret manager and passed to createElevenLabsDubbingWebhookHandler.
 - ELEVENLABS_AUDIO_ENABLED=true and ELEVENLABS_AUDIO_ALLOW_REMOTE=true remain explicit runtime gates. They are not enabled by this batch.
 - Neon migration 0017_elevenlabs_dubbing_webhook_worker.sql is additive but is not applied by CI or by this PR.
@@ -63,10 +65,10 @@ The raw-body HTTP adapter must run before any JSON body parser. It returns HTTP 
 
 This PR adds focused unit tests for signature validation, raw-body handling, event deduplication, Neon RPC mapping, worker processing, retry behavior, private completion delegation, polling reconciliation and supervisor lifecycle.
 
-This is not yet a live production webhook integration. Before enabling it, the hosting runtime must:
+The raw-body API route is now mounted but remains disabled until its two environment variables are configured. The worker supervisor is still a separately opt-in process. Before enabling end-to-end execution, the hosting runtime must:
 1. apply and verify the Neon migration on the isolated staging branch;
 2. supply the tenant-scoped task repository and financial/private-storage dependencies;
-3. mount the raw-body callback route and configure the callback URL plus webhook signing secret;
+3. configure the already-mounted raw-body callback route at /api/webhooks/elevenlabs/dubbing with the API-role Neon URL and webhook signing secret;
 4. send an ElevenLabs test event and verify the delivery receipt;
 5. run an end-to-end paid-generation test with an explicitly approved low spend cap;
 6. prove private asset publication, duplicate-event handling, missed-event recovery and exact credit/provider-cost settlement.
