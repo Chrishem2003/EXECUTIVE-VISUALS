@@ -398,11 +398,14 @@ export function createElevenLabsAudioAdapter({
       bytes=data;
      }finally{clearTimeout(downloadTimer);}
      const idempotencyKey="elevenlabs:dubbing:output:"+(task.requestHash||sha({ownerId,projectScopeId,projectId,languageId}));
-     const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",idempotencyKey,bytes,mimeType:"audio/wav",metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash,idempotencyKey}});
+     if(signal?.aborted)throw fail("Dubbing completion lease was lost before private output ingestion.","ELEVENLABS_COMPLETION_LEASE_LOST");
+     const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",idempotencyKey,signal,bytes,mimeType:"audio/wav",metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash,idempotencyKey}});
      if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
      assetId=asset.assetId;
+     if(signal?.aborted)throw fail("Dubbing completion lease was lost during private output ingestion.","ELEVENLABS_COMPLETION_LEASE_LOST");
      await checkpointDubbingOutput({...lease,assetId});
     }
+    if(signal?.aborted)throw fail("Dubbing completion lease was lost before financial settlement.","ELEVENLABS_COMPLETION_LEASE_LOST");
     const operation=task.operation||"dubbing.create";
     const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation,usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},idempotencyKey:"elevenlabs:dubbing:settlement:"+task.reservationId,rateCard:rateCardFor(operation,"dubbing_v2"),ownerId,projectId:projectScopeId});
     if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
