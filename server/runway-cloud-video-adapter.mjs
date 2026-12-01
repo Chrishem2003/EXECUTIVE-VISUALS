@@ -534,7 +534,7 @@ export function createRunwayCloudVideoAdapter({
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
           const outputFormat = input.outputFormat ?? "mp4";
-          if (!["mp4", "prores", "png_sequence", "sdr_rec709_10bit"].includes(outputFormat)) {
+          if (!["mp4", "prores", "sdr_rec709_10bit"].includes(outputFormat)) {
             throw fail("Aleph 2.0 output format is not supported.", "RUNWAY_INPUT_INVALID");
           }
           const proresProfile = input.proresProfile ?? "4444";
