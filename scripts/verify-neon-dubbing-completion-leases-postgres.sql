@@ -16,6 +16,11 @@ declare
   v_checkpoint text;
   v_output uuid;
 begin
+  if not has_schema_privilege('executive_visuals_api_login','executive_visuals','USAGE') or
+     not has_schema_privilege('executive_visuals_worker_login','executive_visuals','USAGE') then
+    raise exception 'runtime roles lack required schema USAGE';
+  end if;
+
   insert into executive_visuals.provider_audio_submissions(
     owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,
     target_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,
