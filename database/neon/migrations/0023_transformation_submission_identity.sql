@@ -26,6 +26,21 @@ create unique index ev_transform_submission_provider_task_uq
 create index ev_transform_submission_owner_created
  on executive_visuals.video_transformation_submission_receipts(owner_id,dispatch_started_at desc);
 
+create table executive_visuals.video_transformation_submission_conflicts (
+ id uuid primary key default gen_random_uuid(),
+ receipt_id uuid not null references executive_visuals.video_transformation_submission_receipts(id) on delete restrict,
+ job_id uuid not null references executive_visuals.jobs(id) on delete restrict,
+ task_id uuid not null references executive_visuals.video_transformation_tasks(id) on delete restrict,
+ provider text not null,
+ expected_provider_task_id text not null,
+ observed_provider_task_id text not null,
+ created_at timestamptz not null default clock_timestamp(),
+ unique(receipt_id,observed_provider_task_id),
+ check(expected_provider_task_id<>observed_provider_task_id)
+);
+create index ev_transform_submission_conflict_job
+ on executive_visuals.video_transformation_submission_conflicts(job_id,created_at desc);
+
 create or replace function executive_visuals.reject_video_transformation_submission_identity_mutation_v1()
 returns trigger language plpgsql set search_path=pg_catalog,executive_visuals as $function$
 begin
@@ -100,7 +115,7 @@ $function$;
 create or replace function executive_visuals.record_video_transformation_provider_receipt_v1(
  p_job_id uuid,p_task_id uuid,p_worker_id text,p_lease_token uuid,p_owner_id uuid,p_project_id uuid,
  p_provider text,p_provider_task_id text
-) returns table(receipt_id uuid,usage_tag text,replayed boolean)
+) returns table(receipt_id uuid,usage_tag text,replayed boolean,conflict boolean)
 language plpgsql security definer set search_path=pg_catalog,executive_visuals as $function$
 declare j executive_visuals.jobs%rowtype; r executive_visuals.video_transformation_submission_receipts%rowtype;
 begin
@@ -119,15 +134,22 @@ begin
    and provider=p_provider for update;
  if r.id is null then raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_INTENT_MISSING'; end if;
  if r.state='submitted' then
-  if r.provider_task_id<>p_provider_task_id then raise exception 'VIDEO_TRANSFORMATION_PROVIDER_RECEIPT_CONFLICT'; end if;
-  return query select r.id,r.usage_tag,true;
+  if r.provider_task_id<>p_provider_task_id then
+   insert into executive_visuals.video_transformation_submission_conflicts(
+    receipt_id,job_id,task_id,provider,expected_provider_task_id,observed_provider_task_id
+   ) values(r.id,p_job_id,p_task_id,p_provider,r.provider_task_id,p_provider_task_id)
+   on conflict(receipt_id,observed_provider_task_id) do nothing;
+   return query select r.id,r.usage_tag,true,true;
+   return;
+  end if;
+  return query select r.id,r.usage_tag,true,false;
   return;
  end if;
  if r.state<>'dispatching' then raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_NOT_RECONCILABLE'; end if;
  update executive_visuals.video_transformation_submission_receipts set state='submitted',
   provider_task_id=p_provider_task_id,provider_accepted_at=clock_timestamp()
   where id=r.id;
- return query select r.id,r.usage_tag,false;
+ return query select r.id,r.usage_tag,false,false;
 end;
 $function$;
 
@@ -186,6 +208,7 @@ language sql stable security definer set search_path=pg_catalog,executive_visual
   to_regclass('executive_visuals.ev_transform_submission_provider_task_uq') is not null;
 $function$;
 
+revoke all on executive_visuals.video_transformation_submission_conflicts from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on function executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on function executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on function executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
