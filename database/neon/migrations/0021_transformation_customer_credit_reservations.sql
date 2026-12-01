@@ -335,7 +335,8 @@ declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformati
 begin
  if p_task_id is null or p_job_id is null or jsonb_typeof(coalesce(p_evidence,'{}'::jsonb))<>'object'
   or coalesce(p_evidence->>'evidenceType','')<>'verified_no_submission'
-  or coalesce(p_evidence->>'evidenceId','')='' or coalesce(p_evidence->>'evidenceReference','')=''
+  or coalesce(p_evidence->>'evidenceId','')<>'provider-rejection:'||p_task_id::text
+  or coalesce(p_evidence->>'evidenceReference','')<>'provider-rejection:'||p_task_id::text
   or coalesce(p_evidence->>'providerRejectionCode','')='' then
   raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_EVIDENCE_INVALID' using errcode='22023';
  end if;
