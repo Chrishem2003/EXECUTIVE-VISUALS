@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness.mjs";\nimport {readFile} from "node:fs/promises";
+import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness.mjs";
+import {readFile} from "node:fs/promises";
 
 const baseEnv={
  NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true",
