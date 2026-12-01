@@ -165,3 +165,16 @@ test("Neon provider registry refuses to start without any explicitly configured 
   });
   assert.throws(() => createNeonStagingProviderAdapters({ env: noProviderEnv, storage }), /at least one explicitly configured/);
 });
+
+
+test("Neon worker registry passes an explicitly supplied governed audio adapter into workflow execution",()=>{
+ const audioAdapter={provider:"elevenlabs",generateSpeech(){},generateSoundEffect(){},createDubbing(){},addDubbingLanguage(){},transcribeAudio(){},alignAudio(){}};
+ const storage=createNeonObjectStorage({
+  endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl:async()=>{throw new Error("not called");}
+ });
+ const result=createNeonStagingProviderAdapters({env,storage,audioAdapter,fetchImpl:async()=>{throw new Error("not called");}});
+ assert.equal(result.audioAdapter,audioAdapter);
+ assert.throws(()=>createNeonStagingProviderAdapters({env,storage,audioAdapter:{provider:"elevenlabs"}}),/complete governed ElevenLabs adapter/);
+});
