@@ -56,10 +56,12 @@ test("requires explicit rights and subject consent for person replacement",async
 });
 
 test("approves only an owner-accessible draft with a budget covering the estimate",async()=>{
- const {api,calls}=fixture();
+ const {api,calls,plan}=fixture();
  const result=await api.approve({ownerId:owner,planId,body:{estimatedCostMicros:100,approvedBudgetMicros:120,currency:"USD",adapterId:"runway:aleph2",capability:"video-to-video"}});
  assert.equal(result.status,"approved");
  assert.equal(calls[0][0],"approve");
+ plan.status="draft";
+ plan.approval=null;
  await assert.rejects(()=>api.approve({ownerId:owner,planId,body:{estimatedCostMicros:121,approvedBudgetMicros:120,currency:"USD",adapterId:"runway:aleph2",capability:"video-to-video"}}),{code:"TRANSFORMATION_BUDGET_INVALID"});
 });
 
