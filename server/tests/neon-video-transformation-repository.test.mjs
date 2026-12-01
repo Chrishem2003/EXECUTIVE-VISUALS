@@ -97,6 +97,21 @@ test("provider submission uncertainty is persisted instead of resubmitted",async
  assert.deepEqual(calls.at(-1).values.slice(4,10),["submitting","submission_unknown",null,null,null,"VIDEO_GATEWAY_TIMEOUT"]);
 });
 
+test("records Runway provider estimates under the exact active task lease",async()=>{
+ const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
+  return{rows:[{recorded:true}]};
+ }}});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(await repository.tasks.recordProviderEstimate(task,2240000,worker),true);
+ const call=calls.at(-1);
+ assert.match(call.sql,/record_video_transformation_provider_estimate_v1/);
+ assert.deepEqual(call.values,[task,job,"worker-a",lease,2240000]);
+ await assert.rejects(()=>repository.tasks.recordProviderEstimate(task,-1,worker),/non-negative safe integer/);
+});
+
 test("successful task settlement carries exact output, actual cost and evidence under the active lease",async()=>{
  let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};return{rows:[{changed:true}]};}}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
@@ -115,7 +130,7 @@ test("rejects task state mutation without the exact lease context",async()=>{
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
-  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true
+  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,provider_estimate_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
@@ -124,6 +139,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
+ const estimateSql=await readFile(new URL("../../database/neon/migrations/0021_transformation_provider_estimate_fencing.sql",import.meta.url),"utf8");
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
@@ -133,6 +149,9 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
+ assert.match(estimateSql,/provider_estimated_cost_micros bigint/i);
+ assert.match(estimateSql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
+ assert.match(estimateSql,/to executive_visuals_worker_login/i);
 });
 
 test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
