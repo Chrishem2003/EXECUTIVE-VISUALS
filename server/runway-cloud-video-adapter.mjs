@@ -133,6 +133,9 @@ export function createRunwayCloudVideoAdapter({
         if (submission) throw fail("Runway returned an undocumented server error during submission; task creation is unknown and must be reconciled before retrying.", "RUNWAY_SUBMISSION_UNKNOWN");
         throw fail("Runway API is temporarily unavailable.", "RUNWAY_UNAVAILABLE");
       }
+      if (submission && response.status >= 500) {
+        throw fail("Runway returned an HTTP 5xx response without a definitive no-submission receipt; provider task creation is ambiguous.", "RUNWAY_SUBMISSION_UNKNOWN");
+      }
       if (!response.ok) throw Object.assign(fail("Runway rejected the task request (HTTP " + response.status + ").", "RUNWAY_REQUEST_REJECTED"), { definitiveNoSubmission: true });
       let raw;
       try { raw = await response.text(); }
