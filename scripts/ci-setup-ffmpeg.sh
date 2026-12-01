@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Pinned FFmpeg build release and SHA-256 digest.
-# The immutable release tag and SHA-256 digest below pin the CI toolchain.
+# The published SHA-256 and exact binary revision pin accepted contents; a moved upstream alias fails closed.
 release_tag="latest"
 asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
 expected_sha256="eb455e0536bf11d205e62b677a932ddcf8e04b4d1b7c85315cc77de022a4900b"
