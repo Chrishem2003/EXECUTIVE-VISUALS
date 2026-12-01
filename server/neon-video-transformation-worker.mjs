@@ -18,6 +18,22 @@ const QUARANTINE=new Set([
  "TRANSFORMATION_TASK_TERMINAL","TRANSFORMATION_TASK_STATE_CONFLICT","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID"
 ]);
 
+export function createTransformationActualCostResolver(adapters){
+ if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ return async function resolveActualCost({adapterId,...context}={}){
+  const adapter=adapters[adapterId];
+  if(typeof adapter?.resolveActualCost!=="function")throw fail("The selected transformation adapter has no authoritative actual-cost resolver.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  return adapter.resolveActualCost(context);
+ };
+}
+export function createTransformationPreflightResolver(adapters){
+ if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ return async function preflightTransformation({adapterId,...context}={}){
+  const adapter=adapters[adapterId];
+  if(typeof adapter?.preflight!=="function")throw fail("The selected transformation adapter has no non-billable pricing preflight.","VIDEO_TRANSFORM_PREFLIGHT_REJECTED");
+  return adapter.preflight({...context,adapterId});
+ };
+}
 function requiredFunction(value,label){if(typeof value!=="function")throw new Error("Transformation worker requires "+label+".");}
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
