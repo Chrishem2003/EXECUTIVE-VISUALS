@@ -9,6 +9,7 @@
 - Adds an idempotent Neon webhook inbox keyed by the SHA-256 hash of the exact event body.
 - Adds FOR UPDATE SKIP LOCKED worker claims with unique lease tokens, bounded attempts, retry backoff and lease-fenced acknowledgement.
 - Adds an event-first worker, periodic reconciliation fallback for missed webhook deliveries, an opt-in supervisor and an explicit runtime composition root.
+- Mounts the signed API webhook endpoint and adds an optional Neon worker-registry injection point so a fully configured ElevenLabs adapter can be passed into the existing Neon workflow executor; no adapter is auto-created or enabled.
 - Adds optional workspace webhook subscriptions to new Dubbing v2 projects through ELEVENLABS_DUBBING_WEBHOOK_IDS (maximum three pre-created webhook IDs).
 
 ## Official API behavior
@@ -50,7 +51,7 @@ The raw-body HTTP adapter must run before any JSON body parser. It returns HTTP 
 - The webhook signing secret must be stored in the deployment's secret manager and passed to createElevenLabsDubbingWebhookHandler.
 - ELEVENLABS_AUDIO_ENABLED=true and ELEVENLABS_AUDIO_ALLOW_REMOTE=true remain explicit runtime gates. They are not enabled by this batch.
 - Neon migration 0017_elevenlabs_dubbing_webhook_worker.sql is additive but is not applied by CI or by this PR.
-- The worker supervisor is opt-in. Importing modules does not start timers or contact ElevenLabs.
+- The worker supervisor is opt-in. Importing modules does not start timers or contact ElevenLabs. The existing Neon workflow worker accepts a fully governed audio adapter when explicitly injected through its provider registry; the default registry still returns no audio adapter.
 
 ## Financial and recovery rules
 
