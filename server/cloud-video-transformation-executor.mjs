@@ -74,13 +74,19 @@ export function createCloudVideoTransformationExecutor({
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
      prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
    throw fail("Private source-media authorization or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
-  const request=normalizeVideoTransformationRequest({
+  const normalizedRequest=normalizeVideoTransformationRequest({
    requestId:plan.id,projectId:plan.projectId,
    sourceAsset:{id:prepared.sourceAsset.id,media_type:prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType,sha256:prepared.sourceAsset.sha256},
    operation:plan.operation,targetDescription:plan.targetDescription||plan.prompt,prompt:plan.prompt,
    referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[],durationSeconds:plan.durationSeconds,
    preserve:plan.preservation||[],consent:{rightsConfirmed:plan.rightsConfirmed===true,subjectConsentConfirmed:plan.subjectConsentConfirmed===true}
   });
+  const sourceDurationSeconds=Number(prepared.sourceMetadata?.durationSeconds??prepared.sourceAsset.durationSeconds);
+  if(normalizedRequest.keyframes.length&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<=0||sourceDurationSeconds>3600))
+   throw fail("Private source probing did not provide a valid duration for timestamped keyframes.","VIDEO_TRANSFORM_SOURCE_DURATION_UNAVAILABLE");
+  const request=Object.freeze({...normalizedRequest,keyframes:Object.freeze(normalizedRequest.keyframes.map(frame=>Object.freeze({
+   assetId:frame.assetId,at:Number((frame.at*sourceDurationSeconds).toFixed(3))
+  })))});
   assertTransformationCapabilities(request,adapter.capabilities||{});
   const requestHash=String(plan.requestHash||"");
   if(!/^[a-f0-9]{64}$/i.test(requestHash))throw fail("Approved transformation is missing its immutable request hash.","TRANSFORMATION_REQUEST_HASH_INVALID");
