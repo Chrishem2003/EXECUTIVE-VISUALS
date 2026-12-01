@@ -14,7 +14,7 @@ test("recovery docs distinguish PITR from Reset from parent for Object Storage",
  assert.match(recovery,/original sentinel is still readable/);
  assert.match(recovery,/not yet executed/i);
  assert.match(recovery,/Never run these operations against the production branch or existing shared staging branch/);
- assert.match(batch216,/Object Storage is not part of the database timeline/i);
+ assert.match(batch216,/Instant restore semantics \\(database rewinds but Object Storage stays unchanged\\)/i);
 });
 
 test("live storage acceptance remains manual, staging-scoped and credential-backed",()=>{
