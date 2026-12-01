@@ -156,7 +156,7 @@ export function createNeonStagingProviderAdapters({
   if(runwayAleph2TransformationRequested){
     const runwayApiKey=String(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET||"").trim();
     const cloudMediaIO=createCloudMediaAssetIO({
-      assets:privateAssets.assets,fetchImpl,maxBytes:maxBytesPerOutput,timeoutMs:Math.min(timeoutMs,30000)
+      assets:privateAssets.assets,fetchImpl,maxBytes:Math.min(maxBytesPerOutput,200*1024*1024),timeoutMs:Math.min(timeoutMs,30000)
     });
     const runwayUsage=createRunwayTaskActualCostResolver({apiKey:runwayApiKey,enabled:true,fetchImpl});
     const prepareRunwayInput=createRunwayAleph2InputResolver();
