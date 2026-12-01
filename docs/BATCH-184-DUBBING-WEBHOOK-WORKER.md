@@ -33,7 +33,8 @@ createElevenLabsDubbingRuntime composes:
 - the opt-in worker supervisor.
 
 The host must provide:
-- a pg-compatible Neon pool; createElevenLabsDubbingRuntime can construct and compose both the event inbox and tenant-scoped task repository from that pool;
+- a Neon worker-role pg pool with the Batch 180 worker-only RPC grants and Batch 178 provider-audio table grants; createElevenLabsDubbingRuntime can construct and compose both the event inbox and tenant-scoped task repository from that pool;
+- a separate Neon API-role pg pool for the public callback route's enqueue-only event repository; do not expose the worker pool to the public API;
 - the included Neon tenant-scoped task repository with provider-ID lookup, submission journaling, atomic completion claims, project/task state updates and fenced reconciliation leases;
 - the existing financial quote/reservation/settlement services;
 - private source authorization and private output ingestion;
