@@ -175,7 +175,7 @@ export function createElevenLabsAudioAdapter({
     const payload=await request("/v1/speech-to-text",{method:"POST",body:form,signal});
     const transcript=String(payload.text||"").trim();
     const words=Array.isArray(payload.words)?payload.words.slice(0,20000).map(word=>({text:String(word.text||"").slice(0,200),start:Number(word.start),end:Number(word.end),speakerId:word.speaker_id||null,type:word.type||"word"})).filter(word=>word.text&&Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.start>=0&&word.end>word.start):[];
-    if(!transcript||transcript.length>1000000||words.length>20000)throw fail("Scribe returned an empty or oversized transcript.","ELEVENLABS_TRANSCRIPT_INVALID");
+    if(!transcript||transcript.length>1000000||words.length<1||words.length>20000||words.some(word=>word.end>source.durationSeconds+2))throw fail("Scribe returned an empty, oversized or invalidly timed transcript.","ELEVENLABS_TRANSCRIPT_INVALID");
     return {transcript,languageCode:payload.language_code||languageCode||null,languageProbability:Number.isFinite(Number(payload.language_probability))?Number(payload.language_probability):null,words,model:modelId,receipt:{audioSeconds:source.durationSeconds}};
    },usageFromResponse:result=>({audioSeconds:source.durationSeconds,billingUnit:"seconds",modelId})});
   },
@@ -188,7 +188,7 @@ export function createElevenLabsAudioAdapter({
     const form=new FormData();form.append("file",new Blob([source.bytes],{type:source.mimeType}),source.filename);form.append("text",transcript);
     const payload=await request("/v1/forced-alignment",{method:"POST",body:form,signal});
     const words=Array.isArray(payload.words)?payload.words.slice(0,20000).map(word=>({text:String(word.text||"").slice(0,200),start:Number(word.start),end:Number(word.end),loss:Number.isFinite(Number(word.loss))?Number(word.loss):null})).filter(word=>word.text&&Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.start>=0&&word.end>word.start):[];
-    if(!words.length)throw fail("Forced alignment returned no valid word timings.","ELEVENLABS_ALIGNMENT_INVALID");
+    if(!words.length||words.some(word=>word.end>source.durationSeconds+2))throw fail("Forced alignment returned no valid word timings within the source duration.","ELEVENLABS_ALIGNMENT_INVALID");
     return {words,loss:Number.isFinite(Number(payload.loss))?Number(payload.loss):null,model:"forced-alignment",receipt:{audioSeconds:source.durationSeconds}};
    },usageFromResponse:result=>({audioSeconds:source.durationSeconds,billingUnit:"seconds",modelId:"forced-alignment"})});
   },
