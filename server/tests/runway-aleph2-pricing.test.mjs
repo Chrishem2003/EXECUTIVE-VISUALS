@@ -5,7 +5,7 @@ import { quoteRunwayAleph2, createRunwayAleph2PreflightQuote } from "../runway-a
 test("quotes the published Aleph 2.0 base rate and 56-credit minimum", () => {
   assert.deepEqual(quoteRunwayAleph2({ durationSeconds: 2 }), {
     model: "aleph2", outputFormat: "mp4", billableSeconds: 2,
-    baseCredits: 56, surchargeCredits: 0, credits: 56,
+    baseCredits: 56, surchargeCredits: 0, width: null, height: null, credits: 56,
     currency: "USD", amountMicros: 560000
   });
   const quote = quoteRunwayAleph2({ durationSeconds: 8 });
