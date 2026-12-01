@@ -26,10 +26,11 @@ function validateCapabilities(capabilities){
  * mediaIO.publish() must then register/promote the inspected private asset into
  * workflow_assets and return an owner/project-scoped private receipt.
  */
-export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,id="runway:aleph2"}={}){
+export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl,id="runway:aleph2"}={}){
  textValue(id,"a stable adapter ID",80);
  for(const method of ["prepareInput","submit","getStatus","ingestOutputs","resolveActualCost"])
   if(typeof runwayAdapter?.[method]!=="function")throw new Error("Runway Aleph2 adapter is missing "+method+".");
+ if(typeof validateOutputUrl!=="function")throw new Error("Runway Aleph2 adapter requires an explicit provider output-host allowlist validator.");
  const declared=validateCapabilities(capabilities);
  if(runwayAdapter.provider&&runwayAdapter.provider!=="runway")throw new Error("Runway Aleph2 adapter provider identity is invalid.");
  if(runwayAdapter.model&&runwayAdapter.model!=="aleph2")throw new Error("Runway Aleph2 adapter must use the Aleph 2.0 model profile.");
@@ -64,6 +65,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(signal?.aborted)throw fail("Runway Aleph2 output ingestion was cancelled.","JOB_CANCELLED");
    if(!result||result.status!=="SUCCEEDED"||!Array.isArray(result.outputUrls)||result.outputUrls.length<1||result.outputUrls.some(value=>{try{const url=new URL(value);return url.protocol!=="https:"||url.username||url.password;}catch{return true;}}))
     throw fail("Runway Aleph2 completed without a verified output URL.","VIDEO_TRANSFORM_OUTPUT_MISSING");
+   for(const outputUrl of result.outputUrls){if(await validateOutputUrl(outputUrl,{providerTaskId:taskId,job})!==true)throw fail("Runway output URL failed the configured host allowlist.","VIDEO_TRANSFORM_OUTPUT_URL_REJECTED");}
    const ingestion=await runwayAdapter.ingestOutputs({
     job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
     idempotencyKey:"runway-aleph2-output:"+taskId
