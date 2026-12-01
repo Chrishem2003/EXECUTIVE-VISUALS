@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-02",
+  "generatedAt": "2026-12-01",
   "status": "specification-only",
   "policy": "Capabilities are product targets. No provider is marked supported until a versioned adapter contract and conformance test prove it.",
   "domains": [
