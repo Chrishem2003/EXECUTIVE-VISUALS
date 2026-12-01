@@ -370,7 +370,7 @@ export async function createNeonStagingRuntime({
           policyVersion:quoteCustomerCredits.policyVersion};
         const preflightQuote={verified:true,adapterId:quote.adapterId,model:quote.model,
           estimatedCostMicros:quote.estimatedCostMicros,currency:quote.currency,requestHash:quote.requestHash,
-          expiresAt:new Date(quoteExpiry).toISOString(),evidenceId:quote.evidenceId};
+          expiresAt:new Date(quoteExpiry).toISOString(),evidenceId:quote.evidenceId,pricing:quote.pricing};
         return queue.enqueue({
           ownerId, projectId, jobType: "video.transform",
           input: { planId, adapterId: plan.approval.adapterId, preflightQuote, customerCreditQuote },
