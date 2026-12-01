@@ -114,6 +114,9 @@ export function createTransformationVideoDispatch({db,getSubmitDispatch,getProvi
     });
     if(approved.quotedAmountMicros!==Number(plan.approval.estimatedCostMicros))
      throw fail("The current verified quote differs from the estimate the user approved. Requote and approve the new amount before submission.","TRANSFORMATION_QUOTE_STALE",409);
+    const dispatch=getSubmitDispatch();
+    if(!dispatch||typeof dispatch.submit!=="function")
+     throw fail("The durable video-generation queue is not released. No provider request or charge was made.","VIDEO_GENERATION_DISPATCH_DISABLED",503);
     const idempotencyKey="transformation-"+plan.id;
     const existing=db.prepare("SELECT * FROM video_generation_approvals WHERE owner_id=? AND idempotency_key=?").get(ownerId,idempotencyKey);
     let approvalId=existing?.id||null;
@@ -127,9 +130,6 @@ export function createTransformationVideoDispatch({db,getSubmitDispatch,getProvi
       .run(approvalId,ownerId,projectId,idempotencyKey,approved.requestHash,approved.snapshotJson,approved.currency,approved.quotedAmountMicros,approved.budgetCeilingMicros);
      audit(ownerId,"transformation.video_approval_created","video_generation_approval",approvalId,{transformationPlanId:plan.id,requestHash:approved.requestHash,quotedAmountMicros:approved.quotedAmountMicros},projectId);
     }
-    const dispatch=getSubmitDispatch();
-    if(!dispatch||typeof dispatch.submit!=="function")
-     throw fail("The durable video-generation queue is not released. No provider request or charge was made.","VIDEO_GENERATION_DISPATCH_DISABLED",503);
     const result=await dispatch.submit({approvalId,ownerId});
     if(!result||!Number.isInteger(result.status)||result.status<200||result.status>=300)
      return result||{status:503,body:{error:{code:"TRANSFORMATION_DISPATCH_UNCONFIRMED",message:"Transformation queue submission could not be confirmed."},providerRequestsSubmitted:false}};
