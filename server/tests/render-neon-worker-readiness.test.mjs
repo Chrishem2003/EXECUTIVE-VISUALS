@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness.mjs";
+import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness.mjs";\nimport {readFile} from "node:fs/promises";
 
 const baseEnv={
  NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true",
@@ -62,4 +62,13 @@ test("remote provider execution requires a separate explicit approval gate",()=>
  const result=evaluateRenderNeonWorkerReadiness({env:{...baseEnv,VIDEO_GATEWAY_ALLOW_REMOTE:"true"},render});
  assert.ok(result.blockers.includes("EXPLICIT_RENDER_COST_APPROVAL_REQUIRED"));
  assert.ok(result.blockers.includes("REMOTE_PROVIDER_EXECUTION_APPROVAL_REQUIRED"));
+});
+
+test("deployment runbook records live service drift and free-tier durability limits without authorizing production changes",async()=>{
+ const doc=await readFile(new URL("../../docs/ops/BATCH-219-RENDER-NEON-WORKER-READINESS.md",import.meta.url),"utf8");
+ assert.match(doc,/no Render health-check path was configured/i);
+ assert.match(doc,/Free web services have ephemeral filesystems/i);
+ assert.match(doc,/DO NOT SYNC|Do not sync/i);
+ assert.match(doc,/No dedicated background worker is currently deployed/i);
+ assert.match(doc,/No background worker service has been created/i);
 });
