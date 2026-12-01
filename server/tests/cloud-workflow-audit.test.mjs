@@ -147,3 +147,38 @@ test("workflow audit rejects oversized and invalid JSON responses and normalizes
     error => error.code === "CLOUD_WORKFLOW_AUDIT_TIMEOUT" && error.status === 504
   );
 });
+
+
+test("workflow audit reads project history only after project authorization and uses the modern secret-key header contract", async () => {
+  const projectRun = { ...run, project_id: ids.projectId };
+  const requests = [];
+  const repository = createCloudWorkflowAuditRepository({
+    url: config.url,
+    serviceRoleKey: "sb_secret_test_key",
+    authorize: async input => input.ownerId === ids.ownerId && input.projectId === ids.projectId && input.action === "read",
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return response(url.includes("/workflow_runs?") ? [projectRun] : [event]);
+    }
+  });
+  const rows = await repository.listRunEvents({
+    runId: ids.runId, ownerId: ids.ownerId, projectId: ids.projectId
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(new URL(requests[0].url).searchParams.get("project_id"), "eq." + ids.projectId);
+  assert.equal(requests[0].options.headers.apikey, "sb_secret_test_key");
+  assert.equal("authorization" in requests[0].options.headers, false);
+});
+
+test("workflow audit validates database error responses without leaking credentials", async () => {
+  const repository = createCloudWorkflowAuditRepository({
+    ...config,
+    fetchImpl: async () => response({ message: "permission denied " + config.serviceRoleKey }, 403)
+  });
+  await assert.rejects(
+    repository.listRunEvents({ runId: ids.runId, ownerId: ids.ownerId }),
+    error => error.code === "CLOUD_WORKFLOW_AUDIT_DATABASE_ERROR"
+      && error.status === 502
+      && !error.message.includes(config.serviceRoleKey)
+  );
+});
