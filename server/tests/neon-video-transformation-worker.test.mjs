@@ -15,7 +15,7 @@ const env={NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_PROJECT_ID:"staging-
 function fixture(overrides={}){
  const calls=[];
  const job={id:jobId,owner_id:owner,project_id:project,job_type:"video.transform",lease_owner:"worker-a",lease_token:lease,
- input:{planId:"77777777-7777-4777-8777-777777777777",adapterId:"test"}};
+ input:{planId:"77777777-7777-4777-8777-777777777777",adapterId:"test",preflightQuote:{verified:true,adapterId:"test",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}}};
  const queue={
   claim:async(_worker,_lease,types)=>{calls.push(["claim",types]);return job;},
   renew:async()=>true,assertLease:async()=>true,
