@@ -116,12 +116,12 @@ export function createRunwayCloudVideoAdapter({
           error?.name === "AbortError" ? "RUNWAY_TIMEOUT" : "RUNWAY_UNAVAILABLE"
         );
       }
-      if (response.status === 429) throw Object.assign(fail("Runway rate limit reached.", "RUNWAY_RATE_LIMITED"), { retryable: true, retryAfterSeconds: 60 });
-      if (response.status === 401 || response.status === 403) throw fail("Runway API key is not authorized.", "RUNWAY_ACCESS_DENIED");
+      if (response.status === 429) throw Object.assign(fail("Runway rate limit reached.", "RUNWAY_RATE_LIMITED"), { retryable: true, retryAfterSeconds: 60, definitiveNoSubmission: true });
+      if (response.status === 401 || response.status === 403) throw Object.assign(fail("Runway API key is not authorized.", "RUNWAY_ACCESS_DENIED"), { definitiveNoSubmission: true });
       if ([502, 503, 504].includes(response.status)) {
         // Runway Dev documents these load-shedding responses as retryable.
         // The durable queue owns bounded backoff and jitter.
-        throw Object.assign(fail("Runway returned a retryable server error.", "RUNWAY_SERVER_ERROR"), { retryable: true, retryAfterSeconds: 30 });
+        throw Object.assign(fail("Runway returned a retryable server error.", "RUNWAY_SERVER_ERROR"), { retryable: true, retryAfterSeconds: 30, definitiveNoSubmission: true });
       }
       if (response.status === 500) {
         // HTTP 500 is not listed in the Runway Dev retry matrix. A submission
@@ -133,7 +133,7 @@ export function createRunwayCloudVideoAdapter({
         if (submission) throw fail("Runway returned an undocumented server error during submission; task creation is unknown and must be reconciled before retrying.", "RUNWAY_SUBMISSION_UNKNOWN");
         throw fail("Runway API is temporarily unavailable.", "RUNWAY_UNAVAILABLE");
       }
-      if (!response.ok) throw fail("Runway rejected the task request (HTTP " + response.status + ").", "RUNWAY_REQUEST_REJECTED");
+      if (!response.ok) throw Object.assign(fail("Runway rejected the task request (HTTP " + response.status + ").", "RUNWAY_REQUEST_REJECTED"), { definitiveNoSubmission: true });
       let raw;
       try { raw = await response.text(); }
       catch {
