@@ -31,7 +31,7 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
   STAGING_LOCAL_AUTH_ORIGIN:origin,STAGING_LOCAL_AUTH_ALLOWLIST:allowlist,D1_STAGING_WORKER_URL:worker,
   PUBLIC_APP_URL:origin+"/",CORS_ORIGINS:origin,API_HOST:"127.0.0.1",API_PORT:String(port),
   DATA_DIR:data,DB_FILE:join(data,"tenant.sqlite"),MEDIA_ROOT:join(data,"media"),WEB_ROOT:web,
-  DATA_DIR_PERSISTENCE:"operator-confirmed-volume",REQUIRE_PERSISTENT_DATA_DIR:"true",DISABLE_WORKER:"true",AUTH_RATE_LIMIT:"1000"
+  DATA_DIR_PERSISTENCE:"persistent-volume",REQUIRE_PERSISTENT_DATA_DIR:"true",DISABLE_WORKER:"true",AUTH_RATE_LIMIT:"1000"
  },stdio:["ignore","pipe","pipe"]});
  let stdout="",stderr="";child.stdout.on("data",x=>stdout+=x);child.stderr.on("data",x=>stderr+=x);
  const base="http://127.0.0.1:"+port;
