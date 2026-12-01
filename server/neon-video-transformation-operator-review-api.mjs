@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from "node:crypto";
 
 const fail=(message,code)=>Object.assign(new Error(message),{code});
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  if(typeof runtime?.createOperatorReviewRepository!=="function")
@@ -19,6 +20,12 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  return Object.freeze({
   async uploadEvidence({actorId,authorizeOperator,receiptId,reviewId=null,purpose,bytes,contentType}={}){
    const value=await repository(authorizeOperator);
+   if(!UUID.test(String(actorId||""))||!UUID.test(String(receiptId||""))||
+      (reviewId!==null&&!UUID.test(String(reviewId||"")))||
+      !["opening","decision"].includes(purpose)||(purpose==="opening"&&reviewId!==null)||(purpose==="decision"&&reviewId===null))
+    throw fail("Operator evidence scope is invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   if(await authorizeOperator({actorId,operation:"upload_submission_review_evidence",receiptId,reviewId,purpose})!==true)
+    throw fail("Authenticated operator is not authorized to upload recovery evidence.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
    const storage=runtime.storage;
    if(!storage||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
     throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
@@ -35,9 +42,9 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
     const verified=await storage.verifyObject(objectPath,{expectedSize:bytes.byteLength,expectedSha256:digest,contentType});
     if(verified?.size!==bytes.byteLength||verified?.sha256!==digest||verified?.contentType!==contentType)
      throw fail("Stored evidence did not match the uploaded bytes.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
+    const signedUrl=await storage.createSignedUrl(objectPath,300);
     const evidence=await value.registerEvidence({evidenceId,receiptId,reviewId,actorId,purpose,objectPath,contentType,byteSize:bytes.byteLength,sha256:digest});
     registered=true;
-    const signedUrl=await storage.createSignedUrl(objectPath,300);
     return Object.freeze({...evidence,signedUrl,expiresInSeconds:300});
    }catch(error){
     if(uploaded&&!registered)await storage.remove(objectPath).catch(()=>{});
