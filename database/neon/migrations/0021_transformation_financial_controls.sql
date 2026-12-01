@@ -121,6 +121,18 @@ begin
    or cr.id is null or cr.owner_id<>j.owner_id or cr.reserved_credits<>prior.reserved_credits then
    raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_CONFLICT';
   end if;
+  if prior.state='released' or cr.state='released' then
+   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_RELEASED';
+  end if;
+  if prior.state='reserved' and cr.state<>'reserved' then
+   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_STATE_MISMATCH';
+  end if;
+  if prior.state='settled' and (cr.state<>'settled' or t.state<>'succeeded') then
+   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_STATE_MISMATCH';
+  end if;
+  if prior.state not in ('reserved','settled') then
+   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_STATE_INVALID';
+  end if;
   select coalesce(sum(amount),0) into balance_value from executive_visuals.billing_credit_ledger where owner_id=j.owner_id;
   return query select prior.id,prior.reserved_credits,balance_value,true;
   return;
@@ -137,6 +149,9 @@ begin
  if not found or not cp.enabled or cp.currency<>p.currency then
   raise exception 'VIDEO_TRANSFORMATION_CREDIT_POLICY_DISABLED_OR_MISSING';
  end if;
+ insert into executive_visuals.billing_credit_accounts(owner_id) values(j.owner_id) on conflict(owner_id) do nothing;
+ perform 1 from executive_visuals.billing_credit_accounts where owner_id=j.owner_id and status='active' for update;
+ if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  select * into bp from executive_visuals.video_generation_budget_policies
   where owner_id=j.owner_id and project_id is not distinct from j.project_id
    and provider=cp.provider and model=cp.model for update;
@@ -156,9 +171,6 @@ begin
     and u.created_at>clock_timestamp()-interval '24 hours')>=bp.rolling_24h_request_limit then
   raise exception 'VIDEO_TRANSFORMATION_PROVIDER_REQUEST_LIMIT';
  end if;
- insert into executive_visuals.billing_credit_accounts(owner_id) values(j.owner_id) on conflict(owner_id) do nothing;
- perform 1 from executive_visuals.billing_credit_accounts where owner_id=j.owner_id and status='active' for update;
- if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  select coalesce(sum(amount),0) into balance_value from executive_visuals.billing_credit_ledger where owner_id=j.owner_id;
  if balance_value<credits_value then raise exception 'BILLING_INSUFFICIENT_CREDITS'; end if;
  if exists(select 1 from executive_visuals.billing_credit_reservations where job_id=p_job_id) then
@@ -256,7 +268,7 @@ begin
  ) values(p_job_id,j.owner_id,j.project_id,fr.provider,fr.model,p_provider_task_id,fr.currency,
   fr.reserved_amount,amount_value,t.cost_evidence_id,'video-transformation-cost:'||p_task_id::text);
  update executive_visuals.billing_credit_reservations set actual_credits=credits_value,state='settled',
-  evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
+  evidence=proof,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=amount_value,
   actual_credits=credits_value,state='settled',evidence=p_evidence,settled_at=clock_timestamp() where id=fr.id;
  select * into bp from executive_visuals.video_generation_budget_policies
@@ -283,12 +295,12 @@ declare
  fr executive_visuals.video_transformation_financial_reservations%rowtype;
  cr executive_visuals.billing_credit_reservations%rowtype;
  bp executive_visuals.video_generation_budget_policies%rowtype;
+ proof jsonb;
 begin
  if p_task_id is null or p_job_id is null or p_worker_id is null
   or char_length(btrim(p_worker_id)) not between 1 and 128 or p_lease_token is null
   or p_evidence is null or jsonb_typeof(p_evidence) is distinct from 'object'
   or p_evidence->>'evidenceType' not in ('verified_no_submission','verified_no_charge_cancellation')
-  or coalesce(p_evidence->>'provider','')=''
   or coalesce(p_evidence->>'evidenceId','')='' or coalesce(p_evidence->>'evidenceReference','')='' then
   raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_INVALID';
  end if;
@@ -304,14 +316,17 @@ begin
  select * into fr from executive_visuals.video_transformation_financial_reservations where task_id=p_task_id for update;
  select * into cr from executive_visuals.billing_credit_reservations where job_id=p_job_id for update;
  if fr.id is null or cr.id is null then raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_RESERVATION_MISSING'; end if;
- if p_evidence->>'provider' is distinct from fr.provider
+ proof:=p_evidence||jsonb_build_object('provider',fr.provider);
+ if (p_evidence ? 'provider' and p_evidence->>'provider' is distinct from fr.provider)
   or (p_evidence->>'evidenceType'='verified_no_submission' and t.provider_task_id is not null)
   or (p_evidence->>'evidenceType'='verified_no_charge_cancellation' and
-   (t.provider_task_id is null or p_evidence->>'providerTaskId' is distinct from t.provider_task_id)) then
+   (t.provider_task_id is null or p_evidence->>'providerTaskId' is distinct from t.provider_task_id
+    or coalesce(upper(t.provider_status),'') not in ('FAILED','CANCELLED','CANCELED')
+    or coalesce((p_evidence->>'actualCostMicros')::bigint,-1)<>0)) then
   raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_MISMATCH';
  end if;
  if fr.state='released' then
-  if fr.evidence<>p_evidence then raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_CONFLICT'; end if;
+  if fr.evidence<>proof then raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_CONFLICT'; end if;
   return query select fr.id,true;
   return;
  end if;
@@ -319,13 +334,18 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_RESERVATION_NOT_RELEASABLE';
  end if;
  insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
+ perform 1 from executive_visuals.billing_credit_accounts where owner_id=j.owner_id and status='active' for update;
+ if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  values(j.owner_id,fr.reserved_credits,'generation_refund',p_job_id,
   'transformation-credit-release:'||p_task_id::text,
-  'Release reserved transformation credits after verified no-charge evidence',p_evidence);
+  'Release reserved transformation credits after verified no-charge evidence',proof);
  update executive_visuals.billing_credit_reservations set actual_credits=0,state='released',
   evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=0,actual_credits=0,
-  state='released',evidence=p_evidence,settled_at=clock_timestamp() where id=fr.id;
+  state='released',evidence=proof,settled_at=clock_timestamp() where id=fr.id;
+ if proof->>'evidenceType'='verified_no_submission' then
+  delete from executive_visuals.video_generation_usage_reservations where job_id=p_job_id and owner_id=j.owner_id;
+ end if;
  select * into bp from executive_visuals.video_generation_budget_policies
   where owner_id=j.owner_id and project_id is not distinct from j.project_id
    and provider=fr.provider and model=fr.model for update;
