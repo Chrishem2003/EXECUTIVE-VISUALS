@@ -36,7 +36,7 @@ test("opens reviews with the same job-task-receipt lock order as the worker",()=
  const taskLock=migration.indexOf("from executive_visuals.video_transformation_tasks task_row");
  const receiptLock=migration.indexOf("where receipt_row.id=p_receipt_id and receipt_row.job_id=j.id");
  assert.ok(jobLock>0&&taskLock>jobLock&&receiptLock>taskLock);
- assert.match(migration,/task_row\.provider is distinct from r\.provider or task_row\.model is distinct from r\.model/);
+ assert.match(migration,/t\.provider is distinct from r\.provider or t\.model is distinct from r\.model/);
 });
 
 
