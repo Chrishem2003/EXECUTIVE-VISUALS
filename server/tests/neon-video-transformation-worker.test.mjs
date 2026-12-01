@@ -24,9 +24,13 @@ function fixture(overrides={}){
   quarantine:async(...args)=>{calls.push(["quarantine",...args]);return true;},
   recover:async()=>0
  };
- const plan={id:job.input.planId,ownerId:owner,projectId:project,status:"approved",approval:{approvedAt:"2026-12-01",
-  adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD"}};
- const tasks={reserveSubmission:async()=>({id:taskId,state:"succeeded",outputAssetId:outputId})};
+ const plan={id:job.input.planId,ownerId:owner,projectId:project,sourceAssetId:"88888888-8888-4888-8888-888888888888",
+  operation:"object_replace",prompt:"Replace the red car with a blue electric car",targetDescription:"Blue electric car",
+  durationSeconds:5,referenceAssetIds:[],preservation:["camera_motion","timing","composition","source_audio"],
+  rightsConfirmed:true,subjectConsentConfirmed:false,requestHash:"a".repeat(64),status:"approved",
+  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD"}};
+ const tasks={reserveSubmission:async()=>({id:taskId,state:"succeeded",outputAssetId:outputId,
+  actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence"})};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
