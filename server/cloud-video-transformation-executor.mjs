@@ -26,7 +26,7 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
  * provider URLs as durable asset URLs.
  */
 export function createCloudVideoTransformationExecutor({
- plans,tasks,mediaIO,visualQa,resolveActualCost,reserveCustomerCredits,adapters,
+ plans,tasks,mediaIO,visualQa,resolveActualCost,reserveCustomerCredits,releaseCustomerCredits,adapters,
  assertLease,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
@@ -37,8 +37,9 @@ export function createCloudVideoTransformationExecutor({
  ];
  for(const [target,method] of required)if(typeof target?.[method]!=="function")
   throw new Error("Transformation executor is missing required "+method+" dependency.");
- if(typeof resolveActualCost!=="function"||typeof reserveCustomerCredits!=="function"||typeof assertLease!=="function"||!adapters||typeof adapters!=="object")
-  throw new Error("Transformation executor requires exact cost, customer-credit reservation, lease and adapter resolvers.");
+ if(typeof resolveActualCost!=="function"||typeof reserveCustomerCredits!=="function"||typeof releaseCustomerCredits!=="function"||
+    typeof assertLease!=="function"||!adapters||typeof adapters!=="object")
+  throw new Error("Transformation executor requires exact cost, customer-credit reserve/release, lease and adapter resolvers.");
  if(!Number.isInteger(pollIntervalMs)||pollIntervalMs<1000||pollIntervalMs>60000||
     !Number.isInteger(maxPolls)||maxPolls<1||maxPolls>720)
   throw new Error("Transformation polling limits are invalid.");
@@ -116,6 +117,17 @@ export function createCloudVideoTransformationExecutor({
     provider:task.provider||adapter.provider||String(approval.adapterId).split(":")[0],
     model:task.model||adapter.model||approval.capability,costEvidenceType:adapter.costEvidenceType||"provider_task_receipt",replayed:true};
   }
+  if(task.state==="failed"&&typeof task.errorCode==="string"&&task.errorCode.startsWith("VIDEO_TRANSFORM_PROVIDER_REJECTED:")&&!task.providerTaskId){
+   const providerRejectionCode=task.errorCode.slice("VIDEO_TRANSFORM_PROVIDER_REJECTED:".length)||"PROVIDER_REJECTED";
+   const evidence={evidenceType:"verified_no_submission",evidenceId:"provider-rejection:"+task.id,
+    evidenceReference:"provider-rejection:"+task.id,providerRejectionCode};
+   const released=await releaseCustomerCredits({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,
+    taskId:task.id,provider:adapter.provider||String(approval.adapterId).split(":")[0],
+    model:adapter.model||approval.capability,evidence,lease});
+   if(!released||released.released!==true||typeof released.ledgerEntryId!=="string"||!released.ledgerEntryId.trim())
+    throw fail("Verified provider rejection is recorded, but customer-credit release has no durable ledger receipt.","TRANSFORMATION_CUSTOMER_RELEASE_UNRESOLVED");
+   throw fail("Provider definitively rejected the transformation before creating a task; reserved customer credits were released.","VIDEO_TRANSFORM_PROVIDER_REJECTED");
+  }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
@@ -174,8 +186,22 @@ export function createCloudVideoTransformationExecutor({
      if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease)!==true)throw fail("Could not persist ambiguous provider submission under the active lease.","CLOUD_WORKER_LEASE_LOST");
      throw fail("Provider submission may have been accepted. The task is held for reconciliation.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
     }
-    if(await tasks.markFailed(task.id,{code:String(error?.code||"VIDEO_TRANSFORM_PROVIDER_REJECTED").slice(0,80)},lease)!==true)throw fail("Provider rejection could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
-    throw error;
+    if(error?.definitiveNoSubmission===true){
+     const providerRejectionCode=String(error?.code||"PROVIDER_REJECTED").slice(0,60);
+     if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PROVIDER_REJECTED:"+providerRejectionCode},lease)!==true)
+      throw fail("Definitive provider rejection could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+     const evidence={evidenceType:"verified_no_submission",evidenceId:"provider-rejection:"+task.id,
+      evidenceReference:"provider-rejection:"+task.id,providerRejectionCode};
+     const released=await releaseCustomerCredits({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,
+      taskId:task.id,provider:adapter.provider||String(approval.adapterId).split(":")[0],
+      model:adapter.model||approval.capability,evidence,lease});
+     if(!released||released.released!==true||typeof released.ledgerEntryId!=="string"||!released.ledgerEntryId.trim())
+      throw fail("Provider rejected the request before task creation, but customer-credit release is unresolved.","TRANSFORMATION_CUSTOMER_RELEASE_UNRESOLVED");
+     throw fail("Provider definitively rejected the transformation before creating a task; reserved customer credits were released.","VIDEO_TRANSFORM_PROVIDER_REJECTED");
+    }
+    if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PROVIDER_FAILURE_UNRECONCILED"},lease)!==true)
+     throw fail("Unreconciled provider failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+    throw fail("Provider failed without authoritative proof that no billable task was created; customer credits remain reserved for reconciliation.","VIDEO_TRANSFORM_PROVIDER_FAILURE_UNRECONCILED");
    }
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
