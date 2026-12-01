@@ -29,6 +29,7 @@ function fixture(overrides={}){
   beginSubmission:async(_id,args)=>{calls.push(["begin-submission",args]);return{attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+job.id,state:"dispatching",replayed:false};},
   recordProviderReceipt:async(_id,args)=>{calls.push(["provider-receipt",args]);return{receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+job.id,replayed:false};},
   markSubmissionReceiptUnknown:async()=>{calls.push("receipt-unknown");return true;},
+  markSubmissionReceiptRejected:async()=>{calls.push("receipt-rejected");return true;},
   markSubmitting:async()=>{calls.push("submitting");return true;},
   markSubmitted:async()=>{calls.push("submitted");return true;},
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
