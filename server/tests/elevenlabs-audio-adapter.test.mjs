@@ -16,7 +16,7 @@ function harness(overrides={}){
   apiKey:"test-elevenlabs-secret",enabled:true,allowRemote:true,
   fetchImpl:async(url,options={})=>{
    calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
-   return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer,json:async()=>({})};
+   return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer,json:async()=>({})};
   },
   authorizeAndReserve:async input=>{calls.reserve.push(input);return {approved:true,reservationId:"reservation-1",quoteId:"quote-1"};},
   settleActualCost:async input=>{calls.settle.push(input);return {settled:true,reference:"receipt-1"};},
@@ -103,5 +103,7 @@ test("ElevenLabs sound effects use exact model pricing, tenant scope, abort prop
  assert.equal(calls.reserve[0].operation,"sound_effect.generate");
  assert.equal(calls.reserve[0].ownerId,ownerId);
  assert.equal(calls.settle[0].usage.durationSeconds,3);
+ assert.equal(calls.settle[0].usage.characterCost,12);
+ assert.equal(calls.settle[0].usage.billingUnit,"characters");
  assert.equal(calls.provider[0].method,"POST");
 });
