@@ -102,7 +102,7 @@ begin
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 180 then
   raise exception 'VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID' using errcode='22023';
  end if;
- if exists(select 1 from jsonb_array_elements(p_reference_asset_ids) x where jsonb_typeof(x)<>'string') then
+ if exists(select 1 from jsonb_array_elements(p_reference_asset_ids) x where jsonb_typeof(x.value)<>'string') then
   raise exception 'VIDEO_TRANSFORMATION_REFERENCE_INVALID' using errcode='22023';
  end if;
  if exists(select 1 from jsonb_array_elements(p_preservation) x where jsonb_typeof(x)<>'string') then
