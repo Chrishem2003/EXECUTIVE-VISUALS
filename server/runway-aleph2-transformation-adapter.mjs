@@ -66,6 +66,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
  if(runwayAdapter.model&&runwayAdapter.model!=="aleph2")throw new Error("Runway Aleph2 adapter must use the Aleph 2.0 model profile.");
  return Object.freeze({
   id,provider:"runway",model:"aleph2",capabilities:declared,
+  minimumPollIntervalMs:Number.isInteger(runwayAdapter.minimumPollIntervalMs)?runwayAdapter.minimumPollIntervalMs:0,
   async preflight(context){
    if(typeof runwayAdapter.assertActualCostReady!=="function")
     throw fail("Aleph 2.0 requires the configured terminal task-cost evidence resolver before submission.","RUNWAY_TASK_BILLING_DISABLED");
@@ -102,6 +103,14 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
    return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey,runwayUsageTag:usageTag});
+  },
+  async cancel({taskId}={}){
+   if(typeof runwayAdapter.cancel!=="function")throw fail("Runway cancellation is unavailable on the configured provider adapter.","RUNWAY_CANCELLATION_UNAVAILABLE");
+   const id=textValue(taskId,"a provider task ID",200);
+   const result=await runwayAdapter.cancel(id);
+   if(!result||result.providerTaskId!==id||result.refundStatus!=="unknown"||result.generationStopConfirmed!==false)
+    throw fail("Runway cancellation returned an invalid or overconfident receipt.","RUNWAY_CANCELLATION_RECEIPT_INVALID");
+   return result;
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
