@@ -118,21 +118,32 @@ export function getTimelinePlaybackFrame(timeline: EditorialTimeline, playheadSe
 export type TimelineClipPreviewEffectValues={brightness:number;contrast:number;saturation:number;intercept:number};
 
 /** Keep preview color controls numerically aligned with FFmpeg's eq filter. */
-export function timelineClipPreviewEffectValues(clip:Pick<TimelineClip,"metadata">):TimelineClipPreviewEffectValues {
-  const effects=(clip.metadata?.timelineEffects&&typeof clip.metadata.timelineEffects==="object"?clip.metadata.timelineEffects:{}) as Record<string,unknown>;
+export function timelineClipPreviewEffectValues(clip:Pick<TimelineClip,"metadata">,timeSeconds?:number):TimelineClipPreviewEffectValues {
+  const metadata=clip.metadata||{};
+  const effects=(metadata.timelineEffects&&typeof metadata.timelineEffects==="object"?metadata.timelineEffects:{}) as Record<string,unknown>;
   const bounded=(value:unknown,fallback:number,min:number,max:number)=>{
     const parsed=Number(value);
     return Math.max(min,Math.min(max,Number.isFinite(parsed)?parsed:fallback));
   };
-  const brightness=bounded(effects.brightness,0,-0.5,0.5);
-  const contrast=bounded(effects.contrast,1,0.5,2);
-  const saturation=bounded(effects.saturation,1,0,2);
-  return {brightness,contrast,saturation,intercept:0.5*(1-contrast)+brightness};
+  let brightness=bounded(effects.brightness,0,-0.5,0.5);
+  let contrast=bounded(effects.contrast,1,0.5,2);
+  let saturation=bounded(effects.saturation,1,0,2);
+  let intercept=0.5*(1-contrast)+brightness;
+  const segments=Array.isArray(metadata.timelineEffectSegments)?metadata.timelineEffectSegments as Array<{startSeconds?:unknown;endSeconds?:unknown;effects?:Record<string,unknown>}>:[];
+  if(Number.isFinite(timeSeconds))for(const segment of segments){
+    const start=Number(segment.startSeconds),end=Number(segment.endSeconds);
+    if(timeSeconds!<start||timeSeconds!>=end||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue;
+    const layer=segment.effects||{},layerBrightness=bounded(layer.brightness,0,-0.5,0.5),layerContrast=bounded(layer.contrast,1,0.5,2),layerSaturation=bounded(layer.saturation,1,0,2);
+    intercept=intercept*layerContrast+0.5*(1-layerContrast)+layerBrightness;
+    contrast*=layerContrast;saturation*=layerSaturation;
+    brightness=intercept-0.5*(1-contrast);
+  }
+  return {brightness,contrast,saturation,intercept};
 }
 
 /** The SVG filter uses linear component transfer followed by saturation, matching FFmpeg eq semantics. */
-export function timelineClipPreviewFilter(clip:Pick<TimelineClip,"metadata">):string {
-  const {brightness,contrast,saturation}=timelineClipPreviewEffectValues(clip);
+export function timelineClipPreviewFilter(clip:Pick<TimelineClip,"metadata">,timeSeconds?:number):string {
+  const {brightness,contrast,saturation}=timelineClipPreviewEffectValues(clip,timeSeconds);
   return brightness===0&&contrast===1&&saturation===1?"none":"url(#ev-timeline-clip-effects)";
 }
 
