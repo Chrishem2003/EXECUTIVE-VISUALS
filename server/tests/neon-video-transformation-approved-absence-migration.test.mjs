@@ -40,6 +40,12 @@ test("credit release reuses the existing verified no-submission financial releas
  assert.match(migration,/worker_id/);
 });
 
+test("security-definer functions pin trusted schemas and put pg_temp last",()=>{
+ assert.match(migration,/security definer set search_path=pg_catalog,executive_visuals,pg_temp/);
+ assert.match(migration,/revoke all on function executive_visuals\.resolve_approved_video_transformation_provider_absence_v1[\s\S]*?from public,executive_visuals_api_login,executive_visuals_worker_login/);
+ assert.match(migration,/revoke all on function executive_visuals\.get_video_transformation_operator_absence_readiness_v1\(\)[\s\S]*?from public,executive_visuals_api_login,executive_visuals_worker_login/);
+});
+
 test("absence resolution is worker-only and has a readiness probe",()=>{
  assert.match(migration,/grant execute on function executive_visuals\.resolve_approved_video_transformation_provider_absence_v1[\s\S]*?to executive_visuals_worker_login/);
  assert.match(migration,/from public,executive_visuals_api_login,executive_visuals_worker_login/);
