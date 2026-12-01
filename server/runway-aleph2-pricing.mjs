@@ -44,6 +44,8 @@ export function quoteRunwayAleph2({
     billableSeconds,
     baseCredits,
     surchargeCredits: billableSeconds * surchargeRate,
+    width,
+    height,
     credits,
     currency: "USD",
     amountMicros: credits * 10_000
@@ -78,7 +80,8 @@ export function createRunwayAleph2PreflightQuote({
     currency: quote.currency,
     requestHash: requestHash.toLowerCase(),
     expiresAt: new Date(issuedAt + ttlSeconds * 1000).toISOString(),
-    evidenceId: pricingVersion + ":" + outputFormat + ":" + quote.billableSeconds + "s",
+    evidenceId: pricingVersion + ":" + outputFormat + ":" + quote.billableSeconds + "s" +
+      (quote.width === null ? "" : ":" + quote.width + "x" + quote.height),
     pricing: quote
   });
 }
