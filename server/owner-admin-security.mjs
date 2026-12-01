@@ -28,3 +28,12 @@ export function isRecentOwnerIdentityAuth(user,{now=Date.now(),maxAgeSeconds=600
  const ageSeconds=now/1000-authTime;
  return ageSeconds>=-clockSkewSeconds&&ageSeconds<=maxAgeSeconds;
 }
+
+/** A separately provisioned platform operator may act only with a verified, fresh AAL2 session. */
+export function isRecentPlatformAdminAal2(user,{now=Date.now(),maxAgeSeconds=600,clockSkewSeconds=30}={}){
+ if(user?.emailVerified!==true||user?.assuranceLevel!=="aal2")return false;
+ const authTime=Number(user?.authTime);
+ if(!Number.isFinite(authTime)||authTime<=0)return false;
+ const ageSeconds=now/1000-authTime;
+ return ageSeconds>=-clockSkewSeconds&&ageSeconds<=maxAgeSeconds;
+}
