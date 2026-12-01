@@ -68,6 +68,7 @@ test("reserves one durable task against the active job lease and replays its per
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null});
  assert.match(calls[0].sql,/reserve_video_transformation_task_v1/);assert.match(calls[1].sql,/get_video_transformation_task_v1/);
+ assert.match(calls[2].sql,/reserve_video_transformation_financials_v1/);
  assert.deepEqual(calls[0].values,[job,"worker-a",lease,plan,owner,project,hash]);
 });
 
@@ -116,7 +117,7 @@ test("rejects task state mutation without the exact lease context",async()=>{
 });
 
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
- const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("get_video_transformation_financial_readiness_v1")
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
   ?{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true}]}
   :{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
    transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]}}});
