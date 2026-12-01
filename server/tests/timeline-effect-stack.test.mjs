@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
  appendTimelineEffectLayer,createTimelineEffectLayer,normalizeTimelineEffectLayers,
- removeTimelineEffectLayer,toggleTimelineEffectLayer
+ removeTimelineEffectLayer,toggleTimelineEffectLayer,moveTimelineEffectLayer
 } from "../../src/core/timeline-effect-stack.ts";
 
 test("effect presets create bounded, named and independently enabled layers",()=>{
@@ -58,4 +58,19 @@ test("effect stack refuses removal or toggling of an unknown layer",()=>{
  const layers=[createTimelineEffectLayer("known","clean-detail")];
  assert.throws(()=>removeTimelineEffectLayer(layers,"missing"),/not found/i);
  assert.throws(()=>toggleTimelineEffectLayer(layers,"missing"),/not found/i);
+});
+
+
+test("effect stack reorders layers without changing their identities or settings",()=>{
+ const layers=[
+  createTimelineEffectLayer("warm","warm-film"),
+  createTimelineEffectLayer("mono","monochrome"),
+  createTimelineEffectLayer("clean","clean-detail")
+ ];
+ const moved=moveTimelineEffectLayer(layers,"clean","up");
+ assert.deepEqual(moved.map(layer=>layer.id),["warm","clean","mono"]);
+ assert.deepEqual(moved[1],layers[2]);
+ assert.deepEqual(moveTimelineEffectLayer(moved,"warm","up").map(layer=>layer.id),["warm","clean","mono"]);
+ assert.deepEqual(moveTimelineEffectLayer(moved,"mono","down").map(layer=>layer.id),["warm","clean","mono"]);
+ assert.throws(()=>moveTimelineEffectLayer(moved,"missing","up"),/not found/i);
 });
