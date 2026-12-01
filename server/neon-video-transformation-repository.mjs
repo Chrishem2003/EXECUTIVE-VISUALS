@@ -119,7 +119,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
     const row=result.rows?.[0]??null;
     if(row===null)return null;
     if(!UUID.test(String(row.attempt_id||""))||typeof row.provider!=="string"||typeof row.model!=="string"||
-       typeof row.usage_tag!=="string"||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
+       typeof row.usage_tag!=="string"||!/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.usage_tag)||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
        !Number.isSafeInteger(Number(row.conflict_count))||
        row.provider_task_id!==null&&typeof row.provider_task_id!=="string")
      throw fail("Neon submission receipt lookup returned an invalid durable record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
@@ -135,7 +135,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
      [context.jobId,taskId,context.workerId,context.leaseToken,context.ownerId,context.projectId,provider,model,idempotencyKey]);
     const row=result.rows?.[0];
     if(!row||!UUID.test(String(row.attempt_id||""))||typeof row.usage_tag!=="string"||
-       !/^evjob:[0-9a-f-]{36}$/i.test(row.usage_tag)||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
+       !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.usage_tag)||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
        typeof row.replayed!=="boolean")throw fail("Neon submission intent returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
     return Object.freeze({attemptId:row.attempt_id,usageTag:row.usage_tag,state:row.state,replayed:row.replayed});
    },
