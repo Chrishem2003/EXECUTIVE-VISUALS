@@ -230,7 +230,18 @@ export function createNeonVideoTransformationRepository({pool}={}){
   async checkReadiness(){
    const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready,to_regclass('executive_visuals.video_transformation_submission_receipts') is not null as submission_table_ready,to_regclass('executive_visuals.video_transformation_submission_conflicts') is not null as submission_conflicts_ready,to_regprocedure('executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') is not null as begin_submission_ready,to_regprocedure('executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)') is not null as provider_receipt_ready,to_regprocedure('executive_visuals.get_video_transformation_submission_receipt_v1(uuid,uuid,text,uuid,uuid,uuid)') is not null as get_submission_receipt_ready,to_regprocedure('executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null as submission_unknown_ready,to_regprocedure('executive_visuals.reject_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null as submission_reject_ready,to_regclass('executive_visuals.ev_transform_submission_provider_task_uq') is not null as submission_unique_task_ready,to_regprocedure('executive_visuals.reconcile_approved_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid)') is not null as operator_reconciliation_ready,to_regprocedure('executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)') is not null as operator_absence_resolution_ready,to_regprocedure('executive_visuals.get_video_transformation_operator_absence_readiness_v1()') is not null as operator_absence_readiness_probe_ready");
    const row=result.rows?.[0]||{};
-   return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
+   let absenceReadiness={};
+   if(row.operator_absence_readiness_probe_ready===true){
+    try{
+     const absence=await query("select * from executive_visuals.get_video_transformation_operator_absence_readiness_v1()");
+     absenceReadiness=absence.rows?.[0]||{};
+    }catch{
+     absenceReadiness={absence_resolution_rpc_ready:false,worker_only_grant_ready:false,
+      absence_event_type_ready:false,unsubmitted_credit_release_ready:false};
+    }
+   }
+   const readiness={...row,...absenceReadiness};
+   return Object.freeze({ready:Object.values(readiness).every(value=>value===true),...readiness});
   }
  });
 }
