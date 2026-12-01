@@ -232,7 +232,7 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
  });
  const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId,workerId:"batch178-test-worker"});
  assert.equal(first.status,"completed");assert.equal(first.assetId,"private-audio-1");
- const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId});
+ const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId,workerId:"batch178-test-worker"});
  assert.equal(replay.replayed,true);assert.equal(replay.assetId,"private-audio-1");
  assert.equal(claimCount,1);assert.equal(downloadCount,1);assert.equal(assetCount,1);assert.equal(checkpointCount,1);assert.equal(settlementCount,1);
 });
