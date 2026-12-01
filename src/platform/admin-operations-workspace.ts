@@ -160,6 +160,22 @@ export async function loadAdminOperationsWorkspace(){
    :billingAvailable===0
     ?"Billing endpoints are disabled or require a recent owner MFA challenge or an explicitly provisioned finance role."
     :"";
+  const transformationHoldsResult=await Promise.allSettled([
+   apiRequest<{holds:TransformationCreditHold[]}>("/api/admin/operations/transformations/failed-credit-holds?limit=100")
+  ]);
+  if(requestId!==refreshSequence)return;
+  if(transformationHoldsResult[0].status==="fulfilled"){
+   state.transformationCreditHolds=transformationHoldsResult[0].value.holds;
+   state.transformationCreditHoldsAccess="ready";
+   state.transformationCreditHoldsMessage=state.transformationCreditHolds.length
+    ?state.transformationCreditHolds.length+" failed transformation credit holds require an explicit owner decision."
+    :"No unresolved non-zero-cost failed transformation holds.";
+  }else{
+   state.transformationCreditHoldsAccess="restricted";
+   state.transformationCreditHoldsMessage=transformationHoldsResult[0].reason instanceof Error
+    ?transformationHoldsResult[0].reason.message
+    :"Recent owner MFA and configured Neon financial RPCs are required to load these holds.";
+  }
   if(unavailable.length===0&&billingUnavailable.length===0)state.updatedAt=new Date().toISOString();
   const refreshUnavailable=[...unavailable,...billingUnavailable.map(value=>"billing "+value)];
   state.error=refreshUnavailable.length
