@@ -86,7 +86,7 @@ test("lists review cases only after explicit operator authorization",async()=>{
 test("requires API-only grants and pinned search paths before exposing operator review controls",async()=>{
  const readiness={review_table_ready:true,review_events_ready:true,open_review_ready:true,
   decide_review_ready:true,list_reviews_ready:true,list_candidates_ready:true,review_rpc_search_paths_ready:true,
-  review_rpc_least_privilege_ready:true};
+  review_rpc_least_privilege_ready:true,evidence_table_ready:true,register_evidence_ready:true,evidence_guard_ready:true};
  let sql="";
  const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query)=>{
   sql=query;return{rows:[readiness]};
@@ -114,4 +114,31 @@ test("lists ambiguous submission candidates only after operator authorization",a
  assert.equal(result[0].receipt_id,receipt);
  assert.match(sql,/list_video_transformation_submission_operator_review_candidates_v1/);
  assert.deepEqual(values,[25]);
+});
+
+test("registers evidence metadata only through the API-only Neon evidence RPC",async()=>{
+ let sql,values;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query,args)=>{
+  sql=query;values=args;return{rows:[{evidence_id:"55555555-5555-4555-8555-555555555555",
+   evidence_reference:"neon-evidence://55555555-5555-4555-8555-555555555555",
+   object_path:actorA+"/operator-reviews/"+receipt+"/55555555-5555-4555-8555-555555555555.png",
+   content_type:"image/png",byte_size:"64",sha256:hash}]};
+ }},authorizeOperator:async identity=>identity.actorId===actorA&&identity.operation==="upload_submission_review_evidence"});
+ const result=await repo.registerEvidence({evidenceId:"55555555-5555-4555-8555-555555555555",
+  receiptId:receipt,actorId:actorA,purpose:"opening",
+  objectPath:actorA+"/operator-reviews/"+receipt+"/55555555-5555-4555-8555-555555555555.png",
+  contentType:"image/png",byteSize:64,sha256:hash});
+ assert.equal(result.evidenceReference,"neon-evidence://55555555-5555-4555-8555-555555555555");
+ assert.match(sql,/register_video_transformation_submission_operator_review_evidence_v1/);
+ assert.equal(values[3],actorA);
+ assert.equal(values[8],hash);
+});
+
+test("evidence registration validates purpose, review scope, bytes and digest before database access",async()=>{
+ let calls=0;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>{calls++;return{rows:[]};}},authorizeOperator:async()=>true});
+ await assert.rejects(()=>repo.registerEvidence({evidenceId:review,receiptId:receipt,actorId:actorA,
+  purpose:"decision",reviewId:null,objectPath:"invalid",contentType:"image/png",byteSize:1,sha256:hash}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+ assert.equal(calls,0);
 });
