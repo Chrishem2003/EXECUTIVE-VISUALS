@@ -131,6 +131,19 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
  assert.equal((await missing.checkReadiness()).ready,false);
 });
 
+
+test("plan read migration grants bounded owner-scoped lookup and listing without table access",async()=>{
+ const sql=await readFile(new URL("../../database/neon/migrations/0020_video_transformation_plan_reads.sql",import.meta.url),"utf8");
+ assert.match(sql,/get_video_transformation_plan_by_owner_v1\(uuid,uuid\)/);
+ assert.match(sql,/list_video_transformation_plans_v1\(uuid,uuid,integer\)/);
+ assert.match(sql,/where owner_id=p_owner_id and project_id=p_project_id/i);
+ assert.match(sql,/p_limit not between 1 and 100/i);
+ assert.match(sql,/security definer/i);
+ assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
+ assert.match(sql,/revoke all on function executive_visuals\.get_video_transformation_plan_by_owner_v1\(uuid,uuid\) from public/i);
+ assert.match(sql,/to executive_visuals_api_login/i);
+});
+
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
