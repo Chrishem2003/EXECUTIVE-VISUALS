@@ -2,12 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonVideoTransformationOperatorReviewApi} from "../neon-video-transformation-operator-review-api.mjs";
 
-function fixture({ready=true}={}){
+function fixture({ready=true,verify=true}={}){
  const calls=[];
- const runtime={createOperatorReviewRepository:({authorizeOperator})=>{
+ const runtime={
+  storage:{
+   upload:async(objectPath,bytes,contentType)=>{calls.push({type:"upload",objectPath,size:bytes.byteLength,contentType});},
+   verifyObject:async(objectPath,expected)=>{calls.push({type:"verify",objectPath,expected});return verify?{size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType}:{size:expected.expectedSize,sha256:"0".repeat(64),contentType:expected.contentType};},
+   createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
+   remove:async objectPath=>{calls.push({type:"remove",objectPath});return true;}
+  },
+  createOperatorReviewRepository:({authorizeOperator})=>{
   calls.push({type:"repository",authorizeOperator});
   return{
    checkReadiness:async()=>({ready}),
+   registerEvidence:async args=>{calls.push({type:"registerEvidence",args});return{evidenceId:args.evidenceId,evidenceReference:"neon-evidence://"+args.evidenceId,objectPath:args.objectPath,contentType:args.contentType,byteSize:args.byteSize,sha256:args.sha256};},
    listReviews:async args=>{calls.push({type:"list",args});return[{review_id:"review-1"}];},
    listCandidates:async args=>{calls.push({type:"candidates",args});return[{receipt_id:"receipt-1"}];},
    openReview:async args=>{calls.push({type:"open",args});return{reviewId:"review-1",status:"pending",replayed:false};},
@@ -58,4 +66,37 @@ test("lists ambiguous submission candidates through the same request-scoped auth
  assert.deepEqual(candidates,[{receipt_id:"receipt-1"}]);
  assert.equal(calls[0].authorizeOperator,authorizeOperator);
  assert.deepEqual(calls[1],{type:"candidates",args:{actorId:"11111111-1111-4111-8111-111111111111",limit:25}});
+});
+
+test("uploads, reads back and hashes private evidence before registering its immutable reference",async()=>{
+ const {api,calls}=fixture();const authorizeOperator=async()=>true;
+ const bytes=new Uint8Array([1,2,3,4,5]);
+ const result=await api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator,receiptId:"22222222-2222-4222-8222-222222222222",purpose:"opening",bytes,contentType:"image/png"});
+ assert.match(result.evidenceReference,/^neon-evidence:\/\/[0-9a-f-]{36}$/);
+ assert.equal(result.byteSize,5);
+ assert.match(result.sha256,/^[a-f0-9]{64}$/);
+ assert.equal(result.signedUrl,"https://private.example/signed");
+ assert.deepEqual(calls.map(x=>x.type).filter(x=>["upload","verify","sign","registerEvidence"].includes(x)),
+  ["upload","verify","sign","registerEvidence"]);
+ assert.equal(calls.find(x=>x.type==="registerEvidence").args.sha256,result.sha256);
+});
+
+test("rejects an unauthorized evidence upload before writing to private object storage",async()=>{
+ const {api,calls}=fixture();
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>false,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([1]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
+ assert.equal(calls.some(x=>x.type==="upload"),false);
+});
+
+test("removes unregistered objects when read-back verification detects altered bytes",async()=>{
+ const {api,calls}=fixture({verify:false});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([1,2,3]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
+ assert.equal(calls.some(x=>x.type==="remove"),true);
+ assert.equal(calls.some(x=>x.type==="registerEvidence"),false);
 });
