@@ -90,6 +90,15 @@ BEGIN
     RAISE EXCEPTION 'BATCH_200_TRANSFORMATION_FINANCIAL_SCHEMA_MISSING';
   END IF;
 
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='video_transformation_financial_reservations_state_check'
+       AND pg_get_constraintdef(oid) LIKE '%cost_recorded%')
+     OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='executive_visuals'
+       AND indexname='ev_video_transform_receipt_job_action_uq')
+     OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='executive_visuals'
+       AND indexname='ev_video_transform_receipt_reservation_action_uq') THEN
+    RAISE EXCEPTION 'BATCH_201_FAILED_TASK_RECEIPT_SCHEMA_INVALID';
+  END IF;
+
   IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_financial_reservations','SELECT,INSERT,UPDATE,DELETE')
      OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_financial_reservations','SELECT,INSERT,UPDATE,DELETE')
      OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_cost_ledger','SELECT,INSERT,UPDATE,DELETE')
@@ -113,6 +122,10 @@ BEGIN
        'executive_visuals.record_video_transformation_terminal_cost_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,jsonb)','EXECUTE')
      OR has_function_privilege('executive_visuals_api_login',
        'executive_visuals.release_zero_cost_failed_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('executive_visuals_worker_login',
+       'executive_visuals.get_video_transformation_failure_reconciliation_readiness_v1()','EXECUTE')
+     OR has_function_privilege('executive_visuals_api_login',
+       'executive_visuals.get_video_transformation_failure_reconciliation_readiness_v1()','EXECUTE')
      OR has_function_privilege('executive_visuals_api_login',
        'executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,bigint,bigint,text,jsonb)','EXECUTE')
      OR has_function_privilege('executive_visuals_api_login',
