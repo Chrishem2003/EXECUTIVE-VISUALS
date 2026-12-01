@@ -59,7 +59,7 @@ import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabase
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
-import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
+import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth, isRecentPlatformAdminAal2 } from "./owner-admin-security.mjs";
 import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -1351,7 +1351,10 @@ export function createAppServer() {
           fail(res,502,"D1_STAGING_UNAVAILABLE",error?.name==="TimeoutError"?"The staging Worker did not respond in time.":"The isolated D1 staging Worker could not be reached.");return;
         }
       }
-      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test";
+      const operatorReviewRoot="/api/admin/operations/transformation-reviews";
+      const operatorReviewEndpoint=path===operatorReviewRoot||path===operatorReviewRoot+"/candidates"||
+        path===operatorReviewRoot+"/evidence"||/^\\/api\\/admin\\/operations\\/transformation-reviews\\/[0-9a-f-]{36}\\/decision$/i.test(path);
+      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test"||operatorReviewEndpoint;
       if((path.startsWith("/api/admin/")||path.startsWith("/api/finance/"))&&!hasDedicatedAdminGate&&!isPlatformAdministrator(user)){
         audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
         if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
@@ -1360,14 +1363,14 @@ export function createAppServer() {
         fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
       }
       if(path.startsWith("/api/admin/operations/")){
-        if(!isPlatformAdministrator(user)){
+        if(!isPlatformAdministrator(user)&&!operatorReviewEndpoint){
           audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
           if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
             void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
         }
-        const operatorReviewPath="/api/admin/operations/transformation-reviews";
+        const operatorReviewPath=operatorReviewRoot;
         const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
         if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
            (path===operatorReviewPath+"/candidates"&&req.method==="GET")||
@@ -1376,12 +1379,21 @@ export function createAppServer() {
           if(!neonTransformationOperatorReviewApi){
             fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
           }
-          if(isRecentOwnerAal2(user)!==true){
+          let platformOperatorRole=null;
+          if(!isPlatformAdministrator(user)){
+            if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||user.emailVerified!==true){
+              fail(res,403,"PLATFORM_OPERATOR_REQUIRED","A verified, separately provisioned platform-operator role is required.");return;
+            }
+            try{platformOperatorRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:user.id});}
+            catch{fail(res,503,"PLATFORM_OPERATOR_LOOKUP_FAILED","Platform-operator authorization could not be verified.");return;}
+            if(!platformOperatorRole){fail(res,403,"PLATFORM_OPERATOR_REQUIRED","A separately provisioned platform-operator role is required.");return;}
+          }
+          if(isRecentPlatformAdminAal2(user)!==true){
             audit(db,user.id,"admin.transformation_review.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
-            fail(res,403,"OWNER_AAL2_REQUIRED","Operator recovery requires a current verified platform-owner AAL2 session.");return;
+            fail(res,403,"PLATFORM_OPERATOR_AAL2_REQUIRED","Operator recovery requires a current verified AAL2 session.");return;
           }
           const authorizeOperator=async({actorId,operation})=>
-            actorId===user.id&&isPlatformAdministrator(user)===true&&isRecentOwnerAal2(user)===true&&
+            actorId===user.id&&(isPlatformAdministrator(user)===true||Boolean(platformOperatorRole))&&isRecentPlatformAdminAal2(user)===true&&
             ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review","upload_submission_review_evidence"].includes(operation);
           const operatorReviewFailure=(error)=>{
             const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
