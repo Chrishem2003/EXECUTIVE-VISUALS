@@ -284,6 +284,8 @@ test("starts operator evidence cleanup only behind its explicit dedicated-worker
  assert.match(proc.stdout.last,/"component":"neon.operator_evidence_cleanup"/);
  received.onEvidenceCleanupEvent({type:"video.worker.cycle_failed",code:"NEON_STORAGE_HTTP_503",failures:1});
  assert.match(proc.stderr.last,/"code":"NEON_STORAGE_HTTP_503"/);
+ received.onEvidenceCleanupEvent({type:"video.worker.cycle_completed",claimed:true,finished:false,status:"dead_letter"});
+ assert.match(proc.stderr.last,/"status":"dead_letter"/);
  assert.match(proc.stdout.last,/"evidenceCleanupWorker":"started"/);
  await worker.close();
  assert.equal(closed,1);
