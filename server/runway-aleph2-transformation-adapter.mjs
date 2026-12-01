@@ -104,6 +104,14 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
    return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey,runwayUsageTag:usageTag});
   },
+  async cancel({taskId}={}){
+   if(typeof runwayAdapter.cancel!=="function")throw fail("Runway cancellation is unavailable on the configured provider adapter.","RUNWAY_CANCELLATION_UNAVAILABLE");
+   const id=textValue(taskId,"a provider task ID",200);
+   const result=await runwayAdapter.cancel(id);
+   if(!result||result.providerTaskId!==id||result.refundStatus!=="unknown"||result.generationStopConfirmed!==false)
+    throw fail("Runway cancellation returned an invalid or overconfident receipt.","RUNWAY_CANCELLATION_RECEIPT_INVALID");
+   return result;
+  },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
    const result=await runwayAdapter.getStatus(textValue(taskId,"a provider task ID",200));
