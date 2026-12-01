@@ -206,6 +206,64 @@ export function insertWorkflowCaptionAsset(timeline:EditorialTimeline,input:{
  };
  return addClip(next,targetTrackId,clip);
 }
+/**
+ * Insert a completed, private localization audio asset as a non-destructive
+ * dialogue clip. The source mix is never replaced; each locale receives its
+ * own audio lane and overlapping clips are placed on a separate lane.
+ *
+ * Asset ownership, project membership and media probing remain authoritative
+ * server-side when the timeline is saved.
+ */
+export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
+ id:string;assetId:string;name:string;mediaType:string;durationSeconds:number;
+ locale:string;localizationProjectId:string;languageId:string;sourceAssetId:string;
+ startSeconds?:number;newTrackId:string;
+}):EditorialTimeline{
+ const {id,assetId,name,mediaType,durationSeconds,locale,localizationProjectId,languageId,sourceAssetId,newTrackId}=input;
+ if(!String(id||"").trim()||!String(assetId||"").trim()||!String(name||"").trim())
+  throw new Error("Dubbed audio insertion requires a clip ID, private asset ID and filename.");
+ const filename=String(name||""),mime=String(mediaType||"").toLowerCase();
+ const extension=filename.toLowerCase().slice(filename.lastIndexOf("."));
+ const supportedMimeByExtension:Record<string,string[]>={".wav":["audio/wav","audio/x-wav"],".mp3":["audio/mpeg"],".m4a":["audio/mp4"],".aac":["audio/aac"],".ogg":["audio/ogg"],".flac":["audio/flac"]};
+ if(!supportedMimeByExtension[extension]?.includes(mime))
+  throw new Error("Workflow dubbing insertion accepts only supported audio assets with a matching filename extension.");
+ if(String(locale||"").length>35||!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(String(locale||"")) )
+  throw new Error("Dubbed audio requires a valid BCP-47 target locale.");
+ for(const [value,label] of [[localizationProjectId,"localization project"],[languageId,"provider language"],[sourceAssetId,"source asset"]]){
+  if(!String(value||"").trim()||String(value).length>200)throw new Error("Dubbed audio requires a valid "+label+" reference.");
+ }
+ if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>7*24*3600)
+  throw new Error("Dubbed audio duration must be greater than zero and no longer than seven days.");
+ const startSeconds=Number(input.startSeconds??0);
+ if(!Number.isFinite(startSeconds)||startSeconds<0||startSeconds>7*24*3600)
+  throw new Error("Dubbed audio timeline start must be between zero and seven days.");
+ const fps=timeline.frameRate.numerator/timeline.frameRate.denominator;
+ if(!Number.isFinite(fps)||fps<=0)throw new Error("Timeline frame rate must be positive.");
+ const startFrame=Math.round(startSeconds*fps),durationFrames=Math.max(1,Math.ceil(durationSeconds*fps));
+ const start=startFrame/fps,end=start+durationFrames/fps;
+ const baseName="Dubbed Audio · "+locale;
+ const available=timeline.tracks.find(track=>track.kind==="audio"&&(track.name===baseName||track.name.startsWith(baseName+" ("))&&track.enabled&&!track.locked&&
+  !track.clips.some(clip=>clip.enabled!==false&&seconds(clip.timelineStart)<end&&seconds(clip.timelineStart)+seconds(clip.duration)>start));
+ let next=timeline,targetTrackId=available?.id||"";
+ if(!targetTrackId){
+  if(!String(newTrackId||"").trim())throw new Error("A new localized audio track ID is required.");
+  const usedNames=new Set(timeline.tracks.map(track=>track.name));
+  let trackName=baseName,suffix=2;
+  while(usedNames.has(trackName)){trackName=baseName+" ("+suffix+")";suffix++;if(suffix>1000)throw new Error("Unable to allocate a unique localized audio track name.");}
+  targetTrackId=newTrackId;
+  next=addTrack(timeline,{id:targetTrackId,name:trackName,kind:"audio",enabled:true,locked:false,clips:[]});
+ }
+ const clip:TimelineClip={
+  id,assetId,name,
+  sourceRange:{start:rational(0,fps),duration:rational(durationFrames,fps)},
+  timelineStart:rational(startFrame,fps),
+  duration:rational(durationFrames,fps),
+  enabled:true,
+  metadata:{generated:true,source:"workflow-dubbing-localization",role:"localized-dialogue",provider:"elevenlabs",locale,localizationProjectId,languageId,sourceAssetId,mediaType:mime}
+ };
+ return addClip(next,targetTrackId,clip);
+}
+
 export function addClip(timeline:EditorialTimeline,trackId:string,clip:TimelineClip):EditorialTimeline{
   const track=timeline.tracks.find(item=>item.id===trackId);
   if(!track)throw new Error("Track not found.");
