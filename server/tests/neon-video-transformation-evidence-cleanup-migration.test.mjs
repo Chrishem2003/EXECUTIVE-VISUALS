@@ -38,8 +38,20 @@ test("bounds retries, dead-letters exhausted work and recovers expired leases",(
 });
 
 test("pins every cleanup RPC search path and revokes PUBLIC execution",()=>{
- const hardened=migration.match(/security definer set search_path=pg_catalog,executive_visuals,pg_temp/g)||[];
- assert.equal(hardened.length,5);
+ const functions=[
+  "enqueue_video_transform_operator_evidence_cleanup_v1",
+  "claim_video_transform_operator_evidence_cleanup_v1",
+  "complete_video_transform_operator_evidence_cleanup_v1",
+  "fail_video_transform_operator_evidence_cleanup_v1",
+  "recover_video_transform_operator_evidence_cleanup_v1"
+ ];
+ for(const name of functions){
+  const start=migration.indexOf("create or replace function executive_visuals."+name);
+  assert.notEqual(start,-1,name+" must exist");
+  const end=migration.indexOf("$function$;",start);
+  const body=migration.slice(start,end);
+  assert.match(body,/security definer set search_path=pg_catalog,executive_visuals,pg_temp/,name+" must pin search_path");
+ }
  assert.match(migration,/from public,executive_visuals_api_login,executive_visuals_worker_login/);
 });
 
