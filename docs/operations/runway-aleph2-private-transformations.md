@@ -39,7 +39,7 @@ reconciles the exact provider task, tool, transaction IDs, charges, and refunds.
 - Operations exposed by this adapter: object replacement, background replacement,
   style transfer, visual restyling, and relighting
 - Technical QA: private-asset scope, exact provider-task identity, FFprobe
-  validation, duration drift, frame rate, dimensions, and source-audio retention
+  validation, duration drift, frame rate, dimensions, aspect-ratio preservation, and source-audio retention
 
 Other output formats and reference-image workflows must remain unavailable in
 the UI until their complete provider payload, conversion, QA, and billing paths
