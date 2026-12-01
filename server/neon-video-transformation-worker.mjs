@@ -6,7 +6,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const RETRYABLE=new Set([
  "NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR","VIDEO_TRANSFORM_POLL_LIMIT",
  "VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","RUNWAY_UNAVAILABLE","RUNWAY_SERVER_ERROR",
- "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED","VIDEO_PROVIDER_POLL_DEFERRED"
+ "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED","VIDEO_PROVIDER_POLL_DEFERRED","NEON_TRANSFORMATION_FINANCIAL_DATABASE_ERROR"
 ]);
 const QUARANTINE=new Set([
  "VIDEO_GATEWAY_SUBMISSION_UNKNOWN","RUNWAY_SUBMISSION_UNKNOWN","TRANSFORMATION_PLAN_SCOPE_INVALID",
@@ -40,7 +40,7 @@ function requiredFunction(value,label){if(typeof value!=="function")throw new Er
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
 export function createNeonVideoTransformationWorker({
- queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,reserveCustomerCredits,settleCustomerCredits,releaseCustomerCredits,
+ queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,recordTerminalCost,reserveCustomerCredits,settleCustomerCredits,releaseCustomerCredits,
  authorizeJob,authorizeSubmit=authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
@@ -61,6 +61,7 @@ export function createNeonVideoTransformationWorker({
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
+ requiredFunction(recordTerminalCost,"durable terminal provider-cost recording");
  requiredFunction(reserveCustomerCredits,"pre-submission customer-credit reservation");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
  requiredFunction(releaseCustomerCredits,"verified no-submission customer-credit release");
@@ -155,9 +156,15 @@ export function createNeonVideoTransformationWorker({
       throw fail("Customer-credit reservation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
      return reserveCustomerCredits({...args,job});
     };
+    const guardedTerminalCost=async args=>{
+     await assertQueueLease();
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"record_terminal_provider_cost"})!==true)
+      throw fail("Terminal provider-cost recording authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     return recordTerminalCost({...args,job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})});
+    };
     const execute=createCloudVideoTransformationExecutor({
      plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,
-     reserveCustomerCredits:guardedCreditReservation,adapters:guardedAdapters,
+     reserveCustomerCredits:guardedCreditReservation,recordTerminalCost:guardedTerminalCost,adapters:guardedAdapters,
      assertLease:context=>plans.assertLease(context),requirePreflight:true
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
