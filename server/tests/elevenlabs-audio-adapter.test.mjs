@@ -25,7 +25,9 @@ function harness(overrides={}){
   ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-asset-1"};},
   rateCards:{
    "speech.generate":{"eleven_multilingual_v2":card("speech.generate","eleven_multilingual_v2")},
-   "sound_effect.generate":{"eleven_text_to_sound_v3":card("sound_effect.generate","eleven_text_to_sound_v3")}
+   "sound_effect.generate":{"eleven_text_to_sound_v3":card("sound_effect.generate","eleven_text_to_sound_v3")},
+   "speech_to_text.transcribe":{"scribe_v3":card("speech_to_text.transcribe","scribe_v3")},
+   "forced_alignment.create":{"forced-alignment":card("forced_alignment.create","forced-alignment")}
   },
   ...overrides
  });
@@ -136,4 +138,35 @@ test("workflow idempotency keys bind repeated identical provider requests to the
  assert.notEqual(calls.reserve[0].requestHash,calls.reserve[1].requestHash);
  assert.equal(calls.reserve[0].idempotencyKey,"workflow:run-1:node-1");
  assert.equal(calls.reserve[1].idempotencyKey,"workflow:run-2:node-1");
+});
+
+test("ElevenLabs transcription reads only an authorized private source, returns word timings and settles duration usage",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({text:"Hello world",language_code:"en",language_probability:0.99,words:[{text:"Hello",start:0,end:0.4,speaker_id:"speaker_0"},{text:"world",start:0.5,end:0.9,speaker_id:"speaker_0"}]})};
+ }});
+ const result=await adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source",modelId:"scribe_v3",diarize:true});
+ assert.equal(result.transcript,"Hello world");assert.equal(result.words.length,2);assert.equal(result.settlement.settled,true);
+ assert.equal(calls.reserve[0].operation,"speech_to_text.transcribe");assert.equal(calls.settle[0].usage.audioSeconds,4);
+ assert.match(calls.provider[0].url,/speech-to-text$/);assert.equal(calls.provider[0].method,"POST");
+});
+test("ElevenLabs forced alignment returns validated word timing and settles source duration",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({words:[{text:"Hello",start:0,end:0.5,loss:0.02}],loss:0.02})};
+ }});
+ const result=await adapter.alignAudio({ownerId,projectId,sourceAssetId:"private-source",text:"Hello"});
+ assert.equal(result.words[0].text,"Hello");assert.equal(result.settlement.settled,true);
+ assert.equal(calls.reserve[0].operation,"forced_alignment.create");assert.equal(calls.settle[0].usage.audioSeconds,4);
+ assert.match(calls.provider[0].url,/forced-alignment$/);
+});
+test("ElevenLabs transcription refuses a source asset that is not tenant-authorized",async()=>{
+ const {adapter,calls}=harness({resolveAuthorizedAsset:async()=>({authorized:false,durationSeconds:4})});
+ await assert.rejects(()=>adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source"}),{code:"ELEVENLABS_SOURCE_ASSET_REQUIRED"});
+ assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
+});
+test("ElevenLabs transcription requires a verified rate card before provider request",async()=>{
+ const {adapter,calls}=harness({rateCards:{}});
+ await assert.rejects(()=>adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source"}),{code:"ELEVENLABS_PRICE_UNVERIFIED"});
+ assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
 });
