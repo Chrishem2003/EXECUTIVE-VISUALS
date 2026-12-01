@@ -16,7 +16,7 @@ Official references:
 - Maps approved transformation intents (object/person/vehicle/wardrobe/background replacement, object removal, visual restyle, style transfer and relighting) into bounded Aleph 2.0 prompts.
 - Converts the preflight operation to the exact worker operation contract (`edit` for technical quote preflight; `video-to-video` for the durable worker snapshot).
 - Derives the closest supported output ratio from the server-probed source dimensions.
-- Supports one optional first-frame guide image at timestamp zero. Multiple references fail closed until the editor supplies explicit keyframe timestamps.
+- Supports up to five private, project-scoped keyframe images with strictly increasing normalized timestamps from 0 to 1. Legacy single reference images are converted to a first-frame guide; multiple untimed legacy references are rejected.
 - Re-runs exact provider/model preflight and current source-attributed pricing immediately before queue submission.
 - Requires the fresh quote to match the user's previously approved estimate and stay below the approved budget ceiling.
 - Creates/reuses an immutable video-generation approval using a deterministic transformation idempotency key.
@@ -28,7 +28,7 @@ Official references:
 ## Cost and safety behavior
 
 - No Runway credit-to-USD conversion is invented. A current source-attributed `runway/aleph2` monetary rate must exist in the server pricing catalog.
-- Missing or expired pricing, stale approvals, mismatched source ownership/project, unsupported references, absent provider allowlisting, unavailable queue dispatch or missing readiness evidence block submission.
+- Missing or expired pricing, stale approvals, mismatched source ownership/project, unsupported or untimed references, absent provider allowlisting, unavailable queue dispatch or missing readiness evidence block submission.
 - A successful queue receipt explicitly reports `providerRequestsSubmitted:false`; the separately released worker is responsible for provider submission.
 - Person replacement still requires the explicit subject-consent confirmation.
 - The source media asset is immutable. The worker produces a derivative through the existing private output ingestion path.
@@ -53,6 +53,6 @@ This PR wires the execution path but does not mark those operational gates as pa
 
 - `npm run verify:transformations`
 - `node --test server/tests/runway-video-gateway.test.mjs`
-- `node --test server/tests/cloud-transformations.test.mjs`
+- `node --test server/tests/cloud-transformations.test.mjs\n- `node --test server/tests/transformation-video-dispatch.test.mjs``
 - `npm run typecheck`
 - `npm run build`
