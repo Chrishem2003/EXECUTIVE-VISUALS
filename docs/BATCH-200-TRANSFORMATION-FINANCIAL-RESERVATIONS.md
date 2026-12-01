@@ -26,7 +26,7 @@ The Aleph 2.0 preflight quote now reflects the Runway Dev pricing schedule:
 
 The 10-bit tier requires verified output dimensions; no surcharge is guessed from a label alone. Aleph 2.0 accepts input video up to 1080p, so the above-4MP tier is retained in the generic quote calculator for exact future capability profiles but is not reachable through the current adapter's 1080p input gate.
 
-Runway Dev exposes `aleph2` on `POST /v1/video_to_video`; professional output formats are API request options. Consumer Edit Studio plan availability is a separate product entitlement and must not be assumed to describe Dev API access. This batch carries an already-approved `outputFormat` through execution and validates it at the provider boundary. The Neon plan-creation/API/UI contract does not yet persist or expose the output-format selector; that remains a follow-up implementation batch.
+Runway Dev exposes `aleph2` on `POST /v1/video_to_video`; professional output formats are API request options. Consumer Edit Studio plan availability is a separate product entitlement and must not be assumed to describe Dev API access. This batch carries an already-approved `outputFormat` through execution and validates it at the provider boundary. The adapter defaults to MP4-only. ProRes, PNG sequence and 10-bit SDR require an explicit per-account `supportedAleph2OutputFormats` allowlist supplied only after that account's Dev API capability is verified; no professional format is enabled by default. The Neon plan-creation/API/UI selector remains a follow-up.
 
 ## Validation
 
