@@ -18,10 +18,12 @@ export function createRunwayTaskActualCostResolver({enabled=true}={}){
  const resolveRunwayTaskActualCost=async function({input,task,providerTaskId}={}){
   const model=input?.model||task?.model;
   const status=String(task?.status||"").toLowerCase();
-  const taskId=task?.taskId||task?.id;
+  const taskId=task?.id||task?.taskId;
+  const taskIdentityMatches=(task?.id===undefined||task.id===providerTaskId)&&
+   (task?.taskId===undefined||task.taskId===providerTaskId);
   if(input?.provider!=="runway"||task?.provider!=="runway"||
      typeof model!=="string"||!model.trim()||task?.model!==model||
-     typeof providerTaskId!=="string"||!UUID.test(providerTaskId)||taskId!==providerTaskId||
+     typeof providerTaskId!=="string"||!UUID.test(providerTaskId)||taskId!==providerTaskId||!taskIdentityMatches||
      !["succeeded","failed","cancelled","canceled"].includes(status)){
    throw fail("Runway settlement requires the exact terminal provider task and model identity.","RUNWAY_TASK_BILLING_INPUT_INVALID");
   }
