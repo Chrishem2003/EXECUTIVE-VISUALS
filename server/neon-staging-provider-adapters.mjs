@@ -20,6 +20,7 @@ export function createNeonStagingProviderAdapters({
   env = process.env,
   fetchImpl = globalThis.fetch,
   storage = null,
+  audioAdapter = null,
   ffprobePath = env.FFPROBE_PATH || "ffprobe",
   allowedOutputHosts = ["fal.media", "*.fal.media"],
   maxBytesPerOutput = 250 * 1024 * 1024,
@@ -42,6 +43,15 @@ export function createNeonStagingProviderAdapters({
     throw new Error("Neon staging media publication requires server-side Supabase asset metadata credentials.");
   }
   if (typeof fetchImpl !== "function") throw new Error("Neon staging provider adapters require fetch.");
+  if (audioAdapter !== null && (audioAdapter.provider !== "elevenlabs" ||
+      typeof audioAdapter.generateSpeech !== "function" ||
+      typeof audioAdapter.generateSoundEffect !== "function" ||
+      typeof audioAdapter.createDubbing !== "function" ||
+      typeof audioAdapter.addDubbingLanguage !== "function" ||
+      typeof audioAdapter.transcribeAudio !== "function" ||
+      typeof audioAdapter.alignAudio !== "function")) {
+    throw new Error("Injected Neon audio adapter must be a complete governed ElevenLabs adapter.");
+  }
 
   const serviceRoleKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
   const bucket = env.NEON_STORAGE_BUCKET || "executive-visuals-media";
@@ -144,6 +154,7 @@ export function createNeonStagingProviderAdapters({
     adapters: Object.freeze(adapters),
     storage: neonStorage,
     assets: privateAssets.assets,
+    audioAdapter,
     authorizeJob,
     readiness: Object.freeze({
       provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",
