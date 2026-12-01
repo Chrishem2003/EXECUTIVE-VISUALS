@@ -18,6 +18,16 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  }
 
  return Object.freeze({
+  async createEvidenceViewUrl({actorId,authorizeOperator,evidenceId}={}){
+   const value=await repository(authorizeOperator);
+   const storage=runtime.storage;
+   if(!storage||typeof storage.createSignedUrl!=="function")
+    throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+   const evidence=await value.getEvidence({evidenceId,actorId});
+   const signedUrl=await storage.createSignedUrl(evidence.objectPath,300);
+   return Object.freeze({evidenceId:evidence.evidenceId,contentType:evidence.contentType,byteSize:evidence.byteSize,
+    sha256:evidence.sha256,signedUrl,expiresInSeconds:300});
+  },
   async uploadEvidence({actorId,authorizeOperator,receiptId,reviewId=null,purpose,bytes,contentType}={}){
    const value=await repository(authorizeOperator);
    if(!UUID.test(String(actorId||""))||!UUID.test(String(receiptId||""))||
