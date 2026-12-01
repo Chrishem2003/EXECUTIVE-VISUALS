@@ -138,4 +138,12 @@ test("workflow audit rejects oversized and invalid JSON responses and normalizes
     malformed.listRunEvents({ runId: ids.runId, ownerId: ids.ownerId }),
     error => error.code === "CLOUD_WORKFLOW_AUDIT_INVALID_RESPONSE"
   );
+  const timedOut = createCloudWorkflowAuditRepository({
+    ...config,
+    fetchImpl: async () => { const error = new Error("aborted"); error.name = "AbortError"; throw error; }
+  });
+  await assert.rejects(
+    timedOut.listRunEvents({ runId: ids.runId, ownerId: ids.ownerId }),
+    error => error.code === "CLOUD_WORKFLOW_AUDIT_TIMEOUT" && error.status === 504
+  );
 });
