@@ -327,7 +327,8 @@ test("confirmed provider language failure releases the held customer reservation
 test("dubbing completion resumes from its durable private-output checkpoint without downloading or ingesting twice",async()=>{
  const {adapter,calls}=harness({
   getDubbingTask:async input=>({provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",requestHash:"a".repeat(64),state:"processing",completionCheckpoint:"output_ingested",outputAssetId:"623e4567-e89b-42d3-a456-426614174000",operation:"dubbing.language.create"}),
-  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:true,claimToken:"523e4567-e89b-42d3-a456-426614174000",attemptCount:2,checkpoint:"output_ingested",outputAssetId:"623e4567-e89b-42d3-a456-426614174000"};}
+  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:true,claimToken:"523e4567-e89b-42d3-a456-426614174000",attemptCount:2,checkpoint:"output_ingested",outputAssetId:"623e4567-e89b-42d3-a456-426614174000"};},
+  fetchImpl:async url=>{calls.provider.push({url});return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).includes("/language/")?{status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}}:{status:"ready"}};}
  });
  const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-resume"});
  assert.equal(result.status,"completed");
