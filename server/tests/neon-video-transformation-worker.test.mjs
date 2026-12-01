@@ -33,7 +33,7 @@ function fixture(overrides={}){
   actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence",
   providerTaskId:"provider-task",provider:"test-provider",model:"test-model"}),
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
-  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
+  markProcessing:async()=>true,markFailed:async(_id,details)=>{calls.push(["failed-task",details]);return true;},recordTerminalCost:async(_id,details)=>{calls.push(["terminal-cost",details]);return true;},markSucceeded:async()=>true};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
@@ -55,6 +55,38 @@ test("claims only video.transform jobs and finalizes private output after idempo
  const final=calls.find(x=>x[0]==="finish");assert.equal(final[3],"succeeded");
  assert.equal(final[4].outputAssetId,outputId);assert.equal(final[4].customerCreditSettlementId,"99999999-9999-4999-8999-999999999999");
 });
+test("settles verified provider failure cost and refunds unused customer credits before failing the job",async()=>{
+ const {worker,calls,deps}=fixture();
+ const settlements=[];
+ deps.tasks={reserveSubmission:async()=>({id:taskId,state:"reserved"}),markSubmitting:async()=>true,
+  markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,markProcessing:async()=>true,
+  recordTerminalCost:async(_id,details)=>{calls.push(["terminal-cost",details]);return true;},
+  markFailed:async(_id,details)=>{calls.push(["failed-task",details]);return true;},markSucceeded:async()=>true};
+ deps.adapters.test.poll=async()=>({status:"FAILED",cost:{credits:10},createdAt:"2026-12-01T10:00:00.000Z"});
+ deps.resolveActualCost=async()=>({actualCostMicros:100000,currency:"USD",evidenceId:"failed-cost-evidence"});
+ deps.settleCustomerCredits=async args=>{settlements.push(args);return{settled:true,settlementId:"99999999-9999-4999-8999-999999999999",ledgerEntryId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};};
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"failed");
+ assert.equal(settlements[0].taskStatus,"failed");
+ assert.equal(settlements[0].actualCostMicros,100000);
+ assert.equal(calls.some(x=>x[0]==="terminal-cost"),true);
+ assert.equal(calls.some(x=>x[0]==="finish"&&x[2]==="failed"),true);
+ assert.equal(calls.some(x=>x[0]==="release"),false);
+});
+
+test("quarantines provider failures whose final charge exceeds the approved budget without charging above approval",async()=>{
+ const {calls,deps}=fixture();
+ deps.tasks={reserveSubmission:async()=>({id:taskId,state:"reserved"}),markSubmitting:async()=>true,
+  markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,markProcessing:async()=>true,
+  recordTerminalCost:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
+ deps.adapters.test.poll=async()=>({status:"CANCELED",cost:{credits:50}});
+ deps.resolveActualCost=async()=>({actualCostMicros:300,currency:"USD",evidenceId:"over-budget-failure"});
+ let settled=false;deps.settleCustomerCredits=async()=>{settled=true;return{settled:true,settlementId:"99999999-9999-4999-8999-999999999999"};};
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");assert.equal(settled,false);
+ assert.equal(calls.some(x=>x[0]==="quarantine"),true);
+});
+
 test("quarantines ambiguous provider submissions and never retries the paid request",async()=>{
  const {worker,calls,deps}=fixture();
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
@@ -93,7 +125,7 @@ test("executes a new approved transformation through authorized private media, p
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
-  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
+  markProcessing:async()=>true,markFailed:async()=>true,recordTerminalCost:async()=>true,markSucceeded:async()=>true
  };
  const activeWorker=createNeonVideoTransformationWorker(deps);
  const result=await activeWorker.runCycle();
