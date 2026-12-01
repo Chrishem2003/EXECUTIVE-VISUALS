@@ -12,7 +12,7 @@ const boundedId=(value,label)=>{if(typeof value!=="string"||!UUID.test(value))th
  */
 export function createNeonStagingElevenLabsAudioAdapter({
  env=process.env,provider,batch178Repositories,workerId,fetchImpl=globalThis.fetch,
- governance,timeoutMs=60000,maxSourceBytes=50*1024*1024
+ governance,rateCards=governance?.rateCards,timeoutMs=60000,maxSourceBytes=50*1024*1024
 }={}){
  if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||env.ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED!=="true")
   throw fail("ElevenLabs composition requires the explicitly enabled Neon staging dubbing worker.","ELEVENLABS_DUBBING_WORKER_DISABLED");
@@ -90,6 +90,6 @@ export function createNeonStagingElevenLabsAudioAdapter({
   renewDubbingCompletion:args=>audio.renewDubbingCompletion(args),
   checkpointDubbingOutput:args=>audio.checkpointDubbingOutput(args),
   markDubbingState:args=>audio.markDubbingState(args),
-  allowedSourceHosts:[storageHost]
+  allowedSourceHosts:[storageHost],rateCards
  });
 }
