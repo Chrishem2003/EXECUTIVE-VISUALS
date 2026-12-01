@@ -123,7 +123,7 @@ export async function createNeonStagingRuntime({
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof quoteCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
@@ -135,13 +135,36 @@ export async function createNeonStagingRuntime({
       transformationActualCostResolver = resolveTransformationActualCost || createTransformationActualCostResolver(transformationAdapterRegistry);
       transformationPreflightResolver = preflightTransformation || createTransformationPreflightResolver(transformationAdapterRegistry);
     }
+    const reserveTransformationCustomerCredits = async ({ownerId,jobId,plan,reservedBudgetMicros,currency,idempotencyKey,lease}={}) => {
+      if(typeof quoteCustomerCredits!=="function"||!plan?.approval||plan.approval.currency!==currency||
+         plan.approval.approvedBudgetMicros!==reservedBudgetMicros)throw new Error("Transformation credit reservation requires the exact approved budget and configured customer-credit policy.");
+      const reservedCredits=quoteCustomerCredits({currency,amountMicros:reservedBudgetMicros});
+      return financials.reserveTransformationCredits({
+        ownerId,jobId,planId:plan.id,workerId:lease?.workerId,leaseToken:lease?.leaseToken,
+        reservedCredits,idempotencyKey
+      });
+    };
+    const settleTransformationCredits = async ({ownerId,jobId,provider,model,providerTaskId,actualCostMicros,currency,evidenceId,evidenceReference,lease}={}) => {
+      if(typeof quoteCustomerCredits!=="function"||!provider||!model||!providerTaskId||!evidenceId||evidenceReference!==evidenceId)
+        throw new Error("Transformation settlement requires exact provider task and usage evidence.");
+      const actualCredits=quoteCustomerCredits({currency,amountMicros:actualCostMicros});
+      return financials.settleTransformationCredits({
+        ownerId,jobId,workerId:lease?.workerId,leaseToken:lease?.leaseToken,actualCredits,
+        evidence:{provider,model,providerTaskId,evidenceId,evidenceReference,evidenceType:"provider_usage_reconciliation",currency}
+      });
+    };
+    const releaseTransformationCredits = async ({ownerId,jobId,evidence,lease}={}) => financials.releaseTransformationCredits({
+      ownerId,jobId,workerId:lease?.workerId,leaseToken:lease?.leaseToken,evidence
+    });
     const transformationWorker = transformationWorkerRequested
       ? createNeonVideoTransformationWorker({
           queue, plans: videoTransformations, tasks: videoTransformations.tasks,
           mediaIO: transformationMediaIO, visualQa: transformationVisualQa,
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
-          settleCustomerCredits: settleTransformationCustomerCredits,
+          reserveCustomerCredits: reserveTransformationCustomerCredits,
+          settleCustomerCredits: settleTransformationCredits,
+          releaseCustomerCredits: releaseTransformationCredits,
           authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
         })
       : null;
