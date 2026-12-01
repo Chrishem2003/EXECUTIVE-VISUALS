@@ -10,6 +10,17 @@ test("catalog contains only models with explicit text-to-video profiles",()=>{
  assert.ok(models.some(x=>x.id==="gemini_omni_flash_1.2"&&x.inputModes.includes("video-to-video")));
  assert.ok(!models.some(x=>x.id==="nano_banana_pro"));
 });
+test("Aleph 2.0 is catalogued as a source-video editing model with bounded duration and ratios",()=>{
+ const model=listRunwayVideoModels().find(item=>item.id==="aleph2");
+ assert.ok(model);
+ assert.ok(model.inputModes.includes("video-to-video"));
+ assert.equal(model.minDurationSeconds,2);
+ assert.equal(model.maxDurationSeconds,30);
+ const capabilities=getRunwayVideoCapabilities("aleph2");
+ assert.equal(capabilities.videoToVideo,true);
+ assert.deepEqual(capabilities.aspectRatios,["16:9","9:16","1:1","4:3","3:4","21:9"]);
+ assert.deepEqual(capabilities.resolutions,["provider_default"]);
+});
 test("Gemini Omni 1.2 exposes documented output tiers for text and first-frame generation",()=>{
  assert.deepEqual(buildRunwayVideoPayload({model:"gemini_omni_flash_1.2",prompt:"A cinematic city at dusk",durationSeconds:5,aspectRatio:"16:9",resolution:"4k"}),{
   model:"gemini_omni_flash_1.2",promptText:"A cinematic city at dusk",ratio:"3840:2160",duration:5
