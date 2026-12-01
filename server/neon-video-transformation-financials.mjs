@@ -49,13 +49,13 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    return Object.freeze({reserved:true,reservationId:row.reservation_id,creditReservationId:row.credit_reservation_id,
     reservedCredits:expectedCredits,availableCredits:Number(row.available_credits),replayed:row.replayed});
   },
-  async settle({job,taskId,providerTaskId,provider,model,actualCostMicros,currency,evidenceReference,evidenceId,evidenceType="provider_usage_reconciliation",lease}={}){
+  async settle({job,taskId,providerTaskId,provider,model,actualCostMicros,currency,evidenceReference,evidenceId,evidenceType="provider_task_cost",lease}={}){
    leaseArgs(job,lease);requiredId(taskId,"Transformation task ID");requiredText(providerTaskId,"Provider task ID",240);
    requiredText(provider,"Provider",100);requiredText(model,"Model",160);
    if(!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||! /^[A-Z]{3}$/.test(String(currency||"")))
     throw new Error("Transformation actual provider cost must be an exact non-negative amount in a valid currency.");
    requiredText(evidenceReference,"Provider usage evidence reference",1000);requiredText(evidenceId,"Provider usage evidence ID",1000);
-   if(evidenceType!=="provider_usage_reconciliation")throw new Error("Transformation settlement requires linked provider usage reconciliation evidence.");
+   if(evidenceType!=="provider_task_cost")throw new Error("Transformation settlement requires linked provider usage reconciliation evidence.");
    const actualCredits=quoteCustomerCredits({currency,amountMicros:actualCostMicros});
    if(!Number.isSafeInteger(actualCredits)||actualCredits<0)throw fail("Actual customer-credit settlement could not be quoted safely.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
    const proof={provider,model,providerTaskId,evidenceType,evidenceId,evidenceReference,
