@@ -2,6 +2,22 @@ import {createHash,randomUUID} from "node:crypto";
 
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function validateEvidenceBytes(bytes,contentType){
+ const starts=(values)=>values.every((value,index)=>bytes[index]===value);
+ if(contentType==="image/png"&&bytes.length>=8&&starts([137,80,78,71,13,10,26,10]))return;
+ if(contentType==="image/jpeg"&&bytes.length>=3&&starts([255,216,255]))return;
+ if(contentType==="image/webp"&&bytes.length>=12&&String.fromCharCode(...bytes.subarray(0,4))==="RIFF"&&String.fromCharCode(...bytes.subarray(8,12))==="WEBP")return;
+ if(contentType==="application/pdf"&&new TextDecoder().decode(bytes.subarray(0,5))==="%PDF-")return;
+ if(["text/plain","text/vtt","application/json"].includes(contentType)){
+  let value;
+  try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{throw fail("Evidence file is not valid UTF-8 text.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}
+  if(value.includes("\\u0000"))throw fail("Evidence text contains a NUL byte.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+  if(contentType==="text/vtt"&&!value.startsWith("WEBVTT"))throw fail("Evidence is not a valid WebVTT text file.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+  if(contentType==="application/json"){try{JSON.parse(value);}catch{throw fail("Evidence is not valid JSON.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}}
+  return;
+ }
+ throw fail("Evidence bytes do not match the declared supported media type.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+}
 
 export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  if(typeof runtime?.createOperatorReviewRepository!=="function")
@@ -43,6 +59,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
     throw fail("Evidence files must contain between 1 byte and 8 MiB.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
    const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/pdf":"pdf","text/plain":"txt","text/vtt":"vtt","application/json":"json"};
    if(!Object.hasOwn(extensions,contentType))throw fail("Evidence file type is not supported.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   validateEvidenceBytes(bytes,contentType);
    const digest=createHash("sha256").update(bytes).digest("hex");
    const evidenceId=randomUUID();
    const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
