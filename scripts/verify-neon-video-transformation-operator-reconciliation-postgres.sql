@@ -87,6 +87,20 @@ insert into executive_visuals.video_transformation_submission_operator_review_ev
  ('88888888-8888-4888-8888-888888888888','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved',
   'evidence://independent-review/verified',repeat('c',64),'Independent reviewer confirmed task identity.');
 
+-- Direct state changes cannot bypass the immutable unknown-receipt guard.
+do $
+begin
+ begin
+  update executive_visuals.video_transformation_submission_receipts
+   set state='submitted',provider_task_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    provider_accepted_at=clock_timestamp()
+   where id='77777777-7777-4777-8777-777777777777';
+  raise exception 'BATCH206_UNGUARDED_RECEIPT_TRANSITION_WAS_ALLOWED';
+ exception when others then
+  if sqlerrm<>'VIDEO_TRANSFORMATION_SUBMISSION_TERMINAL' then raise; end if;
+ end;
+end $;
+
 set local role executive_visuals_worker_login;
 do $$
 declare result record;
