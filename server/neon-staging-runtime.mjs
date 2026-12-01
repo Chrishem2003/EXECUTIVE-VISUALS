@@ -47,6 +47,7 @@ export async function createNeonStagingRuntime({
   transformationVisualQa = null,
   resolveTransformationActualCost = null,
   reserveTransformationCustomerCredits = null,
+  releaseTransformationCustomerCredits = null,
   settleTransformationCustomerCredits = null,
   authorizeTransformationJob = null,
   authorizeTransformationSubmit = null,
@@ -117,6 +118,10 @@ export async function createNeonStagingRuntime({
       : null;
     const reserveTransformationCredits = reserveTransformationCustomerCredits ||
       (args => financials.reserveTransformationCredits(args));
+    const releaseTransformationCredits = releaseTransformationCustomerCredits ||
+      (args => financials.releaseTransformationCredits({
+        taskId:args.taskId,jobId:args.jobId,evidence:args.evidence,lease:args.lease
+      }));
     const settleTransformationCredits = settleTransformationCustomerCredits ||
       (args => financials.settleTransformationCredits({
         taskId:args.taskId,jobId:args.jobId,actualCostMicros:args.actualCostMicros,currency:args.currency,
@@ -136,8 +141,8 @@ export async function createNeonStagingRuntime({
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof reserveTransformationCredits !== "function" || typeof settleTransformationCredits !== "function" ||
-        typeof quoteCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof reserveTransformationCredits !== "function" || typeof releaseTransformationCredits !== "function" ||
+        typeof settleTransformationCredits !== "function" || typeof quoteCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, the versioned customer-credit policy, credit reservation/settlement, authorization and a dedicated worker identity.");
     }
@@ -156,6 +161,7 @@ export async function createNeonStagingRuntime({
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
           reserveCustomerCredits: reserveTransformationCredits,
+          releaseCustomerCredits: releaseTransformationCredits,
           settleCustomerCredits: settleTransformationCredits,
           authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
         })
