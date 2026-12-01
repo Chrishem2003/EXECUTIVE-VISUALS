@@ -71,8 +71,9 @@ export function createRunwayCloudVideoAdapter({
   if (typeof ingestOutputs !== "function" || typeof resolveActualCost !== "function") {
     throw fail("Runway cloud adapter requires private output ingestion and an authoritative task-level billing resolver.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
-  if ((selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") && typeof assertActualCostReady !== "function") {
-    throw fail("Veo execution requires a live Enterprise task-billing readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
+  if ((selectedModel === "veo3.1" || selectedModel === "veo3.1_fast" || selectedModel === "aleph2") &&
+      typeof assertActualCostReady !== "function") {
+    throw fail("Veo and Aleph execution require a live authoritative usage-billing readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
 
   const assertEnabled = () => {
@@ -607,6 +608,7 @@ export function createRunwayCloudVideoAdapter({
         } else {
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
+        if (selectedModel === "aleph2") await assertActualCostReady();
         const submitted = await request("/video_to_video", {
           method: "POST", submission: true, body,
           ...(selectedModel === "aleph2" ? { runwayUsageTag: input.runwayUsageTag } : {})
