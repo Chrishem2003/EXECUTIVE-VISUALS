@@ -106,7 +106,7 @@ begin
   t.provider_task_id,p_actual_amount_micros,0,evidence_payload)
  returning id into receipt_id;
  return query select receipt_id,p_actual_amount_micros,overrun,false;
-end
+end;
 $function$;
 
 create or replace function executive_visuals.release_zero_cost_failed_video_transformation_credits_v1(
