@@ -83,7 +83,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_id uuid; v_inserted integer;
 BEGIN
- IF p_event_key IS NULL OR p_event_key !~ '^[a-f0-9]{64}$'
+ IF p_event_key IS NULL OR p_event_type IS NULL OR p_event_key !~ '^[a-f0-9]{64}$'
   OR p_event_type NOT IN ('dubbing_project_ready','dubbing_project_failed','dubbing_language_completed','dubbing_language_failed')
   OR p_provider_project_id IS NULL OR p_provider_project_id !~ '^[A-Za-z0-9_-]{1,120}$'
   OR (p_provider_language_id IS NOT NULL AND p_provider_language_id !~ '^[A-Za-z0-9_-]{1,120}$')
@@ -114,7 +114,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 BEGIN
- IF p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
+ IF p_worker_id IS NULL OR p_lease_seconds IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
   OR p_lease_seconds NOT BETWEEN 30 AND 900 THEN
   RAISE EXCEPTION 'DUBBING_WEBHOOK_CLAIM_INVALID' USING ERRCODE='22023';
  END IF;
