@@ -39,10 +39,16 @@ The dedicated worker implementation already exists:
 
 Batch 219 adds a non-network preflight function and CLI. It checks Render service type, staging environment, branch, auto-deploy state, worker gates, Neon project/branch/endpoint binding, pooled worker role, separate API/worker credentials, storage branch/bucket and cost approval. It never prints secrets.
 
-Run before a future deployment:
+Run the contract tests in CI:
 
 ```sh
 npm run verify:render-neon-worker
+```
+
+Run the environment preflight only after the proposed service metadata and protected staging variables have been populated:
+
+```sh
+npm run preflight:render-neon-worker
 ```
 
 Set these deployment metadata variables from the actual proposed Render configuration:
@@ -61,6 +67,6 @@ Remote provider execution additionally requires `RENDER_REMOTE_EXECUTION_APPROVE
 
 ## Current launch decision
 
-<badge>Not deployed</badge>
+**Deployment status: Not deployed.**
 
 No background worker service has been created. No paid compute, persistent disk, environment variable, credential, deployment or production setting has been changed. The next action is an owner cost decision and a separately reviewed Render service definition. The current staging and production web services remain untouched.
