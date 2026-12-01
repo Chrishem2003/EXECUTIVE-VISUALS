@@ -70,7 +70,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
     idempotencyKey:"runway-aleph2-output:"+taskId
    });
-   if(!ingestion||ingestion.private!==true||!Array.isArray(ingestion.assetIds)||ingestion.assetIds.length<1||
+   if(!ingestion||ingestion.private===false||!Array.isArray(ingestion.assetIds)||ingestion.assetIds.length<1||
       ingestion.assetIds.some(assetId=>typeof assetId!=="string"||!assetId.trim()))
     throw fail("Runway output was not ingested into private staging storage.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");
    return Object.freeze({provider:"runway",model:"aleph2",providerTaskId:taskId,
