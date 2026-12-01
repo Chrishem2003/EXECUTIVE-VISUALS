@@ -110,7 +110,7 @@ export function createCloudVideoTransformationExecutor({
     throw fail("Completed transformation task is missing its private output, cost or QA evidence.","TRANSFORMATION_TASK_LEDGER_CORRUPT");
    return {planId:plan.id,taskId:task.id,providerTaskId:task.providerTaskId||null,
     outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
-    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,replayed:true};
+    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,provider:task.provider,model:task.model,replayed:true};
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   const customerCreditQuote=input.customerCreditQuote||{};
