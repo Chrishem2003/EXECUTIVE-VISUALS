@@ -1,4 +1,5 @@
 import { evaluateSpeedCurve, sourceElapsedSeconds, type EditorialTimeline, type TimelineClip, type TimelineTrack } from "./timeline.ts";
+import { normalizeTimelineEffectLayers } from "./timeline-effect-stack.ts";
 
 export interface TimelinePlaybackItem {
   clipId: string;
@@ -124,9 +125,17 @@ export function timelineClipPreviewEffectValues(clip:Pick<TimelineClip,"metadata
     const parsed=Number(value);
     return Math.max(min,Math.min(max,Number.isFinite(parsed)?parsed:fallback));
   };
-  const brightness=bounded(effects.brightness,0,-0.5,0.5);
-  const contrast=bounded(effects.contrast,1,0.5,2);
-  const saturation=bounded(effects.saturation,1,0,2);
+  let brightness=bounded(effects.brightness,0,-0.5,0.5);
+  let contrast=bounded(effects.contrast,1,0.5,2);
+  let saturation=bounded(effects.saturation,1,0,2);
+  for(const layer of normalizeTimelineEffectLayers(effects.layers).filter(item=>item.enabled)){
+    brightness=brightness*layer.contrast+layer.brightness;
+    contrast*=layer.contrast;
+    saturation*=layer.saturation;
+  }
+  brightness=Math.max(-0.5,Math.min(0.5,brightness));
+  contrast=Math.max(0.5,Math.min(2,contrast));
+  saturation=Math.max(0,Math.min(2,saturation));
   return {brightness,contrast,saturation,intercept:0.5*(1-contrast)+brightness};
 }
 
