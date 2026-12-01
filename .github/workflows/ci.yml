@@ -58,6 +58,8 @@ jobs:
         run: npm run test:asset-tenant-isolation
       - name: Verify project asset authorization through real HTTP routes
         run: npm run verify:tenant-http
+      - name: Verify Render Neon worker deployment cost and safety preflight
+        run: npm run verify:render-neon-worker
       - name: Verify Neon worker release gate for video approval dispatch
         run: npm run test:video-approval-dispatch-selection
       - name: Verify opt-in embedded Neon staging worker lifecycle
