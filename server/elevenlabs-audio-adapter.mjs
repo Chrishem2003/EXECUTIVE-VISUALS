@@ -34,6 +34,7 @@ export function createElevenLabsAudioAdapter({
  claimDubbingCompletion,
  markDubbingState,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
+ webhookIds=String(process.env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").map(value=>value.trim()).filter(Boolean),
  rateCard,rateCards=(()=>{try{const records=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));if(!Array.isArray(records))return {};return records.filter(card=>card?.provider==="elevenlabs").reduce((out,card)=>{out[card.operation]??={};out[card.operation][card.model]=card;return out;},{});}catch{return {};}})(),
  timeoutMs=60000
 }={}){
@@ -213,7 +214,9 @@ export function createElevenLabsAudioAdapter({
     throw fail("Dubbing requires verified source-media duration from private asset metadata.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    const selectedRateCard=rateCardFor("dubbing.create","dubbing_v2");
    if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))throw fail("A verified, versioned ElevenLabs dubbing rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
-   const input={sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,ownerId,projectId,sourceAudioSeconds};
+   if(!Array.isArray(webhookIds)||webhookIds.length>3||new Set(webhookIds).size!==webhookIds.length||webhookIds.some(value=>typeof value!=="string"||!/^[a-zA-Z0-9_-]{1,120}$/.test(value)))
+    throw fail("Dubbing webhook subscriptions must contain at most three unique configured workspace webhook IDs.","ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID");
+   const input={sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,ownerId,projectId,sourceAudioSeconds,webhookIds};
    const stableKey=typeof idempotencyKey==="string"&&idempotencyKey.trim()?bounded(idempotencyKey,200,"Idempotency key"):null;
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
    const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
@@ -222,7 +225,7 @@ export function createElevenLabsAudioAdapter({
    try{
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
     if(!journal?.created)throw fail("Dubbing request was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
-    const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);
+    const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);for(const webhookId of webhookIds)form.append("webhook_ids",webhookId);
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
     providerCreated=true;
     const providerProjectId=safeId(payload.project_id),languageId=safeId(payload.language_ids?.[0]);
