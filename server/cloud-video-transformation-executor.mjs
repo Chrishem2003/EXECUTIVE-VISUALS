@@ -194,7 +194,7 @@ export function createCloudVideoTransformationExecutor({
     try{await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_RECEIPT_PERSISTENCE_UNKNOWN"},lease);}catch{}
     throw fail("Provider accepted a task but its immutable receipt could not be persisted; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
    }
-   if(!durableReceipt||durableReceipt.usageTag!==submission.usageTag)
+   if(!durableReceipt||durableReceipt.conflict===true||durableReceipt.usageTag!==submission.usageTag)
     throw fail("Provider task ID did not match its immutable usage-tag submission identity.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
    if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
