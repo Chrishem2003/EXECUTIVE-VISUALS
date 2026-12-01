@@ -49,14 +49,14 @@ test("never treats estimatedCost on pending or running tasks as actual billing",
    error=>error.code==="RUNWAY_TASK_BILLING_INPUT_INVALID");
  }
  await assert.rejects(()=>resolve({input,task:task({status:"succeeded",cost:undefined,estimatedCost:{credits:224}}),providerTaskId:id}),
-  error=>error.code==="RUNWAY_TASK_COST_NOT_READY");
+  error=>error.code==="VIDEO_PROVIDER_POLL_DEFERRED");
 });
 
 test("rejects malformed final costs and missing authoritative task timestamps",async()=>{
  const resolve=resolver();
  for(const cost of [{credits:-1},{credits:1.5},{credits:"224"},null,undefined]){
   await assert.rejects(()=>resolve({input,task:task({cost}),providerTaskId:id}),
-   error=>error.code==="RUNWAY_TASK_COST_NOT_READY");
+   error=>error.code==="VIDEO_PROVIDER_POLL_DEFERRED");
  }
  await assert.rejects(()=>resolve({input,task:task({createdAt:null}),providerTaskId:id}),
   error=>error.code==="RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
