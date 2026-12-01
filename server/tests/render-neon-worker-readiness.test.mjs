@@ -4,13 +4,13 @@ import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness
 
 const baseEnv={
  NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true",
- NEON_STAGING_BRANCH_NAME:"staging",NEON_STAGING_PROJECT_ID:"hidden-boat-85273783",
- NEON_STAGING_BRANCH_ID:"br-rapid-cherry-bemy096c",NEON_STAGING_ENDPOINT_ID:"ep-floral-bird-bew4kq75",
+ NEON_STAGING_BRANCH_NAME:"staging",NEON_STAGING_PROJECT_ID:"test-project-219",
+ NEON_STAGING_BRANCH_ID:"br-test-staging-219",NEON_STAGING_ENDPOINT_ID:"ep-test-staging-219",
  NEON_STAGING_DATABASE_NAME:"executive_visuals",
- NEON_DATABASE_URL:"postgresql://executive_visuals_api_login:api-secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
- NEON_WORKER_DATABASE_URL:"postgresql://executive_visuals_worker_login:worker-secret@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+ NEON_DATABASE_URL:"postgresql://executive_visuals_api_login:api-secret@ep-test-staging-219-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+ NEON_WORKER_DATABASE_URL:"postgresql://executive_visuals_worker_login:worker-secret@ep-test-staging-219-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
  NEON_STORAGE_ACCESS_KEY_ID:"api-key-id",NEON_STORAGE_SECRET_ACCESS_KEY:"api-storage-secret",
- NEON_WORKER_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+ NEON_WORKER_STORAGE_ENDPOINT:"https://br-test-staging-219.storage.c-9.us-east-2.aws.neon.tech",
  NEON_WORKER_STORAGE_REGION:"us-east-2",NEON_WORKER_STORAGE_ACCESS_KEY_ID:"worker-key-id",
  NEON_WORKER_STORAGE_SECRET_ACCESS_KEY:"worker-storage-secret",NEON_WORKER_STORAGE_BUCKET:"executive-visuals-media"
 };
