@@ -23,7 +23,7 @@ function fixture(){
 }
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
- const result=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},signal:new AbortController().signal,idempotencyKey:"task-1",
+ const result=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},request:{...request,outputFormat:"prores"},signal:new AbortController().signal,idempotencyKey:"task-1",
   request:{prompt:"Replace the car with a blue electric car",durationSeconds:8,
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
    keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
