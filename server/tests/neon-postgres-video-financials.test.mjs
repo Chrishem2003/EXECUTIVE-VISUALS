@@ -47,7 +47,7 @@ test("transformation reservation release requires a verified no-submission evide
  }}});
  const receipt=await f.releaseTransformationCredits({
   taskId:id,jobId:id,lease:{jobId:id,workerId:"worker-a",leaseToken:id},
-  evidence:{evidenceType:"verified_no_submission",evidenceId:"provider-check",evidenceReference:"no-task"}
+  evidence:{evidenceType:"verified_no_submission",evidenceId:"provider-check",evidenceReference:"no-task",providerRejectionCode:"RUNWAY_REQUEST_REJECTED"}
  });
  assert.deepEqual(receipt,{released:true,ledgerEntryId:id,balance:500,replayed:false});
  assert.match(call.sql,/release_video_transformation_customer_credits_v1/);
