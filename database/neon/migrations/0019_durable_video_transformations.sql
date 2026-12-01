@@ -128,7 +128,7 @@ begin
  get diagnostics inserted=row_count;
  select * into existing from executive_visuals.video_transformation_plans
   where owner_id=p_owner_id and idempotency_key=p_idempotency_key for update;
- if not found or existing.id<>p_id or existing.project_id<>p_project_id or existing.source_asset_id<>p_source_asset_id
+ if not found or existing.project_id<>p_project_id or existing.source_asset_id<>p_source_asset_id
   or existing.request_hash<>p_request_hash or existing.operation<>p_operation or existing.prompt<>p_prompt
   or existing.duration_seconds<>p_duration_seconds or existing.reference_asset_ids<>p_reference_asset_ids
   or existing.preservation<>p_preservation or existing.subject_consent_confirmed<>p_subject_consent_confirmed then
@@ -214,7 +214,7 @@ end $$;
 create or replace function executive_visuals.transition_video_transformation_task_v1(
  p_task_id uuid,p_job_id uuid,p_worker_id text,p_lease_token uuid,p_expected_state text,p_next_state text,
  p_provider_task_id text default null,p_provider text default null,p_model text default null,
- p_error_code text default null
+ p_error_code text default null,p_provider_status text default null
 ) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformation_tasks%rowtype;
 begin
@@ -236,7 +236,7 @@ begin
  end if;
  update executive_visuals.video_transformation_tasks set state=p_next_state,
   provider_task_id=coalesce(p_provider_task_id,provider_task_id),provider=coalesce(p_provider,provider),
-  model=coalesce(p_model,model),error_code=case when p_error_code is null then error_code else left(p_error_code,100) end,
+  model=coalesce(p_model,model),provider_status=case when p_provider_status is null then provider_status else left(p_provider_status,40) end,error_code=case when p_error_code is null then error_code else left(p_error_code,100) end,
   updated_at=clock_timestamp(),completed_at=case when p_next_state='failed' then clock_timestamp() else completed_at end
  where id=p_task_id;
  return true;
@@ -285,7 +285,7 @@ revoke all on function executive_visuals.create_video_transformation_plan_v1(uui
 revoke all on function executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text) from public;
 revoke all on function executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid) from public;
 revoke all on function executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text) from public;
-revoke all on function executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text) from public;
+revoke all on function executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text) from public;
 revoke all on function executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text) from public;
 revoke all on function executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid) from public;
 
