@@ -147,7 +147,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
         Object.assign(output,{status:result.status,provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,operation:result.operation});
       }else if(node.kind==="audio.transcribe"||node.kind==="voice.transcribe"){
-        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.media??values.audio??values.video,"Private source asset ID",160);
         const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,diarize:config.diarize!==false,numSpeakers:config.numSpeakers,tagAudioEvents:config.tagAudioEvents!==false,estimate,signal,idempotencyKey});
         if(!result||result.provider!=="elevenlabs"||result.operation!=="speech_to_text.transcribe"||result.settlement?.settled!==true||typeof result.transcript!=="string"||!Array.isArray(result.words)){
           throw blocked("Transcription was not verified and financially settled.","WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
@@ -156,7 +156,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const segments=transcriptSegments(result.words);
         Object.assign(output,{text:result.transcript,transcript:result.transcript,segments,words:result.words,sourceAudio:sourceAssetId,sourceAssetId,language:result.languageCode,languageCode:result.languageCode,languageProbability:result.languageProbability,provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
       }else if(node.kind==="audio.align"){
-        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.media??values.audio??values.video,"Private source asset ID",160);
         const text=requiredText(config.text??values.text??values.transcript,"Alignment transcript",200000);
         const result=await audioAdapter.alignAudio({ownerId,projectId,sourceAssetId,text,estimate,signal,idempotencyKey});
         if(!result||result.provider!=="elevenlabs"||result.operation!=="forced_alignment.create"||result.settlement?.settled!==true||!Array.isArray(result.words)||!result.words.length){
@@ -175,7 +175,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         output=outputFor(node,result.assetId);
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
       }else{
-        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.media??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
           sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey});
