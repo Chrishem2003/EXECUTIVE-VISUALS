@@ -158,7 +158,7 @@ test("creates a one-time submission intent and binds the provider task ID to the
   if(sql.includes("begin_video_transformation_submission_v1"))return{rows:[{attempt_id:"823e4567-e89b-42d3-a456-426614174000",usage_tag:"evjob:"+job,state:"dispatching",replayed:false,conflict:false}]};
   if(sql.includes("record_video_transformation_provider_receipt_v1"))return{rows:[{receipt_id:"923e4567-e89b-42d3-a456-426614174000",usage_tag:"evjob:"+job,replayed:false,conflict:false}]};
   return{rows:[{changed:true}]};
- }}}});
+ }}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  const intent=await repository.tasks.beginSubmission(task,{provider:"runway",model:"aleph2",idempotencyKey:task,lease:worker});
