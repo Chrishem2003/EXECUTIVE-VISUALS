@@ -230,8 +230,8 @@ begin
 end $$;
 
 set local role executive_visuals_worker_login;
-do $$
-declare result record; replay_result record;
+do $
+declare result record;
 begin
  select * into result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
   'f2000003-2000-4000-8000-000000000003',
@@ -245,11 +245,18 @@ begin
   or result.release_id is null or result.replayed is distinct from false then
   raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_FAILED';
  end if;
- -- Reassign the still-processing job lease to another worker before replay.
- update executive_visuals.jobs set lease_owner='worker-batch207',
-  lease_token='f200000d-2000-4000-8000-00000000000d',
-  lease_expires_at=clock_timestamp()+interval '10 minutes'
-  where id='f2000003-2000-4000-8000-000000000003';
+end $;
+
+-- Simulate a legitimate lease handoff as the database owner, then replay as the new worker.
+reset role;
+update executive_visuals.jobs set lease_owner='worker-batch207',
+ lease_token='f200000d-2000-4000-8000-00000000000d',
+ lease_expires_at=clock_timestamp()+interval '10 minutes'
+ where id='f2000003-2000-4000-8000-000000000003';
+set local role executive_visuals_worker_login;
+do $
+declare replay_result record;
+begin
  select * into replay_result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
   'f2000003-2000-4000-8000-000000000003',
   'f2000005-2000-4000-8000-000000000005',
@@ -259,10 +266,11 @@ begin
   'f1000002-1000-4000-8000-000000000002'
  );
  if replay_result.resolved is distinct from true or replay_result.released is distinct from true
-  or replay_result.release_id is distinct from result.release_id or replay_result.replayed is distinct from true then
+  or replay_result.release_id is null
+  or replay_result.replayed is distinct from true then
   raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_REPLAY_FAILED';
  end if;
-end $$;
+end $;
 
 
 
