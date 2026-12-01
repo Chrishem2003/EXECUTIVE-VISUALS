@@ -92,6 +92,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
     const context={jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId};
     taskContext.set(row.task_id,context);
     let persisted=await getTask(row.task_id,context);
+    let approvedAbsenceResolution=null;
     if(!persisted||persisted.id!==row.task_id)
      throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
     if(["submitting","submission_unknown"].includes(persisted.state)&&!persisted.providerTaskId){
@@ -105,7 +106,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
       if(reconciled.reconciled===true)persisted=await getTask(row.task_id,context);
       else{
        const absence=await this.resolveApprovedProviderAbsence(row.task_id,lease);
-       if(absence.resolved===true)persisted=await getTask(row.task_id,context);
+       if(absence.resolved===true){approvedAbsenceResolution=absence;persisted=await getTask(row.task_id,context);}
       }
      }
     }
@@ -116,7 +117,8 @@ export function createNeonVideoTransformationRepository({pool}={}){
      outputAssetId:persisted.outputAssetId||row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
      qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null,
-     errorCode:persisted.errorCode??null});
+     errorCode:persisted.errorCode??null,customerCreditsReleased:approvedAbsenceResolution?.released===true,
+     customerCreditReleaseId:approvedAbsenceResolution?.releaseId??null});
    },
    async getSubmissionReceipt(taskId,lease){
     id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
