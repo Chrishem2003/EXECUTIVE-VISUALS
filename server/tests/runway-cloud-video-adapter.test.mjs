@@ -125,7 +125,7 @@ test("refuses terminal Runway responses without final cost and creation-time evi
   const adapter = createRunwayCloudVideoAdapter({
     ...base, fetchImpl: async () => new Response(JSON.stringify({ id, status: "SUCCEEDED", output: [output] }))
   });
-  await assert.rejects(() => adapter.getStatus(id), error => error.code === "RUNWAY_TASK_COST_NOT_READY");
+  await assert.rejects(() => adapter.getStatus(id), error => error.code === "VIDEO_PROVIDER_POLL_DEFERRED");
 });
 
 test("exposes terminal task-cost readiness for governed transformation preflight", async () => {
