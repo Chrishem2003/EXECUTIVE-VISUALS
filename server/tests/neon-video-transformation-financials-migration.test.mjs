@@ -26,7 +26,7 @@ test("transformation financial migration uses fenced worker-only security-define
  assert.match(sql,/rolling_24h_request_limit/);
  assert.match(sql,/VIDEO_TRANSFORMATION_CUSTOMER_CREDIT_QUOTE_MISMATCH/);
  assert.match(sql,/VIDEO_TRANSFORMATION_CUSTOMER_CREDIT_SETTLEMENT_POLICY_MISMATCH/);
- assert.match(sql,/evidenceType','')<>'provider_task_cost'/);
+ assert.ok(sql.includes("coalesce(p_evidence->>'evidenceType','')<>'provider_task_cost'"));
  assert.match(sql,/reserved_amount\+policy_row\.spent_amount\+provider_amount>policy_row\.spend_limit_amount/);
  assert.match(sql,/spent_amount=spent_amount\+\(p_actual_amount_micros::numeric\/1000000\)/);
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/);
