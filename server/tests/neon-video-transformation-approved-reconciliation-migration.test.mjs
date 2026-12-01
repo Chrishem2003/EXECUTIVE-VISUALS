@@ -49,3 +49,8 @@ test("unknown submission receipts can only advance through the scoped reconcilia
  assert.match(migration,/old\.state='unknown' and new\.state='submitted'/);
  assert.match(migration,/VIDEO_TRANSFORMATION_SUBMISSION_TERMINAL/);
 });
+
+
+test("fails closed when the privileged reconciliation transaction flag is absent",()=>{
+ assert.match(migration,/coalesce\(current_setting\('executive_visuals\.operator_reconciliation',true\),'off'\)='on'/);
+});
