@@ -197,3 +197,16 @@ test("runtime composes the Neon webhook inbox and tenant-scoped task repository 
  for(const method of ["claimDubbingWebhookEvent","enqueueDubbingWebhookEvent","recordDubbingSubmission","persistDubbingTask","getDubbingTask","resolveDubbingProject","claimDubbingCompletion","markDubbingState","findDubbingTaskByProviderIds","markDubbingProjectState","markDubbingTaskState","claimDubbingReconciliationBatch","finishDubbingReconciliationTask"])
   assert.equal(typeof runtime.repository[method],"function",method);
 });
+
+
+test("polling reconciliation restores project readiness when the ready webhook was missed",async()=>{
+ const repository=eventRepository();
+ repository.claimDubbingReconciliationBatch=async()=>[{id:"task-ready",provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,languageId,lease_token:"lease-2"}];
+ const worker=createElevenLabsDubbingWorker({
+  workerId:"dubbing-worker-1",repository,
+  audioAdapter:{provider:"elevenlabs",getDubbingStatus:async()=>({projectStatus:"ready",status:"processing",outputsAvailable:false}),completeDubbing:async()=>({})}
+ });
+ const result=await worker.runReconciliationCycle();
+ assert.equal(result.results[0].status,"processing");
+ assert.equal(repository.projectStates[0].state,"ready");
+});
