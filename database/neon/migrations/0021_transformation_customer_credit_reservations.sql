@@ -53,6 +53,9 @@ begin
    or r.idempotency_key<>p_idempotency_key then
    raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_CONFLICT' using errcode='23505';
   end if;
+  if r.state='released' then
+   raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_RELEASED' using errcode='40001';
+  end if;
   select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
   return query select r.id,r.reserved_credits,balance_now,true; return;
  end if;
