@@ -20,7 +20,7 @@ Apply only to the explicitly approved, isolated Neon staging branch after migrat
 
 1. Dispatch obtains a fresh non-billable provider quote and a server-calculated customer-credit quote using the configured `NEON_CUSTOMER_CREDITS_PER_USD` policy.
 2. The worker reserves customer credits against the approved provider-cost ceiling before the provider submission transition.
-3. After private output publication, visual QA and authoritative provider usage reconciliation, the worker settles actual customer credits using the same policy and stores the provider-cost evidence.
+3. After private output publication, visual QA and authoritative terminal Runway task-cost reconciliation, the worker settles actual customer credits using the same policy and stores the provider-task receipt digest.
 4. A retry uses the same job/task/idempotency identities. A verified pre-submission rejection can release the hold. An ambiguous or already-submitted task remains reserved for reconciliation.
 
 The customer-credit conversion is a staging policy, not a published commercial price or margin guarantee. Provider cost and customer-credit units remain separate.
