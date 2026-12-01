@@ -1754,7 +1754,7 @@ export function createAppServer() {
           updatedAt:job.updatedAt,completedAt:job.completedAt,
           output:job.status==="succeeded"?{
             assetIds:Array.isArray(output.assetIds)?output.assetIds:(output.outputAssetId?[output.outputAssetId]:[]),
-            outputAssetId:output.outputAssetId||null,taskId:output.taskId||null,providerTaskId:output.providerTaskId||null,
+            outputAssetId:output.outputAssetId||null,taskId:output.taskId||null,
             provider:output.provider||null,model:output.model||null,actualAmount:output.actualAmount??null,
             actualCostMicros:output.actualCostMicros??null,currency:output.currency||null,qaEvidenceId:output.qaEvidenceId||null
           }:null,
