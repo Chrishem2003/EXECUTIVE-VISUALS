@@ -72,8 +72,28 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    return Object.freeze({settled:true,settlementId:row.settlement_id,ledgerEntryId:row.ledger_entry_id||null,
     balance:Number(row.balance),adjustment:Number(row.adjustment),actualCredits,replayed:row.replayed});
   },
-  async releaseUnsubmitted({job,lease,code,taskId=null}={}){
-   leaseArgs(job,lease);requiredText(code,"No-submission failure code",100);
+  async recordTerminalCost({job,taskId,providerTaskId,provider,model,providerStatus,actualCostMicros,currency="USD",evidenceReference,evidenceId,lease}={}){
+   leaseArgs(job,lease);requiredId(taskId,"Transformation task ID");requiredText(providerTaskId,"Provider task ID",240);
+   requiredText(provider,"Provider",100);requiredText(model,"Model",160);
+   if(!["failed","cancelled","canceled","succeeded"].includes(String(providerStatus||"").toLowerCase())||
+      !Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||currency!=="USD")
+    throw new Error("Terminal provider cost requires a supported task state and exact non-negative USD amount.");
+   requiredText(evidenceReference,"Provider task cost evidence reference",1000);
+   requiredText(evidenceId,"Provider task cost evidence ID",1000);
+   const proof={evidenceType:"provider_task_cost",providerTaskId,provider,model,
+    status:String(providerStatus).toLowerCase(),currency,evidenceReference,evidenceId};
+   const result=await query("select * from executive_visuals.record_video_transformation_terminal_cost_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7::bigint,$8::jsonb)",
+    [job.id,taskId,lease.workerId,lease.leaseToken,job.owner_id,job.project_id,actualCostMicros,JSON.stringify(proof)]);
+   const row=result.rows?.[0];
+   if(!row||!UUID.test(String(row.cost_receipt_id||""))||
+      Number(row.actual_amount_micros)!==actualCostMicros||
+      !Number.isSafeInteger(Number(row.budget_overrun_micros))||typeof row.replayed!=="boolean")
+    throw fail("Terminal provider-cost recording returned an invalid durable receipt.","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   return Object.freeze({recorded:true,costReceiptId:row.cost_receipt_id,actualCostMicros,
+    budgetOverrunMicros:Number(row.budget_overrun_micros),replayed:row.replayed});
+  },
+  async releaseVerified({job,lease,code,taskId=null}={}){
+   leaseArgs(job,lease);requiredText(code,"Verified failure code",100);
    if(taskId!==null)requiredId(taskId,"Transformation task ID");
    const proof={evidenceType:"verified_no_submission",evidenceId:code,
     evidenceReference:"video-transformation-no-submission:"+job.id};
@@ -83,12 +103,27 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    if(!row||typeof row.released!=="boolean"||!Number.isSafeInteger(Number(row.balance))||
       row.release_id!==null&&!UUID.test(String(row.release_id||"")))
     throw fail("Transformation pre-submission credit release returned an invalid receipt.","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
-   return Object.freeze({released:row.released,releaseId:row.release_id||null,balance:Number(row.balance)});
+   if(row.released)return Object.freeze({released:true,releaseId:row.release_id||null,balance:Number(row.balance),reason:"verified_no_submission"});
+   const zeroProof={evidenceType:"verified_zero_provider_cost",evidenceId:code,
+    evidenceReference:"video-transformation-zero-provider-cost:"+job.id};
+   const zero=await query("select * from executive_visuals.release_zero_cost_failed_video_transformation_credits_v1($1::uuid,$2,$3::uuid,$4::uuid,$5::uuid,$6::jsonb)",
+    [job.id,lease.workerId,lease.leaseToken,job.owner_id,job.project_id,JSON.stringify(zeroProof)]);
+   const zeroRow=zero.rows?.[0];
+   if(!zeroRow||typeof zeroRow.released!=="boolean"||!Number.isSafeInteger(Number(zeroRow.balance))||
+      zeroRow.release_id!==null&&!UUID.test(String(zeroRow.release_id||"")))
+    throw fail("Verified zero-cost credit release returned an invalid receipt.","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   return Object.freeze({released:zeroRow.released,releaseId:zeroRow.release_id||null,
+    balance:Number(zeroRow.balance),replayed:zeroRow.replayed===true,
+    reason:zeroRow.released?"verified_zero_provider_cost":null});
   },
   async checkReadiness(){
-   const result=await query("select * from executive_visuals.get_video_transformation_financial_readiness_v1()");
-   const row=result.rows?.[0]||{};
-   return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
+   const [base,failure]=await Promise.all([
+    query("select * from executive_visuals.get_video_transformation_financial_readiness_v1()"),
+    query("select * from executive_visuals.get_video_transformation_failure_reconciliation_readiness_v1()")
+   ]);
+   const baseRow=base.rows?.[0]||{},failureRow=failure.rows?.[0]||{};
+   return Object.freeze({ready:Object.values(baseRow).every(value=>value===true)&&Object.values(failureRow).every(value=>value===true),
+    ...baseRow,...failureRow});
   }
  });
 }

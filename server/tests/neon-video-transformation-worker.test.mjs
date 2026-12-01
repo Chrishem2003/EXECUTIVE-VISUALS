@@ -42,6 +42,7 @@ function fixture(overrides={}){
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
   reserveCustomerCredits:async()=>({reserved:true}),
+  recordTerminalCost:async args=>{calls.push(["record-terminal-cost",args]);return{recorded:true,costReceiptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",actualCostMicros:args.actualCostMicros,budgetOverrunMicros:0,replayed:false};},
   settleCustomerCredits:async()=>({settled:true,settlementId:"99999999-9999-4999-8999-999999999999",ledgerEntryId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}),
   releaseCustomerCredits:async()=>({released:false}),
   authorizeJob:async()=>true,authorizeSubmit:async()=>true,workerId:"worker-a",env,
@@ -82,6 +83,41 @@ test("refuses to execute when owner/project authorization fails",async()=>{
  const result=await activeWorker.runCycle();assert.equal(result.status,"blocked");
  assert.equal(calls.some(x=>x[0]==="quarantine"),true);
 });
+
+test("records failed provider task cost and releases customer credits only for verified zero-cost receipts",async()=>{
+ const {calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.adapters.test.poll=async()=>({id:"provider-task",taskId:"provider-task",status:"FAILED",provider:"test-provider",model:"test-model",
+  cost:{credits:0},createdAt:"2026-12-01T10:00:00.000Z"});
+ deps.resolveActualCost=async()=>({actualCostMicros:0,currency:"USD",evidenceId:"zero-cost-evidence"});
+ let released=false;
+ deps.releaseCustomerCredits=async()=>{released=true;return{released:true,releaseId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc"};};
+ const activeWorker=createNeonVideoTransformationWorker(deps);
+ const result=await activeWorker.runCycle();
+ assert.equal(result.status,"failed");
+ const recorded=calls.find(x=>x[0]==="record-terminal-cost");
+ assert.ok(recorded);
+ assert.equal(recorded[1].providerStatus,"failed");
+ assert.equal(recorded[1].actualCostMicros,0);
+ assert.equal(released,true);
+});
+
+test("quarantines non-zero failed provider costs while preserving the customer-credit hold",async()=>{
+ const {calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.adapters.test.poll=async()=>({id:"provider-task",taskId:"provider-task",status:"FAILED",provider:"test-provider",model:"test-model",
+  cost:{credits:56},createdAt:"2026-12-01T10:00:00.000Z"});
+ deps.resolveActualCost=async()=>({actualCostMicros:560000,currency:"USD",evidenceId:"nonzero-cost-evidence"});
+ let releaseAttempted=false;
+ deps.releaseCustomerCredits=async()=>{releaseAttempted=true;return{released:false};};
+ const activeWorker=createNeonVideoTransformationWorker(deps);
+ const result=await activeWorker.runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"VIDEO_TRANSFORM_CUSTOMER_RESOLUTION_REQUIRED");
+ assert.equal(calls.some(x=>x[0]==="record-terminal-cost"),true);
+ assert.equal(releaseAttempted,true);
+});
+
 test("requires all explicit staging and remote execution gates",()=>{
  const {deps}=fixture();assert.throws(()=>createNeonVideoTransformationWorker({...deps,env:{...env,VIDEO_GATEWAY_ALLOW_REMOTE:"false"}}),/explicit staging, worker and remote-execution gates/);
 });
