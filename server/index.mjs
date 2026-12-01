@@ -1364,6 +1364,56 @@ export function createAppServer() {
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
         }
+        if(path==="/api/admin/operations/transformations/failed-credit-holds"&&req.method==="GET"){
+          if(!isRecentOwnerAal2(user)){fail(res,403,"RECENT_OWNER_MFA_REQUIRED","Reviewing failed-task customer-credit holds requires a recent owner AAL2 challenge.");return;}
+          const transformationFinancials=neonStagingApprovalRuntime.runtime?.videoTransformationFinancials;
+          if(!neonStagingApprovalRuntime.enabled||!transformationFinancials?.listPendingFailedCustomerCreditResolutions){
+            fail(res,503,"TRANSFORMATION_FINANCIAL_ADMIN_NOT_READY","The Neon transformation financial admin API is not configured; no financial action was taken.");return;
+          }
+          try{
+            const readiness=await transformationFinancials.checkReadiness();
+            if(readiness.ready!==true){fail(res,503,"TRANSFORMATION_FINANCIAL_ADMIN_NOT_READY","Transformation financial RPC readiness is incomplete.");return;}
+            const limit=Number(url.searchParams.get("limit")||50);
+            const holds=await transformationFinancials.listPendingFailedCustomerCreditResolutions({limit});
+            audit(db,user.id,"admin.transformation_credit_holds.view","financial_queue","failed-transformation-credit-holds",{count:holds.length});
+            send(res,200,{holds,generatedAt:now()},cors);return;
+          }catch(error){
+            fail(res,Number(error.status)||503,String(error.code||"TRANSFORMATION_FINANCIAL_ADMIN_UNAVAILABLE"),String(error.message||"Failed transformation credit holds could not be loaded."));return;
+          }
+        }
+        const transformationResolutionMatch=path.match(/^\\/api\\/admin\\/operations\\/transformations\\/([0-9a-f-]{36})\\/resolve-customer-credits$/i);
+        if(transformationResolutionMatch&&req.method==="POST"){
+          if(!isRecentOwnerAal2(user)){fail(res,403,"RECENT_OWNER_MFA_REQUIRED","Resolving failed-task customer credits requires a recent owner AAL2 challenge.");return;}
+          if(!rateAllowed("admin-transformation-credit-resolution:"+user.id,5,60_000)){
+            fail(res,429,"ADMIN_FINANCIAL_ACTION_RATE_LIMITED","Too many transformation credit resolutions were submitted. Wait before trying again.");return;
+          }
+          const transformationFinancials=neonStagingApprovalRuntime.runtime?.videoTransformationFinancials;
+          if(!neonStagingApprovalRuntime.enabled||!transformationFinancials?.resolveFailedCustomerCredits){
+            fail(res,503,"TRANSFORMATION_FINANCIAL_ADMIN_NOT_READY","The Neon transformation financial admin API is not configured; no financial action was taken.");return;
+          }
+          const body=await readJson(req,8*1024);
+          const resolution=String(body.resolution||"");
+          const reason=String(body.reason||"").trim();
+          const idempotencyKey=String(req.headers["idempotency-key"]||body.idempotencyKey||"");
+          if(!["charge_actual_cost","refund_all"].includes(resolution)||reason.length<8||reason.length>500||idempotencyKey.length<16||idempotencyKey.length>200){
+            fail(res,400,"TRANSFORMATION_CREDIT_RESOLUTION_INVALID","Choose a supported resolution, provide an 8–500 character reason and a valid idempotency key.");return;
+          }
+          try{
+            const readiness=await transformationFinancials.checkReadiness();
+            if(readiness.ready!==true){fail(res,503,"TRANSFORMATION_FINANCIAL_ADMIN_NOT_READY","Transformation financial RPC readiness is incomplete.");return;}
+            const result=await transformationFinancials.resolveFailedCustomerCredits({
+              jobId:transformationResolutionMatch[1],actorId:user.id,resolution,reason,idempotencyKey
+            });
+            audit(db,user.id,"admin.transformation_customer_credit_resolution","video_transformation_job",transformationResolutionMatch[1],{
+              resolution,reason,resolutionId:result.resolutionId,chargedCredits:result.chargedCredits,
+              refundedCredits:result.refundedCredits,providerCostMicros:result.providerCostMicros,
+              budgetOverrunMicros:result.budgetOverrunMicros,replayed:result.replayed
+            });
+            send(res,200,{resolution:result},cors);return;
+          }catch(error){
+            fail(res,Number(error.status)||409,String(error.code||"TRANSFORMATION_CREDIT_RESOLUTION_FAILED"),String(error.message||"Customer-credit resolution failed; the reservation remains unchanged."));return;
+          }
+        }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
         }
