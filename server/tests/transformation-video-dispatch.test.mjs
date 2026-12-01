@@ -98,7 +98,7 @@ test("transformation submission refuses stale prices, missing queue release and 
  let calls=0;
  const dispatch=createTransformationVideoDispatch({
   db,getSubmitDispatch:()=>null,getProviderCatalog:()=>providerCatalog,
-  getPricingCatalog:()=>pricingCatalog.map(item=>({...item,ratesPerSecond:{provider_default:0.2}})),now
+  getPricingCatalog:()=>pricingCatalog.map(item=>({...item,ratesPerSecond:{provider_default:0.11}})),now
  });
  const stale=await dispatch.submit({ownerId:owner,projectId:project,plan:makePlan(),sourceMetadata});
  assert.equal(stale.status,409);
