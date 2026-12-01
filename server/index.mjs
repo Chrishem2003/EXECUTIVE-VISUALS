@@ -54,6 +54,7 @@ import { verifyC2paAsset } from "./c2pa-verification.mjs";
 import { captureReviewAssetVersion, reviewAssetVersionStatus } from "./review-asset-version.mjs";
 import { ensureTransformationPlanSchema, createTransformationPlan, approveTransformationPlan, listTransformationPlans, getTransformationPlan } from "./transformation-plans.mjs";
 import { createTransformationVideoDispatch } from "./transformation-video-dispatch.mjs";
+import { createNeonTransformationApi } from "./neon-transformation-api.mjs";
 import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, revokeSupabaseSessionGlobally, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
@@ -485,6 +486,30 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const neonTransformationApi=neonStagingApprovalRuntime.enabled?createNeonTransformationApi({
+ repository:neonStagingApprovalRuntime.runtime.videoTransformations,
+ authorizeProjectWrite:async({ownerId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId,projectId});
+   return ["owner","editor"].includes(access?.accessRole);
+  }
+  return canWriteProject(db,ownerId,projectId);
+ },
+ authorizeProjectRead:async({ownerId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId,projectId});
+   return ["owner","editor","reviewer","viewer"].includes(access?.accessRole);
+  }
+  return Boolean(getProjectAccess(db,ownerId,projectId)?.access_role);
+ },
+ resolveAsset:async({ownerId,projectId,assetId})=>{
+  const asset=getAccessibleAsset(db,ownerId,assetId,true);
+  if(!asset||asset.project_id!==projectId)return null;
+  return {id:asset.id,projectId:asset.project_id,mediaType:asset.media_type};
+ }
+}):null;
 const neonStagingReadinessProbe=await createNeonStagingReadinessProbe({env:process.env});
 const neonStagingPersistenceReadiness=neonStagingReadinessProbe.enabled
  ?await neonStagingReadinessProbe.checkReadiness().catch(error=>({
@@ -1593,18 +1618,36 @@ export function createAppServer() {
       }
       if(path==="/api/transformations"&&req.method==="GET"){
         const projectId=String(url.searchParams.get("projectId")||"");
-        send(res,200,{plans:listTransformationPlans(db,user.id,projectId)},cors);return;
+        const plans=neonTransformationApi?await neonTransformationApi.list({ownerId:user.id,projectId}):listTransformationPlans(db,user.id,projectId);
+        send(res,200,{plans},cors);return;
       }
       if(path==="/api/transformations"&&req.method==="POST"){
         const body=await readJson(req,64*1024);
         const requestKey=req.headers["idempotency-key"]??body.idempotencyKey;
         if(typeof requestKey!=="string"){fail(res,400,"IDEMPOTENCY_KEY_REQUIRED","An idempotency key must be a string of 8 to 180 characters.");return;}
-        const result=createTransformationPlan(db,{ownerId:user.id,body,idempotencyKey:requestKey});
+        const result=neonTransformationApi
+          ?await neonTransformationApi.create({ownerId:user.id,body,idempotencyKey:requestKey})
+          :createTransformationPlan(db,{ownerId:user.id,body,idempotencyKey:requestKey});
         if(!result.idempotentReplay)audit(db,user.id,"transformation.draft_created","transformation",result.plan.id,{operation:result.plan.operation},result.plan.projectId);
         send(res,result.idempotentReplay?200:201,result,cors);return;
       }
       const transformationMatch=path.match(/^\/api\/transformations\/([0-9a-f-]+)(?:\/(approve|submit))?$/i);
-      if(transformationMatch){
+      if(transformationMatch&&neonTransformationApi){
+        const plan=await neonTransformationApi.get({ownerId:user.id,planId:transformationMatch[1]});
+        if(!transformationMatch[2]&&req.method==="GET"){send(res,200,{plan},cors);return;}
+        if(transformationMatch[2]==="approve"&&req.method==="POST"){
+          const body=await readJson(req,16*1024);
+          const approved=await neonTransformationApi.approve({ownerId:user.id,planId:plan.id,body});
+          audit(db,user.id,"transformation.approved","transformation",plan.id,{approvalId:approved.approval.id,estimatedCostMicros:approved.approval.estimatedCostMicros,currency:approved.approval.currency},plan.projectId);
+          send(res,200,{plan:approved},cors);return;
+        }
+        if(transformationMatch[2]==="submit"&&req.method==="POST"){
+          if(!canWriteProject(db,user.id,plan.projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to submit a transformation.");return;}
+          if(plan.status!=="approved"){fail(res,409,"TRANSFORMATION_APPROVAL_REQUIRED","Approve the plan and budget before submission.");return;}
+          fail(res,503,"TRANSFORMATION_WORKER_NOT_RELEASED","Durable transformation API is enabled, but the dedicated video.transform worker has not passed staging acceptance. No job, provider request or charge was created.");return;
+        }
+      }
+      if(transformationMatch&&!neonTransformationApi){
         const plan=db.prepare("SELECT * FROM transformation_plans WHERE id=?").get(transformationMatch[1]);
         if(!plan||!getProjectAccess(db,user.id,plan.project_id)){fail(res,404,"TRANSFORMATION_NOT_FOUND","Transformation plan not found.");return;}
         if(!transformationMatch[2]&&req.method==="GET"){send(res,200,{plan:getTransformationPlan(db,user.id,plan.id)},cors);return;}
