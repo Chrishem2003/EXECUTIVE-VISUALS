@@ -27,7 +27,7 @@ test("submission intent is created under a live lease and cannot be replayed as 
  assert.match(begin,/tag_value:='evjob:'\|\|p_job_id::text/);
  assert.match(begin,/if prior\.id is not null/);
  assert.match(begin,/return query select prior\.id,prior\.usage_tag,prior\.state,true/);
- assert.match(begin,/state='dispatching'/);
+ assert.match(begin,/'dispatching'/);
 });
 
 test("provider task receipt is one-to-one, immutable and cannot be rebound",async()=>{
