@@ -207,7 +207,6 @@ export function summarizeRunwayWorkspaceTaskUsage(rows, taskId) {
     chargedCredits,
     refundedCredits,
     netCredits: chargedCredits - refundedCredits,
-    amountUsd: Number(((chargedCredits - refundedCredits) * 0.01).toFixed(2)),
     transactionIds: Object.freeze([...transactionIds].sort())
   });
 }
