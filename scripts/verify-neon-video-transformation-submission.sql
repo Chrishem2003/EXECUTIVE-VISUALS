@@ -33,7 +33,9 @@ BEGIN
   OR has_function_privilege('executive_visuals_api_login',
    'executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)','EXECUTE')
   OR has_function_privilege('executive_visuals_api_login',
-   'executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)','EXECUTE') THEN
+   'executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)','EXECUTE')
+  OR has_function_privilege('executive_visuals_api_login',
+   'executive_visuals.get_video_transformation_submission_receipt_v1(uuid,uuid,text,uuid,uuid,uuid)','EXECUTE') THEN
   RAISE EXCEPTION 'BATCH_202_SUBMISSION_RPC_PRIVILEGE_BOUNDARY_INVALID';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='executive_visuals' AND indexname='ev_transform_submission_provider_task_uq')
@@ -44,7 +46,7 @@ BEGIN
  FOR fn IN SELECT p.proname,p.proconfig FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='executive_visuals' AND p.proname IN (
    'begin_video_transformation_submission_v1','record_video_transformation_provider_receipt_v1',
-   'mark_video_transformation_submission_unknown_v1','reject_video_transformation_submission_v1',
+   'get_video_transformation_submission_receipt_v1','mark_video_transformation_submission_unknown_v1','reject_video_transformation_submission_v1',
    'get_video_transformation_submission_readiness_v1')
  LOOP
   IF fn.proconfig IS NULL OR NOT EXISTS(SELECT 1 FROM unnest(fn.proconfig) setting WHERE setting LIKE 'search_path=pg_catalog%') THEN
