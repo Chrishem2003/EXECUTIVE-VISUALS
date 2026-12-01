@@ -134,8 +134,19 @@ begin
  if exists(select 1 from executive_visuals.video_transformation_financial_reservations financial_row
   where financial_row.job_id=p_job_id and
    (financial_row.task_id<>p_task_id or financial_row.owner_id<>p_owner_id
-    or financial_row.project_id<>p_project_id or financial_row.state<>'reserved'
-    or financial_row.actual_amount_micros is not null or financial_row.actual_credits is not null)) then
+    or financial_row.project_id<>p_project_id or financial_row.provider<>r.provider
+    or financial_row.model<>r.model or financial_row.state<>'reserved'
+    or financial_row.actual_amount_micros is not null or financial_row.actual_credits is not null
+    or not exists(select 1 from executive_visuals.billing_credit_reservations credit_row
+     where credit_row.id=financial_row.credit_reservation_id and credit_row.job_id=p_job_id
+      and credit_row.owner_id=p_owner_id and credit_row.state='reserved'
+      and credit_row.actual_credits is null and credit_row.reserved_credits=financial_row.reserved_credits)
+    or not exists(select 1 from executive_visuals.video_generation_budget_policies policy_row
+     where policy_row.id=financial_row.policy_id and policy_row.owner_id=p_owner_id
+      and (policy_row.project_id is null or policy_row.project_id=p_project_id)
+      and policy_row.provider=r.provider and policy_row.model=r.model
+      and policy_row.currency=financial_row.currency
+      and policy_row.reserved_amount>=financial_row.reserved_amount))) then
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_FINANCIAL_RESERVATION_INVALID';
  end if;
  if exists(select 1 from executive_visuals.billing_credit_reservations credit_row
