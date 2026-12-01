@@ -11,7 +11,7 @@ This migration and worker integration add a one-time durable submission intent f
 - `unknown`: provider may have accepted the request but no trustworthy task receipt was persisted. Quarantine for operator reconciliation.
 - `rejected`: provider definitively rejected the request before creating a task. This is distinct from timeout or network ambiguity.
 
-The unique job, task, usage-tag and provider/task constraints prevent accidental tag reuse and provider-task rebinding. The usage tag is `evjob:<job-uuid>`, contains no customer PII, and is only a reconciliation dimension. It is not a transaction ID or proof of per-task cost.
+The unique job, task, usage-tag and provider/task constraints prevent accidental tag reuse and provider-task rebinding. Provider/task receipt registration also takes a transaction-scoped advisory lock keyed by provider plus provider task ID before checking for collisions, so concurrent callbacks cannot both pass an empty collision lookup and race into the unique index. The usage tag is `evjob:<job-uuid>`, contains no customer PII, and is only a reconciliation dimension. It is not a transaction ID or proof of per-task cost.
 
 ## Runtime contract
 
