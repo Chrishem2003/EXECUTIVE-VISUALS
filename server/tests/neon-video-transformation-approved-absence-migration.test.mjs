@@ -60,6 +60,14 @@ test("absence resolution is worker-only and has a readiness probe",()=>{
 });
 
 
+test("validates credit reservation ownership and model budget policy before releasing",()=>{
+ assert.match(migration,/credit_row\.owner_id=p_owner_id/);
+ assert.match(migration,/credit_row\.reserved_credits=financial_row\.reserved_credits/);
+ assert.match(migration,/policy_row\.owner_id=p_owner_id/);
+ assert.match(migration,/policy_row\.provider=r\.provider and policy_row\.model=r\.model/);
+ assert.match(migration,/policy_row\.currency=financial_row\.currency/);
+});
+
 test("rejects inconsistent pre-existing financial or customer-credit reservations",()=>{
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_FINANCIAL_RESERVATION_INVALID/);
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_INVALID/);
