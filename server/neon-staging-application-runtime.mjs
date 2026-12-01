@@ -19,7 +19,7 @@ export async function createNeonStagingApprovalDispatch({
   if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"){
     throw new Error("Neon application dispatch requires the explicitly enabled staging runtime.");
   }
-  const stagingIdentity=resolveNeonStagingIdentity({env});
+  const stagingIdentity=resolveNeonStagingIdentity({env,requireEndpointBinding:true,expectedRole:"executive_visuals_api_login"});
   if(env.AUTH_MODE!=="supabase"||!env.SUPABASE_URL||!env.SUPABASE_PUBLISHABLE_KEY){
     throw new Error("Neon application dispatch requires the existing verified Supabase authentication boundary.");
   }
