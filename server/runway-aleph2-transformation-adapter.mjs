@@ -83,6 +83,9 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   },
   async submit({request,prepared,job,signal,idempotencyKey}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
+   if(typeof runwayAdapter.assertActualCostReady!=="function")
+    throw fail("Aleph 2.0 requires linked-workspace per-task billing readiness before submission.","RUNWAY_TASK_BILLING_DISABLED");
+   await runwayAdapter.assertActualCostReady();
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
    if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
     throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
