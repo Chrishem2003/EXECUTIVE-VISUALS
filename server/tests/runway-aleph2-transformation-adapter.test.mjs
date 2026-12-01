@@ -136,6 +136,21 @@ test("rejects provider output outside the configured host allowlist and non-priv
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED"});
 });
 
+
+test("blocks PNG-sequence execution until the private archive and frame/audio publication path exists",async()=>{
+ const {adapter}=fixture();
+ await assert.rejects(
+  ()=>adapter.preflight({requestHash:"c".repeat(64),plan:{durationSeconds:8,outputFormat:"png_sequence"}}),
+  {code:"RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED"}
+ );
+ await assert.rejects(
+  ()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},
+   signal:new AbortController().signal,request:{prompt:"Preserve the shot",durationSeconds:8,outputFormat:"png_sequence",
+    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]}}),
+  {code:"RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED"}
+ );
+});
+
 test("provides a non-billable quote preflight bound to the approved request hash",async()=>{
  const {adapter,calls}=fixture();
  const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1",durationSeconds:8}});
