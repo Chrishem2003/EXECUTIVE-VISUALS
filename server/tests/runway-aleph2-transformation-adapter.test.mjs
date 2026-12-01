@@ -26,13 +26,30 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
  const result=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},signal:new AbortController().signal,idempotencyKey:"task-1",
   request:{prompt:"Replace the car with a blue electric car",durationSeconds:8,
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
-   keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
+   keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.5}]}});
  assert.equal(result.taskId,"provider-task-1");
- assert.equal(calls[0][1].operation,"video-to-video");
- assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
- assert.equal(calls[0][1].keyframes[0].at,4);
- assert.equal(calls[0][2].job,job);
+ const prepareCall=calls.find(call=>call[0]==="prepare");
+ assert.equal(prepareCall[1].operation,"video-to-video");
+ assert.equal(prepareCall[1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
+ assert.equal(prepareCall[1].keyframes[0].at,0.5);
+ assert.equal(prepareCall[2].job,job);
+ assert.equal(calls.some(call=>call[0]==="billing-ready"),true);
 });
+
+test("blocks Aleph 2.0 provider preparation and submission when workspace usage access is unavailable",async()=>{
+ const {runwayAdapter,calls}=fixture();
+ const adapter=createRunwayAleph2TransformationAdapter({
+  runwayAdapter:{...runwayAdapter,assertActualCostReady:undefined},capabilities,validateOutputUrl:async()=>true
+ });
+ const prepared={sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}};
+ await assert.rejects(()=>adapter.submit({
+  job,prepared,signal:new AbortController().signal,
+  request:{prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]}
+ }),{code:"RUNWAY_TASK_BILLING_DISABLED"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
+ assert.equal(calls.filter(call=>call[0]==="submit").length,0);
+});
+
 test("enforces Aleph 2.0 source duration, frame-rate and resolution limits before provider upload",async()=>{
  const {adapter,calls}=fixture();
  const request={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
@@ -52,7 +69,7 @@ test("enforces the documented prompt and five-keyframe limits before provider up
   {code:"RUNWAY_ALEPH2_PROMPT_INVALID"});
  await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,prompt:" "}}),
   {code:"RUNWAY_ALEPH2_PROMPT_INVALID"});
- await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,keyframes:Array.from({length:6},(_,i)=>({assetId:String(i),at:i}))}}),
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,keyframes:Array.from({length:6},(_,i)=>({assetId:String(i),at:i/10}))}}),
   {code:"RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED"});
  assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
 });
@@ -60,7 +77,7 @@ test("requires keyframe timestamps to be within the probed source duration",asyn
  const {adapter,calls}=fixture();
  await assert.rejects(()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},
   signal:new AbortController().signal,request:{prompt:"Preserve the shot",durationSeconds:8,
-   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:8}]}}),
+   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:1.1}]}}),
   {code:"RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID"});
  assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
 });
@@ -82,12 +99,13 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
  const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
- const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
+ const submittedAt="2026-12-01T10:15:00.000Z";
+ const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"},submissionMetadata:{submittedAt}});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
- assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
+ assert.equal(billingCall.submissionMetadata.submittedAt,submittedAt);
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
@@ -130,12 +148,12 @@ test("provides a non-billable quote preflight bound to the approved request hash
 
 test("resolves only owner-scoped source and keyframe buffers prepared by the Neon media boundary",async()=>{
  const resolve=createRunwayAleph2InputResolver();
- const prepared={sourceAsset:{ownerId:job.owner_id,projectId:job.project_id},
+ const prepared={sourceAsset:{ownerId:job.owner_id,projectId:job.project_id},sourceMetadata:{durationSeconds:8},
   sourceVideo:{buffer:Buffer.from("video"),filename:"source.mp4",mimeType:"video/mp4"},
-  keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",ownerId:job.owner_id,projectId:job.project_id,mediaType:"image/png",buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:2}]};
- const result=await resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:2}]},{prepared,job});
- assert.equal(result.sourceVideo,prepared.sourceVideo);assert.equal(result.keyframes[0].at,2);
+  keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",ownerId:job.owner_id,projectId:job.project_id,mediaType:"image/png",buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:0.25}]};
+ const result=await resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.25}]},{prepared,job});
+ assert.equal(result.sourceVideo,prepared.sourceVideo);assert.equal(result.keyframes[0].at,0.25);
  await assert.rejects(()=>resolve({keyframes:[]},{prepared:{...prepared,keyframes:[]},job:{}}),{code:"VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED"});
- await assert.rejects(()=>resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:3}]},{prepared,job}),
+ await assert.rejects(()=>resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.375}]},{prepared,job}),
   {code:"VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED"});
 });

@@ -122,8 +122,8 @@ export async function startNeonStagingWorkerProcess({
           typeof transformationDependencies.mediaIO?.prepareInput !== "function" ||
           typeof transformationDependencies.mediaIO?.publish !== "function" ||
           typeof transformationDependencies.visualQa?.inspect !== "function" ||
-          typeof transformationDependencies.resolveActualCost !== "function" ||
-          typeof transformationDependencies.settleCustomerCredits !== "function" ||
+          (transformationDependencies.resolveActualCost !== undefined && typeof transformationDependencies.resolveActualCost !== "function") ||
+          (transformationDependencies.settleCustomerCredits !== undefined && typeof transformationDependencies.settleCustomerCredits !== "function") ||
           typeof transformationDependencies.authorizeJob !== "function" ||
           typeof transformationDependencies.authorizeSubmit !== "function") {
         throw new Error("Neon transformation dependency factory returned an incomplete adapter, private media, visual QA, billing or authorization contract; no transformation jobs will be claimed.");

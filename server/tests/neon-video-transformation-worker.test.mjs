@@ -40,7 +40,7 @@ function fixture(overrides={}){
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
-  settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"credit-ledger-1"}),
+  settleCustomerCredits:async()=>({settled:true,receiptId:"settlement-1",ledgerEntryId:"credit-ledger-1"}),
   authorizeJob:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
  return {worker:createNeonVideoTransformationWorker(deps),calls,deps,job};
@@ -50,7 +50,7 @@ test("claims only video.transform jobs and finalizes private output after idempo
  assert.equal(result.finished,true);assert.equal(result.status,"succeeded");
  assert.deepEqual(calls[0],["claim",["video.transform"]]);
  const final=calls.find(x=>x[0]==="finish");assert.equal(final[3],"succeeded");
- assert.equal(final[4].outputAssetId,outputId);assert.equal(final[4].customerCreditLedgerEntryId,"credit-ledger-1");
+ assert.equal(final[4].outputAssetId,outputId);assert.equal(final[4].customerCreditSettlementId,"settlement-1");
 });
 test("quarantines ambiguous provider submissions and never retries the paid request",async()=>{
  const {worker,calls,deps}=fixture();

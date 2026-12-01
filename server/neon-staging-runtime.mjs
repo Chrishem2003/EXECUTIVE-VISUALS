@@ -122,8 +122,7 @@ export async function createNeonStagingRuntime({
         transformationAdapters.some(adapter => !adapter || typeof adapter.id !== "string" || !adapter.id.trim() || adapter.id.length > 80) ||
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
-        typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof transformationVisualQa?.inspect !== "function" || typeof authorizeTransformationJob !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
@@ -141,7 +140,7 @@ export async function createNeonStagingRuntime({
           mediaIO: transformationMediaIO, visualQa: transformationVisualQa,
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
-          settleCustomerCredits: settleTransformationCustomerCredits,
+          settleCustomerCredits: settleTransformationCustomerCredits || videoTransformations.settleCustomerCredits,
           authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
         })
       : null;

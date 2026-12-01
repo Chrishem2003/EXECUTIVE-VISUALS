@@ -61,11 +61,14 @@ test("reserves one durable task against the active job lease and replays its per
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
-  return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
+  if(sql.includes("reserve_video_transformation_financials_v1"))return{rows:[{reservation_id:"923e4567-e89b-42d3-a456-426614174000",reserved_credits:250,available_credits:750,replayed:false}]};
+  return{rows:[]};
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null});
  assert.match(calls[0].sql,/reserve_video_transformation_task_v1/);assert.match(calls[1].sql,/get_video_transformation_task_v1/);
+ assert.match(calls[2].sql,/reserve_video_transformation_financials_v1/);
  assert.deepEqual(calls[0].values,[job,"worker-a",lease,plan,owner,project,hash]);
 });
 
@@ -74,18 +77,20 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
   calls.push({sql,values});
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
   if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
+  if(sql.includes("reserve_video_transformation_financials_v1"))return{rows:[{reservation_id:"923e4567-e89b-42d3-a456-426614174000",reserved_credits:250,available_credits:750,replayed:false}]};
   return{rows:[{changed:true}]};
  }}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
- assert.match(calls[3].sql,/transition_video_transformation_task_v1/);
- assert.deepEqual(calls[3].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
+ assert.match(calls[4].sql,/transition_video_transformation_task_v1/);
+ assert.deepEqual(calls[4].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
 });
 
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("reserve_video_transformation_financials_v1"))return{rows:[{reservation_id:"923e4567-e89b-42d3-a456-426614174000",reserved_credits:250,available_credits:750,replayed:false}]};
   if(sql.includes("get_video_transformation_task_v1")){
    const reads=calls.filter(item=>item.sql.includes("get_video_transformation_task_v1")).length;
    return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:reads===1?"reserved":"submitting"}}]};
@@ -98,7 +103,7 @@ test("provider submission uncertainty is persisted instead of resubmitted",async
 });
 
 test("successful task settlement carries exact output, actual cost and evidence under the active lease",async()=>{
- let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};return{rows:[{changed:true}]};}}});
+ let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};if(sql.includes("reserve_video_transformation_financials_v1"))return{rows:[{reservation_id:"923e4567-e89b-42d3-a456-426614174000",reserved_credits:250,available_credits:750,replayed:false}]};return{rows:[{changed:true}]};}}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSucceeded(task,{outputAssetId:output,actualCostMicros:125,currency:"USD",
   costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence"},worker),true);
@@ -112,18 +117,74 @@ test("rejects task state mutation without the exact lease context",async()=>{
  assert.equal(calls,0);
 });
 
-test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
- const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
-  plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
-  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true
- }]})}});
+test("readiness requires the durable plan and task tables, submission timestamp and financial RPCs",async()=>{
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
+  ?{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true,submission_timestamp_ready:true,get_task_rpc_ready:true}]}
+  :{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
+   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]}}});
  assert.equal((await repository.checkReadiness()).ready,true);
- const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
+ const missing=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
+  ?{rows:[{policy_ready:false,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true,submission_timestamp_ready:true,get_task_rpc_ready:true}]}
+  :{rows:[{plans_ready:true,tasks_ready:false}]}}});
  assert.equal((await missing.checkReadiness()).ready,false);
+});
+
+
+test("configures owner/project/adapter scoped customer credit pricing without guessing a conversion rate",async()=>{
+ let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{configured:true}]};}}});
+ assert.equal(await repository.configureCreditPolicy({ownerId:owner,projectId:project,adapterId:"runway:aleph2",
+  provider:"runway",model:"aleph2",currency:"USD",creditsPerUsd:125,maxCustomerCreditsPerJob:50000,enabled:true}),true);
+ assert.match(call.sql,/configure_video_transformation_credit_policy_v1/);
+ assert.equal(call.values[6],125);
+ await assert.rejects(()=>repository.configureCreditPolicy({ownerId:owner,projectId:project,adapterId:"runway:aleph2",
+  provider:"runway",model:"aleph2",creditsPerUsd:0,maxCustomerCreditsPerJob:50000,enabled:true}),/positive bounded/);
+});
+
+test("settles transformation customer credits only against durable task cost evidence and returns a replay-safe receipt",async()=>{
+ const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,
+   state:"succeeded",providerTaskId:"runway-task-1",actualCostMicros:1250000,currency:"USD",
+   costEvidenceId:"runway-usage-digest",provider:"runway",model:"aleph2"}}]};
+  return{rows:[{receipt_id:"a23e4567-e89b-42d3-a456-426614174000",credit_ledger_id:"b23e4567-e89b-42d3-a456-426614174000",
+   balance:"8750",actual_credits:"157",replayed:false}]};
+ }} });
+ const receipt=await repository.settleCustomerCredits({ownerId:owner,projectId:project,jobId:job,taskId:task,
+  providerTaskId:"runway-task-1",actualCostMicros:1250000,currency:"USD",costEvidenceId:"runway-usage-digest",lease:worker});
+ assert.equal(receipt.settled,true);assert.equal(receipt.receiptId,"a23e4567-e89b-42d3-a456-426614174000");
+ assert.equal(receipt.ledgerEntryId,"b23e4567-e89b-42d3-a456-426614174000");assert.equal(receipt.actualCredits,157);
+ assert.match(calls[1].sql,/settle_video_transformation_customer_credits_v1/);
+ assert.equal(JSON.parse(calls[1].values[7]).evidenceType,"provider_usage_reconciliation");
+});
+
+test("does not release transformation credits without a durable terminal task and explicit no-charge evidence",async()=>{
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("get_video_transformation_task_v1")
+  ?{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"failed"}}]}
+  :{rows:[{receipt_id:"c23e4567-e89b-42d3-a456-426614174000",replayed:false}]}}});
+ await assert.rejects(()=>repository.releaseCustomerCredits({ownerId:owner,projectId:project,jobId:job,taskId:task,
+  lease:worker,evidence:{evidenceType:"not-sure"}}),/release requires explicit provider no-charge evidence/);
+ const receipt=await repository.releaseCustomerCredits({ownerId:owner,projectId:project,jobId:job,taskId:task,
+  lease:worker,evidence:{evidenceType:"verified_no_submission",evidenceId:"provider-no-submit-1",evidenceReference:"provider-receipt-1"}});
+ assert.equal(receipt.released,true);assert.equal(receipt.receiptId,"c23e4567-e89b-42d3-a456-426614174000");
 });
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
+ const financeSql=await readFile(new URL("../../database/neon/migrations/0021_transformation_financial_controls.sql",import.meta.url),"utf8");
+ assert.match(financeSql,/video_transformation_credit_policies/);
+ assert.match(financeSql,/reserve_video_transformation_financials_v1/);
+ assert.match(financeSql,/settle_video_transformation_customer_credits_v1/);
+ assert.match(financeSql,/generation_reserve/);
+ assert.match(financeSql,/generation_refund/);
+ assert.match(financeSql,/video_generation_cost_ledger/);
+ assert.match(financeSql,/submitted_at timestamptz/);
+ assert.match(financeSql,/'submittedAt',t\.submitted_at/);
+ assert.match(financeSql,/transition_video_transformation_task_v1/);
+ assert.match(financeSql,/set search_path=pg_catalog,executive_visuals/);
+ assert.match(financeSql,/revoke all on executive_visuals\.video_transformation_credit_policies,[\s\S]*video_transformation_financial_reservations/);
+ assert.doesNotMatch(financeSql,/drop table|truncate/i);
+ assert.doesNotMatch(financeSql,/delete from executive_visuals\.(jobs|billing_credit_ledger|video_transformation_financial_reservations)/i);
+ assert.match(financeSql,/if p_evidence->>'evidenceType'='verified_no_submission' then[\s\S]*delete from executive_visuals\.video_generation_usage_reservations/);
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
@@ -138,9 +199,10 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
 test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"succeeded",provider_task_id:"provider-task-9",output_asset_id:output}]};
-  return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"succeeded",
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"succeeded",
    providerTaskId:"provider-task-9",outputAssetId:output,actualCostMicros:125,currency:"USD",
    costEvidenceId:"cost-evidence-9",qaEvidenceId:"qa-evidence-9",provider:"runway",model:"aleph2"}}]};
+  if(sql.includes("reserve_video_transformation_financials_v1"))return{rows:[{reservation_id:"923e4567-e89b-42d3-a456-426614174000",reserved_credits:250,available_credits:750,replayed:false}]};
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(receipt.state,"succeeded");assert.equal(receipt.actualCostMicros,125);
