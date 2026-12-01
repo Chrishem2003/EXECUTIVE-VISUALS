@@ -21,7 +21,7 @@ create table if not exists executive_visuals.provider_audio_quotes(
  customer_maximum_credits bigint not null check(customer_maximum_credits>=customer_estimated_credits),
  commercial_policy_snapshot jsonb not null check(jsonb_typeof(commercial_policy_snapshot)='object'),
  quote_snapshot jsonb not null check(jsonb_typeof(quote_snapshot)='object'),
- state text not null default 'quoted' check(state in ('quoted','approved','reserved','expired')),
+ state text not null default 'quoted' check(state in ('quoted','approved','reserved','settled','released','expired')),
  approval_id uuid unique references executive_visuals.video_generation_budget_approvals(id) on delete restrict,
  approved_by uuid,
  approved_at timestamptz,
@@ -238,7 +238,7 @@ begin
  update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount-r.reserved_amount,
   updated_at=clock_timestamp() where id=r.policy_id and reserved_amount>=r.reserved_amount;
  if not found then raise exception 'PROVIDER_AUDIO_BUDGET_RESERVATION_ACCOUNTING_CONFLICT'; end if;
- update executive_visuals.provider_audio_quotes set state='expired',updated_at=clock_timestamp() where id=r.quote_id;
+ update executive_visuals.provider_audio_quotes set state='released',updated_at=clock_timestamp() where id=r.quote_id;
  select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  return query select current_balance,false;
 end $$;
@@ -306,7 +306,7 @@ begin
   spent_amount=spent_amount+p_actual_amount,updated_at=clock_timestamp()
   where id=r.policy_id and reserved_amount>=r.reserved_amount;
  if not found then raise exception 'PROVIDER_AUDIO_BUDGET_SETTLEMENT_ACCOUNTING_CONFLICT'; end if;
- update executive_visuals.provider_audio_quotes set state='reserved',updated_at=clock_timestamp() where id=r.quote_id;
+ update executive_visuals.provider_audio_quotes set state='settled',updated_at=clock_timestamp() where id=r.quote_id;
  select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  return query select current_balance,false,true;
 end $$;
