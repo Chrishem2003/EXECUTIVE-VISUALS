@@ -120,8 +120,8 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/lease_token=p_lease_token AND lease_expires_at>clock_timestamp\(\)/);
  assert.match(sql,/p_actual_cost_micros>t\.approved_budget_micros/);
  assert.match(sql,/a\.owner_id=t\.owner_id and a\.project_id=t\.project_id and a\.state='ready'/);
- assert.match(sql,/SECURITY DEFINER/);
- assert.match(sql,/SET search_path=pg_catalog,executive_visuals/);
+ assert.match(sql,/security definer/i);
+ assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
- assert.match(sql,/to executive_visuals_worker_login/);
+ assert.match(sql,/to executive_visuals_worker_login/i);
 });
