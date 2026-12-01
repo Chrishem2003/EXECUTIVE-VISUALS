@@ -148,7 +148,7 @@ export function createCloudVideoTransformationExecutor({
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
    await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability,submittedAt:submitted?.submittedAt||null},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
    const persistedSubmission=typeof tasks.get==="function"?await tasks.get(task.id):null;
-   submittedAt=persistedSubmission?.submittedAt||persistedSubmission?.submitted_at||submitted?.submittedAt||null;
+   submittedAt=persistedSubmission?.submittedAt||persistedSubmission?.submitted_at||submitted?.submittedAt||new Date().toISOString();
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
@@ -173,7 +173,7 @@ export function createCloudVideoTransformationExecutor({
   const qa=await visualQa.inspect({request,source:prepared.sourceAsset,sourceMetadata:prepared.sourceMetadata,output,ownerId:job.owner_id,projectId:job.project_id,job,plan});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
    throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-  const costSubmittedAt=submittedAt||job.created_at||job.createdAt||null;
+  const costSubmittedAt=submittedAt||(adapter.provider==="runway"?null:(job.created_at||job.createdAt||null));
   if(adapter.provider==="runway"&&(!costSubmittedAt||!Number.isFinite(Date.parse(String(costSubmittedAt)))))
    throw fail("Runway task is missing its durable provider-submission timestamp; usage reconciliation is blocked.","VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING");
   const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request,job,task,
