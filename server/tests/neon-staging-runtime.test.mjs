@@ -470,13 +470,17 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const pool={async query(sql,values){
   calls.push({sql,values});
   if(sql.includes("video_transformation_plans"))return{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,
-   approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]};
+   approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true,
+   customer_credit_reservations_ready:true,transformation_cost_ledger_ready:true,reserve_customer_credits_ready:true,
+   settle_customer_credits_ready:true,release_customer_credits_ready:true}]};
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,
    read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,
    api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,
    cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("video_transformation_credit_reservations"))return{rows:[{reservations_ready:true,costs_ready:true,
+   reserve_ready:true,settle_ready:true,release_ready:true}]};
   if(sql.includes("atomic_video_enqueue")||sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   if(sql.includes("get_video_transformation_plan_v1"))return{rows:[{plan}]};
   if(sql.includes("enqueue_job_v1"))return{rows:[{job_id:"44444444-4444-4444-8444-444444444444",status:"queued",replayed:false}]};
