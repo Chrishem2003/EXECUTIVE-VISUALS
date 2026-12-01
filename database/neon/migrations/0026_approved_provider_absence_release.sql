@@ -130,6 +130,25 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_FINANCIAL_OR_IDENTITY_CONFLICT';
  end if;
 
+ -- Existing reservation state must be internally consistent before the task is closed.
+ if exists(select 1 from executive_visuals.video_transformation_financial_reservations financial_row
+  where financial_row.job_id=p_job_id and
+   (financial_row.task_id<>p_task_id or financial_row.owner_id<>p_owner_id
+    or financial_row.project_id<>p_project_id or financial_row.state<>'reserved'
+    or financial_row.actual_amount_micros is not null or financial_row.actual_credits is not null)) then
+  raise exception 'VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_FINANCIAL_RESERVATION_INVALID';
+ end if;
+ if exists(select 1 from executive_visuals.billing_credit_reservations credit_row
+  where credit_row.job_id=p_job_id and credit_row.state<>'reserved') then
+  raise exception 'VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_INVALID';
+ end if;
+ if not exists(select 1 from executive_visuals.video_transformation_financial_reservations financial_row
+   where financial_row.job_id=p_job_id)
+  and exists(select 1 from executive_visuals.billing_credit_reservations credit_row
+   where credit_row.job_id=p_job_id) then
+  raise exception 'VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_ORPHANED';
+ end if;
+
  -- Close the original submission as rejected, never as a provider task, and fail
  -- the original task under the same live worker lease.
  perform set_config('executive_visuals.operator_absence_resolution','on',true);
