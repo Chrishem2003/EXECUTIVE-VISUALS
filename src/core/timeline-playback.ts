@@ -132,7 +132,8 @@ export function timelineClipPreviewEffectValues(clip:Pick<TimelineClip,"metadata
   const segments=Array.isArray(metadata.timelineEffectSegments)?metadata.timelineEffectSegments as Array<{startSeconds?:unknown;endSeconds?:unknown;effects?:Record<string,unknown>}>:[];
   if(Number.isFinite(timeSeconds))for(const segment of segments){
     const start=Number(segment.startSeconds),end=Number(segment.endSeconds);
-    if(timeSeconds!<start||timeSeconds!>=end||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue;
+    const playhead=Number(timeSeconds);
+    if(!Number.isFinite(playhead)||playhead<start||playhead>=end||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue;
     const layer=segment.effects||{},layerBrightness=bounded(layer.brightness,0,-0.5,0.5),layerContrast=bounded(layer.contrast,1,0.5,2),layerSaturation=bounded(layer.saturation,1,0,2);
     intercept=intercept*layerContrast+0.5*(1-layerContrast)+layerBrightness;
     contrast*=layerContrast;saturation*=layerSaturation;
