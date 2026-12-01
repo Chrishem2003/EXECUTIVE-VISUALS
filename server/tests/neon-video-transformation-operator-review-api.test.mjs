@@ -16,7 +16,7 @@ function fixture({ready=true,verify=true}={}){
   return{
    checkReadiness:async()=>({ready}),
    registerEvidence:async args=>{calls.push({type:"registerEvidence",args});return{evidenceId:args.evidenceId,evidenceReference:"neon-evidence://"+args.evidenceId,objectPath:args.objectPath,contentType:args.contentType,byteSize:args.byteSize,sha256:args.sha256};},
-   getEvidence:async args=>{calls.push({type:"getEvidence",args});return{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64)};},
+   getEvidence:async args=>{calls.push({type:"getEvidence",args});return{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64),consumedAt:"2026-12-01T00:00:00Z"};},
    listReviews:async args=>{calls.push({type:"list",args});return[{review_id:"review-1"}];},
    listCandidates:async args=>{calls.push({type:"candidates",args});return[{receipt_id:"receipt-1"}];},
    openReview:async args=>{calls.push({type:"open",args});return{reviewId:"review-1",status:"pending",replayed:false};},
