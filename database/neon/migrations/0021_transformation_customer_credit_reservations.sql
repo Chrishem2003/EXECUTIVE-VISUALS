@@ -91,18 +91,21 @@ begin
  if not found or t.state<>p_expected_state then return false; end if;
  if not (
   (p_expected_state='reserved' and p_next_state in ('submitting','failed')) or
-  (p_expected_state='submitting' and p_next_state in ('submitted','submission_unknown','failed')) or
+  (p_expected_state='submitting' and p_next_state in ('reserved','submitted','submission_unknown','failed')) or
   (p_expected_state='submission_unknown' and p_next_state in ('submitted','failed')) or
   (p_expected_state='submitted' and p_next_state in ('processing','failed')) or
   (p_expected_state='processing' and p_next_state in ('processing','failed'))
  ) then raise exception 'VIDEO_TRANSFORMATION_TASK_TRANSITION_INVALID' using errcode='22023'; end if;
+ if p_next_state='reserved' and (p_expected_state<>'submitting' or p_error_code not in ('RUNWAY_RATE_LIMITED','RUNWAY_SERVER_ERROR')) then
+  raise exception 'VIDEO_TRANSFORMATION_RETRY_RESET_NOT_VERIFIED' using errcode='42501';
+ end if;
  if p_next_state='submitted' and (p_provider_task_id is null or char_length(p_provider_task_id) not between 1 and 240) then
   raise exception 'VIDEO_TRANSFORMATION_PROVIDER_TASK_ID_INVALID' using errcode='22023';
  end if;
  update executive_visuals.video_transformation_tasks set state=p_next_state,
   provider_task_id=coalesce(p_provider_task_id,provider_task_id),provider=coalesce(p_provider,provider),
   model=coalesce(p_model,model),provider_status=case when p_provider_status is null then provider_status else left(p_provider_status,40) end,
-  error_code=case when p_error_code is null then error_code else left(p_error_code,100) end,
+  error_code=case when p_next_state in ('reserved','submitting') then null when p_error_code is null then error_code else left(p_error_code,100) end,
   updated_at=clock_timestamp(),completed_at=case when p_next_state='failed' then clock_timestamp() else completed_at end
  where id=p_task_id;
  if p_next_state='failed' then
