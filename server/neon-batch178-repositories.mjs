@@ -174,8 +174,10 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='vector_design_artifacts' and policyname='vector_artifact_owner_scope') AS vectors_owner_policy,
    exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_claim_token') AS audio_completion_claim,
    exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_lease_expires_at') AS audio_completion_lease,
-   exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_checkpoint') AS audio_completion_checkpoint`);
-  const row=r.rows[0]||{};const ready=["audio","localization","vectors","audio_forced_rls","localization_forced_rls","vectors_forced_rls","audio_owner_policy","localization_owner_policy","vectors_owner_policy","audio_completion_claim","audio_completion_lease","audio_completion_checkpoint"].every(key=>row[key]===true);
+   exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_checkpoint') AS audio_completion_checkpoint,
+   has_schema_privilege('executive_visuals_api_login','executive_visuals','USAGE') AS audio_api_schema_usage,
+   has_schema_privilege('executive_visuals_worker_login','executive_visuals','USAGE') AS audio_worker_schema_usage`);
+  const row=r.rows[0]||{};const ready=["audio","localization","vectors","audio_forced_rls","localization_forced_rls","vectors_forced_rls","audio_owner_policy","localization_owner_policy","vectors_owner_policy","audio_completion_claim","audio_completion_lease","audio_completion_checkpoint","audio_api_schema_usage","audio_worker_schema_usage"].every(key=>row[key]===true);
   return {backend:"neon-postgres",branch:"executive-visuals-staging",ready,checks:row};
  }});
 }
