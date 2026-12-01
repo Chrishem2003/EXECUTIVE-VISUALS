@@ -238,5 +238,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql
       - name: Verify durable transformation submission identity, conflict receipts and least-privilege grants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-submission.sql
-      - name: Verify two-person operator review and lease-fenced provider task reconciliation
+      - name: Verify two-person operator review, approved task reconciliation and approved-absence atomic credit release
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-operator-reconciliation-postgres.sql
