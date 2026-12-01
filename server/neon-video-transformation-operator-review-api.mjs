@@ -64,6 +64,8 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    const digest=createHash("sha256").update(bytes).digest("hex");
    const evidenceId=randomUUID();
    const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
+   const cleanupRepository=typeof runtime.createEvidenceCleanupRepository==="function"
+    ? runtime.createEvidenceCleanupRepository() : null;
    let uploadAttempted=false,registered=false;
    try{
     const storageReadiness=await storage.checkReadiness();
@@ -80,7 +82,19 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
     registered=true;
     return Object.freeze({...evidence,signedUrl,expiresInSeconds:300});
    }catch(error){
-    if(uploadAttempted&&!registered)await storage.remove(objectPath).catch(()=>{});
+    if(uploadAttempted&&!registered){
+     try{await storage.remove(objectPath);}
+     catch(cleanupError){
+      if(!cleanupRepository)throw fail("Private evidence upload failed and cleanup could not be durably recorded.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
+      try{
+       const cleanup=await cleanupRepository.enqueue({actorId,objectPath,
+        reason:cleanupError?.code||"UPLOAD_COMPENSATION_FAILED"});
+       Object.defineProperty(error,"cleanupReceipt",{value:cleanup,enumerable:false});
+      }catch{
+       throw fail("Private evidence upload failed and the cleanup intent could not be persisted; manual reconciliation is required.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
+      }
+     }
+    }
     throw error;
    }
   },
