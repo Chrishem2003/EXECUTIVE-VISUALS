@@ -27,7 +27,7 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
  */
 export function createCloudVideoTransformationExecutor({
  plans,tasks,mediaIO,visualQa,resolveActualCost,adapters,
- assertLease,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
+ assertLease,reserveCustomerCredits=null,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
   [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
@@ -37,8 +37,9 @@ export function createCloudVideoTransformationExecutor({
  ];
  for(const [target,method] of required)if(typeof target?.[method]!=="function")
   throw new Error("Transformation executor is missing required "+method+" dependency.");
- if(typeof resolveActualCost!=="function"||typeof assertLease!=="function"||!adapters||typeof adapters!=="object")
-  throw new Error("Transformation executor requires exact cost, lease and adapter resolvers.");
+ if(typeof resolveActualCost!=="function"||typeof assertLease!=="function"||!adapters||typeof adapters!=="object"||
+    requirePreflight&&typeof reserveCustomerCredits!=="function")
+  throw new Error("Transformation executor requires exact cost, lease, adapter and customer-credit reservation contracts.");
  if(!Number.isInteger(pollIntervalMs)||pollIntervalMs<1000||pollIntervalMs>60000||
     !Number.isInteger(maxPolls)||maxPolls<1||maxPolls>720)
   throw new Error("Transformation polling limits are invalid.");
@@ -112,6 +113,16 @@ export function createCloudVideoTransformationExecutor({
     costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,replayed:true};
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
+  const customerCreditQuote=input.customerCreditQuote||{};
+  if(requirePreflight&&(!Number.isSafeInteger(customerCreditQuote.credits)||customerCreditQuote.credits<1||
+     !Number.isSafeInteger(customerCreditQuote.creditsPerUsd)||customerCreditQuote.creditsPerUsd<1||
+     typeof customerCreditQuote.policyVersion!=="string"||!customerCreditQuote.policyVersion.trim()))
+   throw fail("A server-calculated customer-credit reservation quote is required before transformation execution.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+  if(requirePreflight){
+   await ensureLease(lease,signal);
+   await reserveCustomerCredits({job,plan,task,adapter,approval,customerCreditQuote,lease});
+   await ensureLease(lease,signal);
+  }
   let providerTaskId=task.providerTaskId||null;
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
