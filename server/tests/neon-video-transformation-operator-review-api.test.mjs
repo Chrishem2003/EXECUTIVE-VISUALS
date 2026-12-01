@@ -12,7 +12,8 @@ function fixture({ready=true,verify=true,uploadError=null,removeError=null,clean
    createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
    remove:async objectPath=>{calls.push({type:"remove",objectPath});if(removeError)throw removeError;return true;}
   },
-  createEvidenceCleanupRepository:()=>({enqueue:async args=>{calls.push({type:"cleanupEnqueue",args});if(cleanupError)throw cleanupError;return{cleanupId:"55555555-5555-4555-8555-555555555555",state:"pending"};}}),\n  createOperatorReviewRepository:({authorizeOperator})=>{
+  createEvidenceCleanupRepository:()=>({enqueue:async args=>{calls.push({type:"cleanupEnqueue",args});if(cleanupError)throw cleanupError;return{cleanupId:"55555555-5555-4555-8555-555555555555",state:"pending"};}}),
+  createOperatorReviewRepository:({authorizeOperator})=>{
   calls.push({type:"repository",authorizeOperator});
   return{
    checkReadiness:async()=>({ready}),
