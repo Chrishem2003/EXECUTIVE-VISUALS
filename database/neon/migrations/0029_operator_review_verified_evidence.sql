@@ -30,7 +30,7 @@ language plpgsql security definer set search_path=pg_catalog,executive_visuals,p
 declare r executive_visuals.video_transformation_submission_receipts%rowtype;
  review_row executive_visuals.video_transformation_submission_operator_reviews%rowtype;
 begin
- if p_evidence_id is null or p_receipt_id is null or p_actor_id is null
+ if p_evidence_id is null or p_receipt_id is null or p_actor_id is null or p_purpose is null
   or p_purpose not in ('opening','decision')
   or p_object_path is null or char_length(p_object_path) not between 1 and 1024
   or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/'||p_receipt_id::text||'/'||p_evidence_id::text||'[.][A-Za-z0-9]{1,8}
