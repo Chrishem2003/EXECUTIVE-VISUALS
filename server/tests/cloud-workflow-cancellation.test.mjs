@@ -96,7 +96,7 @@ test("workflow cancellation migration locks and terminalizes the run, queue job 
   assert.ok(sql.includes("pg_advisory_xact_lock"));
   assert.ok(sql.includes("FOR UPDATE"));
   assert.ok(sql.includes("WORKFLOW_CANCEL_IDEMPOTENCY_CONFLICT"));
-  assert.ok(sql.includes("p.role = 'editor'"));
+  assert.ok(sql.includes("pm.role = 'editor'"));
   assert.ok(sql.includes("SET status = 'skipped'"));
   assert.ok(sql.includes("SET status = 'cancelled'"));
   assert.ok(sql.includes("lease_token = NULL"));
