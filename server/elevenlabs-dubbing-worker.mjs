@@ -146,3 +146,31 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
  }
  return Object.freeze({runEventCycle,runReconciliationCycle});
 }
+
+
+/**
+ * Node HTTP adapter for a raw-body route. Mount this before any JSON body
+ * parser; signature verification must receive the exact bytes from ElevenLabs.
+ */
+export async function handleElevenLabsDubbingWebhookRequest(req,res,{handler}={}){
+ if(typeof handler?.handle!=="function")throw new TypeError("Dubbing webhook HTTP route requires a configured handler.");
+ const chunks=[];let size=0;
+ try{
+  for await(const chunk of req){
+   size+=chunk.length;
+   if(size>MAX_BODY_BYTES)throw fail("ElevenLabs webhook body exceeds 256 KiB.","ELEVENLABS_WEBHOOK_BODY_INVALID",413);
+   chunks.push(chunk);
+  }
+  const result=await handler.handle({rawBody:Buffer.concat(chunks),signature:req.headers?.["elevenlabs-signature"]||req.headers?.["ElevenLabs-Signature"]});
+  const body=JSON.stringify({received:true,status:result.status});
+  res.writeHead(202,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
+  res.end(body);
+  return result;
+ }catch(error){
+  const status=Number(error?.status)||400;
+  const safeStatus=[400,401,413,503].includes(status)?status:400;
+  res.writeHead(safeStatus,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
+  res.end(JSON.stringify({received:false,error:String(error?.code||"ELEVENLABS_WEBHOOK_REJECTED")}));
+  return Object.freeze({status:"rejected",errorCode:String(error?.code||"ELEVENLABS_WEBHOOK_REJECTED")});
+ }
+}
