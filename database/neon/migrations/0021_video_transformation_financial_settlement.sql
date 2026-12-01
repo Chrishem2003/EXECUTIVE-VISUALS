@@ -64,6 +64,13 @@ create table executive_visuals.video_transformation_settlement_receipts (
  created_at timestamptz not null default clock_timestamp()
 );
 
+drop trigger if exists ev_neon_transform_cost_immutable on executive_visuals.video_transformation_cost_ledger;
+create trigger ev_neon_transform_cost_immutable before update or delete on executive_visuals.video_transformation_cost_ledger
+for each row execute function executive_visuals.reject_financial_ledger_mutation_v1();
+drop trigger if exists ev_neon_transform_settlement_immutable on executive_visuals.video_transformation_settlement_receipts;
+create trigger ev_neon_transform_settlement_immutable before update or delete on executive_visuals.video_transformation_settlement_receipts
+for each row execute function executive_visuals.reject_financial_ledger_mutation_v1();
+
 create or replace function executive_visuals.reserve_video_transformation_customer_credits_v1(
  p_job_id uuid,p_task_id uuid,p_worker_id text,p_lease_token uuid,p_plan_id uuid,
  p_owner_id uuid,p_project_id uuid,p_adapter_id text,p_provider text,p_model text,
