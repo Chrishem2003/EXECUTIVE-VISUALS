@@ -81,7 +81,10 @@ export function createRunwayCloudVideoAdapter({
     if (!key) throw fail("Configure the Runway API key on the server.", "RUNWAY_CONFIG_INVALID");
   };
 
-  async function request(path, { method = "GET", body = null, submission = false } = {}) {
+  async function request(path, { method = "GET", body = null, submission = false, runwayUsageTag = null } = {}) {
+    if (runwayUsageTag !== null && !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
+      throw fail("Runway usage attribution requires a valid, non-PII durable job tag.", "RUNWAY_USAGE_TAG_INVALID");
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -93,6 +96,7 @@ export function createRunwayCloudVideoAdapter({
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
             accept: "application/json",
+            ...(runwayUsageTag === null ? {} : { "X-Runway-Tags": runwayUsageTag }),
             ...(body === null ? {} : { "content-type": "application/json" })
           },
           ...(body === null ? {} : { body: JSON.stringify(body) }),
@@ -528,8 +532,21 @@ export function createRunwayCloudVideoAdapter({
             (index > 0 && frame.at <= keyframes[index - 1].at))) {
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
+          const outputFormat = input.outputFormat ?? "mp4";
+          if (!["mp4", "prores", "png_sequence", "sdr_rec709_10bit"].includes(outputFormat)) {
+            throw fail("Aleph 2.0 output format is not supported.", "RUNWAY_INPUT_INVALID");
+          }
+          const proresProfile = input.proresProfile ?? "4444";
+          if (outputFormat === "prores" && !["422 Proxy", "422 LT", "422", "422 HQ", "4444", "4444 XQ"].includes(proresProfile)) {
+            throw fail("Aleph 2.0 ProRes profile is not supported.", "RUNWAY_INPUT_INVALID");
+          }
+          if (typeof input.runwayUsageTag !== "string" ||
+              !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runwayUsageTag)) {
+            throw fail("Aleph 2.0 submission requires a unique durable job usage tag.", "RUNWAY_USAGE_TAG_REQUIRED");
+          }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
-            ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
+            ...(keyframes.length ? { keyframes } : {}), outputFormat,
+            ...(outputFormat === "prores" ? { proresProfile } : {}) };
         } else if (selectedModel === "seedance2_5") {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
@@ -590,8 +607,13 @@ export function createRunwayCloudVideoAdapter({
         } else {
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
-        const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        const submitted = await request("/video_to_video", {
+          method: "POST", submission: true, body,
+          ...(selectedModel === "aleph2" ? { runwayUsageTag: input.runwayUsageTag } : {})
+        });
+        return { taskId: taskId(submitted.id), status: "queued", metadata: selectedModel === "aleph2"
+          ? { usageTag: input.runwayUsageTag, submittedAt: new Date().toISOString() }
+          : undefined };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
