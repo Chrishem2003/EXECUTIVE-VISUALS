@@ -97,7 +97,7 @@ test("executes a new approved transformation through authorized private media, p
  const activeWorker=createNeonVideoTransformationWorker(deps);
  const result=await activeWorker.runCycle();
  assert.equal(result.status,"succeeded");
- for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
+ for(const operation of ["execute","prepare_private_input","reserve_customer_credits","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
