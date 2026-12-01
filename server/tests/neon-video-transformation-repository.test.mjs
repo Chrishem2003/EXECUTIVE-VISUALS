@@ -154,7 +154,7 @@ test("creates a one-time submission intent and binds the provider task ID to the
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
-  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"submitting"}}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
   if(sql.includes("begin_video_transformation_submission_v1"))return{rows:[{attempt_id:"823e4567-e89b-42d3-a456-426614174000",usage_tag:"evjob:"+job,state:"dispatching",replayed:false,conflict:false}]};
   if(sql.includes("record_video_transformation_provider_receipt_v1"))return{rows:[{receipt_id:"923e4567-e89b-42d3-a456-426614174000",usage_tag:"evjob:"+job,replayed:false,conflict:false}]};
   return{rows:[{changed:true}]};
