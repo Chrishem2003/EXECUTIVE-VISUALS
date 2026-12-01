@@ -46,6 +46,7 @@ export async function createNeonStagingRuntime({
   transformationMediaIO = null,
   transformationVisualQa = null,
   resolveTransformationActualCost = null,
+  reserveTransformationCustomerCredits = null,
   settleTransformationCustomerCredits = null,
   authorizeTransformationJob = null,
   authorizeTransformationSubmit = null,
@@ -78,7 +79,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon staging runtime requires the canonical executive-visuals-media bucket until asset metadata and cleanup contracts support configurable buckets.");
     }
     const queue = createNeonPostgresQueue({ pool });
-    const videoTransformations = createNeonVideoTransformationRepository({ pool });
+    const videoTransformations = createNeonVideoTransformationRepository({ pool, quoteCustomerCredits });
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
@@ -114,6 +115,18 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
+    const reserveTransformationCredits = reserveTransformationCustomerCredits ||
+      (args => financials.reserveTransformationCredits(args));
+    const settleTransformationCredits = settleTransformationCustomerCredits ||
+      (args => financials.settleTransformationCredits({
+        taskId:args.taskId,jobId:args.jobId,actualCostMicros:args.actualCostMicros,currency:args.currency,
+        lease:args.lease,
+        evidence:{
+          provider:args.provider,model:args.model,providerTaskId:args.providerTaskId,
+          evidenceType:args.costEvidenceType,evidenceId:args.costEvidenceId,
+          evidenceReference:args.costEvidenceId
+        }
+      }));
     const transformationWorkerRequested = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true";
     let transformationAdapterRegistry = null;
     let transformationActualCostResolver = null;
@@ -123,7 +136,7 @@ export async function createNeonStagingRuntime({
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof reserveTransformationCredits !== "function" || typeof settleTransformationCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
@@ -141,7 +154,8 @@ export async function createNeonStagingRuntime({
           mediaIO: transformationMediaIO, visualQa: transformationVisualQa,
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
-          settleCustomerCredits: settleTransformationCustomerCredits,
+          reserveCustomerCredits: reserveTransformationCredits,
+          settleCustomerCredits: settleTransformationCredits,
           authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
         })
       : null;
@@ -214,7 +228,8 @@ export async function createNeonStagingRuntime({
         endpointId: stagingIdentity.endpointId || null,
         databaseName: stagingIdentity.databaseName || null,
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true),
+          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested ||
+            (transformationStatus.ready === true && financialStatus.transformationReady === true)),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
@@ -250,7 +265,8 @@ export async function createNeonStagingRuntime({
         videoTransformations: Object.freeze({
           repository: transformationStatus,
           workerConfigured: Boolean(transformationWorker && transformationWorkerProcess),
-          workerReady: transformationStatus.ready === true && queueStatus.ready === true &&
+          workerReady: transformationStatus.ready === true && financialStatus.transformationReady === true &&
+            queueStatus.ready === true &&
             Boolean(transformationWorker && transformationWorkerProcess && storage?.checkReadiness) &&
             storageStatus?.ready === true,
           supportedAdapters: transformationWorker?.listSupported() || [],
