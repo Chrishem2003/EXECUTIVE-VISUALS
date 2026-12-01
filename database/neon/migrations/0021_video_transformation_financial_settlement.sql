@@ -95,7 +95,7 @@ begin
   or p_currency is null or p_currency !~ '^[A-Z]{3}
   or p_reserved_credits is null or p_reserved_credits<=0 or p_reserved_credits>100000000
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 1 and 200
-  or jsonb_typeof(coalesce(p_quote_evidence,'{}'::jsonb))<>'object' or octet_length(p_quote_evidence::text)>8000 then
+  or p_quote_evidence is null or jsonb_typeof(p_quote_evidence)<>'object' or octet_length(p_quote_evidence::text)>8000 then
   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_ARGUMENTS_INVALID';
  end if;
  select * into j from executive_visuals.jobs where id=p_job_id and owner_id=p_owner_id
