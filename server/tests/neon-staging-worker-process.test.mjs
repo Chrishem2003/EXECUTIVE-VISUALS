@@ -267,7 +267,7 @@ test("closes the runtime and never starts transformations when transformation-sp
 
 test("starts operator evidence cleanup only behind its explicit dedicated-worker gate and durable readiness",async()=>{
  const proc=processStub();
- let started=0,closed=0;
+ let started=0,closed=0,received;
  const runtime={
   async checkReadiness(){return{workerReady:true,storage:{ready:true},evidenceCleanup:{workerReady:true},branch:"executive-visuals-staging"};},
   async startVideoWorker(){return{started:true};},
@@ -276,9 +276,14 @@ test("starts operator evidence cleanup only behind its explicit dedicated-worker
  };
  const worker=await startNeonStagingWorkerProcess({
   env:{...baseEnv,NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED:"true"},
-  processRef:proc,createProviderAdapters(){return provider;},async createRuntime(){return runtime;}
+  processRef:proc,createProviderAdapters(){return provider;},async createRuntime(args){received=args;return runtime;}
  });
  assert.equal(started,1);
+ assert.equal(typeof received.onEvidenceCleanupEvent,"function");
+ received.onEvidenceCleanupEvent({type:"video.worker.cycle_completed",claimed:true,finished:true,status:"succeeded"});
+ assert.match(proc.stdout.last,/"component":"neon.operator_evidence_cleanup"/);
+ received.onEvidenceCleanupEvent({type:"video.worker.cycle_failed",code:"NEON_STORAGE_HTTP_503",failures:1});
+ assert.match(proc.stderr.last,/"code":"NEON_STORAGE_HTTP_503"/);
  assert.match(proc.stdout.last,/"evidenceCleanupWorker":"started"/);
  await worker.close();
  assert.equal(closed,1);
