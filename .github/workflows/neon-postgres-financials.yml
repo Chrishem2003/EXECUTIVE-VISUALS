@@ -276,3 +276,11 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-operator-reconciliation-postgres.sql
       - name: Verify durable operator-evidence cleanup outbox, lease fencing, retries and recovery
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-evidence-cleanup-postgres.sql
+      - name: Verify workflow asset tenant isolation under the real API role
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-workflow-asset-tenant-isolation-postgres.sql
+      - name: Prove PostgreSQL backup and isolated restore without touching existing databases
+        env:
+          POSTGRES_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}
+          POSTGRES_USER: neon_ci
+          SOURCE_DATABASE: executive_visuals_ci
+        run: bash scripts/verify-neon-postgres-backup-restore.sh
