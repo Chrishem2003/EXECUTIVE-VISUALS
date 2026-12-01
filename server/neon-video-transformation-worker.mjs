@@ -158,18 +158,19 @@ export function createNeonVideoTransformationWorker({
     try{
      settlement=await settleCustomerCredits({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
-      actualCostMicros:result.actualCostMicros,currency:result.currency,
-      idempotencyKey:"video-transformation:"+result.taskId,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
+      providerTaskId:result.providerTaskId,actualCostMicros:result.actualCostMicros,currency:result.currency,
+      costEvidenceId:result.costEvidenceId,idempotencyKey:"video-transformation:"+result.taskId,
+      lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
      });
     }catch{
      throw fail("Customer-credit settlement could not be confirmed; the completed transformation will be replayed against the same idempotency key.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
     }
-    if(!settlement||settlement.settled!==true||typeof settlement.ledgerEntryId!=="string"||!settlement.ledgerEntryId.trim())
-     throw fail("Customer-credit settlement did not return an idempotent ledger receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
+    if(!settlement||settlement.settled!==true||typeof settlement.receiptId!=="string"||!settlement.receiptId.trim())
+     throw fail("Customer-credit settlement did not return an idempotent durable receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
     await assertQueueLease();
     const output={planId:result.planId,taskId:result.taskId,providerTaskId:result.providerTaskId||null,
      outputAssetId:result.outputAsset?.id,actualCostMicros:result.actualCostMicros,currency:result.currency,
-     qaEvidenceId:result.qaEvidenceId,customerCreditLedgerEntryId:settlement.ledgerEntryId,replayed:result.replayed===true};
+     qaEvidenceId:result.qaEvidenceId,customerCreditSettlementId:settlement.receiptId,replayed:result.replayed===true};
     if(!UUID.test(String(output.outputAssetId||"")))throw fail("Transformation output asset receipt is invalid.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
     if(await queue.finish(job.id,workerId,"succeeded",output,null,job.lease_token)!==true)
      return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
