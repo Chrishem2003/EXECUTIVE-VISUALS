@@ -40,7 +40,7 @@ The host must provide:
 - private source authorization and private output ingestion;
 - a publicly reachable HTTPS callback route using handleElevenLabsDubbingWebhookRequest.
 
-The raw-body HTTP adapter must run before any JSON body parser. It returns 202 only after the event inbox confirms durable insertion or duplicate receipt. The callback secret is injected at runtime and is never stored in this repository.
+The raw-body HTTP adapter must run before any JSON body parser. It returns HTTP 200 only after the event inbox confirms durable insertion or duplicate receipt. The callback secret is injected at runtime and is never stored in this repository.
 
 ## Configuration and activation
 
