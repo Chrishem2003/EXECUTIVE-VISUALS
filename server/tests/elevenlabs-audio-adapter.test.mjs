@@ -291,3 +291,18 @@ test("dubbing regeneration is blocked without a verified Enterprise entitlement 
  await assert.rejects(()=>adapter.regenerateDubbingLanguage({projectId:"proj_123456",languageId:"lang_123456",sourceAssetId:"private-source",ownerId,projectScopeId:projectId,estimate:{maximumUsd:0.05}}),{code:"ELEVENLABS_ENTERPRISE_REQUIRED"});
  assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
 });
+
+
+test("new dubbing projects subscribe to explicitly configured workspace webhook IDs",async()=>{
+ const {adapter,calls}=harness({webhookIds:["wh_123456","wh_789012"]});
+ const result=await adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr",estimate:{maximumUsd:0.1},idempotencyKey:"dub:webhook:fr"});
+ assert.equal(result.status,"queued");
+ assert.deepEqual(calls.provider[0].body.getAll("webhook_ids"),["wh_123456","wh_789012"]);
+ assert.deepEqual(calls.reserve[0].input.webhookIds,["wh_123456","wh_789012"]);
+});
+test("dubbing project creation rejects malformed or excessive webhook subscriptions before reservation",async()=>{
+ const invalid=Array.from({length:4},(_,index)=>"wh_"+String(index+1).padStart(6,"0"));
+ const {adapter,calls}=harness({webhookIds:invalid});
+ await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr",estimate:{maximumUsd:0.1}}),{code:"ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID"});
+ assert.equal(calls.reserve.length,0);assert.equal(calls.provider.length,0);
+});

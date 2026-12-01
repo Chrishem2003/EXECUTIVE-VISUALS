@@ -30,6 +30,8 @@ import { buildCreativeProviderMarketplace } from "./creative-provider-marketplac
 import { resolveFalModelPricing } from "./fal-model-pricing.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
+import { createNeonElevenLabsDubbingEventRepository } from "./neon-elevenlabs-dubbing-event-repository.mjs";
+import { createElevenLabsDubbingWebhookHandler, handleElevenLabsDubbingWebhookRequest } from "./elevenlabs-dubbing-worker.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { adviseVideoModels } from "./video-model-advisor.mjs";
@@ -822,6 +824,22 @@ const cloudWorkflowResumeTimer=cloudTimelineApi&&process.env.DISABLE_WORKER!=="t
 },5000):null;
 cloudWorkflowResumeTimer?.unref();
 
+// Optional, webhook-only Neon API connection. No connection or endpoint is activated
+// unless both the API-role database URL and the webhook signing secret are supplied.
+let elevenLabsWebhookHandler=null;
+let elevenLabsWebhookPool=null;
+if(process.env.ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL&&process.env.ELEVENLABS_DUBBING_WEBHOOK_SECRET){
+ const {Pool}=await import("pg");
+ elevenLabsWebhookPool=new Pool({
+  connectionString:process.env.ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL,
+  max:2,idleTimeoutMillis:5000,connectionTimeoutMillis:5000,allowExitOnIdle:true
+ });
+ const webhookRepository=createNeonElevenLabsDubbingEventRepository({pool:elevenLabsWebhookPool});
+ elevenLabsWebhookHandler=createElevenLabsDubbingWebhookHandler({
+  secret:process.env.ELEVENLABS_DUBBING_WEBHOOK_SECRET,repository:webhookRepository
+ });
+}
+
 // Optional, explicitly gated: run only the remote video worker alongside the API process.
 // Media/timeline workers remain separate because they can be CPU- and memory-intensive.
 const embeddedCloudWorkerSupervisor = process.env.NODE_ENV === "test" ? null : await startEmbeddedCloudWorker();
@@ -833,7 +851,12 @@ export function createAppServer() {
     if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-methods":"GET,POST,PUT,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization,x-file-name,x-project-id,idempotency-key","access-control-max-age":"600",...cors});res.end();return;}
     const url=new URL(req.url||"/","http://localhost");
     const path=url.pathname;
-    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"){
+    if(path==="/api/webhooks/elevenlabs/dubbing"){
+      if(req.method!=="POST"){res.writeHead(405,{"content-type":"application/json; charset=utf-8","cache-control":"no-store","allow":"POST"});res.end(JSON.stringify({received:false,error:"METHOD_NOT_ALLOWED"}));return;}
+      if(!elevenLabsWebhookHandler){res.writeHead(503,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify({received:false,error:"ELEVENLABS_WEBHOOK_NOT_CONFIGURED"}));return;}
+      await handleElevenLabsDubbingWebhookRequest(req,res,{handler:elevenLabsWebhookHandler});return;
+    }
+    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"&&path!=="/api/webhooks/elevenlabs/dubbing"){
       const forwardedProto=String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim();
       const scheme=forwardedProto==="https"||req.socket.encrypted?"https":"http";
       try{
