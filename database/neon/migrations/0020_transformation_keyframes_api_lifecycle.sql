@@ -30,14 +30,17 @@ begin
    'person_replace','style_transfer','visual_restyle','object_remove','relight')
   or p_prompt is null or char_length(btrim(p_prompt)) not between 8 and 8000
   or p_duration_seconds not between 1 and 30
-  or p_reference_asset_ids is null or jsonb_typeof(p_reference_asset_ids)<>'array' or jsonb_array_length(p_reference_asset_ids)>4
-  or p_keyframes is null or jsonb_typeof(p_keyframes)<>'array' or jsonb_array_length(p_keyframes)>5
-  or p_preservation is null or jsonb_typeof(p_preservation)<>'array' or jsonb_array_length(p_preservation)>10
-  or (jsonb_array_length(p_keyframes)>0 and jsonb_array_length(p_reference_asset_ids)>0)
+  or p_reference_asset_ids is null or jsonb_typeof(p_reference_asset_ids) is distinct from 'array'
+  or p_keyframes is null or jsonb_typeof(p_keyframes) is distinct from 'array'
+  or p_preservation is null or jsonb_typeof(p_preservation) is distinct from 'array'
   or p_rights_confirmed is distinct from true
   or (p_operation='person_replace' and p_subject_consent_confirmed is distinct from true)
   or p_request_hash is null or p_request_hash !~ '^[a-f0-9]{64}$'
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 180 then
+  raise exception 'VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID' using errcode='22023';
+ end if;
+ if jsonb_array_length(p_reference_asset_ids)>4 or jsonb_array_length(p_keyframes)>5 or jsonb_array_length(p_preservation)>10
+  or (jsonb_array_length(p_keyframes)>0 and jsonb_array_length(p_reference_asset_ids)>0) then
   raise exception 'VIDEO_TRANSFORMATION_PLAN_INPUT_INVALID' using errcode='22023';
  end if;
  if exists(select 1 from jsonb_array_elements(p_reference_asset_ids) x where jsonb_typeof(x.value)<>'string') then
