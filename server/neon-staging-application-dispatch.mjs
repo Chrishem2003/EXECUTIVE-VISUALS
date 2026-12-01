@@ -66,11 +66,11 @@ export function createNeonStagingApplicationDispatch({
   }
 
   async function canActorReadProject(ownerId,projectId){
-    if(typeof authorizeProjectRead==="function")return await authorizeProjectRead({ownerId,projectId})===true;
+    if(typeof authorizeProjectRead==="function")return await authorizeProjectRead({actorId:ownerId,projectId})===true;
     return await canActorWriteProject(ownerId,projectId);
   }
   async function canActorApproveProject(ownerId,projectId){
-    if(typeof authorizeProjectApproval==="function")return await authorizeProjectApproval({ownerId,projectId})===true;
+    if(typeof authorizeProjectApproval==="function")return await authorizeProjectApproval({actorId:ownerId,projectId})===true;
     return await canActorWriteProject(ownerId,projectId);
   }
   function transformationError(error){
