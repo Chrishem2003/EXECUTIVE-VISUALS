@@ -72,7 +72,7 @@ export function createRunwayCloudVideoAdapter({
     throw fail("Runway cloud adapter requires private output ingestion and an authoritative task-level billing resolver.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
   if ((selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") && typeof assertActualCostReady !== "function") {
-    throw fail("Veo execution requires a live Enterprise task-billing readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
+    throw fail("Veo execution requires a configured final task-cost resolver readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
 
   const assertEnabled = () => {
@@ -680,13 +680,26 @@ export function createRunwayCloudVideoAdapter({
       if (task.id !== id || typeof task.status !== "string") {
         throw fail("Runway task status response does not match the persisted task.", "RUNWAY_INVALID_RESPONSE");
       }
-      if (task.status === "PENDING" || task.status === "THROTTLED") return { status: "queued" };
-      if (task.status === "RUNNING") return { status: "running" };
-      if (task.status === "FAILED") {
-        return { status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" };
+      if (task.status === "PENDING" || task.status === "THROTTLED") {
+        return { status: "queued", taskId: id, estimatedCostCredits: task.estimatedCost?.credits ?? null };
       }
-      if (task.status === "CANCELED" || task.status === "CANCELLED") return { status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" };
-      if (task.status !== "SUCCEEDED") throw fail("Runway returned an unsupported task state.", "RUNWAY_INVALID_RESPONSE");
+      if (task.status === "RUNNING") {
+        return { status: "running", taskId: id, estimatedCostCredits: task.estimatedCost?.credits ?? null };
+      }
+      const terminal = ["FAILED", "CANCELED", "CANCELLED", "SUCCEEDED"].includes(task.status);
+      if (!terminal) throw fail("Runway returned an unsupported task state.", "RUNWAY_INVALID_RESPONSE");
+      if (!Number.isSafeInteger(task.cost?.credits) || task.cost.credits < 0 ||
+          typeof task.createdAt !== "string" || !Number.isFinite(Date.parse(task.createdAt))) {
+        throw fail("Runway terminal task omitted its final cost or authoritative creation timestamp; keep the reservation unresolved.","VIDEO_PROVIDER_POLL_DEFERRED");
+      }
+      const finalCost = Object.freeze({ credits: task.cost.credits });
+      const terminalEvidence = { id, taskId: id, cost: finalCost, createdAt: task.createdAt, provider: "runway", model: selectedModel };
+      if (task.status === "FAILED") {
+        return { ...terminalEvidence, status: "failed", failure: "Runway task failed.", failureCode: task.failureCode || "RUNWAY_TASK_FAILED" };
+      }
+      if (task.status === "CANCELED" || task.status === "CANCELLED") {
+        return { ...terminalEvidence, status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" };
+      }
       if (!Array.isArray(task.output) || task.output.length < 1 || task.output.length > 10) {
         throw fail("Runway completed without a bounded output URL collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
       }
@@ -699,7 +712,7 @@ export function createRunwayCloudVideoAdapter({
       })) {
         throw fail("Runway returned an unsafe or duplicate output URL.", "VIDEO_OUTPUT_URL_REJECTED");
       }
-      return { status: "succeeded", taskId: id, outputUrls, provider: "runway", model: selectedModel };
+      return { ...terminalEvidence, status: "succeeded", outputUrls };
     },
 
     async cancel(providerTaskId) {

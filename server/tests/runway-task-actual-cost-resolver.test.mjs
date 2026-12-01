@@ -2,186 +2,90 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRunwayTaskActualCostResolver } from "../runway-task-actual-cost-resolver.mjs";
 
-const id = "497f6eca-6276-4993-bfeb-53cbbbba6f08";
-const submittedAt = "2026-11-16T10:00:00.000Z";
-const current = new Date("2026-11-16T10:02:00.000Z");
-const job = { created_at: submittedAt };
-const input = { provider: "runway", model: "veo3.1" };
-const task = { status: "succeeded", taskId: id, provider: "runway", model: "veo3.1" };
-const row = (overrides = {}) => ({
-  transactionId: "txn-001", taskId: id, timestamp: "2026-11-16T10:01:00.000Z",
-  tool: "Veo 3.1", credits: 160, unit: "credits", type: "charge", ...overrides
-});
-const response = (body, status = 200) => new Response(JSON.stringify(body), { status });
+const id="497f6eca-6276-4993-bfeb-53cbbbba6f08";
+const createdAt="2026-11-16T10:00:00.000Z";
+const input={provider:"runway",model:"aleph2"};
+const task=(overrides={})=>({id,taskId:id,status:"succeeded",provider:"runway",model:"aleph2",
+ cost:{credits:224},createdAt,...overrides});
+const resolver=()=>createRunwayTaskActualCostResolver({enabled:true});
 
-function resolver(fetchImpl, model = "veo3.1") {
-  return createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, fetchImpl, now: () => current
-  });
-}
-
-test("billing readiness verifies linked linked workspace access before generation", async () => {
-  let requested;
-  const resolve = createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, now: () => current,
-    fetchImpl: async url => {
-      requested = new URL(url);
-      return response({ data: [], hasMore: false, nextCursor: null });
-    }
-  });
-  assert.equal(await resolve.assertAvailable(), true);
-  assert.equal(requested.pathname, "/v1/organization/webapp/usage");
-  assert.equal(requested.searchParams.get("limit"), "1");
+test("uses the final credits field from the exact terminal task receipt",async()=>{
+ const resolve=resolver();
+ assert.equal(await resolve.assertAvailable(),true);
+ const cost=await resolve({input,task:task(),providerTaskId:id});
+ assert.equal(cost.amount,2.24);
+ assert.equal(cost.currency,"USD");
+ assert.equal(cost.actualCostMicros,2_240_000);
+ assert.equal(cost.creditsCharged,224);
+ assert.equal(cost.evidenceType,"provider_task_cost");
+ assert.match(cost.evidenceReference,new RegExp("^runway-task-cost:"+id+":224credits:[a-f0-9]{64}$"));
 });
 
-test("billing readiness blocks Veo generation if linked workspace usage is not authorized", async () => {
-  const resolve = createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, now: () => current,
-    fetchImpl: async () => response({ error: "enterprise required" }, 403)
-  });
-  await assert.rejects(() => resolve.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_LINK_REQUIRED");
+test("accepts fully refunded tasks with a final zero-credit receipt",async()=>{
+ const resolve=resolver();
+ for(const status of ["succeeded","failed","cancelled","canceled"]){
+  const cost=await resolve({input,task:task({status,cost:{credits:0}}),providerTaskId:id});
+  assert.equal(cost.actualCostMicros,0);
+  assert.equal(cost.amount,0);
+  assert.equal(cost.creditsCharged,0);
+  assert.match(cost.evidenceReference,/0credits:/);
+ }
 });
 
-test("billing readiness rejects malformed pagination envelopes", async () => {
-  const resolve = createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, now: () => current,
-    fetchImpl: async () => response({ data: [], hasMore: true, nextCursor: null })
-  });
-  await assert.rejects(() => resolve.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+test("reconciles the final provider charge for failed and cancelled tasks",async()=>{
+ const resolve=resolver();
+ for(const status of ["failed","cancelled"]){
+  const cost=await resolve({input,task:task({status,cost:{credits:56}}),providerTaskId:id});
+  assert.equal(cost.actualCostMicros,560_000);
+  assert.equal(cost.creditsCharged,56);
+  assert.equal(cost.status,status);
+ }
 });
 
-test("settles Veo task cost from the exact linked-workspace per-generation usage row", async () => {
-  let url;
-  const resolve = resolver(async value => {
-    url = new URL(value);
-    return response({ data: [row()], hasMore: false, nextCursor: null });
-  });
-  const cost = await resolve({
-    job, input, task, providerTaskId: id,
-    submissionMetadata: { submittedAt }
-  });
-  assert.equal(cost.amount, 1.6);
-  assert.equal(cost.currency, "USD");
-  assert.equal(cost.creditsCharged, 160);
-  assert.match(cost.evidenceReference, new RegExp("^runway-workspace-task-usage:" + id + ":160net-credits:[a-f0-9]{64}$"));
-  assert.equal(url.pathname, "/v1/organization/webapp/usage");
-  assert.equal(url.searchParams.get("limit"), "100");
-  assert.equal(url.searchParams.get("from"), "2026-11-16T09:55:00.000Z");
-  assert.equal(url.searchParams.get("to"), "2026-11-16T10:07:00.000Z");
+test("never treats estimatedCost on pending or running tasks as actual billing",async()=>{
+ const resolve=resolver();
+ for(const status of ["pending","throttled","running"]){
+  await assert.rejects(()=>resolve({input,task:task({status,cost:undefined,estimatedCost:{credits:224}}),providerTaskId:id}),
+   error=>error.code==="RUNWAY_TASK_BILLING_INPUT_INVALID");
+ }
+ await assert.rejects(()=>resolve({input,task:task({status:"succeeded",cost:undefined,estimatedCost:{credits:224}}),providerTaskId:id}),
+  error=>error.code==="VIDEO_PROVIDER_POLL_DEFERRED");
 });
 
-test("paginates all exact task charge transactions without inventing refund semantics", async () => {
-  let page = 0;
-  const resolve = resolver(async () => {
-    page += 1;
-    if (page === 1) return response({ data: [row()], hasMore: true, nextCursor: "opaque-next" });
-    return response({ data: [row({ transactionId: "txn-002", credits: 20 })], hasMore: false, nextCursor: null });
-  });
-  const cost = await resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } });
-  assert.equal(page, 2);
-  assert.equal(cost.creditsCharged, 180);
-  assert.equal(cost.amount, 1.8);
-  assert.equal(cost.transactionCount, 2);
+test("rejects malformed final costs and missing authoritative task timestamps",async()=>{
+ const resolve=resolver();
+ for(const cost of [{credits:-1},{credits:1.5},{credits:"224"},null,undefined]){
+  await assert.rejects(()=>resolve({input,task:task({cost}),providerTaskId:id}),
+   error=>error.code==="VIDEO_PROVIDER_POLL_DEFERRED");
+ }
+ await assert.rejects(()=>resolve({input,task:task({createdAt:null}),providerTaskId:id}),
+  error=>error.code==="RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
 });
 
-
-test("settles Aleph 2.0 from exact task usage and nets documented refund rows", async () => {
-  const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
-  const rows = [
-    row({ transactionId: "aleph-charge-1", tool: "Aleph 2.0", credits: 224, type: "charge" }),
-    row({ transactionId: "aleph-refund-1", tool: "Aleph 2.0", credits: -28, type: "refund" })
-  ];
-  const resolve = resolver(async () => response({ data: rows, hasMore: false, nextCursor: null }));
-  const cost = await resolve({
-    job, input: alephInput, task: alephTask, providerTaskId: id,
-    submissionMetadata: { submittedAt }
-  });
-  assert.equal(cost.amount, 1.96);
-  assert.equal(cost.currency, "USD");
-  assert.equal(cost.creditsCharged, 196);
-  assert.equal(cost.chargedCredits, 224);
-  assert.equal(cost.refundedCredits, 28);
-  assert.equal(cost.transactionCount, 2);
-  assert.match(cost.evidenceReference, new RegExp("^runway-workspace-task-usage:" + id + ":196net-credits:[a-f0-9]{64}$"));
+test("requires exact provider, model, terminal status and task identity",async()=>{
+ const resolve=resolver();
+ for(const bad of [
+  {provider:"fal"},
+  {model:"veo3.1"},
+  {status:"running"},
+  {taskId:"597f6eca-6276-4993-bfeb-53cbbbba6f08"},
+  {id:"597f6eca-6276-4993-bfeb-53cbbbba6f08"}
+ ]){
+  await assert.rejects(()=>resolve({input,task:task(bad),providerTaskId:id}),
+   error=>error.code==="RUNWAY_TASK_BILLING_INPUT_INVALID");
+ }
 });
 
-test("accepts a fully refunded Aleph 2.0 task as zero net provider cost", async () => {
-  const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
-  const rows = [
-    row({ transactionId: "aleph-charge-full", tool: "Aleph 2.0", credits: 56, type: "charge" }),
-    row({ transactionId: "aleph-refund-full", tool: "Aleph 2.0", credits: -56, type: "refund" })
-  ];
-  const resolve = resolver(async () => response({ data: rows, hasMore: false, nextCursor: null }));
-  const cost = await resolve({ job, input: alephInput, task: alephTask, providerTaskId: id, submissionMetadata: { submittedAt } });
-  assert.equal(cost.amount, 0);
-  assert.equal(cost.creditsCharged, 0);
-  assert.equal(cost.chargedCredits, 56);
-  assert.equal(cost.refundedCredits, 56);
+test("evidence fingerprints are deterministic and change when the final charge changes",async()=>{
+ const resolve=resolver();
+ const first=await resolve({input,task:task(),providerTaskId:id});
+ const replay=await resolve({input,task:task(),providerTaskId:id});
+ const changed=await resolve({input,task:task({cost:{credits:225}}),providerTaskId:id});
+ assert.equal(first.evidenceReference,replay.evidenceReference);
+ assert.notEqual(first.evidenceReference,changed.evidenceReference);
 });
 
-test("rejects a refund with the wrong sign or a usage row for another Aleph tool", async () => {
-  const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
-  for (const bad of [
-    row({ transactionId: "bad-refund-sign", tool: "Aleph 2.0", credits: 28, type: "refund" }),
-    row({ transactionId: "bad-tool", tool: "Aleph 2.0 Preview", credits: 224, type: "charge" })
-  ]) {
-    const resolve = resolver(async () => response({ data: [bad], hasMore: false, nextCursor: null }));
-    await assert.rejects(
-      () => resolve({ job, input: alephInput, task: alephTask, providerTaskId: id, submissionMetadata: { submittedAt } }),
-      error => error.code === "RUNWAY_TASK_BILLING_ROW_INVALID"
-    );
-  }
-});
-
-test("keeps budget unresolved when the linked-workspace usage row has not settled", async () => {
-  const resolve = resolver(async () => response({ data: [], hasMore: false, nextCursor: null }));
-  await assert.rejects(
-    () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
-    error => error.code === "RUNWAY_TASK_BILLING_NOT_SETTLED"
-  );
-});
-
-test("requires exact task ID, model, provider and successful task state", async () => {
-  const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
-  await assert.rejects(
-    () => resolve({ job, input, task: { ...task, taskId: "597f6eca-6276-4993-bfeb-53cbbbba6f08" }, providerTaskId: id, submissionMetadata: { submittedAt } }),
-    error => error.code === "RUNWAY_TASK_BILLING_INPUT_INVALID"
-  );
-  await assert.rejects(
-    () => resolve({ job, input: { ...input, model: "veo3.1_fast" }, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
-    error => error.code === "RUNWAY_TASK_BILLING_INPUT_INVALID"
-  );
-});
-
-test("rejects usage rows for a different model, task, timestamp or malformed credit schema", async () => {
-  for (const bad of [
-    row({ taskId: "597f6eca-6276-4993-bfeb-53cbbbba6f08" }),
-    row({ tool: "Veo 3.1 Fast" }),
-    row({ timestamp: "2026-11-17T10:01:00.000Z" }),
-    row({ credits: "160" }),
-    row({ unit: "usd" }),
-    row({ type: "refund" })
-  ]) {
-    const resolve = resolver(async () => response({ data: [bad], hasMore: false, nextCursor: null }));
-    await assert.rejects(
-      () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
-      error => error.code === "RUNWAY_TASK_BILLING_NOT_SETTLED" || error.code === "RUNWAY_TASK_BILLING_ROW_INVALID"
-    );
-  }
-});
-
-test("fails closed when linked workspace usage is unauthorized", async () => {
-  const resolve = resolver(async () => response({ error: "enterprise required" }, 403));
-  await assert.rejects(
-    () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
-    error => error.code === "RUNWAY_TASK_BILLING_LINK_REQUIRED"
-  );
-});
-
-test("requires explicit workspace usage opt-in and server-side credentials", () => {
-  assert.throws(() => createRunwayTaskActualCostResolver({ apiKey: "key", enabled: false }), error => error.code === "RUNWAY_TASK_BILLING_DISABLED");
-  assert.throws(() => createRunwayTaskActualCostResolver({ apiKey: "", enabled: true }), error => error.code === "RUNWAY_TASK_BILLING_KEY_REQUIRED");
+test("requires explicit enablement when the task-cost resolver is disabled",()=>{
+ assert.throws(()=>createRunwayTaskActualCostResolver({enabled:false}),
+  error=>error.code==="RUNWAY_TASK_BILLING_DISABLED");
 });

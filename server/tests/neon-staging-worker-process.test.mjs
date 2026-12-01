@@ -173,7 +173,6 @@ const transformationDependencies = {
   mediaIO: { async prepareInput() {}, async publish() {} },
   visualQa: { async inspect() { return { passed: true, evidenceId: "qa-evidence" }; } },
   resolveActualCost: async () => ({ actualCostMicros: 1, currency: "USD", evidenceId: "cost-evidence" }),
-  settleCustomerCredits: async () => ({ settled: true, ledgerEntryId: "credit-ledger-entry" }),
   authorizeJob: async () => true,
   authorizeSubmit: async () => true,
   workerId: "worker-test-transform"
@@ -214,7 +213,7 @@ test("composes and starts the transformation worker only with the complete expli
   assert.equal(received.transformationMediaIO, transformationDependencies.mediaIO);
   assert.equal(received.transformationVisualQa, transformationDependencies.visualQa);
   assert.equal(received.resolveTransformationActualCost, transformationDependencies.resolveActualCost);
-  assert.equal(received.settleTransformationCustomerCredits, transformationDependencies.settleCustomerCredits);
+  assert.equal(typeof received.quoteCustomerCredits, "function");
   assert.equal(received.authorizeTransformationJob, transformationDependencies.authorizeJob);
   assert.equal(received.authorizeTransformationSubmit, transformationDependencies.authorizeSubmit);
   assert.equal(received.transformationWorkerId, transformationDependencies.workerId);
