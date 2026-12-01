@@ -82,7 +82,7 @@ export function createRunwayCloudVideoAdapter({
   };
 
   async function request(path, { method = "GET", body = null, submission = false, runwayUsageTag = null } = {}) {
-    if (runwayUsageTag !== null && !/^evjob:[0-9a-f]{8}-[0-9a-f]{3}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
+    if (runwayUsageTag !== null && !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
       throw fail("Runway usage attribution requires a valid, non-PII durable job tag.", "RUNWAY_USAGE_TAG_INVALID");
     }
     const controller = new AbortController();
