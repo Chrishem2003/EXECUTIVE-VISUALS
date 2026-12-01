@@ -204,7 +204,8 @@ export function createNeonStagingProviderAdapters({
         const source=await cloudMediaIO.materialize({ownerId,assetId:sourceAssetId});handles.push(source);
         const sourceAsset=source.asset;
         if(sourceAsset.ownerId!==ownerId||sourceAsset.projectId!==projectId||
-           typeof sourceAsset.mediaType!=="string"||!sourceAsset.mediaType.startsWith("video/"))
+           typeof sourceAsset.mediaType!=="string"||!sourceAsset.mediaType.startsWith("video/")||
+           !/^[a-f0-9]{64}$/i.test(String(sourceAsset.sha256||"")))
           throw Object.assign(new Error("Transformation source asset is outside the authorized project or is not video."),{code:"RUNWAY_ALEPH2_SOURCE_SCOPE_INVALID"});
         const sourceValidation=await validateMedia({path:source.path,contentType:sourceAsset.mediaType,size:source.size});
         if(sourceValidation.valid!==true||!sourceValidation.metadata)
@@ -226,7 +227,8 @@ export function createNeonStagingProviderAdapters({
           const handle=await cloudMediaIO.materialize({ownerId,assetId:frame.assetId});handles.push(handle);
           const asset=handle.asset;
           if(asset.ownerId!==ownerId||asset.projectId!==projectId||
-             !["image/jpeg","image/png","image/webp"].includes(asset.mediaType))
+             !["image/jpeg","image/png","image/webp"].includes(asset.mediaType)||
+             !/^[a-f0-9]{64}$/i.test(String(asset.sha256||"")))
             throw Object.assign(new Error("Aleph 2.0 keyframe assets must be private JPEG, PNG or WebP images in the same project."),{code:"RUNWAY_ALEPH2_KEYFRAME_SCOPE_INVALID"});
           resolvedKeyframes.push({assetId:asset.id,ownerId,projectId,mediaType:asset.mediaType,
             buffer:await readFile(handle.path),filename:String(asset.originalName||asset.name||"keyframe.png").replace(/[^A-Za-z0-9._-]/g,"_").slice(0,120),
