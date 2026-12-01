@@ -34,6 +34,13 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    if(r.rowCount!==1)throw fail("Dubbing task could not be linked to its durable pre-submission journal.","ELEVENLABS_TASK_PERSISTENCE_FAILED");
    return audioRow(r.rows[0]);
   },
+  async getDubbingProject({providerProjectId,ownerId,projectScopeId}={}){
+   assertUuid(ownerId,"Owner ID");assertUuid(projectScopeId,"Project ID");
+   if(typeof providerProjectId!=="string"||! /^[A-Za-z0-9_-]{1,120}$/.test(providerProjectId))throw fail("Provider dubbing project ID is invalid.","ELEVENLABS_PROJECT_INVALID");
+   const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' AND provider_project_id=$3 ORDER BY created_at ASC LIMIT 1",[ownerId,projectScopeId,providerProjectId]);
+   const row=audioRow(r.rows[0]);
+   return row?Object.freeze({...row,authorized:true}):null;
+  },
   async getDubbingTask({projectId,languageId,ownerId,projectScopeId}={}){
    const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) LIMIT 1",[ownerId,projectId,languageId,projectScopeId||null]);return audioRow(r.rows[0]);
   },
