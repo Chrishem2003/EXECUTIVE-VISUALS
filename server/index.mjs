@@ -1381,7 +1381,7 @@ export function createAppServer() {
             fail(res,Number(error.status)||503,String(error.code||"TRANSFORMATION_FINANCIAL_ADMIN_UNAVAILABLE"),String(error.message||"Failed transformation credit holds could not be loaded."));return;
           }
         }
-        const transformationResolutionMatch=path.match(/^\\/api\\/admin\\/operations\\/transformations\\/([0-9a-f-]{36})\\/resolve-customer-credits$/i);
+        const transformationResolutionMatch=path.match(/^\/api\/admin\/operations\/transformations\/([0-9a-f-]{36})\/resolve-customer-credits$/i);
         if(transformationResolutionMatch&&req.method==="POST"){
           if(!isRecentOwnerAal2(user)){fail(res,403,"RECENT_OWNER_MFA_REQUIRED","Resolving failed-task customer credits requires a recent owner AAL2 challenge.");return;}
           if(!rateAllowed("admin-transformation-credit-resolution:"+user.id,5,60_000)){
