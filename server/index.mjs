@@ -1380,7 +1380,7 @@ export function createAppServer() {
             fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
           }
           let platformOperatorRole=null;
-          if(!isPlatformAdministrator(user)){
+          if(!isPlatformOwnerIdentity(user)){
             if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||user.emailVerified!==true){
               fail(res,403,"PLATFORM_OPERATOR_REQUIRED","A verified, separately provisioned platform-operator role is required.");return;
             }
@@ -1393,7 +1393,7 @@ export function createAppServer() {
             fail(res,403,"PLATFORM_OPERATOR_AAL2_REQUIRED","Operator recovery requires a current verified AAL2 session.");return;
           }
           const authorizeOperator=async({actorId,operation})=>
-            actorId===user.id&&(isPlatformAdministrator(user)===true||Boolean(platformOperatorRole))&&isRecentPlatformAdminAal2(user)===true&&
+            actorId===user.id&&(isPlatformOwnerIdentity(user)===true||Boolean(platformOperatorRole))&&isRecentPlatformAdminAal2(user)===true&&
             ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review","upload_submission_review_evidence"].includes(operation);
           const operatorReviewFailure=(error)=>{
             const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
