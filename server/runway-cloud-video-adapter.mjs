@@ -253,6 +253,17 @@ export function createRunwayCloudVideoAdapter({
     model: selectedModel,
     minimumPollIntervalMs: 5000,
 
+    async assertActualCostReady() {
+      const readiness = assertActualCostReady || resolveActualCost.assertAvailable;
+      if (typeof readiness !== "function") {
+        throw fail("Runway linked-workspace per-task billing readiness is not configured.", "RUNWAY_TASK_BILLING_DISABLED");
+      }
+      if (await readiness() !== true) {
+        throw fail("Runway linked-workspace per-task billing readiness was not confirmed.", "RUNWAY_TASK_BILLING_UNAVAILABLE");
+      }
+      return true;
+    },
+
     async prepareInput(input, context) {
       if (!input || typeof input !== "object" || Array.isArray(input) ||
           input.provider !== "runway" || input.model !== selectedModel) {
