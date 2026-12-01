@@ -57,7 +57,7 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   const proc = processStub();
   let received, providerEnv, started = 0, closed = 0;
   const runtime = {
-    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging" }; },
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "staging" }; },
     async startVideoWorker() { started++; return { started: true }; },
     async close() { closed++; }
   };
@@ -114,7 +114,7 @@ test("validates worker polling and recovery limits before starting", async () =>
 test("uses the built-in fail-closed Neon node adapter when no custom provider adapter is registered",async()=>{
  let received,workflowStarted=0;
  const runtime={
-  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
   async startVideoWorker(){return{started:true};},
   async startWorkflowWorker(){workflowStarted++;return{started:true};},
   async close(){}
@@ -138,7 +138,7 @@ test("uses the built-in fail-closed Neon node adapter when no custom provider ad
 test("starts the workflow worker only after its dedicated runtime confirms durable executor readiness",async()=>{
  let received,factoryContext,videoStarted=0,workflowStarted=0;
  const runtime={
-  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
   async startVideoWorker(){videoStarted++;return{started:true};},
   async startWorkflowWorker(){workflowStarted++;return{started:true};},
   async close(){}
@@ -183,7 +183,7 @@ test("composes and starts the transformation worker only with the complete expli
   const runtime = {
     async checkReadiness() {
       return {
-        workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging",
+        workerReady: true, storage: { ready: true }, branch: "staging",
         videoTransformations: { workerReady: true, supportedAdapters: ["runway:aleph2"] }
       };
     },
@@ -268,7 +268,7 @@ test("starts operator evidence cleanup only behind its explicit dedicated-worker
  const proc=processStub();
  let started=0,closed=0,received;
  const runtime={
-  async checkReadiness(){return{workerReady:true,storage:{ready:true},evidenceCleanup:{workerReady:true},branch:"executive-visuals-staging"};},
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},evidenceCleanup:{workerReady:true},branch:"staging"};},
   async startVideoWorker(){return{started:true};},
   async startEvidenceCleanupWorker(){started++;return{started:true};},
   async close(){closed++;}
