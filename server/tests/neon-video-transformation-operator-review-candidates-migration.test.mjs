@@ -29,3 +29,12 @@ test("candidate discovery is API-only and search-path pinned",()=>{
  assert.match(migration,/grant execute on function executive_visuals\.list_video_transformation_submission_operator_review_candidates_v1\(integer\)[\s\S]*?to executive_visuals_api_login/);
  assert.match(migration,/from public,executive_visuals_worker_login/);
 });
+
+
+test("opens reviews with the same job-task-receipt lock order as the worker",()=>{
+ const jobLock=migration.indexOf("from executive_visuals.jobs job_row");
+ const taskLock=migration.indexOf("from executive_visuals.video_transformation_tasks task_row");
+ const receiptLock=migration.indexOf("where receipt_row.id=p_receipt_id and receipt_row.job_id=j.id");
+ assert.ok(jobLock>0&&taskLock>jobLock&&receiptLock>taskLock);
+ assert.match(migration,/task_row\.provider is distinct from r\.provider or task_row\.model is distinct from r\.model/);
+});
