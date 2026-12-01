@@ -53,5 +53,13 @@ BEGIN
    RAISE EXCEPTION 'BATCH_202_SUBMISSION_FUNCTION_SEARCH_PATH_NOT_PINNED: %',fn.proname;
   END IF;
  END LOOP;
+ IF position('pg_advisory_xact_lock' in pg_get_functiondef(
+   'executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)'::regprocedure))=0
+  OR position('pg_advisory_xact_lock' in pg_get_functiondef(
+   'executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)'::regprocedure)) >
+   position('select * into conflicting' in pg_get_functiondef(
+   'executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)'::regprocedure)) THEN
+  RAISE EXCEPTION 'BATCH_202_PROVIDER_RECEIPT_CONCURRENCY_GUARD_MISSING';
+ END IF;
  RAISE NOTICE 'Batch 202 durable provider submission identity, unique usage tags, provider task binding, least privilege and pinned search paths verified.';
 END $$;
