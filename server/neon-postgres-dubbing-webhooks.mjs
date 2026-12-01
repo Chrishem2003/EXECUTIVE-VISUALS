@@ -46,6 +46,17 @@ export function createNeonDubbingWebhookRepository({pool}={}){
    );
    if(result.rows?.[0]?.finished!==true)throw fail("Webhook inbox completion lost its claim lease.","ELEVENLABS_WEBHOOK_LEASE_LOST");
    return true;
+  },
+  async checkReadiness(){
+   const result=await pool.query(`select
+    to_regclass('executive_visuals.provider_webhook_inbox') is not null as inbox_ready,
+    to_regclass('executive_visuals.provider_audio_webhook_targets') is not null as targets_ready,
+    to_regprocedure('executive_visuals.ingest_elevenlabs_dubbing_webhook(text,text,text,text,bigint,jsonb)') is not null as ingest_ready,
+    to_regprocedure('executive_visuals.claim_elevenlabs_dubbing_webhook(text,integer)') is not null as claim_ready,
+    to_regprocedure('executive_visuals.finish_elevenlabs_dubbing_webhook(uuid,text,uuid,text,text,integer)') is not null as finish_ready`);
+   const row=result.rows?.[0]||{};
+   const ready=row.inbox_ready===true&&row.targets_ready===true&&row.ingest_ready===true&&row.claim_ready===true&&row.finish_ready===true;
+   return Object.freeze({configured:true,ready,checks:Object.freeze({inbox:row.inbox_ready===true,targets:row.targets_ready===true,ingest:row.ingest_ready===true,claim:row.claim_ready===true,finish:row.finish_ready===true})});
   }
  });
 }
