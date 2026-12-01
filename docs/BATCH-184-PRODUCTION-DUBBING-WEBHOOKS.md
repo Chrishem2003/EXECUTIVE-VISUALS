@@ -8,7 +8,7 @@ Batch 184 adds a signed, idempotent webhook intake path for the Batch 183 Eleven
 - Exact raw-body HMAC-SHA256 signature verification using the \`ElevenLabs-Signature\` header.
 - Timestamp tolerance of 30 minutes, constant-time digest comparison and a 256 KiB request limit.
 - Supports \`dubbing_project_ready\`, \`dubbing_project_failed\`, \`dubbing_language_completed\` and \`dubbing_language_failed\`.
-- Durable Neon inbox with event-hash deduplication, lease-fenced claims, retry scheduling and reconciliation quarantine.
+- Durable Neon inbox with event-hash deduplication, lease-fenced claims, heartbeat lease renewal during long audio downloads, retry scheduling and reconciliation quarantine.
 - A trigger-maintained provider-project/language-to-tenant mapping; webhook senders cannot choose an owner or project.
 - Provider-signed output URLs are deliberately discarded. The worker calls the authenticated Dubbing API again and obtains a fresh URL before private ingestion.
 - Dubbing project creation can attach up to three explicitly configured workspace webhook IDs.
