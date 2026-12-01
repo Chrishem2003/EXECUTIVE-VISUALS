@@ -464,7 +464,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const planId="33333333-3333-4333-8333-333333333333";
  const ownerId="11111111-1111-4111-8111-111111111111";
  const projectId="22222222-2222-4222-8222-222222222222";
- const plan={id:planId,ownerId,projectId,status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
+ const plan={id:planId,ownerId,projectId,sourceAssetId:"88888888-8888-4888-8888-888888888888",status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
   adapterId:"runway:aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD"}};
  const calls=[];
  const pool={async query(sql,values){
@@ -474,7 +474,9 @@ test("composes a separately gated Neon transformation worker and dispatches only
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,
    read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,
    api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("get_workflow_asset_v1"))return{rows:[{asset:{id:"88888888-8888-4888-8888-888888888888",ownerId,projectId,metadata:{width:1920,height:1080}}}]};
+  if(sql.includes("get_workflow_asset_v1"))return{rows:[{asset:{id:"88888888-8888-4888-8888-888888888888",ownerId,projectId,
+   objectPath:ownerId+"/"+projectId+"/88888888-8888-4888-8888-888888888888/source.mp4",sha256:"a".repeat(64),
+   byteSize:1024,mediaType:"video/mp4",state:"ready",metadata:{width:1920,height:1080}}}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
   if(sql.includes("get_video_transformation_financial_readiness_v1"))return{rows:[{reservation_table_ready:true,cost_ledger_ready:true,
    settlement_receipt_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]};
