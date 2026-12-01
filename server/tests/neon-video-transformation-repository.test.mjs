@@ -79,7 +79,7 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  assert.match(calls[3].sql,/transition_video_transformation_task_v1/);
- assert.deepEqual(calls[2].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
+ assert.deepEqual(calls[3].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
 });
 
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
