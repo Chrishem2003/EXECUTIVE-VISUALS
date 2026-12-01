@@ -184,7 +184,7 @@ export function createElevenLabsAudioAdapter({
    const assetId=bounded(sourceAssetId,160,"Source asset ID"),transcript=bounded(text,200000,"Alignment transcript");
    const source=await loadPrivateSource({assetId,...scope,action:"forced_alignment_source"});
    if(!source.mimeType.startsWith("audio/"))throw fail("Forced alignment requires an audio asset, not a video container.","ELEVENLABS_SOURCE_MEDIA_INVALID");
-   const input={sourceAssetId:assetId,text:transcript,sourceAudioSeconds:source.durationSeconds};
+   const input={sourceAssetId:assetId,text:transcript,modelId:"forced-alignment",sourceAudioSeconds:source.durationSeconds};
    return executeTranscript({ownerId,projectId,idempotencyKey,operation:"forced_alignment.create",input,estimate,run:async()=>{
     const form=new FormData();form.append("file",new Blob([source.bytes],{type:source.mimeType}),source.filename);form.append("text",transcript);
     const payload=await request("/v1/forced-alignment",{method:"POST",body:form,signal});
