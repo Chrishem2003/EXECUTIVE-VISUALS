@@ -305,7 +305,17 @@ begin
 end $$;
 reset role;
 
-do $$
+set local role executive_visuals_api_login;
+do $batch208_candidates$
+declare candidate_count integer;
+begin
+ select count(*) into candidate_count
+  from executive_visuals.list_video_transformation_submission_operator_review_candidates_v1(50);
+ if candidate_count<>0 then raise exception 'BATCH208_REVIEWED_RECEIPTS_MUST_NOT_APPEAR_AS_CANDIDATES'; end if;
+end $batch208_candidates$;
+reset role;
+
+do $
 declare receipt_state text; receipt_task text; task_state text; task_provider_id text; events integer; absence_receipt_state text; absence_task_state text; absence_provider_task text;
 begin
  select state,provider_task_id into receipt_state,receipt_task
