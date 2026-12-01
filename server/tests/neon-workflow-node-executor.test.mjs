@@ -136,7 +136,7 @@ test("transcription workflow nodes persist word-level diarized transcript only a
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:0.01}}},job,run,idempotencyKey:"workflow:run-1:transcribe-1"});
  assert.equal(calls[0].ownerId,ownerId);assert.equal(calls[0].projectId,projectId);assert.equal(calls[0].sourceAssetId,assetId);
- assert.equal(output.transcript,"Hello world");assert.equal(output.words.length,2);assert.equal(output.settled,true);
+ assert.equal(output.transcript,"Hello world");assert.equal(output.words.length,2);assert.equal(output.segments.length,1);assert.equal(output.sourceAudio,assetId);assert.equal(output.language,"en");assert.equal(output.settled,true);
 });
 test("forced-alignment workflow nodes require a private source, transcript and settled word timings",async()=>{
  const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},
