@@ -58,6 +58,34 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
 });
 
+
+test("passes authenticated job context to provider operations and always cleans up private materialized inputs",async()=>{
+ const {execute,dependencies}=fixture();
+ let cleanup=0,submitJob=null,pollJob=null,downloadJob=null;
+ dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4"},
+  cleanup:async()=>{cleanup++;}});
+ const adapter=dependencies.adapters["test-adapter"];
+ const submit=adapter.submit,poll=adapter.poll,download=adapter.download;
+ adapter.submit=async args=>{submitJob=args.job;return submit(args);};
+ adapter.poll=async args=>{pollJob=args.job;return poll(args);};
+ adapter.download=async args=>{downloadJob=args.job;return download(args);};
+ await execute({job});
+ assert.equal(submitJob.id,job.id);
+ assert.equal(pollJob.id,job.id);
+ assert.equal(downloadJob.id,job.id);
+ assert.equal(cleanup,1);
+});
+
+test("cleans up private materialized inputs when provider submission fails",async()=>{
+ const {execute,dependencies}=fixture();
+ let cleanup=0;
+ dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4"},
+  cleanup:async()=>{cleanup++;}});
+ dependencies.adapters["test-adapter"].submit=async()=>{throw Object.assign(new Error("rejected"),{code:"VIDEO_TRANSFORM_PROVIDER_REJECTED"});};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_REJECTED"});
+ assert.equal(cleanup,1);
+});
+
 test("does not publish when visual QA does not pass",async()=>{
  const {execute,calls,dependencies}=fixture();
  dependencies.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
