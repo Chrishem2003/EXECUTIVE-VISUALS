@@ -30,6 +30,7 @@ function fixture(overrides={}){
   markSubmitting:async()=>{calls.push("submitting");return true;},
   markSubmitted:async()=>{calls.push("submitted");return true;},
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
+  markSubmissionRetryable:async(_id,details)=>{calls.push(["retryable",details]);return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
   markSucceeded:async(_id,details)=>{calls.push(["succeeded",details]);return true;}
@@ -76,6 +77,17 @@ test("does not submit to the provider when approved customer credits cannot be r
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="failed"&&x[1].code==="VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT"),true);
 });
 
+
+
+test("returns the task to reserved state only for documented retryable no-submission responses",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{
+  const error=new Error("rate limited");error.code="RUNWAY_RATE_LIMITED";error.retryable=true;error.definitiveNoSubmission=true;throw error;
+ };
+ await assert.rejects(()=>execute({job}),error=>error.code==="RUNWAY_RATE_LIMITED"&&error.retryable===true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="retryable"&&x[1].code==="RUNWAY_RATE_LIMITED"),true);
+ assert.equal(calls.includes("customer-credit-release"),false);
+});
 
 test("releases reserved customer credits only when the provider proves no task was created",async()=>{
  const {execute,calls,dependencies}=fixture();
