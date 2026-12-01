@@ -465,7 +465,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const ownerId="11111111-1111-4111-8111-111111111111";
  const projectId="22222222-2222-4222-8222-222222222222";
  const plan={id:planId,ownerId,projectId,status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
-  adapterId:"runway-aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD",
+  adapterId:"runway:aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD",
   estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"test-policy-v1",customerCreditsPerUsd:100}};
  const calls=[];
  const pool={async query(sql,values){
@@ -488,7 +488,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const adapter={id:"runway-aleph2",provider:"runway",model:"aleph2",capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
+ const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   async submit(){throw new Error("Provider execution must not occur during dispatch.");},
   async poll(){throw new Error("Provider execution must not occur during dispatch.");},
   async download(){throw new Error("Provider execution must not occur during dispatch.");}};
@@ -502,16 +502,16 @@ test("composes a separately gated Neon transformation worker and dispatches only
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
   settleTransformationCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
-  transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
+  transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway:aleph2",model:"aleph2",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
  const status=await runtime.checkReadiness();
  assert.equal(status.videoTransformations.workerConfigured,true);
  assert.equal(status.videoTransformations.workerReady,true);
- assert.deepEqual(status.videoTransformations.supportedAdapters,["runway-aleph2"]);
+ assert.deepEqual(status.videoTransformations.supportedAdapters,["runway:aleph2"]);
  const queued=await runtime.submitApprovedTransformation({planId,ownerId,projectId});
  assert.equal(queued.jobId,"44444444-4444-4444-8444-444444444444");
  const enqueue=calls.find(x=>x.sql.includes("enqueue_job_v1"));
  assert.equal(enqueue.values[2],"video.transform");
- assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway-aleph2",preflightQuote:{verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}});
+ assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway:aleph2",preflightQuote:{verified:true,adapterId:"runway:aleph2",model:"aleph2",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}});
  assert.equal(enqueue.values[4],"video-transformation:"+planId);
  await runtime.close();
 });
