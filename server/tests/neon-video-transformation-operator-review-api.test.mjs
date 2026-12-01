@@ -120,3 +120,13 @@ test("rejects forged MIME declarations before any object storage write",async()=
   error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
  assert.equal(calls.some(x=>x.type==="upload"),false);
 });
+
+test("rejects actual NUL bytes in plain-text evidence before any object storage write",async()=>{
+ const {api,calls}=fixture();
+ const bytes=new TextEncoder().encode("provider evidence\\u0000hidden payload");
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes,contentType:"text/plain"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+ assert.equal(calls.some(x=>x.type==="upload"),false);
+});
