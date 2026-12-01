@@ -11,7 +11,8 @@ function fixture(){
  const runwayAdapter={
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
-  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
+  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued",estimatedCostCredits:224};},
+  async cancel(taskId){calls.push(["cancel",taskId]);return true;},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
@@ -28,6 +29,7 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
    keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
  assert.equal(result.taskId,"provider-task-1");
+ assert.equal(result.estimatedCostCredits,224);
  assert.equal(calls[0][1].operation,"video-to-video");
  assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
  assert.equal(calls[0][1].keyframes[0].at,4);
