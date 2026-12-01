@@ -242,9 +242,12 @@ export function createNeonStagingProviderAdapters({
          item.projectId!==projectId||typeof item.assetId!=="string")
         throw Object.assign(new Error("Aleph 2.0 output is not a single private project-owned asset."),{code:"RUNWAY_ALEPH2_OUTPUT_SCOPE_INVALID"});
       const asset=await privateAssets.assets.get({ownerId,assetId:item.assetId});
+      const metadata=asset?.metadata||{};
       if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready"||
-         !String(asset.mediaType||"").startsWith("video/"))
-        throw Object.assign(new Error("Aleph 2.0 output asset is not ready in the authorized private project."),{code:"RUNWAY_ALEPH2_OUTPUT_ASSET_INVALID"});
+         !String(asset.mediaType||"").startsWith("video/")||item.sha256!==asset.sha256||
+         metadata.source!=="video-generation"||metadata.validated!==true||metadata.provider!=="runway"||
+         metadata.model!=="aleph2"||metadata.providerTaskId!==output.providerTaskId)
+        throw Object.assign(new Error("Aleph 2.0 output asset is not a verified private result for this exact provider task and project."),{code:"RUNWAY_ALEPH2_OUTPUT_ASSET_INVALID"});
       return {item,asset};
     };
     const mediaIO=Object.freeze({
