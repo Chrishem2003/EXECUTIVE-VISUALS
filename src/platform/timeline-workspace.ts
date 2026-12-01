@@ -1335,7 +1335,7 @@ async function runAction(action:HTMLElement){
  if(type==="split-at-playhead"){
   const track=state.timeline.tracks.find(item=>item.id===trackId),clip=track?.clips.find(item=>item.id===clipId);
   if(track?.kind!=="video"||!clip||track.locked){state.message="Select an unlocked video clip before splitting a moment.";paint();return;}
-  const splitAt=Math.round(state.playheadFrame),start=frames(clip.timelineStart,state.timeline.frameRate.numerator/state.timeline.frameRate.denominator),end=start+frames(clip.duration,state.timeline.frameRate.numerator/state.timeline.frameRate.denominator);
+  const splitAt=Math.round(state.playheadFrame),frameRate=state.timeline.frameRate.numerator/state.timeline.frameRate.denominator,start=Math.round(clip.timelineStart.value/clip.timelineStart.rate*frameRate),end=start+Math.round(clip.duration.value/clip.duration.rate*frameRate);
   if(splitAt<=start||splitAt>=end){state.message="Move the playhead strictly inside the selected clip before splitting it.";paint();return;}
   const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory,newClipId=crypto.randomUUID();
   try{
