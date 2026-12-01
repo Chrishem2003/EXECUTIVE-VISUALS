@@ -58,10 +58,13 @@ export function createElevenLabsDubbingWebhookHandler({secret,repository,nowSeco
  return Object.freeze({
   async handle({rawBody,signature}={}){
    const event=verifyElevenLabsWebhook({rawBody,signature,secret,nowSeconds:typeof nowSeconds==="function"?nowSeconds():undefined});
-   const result=await repository.enqueueDubbingWebhookEvent({
-    eventKey:event.rawBodySha256,eventType:event.type,providerProjectId:event.projectId,
-    providerLanguageId:event.languageId,eventTimestamp:event.eventTimestamp
-   });
+   let result;
+   try{
+    result=await repository.enqueueDubbingWebhookEvent({
+     eventKey:event.rawBodySha256,eventType:event.type,providerProjectId:event.projectId,
+     providerLanguageId:event.languageId,eventTimestamp:event.eventTimestamp
+    });
+   }catch{throw fail("Dubbing webhook could not be durably persisted; ask the provider to retry.","ELEVENLABS_WEBHOOK_PERSISTENCE_FAILED",503);}
    if(!result||typeof result.inserted!=="boolean")throw fail("Dubbing webhook event was not durably acknowledged.","ELEVENLABS_WEBHOOK_PERSISTENCE_FAILED",503);
    return Object.freeze({status:result.inserted?"queued":"duplicate",eventKey:event.rawBodySha256});
   }
