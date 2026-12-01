@@ -113,12 +113,18 @@ test("rejects task state mutation without the exact lease context",async()=>{
 });
 
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
- const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
-  plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
-  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,
-  submission_table_ready:true,submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,
-  submission_unknown_ready:true,get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,operator_reconciliation_ready:true,operator_absence_resolution_ready:true,operator_absence_readiness_probe_ready:true
- }]})}});
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
+  if(sql.includes("get_video_transformation_operator_absence_readiness_v1"))return{rows:[{
+   absence_resolution_rpc_ready:true,worker_only_grant_ready:true,absence_event_type_ready:true,unsubmitted_credit_release_ready:true
+  }]};
+  return{rows:[{
+   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
+   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,
+   submission_table_ready:true,submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,
+   submission_unknown_ready:true,get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,
+   operator_reconciliation_ready:true,operator_absence_resolution_ready:true,operator_absence_readiness_probe_ready:true
+  }]};
+ }}}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
  assert.equal((await missing.checkReadiness()).ready,false);
@@ -317,3 +323,20 @@ test("does not resolve an absence review until the database confirms two-person 
  assert.equal(calls.some(x=>x.includes("resolve_approved_video_transformation_provider_absence_v1")),true);
 });
 
+
+
+test("fails worker readiness when the approved-absence ledger or least-privilege grant is not ready",async()=>{
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
+  if(sql.includes("get_video_transformation_operator_absence_readiness_v1"))return{rows:[{
+   absence_resolution_rpc_ready:true,worker_only_grant_ready:false,absence_event_type_ready:true,unsubmitted_credit_release_ready:true
+  }]};
+  return{rows:[{
+   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
+   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,submission_table_ready:true,
+   submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,submission_unknown_ready:true,
+   get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,
+   operator_reconciliation_ready:true,operator_absence_resolution_ready:true,operator_absence_readiness_probe_ready:true
+  }]};
+ }}}});
+ assert.equal((await repository.checkReadiness()).ready,false);
+});
