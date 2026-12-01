@@ -119,12 +119,12 @@ test("rejects task state mutation without the exact lease context",async()=>{
 
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
-  ?{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true}]}
+  ?{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]}
   :{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
    transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]}}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
-  ?{rows:[{policy_ready:false,reservation_ready:true,settlement_ready:true,release_ready:true}]}
+  ?{rows:[{policy_ready:false,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]}
   :{rows:[{plans_ready:true,tasks_ready:false}]}}});
  assert.equal((await missing.checkReadiness()).ready,false);
 });
@@ -170,6 +170,16 @@ test("does not release transformation credits without a durable terminal task an
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
+ const financeSql=await readFile(new URL("../../database/neon/migrations/0021_transformation_financial_controls.sql",import.meta.url),"utf8");
+ assert.match(financeSql,/video_transformation_credit_policies/);
+ assert.match(financeSql,/reserve_video_transformation_financials_v1/);
+ assert.match(financeSql,/settle_video_transformation_customer_credits_v1/);
+ assert.match(financeSql,/generation_reserve/);
+ assert.match(financeSql,/generation_refund/);
+ assert.match(financeSql,/video_generation_cost_ledger/);
+ assert.match(financeSql,/set search_path=pg_catalog,executive_visuals/);
+ assert.match(financeSql,/revoke all on executive_visuals\.video_transformation_financial_reservations/);
+ assert.doesNotMatch(financeSql,/drop table|truncate|delete from/i);
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
