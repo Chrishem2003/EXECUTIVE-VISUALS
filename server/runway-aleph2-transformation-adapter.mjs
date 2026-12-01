@@ -1,3 +1,4 @@
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATUS_MAP=Object.freeze({queued:"QUEUED",pending:"PENDING",running:"RUNNING",processing:"PROCESSING",
  succeeded:"SUCCEEDED",failed:"FAILED",cancelled:"CANCELLED",canceled:"CANCELLED",throttled:"THROTTLED"});
 const fail=(message,code)=>Object.assign(new Error(message),{code});
@@ -120,11 +121,14 @@ export function createRunwayAleph2InputResolver(){
  return async function resolveAleph2Input(input,{prepared,job}={}){
   const source=prepared?.sourceVideo;
   const frames=Array.isArray(prepared?.keyframes)?prepared.keyframes:[];
-  if(!job||!source||!(source.buffer instanceof Uint8Array)||source.buffer.byteLength<1||
+  if(!job||!UUID.test(String(job.owner_id||""))||!UUID.test(String(job.project_id||""))||
+     prepared?.sourceAsset?.ownerId!==job.owner_id||prepared?.sourceAsset?.projectId!==job.project_id||
+     !source||!(source.buffer instanceof Uint8Array)||source.buffer.byteLength<1||
      typeof source.filename!=="string"||typeof source.mimeType!=="string"||!source.mimeType.startsWith("video/"))
    throw fail("Runway Aleph2 requires owner-scoped private source bytes from the Neon media resolver.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
   const requested=Array.isArray(input?.keyframes)?input.keyframes:[];
-  if(frames.length!==requested.length||frames.some((frame,index)=>!(frame?.buffer instanceof Uint8Array)||
+  if(frames.length!==requested.length||frames.some((frame,index)=>frame?.assetId!==requested[index].assetId||
+     frame.ownerId!==job.owner_id||frame.projectId!==job.project_id||!String(frame.mediaType||"").startsWith("image/")||!(frame?.buffer instanceof Uint8Array)||
      frame.buffer.byteLength<1||typeof frame.filename!=="string"||typeof frame.mimeType!=="string"||
      !frame.mimeType.startsWith("image/")||frame.at!==requested[index].at))
    throw fail("Runway Aleph2 keyframe bytes do not match the approved asset IDs and timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
