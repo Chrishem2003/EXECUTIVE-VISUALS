@@ -100,7 +100,7 @@ export function createNeonWorkflowTransformationMediaIO({
    if(!Array.isArray(objects)||objects.length!==1)throw fail("Transformation output must contain exactly one private video object.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const object=objects[0];
    if(object.private!==true||object.ownerId!==ownerId||object.projectId!==projectId||
-      !UUID.test(String(object.assetId||""))||!object.objectPath.startsWith(ownerId+"/"+projectId+"/"+object.assetId+"/")||
+      !UUID.test(String(object.assetId||""))||typeof object.objectPath!=="string"||!object.objectPath.startsWith(ownerId+"/"+projectId+"/"+object.assetId+"/")||
       !VIDEO_TYPES.has(object.mediaType)||!Number.isSafeInteger(object.byteSize)||object.byteSize<1||
       !HASH.test(String(object.sha256||""))||typeof object.originalName!=="string")
     throw fail("Transformation output private-object receipt failed owner/project/type verification.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
@@ -118,7 +118,7 @@ export function createNeonWorkflowTransformationMediaIO({
   async quarantine({ownerId,projectId,output}={}){
    id(ownerId,"Owner ID");id(projectId,"Project ID");
    for(const object of output?.privateObjects||[]){
-    if(object?.ownerId!==ownerId||object?.projectId!==projectId||typeof object.objectPath!=="string"||
+    if(object?.ownerId!==ownerId||object?.projectId!==projectId||typeof object.objectPath!=="string"||!UUID.test(String(object.assetId||""))||
        !object.objectPath.startsWith(ownerId+"/"+projectId+"/"+object.assetId+"/"))
      throw fail("Refusing to remove an object outside the active tenant scope.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
     await storage.remove(object.objectPath);
