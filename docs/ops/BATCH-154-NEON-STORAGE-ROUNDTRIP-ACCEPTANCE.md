@@ -46,3 +46,7 @@ This is a storage data-plane round trip, not a complete customer asset authoriza
 ## Evidence source
 
 The adapter under test is the existing `server/neon-object-storage.mjs`; its unit suite remains `server/tests/neon-object-storage.test.mjs`. This acceptance is deliberately additive and does not replace the existing provider abstraction.
+
+## Batch 215 — acceptance safety hardening
+
+The live round-trip acceptance runner validates the presigned URL's exact HTTPS origin, bucket/object path, AWS SigV4 query contract, and bounded 300-second expiry before following it. The runner marks the object as potentially created before sending the upload, because a network timeout can occur after the provider commits the write. It therefore attempts idempotent cleanup even when the upload response is lost. Cleanup failures are surfaced (aggregated with the primary acceptance failure when both occur) rather than swallowed. The live workflow remains manual and staging-environment scoped; this test runner does not provision infrastructure or access production.
