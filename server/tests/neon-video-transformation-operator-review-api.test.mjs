@@ -6,6 +6,7 @@ function fixture({ready=true,verify=true}={}){
  const calls=[];
  const runtime={
   storage:{
+   checkReadiness:async()=>{calls.push({type:"storageReady"});return{ready:true};},
    upload:async(objectPath,bytes,contentType)=>{calls.push({type:"upload",objectPath,size:bytes.byteLength,contentType});},
    verifyObject:async(objectPath,expected)=>{calls.push({type:"verify",objectPath,expected});return verify?{size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType}:{size:expected.expectedSize,sha256:"0".repeat(64),contentType:expected.contentType};},
    createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
