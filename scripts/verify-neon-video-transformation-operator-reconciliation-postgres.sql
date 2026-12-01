@@ -99,7 +99,7 @@ begin
  exception when others then
   if sqlerrm<>'VIDEO_TRANSFORMATION_SUBMISSION_TERMINAL' then raise; end if;
  end;
-end $;
+end $$;
 
 set local role executive_visuals_worker_login;
 do $$
