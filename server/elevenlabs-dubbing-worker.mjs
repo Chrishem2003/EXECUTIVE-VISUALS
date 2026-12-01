@@ -87,7 +87,7 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
  if(!Number.isInteger(maxReconcileBatch)||maxReconcileBatch<1||maxReconcileBatch>100)throw new TypeError("Dubbing reconciliation batch must be between 1 and 100.");
 
  async function runEventCycle(){
-  const event=await repository.claimDubbingWebhookEvent({workerId});
+  const event=await repository.claimDubbingWebhookEvent({workerId,leaseSeconds:900});
   if(!event)return Object.freeze({claimed:false,status:"idle"});
   const eventId=event.id;
   try{
@@ -112,11 +112,11 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
      });
     }
    }
-   await repository.finishDubbingWebhookEvent({eventId,workerId,status:"processed"});
+   await repository.finishDubbingWebhookEvent({eventId,workerId,leaseToken,status:"processed"});
    return Object.freeze({claimed:true,status:"processed",eventId});
   }catch(error){
    const retryable=error?.status===409||error?.status===503||error?.code==="ELEVENLABS_OUTPUT_DOWNLOAD_FAILED"||error?.code==="ELEVENLABS_PRIVATE_INGESTION_FAILED"||error?.code==="VIDEO_BUDGET_COST_UNRESOLVED";
-   await repository.retryDubbingWebhookEvent({eventId,workerId,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED").slice(0,100),retryable});
+   await repository.retryDubbingWebhookEvent({eventId,workerId,leaseToken,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED").slice(0,100),retryable});
    return Object.freeze({claimed:true,status:retryable?"retry":"failed",eventId,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED")});
   }
  }
