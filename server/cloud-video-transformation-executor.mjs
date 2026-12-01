@@ -32,7 +32,7 @@ export function createCloudVideoTransformationExecutor({
  const required=[
   [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
   [tasks,"markSubmitted"],[tasks,"markSubmissionUnknown"],[tasks,"markProcessing"],
-  [tasks,"markFailed"],[tasks,"markSucceeded"],[mediaIO,"prepareInput"],
+  [tasks,"markFailed"],[tasks,"markSucceeded"],[tasks,"recordTerminalCost"],[mediaIO,"prepareInput"],
   [mediaIO,"publish"],[visualQa,"inspect"]
  ];
  for(const [target,method] of required)if(typeof target?.[method]!=="function")
@@ -63,7 +63,7 @@ export function createCloudVideoTransformationExecutor({
   if(!plan||plan.id!==input.planId||plan.ownerId!==job.owner_id||plan.projectId!==job.project_id)
    throw fail("Transformation plan is not accessible to this owner and project.","TRANSFORMATION_PLAN_SCOPE_INVALID");
   const approval=plan.approval||{};
-  if(!["approved","awaiting_execution","queued","running"].includes(plan.status)||!approval.approvedAt||
+  if(!["approved","awaiting_execution","queued","running","failed"].includes(plan.status)||!approval.approvedAt||
      approval.adapterId!==input.adapterId||!Number.isSafeInteger(approval.estimatedCostMicros)||
      !Number.isSafeInteger(approval.approvedBudgetMicros)||approval.approvedBudgetMicros<approval.estimatedCostMicros||
      !/^[A-Z]{3}$/.test(String(approval.currency||"")))
@@ -112,7 +112,18 @@ export function createCloudVideoTransformationExecutor({
     outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
     costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,provider:task.provider,model:task.model,replayed:true};
   }
-  if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
+  if(["failed","cancelled"].includes(task.state)){
+   const providerStatus=String(task.providerStatus||"").toUpperCase();
+   if(task.providerTaskId&&Number.isSafeInteger(task.actualCostMicros)&&task.actualCostMicros>=0&&
+      typeof task.costEvidenceId==="string"&&task.costEvidenceId.trim()&&
+      ["FAILED","CANCELED","CANCELLED"].includes(providerStatus)){
+    return {planId:plan.id,taskId:task.id,providerTaskId:task.providerTaskId,provider:task.provider,
+     model:task.model,actualCostMicros:task.actualCostMicros,currency:task.currency,costEvidenceId:task.costEvidenceId,
+     terminalFailure:true,taskStatus:providerStatus==="FAILED"?"failed":"cancelled",taskState:task.state,
+     budgetExceeded:task.actualCostMicros>approval.approvedBudgetMicros,replayed:true};
+   }
+   throw fail("This transformation attempt is terminal and has no verified provider-cost receipt; operator reconciliation is required.","TRANSFORMATION_TASK_TERMINAL");
+  }
   const customerCreditQuote=input.customerCreditQuote||{};
   if(requirePreflight&&(!Number.isSafeInteger(customerCreditQuote.credits)||customerCreditQuote.credits<1||
      !Number.isSafeInteger(customerCreditQuote.creditsPerUsd)||customerCreditQuote.creditsPerUsd<1||
@@ -164,8 +175,31 @@ export function createCloudVideoTransformationExecutor({
    providerState=String(result?.status||"").toUpperCase();
    if(providerState==="SUCCEEDED")break;
    if(["FAILED","CANCELLED","CANCELED"].includes(providerState)){
-    await ensureLease(lease,signal);if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PROVIDER_"+providerState},lease)!==true)throw fail("Provider failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
-    throw fail("Transformation provider ended with "+providerState+".","VIDEO_TRANSFORM_PROVIDER_FAILED");
+    let terminalCost;
+    try{
+     terminalCost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request});
+    }catch{
+     const pending=fail("Provider task is terminal but its final charge receipt is not yet available; financial settlement is deferred.","VIDEO_PROVIDER_POLL_DEFERRED");
+     pending.retryable=true;pending.retryAfterSeconds=30;throw pending;
+    }
+    if(!terminalCost||!Number.isSafeInteger(terminalCost.actualCostMicros)||terminalCost.actualCostMicros<0||
+       terminalCost.currency!==approval.currency||typeof terminalCost.evidenceId!=="string"||!terminalCost.evidenceId.trim()){
+     const pending=fail("Provider task is terminal but its final charge receipt is incomplete; financial settlement is deferred.","VIDEO_PROVIDER_POLL_DEFERRED");
+     pending.retryable=true;pending.retryAfterSeconds=30;throw pending;
+    }
+    await ensureLease(lease,signal);
+    if(await tasks.recordTerminalCost(task.id,{actualCostMicros:terminalCost.actualCostMicros,currency:terminalCost.currency,
+       costEvidenceId:terminalCost.evidenceId,providerStatus:providerState},lease)!==true)
+     throw fail("Terminal provider cost could not be durably recorded under the active lease.","CLOUD_WORKER_LEASE_LOST");
+    const budgetExceeded=terminalCost.actualCostMicros>approval.approvedBudgetMicros;
+    await ensureLease(lease,signal);
+    if(await tasks.markFailed(task.id,{code:budgetExceeded?"VIDEO_TRANSFORM_BUDGET_EXCEEDED":"VIDEO_TRANSFORM_PROVIDER_FAILED",
+       providerStatus:providerState,actualCostMicros:terminalCost.actualCostMicros,costEvidenceId:terminalCost.evidenceId},lease)!==true)
+     throw fail("Terminal provider result could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+    return {planId:plan.id,taskId:task.id,providerTaskId,provider:adapter.provider||approval.adapterId.split(":")[0],
+     model:adapter.model||approval.capability,actualCostMicros:terminalCost.actualCostMicros,currency:terminalCost.currency,
+     costEvidenceId:terminalCost.evidenceId,terminalFailure:true,
+     taskStatus:providerState==="FAILED"?"failed":"cancelled",taskState:"failed",budgetExceeded,replayed:false};
    }
    if(!["PENDING","QUEUED","RUNNING","PROCESSING","THROTTLED"].includes(providerState))
     throw fail("Transformation provider returned an unknown task state.","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID");
