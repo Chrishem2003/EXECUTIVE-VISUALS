@@ -36,8 +36,8 @@ export function createNeonVideoTransformationWorker({
   [queue,"recover","expired-job recovery"],[plans,"get","a tenant-scoped plan repository"],
   [plans,"assertLease","a database-backed lease assertion"],[tasks,"reserveSubmission","durable task reservation"],
   [mediaIO,"prepareInput","private source preparation"],[mediaIO,"publish","private output publication"],
-  [visualQa,"inspect","visual QA"],[null,"",""]
- ])if(target&&typeof target[method]!=="function")throw new Error("Transformation worker requires "+label+".");
+  [visualQa,"inspect","visual QA"]
+ ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
  requiredFunction(authorizeJob,"owner/project authorization");
