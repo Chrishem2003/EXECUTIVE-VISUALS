@@ -690,7 +690,7 @@ export function createRunwayCloudVideoAdapter({
       if (!terminal) throw fail("Runway returned an unsupported task state.", "RUNWAY_INVALID_RESPONSE");
       if (!Number.isSafeInteger(task.cost?.credits) || task.cost.credits < 0 ||
           typeof task.createdAt !== "string" || !Number.isFinite(Date.parse(task.createdAt))) {
-        throw fail("Runway terminal task omitted its final cost or authoritative creation timestamp; keep the reservation unresolved.","RUNWAY_TASK_COST_NOT_READY");
+        throw fail("Runway terminal task omitted its final cost or authoritative creation timestamp; keep the reservation unresolved.","VIDEO_PROVIDER_POLL_DEFERRED");
       }
       const finalCost = Object.freeze({ credits: task.cost.credits });
       const terminalEvidence = { id, taskId: id, cost: finalCost, createdAt: task.createdAt, provider: "runway", model: selectedModel };
