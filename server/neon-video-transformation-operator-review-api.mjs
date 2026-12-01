@@ -11,7 +11,7 @@ function validateEvidenceBytes(bytes,contentType){
  if(["text/plain","text/vtt","application/json"].includes(contentType)){
   let value;
   try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{throw fail("Evidence file is not valid UTF-8 text.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}
-  if(value.includes("\\u0000"))throw fail("Evidence text contains a NUL byte.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+  if(value.includes("\u0000"))throw fail("Evidence text contains a NUL byte.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
   if(contentType==="text/vtt"&&!value.startsWith("WEBVTT"))throw fail("Evidence is not a valid WebVTT text file.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
   if(contentType==="application/json"){try{JSON.parse(value);}catch{throw fail("Evidence is not valid JSON.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}}
   return;
