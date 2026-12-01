@@ -28,7 +28,8 @@ function fixture(overrides={}){
   operation:"object_replace",prompt:"Replace the red car with a blue electric car",targetDescription:"Blue electric car",
   durationSeconds:5,referenceAssetIds:[],preservation:["camera_motion","timing","composition","source_audio"],
   rightsConfirmed:true,subjectConsentConfirmed:false,requestHash:"a".repeat(64),status:"approved",
-  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD"}};
+  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",
+   estimatedCustomerCredits:100,approvedCustomerCredits:200,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
  const tasks={reserveSubmission:async()=>({id:taskId,state:"succeeded",outputAssetId:outputId,
   actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence"}),
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
@@ -40,6 +41,7 @@ function fixture(overrides={}){
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
+  reserveCustomerCredits:async()=>({reserved:true,reservationId:"77777777-7777-4777-8777-777777777777",ledgerEntryId:"88888888-8888-4888-8888-888888888888"}),
   settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"credit-ledger-1"}),
   authorizeJob:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
