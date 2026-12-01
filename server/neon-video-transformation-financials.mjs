@@ -116,14 +116,68 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
     balance:Number(zeroRow.balance),replayed:zeroRow.replayed===true,
     reason:zeroRow.released?"verified_zero_provider_cost":null});
   },
+  async listPendingFailedCustomerCreditResolutions({limit=50}={}){
+   if(!Number.isInteger(limit)||limit<1||limit>200)throw new Error("Failed transformation resolution limit must be between 1 and 200.");
+   const result=await query("select * from executive_visuals.list_pending_failed_video_transformation_credit_resolutions_v1($1::integer)",[limit]);
+   const rows=result.rows||[];
+   const integer=(value,label)=>{
+    const n=Number(value);if(!Number.isSafeInteger(n)||n<0)throw fail("Pending transformation resolution contains an invalid "+label+".","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");return n;
+   };
+   return Object.freeze(rows.map(row=>Object.freeze({
+    jobId:requiredId(row.job_id,"Failed transformation job ID"),
+    taskId:requiredId(row.task_id,"Failed transformation task ID"),
+    ownerId:requiredId(row.owner_id,"Failed transformation owner ID"),
+    projectId:requiredId(row.project_id,"Failed transformation project ID"),
+    provider:requiredText(row.provider,"Provider",100),model:requiredText(row.model,"Model",160),
+    providerTaskId:requiredText(row.provider_task_id,"Provider task ID",240),
+    providerStatus:requiredText(row.provider_status,"Provider status",40),
+    actualCostMicros:integer(row.actual_cost_micros,"provider cost"),
+    reservedCostMicros:integer(row.reserved_cost_micros,"reserved provider budget"),
+    reservedCredits:integer(row.reserved_credits,"reserved customer credits"),
+    estimatedChargeCredits:integer(row.estimated_charge_credits,"estimated customer charge"),
+    estimatedRefundCredits:integer(row.estimated_refund_credits,"estimated customer refund"),
+    budgetOverrunMicros:integer(row.budget_overrun_micros,"budget overrun"),
+    currency:requiredText(row.currency,"Currency",3),
+    costEvidenceId:requiredText(row.cost_evidence_id,"Cost evidence ID",1000),
+    evidenceReference:requiredText(row.evidence_reference,"Cost evidence reference",1000),
+    availableCredits:integer(row.available_credits,"customer credit balance"),
+    createdAt:row.created_at instanceof Date?row.created_at.toISOString():String(row.created_at||"")
+   })));
+  },
+  async resolveFailedCustomerCredits({jobId,actorId,resolution,reason,idempotencyKey}={}){
+   requiredId(jobId,"Failed transformation job ID");requiredId(actorId,"Admin actor ID");
+   if(!["charge_actual_cost","refund_all"].includes(resolution))throw new Error("Choose charge_actual_cost or refund_all.");
+   requiredText(reason,"Admin resolution reason",500);
+   if(reason.trim().length<8)throw new Error("Admin resolution reason must contain at least 8 characters.");
+   requiredText(idempotencyKey,"Admin resolution idempotency key",200);
+   if(idempotencyKey.trim().length<16)throw new Error("Admin resolution idempotency key is too short.");
+   const result=await query("select * from executive_visuals.resolve_failed_video_transformation_customer_credits_v1($1::uuid,$2::uuid,$3,$4,$5)",
+    [jobId,actorId,resolution,reason.trim(),idempotencyKey]);
+   const row=result.rows?.[0];
+   const integer=(value,label)=>{
+    const n=Number(value);if(!Number.isSafeInteger(n)||n<0)throw fail("Admin resolution receipt contains an invalid "+label+".","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");return n;
+   };
+   if(!row||!UUID.test(String(row.resolution_id||""))||typeof row.replayed!=="boolean"||
+      row.resolution!==resolution)
+    throw fail("Admin transformation credit resolution returned an invalid durable receipt.","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   if(row.ledger_entry_id!==null&&!UUID.test(String(row.ledger_entry_id||"")))
+    throw fail("Admin transformation credit ledger entry is invalid.","NEON_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   return Object.freeze({resolved:true,resolutionId:row.resolution_id,ledgerEntryId:row.ledger_entry_id||null,
+    balance:integer(row.balance,"credit balance"),chargedCredits:integer(row.charged_credits,"charged credits"),
+    refundedCredits:integer(row.refunded_credits,"refunded credits"),
+    providerCostMicros:integer(row.provider_cost_micros,"provider cost"),
+    budgetOverrunMicros:integer(row.budget_overrun_micros,"budget overrun"),
+    resolution:row.resolution,replayed:row.replayed});
+  },
   async checkReadiness(){
-   const [base,failure]=await Promise.all([
+   const [base,failure,admin]=await Promise.all([
     query("select * from executive_visuals.get_video_transformation_financial_readiness_v1()"),
-    query("select * from executive_visuals.get_video_transformation_failure_reconciliation_readiness_v1()")
+    query("select * from executive_visuals.get_video_transformation_failure_reconciliation_readiness_v1()"),
+    query("select * from executive_visuals.get_video_transformation_admin_resolution_readiness_v1()")
    ]);
-   const baseRow=base.rows?.[0]||{},failureRow=failure.rows?.[0]||{};
-   return Object.freeze({ready:Object.values(baseRow).every(value=>value===true)&&Object.values(failureRow).every(value=>value===true),
-    ...baseRow,...failureRow});
+   const baseRow=base.rows?.[0]||{},failureRow=failure.rows?.[0]||{},adminRow=admin.rows?.[0]||{};
+   return Object.freeze({ready:Object.values(baseRow).every(value=>value===true)&&Object.values(failureRow).every(value=>value===true)&&Object.values(adminRow).every(value=>value===true),
+    ...baseRow,...failureRow,...adminRow});
   }
  });
 }
