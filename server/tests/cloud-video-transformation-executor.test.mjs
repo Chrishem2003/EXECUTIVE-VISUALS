@@ -31,6 +31,7 @@ function fixture(overrides={}){
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
+  recordTerminalCost:async(_id,details)=>{calls.push(["terminal-cost",details]);return true;},
   markSucceeded:async(_id,details)=>{calls.push(["succeeded",details]);return true;}
  };
  const dependencies={
@@ -72,6 +73,37 @@ test("does not publish when actual provider cost exceeds the approved budget",as
  const {execute,calls}=fixture({resolveActualCost:async()=>({actualCostMicros:201,currency:"USD",evidenceId:"cost-evidence-2"})});
  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED"});
  assert.equal(calls.includes("publish"),false);
+});
+
+test("settles final provider cost for failed tasks before returning a terminal failure receipt",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].poll=async()=>({status:"FAILED",createdAt:"2026-12-01T10:00:00.000Z",cost:{credits:10}});
+ dependencies.resolveActualCost=async()=>({actualCostMicros:100000,currency:"USD",evidenceId:"failed-cost-evidence"});
+ const result=await execute({job});
+ assert.equal(result.terminalFailure,true);assert.equal(result.taskStatus,"failed");
+ assert.equal(result.actualCostMicros,100000);assert.equal(result.costEvidenceId,"failed-cost-evidence");
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="terminal-cost"&&x[1].providerStatus==="FAILED"),true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="failed"&&x[1].providerStatus==="FAILED"),true);
+ assert.equal(calls.includes("download"),false);assert.equal(calls.includes("publish"),false);
+});
+
+test("replays a previously failed provider task with its durable final-cost receipt",async()=>{
+ const {execute,calls,dependencies,plan}=fixture();plan.status="failed";
+ const task={id:"77777777-7777-4777-8777-777777777777",state:"failed",providerTaskId:"provider-task-1",
+  providerStatus:"CANCELED",provider:"test-provider",model:"test-model",actualCostMicros:100000,
+  currency:"USD",costEvidenceId:"cancelled-cost-evidence"};
+ dependencies.tasks.reserveSubmission=async()=>task;
+ const result=await execute({job});
+ assert.equal(result.terminalFailure,true);assert.equal(result.taskStatus,"cancelled");
+ assert.equal(result.replayed,true);assert.equal(calls.includes("submit"),false);
+});
+
+test("defers terminal provider failures when the final charge receipt is not yet available",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].poll=async()=>({status:"CANCELLED"});
+ dependencies.resolveActualCost=async()=>{throw Object.assign(new Error("not settled"),{code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_PROVIDER_POLL_DEFERRED"});
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="failed"),false);
 });
 
 test("holds ambiguous provider submissions for reconciliation instead of retrying",async()=>{
