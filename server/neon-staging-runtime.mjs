@@ -149,7 +149,7 @@ export async function createNeonStagingRuntime({
           reserveCustomerCredits: args => transformationFinancials.reserve(args),
           recordTerminalCost: args => transformationFinancials.recordTerminalCost(args),
           settleCustomerCredits: args => transformationFinancials.settle(args),
-          releaseCustomerCredits: args => transformationFinancials.releaseUnsubmitted(args),
+          releaseCustomerCredits: args => transformationFinancials.releaseVerified(args),
           authorizeJob: authorizeTransformationJob, authorizeSubmit: authorizeTransformationSubmit,
           workerId: transformationWorkerId, env
         })
