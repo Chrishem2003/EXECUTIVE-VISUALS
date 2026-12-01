@@ -78,3 +78,23 @@ test("worker renews both the inbox and underlying dubbing task lease",async()=>{
  assert.ok(f.calls.renewTask.length>=1);
  assert.equal(f.calls.renewTask[0].claimToken,"523e4567-e89b-42d3-a456-426614174000");
 });
+
+
+test("worker stops and leaves the inbox unacknowledged when the task lease cannot be renewed",async()=>{
+ const f=fixture("dubbing_language_completed",{
+  completeDubbing:async({onLease,signal})=>{
+   onLease({projectId:"proj_123456",languageId:"lang_123456",ownerId:owner,projectScopeId:project,workerId:"dubbing-worker-test",claimToken:"523e4567-e89b-42d3-a456-426614174000",leaseSeconds:15});
+   return new Promise(resolve=>{
+    const timer=setTimeout(()=>resolve({status:"completed"}),1500);
+    signal.addEventListener("abort",()=>{clearTimeout(timer);resolve({status:"aborted"});},{once:true});
+   });
+  }
+ });
+ f.audioAdapter.renewDubbingCompletion=async()=>false;
+ f.worker=createElevenLabsDubbingWebhookWorker({workerId:"dubbing-worker-test",repository:{
+  claim:async()=>f.event,renew:async()=>true,finish:async input=>f.calls.finish.push(input)
+ },audioAdapter:f.audioAdapter,leaseSeconds:15,heartbeatIntervalMs:1000});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"lease_lost");
+ assert.equal(f.calls.finish.length,0);
+});
