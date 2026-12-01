@@ -91,7 +91,7 @@ export async function startNeonStagingWorkerProcess({
     NEON_STORAGE_SECRET_ACCESS_KEY: workerCredentials.storageSecretAccessKey,
     NEON_STORAGE_BUCKET: workerCredentials.storageBucket
   });
-  resolveNeonStagingIdentity({ env: workerEnv });
+  resolveNeonStagingIdentity({ env: workerEnv, requireEndpointBinding: true, expectedRole: "executive_visuals_worker_login" });
 
   const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
   if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
