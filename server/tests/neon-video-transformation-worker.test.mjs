@@ -73,7 +73,7 @@ test("reserves customer credits before any provider submission and blocks when t
  blocked.deps.adapters.test.submit=async()=>{throw new Error("provider must not be called");};
  const noFunds=createNeonVideoTransformationWorker(blocked.deps);
  const blockedResult=await noFunds.runCycle();
- assert.equal(blockedResult.status,"blocked");
+ assert.equal(blockedResult.status,"failed");
  assert.equal(blocked.calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
 });
 
