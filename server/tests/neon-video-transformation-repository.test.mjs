@@ -150,7 +150,8 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/to executive_visuals_worker_login/i);
  assert.match(terminalSql,/record_video_transformation_terminal_cost_v1/i);
  assert.match(terminalSql,/taskStatus/);
- assert.match(terminalSql,/p.status in \\(\\'approved\\',\\'queued\\',\\'running\\',\\'failed\\'\\)/);
+ assert.ok(terminalSql.includes("p.status not in ('approved','queued','running','failed')"));
+ assert.ok(terminalSql.includes("state='failed'"));
 });
 
 test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
