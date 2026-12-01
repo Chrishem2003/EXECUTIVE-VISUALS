@@ -4,7 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 function boundedText(value,label,max){if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is invalid.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_INPUT_INVALID");return value.trim();}
 
-export function createNeonVideoTransformationEvidenceCleanupRepository({pool}={}){
+export function createNeonVideoTransformationEvidenceCleanupRepository({pool,authorizeOperator=null}={}){
  if(!pool||typeof pool.query!=="function")throw new Error("Evidence cleanup repository requires a PostgreSQL pool.");
  async function query(sql,values=[]){
   try{return await pool.query(sql,values);}
@@ -27,6 +27,9 @@ export function createNeonVideoTransformationEvidenceCleanupRepository({pool}={}
   },
   async enqueue({actorId,objectPath,reason="UPLOAD_COMPENSATION_FAILED",cleanupId=randomUUID()}={}){
    if(!UUID.test(String(actorId||""))||!UUID.test(String(cleanupId||"")))throw fail("Cleanup actor and operation IDs must be UUIDs.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_INPUT_INVALID");
+   if(typeof authorizeOperator!=="function")throw fail("A request-scoped operator authorization callback is required for cleanup enqueue.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_REQUIRED");
+   if(await authorizeOperator({actorId,operation:"enqueue_operator_evidence_cleanup",objectPath})!==true)
+    throw fail("Authenticated operator is not authorized to enqueue evidence cleanup.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
    const path=boundedText(objectPath,"Object path",1024);
    const why=boundedText(reason,"Cleanup reason",240);
    const result=await query("select * from executive_visuals.enqueue_video_transform_operator_evidence_cleanup_v1($1::uuid,$2::uuid,$3,$4)",[cleanupId,actorId,path,why]);
