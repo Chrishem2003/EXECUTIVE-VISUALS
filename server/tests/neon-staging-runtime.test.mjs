@@ -502,7 +502,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
   transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
-  transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
+  transformationWorkerId:"worker-transform",preflightTransformation:async(args)=>({verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence",pricing:{model:"test-model",outputFormat:"mp4",billableSeconds:8,baseCredits:224,surchargeCredits:0,width:1920,height:1080,credits:224,currency:"USD",amountMicros:2240000}})});
  const status=await runtime.checkReadiness();
  assert.equal(status.videoTransformations.workerConfigured,true);
  assert.equal(status.videoTransformations.workerReady,true);
@@ -512,7 +512,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const enqueue=calls.find(x=>x.sql.includes("enqueue_job_v1"));
  assert.equal(enqueue.values[2],"video.transform");
  assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway:aleph2",
-  preflightQuote:{verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"},
+  preflightQuote:{verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence",pricing:{model:"test-model",outputFormat:"mp4",billableSeconds:8,baseCredits:224,surchargeCredits:0,width:1920,height:1080,credits:224,currency:"USD",amountMicros:2240000}},
   customerCreditQuote:{credits:1,creditsPerUsd:100,policyVersion:"neon-customer-credit-v1"}});
  assert.equal(enqueue.values[4],"video-transformation:"+planId);
  await runtime.close();
