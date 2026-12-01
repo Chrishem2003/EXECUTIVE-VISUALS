@@ -48,6 +48,22 @@ function requiredEstimate(value){
   return value;
 }
 
+function transcriptSegments(words){
+  const segments=[];
+  for(const word of words){
+    const speakerId=word.speakerId??null;
+    const previous=segments[segments.length-1];
+    const gap=previous?Number(word.start)-previous.end:Infinity;
+    if(previous&&previous.speakerId===speakerId&&gap>=0&&gap<=1.25&&!/[.!?]$/.test(previous.text)){
+      previous.end=word.end;
+      previous.text+=(word.type==="spacing"?"":" ")+word.text;
+    }else{
+      segments.push({start:word.start,end:word.end,text:word.text,speakerId});
+    }
+  }
+  return segments;
+}
+
 /**
  * Safe Neon workflow adapter. Deterministic nodes and private asset references
  * are local. Governed audio operations are enabled only when an explicitly
@@ -127,7 +143,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           throw blocked("Transcription was not verified and financially settled.","WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
         }
         output=outputFor(node,{text:result.transcript,transcript:result.transcript,languageCode:result.languageCode,words:result.words});
-        Object.assign(output,{text:result.transcript,transcript:result.transcript,languageCode:result.languageCode,languageProbability:result.languageProbability,words:result.words,sourceAssetId,provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
+        const segments=transcriptSegments(result.words);
+        Object.assign(output,{text:result.transcript,transcript:result.transcript,segments,words:result.words,sourceAudio:sourceAssetId,sourceAssetId,language:result.languageCode,languageCode:result.languageCode,languageProbability:result.languageProbability,provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
       }else if(node.kind==="audio.align"){
         const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const text=requiredText(config.text??values.text??values.transcript,"Alignment transcript",200000);
