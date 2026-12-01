@@ -43,7 +43,7 @@ export function createFfprobeVideoOutputValidator({
     }
     const args = [
       "-v", "error", "-show_entries",
-      "format=duration,format_name:stream=codec_type,codec_name,width,height,duration",
+      "format=duration,format_name:stream=codec_type,codec_name,width,height,duration,avg_frame_rate,r_frame_rate",
       "-of", "json", path
     ];
     let stdout;
@@ -74,6 +74,9 @@ export function createFfprobeVideoOutputValidator({
         width > maxWidth || height > maxHeight || width * height > maxWidth * maxHeight) {
       return { valid: false, reason: "VIDEO_DIMENSIONS_INVALID" };
     }
+    const frameRateParts=String(video.avg_frame_rate||video.r_frame_rate||"").split("/");
+    const frameRateNumerator=Number(frameRateParts[0]),frameRateDenominator=Number(frameRateParts[1]||1);
+    const frameRate=frameRateNumerator/frameRateDenominator;
     let mediaType;
     if (formatNames.some(name => ["webm", "matroska"].includes(name))) mediaType = "video/webm";
     else if (formatNames.some(name => ["mov", "mp4", "m4v", "3gp"].includes(name))) mediaType = contentType === "video/quicktime" ? "video/quicktime" : "video/mp4";
@@ -91,6 +94,7 @@ export function createFfprobeVideoOutputValidator({
         durationSeconds: duration,
         width,
         height,
+        frameRate:Number.isFinite(frameRate)&&frameRate>0?frameRate:null,
         videoCodec: String(video.codec_name || "").slice(0, 40),
         audioStreamCount: audios.length,
         container: formatNames.slice(0, 4)
