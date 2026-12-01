@@ -52,7 +52,7 @@ test("does not treat an unsigned storage server error as proof of privacy",async
 test("rejects altered signed-download bytes and always removes the temporary object",async()=>{
  const f=fixture({signedStatus:200});
  const original=f.fetchImpl;
- f.fetchImpl=async(url)=>url.includes("signature=")&&f.objects.size
+ f.fetchImpl=async(url)=>url.includes("X-Amz-Signature=")&&f.objects.size
   ?new Response(Buffer.from("altered"),{status:200,headers:{"content-type":"text/plain"}})
   :original(url);
  await assert.rejects(()=>runNeonObjectStorageAcceptance({storage:f.storage,fetchImpl:f.fetchImpl}),
@@ -64,7 +64,7 @@ test("rejects altered signed-download bytes and always removes the temporary obj
 test("rejects a storage object that remains accessible after deletion",async()=>{
  const f=fixture({deleteStatus:200});
  const original=f.fetchImpl;
- f.fetchImpl=async(url)=>url.includes("signature=")&&!f.objects.size
+ f.fetchImpl=async(url)=>url.includes("X-Amz-Signature=")&&!f.objects.size
   ?new Response("still-present",{status:200,headers:{"content-type":"text/plain"}})
   :original(url);
  await assert.rejects(()=>runNeonObjectStorageAcceptance({storage:f.storage,fetchImpl:f.fetchImpl}),
