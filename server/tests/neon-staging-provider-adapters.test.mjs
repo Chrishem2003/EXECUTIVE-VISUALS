@@ -151,6 +151,54 @@ test("Runway Neon registration fails closed without explicit output hosts or rem
   }), /Runway Model Router requires its explicit remote gate/);
 });
 
+
+test("composes the real Aleph 2.0 private transformation worker only behind workspace-billing and remote gates",()=>{
+ const transformEnv={
+  ...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_TRANSFORMATION_ENABLED:"true",
+  RUNWAY_VIDEO_ALLOW_REMOTE:"true",RUNWAY_API_KEY:"runway-transform-test-key",
+  RUNWAY_WORKSPACE_USAGE_ENABLED:"true",RUNWAY_OUTPUT_HOSTS:"*.runway.com"
+ };
+ let networkCalls=0;
+ const fetchImpl=async()=>{networkCalls++;throw new Error("network must not run during composition");};
+ const storage=createNeonObjectStorage({
+  endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl
+ });
+ const result=createNeonStagingProviderAdapters({env:transformEnv,fetchImpl,storage});
+ const dependencies=result.transformationDependencies;
+ assert.equal(dependencies.adapters.length,1);
+ assert.equal(dependencies.adapters[0].id,"runway:aleph2");
+ assert.equal(dependencies.adapters[0].provider,"runway");
+ assert.equal(dependencies.adapters[0].model,"aleph2");
+ assert.equal(typeof dependencies.mediaIO.prepareInput,"function");
+ assert.equal(typeof dependencies.mediaIO.publish,"function");
+ assert.equal(typeof dependencies.visualQa.inspect,"function");
+ assert.equal(typeof dependencies.authorizeJob,"function");
+ assert.equal(typeof dependencies.authorizeSubmit,"function");
+ assert.equal(typeof dependencies.preflight,"function");
+ assert.equal(result.readiness.transformation,"runway-aleph2-private");
+ assert.equal(result.readiness.transformationBilling,"runway-workspace-task-usage");
+ assert.equal(networkCalls,0);
+});
+
+test("Aleph 2.0 transformation composition refuses missing workspace usage or output-host evidence",()=>{
+ const transformEnv={
+  ...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_TRANSFORMATION_ENABLED:"true",
+  RUNWAY_VIDEO_ALLOW_REMOTE:"true",RUNWAY_API_KEY:"runway-transform-test-key",
+  RUNWAY_WORKSPACE_USAGE_ENABLED:"true",RUNWAY_OUTPUT_HOSTS:"*.runway.com"
+ };
+ const storage=createNeonObjectStorage({
+  endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl:async()=>{throw new Error("not called");}
+ });
+ assert.throws(()=>createNeonStagingProviderAdapters({env:{...transformEnv,RUNWAY_WORKSPACE_USAGE_ENABLED:"false"},storage}),
+  /RUNWAY_WORKSPACE_USAGE_ENABLED/);
+ assert.throws(()=>createNeonStagingProviderAdapters({env:{...transformEnv,RUNWAY_OUTPUT_HOSTS:""},storage}),
+  /RUNWAY_OUTPUT_HOSTS/);
+});
+
 test("Neon provider registry refuses to start without any explicitly configured provider", () => {
   const noProviderEnv = { ...env };
   delete noProviderEnv.FAL_VIDEO_MODEL;
