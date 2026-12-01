@@ -162,6 +162,50 @@ export function createNeonVideoTransformationWorker({
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
     if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
+    if(result?.terminalFailure===true){
+     if(result.budgetExceeded===true){
+      const message="Terminal provider cost exceeded the approved budget. Customer credits remain reserved pending operator review.";
+      const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{
+       code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED",message,taskId:result.taskId,providerTaskId:result.providerTaskId,
+       actualCostMicros:result.actualCostMicros,currency:result.currency,costEvidenceId:result.costEvidenceId
+      });
+      if(quarantined!==true)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
+      onEvent({type:"video.transformation.quarantined",jobId:job.id,code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED"});
+      return {claimed:true,finished:true,status:"blocked",jobId:job.id,reason:"VIDEO_TRANSFORM_BUDGET_EXCEEDED"};
+     }
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"settle_customer_credits"})!==true)
+      throw fail("Customer-credit settlement authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     let terminalSettlement;
+     try{
+      terminalSettlement=await settleCustomerCredits({
+       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
+       providerTaskId:result.providerTaskId,provider:result.provider,model:result.model,
+       actualCostMicros:result.actualCostMicros,currency:result.currency,
+       evidenceReference:result.costEvidenceId,evidenceId:result.costEvidenceId,evidenceType:"provider_task_cost",
+       taskStatus:result.taskStatus,idempotencyKey:"video-transformation:"+result.taskId,
+       lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
+      });
+     }catch{
+      throw fail("Final provider charge is recorded but customer-credit settlement is not yet confirmed; retrying the same idempotent settlement.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
+     }
+     if(!terminalSettlement||terminalSettlement.settled!==true||!UUID.test(String(terminalSettlement.settlementId||""))||
+        terminalSettlement.ledgerEntryId!==null&&terminalSettlement.ledgerEntryId!==undefined&&!UUID.test(String(terminalSettlement.ledgerEntryId)))
+      throw fail("Terminal provider customer-credit settlement returned an invalid receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
+     await assertQueueLease();
+     const terminalCode=result.taskStatus==="cancelled"?"VIDEO_TRANSFORM_PROVIDER_CANCELLED":"VIDEO_TRANSFORM_PROVIDER_FAILED";
+     const terminalMessage=result.taskStatus==="cancelled"
+      ?"Provider task was cancelled; verified provider cost has been settled and unused customer credits refunded."
+      :"Provider task failed; verified provider cost has been settled and unused customer credits refunded.";
+     const errorReceipt={code:terminalCode,message:terminalMessage,taskId:result.taskId,providerTaskId:result.providerTaskId,
+      provider:result.provider,model:result.model,actualCostMicros:result.actualCostMicros,currency:result.currency,
+      costEvidenceId:result.costEvidenceId,customerCreditSettlementId:terminalSettlement.settlementId,
+      customerCreditLedgerEntryId:terminalSettlement.ledgerEntryId||null};
+     if(await queue.finish(job.id,workerId,"failed",null,errorReceipt,job.lease_token)!==true)
+      return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
+     onEvent({type:"video.transformation.failed",jobId:job.id,code:terminalCode,taskId:result.taskId,
+      settlementId:terminalSettlement.settlementId});
+     return {claimed:true,finished:true,status:"failed",jobId:job.id,error:errorReceipt};
+    }
     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"settle_customer_credits"})!==true)
      throw fail("Customer-credit settlement authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     let settlement;
