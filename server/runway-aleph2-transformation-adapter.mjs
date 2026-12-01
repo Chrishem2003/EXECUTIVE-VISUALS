@@ -72,11 +72,18 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
     idempotencyKey:"runway-aleph2-output:"+taskId
    });
-   if(!ingestion||ingestion.private===false||!Array.isArray(ingestion.assetIds)||ingestion.assetIds.length<1||
-      ingestion.assetIds.some(assetId=>typeof assetId!=="string"||!assetId.trim()))
-    throw fail("Runway output was not ingested into private staging storage.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");
+   const privateObjects=ingestion?.privateObjects;
+   const valid=Array.isArray(privateObjects)&&privateObjects.length===1&&privateObjects.every(object=>
+    object&&object.private===true&&object.ownerId===job?.owner_id&&object.projectId===job?.project_id&&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(object.assetId||""))&&
+    typeof object.objectPath==="string"&&object.objectPath.startsWith(job.owner_id+"/"+job.project_id+"/"+object.assetId+"/")&&
+    typeof object.mediaType==="string"&&object.mediaType.startsWith("video/")&&
+    Number.isSafeInteger(object.byteSize)&&object.byteSize>0&&/^[a-f0-9]{64}$/i.test(String(object.sha256||""))&&
+    typeof object.originalName==="string"&&object.originalName.trim());
+   if(!valid)throw fail("Runway output was not ingested into a single owner/project-scoped private object receipt.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");
    return Object.freeze({provider:"runway",model:"aleph2",providerTaskId:taskId,
-    privateIngestion:Object.freeze(ingestion),assetIds:Object.freeze([...ingestion.assetIds])});
+    privateIngestion:Object.freeze(ingestion),privateObjects:Object.freeze([...privateObjects]),
+    assetIds:Object.freeze(privateObjects.map(object=>object.assetId))});
   },
   async resolveActualCost({providerTaskId,result,job,request}={}){
    const resolved=await runwayAdapter.resolveActualCost({
