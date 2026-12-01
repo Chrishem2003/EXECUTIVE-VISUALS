@@ -65,8 +65,8 @@ export function createTimelineEffectLayer(id: string, preset: TimelineEffectPres
 
 export function appendTimelineEffectLayer(current: unknown, layer: TimelineEffectLayer): TimelineEffectLayer[] {
   const layers = normalizeTimelineEffectLayers(current);
-  if (layers.length >= 12) throw new Error("A clip can contain at most 12 effect layers.");
   if (layers.some(item => item.id === layer.id)) throw new Error("Effect layer ID already exists.");
+  if (layers.length >= 12) throw new Error("A clip can contain at most 12 effect layers.");
   return [...layers, ...normalizeTimelineEffectLayers([layer])];
 }
 
