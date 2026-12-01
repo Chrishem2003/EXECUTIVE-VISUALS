@@ -1,5 +1,5 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const HASH=/^[a-f0-9]{64}$/i;
+const HASH=/^[a-f0-9]{64}$/;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const text=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is required and must be bounded.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");return value.trim();};
 function validateActor(actorId){if(!UUID.test(String(actorId||"")))throw fail("Operator identity must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_REQUIRED");}
@@ -39,6 +39,49 @@ export function createNeonVideoTransformationOperatorReviewRepository({
   }
  }
  return Object.freeze({
+  async checkReadiness(){
+   try{
+    const result=await query(`
+     select
+      to_regclass('executive_visuals.video_transformation_submission_operator_reviews') is not null as review_table_ready,
+      to_regclass('executive_visuals.video_transformation_submission_operator_review_events') is not null as review_events_ready,
+      case when to_regprocedure('executive_visuals.open_video_transformation_submission_operator_review_v1(uuid,uuid,text,text,text,text,text,text)') is not null
+       then has_function_privilege('executive_visuals_api_login','executive_visuals.open_video_transformation_submission_operator_review_v1(uuid,uuid,text,text,text,text,text,text)','EXECUTE')
+       else false end as open_review_ready,
+      case when to_regprocedure('executive_visuals.decide_video_transformation_submission_operator_review_v1(uuid,uuid,text,text,text,text)') is not null
+       then has_function_privilege('executive_visuals_api_login','executive_visuals.decide_video_transformation_submission_operator_review_v1(uuid,uuid,text,text,text,text)','EXECUTE')
+       else false end as decide_review_ready,
+      case when to_regprocedure('executive_visuals.list_video_transformation_submission_operator_reviews_v1(text,integer)') is not null
+       then has_function_privilege('executive_visuals_api_login','executive_visuals.list_video_transformation_submission_operator_reviews_v1(text,integer)','EXECUTE')
+       else false end as list_reviews_ready,
+      case when to_regprocedure('executive_visuals.list_video_transformation_submission_operator_review_candidates_v1(integer)') is not null
+       then has_function_privilege('executive_visuals_api_login','executive_visuals.list_video_transformation_submission_operator_review_candidates_v1(integer)','EXECUTE')
+       else false end as list_candidates_ready,
+      (select count(*)=4 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+       where n.nspname='executive_visuals' and p.proname in (
+        'open_video_transformation_submission_operator_review_v1',
+        'decide_video_transformation_submission_operator_review_v1',
+        'list_video_transformation_submission_operator_reviews_v1',
+        'list_video_transformation_submission_operator_review_candidates_v1')
+       and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting
+        where setting like 'search_path=pg_catalog%pg_temp')) as review_rpc_search_paths_ready,
+      (select count(*)=4 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+       where n.nspname='executive_visuals' and p.proname in (
+        'open_video_transformation_submission_operator_review_v1',
+        'decide_video_transformation_submission_operator_review_v1',
+        'list_video_transformation_submission_operator_reviews_v1',
+        'list_video_transformation_submission_operator_review_candidates_v1')
+       and has_function_privilege('executive_visuals_api_login',p.oid,'EXECUTE')
+       and not has_function_privilege('executive_visuals_worker_login',p.oid,'EXECUTE')
+       and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+        where acl.grantee=0 and acl.privilege_type='EXECUTE')) as review_rpc_least_privilege_ready
+    `);
+    const row=result.rows?.[0]||{};
+    return Object.freeze({ready:Object.values(row).length===8&&Object.values(row).every(value=>value===true),...row});
+   }catch{return Object.freeze({ready:false,review_table_ready:false,review_events_ready:false,
+    open_review_ready:false,decide_review_ready:false,list_reviews_ready:false,list_candidates_ready:false,
+    review_rpc_search_paths_ready:false,review_rpc_least_privilege_ready:false});}
+  },
   async openReview({receiptId,actorId,decision,providerTaskId=null,evidenceType,evidenceReference,evidenceSha256,rationale}={}){
    if(!UUID.test(String(receiptId||"")))throw fail("Submission receipt ID must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
    await authorize(actorId,"open_submission_review",{receiptId});
@@ -59,6 +102,14 @@ export function createNeonVideoTransformationOperatorReviewRepository({
    const result=await query("select * from executive_visuals.decide_video_transformation_submission_operator_review_v1($1::uuid,$2::uuid,$3,$4,$5,$6)",
     [reviewId,actorId,decision,evidenceReference,evidenceSha256,rationale.trim()]);
    return normalize(result.rows?.[0]);
+  },
+  async listCandidates({actorId,limit=100}={}){
+   await authorize(actorId,"list_submission_review_candidates",{limit});
+   if(!Number.isInteger(limit)||limit<1||limit>200)
+    throw fail("Operator candidate limit is invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   const result=await query("select * from executive_visuals.list_video_transformation_submission_operator_review_candidates_v1($1)",
+    [limit]);
+   return Object.freeze((result.rows||[]).map(row=>Object.freeze({...row})));
   },
   async listReviews({actorId,status=null,limit=100}={}){
    await authorize(actorId,"list_submission_reviews",{status});

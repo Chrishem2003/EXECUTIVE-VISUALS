@@ -44,6 +44,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { createNeonVideoTransformationOperatorReviewApi } from "./neon-video-transformation-operator-review-api.mjs";
 import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
@@ -485,6 +486,8 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const neonTransformationOperatorReviewApi=neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime
+ ?createNeonVideoTransformationOperatorReviewApi({runtime:neonStagingApprovalRuntime.runtime}):null;
 const neonStagingReadinessProbe=await createNeonStagingReadinessProbe({env:process.env});
 const neonStagingPersistenceReadiness=neonStagingReadinessProbe.enabled
  ?await neonStagingReadinessProbe.checkReadiness().catch(error=>({
@@ -1363,6 +1366,67 @@ export function createAppServer() {
             void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
+        }
+        const operatorReviewPath="/api/admin/operations/transformation-reviews";
+        const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
+        if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
+           (path===operatorReviewPath+"/candidates"&&req.method==="GET")||
+           (operatorReviewDecisionMatch&&req.method==="POST")){
+          if(!neonTransformationOperatorReviewApi){
+            fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
+          }
+          if(isRecentOwnerAal2(user)!==true){
+            audit(db,user.id,"admin.transformation_review.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
+            fail(res,403,"OWNER_AAL2_REQUIRED","Operator recovery requires a current verified platform-owner AAL2 session.");return;
+          }
+          const authorizeOperator=async({actorId,operation})=>
+            actorId===user.id&&isPlatformAdministrator(user)===true&&isRecentOwnerAal2(user)===true&&
+            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review"].includes(operation);
+          const operatorReviewFailure=(error)=>{
+            const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
+            const status=error?.status||(
+              code.includes("AUTH")?403:
+              code.includes("NOT_FOUND")?404:
+              code.includes("ALREADY_DECIDED")||code.includes("TWO_PERSON")||code.includes("CONFLICT")?409:
+              code.includes("NOT_READY")||code.includes("DATABASE")?503:422
+            );
+            fail(res,status,code,status>=500?"Operator recovery storage is unavailable or not ready.":error?.message||"Operator review request was rejected.");
+          };
+          try{
+            if(path===operatorReviewPath+"/candidates"&&req.method==="GET"){
+              const limit=Number(url.searchParams.get("limit")||100);
+              const candidates=await neonTransformationOperatorReviewApi.listCandidates({actorId:user.id,authorizeOperator,limit});
+              send(res,200,{candidates,policy:{absenceReviewRequiresUnknownReceipt:true,providerTaskFoundReviewRequiresEvidence:true}},cors);return;
+            }
+            if(path===operatorReviewPath&&req.method==="GET"){
+              const status=url.searchParams.get("status")||null;
+              const limit=Number(url.searchParams.get("limit")||100);
+              const reviews=await neonTransformationOperatorReviewApi.listReviews({actorId:user.id,authorizeOperator,status,limit});
+              send(res,200,{reviews,policy:{twoPersonApprovalRequired:true,providerAbsenceDoesNotAuthorizeRetry:true}},cors);return;
+            }
+            const body=await readJson(req,32*1024);
+            if(!body||typeof body!=="object"||Array.isArray(body)){
+              fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body must be a JSON object.");return;
+            }
+            if(path===operatorReviewPath&&req.method==="POST"){
+              const allowed=new Set(["receiptId","decision","providerTaskId","evidenceType","evidenceReference","evidenceSha256","rationale"]);
+              if(Object.keys(body).some(key=>!allowed.has(key))){
+                fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body contains unsupported fields.");return;
+              }
+              const review=await neonTransformationOperatorReviewApi.openReview({actorId:user.id,authorizeOperator,...body});
+              audit(db,user.id,"admin.transformation_review.opened","submission_review",review.reviewId,{receiptId:body.receiptId,decision:body.decision});
+              send(res,201,{review},cors);return;
+            }
+            const allowed=new Set(["decision","evidenceReference","evidenceSha256","rationale"]);
+            if(Object.keys(body).some(key=>!allowed.has(key))){
+              fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator decision body contains unsupported fields.");return;
+            }
+            const review=await neonTransformationOperatorReviewApi.decideReview({
+              actorId:user.id,authorizeOperator,reviewId:operatorReviewDecisionMatch[1],...body
+            });
+            audit(db,user.id,"admin.transformation_review.decided","submission_review",review.reviewId,{decision:body.decision});
+            send(res,200,{review},cors);return;
+          }catch(error){operatorReviewFailure(error);return;}
         }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
