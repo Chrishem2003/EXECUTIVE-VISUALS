@@ -31,6 +31,10 @@ For workspace reporting, sum signed credits across all rows for a task. Never ig
 
 The endpoint is paginated with opaque cursors, `limit` 1–100, and required inclusive `from` / exclusive `to` timestamps. Keep filters unchanged when following a cursor. Runway documents a rate limit of 10 requests per 10 seconds per API project; a scheduled exporter must throttle and retry 429 responses without dropping its closed time window.
 
+The read-only `server/runway-enterprise-workspace-usage-client.mjs` client implements this export with closed-window pagination, opaque-cursor handling, bounded 429 retries, transaction-ID de-duplication, strict signed charge/refund validation, and email-field removal. Its `summarizeRunwayWorkspaceTaskUsage` helper nets signed credits only for a non-null exact web-app task ID. It is deliberately not wired into the Runway API worker's task settlement path.
+
+Enable this client only with `RUNWAY_WORKSPACE_USAGE_ENABLED=true` and a server-side API key after confirming Enterprise plan access and linked-workspace scope. Constructors are side-effect-free; network access starts only when the read method is invoked.
+
 The link scope is determined when the API project is connected: a personal link covers workspaces where that person is an admin; a workspace link covers that workspace. The API cannot widen that scope. Non-Enterprise projects receive 401. A missing linked account can produce 400.
 
 Treat row emails as personal data: do not copy them into tags, customer-visible metadata, or ordinary logs. Prefer stable `userId`, `workspaceId`, `projectId`, `taskId`, and `transactionId` identifiers, and restrict access to raw member-level reporting.
