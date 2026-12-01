@@ -253,7 +253,7 @@ begin
   update executive_visuals.video_transformation_plans set status='failed',updated_at=clock_timestamp() where id=t.plan_id;
  end if;
  return true;
-end $;
+end $$;
 
 create or replace function executive_visuals.succeed_video_transformation_task_v1(
  p_task_id uuid,p_job_id uuid,p_worker_id text,p_lease_token uuid,p_output_asset_id uuid,
