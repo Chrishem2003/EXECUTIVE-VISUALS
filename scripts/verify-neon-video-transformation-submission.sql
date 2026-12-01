@@ -5,6 +5,7 @@ DECLARE
 BEGIN
  IF to_regclass('executive_visuals.video_transformation_submission_receipts') IS NULL
   OR to_regclass('executive_visuals.video_transformation_submission_conflicts') IS NULL
+  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals' AND table_name='video_transformation_submission_conflicts' AND column_name='conflicting_task_id')
   OR to_regprocedure('executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') IS NULL
   OR to_regprocedure('executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)') IS NULL
   OR to_regprocedure('executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text)') IS NULL
