@@ -200,6 +200,7 @@ export function createCloudVideoTransformationExecutor({
    }
    if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
+  const effectivePollIntervalMs=Math.max(pollIntervalMs,Number.isInteger(adapter.minimumPollIntervalMs)?adapter.minimumPollIntervalMs:0);
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
    await ensureLease(lease,signal);
@@ -219,7 +220,7 @@ export function createCloudVideoTransformationExecutor({
     throw fail("Transformation provider returned an unknown task state.","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID");
    await ensureLease(lease,signal);if(await tasks.markProcessing(task.id,{providerStatus:providerState},lease)!==true)throw fail("Provider progress could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
    onProgress(Math.min(85,10+Math.floor((attempt+1)/maxPolls*75)));
-   await sleepImpl(pollIntervalMs,signal);
+   await sleepImpl(effectivePollIntervalMs,signal);
   }
   if(providerState!=="SUCCEEDED")throw fail("Transformation provider polling limit was reached; the task remains recoverable.","VIDEO_TRANSFORM_POLL_LIMIT");
   const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
