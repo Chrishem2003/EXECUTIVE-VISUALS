@@ -15,6 +15,7 @@ import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
 import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
+import { createNeonVideoTransformationFinancials } from "./neon-video-transformation-financials.mjs";
 import { createNeonVideoTransformationWorker, createTransformationActualCostResolver, createTransformationPreflightResolver } from "./neon-video-transformation-worker.mjs";
 
 /**
@@ -123,7 +124,8 @@ export async function createNeonStagingRuntime({
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof authorizeTransformationJob !== "function" || typeof authorizeTransformationSubmit !== "function" ||
+        typeof quoteCustomerCredits !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
@@ -135,14 +137,20 @@ export async function createNeonStagingRuntime({
       transformationActualCostResolver = resolveTransformationActualCost || createTransformationActualCostResolver(transformationAdapterRegistry);
       transformationPreflightResolver = preflightTransformation || createTransformationPreflightResolver(transformationAdapterRegistry);
     }
+    const transformationFinancials = transformationWorkerRequested
+      ? createNeonVideoTransformationFinancials({ pool, quoteCustomerCredits })
+      : null;
     const transformationWorker = transformationWorkerRequested
       ? createNeonVideoTransformationWorker({
           queue, plans: videoTransformations, tasks: videoTransformations.tasks,
           mediaIO: transformationMediaIO, visualQa: transformationVisualQa,
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
-          settleCustomerCredits: settleTransformationCustomerCredits,
-          authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
+          reserveCustomerCredits: args => transformationFinancials.reserve(args),
+          settleCustomerCredits: args => transformationFinancials.settle(args),
+          releaseCustomerCredits: args => transformationFinancials.releaseUnsubmitted(args),
+          authorizeJob: authorizeTransformationJob, authorizeSubmit: authorizeTransformationSubmit,
+          workerId: transformationWorkerId, env
         })
       : null;
     const transformationWorkerProcess = transformationWorker
@@ -336,8 +344,15 @@ export async function createNeonStagingRuntime({
           throw Object.assign(new Error("Transformation worker, durable schema, queue and private storage must pass readiness before dispatch."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
         let quote;
-        try{quote=await transformationPreflightResolver({ownerId,projectId,plan,adapterId:plan.approval.adapterId,requestHash:plan.requestHash});}
-        catch{throw Object.assign(new Error("A fresh non-billable provider quote could not be verified. No provider request or credit charge was made."),{code:"VIDEO_TRANSFORM_PREFLIGHT_REJECTED"});}
+        let sourceMetadata={};
+        try{
+          const sourceAsset=await workflowAssets.get({assetId:plan.sourceAssetId,ownerId,projectId});
+          if(!sourceAsset||sourceAsset.id!==plan.sourceAssetId||sourceAsset.ownerId!==ownerId||sourceAsset.projectId!==projectId)
+            throw new Error("Source asset metadata is not owner/project scoped.");
+          const metadata=sourceAsset.metadata&&typeof sourceAsset.metadata==="object"?sourceAsset.metadata:{};
+          sourceMetadata={width:metadata.width??sourceAsset.width??null,height:metadata.height??sourceAsset.height??null};
+          quote=await transformationPreflightResolver({ownerId,projectId,plan,sourceMetadata,adapterId:plan.approval.adapterId,requestHash:plan.requestHash});
+        }catch{throw Object.assign(new Error("A fresh non-billable provider quote or verified source dimensions could not be obtained. No provider request or credit charge was made."),{code:"VIDEO_TRANSFORM_PREFLIGHT_REJECTED"});}
         const quoteExpiry=Date.parse(String(quote?.expiresAt||""));
         if(!quote||quote.verified!==true||quote.adapterId!==plan.approval.adapterId||
            typeof quote.model!=="string"||!quote.model.trim()||
@@ -346,12 +361,17 @@ export async function createNeonStagingRuntime({
            typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()||
            !Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now())
           throw Object.assign(new Error("The current provider quote does not exactly match the approved model, request, estimate and currency, or has expired. Requote and reapprove before submission."),{code:"VIDEO_TRANSFORM_PREFLIGHT_REJECTED"});
+        const reservedCustomerCredits=quoteCustomerCredits({currency:plan.approval.currency,amountMicros:plan.approval.approvedBudgetMicros});
+        if(!Number.isSafeInteger(reservedCustomerCredits)||reservedCustomerCredits<1)
+          throw Object.assign(new Error("The approved provider-cost ceiling cannot be converted into a safe customer-credit reservation."),{code:"VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID"});
+        const customerCreditQuote={credits:reservedCustomerCredits,creditsPerUsd:quoteCustomerCredits.creditsPerUsd,
+          policyVersion:quoteCustomerCredits.policyVersion};
         const preflightQuote={verified:true,adapterId:quote.adapterId,model:quote.model,
           estimatedCostMicros:quote.estimatedCostMicros,currency:quote.currency,requestHash:quote.requestHash,
           expiresAt:new Date(quoteExpiry).toISOString(),evidenceId:quote.evidenceId};
         return queue.enqueue({
           ownerId, projectId, jobType: "video.transform",
-          input: { planId, adapterId: plan.approval.adapterId, preflightQuote },
+          input: { planId, adapterId: plan.approval.adapterId, preflightQuote, customerCreditQuote },
           idempotencyKey: "video-transformation:" + planId, maxAttempts: 5
         });
       },
