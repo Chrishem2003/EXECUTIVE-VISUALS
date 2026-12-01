@@ -9,6 +9,7 @@ Apply only to the explicitly approved, isolated Neon staging branch after migrat
 ## What it adds
 
 - A durable, owner/project-scoped transformation financial reservation bound to the exact queue job, approved plan, transformation task, adapter, provider/model, currency, provider-cost ceiling and customer-credit quote.
+- Reuse of the existing per-owner/provider/model budget policy, including per-job ceilings, aggregate reserved-plus-spent limits and rolling 24-hour request limits. Transformation reservations increment the same budget totals; verified no-submission releases return the budget hold and remove the unsubmitted usage reservation.
 - Atomic customer-wallet reservation using the existing append-only `billing_credit_ledger` and `billing_credit_reservations` tables.
 - A separate immutable provider-cost ledger for completed `video.transform` tasks.
 - Immutable settlement receipts, including the case where a fully refunded provider task produces zero net customer credits and therefore no non-zero ledger adjustment.
