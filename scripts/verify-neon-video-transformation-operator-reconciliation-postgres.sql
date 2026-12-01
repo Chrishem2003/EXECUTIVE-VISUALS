@@ -221,6 +221,17 @@ begin
   where receipt_id='f2000007-2000-4000-8000-000000000007';
  if candidate_count<>1 then raise exception 'BATCH208_AMBIGUOUS_SUBMISSION_CANDIDATE_MISSING'; end if;
 
+ begin
+  select * into opened from executive_visuals.open_video_transformation_submission_operator_review_v1(
+   'f2000007-2000-4000-8000-000000000007','f2000009-2000-4000-8000-000000000009',
+   'provider_absence_confirmed',null,'provider_dashboard','neon-evidence://missing-opening',repeat('e',64),
+   'This opening must fail because the referenced evidence has not been uploaded.'
+  );
+  raise exception 'BATCH209_OPENING_WITHOUT_UPLOADED_EVIDENCE_WAS_ALLOWED';
+ exception when others then
+  if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_OPENING_REQUIRED' then raise; end if;
+ end;
+
  select * into opening_evidence from executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(
   'f2000013-2000-4000-8000-000000000013',
   'f2000007-2000-4000-8000-000000000007',null,
@@ -248,6 +259,17 @@ begin
   raise exception 'BATCH208_TWO_PERSON_APPROVAL_WAS_ALLOWED';
  exception when others then
   if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_TWO_PERSON_APPROVAL_REQUIRED' then raise; end if;
+ end;
+
+ begin
+  select * into same_actor from executive_visuals.decide_video_transformation_submission_operator_review_v1(
+   opened.review_id,'f200000a-2000-4000-8000-00000000000a','approved',
+   'neon-evidence://missing-decision',repeat('f',64),
+   'This decision must fail because its independent evidence has not been uploaded.'
+  );
+  raise exception 'BATCH209_DECISION_WITHOUT_UPLOADED_EVIDENCE_WAS_ALLOWED';
+ exception when others then
+  if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_DECISION_REQUIRED' then raise; end if;
  end;
 
  select * into decision_evidence from executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(
