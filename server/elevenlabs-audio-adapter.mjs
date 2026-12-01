@@ -297,8 +297,11 @@ export function createElevenLabsAudioAdapter({
     throw fail("The original approved Dubbing v2 rate-card version is unavailable for prepaid retry.","ELEVENLABS_PRICE_UNVERIFIED");
    const stableKey=typeof idempotencyKey==="string"&&idempotencyKey.trim()?bounded(idempotencyKey,200,"Idempotency key"):null;
    if(!stableKey)throw fail("Prepaid language retry requires a stable idempotency key.","ELEVENLABS_IDEMPOTENCY_REQUIRED");
+   const retryAttempt=Number(projectRecord.prepaidRetryCount||0)+1;
+   if(!Number.isInteger(retryAttempt)||retryAttempt<1||retryAttempt>20)
+    throw fail("The prepaid first-language retry limit has been reached.","ELEVENLABS_PREPAID_RETRY_LIMIT");
    const input={providerProjectId:providerProject,sourceAssetId:assetId,targetLanguage:target,
-    sourceAudioSeconds:Number(projectRecord.sourceAudioSeconds),originalRequestHash:projectRecord.requestHash};
+    sourceAudioSeconds:Number(projectRecord.sourceAudioSeconds),originalRequestHash:projectRecord.requestHash,retryAttempt};
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.language.retry",input,ownerId,projectId,
     idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
    let providerCreated=false;
@@ -306,7 +309,8 @@ export function createElevenLabsAudioAdapter({
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.language.retry",ownerId,
      projectScopeId:projectId,providerProjectId:providerProject,sourceAssetId:assetId,targetLanguage:target,
      sourceLanguage:projectRecord.sourceLanguage||null,sourceAudioSeconds:Number(projectRecord.sourceAudioSeconds),
-     quoteId:projectRecord.quoteId,reservationId:projectRecord.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
+     quoteId:projectRecord.quoteId,reservationId:projectRecord.reservationId,requestHash,rateCardVersion:selectedRateCard.version,
+     parentRequestHash:projectRecord.requestHash,retryAttempt});
     if(!journal?.created)throw fail("Prepaid retry was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
     const payload=await request("/v1/dubbing/project/"+encodeURIComponent(providerProject)+"/language",{
      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target_language:target}),signal
