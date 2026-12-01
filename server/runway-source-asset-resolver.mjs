@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -70,10 +71,12 @@ export function createRunwaySourceAssetResolver({
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
     const asset = await assets.get({ ownerId, assetId });
+    const expectedSha256 = String(asset?.sha256 || "").toLowerCase();
     if (!asset || asset.id !== assetId || (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
-        !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes) {
-      throw fail("Source asset is not available in this job's exact owner/project scope.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes ||
+        String(storageProvider).toLowerCase() === "neon" && !/^[a-f0-9]{64}$/.test(expectedSha256)) {
+      throw fail("Source asset is not available with complete integrity metadata in this job's exact owner/project scope.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
@@ -81,7 +84,8 @@ export function createRunwaySourceAssetResolver({
     if (!signed?.asset || signed.asset.id !== assetId ||
         (signed.asset.projectId || null) !== (asset.projectId || null) ||
         signed.asset.objectPath !== asset.objectPath ||
-        signed.asset.storageBucket !== "executive-visuals-media") {
+        signed.asset.storageBucket !== "executive-visuals-media" ||
+        String(signed.asset.sha256 || "").toLowerCase() !== expectedSha256) {
       throw fail("Private source signing returned a mismatched asset record.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     let url;
@@ -133,6 +137,12 @@ export function createRunwaySourceAssetResolver({
     const bytes = Buffer.concat(chunks, totalBytes);
     if (bytes.length !== asset.size || bytes.length > maxBytes) {
       throw fail("Private source asset size does not match its stored record.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
+    }
+    if (expectedSha256) {
+      const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+      if (actualSha256 !== expectedSha256) {
+        throw fail("Private source asset SHA-256 does not match its immutable metadata record.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
+      }
     }
     return { asset, bytes, url: url.toString() };
   }
