@@ -184,12 +184,12 @@ export function createCloudAssetRepository({
          Number(existing.byte_size)!==(bytes?.byteLength||0)||existing.sha256!==digest||
          existing.storage_bucket!=="executive-visuals-media"||existing.derivative_of!==(derivativeOf||null)||
          existing.deleted_at||existing.metadata?.idempotencyKey!==idempotencyKey||
-         JSON.stringify(existing.metadata||{})!==JSON.stringify(details)){
+         canonicalJson(existing.metadata||{})!==canonicalJson(details)){
         const error=new Error("Private asset idempotency key is already bound to different bytes or metadata.");error.code="CLOUD_ASSET_IDEMPOTENCY_CONFLICT";throw error;
       }
-      return publicAsset(existing);
+      return Object.freeze({...publicAsset(existing),replayed:true});
     }
-    return createAsset({assetId:id,ownerId,projectId,originalName,mediaType,bytes,derivativeOf,metadata:details});
+    return Object.freeze({...await createAsset({assetId:id,ownerId,projectId,originalName,mediaType,bytes,derivativeOf,metadata:details}),replayed:false});
   }
   return Object.freeze({
     create:createAsset,
