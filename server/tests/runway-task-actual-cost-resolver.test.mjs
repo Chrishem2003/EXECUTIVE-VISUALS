@@ -63,7 +63,7 @@ test("settles Veo task cost from the exact linked-workspace per-generation usage
   assert.equal(cost.amount, 1.6);
   assert.equal(cost.currency, "USD");
   assert.equal(cost.creditsCharged, 160);
-  assert.equal(cost.evidenceReference, "runway-workspace-task-usage:" + id + ":160net-credits");
+  assert.match(cost.evidenceReference, new RegExp("^runway-workspace-task-usage:" + id + ":160net-credits:[a-f0-9]{64}$"));
   assert.equal(url.pathname, "/v1/organization/webapp/usage");
   assert.equal(url.searchParams.get("limit"), "100");
   assert.equal(url.searchParams.get("from"), "2026-11-16T09:55:00.000Z");
@@ -103,7 +103,7 @@ test("settles Aleph 2.0 from exact task usage and nets documented refund rows", 
   assert.equal(cost.chargedCredits, 224);
   assert.equal(cost.refundedCredits, 28);
   assert.equal(cost.transactionCount, 2);
-  assert.equal(cost.evidenceReference, "runway-workspace-task-usage:" + id + ":196net-credits");
+  assert.match(cost.evidenceReference, new RegExp("^runway-workspace-task-usage:" + id + ":196net-credits:[a-f0-9]{64}$"));
 });
 
 test("accepts a fully refunded Aleph 2.0 task as zero net provider cost", async () => {
