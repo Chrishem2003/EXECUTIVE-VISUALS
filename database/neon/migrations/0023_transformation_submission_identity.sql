@@ -136,6 +136,7 @@ begin
   where job_id=p_job_id and task_id=p_task_id and owner_id=p_owner_id and project_id=p_project_id
    and provider=p_provider for update;
  if r.id is null then raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_INTENT_MISSING'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_provider || ':' || p_provider_task_id,0));
  select * into conflicting from executive_visuals.video_transformation_submission_receipts
   where provider=p_provider and provider_task_id=p_provider_task_id and task_id<>p_task_id for update;
  if conflicting.id is not null then
