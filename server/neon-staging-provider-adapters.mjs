@@ -171,7 +171,7 @@ export function createNeonStagingProviderAdapters({
       operations:Object.freeze(["object_replace","background_replace","style_transfer","visual_restyle","relight"]),
       maxDurationSeconds:30,maxReferenceImages:0,maxKeyframes:5,maxWidth:1920,maxHeight:1080,maxFps:30,
       supportedOutputFormats:Object.freeze(["mp4"]),
-      preservation:Object.freeze(["camera_motion","timing","composition","source_audio"])
+      preserves:Object.freeze(["camera_motion","timing","composition","source_audio"])
     });
     const hostAllowed=hostname=>runwayOutputHosts.some(rule=>{
       const value=rule.toLowerCase(),host=String(hostname||"").toLowerCase();
