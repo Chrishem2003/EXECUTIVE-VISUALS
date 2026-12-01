@@ -100,6 +100,40 @@ export function createNeonVideoTransformationRepository({pool}={}){
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
      qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
    },
+   async beginSubmission(taskId,{provider,model,idempotencyKey,lease}={}){
+    id(taskId,"Transformation task ID");text(provider,"Provider",100);text(model,"Model",160);text(idempotencyKey,"Submission idempotency key",200);
+    const context=taskContext.get(taskId);
+    if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)
+     throw fail("Transformation submission is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+    const result=await query("select * from executive_visuals.begin_video_transformation_submission_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9)",
+     [context.jobId,taskId,context.workerId,context.leaseToken,context.ownerId,context.projectId,provider,model,idempotencyKey]);
+    const row=result.rows?.[0];
+    if(!row||!UUID.test(String(row.attempt_id||""))||typeof row.usage_tag!=="string"||
+       !/^evjob:[0-9a-f-]{36}$/i.test(row.usage_tag)||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
+       typeof row.replayed!=="boolean")throw fail("Neon submission intent returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    return Object.freeze({attemptId:row.attempt_id,usageTag:row.usage_tag,state:row.state,replayed:row.replayed});
+   },
+   async recordProviderReceipt(taskId,{provider,providerTaskId,lease}={}){
+    id(taskId,"Transformation task ID");text(provider,"Provider",100);text(providerTaskId,"Provider task ID",240);
+    const context=taskContext.get(taskId);
+    if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)
+     throw fail("Provider receipt is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+    const result=await query("select * from executive_visuals.record_video_transformation_provider_receipt_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8)",
+     [context.jobId,taskId,context.workerId,context.leaseToken,context.ownerId,context.projectId,provider,providerTaskId]);
+    const row=result.rows?.[0];
+    if(!row||!UUID.test(String(row.receipt_id||""))||typeof row.usage_tag!=="string"||typeof row.replayed!=="boolean")
+     throw fail("Neon provider task receipt returned an invalid durable record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    return Object.freeze({receiptId:row.receipt_id,usageTag:row.usage_tag,replayed:row.replayed});
+   },
+   async markSubmissionReceiptUnknown(taskId,{provider,lease}={}){
+    id(taskId,"Transformation task ID");text(provider,"Provider",100);
+    const context=taskContext.get(taskId);
+    if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)
+     throw fail("Ambiguous submission is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+    const result=await query("select executive_visuals.mark_video_transformation_submission_unknown_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7) as changed",
+     [context.jobId,taskId,context.workerId,context.leaseToken,context.ownerId,context.projectId,provider]);
+    return result.rows?.[0]?.changed===true;
+   },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
    async markSubmissionUnknown(taskId,details,lease){const changed=await transition(taskId,lease,"submission_unknown",details);if(changed)taskContext.delete(taskId);return changed;},
