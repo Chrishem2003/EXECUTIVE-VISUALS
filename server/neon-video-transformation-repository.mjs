@@ -67,6 +67,21 @@ export function createNeonVideoTransformationRepository({pool}={}){
    if(plan!==null&&(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.projectId!==projectId))throw fail("Neon transformation plan lookup returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return plan;
   },
+  async getOwned(planId,{ownerId}={}){
+   id(planId,"Transformation plan ID");id(ownerId,"Owner ID");
+   const result=await query("select executive_visuals.get_video_transformation_plan_by_owner_v1($1::uuid,$2::uuid) as plan",[planId,ownerId]);
+   const plan=result.rows?.[0]?.plan??null;
+   if(plan!==null&&(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId))throw fail("Neon transformation plan lookup returned a cross-owner receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   return plan;
+  },
+  async list({ownerId,projectId,limit=100}={}){
+   id(ownerId,"Owner ID");id(projectId,"Project ID");
+   if(!Number.isInteger(limit)||limit<1||limit>100)throw new Error("Transformation plan list limit must be between 1 and 100.");
+   const result=await query("select executive_visuals.list_video_transformation_plans_v1($1::uuid,$2::uuid,$3) as plans",[ownerId,projectId,limit]);
+   const plans=result.rows?.[0]?.plans??[];
+   if(!Array.isArray(plans)||plans.some(plan=>!object(plan)||plan.ownerId!==ownerId||plan.projectId!==projectId))throw fail("Neon transformation plan list returned invalid or cross-tenant records.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   return Object.freeze(plans);
+  },
   async assertLease(context){
    id(context?.jobId,"Job ID");id(context?.leaseToken,"Worker lease token");text(context?.workerId,"Worker ID",128);
    const result=await query("select executive_visuals.assert_job_lease_v2($1::uuid,$2,$3::uuid) as valid",[context.jobId,context.workerId,context.leaseToken]);
@@ -102,7 +117,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
    }
   }),
   async checkReadiness(){
-   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready");
+   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.get_video_transformation_plan_by_owner_v1(uuid,uuid)') is not null as get_plan_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid,integer)') is not null as list_plans_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready");
    const row=result.rows?.[0]||{};
    return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
   }
