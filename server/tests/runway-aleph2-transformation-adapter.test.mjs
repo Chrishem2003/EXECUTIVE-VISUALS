@@ -90,6 +90,19 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
  assert.equal(billingCall.submissionMetadata.submittedAt,submittedAt);
 });
+
+test("prices the probed private source duration rather than the requested output duration",async()=>{
+ const {runwayAdapter,calls}=fixture();
+ const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true});
+ const quote=await adapter.preflight({
+  requestHash:"b".repeat(64),plan:{durationSeconds:30,outputFormat:"mp4"},
+  sourceMetadata:{durationSeconds:8,width:1920,height:1080,fps:24}
+ });
+ assert.equal(quote.pricing.billableSeconds,8);
+ assert.equal(quote.estimatedCostMicros,2240000);
+ assert.equal(calls.some(x=>x[0]==="billing-ready"),true);
+});
+
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
  const {runwayAdapter}=fixture();
