@@ -56,6 +56,7 @@ export function createNeonVideoTransformationWorker({
   [queue,"recover","expired-job recovery"],[plans,"get","a tenant-scoped plan repository"],
   [plans,"assertLease","a database-backed lease assertion"],[tasks,"reserveSubmission","durable task reservation"],[tasks,"markSubmitting","task submission transition"],
   [tasks,"markSubmitted","provider receipt transition"],[tasks,"markSubmissionUnknown","submission uncertainty transition"],
+  [tasks,"markSubmissionRetryable","verified retryable submission reset"],
   [tasks,"markProcessing","provider processing transition"],[tasks,"markFailed","task failure transition"],
   [tasks,"markSucceeded","task success settlement"],
   [mediaIO,"prepareInput","private source preparation"],[mediaIO,"publish","private output publication"],
