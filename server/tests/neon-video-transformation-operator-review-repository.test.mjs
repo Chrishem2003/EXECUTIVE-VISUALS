@@ -59,7 +59,11 @@ test("validates evidence hashes, rationale, UUIDs and bounded review queries",as
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
  await assert.rejects(()=>repo.openReview({...valid,rationale:"short"}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
- await assert.rejects(()=>repo.decideReview({reviewId:review,actorId:actorA,decision:"approved",
+ const deniedRepo=createNeonVideoTransformationOperatorReviewRepository({
+  pool:{query:async()=>{throw new Error("Database must not be reached after authorization denial.");}},
+  authorizeOperator:async()=>false
+ });
+ await assert.rejects(()=>deniedRepo.decideReview({reviewId:review,actorId:actorA,decision:"approved",
   evidenceReference:"ref",evidenceSha256:hash,rationale:"Independent review confirms this evidence."}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED"});
  await assert.rejects(()=>repo.listReviews({actorId:actorA,limit:201}),
