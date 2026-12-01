@@ -1370,6 +1370,7 @@ export function createAppServer() {
         const operatorReviewPath="/api/admin/operations/transformation-reviews";
         const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
         if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
+           (path===operatorReviewPath+"/candidates"&&req.method==="GET")||
            (operatorReviewDecisionMatch&&req.method==="POST")){
           if(!neonTransformationOperatorReviewApi){
             fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
@@ -1380,7 +1381,7 @@ export function createAppServer() {
           }
           const authorizeOperator=async({actorId,operation})=>
             actorId===user.id&&isPlatformAdministrator(user)===true&&isRecentOwnerAal2(user)===true&&
-            ["list_submission_reviews","open_submission_review","decide_submission_review"].includes(operation);
+            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review"].includes(operation);
           const operatorReviewFailure=(error)=>{
             const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
             const status=error?.status||(
@@ -1392,6 +1393,11 @@ export function createAppServer() {
             fail(res,status,code,status>=500?"Operator recovery storage is unavailable or not ready.":error?.message||"Operator review request was rejected.");
           };
           try{
+            if(path===operatorReviewPath+"/candidates"&&req.method==="GET"){
+              const limit=Number(url.searchParams.get("limit")||100);
+              const candidates=await neonTransformationOperatorReviewApi.listCandidates({actorId:user.id,authorizeOperator,limit});
+              send(res,200,{candidates,policy:{absenceReviewRequiresUnknownReceipt:true,providerTaskFoundReviewRequiresEvidence:true}},cors);return;
+            }
             if(path===operatorReviewPath&&req.method==="GET"){
               const status=url.searchParams.get("status")||null;
               const limit=Number(url.searchParams.get("limit")||100);
