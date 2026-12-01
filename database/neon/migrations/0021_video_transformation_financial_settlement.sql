@@ -92,7 +92,8 @@ begin
   or p_adapter_id is null or char_length(btrim(p_adapter_id)) not between 1 and 80
   or p_provider is null or char_length(btrim(p_provider)) not between 1 and 100
   or p_model is null or char_length(btrim(p_model)) not between 1 and 160
-  or p_currency is null or p_currency !~ '^[A-Z]{3} or p_reserved_credits<=0 or p_reserved_credits>100000000
+  or p_currency is null or char_length(p_currency)<>3 or p_currency !~ '^[A-Z]{3}' or p_reserved_amount_micros is null or p_reserved_amount_micros<=0
+  or p_reserved_credits is null or p_reserved_credits<=0 or p_reserved_credits>100000000
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 1 and 200
   or p_quote_evidence is null or jsonb_typeof(p_quote_evidence)<>'object' or octet_length(p_quote_evidence::text)>8000 then
   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_ARGUMENTS_INVALID';
