@@ -98,6 +98,17 @@ export function createCloudWorkflowRunRepository({
   }
 
   function mapRun(row) {
+    const statuses = ["queued", "running", "awaiting_approval", "blocked", "completed", "partial", "failed", "cancelled"];
+    if (!object(row) || !UUID.test(row.id || "") || !UUID.test(row.workflow_id || "")
+      || !UUID.test(row.owner_id || "") || !UUID.test(row.job_id || "")
+      || (row.project_id !== null && row.project_id !== undefined && !UUID.test(row.project_id))
+      || !Number.isSafeInteger(row.workflow_revision) || row.workflow_revision < 1
+      || typeof row.snapshot_hash !== "string" || !/^[a-f0-9]{64}$/.test(row.snapshot_hash)
+      || !object(row.snapshot) || !statuses.includes(row.status)
+      || (row.error !== null && row.error !== undefined && !object(row.error))
+      || typeof row.created_at !== "string" || typeof row.updated_at !== "string") {
+      throw fail("Workflow run query returned an invalid run record.", "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE", 502);
+    }
     return {
       id: row.id,
       workflowId: row.workflow_id,
@@ -111,7 +122,28 @@ export function createCloudWorkflowRunRepository({
       error: row.error ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
-      completedAt: row.completed_at
+      completedAt: row.completed_at ?? null
+    };
+  }
+
+  function mapNode(row) {
+    const statuses = ["pending", "running", "completed", "failed", "blocked", "awaiting_approval", "skipped"];
+    if (!object(row) || typeof row.node_id !== "string" || !row.node_id.trim() || row.node_id.length > 256
+      || !statuses.includes(row.status) || !Number.isSafeInteger(row.attempt) || row.attempt < 0 || row.attempt > 1000
+      || (row.input !== null && row.input !== undefined && !object(row.input))
+      || (row.output !== null && row.output !== undefined && !object(row.output))
+      || (row.error !== null && row.error !== undefined && !object(row.error))) {
+      throw fail("Workflow run query returned an invalid node record.", "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE", 502);
+    }
+    return {
+      nodeId: row.node_id,
+      status: row.status,
+      attempt: row.attempt,
+      input: row.input ?? {},
+      output: row.output ?? null,
+      error: row.error ?? null,
+      startedAt: row.started_at ?? null,
+      completedAt: row.completed_at ?? null
     };
   }
 
@@ -210,19 +242,7 @@ export function createCloudWorkflowRunRepository({
         order: "node_id.asc"
       });
       const nodes = await selectRows("workflow_node_runs?" + nodeQuery.toString());
-      return {
-        ...run,
-        nodes: nodes.map(node => ({
-          nodeId: node.node_id,
-          status: node.status,
-          attempt: node.attempt,
-          input: node.input ?? {},
-          output: node.output ?? null,
-          error: node.error ?? null,
-          startedAt: node.started_at ?? null,
-          completedAt: node.completed_at ?? null
-        }))
-      };
+      return { ...run, nodes: nodes.map(mapNode) };
     },
 
     async checkReadiness() {
