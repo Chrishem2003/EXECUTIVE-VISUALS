@@ -87,7 +87,7 @@ test("quarantines a private asset when verified bytes fail checksum validation",
 
 test("runs governed speech generation and persists only a settled private asset reference",async()=>{
  const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(input){calls.push(input);return {provider:"elevenlabs",operation:"speech.generate",assetId,usage:{inputCharacters:11},settlement:{settled:true}};},
-  async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+  async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(){},async transcribeAudio(){},async alignAudio(){}};
  let checks=0;
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;}});
@@ -107,7 +107,7 @@ test("does not submit audio when no governed provider adapter is registered",asy
 });
 
 test("rejects audio operations without an immutable cost estimate before invoking the provider",async()=>{
- let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;},async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(){},async transcribeAudio(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1"}},job,run}),
   error=>error.code==="WORKFLOW_AUDIO_ESTIMATE_REQUIRED"&&error.blocked===true);
@@ -115,7 +115,7 @@ test("rejects audio operations without an immutable cost estimate before invokin
 });
 
 test("rejects an audio provider result without private asset and actual-cost settlement",async()=>{
- const audioAdapter={provider:"elevenlabs",async generateSpeech(){return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(){},async transcribeAudio(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run}),
   error=>error.code==="WORKFLOW_AUDIO_RESULT_UNVERIFIED"&&error.blocked===true);
@@ -131,7 +131,7 @@ test("dubbing nodes require a durably journaled provider task handle",async()=>{
 });
 
 test("transcription workflow nodes persist word-level diarized transcript only after governed settlement",async()=>{
- const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},
+ const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(){},
   async transcribeAudio(input){calls.push(input);return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Hello world",languageCode:"en",words:[{text:"Hello",start:0,end:0.4,speakerId:"speaker_0"},{text:"world",start:0.5,end:0.9,speakerId:"speaker_0"}],usage:{audioSeconds:2},settlement:{settled:true}};},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:0.01}}},job,run,idempotencyKey:"workflow:run-1:transcribe-1"});
@@ -139,14 +139,14 @@ test("transcription workflow nodes persist word-level diarized transcript only a
  assert.equal(output.transcript,"Hello world");assert.equal(output.words.length,2);assert.equal(output.segments.length,1);assert.equal(output.sourceAudio,assetId);assert.equal(output.language,"en");assert.equal(output.settled,true);
 });
 test("forced-alignment workflow nodes require a private source, transcript and settled word timings",async()=>{
- const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},
+ const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(){},async transcribeAudio(){},
   async alignAudio(input){calls.push(input);return {provider:"elevenlabs",operation:"forced_alignment.create",words:[{text:"Hello",start:0,end:0.4,loss:0.01}],loss:0.01,usage:{audioSeconds:2},settlement:{settled:true}};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"align-1",kind:"audio.align",config:{sourceAssetId:assetId,text:"Hello",estimate:{maximumUsd:0.01}}},job,run});
  assert.equal(calls[0].text,"Hello");assert.equal(calls[0].sourceAssetId,assetId);assert.equal(output.words[0].text,"Hello");assert.equal(output.settled,true);
 });
 test("transcription is blocked when the provider result has no settlement receipt",async()=>{
- const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async alignAudio(){},async transcribeAudio(){return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Unsettled",words:[{text:"Unsettled",start:0,end:1}],settlement:{settled:false}};}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(){},async alignAudio(){},async transcribeAudio(){return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Unsettled",words:[{text:"Unsettled",start:0,end:1}],settlement:{settled:false}};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:1}}},job,run}),error=>error.code==="WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
 });
