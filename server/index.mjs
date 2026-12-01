@@ -53,6 +53,7 @@ import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./prov
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
 import { captureReviewAssetVersion, reviewAssetVersionStatus } from "./review-asset-version.mjs";
 import { ensureTransformationPlanSchema, createTransformationPlan, approveTransformationPlan, listTransformationPlans, getTransformationPlan } from "./transformation-plans.mjs";
+import { createTransformationVideoDispatch } from "./transformation-video-dispatch.mjs";
 import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, revokeSupabaseSessionGlobally, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
@@ -365,9 +366,16 @@ assertNeonStagingStorageCompatibility(process.env);
 const cloudMediaJobsApiEnabled = process.env.CLOUD_MEDIA_JOBS_API_ENABLED === "true";
 if (cloudTimelineApiEnabled && AUTH_MODE !== "supabase") throw new Error("Cloud timeline API requires verified Supabase authentication.");
 if (cloudMediaJobsApiEnabled && (!cloudTimelineApiEnabled || AUTH_MODE !== "supabase")) throw new Error("Cloud media job submission requires the verified cloud timeline API and Supabase authentication.");
+const transformationVideoDispatch=createTransformationVideoDispatch({
+ db,getSubmitDispatch:()=>videoApprovalSubmitDispatch,
+ getProviderCatalog:()=>getProviderCatalog(process.env),
+ getPricingCatalog:()=>parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||""),
+ audit:(ownerId,...args)=>audit(db,ownerId,...args)
+});
 const cloudTimelineApi = cloudTimelineApiEnabled ? createCloudTimelineApi({
  url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,
  fetchImpl:globalThis.fetch,maxUploadBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,env:process.env,mediaJobsEnabled:cloudMediaJobsApiEnabled,
+ transformationDispatch:input=>transformationVideoDispatch.submit(input),
  projectRepository:cloudProjectRepository||undefined,
  authorize:cloudProjectRepository?async({ownerId,projectId,action})=>{
   const access=await cloudProjectRepository.getAccess({ownerId,projectId});
