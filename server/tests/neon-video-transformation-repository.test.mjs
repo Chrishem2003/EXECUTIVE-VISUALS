@@ -131,3 +131,16 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
 });
+
+test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"succeeded",provider_task_id:"provider-task-9",output_asset_id:output}]};
+  return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"succeeded",
+   providerTaskId:"provider-task-9",outputAssetId:output,actualCostMicros:125,currency:"USD",
+   costEvidenceId:"cost-evidence-9",qaEvidenceId:"qa-evidence-9",provider:"runway",model:"aleph2"}}]};
+ }}});
+ const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(receipt.state,"succeeded");assert.equal(receipt.actualCostMicros,125);
+ assert.equal(receipt.currency,"USD");assert.equal(receipt.costEvidenceId,"cost-evidence-9");
+ assert.equal(receipt.qaEvidenceId,"qa-evidence-9");assert.equal(receipt.outputAssetId,output);
+});
