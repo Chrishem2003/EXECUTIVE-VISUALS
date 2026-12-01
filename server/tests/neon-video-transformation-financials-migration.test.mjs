@@ -13,7 +13,9 @@ test("transformation financial migration uses fenced worker-only security-define
   "video_transformation_settlement_receipts",
   "reserve_video_transformation_customer_credits_v1",
   "settle_video_transformation_customer_credits_v1",
-  "release_unsubmitted_video_transformation_credits_v1"
+  "release_unsubmitted_video_transformation_credits_v1",
+  "video_generation_budget_policies",
+  "video_generation_usage_reservations"
  ])assert.match(sql,new RegExp(name));
  assert.match(sql,/lease_owner=p_worker_id and lease_token=p_lease_token and lease_expires_at>clock_timestamp()/);
  assert.match(sql,/job_type='video\.transform'/);
@@ -21,6 +23,9 @@ test("transformation financial migration uses fenced worker-only security-define
  assert.match(sql,/grant execute on function executive_visuals\.settle_video_transformation_customer_credits_v1[\s\S]*to executive_visuals_worker_login/i);
  assert.match(sql,/from public,executive_visuals_api_login,executive_visuals_worker_login/i);
  assert.match(sql,/reject_financial_ledger_mutation_v1/);
+ assert.match(sql,/rolling_24h_request_limit/);
+ assert.match(sql,/reserved_amount\+policy_row\.spent_amount\+provider_amount>policy_row\.spend_limit_amount/);
+ assert.match(sql,/spent_amount=spent_amount\+\(p_actual_amount_micros::numeric\/1000000\)/);
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/);
 });
 
