@@ -85,7 +85,7 @@ declare j executive_visuals.jobs%rowtype; p executive_visuals.video_transformati
  fr executive_visuals.video_transformation_financial_reservations%rowtype;
  cr executive_visuals.billing_credit_reservations%rowtype;
  policy_row executive_visuals.video_generation_budget_policies%rowtype;
- balance_now bigint; reserved_now bigint; credit_id uuid; financial_id uuid; provider_amount numeric(14,6);
+ balance_now bigint; credit_id uuid; financial_id uuid; provider_amount numeric(14,6);
 begin
  if p_job_id is null or p_task_id is null or p_plan_id is null or p_owner_id is null or p_project_id is null
   or p_worker_id is null or char_length(btrim(p_worker_id)) not between 1 and 128 or p_lease_token is null
@@ -128,8 +128,7 @@ begin
    raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_IDEMPOTENCY_CONFLICT';
   end if;
   select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
-  select coalesce(sum(reserved_credits),0) into reserved_now from executive_visuals.billing_credit_reservations where owner_id=p_owner_id and state='reserved';
-  return query select fr.id,fr.credit_reservation_id,balance_now-reserved_now,true;
+  return query select fr.id,fr.credit_reservation_id,balance_now,true;
   return;
  end if;
  select * into cr from executive_visuals.billing_credit_reservations where job_id=p_job_id for update;
@@ -155,8 +154,7 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_BUDGET_ROLLING_REQUEST_LIMIT';
  end if;
  select coalesce(sum(amount),0) into balance_now from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
- select coalesce(sum(reserved_credits),0) into reserved_now from executive_visuals.billing_credit_reservations where owner_id=p_owner_id and state='reserved';
- if balance_now-reserved_now<p_reserved_credits then raise exception 'BILLING_INSUFFICIENT_CREDITS'; end if;
+ if balance_now<p_reserved_credits then raise exception 'BILLING_INSUFFICIENT_CREDITS'; end if;
  insert into executive_visuals.billing_credit_reservations(owner_id,job_id,idempotency_key,reserved_credits)
  values(p_owner_id,p_job_id,p_idempotency_key,p_reserved_credits) returning id into credit_id;
  insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
@@ -174,7 +172,7 @@ begin
   where id=policy_row.id;
  update executive_visuals.video_transformation_plans set status='running',updated_at=clock_timestamp()
   where id=p_plan_id and status in ('approved','queued');
- return query select financial_id,credit_id,balance_now-reserved_now-p_reserved_credits,false;
+ return query select financial_id,credit_id,balance_now-p_reserved_credits,false;
 end $$;
 
 create or replace function executive_visuals.settle_video_transformation_customer_credits_v1(
