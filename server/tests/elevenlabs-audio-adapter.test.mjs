@@ -305,10 +305,8 @@ test("Dubbing v2 creation subscribes to no more than three explicitly configured
  assert.equal(result.status,"queued");
  assert.deepEqual(JSON.parse(calls.provider[0].body.get("webhook_ids")),["webhook_primary","webhook_backup"]);
 });
-test("Dubbing webhook configuration rejects more than three workspace IDs before any reservation",async()=>{
- const {adapter,calls}=harness({dubbingWebhookIds:["a","b","c","d"]});
- await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr"}),{code:"ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID"});
- assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
+test("Dubbing webhook configuration rejects more than three workspace IDs before adapter creation",()=>{
+ assert.throws(()=>harness({dubbingWebhookIds:["a","b","c","d"]}),{code:"ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID"});
 });
 test("confirmed provider language failure releases the held customer reservation exactly once",async()=>{
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
