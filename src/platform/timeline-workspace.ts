@@ -383,7 +383,8 @@ function syncPreviewAtFrame(frame:number){
  const active=new Map(playback.active.map(item=>[item.clipId,item]));
  const topVideo=playback.activeVideo[playback.activeVideo.length-1];
  const activeVideoClip=topVideo?state.timeline.tracks.flatMap(track=>track.clips).find(clip=>clip.id===topVideo.clipId):null;
- const effectValues=activeVideoClip?timelineClipPreviewEffectValues(activeVideoClip):{brightness:0,contrast:1,saturation:1,intercept:0};
+ const activeClipLocalSeconds=activeVideoClip?seconds-Math.max(0,activeVideoClip.timelineStart.value/activeVideoClip.timelineStart.rate):undefined;
+ const effectValues=activeVideoClip?timelineClipPreviewEffectValues(activeVideoClip,activeClipLocalSeconds):{brightness:0,contrast:1,saturation:1,intercept:0};
  for(const id of ["ev-preview-red","ev-preview-green","ev-preview-blue"]){
   const component=document.getElementById(id);
   component?.setAttribute("slope",String(effectValues.contrast));
