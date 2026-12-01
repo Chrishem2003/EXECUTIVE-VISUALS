@@ -28,6 +28,15 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
     return {created:true,id:r.rows[0].id,state:r.rows[0].state};
    }catch(error){if(error.code==="23505")throw fail("This exact dubbing request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");throw error;}
   },
+  async markDubbingSubmissionFailure({ownerId,requestHash,state="failed",errorCode="ELEVENLABS_SUBMISSION_FAILED"}={}){
+   assertUuid(ownerId,"Owner ID");
+   if(typeof requestHash!=="string"||!/^[a-f0-9]{64}$/.test(requestHash))throw fail("Dubbing request hash is invalid.","ELEVENLABS_REQUEST_HASH_INVALID");
+   if(!["failed","reconciliation_required"].includes(state))throw fail("Dubbing submission failure state is invalid.","ELEVENLABS_SUBMISSION_STATE_INVALID");
+   if(typeof errorCode!=="string"||! /^[A-Z0-9_:-]{1,120}$/.test(errorCode))throw fail("Dubbing submission error code is invalid.","ELEVENLABS_ERROR_CODE_INVALID");
+   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,error_code=$2,updated_at=clock_timestamp() WHERE owner_id=$3 AND request_hash=$4 AND state='submitting' RETURNING id,state",[state,errorCode,ownerId,requestHash]);
+   if(r.rowCount!==1)throw fail("Dubbing submission failure could not be applied to its pre-submission journal.","ELEVENLABS_SUBMISSION_STATE_CONFLICT");
+   return Object.freeze({id:r.rows[0].id,state:r.rows[0].state});
+  },
   async persistDubbingTask(a={}){
    const r=await scopedQuery(a.ownerId,`UPDATE executive_visuals.provider_audio_submissions SET provider_project_id=$1,provider_language_id=$2,state='submitted',updated_at=clock_timestamp()
     WHERE owner_id=$3 AND provider='elevenlabs' AND request_hash=$4 AND state='submitting' RETURNING *`,[a.projectId,a.languageId,a.ownerId,a.requestHash]);
