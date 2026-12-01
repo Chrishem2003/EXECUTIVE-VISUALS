@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
@@ -507,6 +508,7 @@ test("Runway source resolver accepts only path-style signed Neon private object 
   const asset = {
     id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
     mediaType: "video/mp4", size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
     storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
@@ -575,4 +577,80 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   assert.equal(fetched, false);
+});
+
+
+test("Neon private source resolution requires matching immutable SHA-256 metadata and rejects same-size tampering", async () => {
+  const original = Buffer.from("verified-neon-source-bytes");
+  const tampered = Buffer.from("tampered-neon-source-bytes");
+  assert.equal(original.length, tampered.length);
+  const sha256 = createHash("sha256").update(original).digest("hex");
+  const asset = {
+    id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
+    mediaType: "video/mp4", size: original.length, sha256,
+    storageBucket: "executive-visuals-media",
+    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
+  };
+  const assets = {
+    async get({ ownerId, assetId }) {
+      assert.equal(ownerId, OWNER);
+      assert.equal(assetId, ASSET);
+      return asset;
+    },
+    async createSignedUrl({ ownerId, assetId }) {
+      return {
+        asset,
+        url: "https://objects.example.com/executive-visuals-media/" +
+          PROJECT + "/" + ASSET + "/original.mp4?signature=private"
+      };
+    }
+  };
+  const resolver = createRunwaySourceAssetResolver({
+    assets,
+    storageProvider: "neon",
+    neonEndpoint: "https://objects.example.com",
+    neonBucket: "executive-visuals-media",
+    fetchImpl: async () => new Response(tampered, {
+      status: 200,
+      headers: { "content-type": "video/mp4", "content-length": String(tampered.length) }
+    })
+  });
+  await assert.rejects(
+    () => resolver.resolveMetadata({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET }),
+    error => error.code === "VIDEO_INPUT_ASSET_INTEGRITY_FAILED"
+  );
+});
+
+test("Neon private source resolution rejects missing or changed signed metadata digest", async () => {
+  const original = Buffer.from("verified-neon-source-bytes");
+  const asset = {
+    id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
+    mediaType: "video/mp4", size: original.length,
+    sha256: createHash("sha256").update(original).digest("hex"),
+    storageBucket: "executive-visuals-media",
+    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
+  };
+  const resolver = createRunwaySourceAssetResolver({
+    assets: {
+      async get() { return asset; },
+      async createSignedUrl() {
+        return {
+          asset: { ...asset, sha256: "f".repeat(64) },
+          url: "https://objects.example.com/executive-visuals-media/" +
+            PROJECT + "/" + ASSET + "/original.mp4?signature=private"
+        };
+      }
+    },
+    storageProvider: "neon",
+    neonEndpoint: "https://objects.example.com",
+    neonBucket: "executive-visuals-media",
+    fetchImpl: async () => new Response(original, {
+      status: 200,
+      headers: { "content-type": "video/mp4", "content-length": String(original.length) }
+    })
+  });
+  await assert.rejects(
+    () => resolver.resolveMetadata({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET }),
+    error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
+  );
 });
