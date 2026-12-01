@@ -121,6 +121,13 @@ test("maps queued, running and terminal task states with exact final cost receip
 });
 
 
+test("refuses terminal Runway responses without final cost and creation-time evidence", async () => {
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base, fetchImpl: async () => new Response(JSON.stringify({ id, status: "SUCCEEDED", output: [output] }))
+  });
+  await assert.rejects(() => adapter.getStatus(id), error => error.code === "RUNWAY_TASK_COST_NOT_READY");
+});
+
 test("exposes terminal task-cost readiness for governed transformation preflight", async () => {
   let checks = 0;
   const adapter = createRunwayCloudVideoAdapter({
