@@ -1297,3 +1297,35 @@ test("rejects malformed or PII-style usage tags before making a provider request
   {runwayUsageTag:"evjob:not-a-uuid"}),error=>error.code==="RUNWAY_USAGE_TAG_INVALID");
  assert.equal(calls,0);
 });
+
+
+test("cancellation is idempotent but never claims a refund or confirmed stop", async () => {
+  let call;
+  const adapter=createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl:async(url,options)=>{call={url:String(url),options};return new Response(null,{status:204});}
+  });
+  const result=await adapter.cancel(id);
+  assert.deepEqual(result,{providerTaskId:id,cancellationRequested:true,accepted:true,alreadyAbsent:false,
+    refundStatus:"unknown",generationStopConfirmed:false});
+  assert.equal(call.url,"https://api.dev.runwayml.com/v1/tasks/"+id);
+  assert.equal(call.options.method,"DELETE");
+  assert.equal(call.options.headers["X-Runway-Version"],"2024-11-06");
+});
+
+test("treats Runway task cancellation 404 as idempotent absence without inferring a refund", async () => {
+  let calls=0;
+  const adapter=createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl:async()=>{calls++;return new Response(JSON.stringify({error:"not found"}),{status:404});}
+  });
+  const result=await adapter.cancel(id);
+  assert.deepEqual(result,{providerTaskId:id,cancellationRequested:true,accepted:false,alreadyAbsent:true,
+    refundStatus:"unknown",generationStopConfirmed:false});
+  assert.equal(calls,1);
+});
+
+test("advertises Runway's documented five-second minimum polling interval", () => {
+  const adapter=createRunwayCloudVideoAdapter({...base,fetchImpl:async()=>new Response(JSON.stringify({id,status:"PENDING"}))});
+  assert.equal(adapter.minimumPollIntervalMs,5000);
+});
