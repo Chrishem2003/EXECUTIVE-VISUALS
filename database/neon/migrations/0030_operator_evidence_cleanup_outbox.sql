@@ -18,7 +18,7 @@ create table executive_visuals.video_transformation_operator_evidence_cleanup (
  created_at timestamptz not null default clock_timestamp(),
  updated_at timestamptz not null default clock_timestamp(),
  completed_at timestamptz,
- check((state='leased')=(lease_owner is not null and lease_token is not null and lease_expires_at is not null)),
+ check((state='leased' and lease_owner is not null and lease_token is not null and lease_expires_at is not null) or (state<>'leased' and lease_owner is null and lease_token is null and lease_expires_at is null)),
  check((state='succeeded')=(completed_at is not null))
 );
 create index ev_operator_evidence_cleanup_claim_idx
