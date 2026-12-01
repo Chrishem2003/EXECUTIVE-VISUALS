@@ -40,3 +40,12 @@ test("migration readiness checks worker-only reconciliation and append-only audi
  assert.match(migration,/has_function_privilege\('executive_visuals_worker_login'/);
  assert.match(migration,/ev_transform_operator_review_event_guard/);
 });
+
+
+test("unknown submission receipts can only advance through the scoped reconciliation transaction flag",()=>{
+ assert.match(migration,/current_setting/);
+ assert.match(migration,/executive_visuals\.operator_reconciliation/);
+ assert.match(migration,/set_config/);
+ assert.match(migration,/old\.state='unknown' and new\.state='submitted'/);
+ assert.match(migration,/VIDEO_TRANSFORMATION_SUBMISSION_TERMINAL/);
+});
