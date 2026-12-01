@@ -16,7 +16,7 @@ function fixture(){
   async ingestOutputs(input){calls.push(["ingest",input]);return{assetIds:["private-stage-asset"],private:true};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
- return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example"}),calls};
+ return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example"}),calls,runwayAdapter};
 }
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
@@ -58,4 +58,17 @@ test("routes authoritative cost resolution only to the selected adapter",async()
  const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job});
  assert.equal(cost.actualCostMicros,125000);
  await assert.rejects(()=>resolve({adapterId:"missing"}),{code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
+});
+
+test("rejects provider output outside the configured host allowlist and non-private ingestion receipts",async()=>{
+ const {runwayAdapter}=fixture();
+ const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>false});
+ await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
+  status:"SUCCEEDED",outputUrls:["https://untrusted.example/output.mp4"]
+ }}),{code:"VIDEO_TRANSFORM_OUTPUT_URL_REJECTED"});
+ runwayAdapter.ingestOutputs=async()=>({assetIds:["asset-not-private"],private:false});
+ const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true});
+ await assert.rejects(()=>allowed.download({taskId:"provider-task-1",job,result:{
+  status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
+ }}),{code:"VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED"});
 });
