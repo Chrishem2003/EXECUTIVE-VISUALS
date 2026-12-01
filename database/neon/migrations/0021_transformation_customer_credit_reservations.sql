@@ -346,7 +346,8 @@ begin
  select * into t from executive_visuals.video_transformation_tasks where id=p_task_id and job_id=p_job_id
   and owner_id=j.owner_id and project_id=j.project_id for update;
  if not found or t.provider_task_id is not null or t.state<>'failed'
-  or t.error_code not like 'VIDEO_TRANSFORM_PROVIDER_REJECTED:%' then
+  or t.error_code not like 'VIDEO_TRANSFORM_PROVIDER_REJECTED:%'
+  or substring(t.error_code from length('VIDEO_TRANSFORM_PROVIDER_REJECTED:')+1)<>p_evidence->>'providerRejectionCode' then
   raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_NOT_VERIFIED' using errcode='42501';
  end if;
  select * into r from executive_visuals.video_transformation_credit_reservations where task_id=p_task_id for update;
