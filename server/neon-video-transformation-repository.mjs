@@ -5,6 +5,8 @@ const fail=(message,code)=>Object.assign(new Error(message),{code});
 function id(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
 function text(value,label,max=240){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
 function jsonObject(value,label,maxBytes=65536){if(!object(value)||Buffer.byteLength(JSON.stringify(value),"utf8")>maxBytes)throw new Error(label+" must be a bounded JSON object.");}
+function boundedPositive(value,label,max=1000000){if(typeof value!=="number"||!Number.isFinite(value)||value<=0||value>max)throw new Error(label+" must be a positive bounded number.");return value;}
+function evidenceObject(value,label="Transformation financial evidence"){jsonObject(value,label,8000);return value;}
 
 export function createNeonVideoTransformationRepository({pool}={}){
  if(!pool||typeof pool.query!=="function")throw new Error("Neon video transformation repository requires a pg-compatible pool.");
@@ -94,6 +96,13 @@ export function createNeonVideoTransformationRepository({pool}={}){
     const persisted=await getTask(row.task_id,context);
     if(!persisted||persisted.id!==row.task_id||persisted.state!==row.state)
      throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    const financial=await query("select * from executive_visuals.reserve_video_transformation_financials_v1($1::uuid,$2::uuid,$3,$4::uuid)",
+     [row.task_id,lease.jobId,lease.workerId,lease.leaseToken]);
+    const financialRow=financial.rows?.[0];
+    if(!financialRow||!UUID.test(String(financialRow.reservation_id||""))||
+       !Number.isSafeInteger(Number(financialRow.reserved_credits))||Number(financialRow.reserved_credits)<1||
+       typeof financialRow.replayed!=="boolean")
+     throw fail("Transformation customer-credit and provider-budget reservation was not durably confirmed.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_INVALID");
     if(["succeeded","failed","cancelled"].includes(row.state))taskContext.delete(row.task_id);
     return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
@@ -118,10 +127,60 @@ export function createNeonVideoTransformationRepository({pool}={}){
     return getTask(taskId,context);
    }
   }),
+  async configureCreditPolicy({ownerId,projectId,adapterId,provider,model,currency="USD",creditsPerUsd,maxCustomerCreditsPerJob,enabled=false}={}){
+   id(ownerId,"Owner ID");id(projectId,"Project ID");text(adapterId,"Transformation adapter ID",80);
+   text(provider,"Transformation provider",100);text(model,"Transformation model",160);
+   if(!/^[A-Z]{3}$/.test(String(currency||"")))throw new Error("Transformation credit-policy currency must be a three-letter code.");
+   boundedPositive(creditsPerUsd,"Customer credits per USD",1000000);
+   if(!Number.isSafeInteger(maxCustomerCreditsPerJob)||maxCustomerCreditsPerJob<1||maxCustomerCreditsPerJob>100000000||typeof enabled!=="boolean")
+    throw new Error("Transformation customer-credit policy limits are invalid.");
+   const result=await query("select executive_visuals.configure_video_transformation_credit_policy_v1($1::uuid,$2::uuid,$3,$4,$5,$6,$7::numeric,$8::bigint,$9) as configured",
+    [ownerId,projectId,adapterId,provider,model,currency,creditsPerUsd,maxCustomerCreditsPerJob,enabled]);
+   if(result.rows?.[0]?.configured!==true)throw fail("Neon transformation credit policy was not confirmed.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   return true;
+  },
+  async settleCustomerCredits({ownerId,projectId,jobId,taskId,providerTaskId,actualCostMicros,currency,costEvidenceId,lease}={}){
+   id(ownerId,"Owner ID");id(projectId,"Project ID");id(jobId,"Job ID");id(taskId,"Transformation task ID");
+   id(lease?.leaseToken,"Worker lease token");text(lease?.workerId,"Worker ID",128);
+   text(providerTaskId,"Provider task ID",256);text(costEvidenceId,"Provider cost evidence reference",1000);
+   if(lease.jobId!==jobId||!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||actualCostMicros>100000000000||
+      !/^[A-Z]{3}$/.test(String(currency||"")))throw new Error("Transformation settlement actuals or lease scope are invalid.");
+   const proof={providerTaskId,provider:null,model:null,evidenceType:"provider_usage_reconciliation",evidenceId:costEvidenceId,evidenceReference:costEvidenceId};
+   const task=await getTask(taskId,{jobId,ownerId,projectId});
+   if(!task||task.providerTaskId!==providerTaskId||task.actualCostMicros!==actualCostMicros||
+      task.currency!==currency||task.costEvidenceId!==costEvidenceId||!task.provider||!task.model)
+    throw fail("Transformation settlement does not match the durable provider-task cost evidence.","NEON_VIDEO_TRANSFORMATION_SETTLEMENT_EVIDENCE_MISMATCH");
+   proof.provider=task.provider;proof.model=task.model;
+   evidenceObject(proof);
+   const result=await query("select * from executive_visuals.settle_video_transformation_customer_credits_v1($1::uuid,$2::uuid,$3,$4::uuid,$5,$6::bigint,$7,$8::jsonb)",
+    [taskId,jobId,lease.workerId,lease.leaseToken,providerTaskId,actualCostMicros,currency,JSON.stringify(proof)]);
+   const row=result.rows?.[0];
+   if(!row||!UUID.test(String(row.receipt_id||""))||!Number.isSafeInteger(Number(row.actual_credits))||
+      typeof row.replayed!=="boolean")throw fail("Neon transformation settlement returned an invalid durable receipt.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   return Object.freeze({settled:true,receiptId:row.receipt_id,ledgerEntryId:row.credit_ledger_id||null,
+    balance:Number(row.balance),actualCredits:Number(row.actual_credits),replayed:row.replayed});
+  },
+  async releaseCustomerCredits({ownerId,projectId,jobId,taskId,lease,evidence:proof}={}){
+   id(ownerId,"Owner ID");id(projectId,"Project ID");id(jobId,"Job ID");id(taskId,"Transformation task ID");
+   id(lease?.leaseToken,"Worker lease token");text(lease?.workerId,"Worker ID",128);evidenceObject(proof);
+   const task=await getTask(taskId,{jobId,ownerId,projectId});
+   if(!task||!["failed","cancelled"].includes(task.state))throw fail("Only a terminal transformation with verified no-charge evidence can release its reservation.","NEON_VIDEO_TRANSFORMATION_RELEASE_NOT_ALLOWED");
+   const result=await query("select * from executive_visuals.release_video_transformation_financials_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::jsonb)",
+    [taskId,jobId,lease.workerId,lease.leaseToken,JSON.stringify(proof)]);
+   const row=result.rows?.[0];
+   if(!row||!UUID.test(String(row.receipt_id||""))||typeof row.replayed!=="boolean")
+    throw fail("Neon transformation reservation release returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_FINANCIAL_INVALID_RECEIPT");
+   return Object.freeze({released:true,receiptId:row.receipt_id,replayed:row.replayed});
+  },
   async checkReadiness(){
    const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready");
    const row=result.rows?.[0]||{};
-   return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
+   const financial=await query("select * from executive_visuals.get_video_transformation_financial_readiness_v1()");
+   const financialRow=financial.rows?.[0]||{};
+   return Object.freeze({ready:Object.values(row).every(value=>value===true)&&
+    financialRow.policy_ready===true&&financialRow.reservation_ready===true&&
+    financialRow.settlement_ready===true&&financialRow.release_ready===true,
+    ...row,financial:Object.freeze(financialRow)});
   }
  });
 }
