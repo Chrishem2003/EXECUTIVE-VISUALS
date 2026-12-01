@@ -158,6 +158,6 @@ test("finishes an approved-absence attempt without running a second generic cred
  assert.equal(result.status,"failed");
  assert.equal(result.error.code,"PROVIDER_TASK_ABSENCE_CONFIRMED");
  assert.equal(genericReleaseCalls,0);
- assert.equal(calls.some(x=>x[0]==="finish"&&x[2]==="failed"),true);
+ assert.equal(calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
  assert.equal(calls.some(x=>x[0]==="quarantine"||x[0]==="defer"),false);
 });
