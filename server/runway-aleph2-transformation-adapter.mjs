@@ -78,7 +78,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     width:context?.sourceMetadata?.width??null,height:context?.sourceMetadata?.height??null
    });
   },
-  async submit({request,prepared,job,signal,idempotencyKey}={}){
+  async submit({request,prepared,job,signal,idempotencyKey,usageTag}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
    if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
@@ -101,7 +101,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey,runwayUsageTag:usageTag});
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
