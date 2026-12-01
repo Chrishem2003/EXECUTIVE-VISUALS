@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
 const TOOL_BY_MODEL = Object.freeze({
@@ -156,10 +157,15 @@ export function createRunwayTaskActualCostResolver({
     }
     const credits = [...transactions.values()].reduce((sum, row) => sum + row.credits, 0);
     if (!Number.isSafeInteger(credits) || credits < 0) throw fail("Runway task usage has an invalid net charge after refunds.", "RUNWAY_TASK_BILLING_ROW_INVALID");
+    const transactionEvidence = [...transactions.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([transactionId, row]) => transactionId + ":" + row.type + ":" + row.credits)
+      .join("|");
+    const transactionDigest = createHash("sha256").update(transactionEvidence).digest("hex");
     return Object.freeze({
       amount: Number((credits * 0.01).toFixed(2)),
       currency: "USD",
-      evidenceReference: "runway-workspace-task-usage:" + providerTaskId + ":" + credits + "net-credits",
+      evidenceReference: "runway-workspace-task-usage:" + providerTaskId + ":" + credits + "net-credits:" + transactionDigest,
       creditsCharged: credits,
       chargedCredits: [...transactions.values()].filter(row => row.type === "charge").reduce((sum, row) => sum + row.credits, 0),
       refundedCredits: -[...transactions.values()].filter(row => row.type === "refund").reduce((sum, row) => sum + row.credits, 0),
