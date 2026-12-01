@@ -112,7 +112,7 @@ test("maps queued, running and succeeded task states and exposes only HTTPS outp
 });
 
 
-test("exposes linked-workspace per-task billing readiness for governed transformation preflight", async () => {
+test("exposes API-project usage readiness for governed transformation preflight", async () => {
   let checks = 0;
   const adapter = createRunwayCloudVideoAdapter({
     ...base,
@@ -121,11 +121,10 @@ test("exposes linked-workspace per-task billing readiness for governed transform
   });
   assert.equal(await adapter.assertActualCostReady(), true);
   assert.equal(checks, 1);
-  const unverified = createRunwayCloudVideoAdapter({
+  assert.throws(() => createRunwayCloudVideoAdapter({
     ...base, model: "aleph2", assertActualCostReady: undefined,
     resolveActualCost: async () => ({ amount: 1, currency: "USD", evidenceReference: "unverified" })
-  });
-  await assert.rejects(() => unverified.assertActualCostReady(), error => error.code === "RUNWAY_TASK_BILLING_DISABLED");
+  }), error => error.code === "RUNWAY_EXECUTION_GATES_MISSING");
 });
 
 test("requires authoritative task-level billing evidence and private ingestion", () => {
