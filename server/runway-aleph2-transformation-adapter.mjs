@@ -68,7 +68,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   id,provider:"runway",model:"aleph2",capabilities:declared,
   async preflight(context){
    if(typeof runwayAdapter.assertActualCostReady!=="function")
-    throw fail("Aleph 2.0 requires linked-workspace per-task billing readiness before submission.","RUNWAY_TASK_BILLING_DISABLED");
+    throw fail("Aleph 2.0 requires the configured terminal task-cost evidence resolver before submission.","RUNWAY_TASK_BILLING_DISABLED");
    await runwayAdapter.assertActualCostReady();
    if(typeof preflightQuote==="function")return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});
    const plan=context?.plan||{};
@@ -139,7 +139,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     provider:"runway",model:"aleph2",
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
-    task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
+    task:{taskId:providerTaskId,id:providerTaskId,status:String(result?.status||"").toLowerCase(),
+     provider:"runway",model:"aleph2",cost:result?.cost,createdAt:result?.createdAt},
     submissionMetadata:{submittedAt:job?.created_at||job?.createdAt}
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
