@@ -72,6 +72,8 @@ create table if not exists executive_visuals.video_transformation_cost_ledger(
  created_at timestamptz not null default clock_timestamp()
 );
 create index if not exists ev_neon_transform_cost_owner on executive_visuals.video_transformation_cost_ledger(owner_id,created_at desc);
+create unique index if not exists ev_neon_transform_cost_provider_task_unique
+ on executive_visuals.video_transformation_cost_ledger(provider,provider_task_id);
 drop trigger if exists ev_neon_transform_cost_immutable on executive_visuals.video_transformation_cost_ledger;
 create trigger ev_neon_transform_cost_immutable before update or delete on executive_visuals.video_transformation_cost_ledger
  for each row execute function executive_visuals.reject_financial_ledger_mutation_v1();
