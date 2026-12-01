@@ -162,7 +162,7 @@ test("does not release transformation credits without a durable terminal task an
   ?{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"failed"}}]}
   :{rows:[{receipt_id:"c23e4567-e89b-42d3-a456-426614174000",replayed:false}]}}});
  await assert.rejects(()=>repository.releaseCustomerCredits({ownerId:owner,projectId:project,jobId:job,taskId:task,
-  lease:worker,evidence:{evidenceType:"not-sure"}}),/bounded JSON object|must be a bounded/);
+  lease:worker,evidence:{evidenceType:"not-sure"}}),/release requires explicit provider no-charge evidence/);
  const receipt=await repository.releaseCustomerCredits({ownerId:owner,projectId:project,jobId:job,taskId:task,
   lease:worker,evidence:{evidenceType:"verified_no_submission",evidenceId:"provider-no-submit-1",evidenceReference:"provider-receipt-1"}});
  assert.equal(receipt.released,true);assert.equal(receipt.receiptId,"c23e4567-e89b-42d3-a456-426614174000");
