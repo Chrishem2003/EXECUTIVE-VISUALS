@@ -302,7 +302,7 @@ begin
  evidence_ref:=coalesce(p_evidence->>'evidenceReference','');
  if coalesce(p_evidence->>'provider','')<>r.provider or coalesce(p_evidence->>'model','')<>r.model
   or provider_task='' or provider_task<>t.provider_task_id or evidence_ref='' or evidence_ref<>t.cost_evidence_id
-  or coalesce(p_evidence->>'evidenceType','')<>'provider_usage_reconciliation'
+  or coalesce(p_evidence->>'evidenceType','') not in ('provider_task_receipt','provider_invoice','provider_usage_reconciliation')
   or coalesce(p_evidence->>'evidenceId','')='' then
   raise exception 'VIDEO_TRANSFORMATION_COST_EVIDENCE_INVALID' using errcode='22023';
  end if;
