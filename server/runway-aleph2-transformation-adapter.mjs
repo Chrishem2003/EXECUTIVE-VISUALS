@@ -71,7 +71,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if((context?.plan?.outputFormat||"mp4")==="png_sequence")
     throw fail("PNG-sequence pricing is available, but this worker does not yet publish verified frame archives and companion audio as timeline-ready private assets.","RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED");
    if(typeof runwayAdapter.assertActualCostReady!=="function")
-    throw fail("Aleph 2.0 requires linked-workspace per-task billing readiness before submission.","RUNWAY_TASK_BILLING_DISABLED");
+    throw fail("Aleph 2.0 requires verified Runway API-project usage reporting before submission.","RUNWAY_TASK_BILLING_DISABLED");
    await runwayAdapter.assertActualCostReady();
    if(typeof preflightQuote==="function")return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});
    const plan=context?.plan||{};
