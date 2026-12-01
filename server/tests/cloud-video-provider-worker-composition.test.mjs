@@ -197,7 +197,7 @@ test("rejects Veo registration without authoritative task-level billing evidence
     ...base,
     createAdapters: undefined,
     env: { ...env, RUNWAY_VIDEO_MODELS: "veo3.1", RUNWAY_API_KEY: "runway-test-key" }
-  }), /authoritative task-level billing resolver/);
+  }), /explicit task-cost resolver/);
 });
 
 test("Veo API worker composition uses only the explicit API task-cost gate", () => {
@@ -241,7 +241,7 @@ test("refuses Runway worker registration without authoritative task-level cost r
       RUNWAY_API_KEY: "runway-test-key"
     },
     prepareRunwayInput: async () => ({})
-  }), /authoritative task-level billing resolver/);
+  }), /explicit task-cost resolver/);
 });
 
 test("Aleph2 worker registration composes the built-in owner-scoped private source resolver", () => {
