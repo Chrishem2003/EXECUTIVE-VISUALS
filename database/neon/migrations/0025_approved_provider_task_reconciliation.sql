@@ -36,7 +36,7 @@ begin
  end if;
  if old.state in ('unknown','rejected') and new.state is distinct from old.state
   and not (old.state='unknown' and new.state='submitted'
-   and current_setting('executive_visuals.operator_reconciliation',true)='on') then
+   and coalesce(current_setting('executive_visuals.operator_reconciliation',true),'off')='on') then
   raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_TERMINAL';
  end if;
  if new.state='submitted' and (new.provider_task_id is null or new.provider_accepted_at is null) then
