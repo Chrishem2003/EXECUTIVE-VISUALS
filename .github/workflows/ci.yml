@@ -355,6 +355,11 @@ jobs:
         run: |
           set -euo pipefail
           docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130190000_lease_fenced_workflow_state_transitions.sql
+      - name: Apply atomic workflow cancellation migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261201140000_atomic_workflow_run_cancellation.sql
       - name: Verify real PostgreSQL transitions, stale leases, terminal fencing and permissions
         shell: bash
         run: |
