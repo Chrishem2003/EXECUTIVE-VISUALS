@@ -16,6 +16,8 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
 import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
 import { createNeonVideoTransformationOperatorReviewRepository } from "./neon-video-transformation-operator-review-repository.mjs";
+import { createNeonVideoTransformationEvidenceCleanupRepository } from "./neon-video-transformation-evidence-cleanup-repository.mjs";
+import { createNeonVideoTransformationEvidenceCleanupWorker } from "./neon-video-transformation-evidence-cleanup-worker.mjs";
 import { createNeonVideoTransformationFinancials } from "./neon-video-transformation-financials.mjs";
 import { createNeonVideoTransformationWorker, createTransformationActualCostResolver, createTransformationPreflightResolver } from "./neon-video-transformation-worker.mjs";
 
@@ -81,6 +83,7 @@ export async function createNeonStagingRuntime({
     }
     const queue = createNeonPostgresQueue({ pool });
     const videoTransformations = createNeonVideoTransformationRepository({ pool });
+    const evidenceCleanupRepository = createNeonVideoTransformationEvidenceCleanupRepository({pool});
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
@@ -158,6 +161,15 @@ export async function createNeonStagingRuntime({
     const transformationWorkerProcess = transformationWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...transformationWorkerProcessOptions, worker: transformationWorker })
       : null;
+    const evidenceCleanupWorkerRequested = env.NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED === "true";
+    if (evidenceCleanupWorkerRequested && (!includeStorage || storage?.bucket !== "executive-visuals-media" || typeof storage?.remove !== "function" || typeof storage?.checkReadiness !== "function")) {
+      throw new Error("Operator evidence cleanup worker requires the explicitly configured private Neon storage adapter.");
+    }
+    const evidenceCleanupWorker = evidenceCleanupWorkerRequested
+      ? createNeonVideoTransformationEvidenceCleanupWorker({repository:evidenceCleanupRepository,storage,
+          workerId:(workerId || "neon-staging") + "-evidence-cleanup"}) : null;
+    const evidenceCleanupWorkerProcess = evidenceCleanupWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: evidenceCleanupWorker }) : null;
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
@@ -204,7 +216,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus, transformationStatus, transformationFinancialStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus, transformationStatus, transformationFinancialStatus, evidenceCleanupStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -215,7 +227,8 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness(),
         dubbingWebhookRuntime ? dubbingWebhookRuntime.checkReadiness() : Promise.resolve(null),
         videoTransformations.checkReadiness(),
-        transformationFinancials ? transformationFinancials.checkReadiness() : Promise.resolve(null)
+        transformationFinancials ? transformationFinancials.checkReadiness() : Promise.resolve(null),
+        evidenceCleanupRepository.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -225,7 +238,7 @@ export async function createNeonStagingRuntime({
         endpointId: stagingIdentity.endpointId || null,
         databaseName: stagingIdentity.databaseName || null,
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true && transformationFinancialStatus?.ready === true),
+          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true && transformationFinancialStatus?.ready === true) && (!evidenceCleanupWorkerRequested || evidenceCleanupStatus.ready === true && storageStatus?.ready === true),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
@@ -258,6 +271,9 @@ export async function createNeonStagingRuntime({
           assets: workflowAssetStatus
         }),
         storage: storageStatus,
+        evidenceCleanup: Object.freeze({repository:evidenceCleanupStatus,workerConfigured:Boolean(evidenceCleanupWorker&&evidenceCleanupWorkerProcess),
+          workerReady:evidenceCleanupStatus.ready===true&&storageStatus?.ready===true&&storageStatus?.storage==="private"&&storageStatus?.provider==="neon-object-storage"&&Boolean(evidenceCleanupWorker&&evidenceCleanupWorkerProcess),
+          ...(evidenceCleanupWorkerProcess?.status()||{running:false,cycles:0,claimed:0,finished:0,recovered:0,failures:0,stopRequested:false,lastCycleAt:null,lastRecoveryAt:null,lastErrorCode:null})}),
         videoTransformations: Object.freeze({
           repository: transformationStatus,
           workerConfigured: Boolean(transformationWorker && transformationWorkerProcess),
@@ -312,6 +328,11 @@ export async function createNeonStagingRuntime({
       storage,
       videoWorker,
       videoTransformations,
+      createEvidenceCleanupRepository({authorizeOperator}={}) {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        return createNeonVideoTransformationEvidenceCleanupRepository({pool,authorizeOperator});
+      },
+      evidenceCleanupWorker,
       createOperatorReviewRepository({authorizeOperator}={}) {
         if (closed) throw new Error("Neon staging runtime is closed.");
         return createNeonVideoTransformationOperatorReviewRepository({pool,authorizeOperator});
@@ -383,6 +404,17 @@ export async function createNeonStagingRuntime({
           idempotencyKey: "video-transformation:" + planId, maxAttempts: 5
         });
       },
+      async startEvidenceCleanupWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!evidenceCleanupWorkerProcess) throw new Error("Operator evidence cleanup worker is disabled.");
+        const readiness = await checkReadiness();
+        if (readiness.evidenceCleanup?.workerReady !== true) throw new Error("Evidence cleanup worker cannot start until its lease queue, worker grants and private storage all pass readiness.");
+        return evidenceCleanupWorkerProcess.start();
+      },
+      async stopEvidenceCleanupWorker() {
+        if (!evidenceCleanupWorkerProcess) return Object.freeze({stopped:true,configured:false});
+        return evidenceCleanupWorkerProcess.stop();
+      },
       async startVideoTransformationWorker() {
         if (closed) throw new Error("Neon staging runtime is closed.");
         if (!transformationWorker || !transformationWorkerProcess) throw new Error("Neon video-transformation worker is not configured.");
@@ -430,6 +462,7 @@ export async function createNeonStagingRuntime({
         closed = true;
         if (workerProcess) await workerProcess.stop();
         if (transformationWorkerProcess) await transformationWorkerProcess.stop();
+        if (evidenceCleanupWorkerProcess) await evidenceCleanupWorkerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
         if (dubbingWebhookRuntime) await dubbingWebhookRuntime.close();
         if (typeof pool.end === "function") await pool.end();

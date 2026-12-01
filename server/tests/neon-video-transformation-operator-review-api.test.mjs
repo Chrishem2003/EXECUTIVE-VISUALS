@@ -2,22 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonVideoTransformationOperatorReviewApi} from "../neon-video-transformation-operator-review-api.mjs";
 
-function fixture({ready=true,verify=true,uploadError=null}={}){
+function fixture({ready=true,verify=true,uploadError=null,removeError=null,cleanupError=null,cleanupReady=true,registerError=null,readEvidence=null,getEvidenceError=null}={}){
  const calls=[];
  const runtime={
   storage:{
-   checkReadiness:async()=>{calls.push({type:"storageReady"});return{ready:true};},
+   bucket:"executive-visuals-media",
+   checkReadiness:async()=>{calls.push({type:"storageReady"});return{ready:true,storage:"private",provider:"neon-object-storage"};},
    upload:async(objectPath,bytes,contentType)=>{calls.push({type:"upload",objectPath,size:bytes.byteLength,contentType});if(uploadError)throw uploadError;},
    verifyObject:async(objectPath,expected)=>{calls.push({type:"verify",objectPath,expected});return verify?{size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType}:{size:expected.expectedSize,sha256:"0".repeat(64),contentType:expected.contentType};},
    createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
-   remove:async objectPath=>{calls.push({type:"remove",objectPath});return true;}
+   remove:async objectPath=>{calls.push({type:"remove",objectPath});if(removeError)throw removeError;return true;}
   },
+  createEvidenceCleanupRepository:()=>({checkReadiness:async()=>({ready:cleanupReady}),enqueue:async args=>{calls.push({type:"cleanupEnqueue",args});if(cleanupError)throw cleanupError;return{cleanupId:"55555555-5555-4555-8555-555555555555",state:"pending"};}}),
   createOperatorReviewRepository:({authorizeOperator})=>{
   calls.push({type:"repository",authorizeOperator});
   return{
    checkReadiness:async()=>({ready}),
-   registerEvidence:async args=>{calls.push({type:"registerEvidence",args});return{evidenceId:args.evidenceId,evidenceReference:"neon-evidence://"+args.evidenceId,objectPath:args.objectPath,contentType:args.contentType,byteSize:args.byteSize,sha256:args.sha256};},
-   getEvidence:async args=>{calls.push({type:"getEvidence",args});return{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64),consumedAt:"2026-12-01T00:00:00Z"};},
+   registerEvidence:async args=>{calls.push({type:"registerEvidence",args});if(registerError)throw registerError;return{evidenceId:args.evidenceId,evidenceReference:"neon-evidence://"+args.evidenceId,objectPath:args.objectPath,contentType:args.contentType,byteSize:args.byteSize,sha256:args.sha256};},
+   getEvidence:async args=>{calls.push({type:"getEvidence",args});if(getEvidenceError)throw getEvidenceError;if(readEvidence===true){const registered=calls.find(x=>x.type==="registerEvidence").args;return{evidenceId:registered.evidenceId,receiptId:registered.receiptId,reviewId:registered.reviewId,purpose:registered.purpose,objectPath:registered.objectPath,contentType:registered.contentType,byteSize:registered.byteSize,sha256:registered.sha256,consumedAt:null};}return typeof readEvidence==="function"?readEvidence(args):readEvidence||{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64),consumedAt:"2026-12-01T00:00:00Z"};},
    listReviews:async args=>{calls.push({type:"list",args});return[{review_id:"review-1"}];},
    listCandidates:async args=>{calls.push({type:"candidates",args});return[{receipt_id:"receipt-1"}];},
    openReview:async args=>{calls.push({type:"open",args});return{reviewId:"review-1",status:"pending",replayed:false};},
@@ -143,4 +145,66 @@ test("compensates a possibly committed object when the upload request times out"
  assert.ok(remove,"must attempt deletion because the PUT may have committed before the connection failed");
  assert.equal(remove.objectPath,upload.objectPath);
  assert.equal(calls.some(x=>x.type==="registerEvidence"),false);
+});
+
+test("persists a durable cleanup intent when immediate deletion of an unregistered object fails",async()=>{
+ const {api,calls}=fixture({verify:false,removeError:Object.assign(new Error("storage temporarily unavailable"),{code:"NEON_STORAGE_HTTP_503"})});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
+ const cleanup=calls.find(x=>x.type==="cleanupEnqueue");
+ assert.ok(cleanup,"failed compensation must be recorded durably");
+ assert.equal(cleanup.args.actorId,"11111111-1111-4111-8111-111111111111");
+ assert.ok(cleanup.args.objectPath.startsWith("11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/"));
+ assert.equal(cleanup.args.reason,"NEON_STORAGE_HTTP_503");
+});
+
+test("fails explicitly when failed storage compensation cannot be persisted",async()=>{
+ const {api}=fixture({verify:false,removeError:new Error("storage unavailable"),cleanupError:new Error("database unavailable")});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
+});
+
+test("blocks evidence upload until durable cleanup queue and worker grants are ready",async()=>{
+ const {api,calls}=fixture({cleanupReady:false});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_NOT_READY");
+ assert.equal(calls.some(x=>x.type==="upload"),false);
+});
+
+test("reconciles a lost registration response without deleting an object whose database commit succeeded",async()=>{
+ const actorId="11111111-1111-4111-8111-111111111111",receiptId="22222222-2222-4222-8222-222222222222";
+ const registerError=Object.assign(new Error("connection reset after commit"),{code:"ECONNRESET"});
+ const {api,calls}=fixture({registerError,readEvidence:true});
+ const result=await api.uploadEvidence({actorId,authorizeOperator:async()=>true,receiptId,
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"});
+ assert.match(result.evidenceReference,/^neon-evidence:\/\/[0-9a-f-]{36}$/);
+ assert.equal(calls.some(x=>x.type==="getEvidence"),true);
+ assert.equal(calls.some(x=>x.type==="remove"),false);
+});
+
+test("retains an object and reports ambiguity when the registration outcome cannot be read",async()=>{
+ const {api,calls}=fixture({registerError:new Error("connection reset"),getEvidenceError:Object.assign(new Error("database unavailable"),{code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_DATABASE_ERROR"})});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_REGISTRATION_AMBIGUOUS");
+ assert.equal(calls.some(x=>x.type==="remove"),false);
+ assert.equal(calls.some(x=>x.type==="cleanupEnqueue"),false);
+});
+
+test("deletes only after a failed registration is confirmed absent from PostgreSQL",async()=>{
+ const {api,calls}=fixture({registerError:Object.assign(new Error("constraint failure"),{code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_DATABASE_ERROR"}),
+  getEvidenceError:Object.assign(new Error("not found"),{code:"VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_NOT_FOUND"})});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_REVIEW_DATABASE_ERROR");
+ assert.equal(calls.some(x=>x.type==="getEvidence"),true);
+ assert.equal(calls.some(x=>x.type==="remove"),true);
 });

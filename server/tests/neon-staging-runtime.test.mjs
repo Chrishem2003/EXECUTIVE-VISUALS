@@ -118,7 +118,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(typeof runtime.batch178Repositories.audio.recordDubbingSubmission, "function");
   assert.equal(status.batch178Persistence.ready, false, "Batch 178 persistence remains gated until its owner-RLS migration is applied and verified");
 
@@ -538,6 +538,8 @@ test("exposes a request-scoped operator review repository without exposing the N
  const runtime=await createNeonStagingRuntime({env,pool});
  let authorization;
  const repository=runtime.createOperatorReviewRepository({authorizeOperator:async context=>{authorization=context;return true;}});
+ const cleanupRepository=runtime.createEvidenceCleanupRepository({authorizeOperator:async()=>true});
+ assert.equal(typeof cleanupRepository.enqueue,"function");
  const result=await repository.openReview({
   receiptId:"11111111-1111-4111-8111-111111111111",
   actorId:"33333333-3333-4333-8333-333333333333",
@@ -549,5 +551,21 @@ test("exposes a request-scoped operator review repository without exposing the N
  assert.equal(authorization.operation,"open_submission_review");
  assert.equal(authorization.actorId,"33333333-3333-4333-8333-333333333333");
  assert.equal("pool" in runtime,false);
+ await runtime.close();
+});
+
+
+test("evidence cleanup worker is opt-in and fails closed until its outbox and storage permissions are ready",async()=>{
+ const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",
+  NEON_DATABASE_URL:"postgresql://executive_visuals_worker_login:worker-password@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+  NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED:"true"};
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true,storage:"private",provider:"neon-object-storage"};},async remove(){return true;}};
+ const runtime=await createNeonStagingRuntime({env:workerEnv,pool,storage,includeStorage:true,workerId:"cleanup-test"});
+ assert.equal(runtime.evidenceCleanupWorker.workerId,"cleanup-test-evidence-cleanup");
+ const readiness=await runtime.checkReadiness();
+ assert.equal(readiness.evidenceCleanup.workerConfigured,true);
+ assert.equal(readiness.evidenceCleanup.workerReady,false);
+ await assert.rejects(runtime.startEvidenceCleanupWorker(),/lease queue, worker grants and private storage/);
  await runtime.close();
 });
