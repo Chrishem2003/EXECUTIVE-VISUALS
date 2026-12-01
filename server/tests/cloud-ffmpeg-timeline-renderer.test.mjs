@@ -435,3 +435,26 @@ test("cloud FFmpeg audio crossfade follows the preview linear-gain envelope thro
   assert.equal(result.render.audioCrossfades,1);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+
+test("cloud FFmpeg renderer applies stacked visual effects only inside selected clip-local moments", {skip:!hasFfmpeg||!hasFfprobe}, async()=>{
+ const root=await mkdtemp(join(tmpdir(),"ev-moment-effects-render-test-"));
+ try{
+  const source=join(root,"source.mp4");
+  execFileSync(process.env.FFMPEG_PATH||"ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","color=c=blue:s=320x240:r=24:d=3","-c:v","libx264","-pix_fmt","yuv420p",source]);
+  const timeline={name:"Moment effect test",width:320,height:240,frameRate:{numerator:24,denominator:1},tracks:[
+   {id:"v",kind:"video",clips:[{id:"v1",assetId:"source",timelineStart:time(0),duration:time(3),sourceRange:{start:time(0),duration:time(3)},metadata:{timelineEffectSegments:[
+    {id:"relight",startSeconds:1,endSeconds:2,effects:{brightness:0.45,contrast:1,saturation:1,sharpen:0}},
+    {id:"detail",startSeconds:1.25,endSeconds:1.75,effects:{brightness:0,contrast:1.1,saturation:1,sharpen:0.2}}
+   ]}}]}
+  ]};
+  const assets=new Map([["source",{path:source,asset:{id:"source",mediaType:"video/mp4",originalName:"source.mp4"}}]]);
+  const result=await renderCloudTimeline({timeline,assets,workDir:root,onProgress(){}});
+  assert.equal(result.render.effectClips,1);
+  const sample=frame=>execFileSync(process.env.FFMPEG_PATH||"ffmpeg",["-hide_banner","-loglevel","error","-i",result.path,"-vf","select=eq(n\\,"+frame+")","-frames:v","1","-f","rawvideo","-pix_fmt","rgb24","-s","1x1","pipe:1"]);
+  const pixel=frame=>{const value=sample(frame);assert.equal(value.length,3);return value[0]+value[1]+value[2];};
+  const before=pixel(12),inside=pixel(36),after=pixel(60);
+  assert.ok(inside>before+100,"selected moment should receive its targeted brightness grade");
+  assert.ok(Math.abs(after-before)<35,"the grade must not leak into the following moment");
+ }finally{await rm(root,{recursive:true,force:true});}
+});
