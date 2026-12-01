@@ -69,7 +69,7 @@ export function createElevenLabsDubbingWebhookHandler({secret,repository,nowSeco
 }
 
 function requireWorkerRepository(repository){
- for(const name of ["claimDubbingWebhookEvent","finishDubbingWebhookEvent","retryDubbingWebhookEvent","findDubbingTaskByProviderIds","markDubbingProjectState","markDubbingTaskState","claimDubbingReconciliationBatch","finishDubbingReconciliationTask"]){
+ for(const name of ["claimDubbingWebhookEvent","assertDubbingWebhookEventLease","renewDubbingWebhookEventLease","finishDubbingWebhookEvent","retryDubbingWebhookEvent","findDubbingTaskByProviderIds","markDubbingProjectState","markDubbingTaskState","claimDubbingReconciliationBatch","finishDubbingReconciliationTask"]){
   if(typeof repository?.[name]!=="function")throw new TypeError("Dubbing worker repository requires "+name+".");
  }
 }
@@ -89,8 +89,23 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
  async function runEventCycle(){
   const event=await repository.claimDubbingWebhookEvent({workerId,leaseSeconds:900});
   if(!event)return Object.freeze({claimed:false,status:"idle"});
-  const eventId=event.id;
+  const eventId=event.id,leaseToken=event.lease_token;
+  if(typeof leaseToken!=="string"||!leaseToken.trim())throw fail("Claimed dubbing event has no lease fencing token.","ELEVENLABS_WEBHOOK_LEASE_INVALID",503);
+  let leaseLost=false,heartbeatBusy=false;
+  const heartbeat=setInterval(async()=>{
+   if(heartbeatBusy||leaseLost)return;
+   heartbeatBusy=true;
+   try{leaseLost=await repository.renewDubbingWebhookEventLease({eventId,workerId,leaseToken,leaseSeconds:900})!==true;}
+   catch{leaseLost=true;}
+   finally{heartbeatBusy=false;}
+  },15000);
+  heartbeat.unref?.();
+  const assertLease=async()=>{
+   if(leaseLost||await repository.assertDubbingWebhookEventLease({eventId,workerId,leaseToken})!==true)
+    throw fail("Dubbing event lease was lost; another worker may recover this event.","ELEVENLABS_WEBHOOK_LEASE_LOST",409);
+  };
   try{
+   await assertLease();
    if(!eventId||!event.event_key||!EVENT_TYPES.has(event.event_type))throw fail("Claimed dubbing webhook event is malformed.","ELEVENLABS_WEBHOOK_EVENT_INVALID");
    if(event.event_type==="dubbing_project_ready"||event.event_type==="dubbing_project_failed"){
     await repository.markDubbingProjectState({
@@ -112,15 +127,21 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
      });
     }
    }
+   await assertLease();
    await repository.finishDubbingWebhookEvent({eventId,workerId,leaseToken,status:"processed"});
    return Object.freeze({claimed:true,status:"processed",eventId});
   }catch(error){
    const retryable=error?.status===409||error?.status===503||error?.code==="ELEVENLABS_OUTPUT_DOWNLOAD_FAILED"||error?.code==="ELEVENLABS_PRIVATE_INGESTION_FAILED"||error?.code==="VIDEO_BUDGET_COST_UNRESOLVED"||error?.code==="ELEVENLABS_COMPLETION_ALREADY_CLAIMED";
-   await repository.retryDubbingWebhookEvent({eventId,workerId,leaseToken,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED").slice(0,100),retryable});
-   return Object.freeze({claimed:true,status:retryable?"retry":"failed",eventId,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED")});
-  }
+   if(!leaseLost){
+    try{
+     if(await repository.assertDubbingWebhookEventLease({eventId,workerId,leaseToken})===true)
+      await repository.retryDubbingWebhookEvent({eventId,workerId,leaseToken,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED").slice(0,100),retryable});
+     else leaseLost=true;
+    }catch{leaseLost=true;}
+   }
+   return Object.freeze({claimed:true,status:leaseLost?"lease_lost":retryable?"retry":"failed",eventId,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED")});
+  }finally{clearInterval(heartbeat);}
  }
-
  async function runReconciliationCycle(){
   const tasks=await repository.claimDubbingReconciliationBatch({workerId,limit:maxReconcileBatch});
   if(!Array.isArray(tasks)||tasks.length>maxReconcileBatch)throw fail("Dubbing reconciliation repository returned an invalid batch.","ELEVENLABS_RECONCILIATION_BATCH_INVALID",503);
