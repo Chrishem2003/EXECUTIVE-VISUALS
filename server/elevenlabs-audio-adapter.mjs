@@ -291,8 +291,11 @@ export function createElevenLabsAudioAdapter({
      projectRecord.projectScopeId!==projectId||projectRecord.providerProjectId!==providerProject||
      projectRecord.sourceAssetId!==assetId||projectRecord.operation!=="dubbing.create"||
      projectRecord.state!=="failed"||projectRecord.targetLanguage!==target||
+     projectRecord.prepaidRetryActive===true||projectRecord.prepaidRetryCompleted===true||
      !projectRecord.reservationId||!projectRecord.quoteId)
-    throw fail("Only the failed prepaid first language can be retried on its original authorized project.","ELEVENLABS_PREPAID_RETRY_NOT_AVAILABLE");
+    throw fail("Only an idle, failed prepaid first language can be retried on its original authorized project.","ELEVENLABS_PREPAID_RETRY_NOT_AVAILABLE");
+   const liveProject=await request("/v1/dubbing/project/"+encodeURIComponent(providerProject),{signal});
+   if(liveProject.status!=="ready")throw fail("The original Dubbing project must remain ready before a prepaid language retry.","ELEVENLABS_PREPAID_RETRY_NOT_AVAILABLE");
    const selectedRateCard=rateCardFor("dubbing.create","dubbing_v2");
    if(!selectedRateCard||selectedRateCard.version!==projectRecord.rateCardVersion||
      typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
