@@ -613,9 +613,13 @@ export function createRunwayCloudVideoAdapter({
           method: "POST", submission: true, body,
           ...(selectedModel === "aleph2" ? { runwayUsageTag: input.runwayUsageTag } : {})
         });
-        return { taskId: taskId(submitted.id), status: "queued", metadata: selectedModel === "aleph2"
-          ? { usageTag: input.runwayUsageTag, submittedAt: new Date().toISOString() }
-          : undefined };
+        return {
+          taskId: taskId(submitted.id),
+          status: "queued",
+          ...(selectedModel === "aleph2" ? {
+            metadata: { usageTag: input.runwayUsageTag, submittedAt: new Date().toISOString() }
+          } : {})
+        };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
