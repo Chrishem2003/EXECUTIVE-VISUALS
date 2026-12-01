@@ -118,7 +118,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
      runwayUsageTag:runwayUsageTagForJob(job.id)
     },{job,signal,idempotencyKey});
    }catch(error){
-    if(!generationPostStarted||error?.definitiveNoSubmission===true){
+    if(!generationPostStarted||error?.definitiveNoSubmission===true||
+       ["RUNWAY_INPUT_INVALID","RUNWAY_USAGE_TAG_REQUIRED","RUNWAY_USAGE_TAG_INVALID"].includes(error?.code)){
      try{error.definitiveNoSubmission=true;}catch{}
     }
     throw error;
