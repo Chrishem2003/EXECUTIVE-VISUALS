@@ -202,7 +202,7 @@ export function createNeonVideoTransformationWorker({
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
     let creditRelease={released:false};
     try{
-     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_unsubmitted_customer_credits"})===true){
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_verified_customer_credits"})===true){
       creditRelease=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
       if(creditRelease?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:creditRelease.releaseId||null});
      }
