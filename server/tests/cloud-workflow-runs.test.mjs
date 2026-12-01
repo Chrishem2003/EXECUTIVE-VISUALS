@@ -201,3 +201,46 @@ test("workflow run repository validates list bounds and detects out-of-scope dat
   );
   assert.equal(calls, 1);
 });
+
+
+test("workflow run repository scopes personal history by owner and omits node reads when requested", async () => {
+  const requests = [];
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async url => {
+      requests.push(url);
+      return response([{
+        id: ids.runId, workflow_id: ids.workflowId, owner_id: ids.ownerId,
+        project_id: null, job_id: ids.jobId, workflow_revision: 2,
+        snapshot_hash: "c".repeat(64), snapshot, status: "completed", error: null,
+        created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:01:00Z",
+        completed_at: "2026-12-01T10:01:00Z"
+      }]);
+    }
+  });
+  const rows = await repository.list({ workflowId: ids.workflowId, ownerId: ids.ownerId });
+  assert.equal(rows.length, 1);
+  assert.equal(new URL(requests[0]).searchParams.get("owner_id"), "eq." + ids.ownerId);
+  const detail = await repository.get({ runId: ids.runId, ownerId: ids.ownerId, includeNodes: false });
+  assert.deepEqual(detail.nodes, []);
+  assert.equal(requests.length, 2);
+});
+
+test("workflow run repository rejects malformed and oversized PostgREST responses", async () => {
+  const malformed = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => "not-json" })
+  });
+  await assert.rejects(
+    malformed.list({ workflowId: ids.workflowId, ownerId: ids.ownerId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE"
+  );
+  const oversized = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => "x".repeat(4 * 1024 * 1024 + 1) })
+  });
+  await assert.rejects(
+    oversized.list({ workflowId: ids.workflowId, ownerId: ids.ownerId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_RESPONSE_TOO_LARGE"
+  );
+});
