@@ -114,6 +114,7 @@ test("PostgreSQL cancellation integration fixtures cover personal and project au
   assert.ok(bootstrap.includes("CREATE TABLE executive_visuals.project_members"));
   assert.ok(bootstrap.includes("project_id uuid REFERENCES executive_visuals.projects(id)"));
   assert.ok(integration.includes("personal workflow cancellation was not accepted"));
+  assert.ok(integration.includes("non-owner was allowed to cancel a personal workflow"));
   assert.ok(integration.includes("same cancellation request did not replay"));
   assert.ok(integration.includes("stale worker lease wrote after cancellation"));
   assert.ok(integration.includes("project viewer was allowed to cancel workflow"));
