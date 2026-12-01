@@ -54,3 +54,9 @@ test("rejects inconsistent pre-existing financial or customer-credit reservation
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_INVALID/);
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_ORPHANED/);
 });
+
+
+test("idempotent absence replay survives a worker lease handoff",()=>{
+ assert.match(migration,/event_row\.review_id=review_row\.id and event_row\.event_type='absence_resolved'[\s\S]*?order by event_row\.created_at desc limit 1/);
+ assert.doesNotMatch(migration,/event_row\.event_type='absence_resolved'[\s\S]{0,120}event_row\.worker_id=p_worker_id/);
+});
