@@ -134,7 +134,7 @@ BEGIN
    OR (e.state='processing' AND e.lease_expires_at<=clock_timestamp())
   )
   ORDER BY e.available_at,e.created_at
-  FOR UPDATE SKIP LOCKED LIMIT 1
+  LIMIT 1 FOR UPDATE SKIP LOCKED
  ), claimed AS (
   UPDATE executive_visuals.provider_audio_webhook_events e
   SET state='processing',attempt_count=e.attempt_count+1,
@@ -539,7 +539,7 @@ BEGIN
    AND (s.next_reconcile_at IS NULL OR s.next_reconcile_at<=clock_timestamp())
    AND (s.reconcile_lease_token IS NULL OR s.reconcile_lease_expires_at<=clock_timestamp())
   ORDER BY s.next_reconcile_at NULLS FIRST,s.created_at
-  FOR UPDATE SKIP LOCKED LIMIT p_limit
+  LIMIT p_limit FOR UPDATE SKIP LOCKED
  ), claimed AS (
   UPDATE executive_visuals.provider_audio_submissions s
   SET reconcile_lease_owner=p_worker_id,reconcile_lease_token=gen_random_uuid(),
