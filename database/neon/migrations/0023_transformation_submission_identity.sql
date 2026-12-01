@@ -151,25 +151,50 @@ begin
 end;
 $function$;
 
+create or replace function executive_visuals.reject_video_transformation_submission_v1(
+ p_job_id uuid,p_task_id uuid,p_worker_id text,p_lease_token uuid,p_owner_id uuid,p_project_id uuid,p_provider text
+) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $function$
+declare j executive_visuals.jobs%rowtype; r executive_visuals.video_transformation_submission_receipts%rowtype;
+begin
+ select * into j from executive_visuals.jobs where id=p_job_id and owner_id=p_owner_id
+  and project_id=p_project_id and job_type='video.transform' and status='processing'
+  and lease_owner=p_worker_id and lease_token=p_lease_token and lease_expires_at>clock_timestamp() for update;
+ if j.id is null then raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_LEASE_INVALID'; end if;
+ select * into r from executive_visuals.video_transformation_submission_receipts
+  where job_id=p_job_id and task_id=p_task_id and owner_id=p_owner_id and project_id=p_project_id
+   and provider=p_provider for update;
+ if r.id is null then raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_INTENT_MISSING'; end if;
+ if r.state='rejected' then return true; end if;
+ if r.state<>'dispatching' or r.provider_task_id is not null then
+  raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_NOT_REJECTABLE';
+ end if;
+ update executive_visuals.video_transformation_submission_receipts set state='rejected' where id=r.id;
+ return true;
+end;
+$function$;
+
 create or replace function executive_visuals.get_video_transformation_submission_readiness_v1()
 returns table(receipt_table_ready boolean,identity_guard_ready boolean,begin_rpc_ready boolean,
- provider_receipt_rpc_ready boolean,unknown_rpc_ready boolean,unique_provider_task_ready boolean)
+ provider_receipt_rpc_ready boolean,unknown_rpc_ready boolean,reject_rpc_ready boolean,unique_provider_task_ready boolean)
 language sql stable security definer set search_path=pg_catalog,executive_visuals as $function$
  select to_regclass('executive_visuals.video_transformation_submission_receipts') is not null,
   to_regprocedure('executive_visuals.reject_video_transformation_submission_identity_mutation_v1()') is not null,
   to_regprocedure('executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text)') is not null,
   to_regprocedure('executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text)') is not null,
   to_regprocedure('executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null,
+  to_regprocedure('executive_visuals.reject_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text)') is not null,
   to_regclass('executive_visuals.ev_transform_submission_provider_task_uq') is not null;
 $function$;
 
 revoke all on function executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on function executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on function executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
+revoke all on function executive_visuals.reject_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text) from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on function executive_visuals.get_video_transformation_submission_readiness_v1() from public,executive_visuals_api_login,executive_visuals_worker_login;
 grant execute on function executive_visuals.begin_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text) to executive_visuals_worker_login;
 grant execute on function executive_visuals.record_video_transformation_provider_receipt_v1(uuid,uuid,text,uuid,uuid,uuid,text,text) to executive_visuals_worker_login;
 grant execute on function executive_visuals.mark_video_transformation_submission_unknown_v1(uuid,uuid,text,uuid,uuid,uuid,text) to executive_visuals_worker_login;
+grant execute on function executive_visuals.reject_video_transformation_submission_v1(uuid,uuid,text,uuid,uuid,uuid,text) to executive_visuals_worker_login;
 grant execute on function executive_visuals.get_video_transformation_submission_readiness_v1() to executive_visuals_worker_login;
 
 commit;
