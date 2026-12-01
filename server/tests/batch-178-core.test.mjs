@@ -188,7 +188,7 @@ test("Neon Batch 178 repository exposes forced-RLS readiness and atomic dubbing 
  const pool={
   query:async()=>({rows:[{audio:true,localization:true,vectors:true,
    audio_forced_rls:true,localization_forced_rls:true,vectors_forced_rls:true,
-   audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true,audio_completion_claim:true,audio_completion_lease:true,audio_completion_checkpoint:true}]}),
+   audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true,audio_completion_claim:true,audio_completion_lease:true,audio_completion_checkpoint:true,audio_api_schema_usage:true,audio_worker_schema_usage:true}]}),
   connect:async()=>({query:async(sql)=>{
    if(String(sql).startsWith("UPDATE executive_visuals.provider_audio_submissions")){
     if(completionClaimed)return {rowCount:0,rows:[]};
