@@ -274,7 +274,7 @@ create or replace function executive_visuals.get_video_transformation_task_v1(p_
 returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
  select jsonb_build_object('id',t.id,'planId',t.plan_id,'jobId',t.job_id,'ownerId',t.owner_id,'projectId',t.project_id,
   'requestHash',t.request_hash,'adapterId',t.adapter_id,'provider',t.provider,'model',t.model,'state',t.state,
-  'providerTaskId',t.provider_task_id,'outputAssetId',t.output_asset_id,'estimatedCostMicros',t.estimated_cost_micros,
+  'providerTaskId',t.provider_task_id,'providerStatus',t.provider_status,'outputAssetId',t.output_asset_id,'estimatedCostMicros',t.estimated_cost_micros,
   'approvedBudgetMicros',t.approved_budget_micros,'actualCostMicros',t.actual_cost_micros,'currency',t.currency,
   'costEvidenceId',t.cost_evidence_id,'qaEvidenceId',t.qa_evidence_id,'errorCode',t.error_code,
   'createdAt',t.created_at,'updatedAt',t.updated_at,'completedAt',t.completed_at)
@@ -293,7 +293,7 @@ grant execute on function executive_visuals.create_video_transformation_plan_v1(
 grant execute on function executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text) to executive_visuals_api_login;
 grant execute on function executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid) to executive_visuals_api_login,executive_visuals_worker_login;
 grant execute on function executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text) to executive_visuals_worker_login;
-grant execute on function executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text) to executive_visuals_worker_login;
+grant execute on function executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text) to executive_visuals_worker_login;
 grant execute on function executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text) to executive_visuals_worker_login;
 grant execute on function executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid) to executive_visuals_api_login,executive_visuals_worker_login;
 
