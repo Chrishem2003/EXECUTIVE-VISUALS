@@ -723,12 +723,30 @@ export function createRunwayCloudVideoAdapter({
     async cancel(providerTaskId) {
       assertEnabled();
       const id = taskId(providerTaskId);
+      const before = await request("/tasks/" + id, { allowNotFound: true });
+      if (before === null) return Object.freeze({
+        providerTaskId: id, cancellationRequested: false, accepted: false,
+        alreadyAbsent: true, alreadyTerminal: false, statusBeforeDelete: null,
+        refundStatus: "unknown", generationStopConfirmed: false
+      });
+      if (before.id !== id || typeof before.status !== "string")
+        throw fail("Runway cancellation preflight returned an invalid task receipt.", "RUNWAY_INVALID_RESPONSE");
+      const status = before.status.toUpperCase();
+      if (["SUCCEEDED", "FAILED", "CANCELED", "CANCELLED"].includes(status)) return Object.freeze({
+        providerTaskId: id, cancellationRequested: false, accepted: false,
+        alreadyAbsent: false, alreadyTerminal: true, statusBeforeDelete: status,
+        refundStatus: "unknown", generationStopConfirmed: false
+      });
+      if (!["PENDING", "THROTTLED", "RUNNING"].includes(status))
+        throw fail("Runway task state is not safe to cancel; no DELETE request was sent.", "RUNWAY_CANCELLATION_STATE_UNSUPPORTED");
       const result = await request("/tasks/" + id, { method: "DELETE", allowNotFound: true });
       return Object.freeze({
         providerTaskId: id,
         cancellationRequested: true,
         accepted: result !== null,
         alreadyAbsent: result === null,
+        alreadyTerminal: false,
+        statusBeforeDelete: status,
         refundStatus: "unknown",
         generationStopConfirmed: false
       });
