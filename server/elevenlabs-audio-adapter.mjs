@@ -417,7 +417,7 @@ export function createElevenLabsAudioAdapter({
     const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation,usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},idempotencyKey:"elevenlabs:dubbing:settlement:"+task.reservationId,rateCard:rateCardFor(operation,"dubbing_v2"),ownerId,projectId:projectScopeId});
     if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
     await markDubbingState({...lease,state:"completed",assetId});
-    return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId,durationSeconds:assetId===claim.outputAssetId?null:undefined,settled:true});
+    return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId,settled:true});
    }catch(error){
     if(claim.attemptCount>=6){
      try{await markDubbingState({...lease,state:"reconciliation_required",errorCode:error?.code||"ELEVENLABS_COMPLETION_UNRESOLVED"});}catch{}
