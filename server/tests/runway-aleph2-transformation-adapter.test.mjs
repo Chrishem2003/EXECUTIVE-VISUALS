@@ -60,7 +60,7 @@ test("requires keyframe timestamps to be within the probed source duration",asyn
  const {adapter,calls}=fixture();
  await assert.rejects(()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},
   signal:new AbortController().signal,request:{prompt:"Preserve the shot",durationSeconds:8,
-   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:1}]}}),
+   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:1.1}]}}),
   {code:"RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID"});
  assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
 });
@@ -135,7 +135,7 @@ test("resolves only owner-scoped source and keyframe buffers prepared by the Neo
   sourceVideo:{buffer:Buffer.from("video"),filename:"source.mp4",mimeType:"video/mp4"},
   keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",ownerId:job.owner_id,projectId:job.project_id,mediaType:"image/png",buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:0.25}]};
  const result=await resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.25}]},{prepared,job});
- assert.equal(result.sourceVideo,prepared.sourceVideo);assert.equal(result.keyframes[0].at,2);
+ assert.equal(result.sourceVideo,prepared.sourceVideo);assert.equal(result.keyframes[0].at,0.25);
  await assert.rejects(()=>resolve({keyframes:[]},{prepared:{...prepared,keyframes:[]},job:{}}),{code:"VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED"});
  await assert.rejects(()=>resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.375}]},{prepared,job}),
   {code:"VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED"});
