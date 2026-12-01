@@ -95,7 +95,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
     if(!persisted||persisted.id!==row.task_id)
      throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
     if(persisted.state==="submitting"&&!persisted.providerTaskId){
-     const submission=await this.tasks.getSubmissionReceipt(row.task_id,lease);
+     const submission=await this.getSubmissionReceipt(row.task_id,lease);
      if(submission?.state==="submitted"&&submission.providerTaskId&&submission.conflictCount===0){
       if(await transition(row.task_id,lease,"submitted",{providerTaskId:submission.providerTaskId,provider:submission.provider,model:submission.model})!==true)
        throw fail("Persisted provider receipt could not be reconciled under the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
