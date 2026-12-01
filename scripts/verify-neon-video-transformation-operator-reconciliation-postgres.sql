@@ -368,4 +368,32 @@ begin
  end if;
 end $$;
 
+
+do $
+declare invalid_functions text;
+begin
+ select string_agg(p.proname,',') into invalid_functions
+ from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='executive_visuals'
+  and p.proname in ('resolve_approved_video_transformation_provider_absence_v1',
+                    'get_video_transformation_operator_absence_readiness_v1')
+  and (p.proconfig is null or not exists(
+    select 1 from unnest(p.proconfig) setting
+    where setting like 'search_path=pg_catalog%pg_temp'
+  ));
+ if invalid_functions is not null then
+  raise exception 'BATCH207_SECURITY_DEFINER_SEARCH_PATH_NOT_PINNED: %',invalid_functions;
+ end if;
+ if exists(
+  select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+  where n.nspname='executive_visuals'
+   and p.proname in ('resolve_approved_video_transformation_provider_absence_v1',
+                     'get_video_transformation_operator_absence_readiness_v1')
+   and acl.grantee=0 and acl.privilege_type='EXECUTE'
+ ) then
+  raise exception 'BATCH207_PUBLIC_EXECUTE_MUST_REMAIN_REVOKED';
+ end if;
+end $;
+
 rollback;
