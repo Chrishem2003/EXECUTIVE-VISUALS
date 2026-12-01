@@ -16,7 +16,7 @@ function fixture(){
   async ingestOutputs(input){calls.push(["ingest",input]);return{assetIds:["private-stage-asset"],private:true};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
- return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities}),calls};
+ return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example"}),calls};
 }
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
@@ -46,6 +46,8 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
+ const {runwayAdapter}=fixture();
+ assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities}),/allowlist validator/);
  const {adapter}=fixture();
  const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
  assert.equal(result.assetIds[0],"private-stage-asset");
