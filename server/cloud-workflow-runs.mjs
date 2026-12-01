@@ -209,7 +209,7 @@ export function createCloudWorkflowRunRepository({
       if (projectId === null) query.set("owner_id", "eq." + ownerId);
       else query.set("project_id", "eq." + projectId);
       const rows = await selectRows("workflow_runs?" + query.toString());
-      if (rows.some(row => row.workflow_id !== workflowId || (projectId === null ? row.owner_id !== ownerId : row.project_id !== projectId))) {
+      if (rows.some(row => row.workflow_id !== workflowId || (projectId === null ? row.owner_id !== ownerId || row.project_id !== null : row.owner_id !== ownerId || row.project_id !== projectId))) {
         throw fail("Workflow run query returned a row outside the requested access scope.", "CLOUD_WORKFLOW_RUN_SCOPE_VIOLATION", 502);
       }
       return rows.map(mapRun);
@@ -231,7 +231,7 @@ export function createCloudWorkflowRunRepository({
       else query.set("project_id", "eq." + projectId);
       const rows = await selectRows("workflow_runs?" + query.toString());
       if (rows.length === 0) return null;
-      if (rows.length !== 1 || rows[0].id !== runId || (projectId === null ? rows[0].owner_id !== ownerId : rows[0].project_id !== projectId)) {
+      if (rows.length !== 1 || rows[0].id !== runId || (projectId === null ? rows[0].owner_id !== ownerId || rows[0].project_id !== null : rows[0].owner_id !== ownerId || rows[0].project_id !== projectId)) {
         throw fail("Workflow run query returned a row outside the requested access scope.", "CLOUD_WORKFLOW_RUN_SCOPE_VIOLATION", 502);
       }
       const run = mapRun(rows[0]);
