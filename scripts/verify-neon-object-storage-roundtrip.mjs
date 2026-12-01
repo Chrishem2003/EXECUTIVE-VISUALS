@@ -39,10 +39,11 @@ export async function runNeonObjectStorageAcceptance({storage,fetchImpl=globalTh
   const actualSha=createHash("sha256").update(actualBytes).digest("hex");
   if(actualType!=="text/plain"||actualBytes.length!==payload.length||actualSha!==sha256)
    throw Object.assign(new Error("Neon signed URL returned altered bytes or metadata."),{code:"NEON_STORAGE_ACCEPTANCE_INTEGRITY_FAILED"});
-  await storage.remove(objectPath);uploaded=false;
+  await storage.remove(objectPath);
   const removedResponse=await fetchImpl(signed.href,{method:"GET",redirect:"error",signal});
   if(removedResponse.ok)throw Object.assign(new Error("Neon storage object remained readable after deletion."),{code:"NEON_STORAGE_DELETE_NOT_CONFIRMED"});
   if(![403,404].includes(removedResponse.status))throw Object.assign(new Error("Neon storage deletion verification returned HTTP "+removedResponse.status+"."),{code:"NEON_STORAGE_DELETE_NOT_CONFIRMED"});
+  uploaded=false;
   return Object.freeze({provider:"neon-object-storage",bucket:storage.bucket,privateReadConfirmed:true,
    signedReadVerified:true,sha256,size:payload.length,deleteVerified:true});
  }finally{
