@@ -20,6 +20,7 @@ Sources reviewed:
 - Persists only internal private asset IDs for completed audio output; dubbing persists provider task handles and requires durable journal/task persistence.
 - Adds owner/project scope to ElevenLabs voice authorization, reservation, ingestion metadata and settlement calls.
 - Fixes sound-effect request cancellation propagation.
+- Uses ElevenLabs’ returned `character-cost` response header as the SFX usage receipt; if the provider omits or corrupts it, the reservation is held for reconciliation rather than settled against a guessed duration-based quantity. Duration is optional per the provider API.
 - Adds focused tests for tenant scope, lease checks, fail-closed behavior, private asset outputs, settled audio, cost estimate requirements and dubbing task persistence.
 
 ## Explicit non-completion
