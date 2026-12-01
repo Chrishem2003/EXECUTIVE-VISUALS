@@ -66,6 +66,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
  if(runwayAdapter.model&&runwayAdapter.model!=="aleph2")throw new Error("Runway Aleph2 adapter must use the Aleph 2.0 model profile.");
  return Object.freeze({
   id,provider:"runway",model:"aleph2",capabilities:declared,
+  minimumPollIntervalMs:Number.isInteger(runwayAdapter.minimumPollIntervalMs)?runwayAdapter.minimumPollIntervalMs:0,
   async preflight(context){
    if(typeof runwayAdapter.assertActualCostReady!=="function")
     throw fail("Aleph 2.0 requires the configured terminal task-cost evidence resolver before submission.","RUNWAY_TASK_BILLING_DISABLED");
