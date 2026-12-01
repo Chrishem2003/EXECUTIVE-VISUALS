@@ -56,6 +56,7 @@ create table executive_visuals.video_transformation_tasks (
  adapter_id text not null check(char_length(adapter_id) between 1 and 80),
  provider text,
  model text,
+ provider_status text,
  state text not null default 'reserved' check(state in ('reserved','submitting','submission_unknown','submitted','processing','succeeded','failed','cancelled')),
  provider_task_id text,
  output_asset_id uuid references executive_visuals.workflow_assets(id),
