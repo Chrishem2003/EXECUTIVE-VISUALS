@@ -81,7 +81,7 @@ export function createRunwayCloudVideoAdapter({
     if (!key) throw fail("Configure the Runway API key on the server.", "RUNWAY_CONFIG_INVALID");
   };
 
-  async function request(path, { method = "GET", body = null, submission = false, runwayUsageTag = null } = {}) {
+  async function request(path, { method = "GET", body = null, submission = false, runwayUsageTag = null, allowNotFound = false } = {}) {
     if (runwayUsageTag !== null && !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
       throw fail("Runway usage attribution requires a valid, non-PII durable job tag.", "RUNWAY_USAGE_TAG_INVALID");
     }
@@ -115,6 +115,7 @@ export function createRunwayCloudVideoAdapter({
           error?.name === "AbortError" ? "RUNWAY_TIMEOUT" : "RUNWAY_UNAVAILABLE"
         );
       }
+      if (response.status === 404 && allowNotFound) return null;
       if (response.status === 429) throw Object.assign(fail("Runway rate limit reached.", "RUNWAY_RATE_LIMITED"), { retryable: true, retryAfterSeconds: 60 });
       if (response.status === 401 || response.status === 403) throw fail("Runway API key is not authorized.", "RUNWAY_ACCESS_DENIED");
       if ([502, 503, 504].includes(response.status)) {
@@ -721,7 +722,16 @@ export function createRunwayCloudVideoAdapter({
 
     async cancel(providerTaskId) {
       assertEnabled();
-      return request("/tasks/" + taskId(providerTaskId), { method: "DELETE" });
+      const id = taskId(providerTaskId);
+      const result = await request("/tasks/" + id, { method: "DELETE", allowNotFound: true });
+      return Object.freeze({
+        providerTaskId: id,
+        cancellationRequested: true,
+        accepted: result !== null,
+        alreadyAbsent: result === null,
+        refundStatus: "unknown",
+        generationStopConfirmed: false
+      });
     },
 
     async ingestOutputs(args) {
