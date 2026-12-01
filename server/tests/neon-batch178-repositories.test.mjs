@@ -74,3 +74,14 @@ test("localization repository rejects incomplete or reordered stage plans before
  }),error=>error.code==="LOCALIZATION_STAGE_PLAN_INVALID");
  assert.equal(pool.calls.length,0);
 });
+
+
+test("dubbing task repository returns explicit projectScopeId required by the completion adapter",async()=>{
+ const row={id:"44444444-4444-4444-8444-444444444444",owner_id:ownerId,project_scope_id:projectId,provider:"elevenlabs",operation:"dubbing.create",request_hash:"a".repeat(64),source_asset_id:"55555555-5555-4555-8555-555555555555",target_language:"fr",source_language:"en",source_audio_seconds:4,quote_id:"quote-1",reservation_id:"reservation-1",rate_card_version:"rate-1",state:"submitted",provider_project_id:"proj_123456",provider_language_id:"lang_123456",output_asset_id:null,error_code:null};
+ const calls=[];
+ const client={async query(sql,values=[]){calls.push({sql:String(sql),values});return {rows:String(sql).startsWith("SELECT * FROM executive_visuals.provider_audio_submissions")?[row]:[],rowCount:1};},release(){calls.push({sql:"RELEASE",values:[]});}};
+ const pool={connect:async()=>client,query:async()=>({rows:[]})};
+ const repos=createNeonBatch178Repositories({pool});
+ const task=await repos.audio.getDubbingTask({ownerId,projectId:"proj_123456",languageId:"lang_123456",projectScopeId:projectId});
+ assert.equal(task.ownerId,ownerId);assert.equal(task.projectScopeId,projectId);assert.equal(task.projectId,projectId);
+});

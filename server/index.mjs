@@ -85,7 +85,25 @@ import { resolveDurableCreativeArtifactProject } from "./creative-artifact-proje
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
 import { createCloudWorkflowRepository } from "./cloud-workflows.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
+import { createElevenLabsDubbingWebhookReceiver } from "./elevenlabs-dubbing-webhook.mjs";
+import { createNeonDubbingWebhookRepository } from "./neon-postgres-dubbing-webhooks.mjs";
+import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
+let elevenLabsDubbingWebhookRuntimePromise=null;
+async function getElevenLabsDubbingWebhookRuntime(){
+ if(elevenLabsDubbingWebhookRuntimePromise)return elevenLabsDubbingWebhookRuntimePromise;
+ elevenLabsDubbingWebhookRuntimePromise=(async()=>{
+  if(process.env.NEON_STAGING_RUNTIME_ENABLED!=="true")throw Object.assign(new Error("Dubbing webhook ingestion is restricted to the explicitly enabled isolated Neon staging runtime."),{code:"NEON_STAGING_RUNTIME_DISABLED"});
+  resolveNeonStagingIdentity({env:process.env,requireEndpointBinding:true,expectedRole:"executive_visuals_api_login"});
+  const secret=String(process.env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"");
+  if(secret.length<16)throw Object.assign(new Error("ElevenLabs webhook signing secret is not configured."),{code:"ELEVENLABS_WEBHOOK_SECRET_MISSING"});
+  const pool=await createNeonPostgresPool({connectionString:process.env.NEON_DATABASE_URL,applicationName:"executive-visuals-dubbing-webhooks",max:2});
+  const repository=createNeonDubbingWebhookRepository({pool});
+  return Object.freeze({pool,receiver:createElevenLabsDubbingWebhookReceiver({secret,repository})});
+ })().catch(error=>{elevenLabsDubbingWebhookRuntimePromise=null;throw error;});
+ return elevenLabsDubbingWebhookRuntimePromise;
+}
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
 const HOST = process.env.API_HOST || (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
 const AUTH_MODE = process.env.AUTH_MODE || "local";
@@ -950,6 +968,19 @@ export function createAppServer() {
           clearSupabaseSessionCookies(res);
         }else setCookie(res,"",0);
         send(res,200,{ok:true},cors);return;
+      }
+      if(path==="/api/webhooks/elevenlabs/dubbing"&&req.method==="POST"){
+        if(process.env.ELEVENLABS_DUBBING_WEBHOOK_ENABLED!=="true"){
+          fail(res,503,"ELEVENLABS_DUBBING_WEBHOOK_DISABLED","ElevenLabs dubbing webhook ingestion is disabled in this environment.");return;
+        }
+        let runtime;
+        try{runtime=await getElevenLabsDubbingWebhookRuntime();}
+        catch(error){fail(res,503,error.code||"ELEVENLABS_WEBHOOK_RUNTIME_UNAVAILABLE","Durable ElevenLabs webhook ingestion is not configured.");return;}
+        let rawBody;
+        try{rawBody=(await readRawBody(req,256*1024)).toString("utf8");}
+        catch(error){fail(res,error.status||400,error.code||"ELEVENLABS_WEBHOOK_BODY_INVALID",error.message||"Webhook body could not be read.");return;}
+        const result=await runtime.receiver.handle({rawBody,signature:String(req.headers["elevenlabs-signature"]||"")});
+        send(res,result.status,result.body,cors);return;
       }
       if(path==="/api/webhooks/paddle"&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}

@@ -35,11 +35,13 @@ export function createElevenLabsAudioAdapter({
  markDubbingState,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
  rateCard,rateCards=(()=>{try{const records=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));if(!Array.isArray(records))return {};return records.filter(card=>card?.provider==="elevenlabs").reduce((out,card)=>{out[card.operation]??={};out[card.operation][card.model]=card;return out;},{});}catch{return {};}})(),
- timeoutMs=60000
+ timeoutMs=60000,
+ dubbingWebhookIds=String(process.env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").map(value=>value.trim()).filter(Boolean)
 }={}){
  if(typeof fetchImpl!=="function"||typeof authorizeAndReserve!=="function"||
     typeof settleActualCost!=="function"||typeof releaseReservation!=="function")
   throw fail("ElevenLabs requires governance, cost settlement and reservation-release dependencies.","ELEVENLABS_GOVERNANCE_REQUIRED");
+ if(!Array.isArray(dubbingWebhookIds)||dubbingWebhookIds.length>3||dubbingWebhookIds.some(id=>typeof id!=="string"||! /^[A-Za-z0-9_-]{1,120}$/.test(id)))throw fail("ElevenLabs dubbing webhook IDs must contain at most three configured workspace IDs.","ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID");
  const assertEnabled=()=>{if(!enabled)throw fail("ElevenLabs audio is disabled.","ELEVENLABS_DISABLED");if(!allowRemote)throw fail("ElevenLabs remote execution requires explicit opt-in.","ELEVENLABS_REMOTE_DISABLED");if(!apiKey)throw fail("ElevenLabs server API key is not configured.","ELEVENLABS_CONFIGURATION_REQUIRED");};
  const request=async(path,{method="GET",body,headers={},signal,responseType="json"}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -222,7 +224,7 @@ export function createElevenLabsAudioAdapter({
    try{
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
     if(!journal?.created)throw fail("Dubbing request was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
-    const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);
+    const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);if(dubbingWebhookIds.length)form.append("webhook_ids",JSON.stringify(dubbingWebhookIds));
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
     providerCreated=true;
     const providerProjectId=safeId(payload.project_id),languageId=safeId(payload.language_ids?.[0]);
@@ -362,10 +364,12 @@ export function createElevenLabsAudioAdapter({
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId))+"/language/"+encodeURIComponent(safeId(languageId)),{})
    ]);
    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
-   if(state.status!=="completed"||!state.outputs?.lossless_audio){
-    if(["failed","error"].includes(state.status))await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
-    return Object.freeze({status:state.status,projectId,languageId});
+   if(["failed","error"].includes(state.status)){
+    await releaseReservation({reservationId:task.reservationId,reasonCode:"ELEVENLABS_DUBBING_FAILED",ownerId,projectId:projectScopeId});
+    await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
+    return Object.freeze({status:"failed",projectId,languageId,settled:false,reservationReleased:true});
    }
+   if(state.status!=="completed"||!state.outputs?.lossless_audio)return Object.freeze({status:state.status,projectId,languageId});
    const completionClaim=await claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId});
    if(!completionClaim?.claimed)throw fail("Dubbing completion has already been claimed; reconcile the existing task instead of downloading or settling it twice.","ELEVENLABS_COMPLETION_ALREADY_CLAIMED");
    try{
