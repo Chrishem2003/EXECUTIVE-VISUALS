@@ -149,8 +149,15 @@ export function createNeonVideoTransformationWorker({
       throw fail("Actual-cost reconciliation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
      return resolveActualCost({...args,job});
     };
+    const guardedCreditReservation=async args=>{
+     await assertQueueLease();
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"reserve_customer_credits"})!==true)
+      throw fail("Customer-credit reservation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     return reserveCustomerCredits({...args,job});
+    };
     const execute=createCloudVideoTransformationExecutor({
-     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,adapters:guardedAdapters,
+     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,
+     reserveCustomerCredits:guardedCreditReservation,adapters:guardedAdapters,
      assertLease:context=>plans.assertLease(context),requirePreflight:true
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
