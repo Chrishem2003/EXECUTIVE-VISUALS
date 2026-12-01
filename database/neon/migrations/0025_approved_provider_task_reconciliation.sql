@@ -7,6 +7,8 @@ alter table executive_visuals.video_transformation_submission_operator_review_ev
 alter table executive_visuals.video_transformation_submission_operator_review_events
  drop constraint if exists video_transformation_submission_operator_review_events_event_type_check;
 alter table executive_visuals.video_transformation_submission_operator_review_events
+ drop constraint if exists video_transformation_submission_operator_revie_event_type_check;
+alter table executive_visuals.video_transformation_submission_operator_review_events
  add constraint ev_transform_operator_review_event_type_check
  check(event_type in ('opened','approved','rejected','reconciled'));
 alter table executive_visuals.video_transformation_submission_operator_review_events
