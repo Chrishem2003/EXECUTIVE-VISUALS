@@ -317,7 +317,7 @@ export async function createNeonStagingRuntime({
         const allowed = await authorizeTransformationSubmit({ ownerId, projectId, planId, operation: "submit" });
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
-        if (!plan || !["approved","queued","running"].includes(plan.status) || !plan.approval?.approvedAt) {
+        if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
           throw new Error("Only an approved, owner/project-scoped transformation plan can be queued.");
         }
         if (!transformationWorker.listSupported().includes(plan.approval.adapterId)) {
