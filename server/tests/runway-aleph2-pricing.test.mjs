@@ -16,6 +16,8 @@ test("quotes the published Aleph 2.0 base rate and 56-credit minimum", () => {
 test("adds the documented ProRes, PNG-sequence and 10-bit SDR surcharges", () => {
   assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "prores" }).credits, 264);
   assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "png_sequence" }).credits, 264);
+  assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "sdr_rec709_10bit", width: 1920, height: 1080 }).credits, 384);
+  assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "sdr_rec709_10bit", width: 3840, height: 2160 }).credits, 544);
 
 });
 
@@ -32,7 +34,9 @@ test("rejects unsupported output formats, unsafe dimensions and out-of-range dur
     { durationSeconds: 1.99 },
     { durationSeconds: 30.01 },
     { durationSeconds: 5, outputFormat: "exr" },
-    { durationSeconds: 5, outputFormat: "sdr_rec709_10bit" }
+    { durationSeconds: 5, outputFormat: "sdr_rec709_10bit" },
+    { durationSeconds: 5, outputFormat: "sdr_rec709_10bit", width: 1920 },
+    { durationSeconds: 5, width: 1920 }
   ]) assert.throws(() => quoteRunwayAleph2(input));
 });
 
