@@ -29,6 +29,7 @@ function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,re
   const plans=new Map(),planKeys=new Map();
   const runtime={backend:"neon-postgres",branch,
    videoTransformations:{
+    async checkReadiness(){return{ready:true};},
     async createPlan(input){
      calls.push(["createPlan",input]);
      const existingId=planKeys.get(input.idempotencyKey);
