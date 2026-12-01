@@ -32,7 +32,22 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
  assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
  assert.equal(calls[0][1].keyframes[0].at,4);
  assert.equal(calls[0][2].job,job);
+ const submitted=calls.find(call=>call[0]==="submit")[1];
+ assert.equal(submitted.runwayUsageTag,"evjob:"+job.id);
+ assert.equal(submitted.outputFormat,"mp4");
 });
+
+test("passes approved Aleph output formats and ProRes profiles through the exact provider request",async()=>{
+ const {adapter,calls}=fixture();
+ await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},
+  signal:new AbortController().signal,request:{prompt:"Preserve the shot",durationSeconds:8,
+   outputFormat:"prores",proresProfile:"422 HQ",
+   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]}});
+ const submitted=calls.find(call=>call[0]==="submit")[1];
+ assert.equal(submitted.outputFormat,"prores");
+ assert.equal(submitted.proresProfile,"422 HQ");
+});
+
 test("enforces Aleph 2.0 source duration, frame-rate and resolution limits before provider upload",async()=>{
  const {adapter,calls}=fixture();
  const request={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
@@ -81,13 +96,14 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
 });
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
- const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
- const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
+ const costJob={...job,created_at:"2026-12-01T10:00:00.000Z"};
+ const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job:costJob,result:{status:"SUCCEEDED"}});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
- assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
+ assert.equal(billingCall.submissionMetadata.submittedAt,costJob.created_at);
+ assert.equal(billingCall.submissionMetadata.usageTag,"evjob:"+costJob.id);
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
@@ -126,6 +142,7 @@ test("provides a non-billable quote preflight bound to the approved request hash
  assert.equal(quote.verified,true);assert.equal(quote.adapterId,"runway:aleph2");
  assert.equal(quote.model,"aleph2");assert.equal(quote.requestHash,"a".repeat(64));
  assert.equal(calls.some(x=>x[0]==="billing-ready"),true);
+ assert.equal(quote.pricing,undefined);
 });
 
 test("resolves only owner-scoped source and keyframe buffers prepared by the Neon media boundary",async()=>{
