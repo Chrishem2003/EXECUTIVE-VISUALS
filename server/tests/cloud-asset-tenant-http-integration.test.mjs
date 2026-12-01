@@ -99,6 +99,9 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
  const outsiderDownload=await call("/api/assets/"+asset.id+"/file",{cookie:outsiderCookie});
  assert.equal(outsiderDownload.status,404);
 
+ const editorUpload=await call("/api/assets",{method:"POST",cookie:editorCookie,headers:{"x-project-id":projectId,"content-type":"image/png","x-file-name":"editor-upload.png"},body:png});
+ assert.equal(editorUpload.status,201,await editorUpload.clone().text());
+
  const viewerCannotManage=await call("/api/projects/"+projectId+"/members/"+viewerId,{method:"DELETE",cookie:viewerCookie});
  assert.equal(viewerCannotManage.status,403);
 
@@ -108,5 +111,5 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
  assert.equal(editorUpload.status,201,await editorUpload.clone().text());
 
  const ownerList=await call("/api/assets?projectId="+projectId,{cookie:ownerCookie});
- assert.equal(ownerList.status,200);assert.equal((await ownerList.json()).assets.length,2);
+ assert.equal(ownerList.status,200);assert.equal((await ownerList.json()).assets.length,3);
 });
