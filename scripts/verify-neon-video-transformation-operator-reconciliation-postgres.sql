@@ -350,8 +350,8 @@ begin
   from executive_visuals.video_transformation_submission_operator_review_events
   where review_id='f1000008-1000-4000-8000-000000000008' and event_type='reconciled'
    and worker_id='worker-batch206';
- if absence_receipt_state<>'unknown' or absence_task_state<>'submission_unknown' or absence_provider_task is not null then
-  raise exception 'BATCH206_APPROVED_ABSENCE_CHANGED_SUBMISSION_STATE';
+ if absence_receipt_state<>'rejected' or absence_task_state<>'failed' or absence_provider_task is not null then
+  raise exception 'BATCH207_APPROVED_ABSENCE_TERMINAL_STATE_INVALID';
  end if;
  if receipt_state<>'submitted' or receipt_task<>'f100000b-1000-4000-8000-00000000000b'
   or task_state<>'submitted' or task_provider_id<>'f100000b-1000-4000-8000-00000000000b'
