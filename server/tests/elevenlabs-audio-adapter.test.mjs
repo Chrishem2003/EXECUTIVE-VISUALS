@@ -11,7 +11,7 @@ const card=(operation,model)=>({
  amountPerUnit:operation==="speech.generate"?0.0001:0.01,minimumAmount:0
 });
 function harness(overrides={}){
- const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[]};
+ const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[]};
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-elevenlabs-secret",enabled:true,allowRemote:true,
   fetchImpl:async(url,options={})=>{
@@ -25,11 +25,19 @@ function harness(overrides={}){
   ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-asset-1"};},
   resolveAuthorizedAsset:async input=>({authorized:true,ownerId:input.ownerId,projectId:input.projectId,durationSeconds:4,mediaType:"audio/mpeg",downloadUrl:"https://storage.googleapis.com/private-bucket/audio.mp3"}),
   readPrivateAudio:async input=>({bytes:Buffer.from([0x49,0x44,0x33,0x04]),mimeType:"audio/mpeg",filename:"source.mp3"}),
+  resolveDubbingProject:async input=>{calls.projectLookup.push(input);return {authorized:true,ownerId:input.ownerId,projectScopeId:input.projectScopeId,providerProjectId:input.providerProjectId,sourceAssetId:"private-source",sourceAudioSeconds:4,state:"ready"};},
+  hasDubbingEnterpriseEntitlement:async()=>true,
+  getDubbingTask:async input=>{calls.taskLookup.push(input);return {provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",state:"submitted",operation:"dubbing.language.create"};},
+  recordDubbingSubmission:async input=>{calls.journal.push(input);return {created:true};},
+  persistDubbingTask:async input=>{calls.persist.push(input);return {persisted:true};},
   rateCards:{
    "speech.generate":{"eleven_multilingual_v2":card("speech.generate","eleven_multilingual_v2")},
    "sound_effect.generate":{"eleven_text_to_sound_v3":card("sound_effect.generate","eleven_text_to_sound_v3")},
    "speech_to_text.transcribe":{"scribe_v3":card("speech_to_text.transcribe","scribe_v3")},
-   "forced_alignment.create":{"forced-alignment":card("forced_alignment.create","forced-alignment")}
+   "forced_alignment.create":{"forced-alignment":card("forced_alignment.create","forced-alignment")},
+   "dubbing.create":{"dubbing_v2":card("dubbing.create","dubbing_v2")},
+   "dubbing.language.create":{"dubbing_v2":card("dubbing.language.create","dubbing_v2")},
+   "dubbing.language.regenerate":{"dubbing_v2":card("dubbing.language.regenerate","dubbing_v2")}
   },
   ...overrides
  });
