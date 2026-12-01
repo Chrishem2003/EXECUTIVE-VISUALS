@@ -11,7 +11,7 @@ const card=(operation,model)=>({
  amountPerUnit:operation==="speech.generate"?0.0001:0.01,minimumAmount:0
 });
 function harness(overrides={}){
- const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[]};
+ const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[],completionClaims:[],states:[]};
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-elevenlabs-secret",enabled:true,allowRemote:true,
   fetchImpl:async(url,options={})=>{
@@ -30,6 +30,8 @@ function harness(overrides={}){
   getDubbingTask:async input=>{calls.taskLookup.push(input);return {provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",state:"submitted",operation:"dubbing.language.create"};},
   recordDubbingSubmission:async input=>{calls.journal.push(input);return {created:true};},
   persistDubbingTask:async input=>{calls.persist.push(input);return {persisted:true};},
+  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:true};},
+  markDubbingState:async input=>{calls.states.push(input);return {updated:true};},
   rateCards:{
    "speech.generate":{"eleven_multilingual_v2":card("speech.generate","eleven_multilingual_v2")},
    "sound_effect.generate":{"eleven_text_to_sound_v3":card("sound_effect.generate","eleven_text_to_sound_v3")},
@@ -258,4 +260,27 @@ test("initial Dubbing v2 creation rejects a source asset from another tenant bef
  const {adapter,calls}=harness({resolveAuthorizedAsset:async()=>({authorized:true,ownerId:"other-owner",projectId,durationSeconds:4,mediaType:"audio/mpeg",downloadUrl:"https://storage.googleapis.com/private-bucket/audio.mp3"})});
  await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr"}),{code:"ELEVENLABS_SOURCE_ASSET_REQUIRED"});
  assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
+});
+
+
+test("language transcript reads return source/translation pairs and preserve provider revisions",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({source_language:"en",target_language:"fr",revision:4,segments:[{id:"segment_123",speaker_id:"speaker_0",start_s:0,end_s:1,source_text:"Hello",translation:"Bonjour"}]})};
+ }});
+ const result=await adapter.getDubbingLanguageTranscript({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId});
+ assert.equal(result.revision,4);assert.equal(result.segments[0].sourceText,"Hello");assert.equal(result.segments[0].translation,"Bonjour");
+ assert.match(calls.provider[0].url,/language\/lang_123456\/transcript$/);
+});
+test("dubbing completion privately ingests final audio and settles the exact additional-language operation",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  if(String(url).includes("storage.googleapis.com"))return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};
+  if(String(url).includes("/language/"))return {ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}})};
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"ready"})};
+ }});
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId});
+ assert.equal(result.status,"completed");assert.equal(result.assetId,"private-asset-1");assert.equal(result.settled,true);
+ assert.equal(calls.completionClaims.length,1);assert.equal(calls.ingest[0].operation,"dubbing.complete");
+ assert.equal(calls.settle[0].operation,"dubbing.language.create");assert.equal(calls.states.at(-1).state,"completed");
 });
