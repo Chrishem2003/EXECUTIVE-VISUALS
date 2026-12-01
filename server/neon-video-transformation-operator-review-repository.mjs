@@ -81,7 +81,7 @@ export function createNeonVideoTransformationOperatorReviewRepository({
         and not has_function_privilege('executive_visuals_worker_login','executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(uuid,uuid,uuid,uuid,text,text,text,bigint,text)','EXECUTE')
         and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
          where n.nspname='executive_visuals' and p.proname='register_video_transformation_submission_operator_review_evidence_v1'
-          and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting where setting like 'search_path=pg_catalog%pg_temp')
+          and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) as config(setting) where setting like 'search_path=pg_catalog%pg_temp')
           and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl where acl.grantee=0 and acl.privilege_type='EXECUTE'))
        else false end as register_evidence_ready,
       exists(select 1 from pg_trigger where tgrelid='executive_visuals.video_transformation_submission_operator_reviews'::regclass
