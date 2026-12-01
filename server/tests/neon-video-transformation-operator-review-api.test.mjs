@@ -16,6 +16,7 @@ function fixture({ready=true,verify=true}={}){
   return{
    checkReadiness:async()=>({ready}),
    registerEvidence:async args=>{calls.push({type:"registerEvidence",args});return{evidenceId:args.evidenceId,evidenceReference:"neon-evidence://"+args.evidenceId,objectPath:args.objectPath,contentType:args.contentType,byteSize:args.byteSize,sha256:args.sha256};},
+   getEvidence:async args=>{calls.push({type:"getEvidence",args});return{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64)};},
    listReviews:async args=>{calls.push({type:"list",args});return[{review_id:"review-1"}];},
    listCandidates:async args=>{calls.push({type:"candidates",args});return[{receipt_id:"receipt-1"}];},
    openReview:async args=>{calls.push({type:"open",args});return{reviewId:"review-1",status:"pending",replayed:false};},
@@ -70,7 +71,7 @@ test("lists ambiguous submission candidates through the same request-scoped auth
 
 test("uploads, reads back and hashes private evidence before registering its immutable reference",async()=>{
  const {api,calls}=fixture();const authorizeOperator=async()=>true;
- const bytes=new Uint8Array([1,2,3,4,5]);
+ const bytes=new Uint8Array([137,80,78,71,13,10,26,10]);
  const result=await api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
   authorizeOperator,receiptId:"22222222-2222-4222-8222-222222222222",purpose:"opening",bytes,contentType:"image/png"});
  assert.match(result.evidenceReference,/^neon-evidence:\/\/[0-9a-f-]{36}$/);
@@ -95,8 +96,26 @@ test("removes unregistered objects when read-back verification detects altered b
  const {api,calls}=fixture({verify:false});
  await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
   authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
-  purpose:"opening",bytes:new Uint8Array([1,2,3]),contentType:"image/png"}),
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
   error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
  assert.equal(calls.some(x=>x.type==="remove"),true);
  assert.equal(calls.some(x=>x.type==="registerEvidence"),false);
+});
+
+test("issues a short-lived private viewing URL only after evidence read authorization",async()=>{
+ const {api,calls}=fixture();const authorizeOperator=async()=>true;
+ const result=await api.createEvidenceViewUrl({actorId:"22222222-2222-4222-8222-222222222222",
+  authorizeOperator,evidenceId:"44444444-4444-4444-8444-444444444444"});
+ assert.equal(result.signedUrl,"https://private.example/signed");
+ assert.equal(result.expiresInSeconds,300);
+ assert.equal(calls.find(x=>x.type==="getEvidence").args.actorId,"22222222-2222-4222-8222-222222222222");
+});
+
+test("rejects forged MIME declarations before any object storage write",async()=>{
+ const {api,calls}=fixture();
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([1,2,3,4]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+ assert.equal(calls.some(x=>x.type==="upload"),false);
 });
