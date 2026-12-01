@@ -86,6 +86,13 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length>5)
     throw fail("Aleph 2.0 accepts at most five keyframe images.","RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED");
    const sourceEnvelope=validateAleph2SourceEnvelope(prepared,request);
+   // Aleph 2.0 edits the supplied source clip. The approved plan's duration
+   // therefore has to reserve the same whole-second billing envelope as the
+   // independently probed source, before any ephemeral upload or provider POST.
+   const approvedDuration=Number(request.durationSeconds);
+   if(!Number.isFinite(approvedDuration)||approvedDuration<2||approvedDuration>30||
+      Math.ceil(approvedDuration)!==Math.ceil(sourceEnvelope.durationSeconds))
+    throw fail("The approved Aleph 2.0 quote does not cover the probed source duration; re-quote and re-approve before submission.","RUNWAY_ALEPH2_APPROVED_QUOTE_DURATION_MISMATCH");
    const input={
     provider:"runway",model:"aleph2",operation:"video-to-video",
     prompt:request.prompt,durationSeconds:sourceEnvelope.durationSeconds,

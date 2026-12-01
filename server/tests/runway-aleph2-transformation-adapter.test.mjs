@@ -44,6 +44,22 @@ test("enforces Aleph 2.0 source duration, frame-rate and resolution limits befor
  await assert.rejects(()=>submit({durationSeconds:8,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED"});
  assert.equal(calls.filter(call=>call[0]==="prepare").length,0,"invalid media must be rejected before ephemeral provider upload");
 });
+test("binds the approved Aleph quote to the independently probed source billing duration",async()=>{
+ const {adapter,calls}=fixture();
+ const base={prompt:"Preserve the shot",sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
+ const signal=new AbortController().signal;
+ await assert.rejects(()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8.01,fps:24,width:1920,height:1080}},
+  signal,request:{...base,durationSeconds:8}}),
+  {code:"RUNWAY_ALEPH2_APPROVED_QUOTE_DURATION_MISMATCH"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0,
+  "a quote that under-reserves the probed source must fail before ephemeral upload");
+ const accepted=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8.01,fps:24,width:1920,height:1080}},
+  signal,request:{...base,durationSeconds:8.5}});
+ assert.equal(accepted.taskId,"provider-task-1");
+ assert.equal(calls.find(call=>call[0]==="prepare")[1].durationSeconds,8.01,
+  "the provider request must use probed source duration, not the caller's estimate");
+});
+
 test("enforces the documented prompt and five-keyframe limits before provider upload",async()=>{
  const {adapter,calls}=fixture();
  const base={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"}};
