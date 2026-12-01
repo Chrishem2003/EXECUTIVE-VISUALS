@@ -19,7 +19,7 @@ function fixture({ready=true,verify=true,uploadError=null,removeError=null,clean
   return{
    checkReadiness:async()=>({ready}),
    registerEvidence:async args=>{calls.push({type:"registerEvidence",args});if(registerError)throw registerError;return{evidenceId:args.evidenceId,evidenceReference:"neon-evidence://"+args.evidenceId,objectPath:args.objectPath,contentType:args.contentType,byteSize:args.byteSize,sha256:args.sha256};},
-   getEvidence:async args=>{calls.push({type:"getEvidence",args});if(getEvidenceError)throw getEvidenceError;return typeof readEvidence==="function"?readEvidence(args):readEvidence||{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64),consumedAt:"2026-12-01T00:00:00Z"};},
+   getEvidence:async args=>{calls.push({type:"getEvidence",args});if(getEvidenceError)throw getEvidenceError;if(readEvidence===true){const registered=calls.find(x=>x.type==="registerEvidence").args;return{evidenceId:registered.evidenceId,receiptId:registered.receiptId,reviewId:registered.reviewId,purpose:registered.purpose,objectPath:registered.objectPath,contentType:registered.contentType,byteSize:registered.byteSize,sha256:registered.sha256,consumedAt:null};}return typeof readEvidence==="function"?readEvidence(args):readEvidence||{evidenceId:args.evidenceId,objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/file.png",contentType:"image/png",byteSize:8,sha256:"a".repeat(64),consumedAt:"2026-12-01T00:00:00Z"};},
    listReviews:async args=>{calls.push({type:"list",args});return[{review_id:"review-1"}];},
    listCandidates:async args=>{calls.push({type:"candidates",args});return[{receipt_id:"receipt-1"}];},
    openReview:async args=>{calls.push({type:"open",args});return{reviewId:"review-1",status:"pending",replayed:false};},
@@ -180,9 +180,7 @@ test("blocks evidence upload until durable cleanup queue and worker grants are r
 test("reconciles a lost registration response without deleting an object whose database commit succeeded",async()=>{
  const actorId="11111111-1111-4111-8111-111111111111",receiptId="22222222-2222-4222-8222-222222222222";
  const registerError=Object.assign(new Error("connection reset after commit"),{code:"ECONNRESET"});
- const {api,calls}=fixture({registerError,readEvidence:args=>({evidenceId:args.evidenceId,receiptId,reviewId:null,purpose:"opening",
-  objectPath:actorId+"/operator-reviews/"+receiptId+"/"+args.evidenceId+".png",contentType:"image/png",
-  byteSize:8,sha256:"a".repeat(64),consumedAt:null})});
+ const {api,calls}=fixture({registerError,readEvidence:true});
  const result=await api.uploadEvidence({actorId,authorizeOperator:async()=>true,receiptId,
   purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"});
  assert.match(result.evidenceReference,/^neon-evidence:\/\/[0-9a-f-]{36}$/);
