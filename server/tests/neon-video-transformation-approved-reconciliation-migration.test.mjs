@@ -15,8 +15,8 @@ test("reconciliation requires an approved provider-task-found review and the exa
 test("reconciliation serializes and rejects provider task ID collisions",()=>{
  assert.match(migration,/pg_advisory_xact_lock/);
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_PROVIDER_TASK_CONFLICT/);
- assert.match(migration,/provider=r\.provider and provider_task_id=review\.observed_provider_task_id/);
- assert.match(migration,/provider=r\.provider and provider_task_id=review\.observed_provider_task_id and id<>p_task_id/);
+ assert.match(migration,/receipt_row\.provider=r\.provider and receipt_row\.provider_task_id=review\.observed_provider_task_id/);
+ assert.match(migration,/receipt_row\.provider=r\.provider and receipt_row\.provider_task_id=review\.observed_provider_task_id[\s\S]*?receipt_row\.task_id<>p_task_id/);
 });
 
 test("reconciliation attaches the existing provider task to the original receipt and task",()=>{
