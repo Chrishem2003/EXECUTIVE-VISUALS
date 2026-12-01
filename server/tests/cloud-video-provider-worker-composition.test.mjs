@@ -154,9 +154,9 @@ test("registers Runway text and video-edit adapters only with explicit task-cost
       RUNWAY_API_KEY: "runway-test-key",
       RUNWAY_VIDEO_ALLOW_REMOTE: "false"
     },
-    resolveRunwayActualCost: async () => ({
+    resolveRunwayActualCost: Object.assign(async () => ({
       amount: 1, currency: "USD", evidenceReference: "test:runway-task-ledger"
-    }),
+    }), { assertAvailable: async () => true }),
     prepareRunwayInput: async () => ({}),
     resolveRunwaySourceMetadata: async () => ({})
   });
@@ -255,9 +255,9 @@ test("Aleph2 worker registration composes the built-in owner-scoped private sour
       RUNWAY_VIDEO_MODELS: "aleph2",
       RUNWAY_API_KEY: "runway-test-key"
     },
-    resolveRunwayActualCost: async () => ({
+    resolveRunwayActualCost: Object.assign(async () => ({
       amount: 1, currency: "USD", evidenceReference: "test:runway-task-ledger"
-    })
+    }), { assertAvailable: async () => true })
   });
   assert.ok(worker.listSupported().includes("runway:aleph2"));
 });
@@ -285,9 +285,9 @@ test("source-edit model registration composes server-side source metadata probin
       RUNWAY_VIDEO_MODELS: "aleph2",
       RUNWAY_API_KEY: "runway-test-key"
     },
-    resolveRunwayActualCost: async () => ({
+    resolveRunwayActualCost: Object.assign(async () => ({
       amount: 1, currency: "USD", evidenceReference: "test:runway-task-ledger"
-    })
+    }), { assertAvailable: async () => true })
   });
   assert.ok(worker.listSupported().includes("runway:aleph2"));
 });

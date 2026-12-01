@@ -111,6 +111,22 @@ test("maps queued, running and succeeded task states and exposes only HTTPS outp
   });
 });
 
+
+test("exposes API-project usage readiness for governed transformation preflight", async () => {
+  let checks = 0;
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    model: "aleph2",
+    assertActualCostReady: async () => { checks++; return true; }
+  });
+  assert.equal(await adapter.assertActualCostReady(), true);
+  assert.equal(checks, 1);
+  assert.throws(() => createRunwayCloudVideoAdapter({
+    ...base, model: "aleph2", assertActualCostReady: undefined,
+    resolveActualCost: async () => ({ amount: 1, currency: "USD", evidenceReference: "unverified" })
+  }), error => error.code === "RUNWAY_EXECUTION_GATES_MISSING");
+});
+
 test("requires authoritative task-level billing evidence and private ingestion", () => {
   assert.throws(() => createRunwayCloudVideoAdapter({ model: "gen4.5", apiKey: "key", enabled: true, allowRemote: true, ingestOutputs: async () => ({}) }), error => error.code === "RUNWAY_EXECUTION_GATES_MISSING");
   assert.throws(() => createRunwayCloudVideoAdapter({ model: "gen4.5", apiKey: "key", enabled: true, allowRemote: true, resolveActualCost: async () => ({}) }), error => error.code === "RUNWAY_EXECUTION_GATES_MISSING");
@@ -182,17 +198,41 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
   assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
-  const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  const usageTag = "evjob:497f6eca-6276-4993-bfeb-53cbbbba6f08";
+  const submitted = await adapter.submit({ ...prepared, runwayUsageTag: usageTag, outputFormat: "prores", proresProfile: "422 HQ" });
+  assert.equal(submitted.taskId, id);
+  assert.equal(submitted.status, "queued");
+  assert.equal(submitted.metadata.usageTag, usageTag);
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
     model: "aleph2", videoUri: "runway://ephemeral/asset-1",
     promptText: "Preserve the actor and camera motion; replace the background.",
     keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
-    outputFormat: "mp4"
+    outputFormat: "prores", proresProfile: "422 HQ"
   });
+  assert.equal(post.options.headers["X-Runway-Tags"], usageTag);
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);
+});
+
+
+test("requires a valid unique job tag and rejects unsupported Aleph output settings before network submission", async () => {
+  let calls = 0;
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base, model: "aleph2",
+    fetchImpl: async () => { calls++; return new Response(JSON.stringify({ id }), { status: 200 }); }
+  });
+  const common = {
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    prompt: "Edit the source", videoUri: "runway://ephemeral/source",
+    runwayUsageTag: "evjob:497f6eca-6276-4993-bfeb-53cbbbba6f08"
+  };
+  await assert.rejects(() => adapter.submit({ ...common, runwayUsageTag: "evjob:not-a-uuid" }), error => error.code === "RUNWAY_USAGE_TAG_REQUIRED");
+  await assert.rejects(() => adapter.submit({ ...common, outputFormat: "exr" }), error => error.code === "RUNWAY_INPUT_INVALID");
+  await assert.rejects(() => adapter.submit({ ...common, outputFormat: "png_sequence" }), error => error.code === "RUNWAY_INPUT_INVALID");
+  await assert.rejects(() => adapter.submit({ ...common, outputFormat: "prores", proresProfile: "bad-profile" }), error => error.code === "RUNWAY_INPUT_INVALID");
+  assert.equal(calls, 0);
 });
 
 test("video-to-video requires an owner-scoped input resolver and never accepts unresolved asset IDs", async () => {
