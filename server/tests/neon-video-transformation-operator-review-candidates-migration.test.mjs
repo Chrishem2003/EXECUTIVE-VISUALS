@@ -38,3 +38,8 @@ test("opens reviews with the same job-task-receipt lock order as the worker",()=
  assert.ok(jobLock>0&&taskLock>jobLock&&receiptLock>taskLock);
  assert.match(migration,/task_row\.provider is distinct from r\.provider or task_row\.model is distinct from r\.model/);
 });
+
+
+test("candidate discovery requires provider and model identity to match the durable task",()=>{
+ assert.match(migration,/task_row\.provider=receipt_row\.provider and task_row\.model=receipt_row\.model/);
+});
