@@ -128,10 +128,17 @@ export function renderAdminOperationsWorkspace(){
  '<div class="admin-ops-links"><button class="secondary" data-tab="finance">Open financial command centre</button><button class="secondary" data-tab="readiness">Open release readiness</button><button class="secondary" data-tab="engines">Open creative engines</button></div>';
 }
 export async function loadAdminOperationsWorkspace(){
- if(!isAdminOperationsAllowed()){state.error="Administrator access is required to load operations data.";state.loading=false;paint();return;}
+ if(!isAdminOperationsAllowed()&&!isOperatorReviewAllowed()){state.error="Administrator or operator access is required to load this workspace.";state.loading=false;paint();return;}
  const requestId=++refreshSequence;
  state.loading=true;state.error="";paint();
+ if(!isAdminOperationsAllowed()){
+  try{await refreshOperatorRecoveryQueue();}
+  catch(error){state.operatorReviewMessage=error instanceof Error?error.message:"Operator recovery queue unavailable.";}
+  finally{if(requestId===refreshSequence){state.loading=false;paint();}}
+  return;
+ }
  try{
+  await refreshOperatorRecoveryQueue().catch(error=>{state.operatorReviewMessage=error instanceof Error?error.message:"Operator recovery queue unavailable.";});
   const coreResults=await Promise.allSettled([
    apiRequest<{overview:Overview}>("/api/admin/operations/overview"),
    apiRequest<{users:UserRow[]}>("/api/admin/operations/users?limit=100&q="+encodeURIComponent(state.userQuery)),
