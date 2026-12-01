@@ -1353,7 +1353,8 @@ export function createAppServer() {
       }
       const operatorReviewRoot="/api/admin/operations/transformation-reviews";
       const operatorReviewEndpoint=path===operatorReviewRoot||path===operatorReviewRoot+"/candidates"||
-        path===operatorReviewRoot+"/evidence"||/^\\/api\\/admin\\/operations\\/transformation-reviews\\/[0-9a-f-]{36}\\/decision$/i.test(path);
+        path===operatorReviewRoot+"/evidence"||/^\/api\/admin\/operations\/transformation-reviews\/[0-9a-f-]{36}\/decision$/i.test(path)||
+        /^\/api\/admin\/operations\/transformation-reviews\/evidence\/[0-9a-f-]{36}$/i.test(path);
       const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test"||operatorReviewEndpoint;
       if((path.startsWith("/api/admin/")||path.startsWith("/api/finance/"))&&!hasDedicatedAdminGate&&!isPlatformAdministrator(user)){
         audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
@@ -1372,9 +1373,11 @@ export function createAppServer() {
         }
         const operatorReviewPath=operatorReviewRoot;
         const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
+        const operatorReviewEvidenceMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/evidence\/([0-9a-f-]{36})$/i);
         if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
            (path===operatorReviewPath+"/candidates"&&req.method==="GET")||
            (path===operatorReviewPath+"/evidence"&&req.method==="POST")||
+           (operatorReviewEvidenceMatch&&req.method==="GET")||
            (operatorReviewDecisionMatch&&req.method==="POST")){
           if(!neonTransformationOperatorReviewApi){
             fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
@@ -1394,7 +1397,7 @@ export function createAppServer() {
           }
           const authorizeOperator=async({actorId,operation})=>
             actorId===user.id&&(isPlatformOwnerIdentity(user)===true||Boolean(platformOperatorRole))&&isRecentPlatformAdminAal2(user)===true&&
-            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review","upload_submission_review_evidence"].includes(operation);
+            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review","upload_submission_review_evidence","read_submission_review_evidence"].includes(operation);
           const operatorReviewFailure=(error)=>{
             const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
             const status=error?.status||(
@@ -1406,6 +1409,20 @@ export function createAppServer() {
             fail(res,status,code,status>=500?"Operator recovery storage is unavailable or not ready.":error?.message||"Operator review request was rejected.");
           };
           try{
+            if(operatorReviewEvidenceMatch&&req.method==="GET"){
+              const evidence=await neonTransformationOperatorReviewApi.createEvidenceViewUrl({
+                actorId:user.id,authorizeOperator,evidenceId:operatorReviewEvidenceMatch[1]
+              });
+              res.writeHead(302,{"location":evidence.signedUrl,"cache-control":"no-store","referrer-policy":"no-referrer"});
+              res.end();return;
+            }
+            if(req.method==="POST"){
+              if(!rateAllowed("operator-review:"+user.id+":"+path,10,60000)){fail(res,429,"RATE_LIMITED","Too many operator recovery actions.");return;}
+              try{
+                const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();
+                assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});
+              }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+            }
             const body=req.method==="POST"?await readJson(req,path===operatorReviewPath+"/evidence"?12*1024*1024:32*1024):null;
             if(req.method==="POST"&&(!body||typeof body!=="object"||Array.isArray(body))){
               fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Operator review body must be a JSON object.");return;
