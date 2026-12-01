@@ -31,7 +31,8 @@ function fixture(overrides={}){
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
-  markSucceeded:async(_id,details)=>{calls.push(["succeeded",details]);return true;}
+  markSucceeded:async(_id,details)=>{calls.push(["succeeded",details]);return true;},
+  recordProviderEstimate:async(_id,amount)=>{calls.push(["provider-estimate",amount]);return true;}
  };
  const dependencies={
   plans:{get:async()=>plan},tasks,
@@ -56,6 +57,32 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+});
+
+test("records Runway estimatedCost before polling and blocks an estimate above the approved budget",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ const adapter=dependencies.adapters["test-adapter"];
+ adapter.requiresProviderEstimate=true;
+ adapter.submit=async()=>{calls.push("submit-with-estimate");return{taskId:"runway-task",estimatedCostCredits:224};};
+ adapter.cancel=async({taskId})=>{calls.push(["cancel",taskId]);return true;};
+ dependencies.plan.approval.approvedBudgetMicros=2_000_000;
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_ESTIMATE_EXCEEDS_BUDGET"});
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="provider-estimate"&&x[1]===2_240_000),true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="cancel"&&x[1]==="runway-task"),true);
+ assert.equal(calls.includes("poll"),false);
+ assert.equal(calls.includes("publish"),false);
+});
+
+test("quarantines a Runway task when the provider omits its own estimated cost",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ const adapter=dependencies.adapters["test-adapter"];
+ adapter.requiresProviderEstimate=true;
+ adapter.submit=async()=>({taskId:"runway-task",estimatedCostCredits:null});
+ adapter.cancel=async()=>{calls.push("cancel");return true;};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_ESTIMATE_MISSING"});
+ assert.equal(calls.includes("cancel"),true);
+ assert.equal(calls.includes("poll"),false);
+ assert.equal(calls.includes("publish"),false);
 });
 
 test("does not publish when visual QA does not pass",async()=>{
