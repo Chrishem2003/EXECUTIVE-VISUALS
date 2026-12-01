@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonVideoTransformationOperatorReviewApi} from "../neon-video-transformation-operator-review-api.mjs";
 
-function fixture({ready=true,verify=true,uploadError=null,removeError=null,cleanupError=null}={}){
+function fixture({ready=true,verify=true,uploadError=null,removeError=null,cleanupError=null,cleanupReady=true}={}){
  const calls=[];
  const runtime={
   storage:{
@@ -12,7 +12,7 @@ function fixture({ready=true,verify=true,uploadError=null,removeError=null,clean
    createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
    remove:async objectPath=>{calls.push({type:"remove",objectPath});if(removeError)throw removeError;return true;}
   },
-  createEvidenceCleanupRepository:()=>({enqueue:async args=>{calls.push({type:"cleanupEnqueue",args});if(cleanupError)throw cleanupError;return{cleanupId:"55555555-5555-4555-8555-555555555555",state:"pending"};}}),
+  createEvidenceCleanupRepository:()=>({checkReadiness:async()=>({ready:cleanupReady}),enqueue:async args=>{calls.push({type:"cleanupEnqueue",args});if(cleanupError)throw cleanupError;return{cleanupId:"55555555-5555-4555-8555-555555555555",state:"pending"};}}),
   createOperatorReviewRepository:({authorizeOperator})=>{
   calls.push({type:"repository",authorizeOperator});
   return{
@@ -165,4 +165,13 @@ test("fails explicitly when failed storage compensation cannot be persisted",asy
   authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
   purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
   error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
+});
+
+test("blocks evidence upload until durable cleanup queue and worker grants are ready",async()=>{
+ const {api,calls}=fixture({cleanupReady:false});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_NOT_READY");
+ assert.equal(calls.some(x=>x.type==="upload"),false);
 });
