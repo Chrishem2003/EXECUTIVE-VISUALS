@@ -16,6 +16,37 @@ alter table executive_visuals.video_transformation_submission_operator_review_ev
  add constraint ev_transform_operator_review_event_worker_id_check
  check(worker_id is null or char_length(btrim(worker_id)) between 1 and 128);
 
+-- Permit the one evidence-backed unknown -> submitted transition only inside the
+-- lease-fenced operator reconciliation RPC. All other terminal receipt transitions
+-- remain immutable.
+create or replace function executive_visuals.reject_video_transformation_submission_identity_mutation_v1()
+returns trigger language plpgsql set search_path=pg_catalog,executive_visuals as $function$
+begin
+ if new.id is distinct from old.id or new.job_id is distinct from old.job_id
+  or new.task_id is distinct from old.task_id or new.owner_id is distinct from old.owner_id
+  or new.project_id is distinct from old.project_id or new.provider is distinct from old.provider
+  or new.model is distinct from old.model or new.usage_tag is distinct from old.usage_tag
+  or new.idempotency_key is distinct from old.idempotency_key
+  or new.dispatch_started_at is distinct from old.dispatch_started_at then
+  raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_IDENTITY_IMMUTABLE';
+ end if;
+ if old.state='submitted' and (new.state is distinct from old.state or new.provider_task_id is distinct from old.provider_task_id
+  or new.provider_accepted_at is distinct from old.provider_accepted_at) then
+  raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_RECEIPT_IMMUTABLE';
+ end if;
+ if old.state in ('unknown','rejected') and new.state is distinct from old.state
+  and not (old.state='unknown' and new.state='submitted'
+   and current_setting('executive_visuals.operator_reconciliation',true)='on') then
+  raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_TERMINAL';
+ end if;
+ if new.state='submitted' and (new.provider_task_id is null or new.provider_accepted_at is null) then
+  raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_RECEIPT_INCOMPLETE';
+ end if;
+ new.updated_at:=clock_timestamp();
+ return new;
+end;
+$function$;
+
 create or replace function executive_visuals.reconcile_approved_video_transformation_submission_v1(
  p_job_id uuid,p_task_id uuid,p_worker_id text,p_lease_token uuid,p_owner_id uuid,p_project_id uuid
 ) returns table(reconciled boolean,receipt_id uuid,provider_task_id text,provider text,model text,replayed boolean)
@@ -86,9 +117,11 @@ begin
  end if;
 
  if r.state<>'submitted' then
+  if r.state='unknown' then perform set_config('executive_visuals.operator_reconciliation','on',true); end if;
   update executive_visuals.video_transformation_submission_receipts
    set state='submitted',provider_task_id=review.observed_provider_task_id,provider_accepted_at=clock_timestamp()
    where id=r.id;
+  if r.state='unknown' then perform set_config('executive_visuals.operator_reconciliation','off',true); end if;
  end if;
 
  if t.state in ('submitting','submission_unknown') then
