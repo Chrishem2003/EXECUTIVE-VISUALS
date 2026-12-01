@@ -23,7 +23,7 @@ export function buildTimelineClipEffects(metadata={}){
  const effects=metadata&&typeof metadata==="object"&&metadata.timelineEffects&&typeof metadata.timelineEffects==="object"?metadata.timelineEffects:{};
  const preScale=[],postScale=[];
  compileLayer(effects,preScale,postScale,"base");
- let layerCount=0;
+
  if(effects.layers!==undefined){
   if(!Array.isArray(effects.layers)||effects.layers.length>12)fail("A timeline clip can contain at most 12 effect layers.");
   const ids=new Set();
@@ -35,12 +35,11 @@ export function buildTimelineClipEffects(metadata={}){
    for(const [key,min,max] of [["brightness",-0.5,0.5],["contrast",0.5,2],["saturation",0,2],["denoise",0,10],["sharpen",0,1]]){
     if(typeof layer[key]!=="number"||!Number.isFinite(layer[key])||layer[key]<min||layer[key]>max)fail("Timeline effect layer "+key+" is outside its supported range.");
    }
-   layerCount++;
    if(layer.enabled)compileLayer(layer,preScale,postScale,layer.name);
   }
  }
  return Object.freeze({
   preScale:Object.freeze(preScale),postScale:Object.freeze(postScale),
-  enabled:preScale.length+postScale.length>0,layerCount
+  enabled:preScale.length+postScale.length>0
  });
 }
