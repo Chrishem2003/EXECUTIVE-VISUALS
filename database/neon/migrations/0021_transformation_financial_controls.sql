@@ -214,7 +214,7 @@ begin
  select * into bp from executive_visuals.video_generation_budget_policies
   where owner_id=j.owner_id and (project_id=j.project_id or project_id is null)
    and provider=cp.provider and model=cp.model
-  order by (project_id=j.project_id) desc limit 1 for update;
+  order by (project_id=j.project_id) desc nulls last limit 1 for update;
  if not found or not bp.enabled or bp.currency<>p.currency then
   raise exception 'VIDEO_TRANSFORMATION_PROVIDER_BUDGET_DISABLED_OR_MISSING';
  end if;
