@@ -98,12 +98,27 @@ export function createNeonVideoTransformationRepository({pool}={}){
     return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
-     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
+     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null,
+     providerStatus:persisted.providerStatus??null});
    },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
    async markSubmissionUnknown(taskId,details,lease){const changed=await transition(taskId,lease,"submission_unknown",details);if(changed)taskContext.delete(taskId);return changed;},
    markProcessing:(taskId,details,lease)=>transition(taskId,lease,"processing",details),
+   async recordTerminalCost(taskId,details,lease){
+    id(taskId,"Transformation task ID");
+    const context=taskContext.get(taskId);
+    if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)
+     throw fail("Terminal provider cost is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+    if(!Number.isSafeInteger(details?.actualCostMicros)||details.actualCostMicros<0||
+       details?.currency!=="USD"||typeof details?.costEvidenceId!=="string"||!details.costEvidenceId.trim()||
+       !["FAILED","CANCELED","CANCELLED"].includes(String(details?.providerStatus||"").toUpperCase()))
+     throw new Error("Terminal provider cost receipt is invalid.");
+    const result=await query("select executive_visuals.record_video_transformation_terminal_cost_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::bigint,$6,$7,$8) as recorded",
+     [taskId,context.jobId,context.workerId,context.leaseToken,details.actualCostMicros,details.currency,
+      details.costEvidenceId,String(details.providerStatus).toUpperCase()]);
+    return result.rows?.[0]?.recorded===true;
+   },
    async markFailed(taskId,details,lease){const changed=await transition(taskId,lease,"failed",details);if(changed)taskContext.delete(taskId);return changed;},
    async markSucceeded(taskId,details,lease){
     id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
@@ -119,7 +134,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
    }
   }),
   async checkReadiness(){
-   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready");
+   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.record_video_transformation_terminal_cost_v1(uuid,uuid,text,uuid,bigint,text,text,text)') is not null as terminal_cost_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready");
    const row=result.rows?.[0]||{};
    return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
   }
