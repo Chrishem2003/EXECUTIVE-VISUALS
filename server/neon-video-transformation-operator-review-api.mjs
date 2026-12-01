@@ -66,6 +66,11 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
    const cleanupRepository=typeof runtime.createEvidenceCleanupRepository==="function"
     ? runtime.createEvidenceCleanupRepository({authorizeOperator}) : null;
+   if(!cleanupRepository||typeof cleanupRepository.checkReadiness!=="function"||typeof cleanupRepository.enqueue!=="function")
+    throw fail("Durable private-evidence cleanup is not configured; evidence upload is blocked.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_NOT_READY");
+   const cleanupReadiness=await cleanupRepository.checkReadiness();
+   if(cleanupReadiness?.ready!==true)
+    throw fail("Durable private-evidence cleanup schema and API/worker grants must pass readiness before evidence upload.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_NOT_READY");
    let uploadAttempted=false,registered=false;
    try{
     const storageReadiness=await storage.checkReadiness();
