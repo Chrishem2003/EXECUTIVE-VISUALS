@@ -114,7 +114,7 @@ export function createCloudVideoTransformationExecutor({
     outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
     costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,
     provider:task.provider||adapter.provider||String(approval.adapterId).split(":")[0],
-    model:task.model||adapter.model||approval.capability,costEvidenceType:"provider_task_receipt",replayed:true};
+    model:task.model||adapter.model||approval.capability,costEvidenceType:adapter.costEvidenceType||"provider_task_receipt",replayed:true};
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
