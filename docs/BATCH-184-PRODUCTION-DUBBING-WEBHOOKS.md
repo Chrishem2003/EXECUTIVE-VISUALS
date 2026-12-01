@@ -43,7 +43,7 @@ Register the public HTTPS callback as \`https://<your-api-host>/api/webhooks/ele
 
 Migration \`0017_batch_184_elevenlabs_dubbing_webhook_inbox.sql\` adds the mapping trigger and private inbox. Apply it only to the isolated staging database after reviewing the migration and explicitly approving the operation. No migration was applied by this change.
 
-The API returns 202 only after Neon confirms the event is durably inserted. Duplicate deliveries return 202 with \`replayed=true\`. If signature validation or durable insertion fails, the endpoint returns a non-2xx response so the provider can retry.
+The API returns HTTP 200 only after Neon confirms the event is durably inserted. Duplicate deliveries return 202 with \`replayed=true\`. If signature validation or durable insertion fails, the endpoint returns a non-2xx response so the provider can retry.
 
 The worker module is \`server/elevenlabs-dubbing-webhook-worker.mjs\`; it can be hosted by the existing dedicated worker process once the complete ElevenLabs financial/private-audio adapter composition is supplied. It is not started by the API and no Render worker or provider execution gate was enabled in this batch.
 
