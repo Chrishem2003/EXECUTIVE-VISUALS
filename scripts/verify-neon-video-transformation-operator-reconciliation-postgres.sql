@@ -232,7 +232,7 @@ begin
   if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_OPENING_REQUIRED' then raise; end if;
  end;
 
- select * into opening_evidence from executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(
+ select * into opening_evidence from executive_visuals.register_video_transform_operator_evidence_v1(
   'f2000013-2000-4000-8000-000000000013',
   'f2000007-2000-4000-8000-000000000007',null,
   'f2000009-2000-4000-8000-000000000009','opening',
@@ -272,7 +272,7 @@ begin
   if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_DECISION_REQUIRED' then raise; end if;
  end;
 
- select * into decision_evidence from executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(
+ select * into decision_evidence from executive_visuals.register_video_transform_operator_evidence_v1(
   'f2000014-2000-4000-8000-000000000014',
   'f2000007-2000-4000-8000-000000000007',opened.review_id,
   'f200000a-2000-4000-8000-00000000000a','decision',
