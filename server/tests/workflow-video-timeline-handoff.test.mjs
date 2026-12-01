@@ -118,10 +118,21 @@ test("workflow dubbing insertion validates media, locale, source references and 
  const base=createTimeline("project-1","timeline-1","Localized master");
  const input=dubbingInput();
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,mediaType:"video/mp4"}),/audio assets/i);
+ assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,mediaType:"audio/mpeg"}),/matching filename extension/i);
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,name:"localized-fr.mp4"}),/audio assets/i);
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,locale:"not a locale"}),/BCP-47/i);
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,sourceAssetId:""}),/source asset/i);
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,durationSeconds:0}),/duration/i);
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,startSeconds:-1}),/timeline start/i);
  assert.throws(()=>insertWorkflowDubbingAsset(base,{...input,mediaType:undefined}),/audio assets/i);
+});
+
+
+test("workflow dubbing insertion keeps similar locale tags on separate audio lanes",()=>{
+ const base=createTimeline("project-1","timeline-1","Localized master");
+ const regional=insertWorkflowDubbingAsset(base,dubbingInput({id:"dub-regional",locale:"fr-FR",newTrackId:"track-regional"}));
+ const language=insertWorkflowDubbingAsset(regional,dubbingInput({id:"dub-language",locale:"fr",newTrackId:"track-language"}));
+ assert.equal(language.tracks.length,2);
+ assert.equal(language.tracks[0].name,"Dubbed Audio · fr-FR");
+ assert.equal(language.tracks[1].name,"Dubbed Audio · fr");
 });
