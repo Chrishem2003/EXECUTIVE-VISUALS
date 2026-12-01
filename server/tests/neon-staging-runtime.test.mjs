@@ -538,7 +538,7 @@ test("exposes a request-scoped operator review repository without exposing the N
  const runtime=await createNeonStagingRuntime({env,pool});
  let authorization;
  const repository=runtime.createOperatorReviewRepository({authorizeOperator:async context=>{authorization=context;return true;}});
- const cleanupRepository=runtime.createEvidenceCleanupRepository();
+ const cleanupRepository=runtime.createEvidenceCleanupRepository({authorizeOperator:async()=>true});
  assert.equal(typeof cleanupRepository.enqueue,"function");
  const result=await repository.openReview({
   receiptId:"11111111-1111-4111-8111-111111111111",
