@@ -171,6 +171,29 @@ begin
 end;
 $function$;
 
+create or replace function executive_visuals.get_video_transformation_operator_absence_readiness_v1()
+returns table(absence_resolution_rpc_ready boolean,worker_only_grant_ready boolean,
+ absence_event_type_ready boolean,unsubmitted_credit_release_ready boolean)
+language sql stable security definer set search_path=pg_catalog,executive_visuals as $function$
+ select
+  to_regprocedure('executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)') is not null,
+  has_function_privilege('executive_visuals_worker_login',
+   'executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)','EXECUTE')
+   and not has_function_privilege('executive_visuals_api_login',
+   'executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)','EXECUTE'),
+  exists(select 1 from pg_constraint where conrelid='executive_visuals.video_transformation_submission_operator_review_events'::regclass
+   and conname='ev_transform_operator_review_event_type_check'
+   and pg_get_constraintdef(oid) like '%absence_resolved%'),
+  to_regprocedure('executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)') is not null
+   and has_function_privilege('executive_visuals_worker_login',
+   'executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE');
+$function$;
+
+revoke all on function executive_visuals.get_video_transformation_operator_absence_readiness_v1()
+ from public,executive_visuals_api_login,executive_visuals_worker_login;
+grant execute on function executive_visuals.get_video_transformation_operator_absence_readiness_v1()
+ to executive_visuals_worker_login;
+
 revoke all on function executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)
  from public,executive_visuals_api_login,executive_visuals_worker_login;
 grant execute on function executive_visuals.resolve_approved_video_transformation_provider_absence_v1(uuid,uuid,text,uuid,uuid,uuid)
