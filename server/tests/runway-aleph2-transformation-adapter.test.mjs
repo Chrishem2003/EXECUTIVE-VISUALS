@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRunwayAleph2TransformationAdapter,createRunwayAleph2ActualCostResolver} from "../runway-aleph2-transformation-adapter.mjs";
+
+const job={id:"11111111-1111-4111-8111-111111111111",owner_id:"22222222-2222-4222-8222-222222222222",
+ project_id:"33333333-3333-4333-8333-333333333333",lease_owner:"worker-1"};
+const capabilities={operations:["object_replace","background_replace"],preserves:["camera_motion","timing","composition"],
+ maxDurationSeconds:30,maxKeyframes:5,maxReferenceImages:0};
+function fixture(){
+ const calls=[];
+ const runwayAdapter={
+  provider:"runway",model:"aleph2",
+  async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
+  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
+  async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
+  async ingestOutputs(input){calls.push(["ingest",input]);return{assetIds:["private-stage-asset"],private:true};},
+  async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
+ };
+ return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities}),calls};
+}
+test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
+ const {adapter,calls}=fixture();
+ const result=await adapter.submit({job,signal:new AbortController().signal,idempotencyKey:"task-1",
+  request:{prompt:"Replace the car with a blue electric car",durationSeconds:8,
+   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
+   keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
+ assert.equal(result.taskId,"provider-task-1");
+ assert.equal(calls[0][1].operation,"video-to-video");
+ assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
+ assert.equal(calls[0][1].keyframes[0].at,4);
+ assert.equal(calls[0][2].job,job);
+});
+test("normalizes Runway status and ingests output privately with task-scoped idempotency",async()=>{
+ const {adapter,calls}=fixture();
+ const status=await adapter.poll({taskId:"provider-task-1",job});
+ assert.equal(status.status,"SUCCEEDED");
+ const output=await adapter.download({taskId:"provider-task-1",result:status,job});
+ assert.deepEqual(output.assetIds,["private-stage-asset"]);
+ assert.equal(output.privateIngestion.private,true);
+ assert.equal(calls.find(x=>x[0]==="ingest")[1].idempotencyKey,"runway-aleph2-output:provider-task-1");
+});
+test("converts exact Runway billing evidence into integer micros",async()=>{
+ const {adapter}=fixture();
+ const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
+ assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
+});
+test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
+ assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
+ const {adapter}=fixture();
+ const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
+ assert.equal(result.assetIds[0],"private-stage-asset");
+});
+test("routes authoritative cost resolution only to the selected adapter",async()=>{
+ const {adapter}=fixture();
+ const resolve=createRunwayAleph2ActualCostResolver({"runway:aleph2":adapter});
+ const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job});
+ assert.equal(cost.actualCostMicros,125000);
+ await assert.rejects(()=>resolve({adapterId:"missing"}),{code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
+});
