@@ -178,7 +178,7 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(financeSql,/generation_refund/);
  assert.match(financeSql,/video_generation_cost_ledger/);
  assert.match(financeSql,/set search_path=pg_catalog,executive_visuals/);
- assert.match(financeSql,/revoke all on executive_visuals\.video_transformation_financial_reservations/);
+ assert.match(financeSql,/revoke all on executive_visuals\.video_transformation_credit_policies,[\s\S]*video_transformation_financial_reservations/);
  assert.doesNotMatch(financeSql,/drop table|truncate|delete from/i);
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
