@@ -35,4 +35,4 @@ The API only creates immutable review records and decisions. It never calls a pr
 
 ## Migration
 
-`0027_operator_review_api_search_path_hardening.sql` is source-controlled only. It has not been applied to any database. Apply only to isolated Neon staging after explicit approval.
+`0027_operator_review_api_search_path_hardening.sql` and `0028_operator_review_candidate_discovery.sql` are source-controlled only. Neither has been applied to any database. Apply only to isolated Neon staging after explicit approval.
