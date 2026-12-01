@@ -38,7 +38,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
  return Object.freeze({
   id,provider:"runway",model:"aleph2",capabilities:declared,
   async preflight(context){return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});},
-  async submit({request,job,signal,idempotencyKey}={}){
+  async submit({request,prepared,job,signal,idempotencyKey}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
    const input={
@@ -49,13 +49,13 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
     idempotencyKey
    };
-   const prepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey});
-   if(!prepared||typeof prepared.videoUri!=="string"||!prepared.videoUri.startsWith("runway://"))
+   const providerPrepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey,prepared});
+   if(!providerPrepared||typeof providerPrepared.videoUri!=="string"||!providerPrepared.videoUri.startsWith("runway://"))
     throw fail("Runway Aleph2 source and keyframes were not securely prepared.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
-   if(keyframes.length&&(!Array.isArray(prepared.keyframes)||prepared.keyframes.length!==keyframes.length||
-      prepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
+   if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
+      providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(prepared,{job,signal,idempotencyKey});
+   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
@@ -113,5 +113,21 @@ export function createRunwayAleph2ActualCostResolver(adapters){
   const adapter=adapters[adapterId];
   if(typeof adapter?.resolveActualCost!=="function")throw fail("The selected adapter has no authoritative actual-cost resolver.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   return adapter.resolveActualCost(context);
+ };
+}
+
+export function createRunwayAleph2InputResolver(){
+ return async function resolveAleph2Input(input,{prepared,job}={}){
+  const source=prepared?.sourceVideo;
+  const frames=Array.isArray(prepared?.keyframes)?prepared.keyframes:[];
+  if(!job||!source||!(source.buffer instanceof Uint8Array)||source.buffer.byteLength<1||
+     typeof source.filename!=="string"||typeof source.mimeType!=="string"||!source.mimeType.startsWith("video/"))
+   throw fail("Runway Aleph2 requires owner-scoped private source bytes from the Neon media resolver.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+  const requested=Array.isArray(input?.keyframes)?input.keyframes:[];
+  if(frames.length!==requested.length||frames.some((frame,index)=>!(frame?.buffer instanceof Uint8Array)||
+     frame.buffer.byteLength<1||typeof frame.filename!=="string"||typeof frame.mimeType!=="string"||
+     !frame.mimeType.startsWith("image/")||frame.at!==requested[index].at))
+   throw fail("Runway Aleph2 keyframe bytes do not match the approved asset IDs and timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
+  return {sourceVideo:source,keyframes:frames};
  };
 }
