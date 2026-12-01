@@ -14,6 +14,11 @@ ALTER TABLE executive_visuals.provider_audio_submissions
   ADD COLUMN IF NOT EXISTS reconcile_lease_expires_at timestamptz;
 
 ALTER TABLE executive_visuals.provider_audio_submissions
+  DROP CONSTRAINT IF EXISTS provider_audio_submissions_check;
+ALTER TABLE executive_visuals.provider_audio_submissions
+  ADD CONSTRAINT provider_audio_submission_provider_project_check
+  CHECK (provider_language_id IS NULL OR provider_project_id IS NOT NULL);
+ALTER TABLE executive_visuals.provider_audio_submissions
   DROP CONSTRAINT IF EXISTS provider_audio_submissions_operation_check;
 ALTER TABLE executive_visuals.provider_audio_submissions
   ADD CONSTRAINT provider_audio_submissions_operation_check
@@ -228,7 +233,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_id uuid; v_inserted integer;
 BEGIN
- IF p_owner_id IS NULL OR p_project_scope_id IS NULL
+ IF p_owner_id IS NULL OR p_project_scope_id IS NULL OR p_operation IS NULL
   OR p_operation NOT IN ('dubbing.create','dubbing.language.create','dubbing.language.regenerate')
   OR p_request_hash IS NULL OR p_request_hash !~ '^[a-f0-9]{64}
  TO executive_visuals_api_login,executive_visuals_worker_login;
