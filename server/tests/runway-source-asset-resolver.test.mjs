@@ -78,6 +78,20 @@ test("Runway source preparation validates content type and byte length against a
   );
 });
 
+test("Aleph 2.0 source preparation includes FFprobe metadata for the durable transformation preflight", async () => {
+  const { resolver } = fixture();
+  const result = await resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    projectId: PROJECT, sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER } });
+  assert.equal(result.sourceMetadata.durationSeconds, 11.2);
+  assert.equal(result.sourceMetadata.frameCount, 336);
+  assert.equal(result.sourceMetadata.frameRate, 30);
+  assert.equal(result.sourceMetadata.width, 1920);
+  assert.equal(result.sourceMetadata.height, 1080);
+  assert.equal(result.sourceVideo.buffer.length, bytes.length);
+});
+
 test("Runway metadata resolver probes the private source and returns authoritative duration, frame count and dynamic range", async () => {
   const { resolver } = fixture();
   const result = await resolver.resolveMetadata({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET });
@@ -312,14 +326,17 @@ test("Runway source resolver normalizes failures raised after private download h
   );
 });
 
-test("Seedance and Kling video edits receive ffprobe metadata while legacy source operations remain probe-independent",async()=>{
- const seedance=fixture();
- const prepared=await seedance.resolver.prepare({provider:"runway",model:"seedance2_5",operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},{job:{owner_id:OWNER}});
- assert.equal(prepared.sourceMetadata.width,1920);
- assert.equal(prepared.sourceMetadata.height,1080);
- assert.equal(prepared.sourceMetadata.durationSeconds,11.2);
- const legacy=fixture({execFileImpl:()=>{throw new Error("legacy Aleph2 path must not probe");}});
- const old=await legacy.resolver.prepare({provider:"runway",model:"aleph2",operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},{job:{owner_id:OWNER}});
+test("Aleph, Seedance and Kling video edits receive ffprobe metadata while unrelated legacy profiles remain probe-independent",async()=>{
+ for(const model of ["aleph2","seedance2_5","kling_4"]){
+  const current=fixture();
+  const prepared=await current.resolver.prepare({provider:"runway",model,operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},{job:{owner_id:OWNER}});
+  assert.equal(prepared.sourceMetadata.width,1920);
+  assert.equal(prepared.sourceMetadata.height,1080);
+  assert.equal(prepared.sourceMetadata.durationSeconds,11.2);
+  assert.equal(prepared.sourceMetadata.frameRate,30);
+ }
+ const legacy=fixture({execFileImpl:()=>{throw new Error("unrelated legacy profile must not probe");}});
+ const old=await legacy.resolver.prepare({provider:"runway",model:"legacy-profile",operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},{job:{owner_id:OWNER}});
  assert.equal("sourceMetadata" in old,false);
 });
 
