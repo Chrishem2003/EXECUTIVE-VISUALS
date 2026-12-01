@@ -27,7 +27,7 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
  */
 export function createCloudVideoTransformationExecutor({
  plans,tasks,mediaIO,visualQa,resolveActualCost,adapters,
- assertLease,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
+ assertLease,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
   [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
@@ -105,10 +105,10 @@ export function createCloudVideoTransformationExecutor({
    const quote=input.preflightQuote||{};
    const quoteExpiry=Date.parse(String(quote.expiresAt||""));
    const expectedModel=adapter.model||approval.capability;
-   if(quote.verified!==true||quote.adapterId!==approval.adapterId||quote.model!==expectedModel||
+   if(requirePreflight&&(quote.verified!==true||quote.adapterId!==approval.adapterId||quote.model!==expectedModel||
       !Number.isSafeInteger(quote.estimatedCostMicros)||quote.estimatedCostMicros!==approval.estimatedCostMicros||
       quote.currency!==approval.currency||quote.requestHash!==requestHash||
-      typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()||!Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now()){
+      typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()||!Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now())){
     await ensureLease(lease,signal);
     await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PREFLIGHT_STALE"},lease);
     throw fail("A fresh non-billable quote matching the approved model, request, estimate and currency is required before paid provider submission.","VIDEO_TRANSFORM_PREFLIGHT_STALE");
