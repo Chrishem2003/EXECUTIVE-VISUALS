@@ -70,6 +70,7 @@ test("settles verified actual provider cost with the same customer-credit policy
  assert.equal(calls[0].values[6],1_500_000);
  assert.equal(calls[0].values[7],150);
  assert.equal(JSON.parse(calls[0].values[8]).providerTaskId,"provider-task-1");
+ assert.equal(JSON.parse(calls[0].values[8]).taskStatus,"succeeded");
  assert.equal(JSON.parse(calls[0].values[8]).customerCreditPolicyVersion,"neon-customer-credit-v1");
  assert.equal(JSON.parse(calls[0].values[8]).customerCreditsPerUsd,100);
 });
@@ -85,6 +86,16 @@ test("supports fully refunded provider cost as a zero-credit settlement",async()
  assert.equal(calls[0].values[7],0);
 });
 
+test("settles cancelled provider tasks with their verified final cost and an explicit terminal status",async()=>{
+ const {financials,calls}=fixture({"settle_video_transformation_customer_credits_v1":[{
+  settlement_id:settlementId,ledger_entry_id:ledgerId,balance:650,adjustment:200,replayed:false
+ }]});
+ const result=await financials.settle({job,taskId,providerTaskId:"provider-task-1",provider:"runway",model:"aleph2",
+  actualCostMicros:0,currency:"USD",evidenceReference:"cancelled-task-zero-cost",evidenceId:"cancelled-task-zero-cost",taskStatus:"cancelled",lease});
+ assert.equal(result.actualCredits,0);
+ assert.equal(JSON.parse(calls[0].values[8]).taskStatus,"cancelled");
+});
+
 test("releases only verified pre-submission reservations and never fabricates a refund",async()=>{
  const {financials,calls}=fixture({"release_unsubmitted_video_transformation_credits_v1":[{
   release_id:settlementId,released:true,balance:1000
@@ -98,7 +109,7 @@ test("releases only verified pre-submission reservations and never fabricates a 
 test("reports all required migration and RPC readiness signals",async()=>{
  const {financials}=fixture({"get_video_transformation_financial_readiness_v1":[{
   reservation_table_ready:true,cost_ledger_ready:true,settlement_receipt_ready:true,
-  reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true
+  reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true,terminal_cost_rpc_ready:true
  }]});
  const result=await financials.checkReadiness();
  assert.equal(result.ready,true);
