@@ -1332,6 +1332,24 @@ async function runAction(action:HTMLElement){
 
  if(!state.timeline)return;
  const trackId=action.dataset.track||"",clipId=action.dataset.clip||"";
+ if(type==="split-at-playhead"){
+  const track=state.timeline.tracks.find(item=>item.id===trackId),clip=track?.clips.find(item=>item.id===clipId);
+  if(track?.kind!=="video"||!clip||track.locked){state.message="Select an unlocked video clip before splitting a moment.";paint();return;}
+  const splitAt=Math.round(state.playheadFrame),start=frames(clip.timelineStart,state.timeline.frameRate.numerator/state.timeline.frameRate.denominator),end=start+frames(clip.duration,state.timeline.frameRate.numerator/state.timeline.frameRate.denominator);
+  if(splitAt<=start||splitAt>=end){state.message="Move the playhead strictly inside the selected clip before splitting it.";paint();return;}
+  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory,newClipId=crypto.randomUUID();
+  try{
+   recordUndo();state.timeline=splitClip(state.timeline,trackId,clipId,splitAt,newClipId);
+   state.selectedTrack=trackId;state.selectedClipId=newClipId;commitUndo("Split source at playhead for moment edit");
+   state.message="Moment isolated as a separate clip segment. Apply independent effects or create a variant without changing the source asset.";paint();
+   await persist();
+   state.message="Moment split and saved. The original media asset remains unchanged; Undo restores the unsplit clip.";
+  }catch(error){
+   state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();
+   state.message=error instanceof Error?error.message:"The selected moment could not be split.";
+  }
+  paint();return;
+ }
  if(type==="split"){
   recordUndo();const track=state.timeline.tracks.find(t=>t.id===trackId),clip=track?.clips.find(c=>c.id===clipId);if(!track||!clip){cancelPendingTimelineEdit();return;}
   const splitAt=Math.round(clip.timelineStart.value+clip.duration.value/2);
@@ -1911,6 +1929,39 @@ document.addEventListener("click",event=>{
  }
  const create=(event.target as HTMLElement).closest<HTMLElement>("[data-tl-create-cloud]");if(create){void createCloudTimeline().catch(error=>{state.message=error instanceof Error?error.message:"Cloud timeline creation failed.";paint();});return;}
  const target=event.target as HTMLElement;
+ const effectLayerAdd=target.closest<HTMLElement>("[data-tl-effect-layer-add]");
+ const effectLayerRemove=target.closest<HTMLElement>("[data-tl-effect-layer-remove]");
+ const effectLayerToggle=target.closest<HTMLElement>("[data-tl-effect-layer-toggle]");
+ if((effectLayerAdd||effectLayerRemove||effectLayerToggle)&&state.timeline){
+  const form=document.querySelector<HTMLFormElement>("#tl-clip-inspector"),track=state.timeline.tracks.find(item=>item.id===form?.dataset.track),clip=track?.clips.find(item=>item.id===form?.dataset.clip);
+  if(track?.kind!=="video"||!clip||track.locked){state.message="Select an unlocked video clip before changing its effect stack.";paint();return;}
+  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory;
+  try{
+   const current=normalizeTimelineEffectLayers(clip.metadata?.timelineEffects&&typeof clip.metadata.timelineEffects==="object"?(clip.metadata.timelineEffects as Record<string,unknown>).layers:[]);
+   let next=current,label="Update effect stack";
+   if(effectLayerAdd){
+    const select=form?.querySelector<HTMLSelectElement>("#tl-effect-layer-preset");
+    const preset=String(select?.value||"warm-film") as TimelineEffectPreset;
+    next=appendTimelineEffectLayer(current,createTimelineEffectLayer(crypto.randomUUID(),preset));
+    label="Add "+preset+" effect layer";
+   }else if(effectLayerRemove){
+    const id=String(effectLayerRemove.dataset.tlEffectLayerRemove||"");
+    next=removeTimelineEffectLayer(current,id);label="Remove effect layer";
+   }else if(effectLayerToggle){
+    const id=String(effectLayerToggle.dataset.tlEffectLayerToggle||"");
+    next=toggleTimelineEffectLayer(current,id);label="Toggle effect layer";
+   }
+   recordUndo();
+   clip.metadata={...clip.metadata,timelineEffects:{...((clip.metadata?.timelineEffects||{}) as Record<string,unknown>),layers:next}};
+   commitUndo(label);
+   state.message=label+" · saving timeline revision…";paint();
+   void persist().then(()=>{state.message="Effect stack saved. Every layer remains independently editable; the source asset is unchanged.";paint();}).catch(error=>{
+    state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();
+    state.message=error instanceof Error?error.message:"Effect stack could not be saved.";paint();
+   });
+  }catch(error){state.message=error instanceof Error?error.message:"Effect stack could not be updated.";paint();}
+  return;
+ }
  const speedAdd=target.closest<HTMLElement>("[data-tl-speed-add]");
  if(speedAdd&&state.timeline){
   const track=state.timeline.tracks.find(item=>item.clips.some(clip=>clip.id===speedAdd.dataset.clip)),clip=track?.clips.find(item=>item.id===speedAdd.dataset.clip);
