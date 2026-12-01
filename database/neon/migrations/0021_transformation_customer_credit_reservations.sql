@@ -76,6 +76,41 @@ drop trigger if exists ev_neon_transform_cost_immutable on executive_visuals.vid
 create trigger ev_neon_transform_cost_immutable before update or delete on executive_visuals.video_transformation_cost_ledger
  for each row execute function executive_visuals.reject_financial_ledger_mutation_v1();
 
+create or replace function executive_visuals.transition_video_transformation_task_v1(
+ p_task_id uuid,p_job_id uuid,p_worker_id text,p_lease_token uuid,p_expected_state text,p_next_state text,
+ p_provider_task_id text default null,p_provider text default null,p_model text default null,
+ p_error_code text default null,p_provider_status text default null
+) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformation_tasks%rowtype;
+begin
+ select * into j from executive_visuals.jobs where id=p_job_id and status='processing'
+  and lease_owner=p_worker_id and lease_token=p_lease_token and lease_expires_at>clock_timestamp() for update;
+ if not found then return false; end if;
+ select * into t from executive_visuals.video_transformation_tasks where id=p_task_id and job_id=p_job_id
+  and owner_id=j.owner_id and project_id=j.project_id for update;
+ if not found or t.state<>p_expected_state then return false; end if;
+ if not (
+  (p_expected_state='reserved' and p_next_state in ('submitting','failed')) or
+  (p_expected_state='submitting' and p_next_state in ('submitted','submission_unknown','failed')) or
+  (p_expected_state='submission_unknown' and p_next_state in ('submitted','failed')) or
+  (p_expected_state='submitted' and p_next_state in ('processing','failed')) or
+  (p_expected_state='processing' and p_next_state in ('processing','failed'))
+ ) then raise exception 'VIDEO_TRANSFORMATION_TASK_TRANSITION_INVALID' using errcode='22023'; end if;
+ if p_next_state='submitted' and (p_provider_task_id is null or char_length(p_provider_task_id) not between 1 and 240) then
+  raise exception 'VIDEO_TRANSFORMATION_PROVIDER_TASK_ID_INVALID' using errcode='22023';
+ end if;
+ update executive_visuals.video_transformation_tasks set state=p_next_state,
+  provider_task_id=coalesce(p_provider_task_id,provider_task_id),provider=coalesce(p_provider,provider),
+  model=coalesce(p_model,model),provider_status=case when p_provider_status is null then provider_status else left(p_provider_status,40) end,
+  error_code=case when p_error_code is null then error_code else left(p_error_code,100) end,
+  updated_at=clock_timestamp(),completed_at=case when p_next_state='failed' then clock_timestamp() else completed_at end
+ where id=p_task_id;
+ if p_next_state='failed' then
+  update executive_visuals.video_transformation_plans set status='failed',updated_at=clock_timestamp() where id=t.plan_id;
+ end if;
+ return true;
+end $;
+
 create or replace function executive_visuals.approve_video_transformation_plan_v2(
  p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
  p_currency text,p_adapter_id text,p_capability text,
