@@ -150,3 +150,12 @@ test("transcription is blocked when the provider result has no settlement receip
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:1}}},job,run}),error=>error.code==="WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
 });
+
+
+test("additional dubbing language workflow nodes require a settled reservation-backed provider task",async()=>{
+ const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async addDubbingLanguage(input){calls.push(input);return {provider:"elevenlabs",operation:"dubbing.language.create",status:"queued",projectId:"proj_123456",languageId:"lang_123456"};},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ const output=await execute({node:{id:"dub-fr",kind:"audio.dubbing.add_language",config:{providerProjectId:"proj_123456",sourceAssetId:assetId,targetLanguage:"fr",estimate:{maximumUsd:0.05}},outputs:[{id:"languageId"}]},job,run,idempotencyKey:"workflow:run-1:dub-fr"});
+ assert.equal(calls.length,1);assert.equal(calls[0].ownerId,ownerId);assert.equal(calls[0].projectId,projectId);assert.equal(calls[0].targetLanguage,"fr");
+ assert.equal(output.languageId,"lang_123456");assert.equal(output.status,"queued");assert.equal(output.operation,"dubbing.language.create");
+});
