@@ -41,7 +41,7 @@ export function createElevenLabsAudioAdapter({
  const assertEnabled=()=>{if(!enabled)throw fail("ElevenLabs audio is disabled.","ELEVENLABS_DISABLED");if(!allowRemote)throw fail("ElevenLabs remote execution requires explicit opt-in.","ELEVENLABS_REMOTE_DISABLED");if(!apiKey)throw fail("ElevenLabs server API key is not configured.","ELEVENLABS_CONFIGURATION_REQUIRED");};
  const request=async(path,{method="GET",body,headers={},signal,responseType="json"}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
-  const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});
+  const abort=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener("abort",abort,{once:true});
   try{
    let response;try{response=await fetchImpl(ORIGIN+path,{method,headers:{"xi-api-key":apiKey,...headers},...(body?{body}:{}),signal:controller.signal,redirect:"error"});}
    catch(e){if(e?.name==="AbortError")throw fail("ElevenLabs request timed out; reconcile before retrying.","ELEVENLABS_SUBMISSION_UNKNOWN");throw fail("ElevenLabs is temporarily unreachable.","ELEVENLABS_UNAVAILABLE");}
@@ -54,16 +54,17 @@ export function createElevenLabsAudioAdapter({
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
  const rateCardFor=(operation,model)=>rateCards?.[operation]?.[model]||rateCards?.[operation]||rateCard;
- async function execute({operation,input,estimate,run,usageFromResponse,ownerId,projectId}){
+ async function execute({operation,input,estimate,run,usageFromResponse,ownerId,projectId,idempotencyKey}){
   assertEnabled();
   const scope=requireScope(ownerId,projectId);
   const selectedRateCard=rateCardFor(operation,input?.modelId);
   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
    throw fail("A verified, versioned exact-operation ElevenLabs rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
-  const requestHash=sha({provider:"elevenlabs",operation,input,ownerId:scope.ownerId,projectId:scope.projectId,rateCardVersion:selectedRateCard.version});
+  const stableKey=typeof idempotencyKey==="string"&&idempotencyKey.trim()?bounded(idempotencyKey,200,"Idempotency key"):null;
+  const requestHash=sha({provider:"elevenlabs",operation,input,ownerId:scope.ownerId,projectId:scope.projectId,idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
   let reservation,providerCompleted=false;
   try{
-   reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,input,estimate,rateCard:selectedRateCard,...scope});
+   reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    const result=await run(reservation);
@@ -83,7 +84,7 @@ export function createElevenLabsAudioAdapter({
  }
  return Object.freeze({
   provider:"elevenlabs",
-  async generateSpeech({ownerId,projectId,text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={},estimate,signal}={}){
+  async generateSpeech({ownerId,projectId,text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={},estimate,signal,idempotencyKey}={}){
    assertEnabled();
    const scope=requireScope(ownerId,projectId);
    const content=bounded(text,50000,"Speech text");
@@ -93,18 +94,18 @@ export function createElevenLabsAudioAdapter({
     throw fail("The selected voice is not authorized for this project or lacks verified consent.","ELEVENLABS_VOICE_CONSENT_REQUIRED");
    if(!["eleven_multilingual_v2","eleven_flash_v2_5","eleven_turbo_v2_5","eleven_v3"].includes(modelId))
     throw fail("The selected ElevenLabs speech model is not in the server allowlist.","ELEVENLABS_MODEL_NOT_ALLOWED");
-   return execute({ownerId,projectId,operation:"speech.generate",input:{text:content,voiceId,modelId,outputFormat,settings},estimate,run:async()=>{
+   return execute({ownerId,projectId,idempotencyKey,operation:"speech.generate",input:{text:content,voiceId,modelId,outputFormat,settings},estimate,run:async()=>{
     const bytes=await request("/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format="+encodeURIComponent(outputFormat),{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text:content,model_id:modelId,voice_settings:settings}),signal,responseType:"bytes"});
     return {bytes,mimeType:outputFormat.startsWith("pcm")?"audio/pcm":"audio/mpeg",model:modelId,voiceId,receipt:null};
    },usageFromResponse:()=>({inputCharacters:content.length,billingUnit:"characters",modelId})});
   },
-  async generateSoundEffect({ownerId,projectId,prompt,durationSeconds,modelId="eleven_text_to_sound_v3",promptInfluence=0.3,estimate,signal}={}){
+  async generateSoundEffect({ownerId,projectId,prompt,durationSeconds,modelId="eleven_text_to_sound_v3",promptInfluence=0.3,estimate,signal,idempotencyKey}={}){
    assertEnabled();requireScope(ownerId,projectId);
    const text=bounded(prompt,2000,"Sound-effect prompt");
    if(durationSeconds!==undefined&&durationSeconds!==null&&(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30))throw fail("Sound-effect duration must be between 0.5 and 30 seconds when specified.","ELEVENLABS_INPUT_INVALID");
    if(modelId!=="eleven_text_to_sound_v3")throw fail("Only the current SFX v3 model is enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
    if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
-   return execute({ownerId,projectId,operation:"sound_effect.generate",input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async()=>{
+   return execute({ownerId,projectId,idempotencyKey,operation:"sound_effect.generate",input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async()=>{
     const response=await request("/v1/sound-generation",{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text,...(durationSeconds===undefined||durationSeconds===null?{}:{duration_seconds:durationSeconds}),model_id:modelId,prompt_influence:promptInfluence}),signal,responseType:"bytesWithHeaders"});
     return {bytes:response.bytes,responseHeaders:response.headers,mimeType:"audio/mpeg",model:modelId,receipt:null};
    },usageFromResponse:result=>{
@@ -113,7 +114,7 @@ export function createElevenLabsAudioAdapter({
     return {characterCost,billingUnit:"characters",durationSeconds:durationSeconds??null,modelId};
    }});
   },
-  async createDubbing({sourceAssetId,targetLanguage,sourceLanguage,ownerId,projectId,estimate,signal}={}){
+  async createDubbing({sourceAssetId,targetLanguage,sourceLanguage,ownerId,projectId,estimate,signal,idempotencyKey}={}){
    assertEnabled();
    const scope=requireScope(ownerId,projectId);
    const assetId=bounded(sourceAssetId,160,"Source asset ID"),target=bounded(targetLanguage,20,"Target language");
@@ -131,8 +132,9 @@ export function createElevenLabsAudioAdapter({
    const selectedRateCard=rateCardFor("dubbing.create","dubbing_v2");
    if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))throw fail("A verified, versioned ElevenLabs dubbing rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
    const input={sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,ownerId,projectId,sourceAudioSeconds};
-   const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,rateCardVersion:selectedRateCard.version});
-   const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,input,estimate,rateCard:selectedRateCard,...scope});
+   const stableKey=typeof idempotencyKey==="string"&&idempotencyKey.trim()?bounded(idempotencyKey,200,"Idempotency key"):null;
+   const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
+   const reservation=await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)throw fail("An approved quote and both reservations are required before dubbing.","ELEVENLABS_APPROVAL_REQUIRED");
    let providerCreated=false;
    try{
