@@ -1,5 +1,5 @@
 import {resolveNeonStagingIdentity} from "./neon-staging-identity.mjs";
-const ALLOWED_BRANCH_NAMES=new Set(["staging","executive-visuals-staging"]);
+const ALLOWED_BRANCH_NAMES=new Set(["staging"]);
 const RESOURCE_ID=/^[a-z0-9-]{1,60}$/;
 
 function add(blockers,code){if(!blockers.includes(code))blockers.push(code);}
