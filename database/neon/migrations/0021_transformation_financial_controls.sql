@@ -81,7 +81,8 @@ create table if not exists executive_visuals.video_transformation_financial_rese
  job_id uuid not null unique references executive_visuals.jobs(id) on delete restrict,
  owner_id uuid not null, project_id uuid not null, adapter_id text not null,
  budget_policy_id uuid not null references executive_visuals.video_generation_budget_policies(id) on delete restrict,
- provider text not null, model text not null, currency text not null check(currency ~ '^[A-Z]{3}
+ provider text not null, model text not null, currency text not null check(currency ~ '^[A-Z]{3}$'),
+ reserved_amount numeric(14,6) not null check(reserved_amount>0),
  actual_amount numeric(14,6) check(actual_amount is null or actual_amount>=0),
  reserved_credits bigint not null check(reserved_credits>0),
  credits_per_usd numeric(14,6) not null check(credits_per_usd>0 and credits_per_usd<=1000000),
