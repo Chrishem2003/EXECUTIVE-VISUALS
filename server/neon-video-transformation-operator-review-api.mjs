@@ -65,7 +65,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    const evidenceId=randomUUID();
    const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
    const cleanupRepository=typeof runtime.createEvidenceCleanupRepository==="function"
-    ? runtime.createEvidenceCleanupRepository() : null;
+    ? runtime.createEvidenceCleanupRepository({authorizeOperator}) : null;
    let uploadAttempted=false,registered=false;
    try{
     const storageReadiness=await storage.checkReadiness();
