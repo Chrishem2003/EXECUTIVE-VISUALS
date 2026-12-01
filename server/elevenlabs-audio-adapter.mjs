@@ -56,7 +56,6 @@ export function createElevenLabsAudioAdapter({
  const rateCardFor=(operation,model)=>rateCards?.[operation]?.[model]||rateCards?.[operation]||rateCard;
  async function executeTranscript({operation,input,estimate,run,usageFromResponse,ownerId,projectId,idempotencyKey}){
   assertEnabled();
-  if(typeof ingestPrivateAudio!=="function")throw fail("Audio generation requires a private output ingestor.","ELEVENLABS_PRIVATE_INGESTION_REQUIRED");
   const scope=requireScope(ownerId,projectId);
   const selectedRateCard=rateCardFor(operation,input?.modelId);
   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
@@ -102,6 +101,7 @@ export function createElevenLabsAudioAdapter({
  }
  async function execute({operation,input,estimate,run,usageFromResponse,ownerId,projectId,idempotencyKey}){
   assertEnabled();
+  if(typeof ingestPrivateAudio!=="function")throw fail("Audio generation requires a private output ingestor.","ELEVENLABS_PRIVATE_INGESTION_REQUIRED");
   const scope=requireScope(ownerId,projectId);
   const selectedRateCard=rateCardFor(operation,input?.modelId);
   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
