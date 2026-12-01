@@ -494,8 +494,10 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const storage={async checkReadiness(){return{ready:true};}};
  const enabledEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
   VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"};
+ const quoteCustomerCredits=Object.assign(({currency,amountMicros})=>Math.ceil(amountMicros*100/1000000),
+  {creditsPerUsd:100,policyVersion:"test-policy-v1"});
  const runtime=await createNeonStagingRuntime({env:enabledEnv,pool,storage,includeStorage:true,enableBatch178Persistence:false,
-  transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
+  quoteCustomerCredits,transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
   settleTransformationCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
