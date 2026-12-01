@@ -36,6 +36,6 @@ Coverage includes keyframe normalization, repository persistence, migration cont
 
 ## Release boundary
 
-Migration 0020 is committed to source control only; it has not been applied. The new endpoints remain gated by the existing authenticated Neon staging application dispatch. Provider execution still requires a separately configured worker, verified adapter, private media I/O, visual QA, authoritative actual-cost evidence and idempotent credit settlement.
+Migration 0020 is committed to source control only; it has not been applied. The new endpoints remain gated by the existing authenticated Neon staging application dispatch. Provider execution still requires a separately configured worker, verified adapter, private media I/O, visual QA, authoritative actual-cost evidence, a fresh matching preflight quote and idempotent credit settlement.
 
 No provider requests, credit charges, storage provisioning, secrets, paid infrastructure or production deployments are performed by this batch.
