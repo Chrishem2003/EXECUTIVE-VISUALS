@@ -34,6 +34,7 @@ on:
       - "server/tests/batch-178-core.test.mjs"
       - "scripts/verify-neon-dubbing-completion-leases-postgres.sql"
       - "scripts/verify-neon-video-transformations-postgres.sql"
+      - "scripts/verify-neon-video-transformation-submission.sql"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/runway-model-router-video-adapter.mjs"
@@ -212,6 +213,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0020_transformation_keyframes_api_lifecycle.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_video_transformation_financial_settlement.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_failed_transformation_cost_reconciliation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0023_transformation_submission_identity.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
       - name: Verify queued video cancellation and atomic verified-no-submission credit release
@@ -230,3 +232,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-dubbing-completion-leases-postgres.sql
       - name: Verify durable video transformation schema, tenant isolation and runtime grants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql
+      - name: Verify durable transformation submission identity, conflict receipts and least-privilege grants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-submission.sql
