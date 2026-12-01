@@ -193,6 +193,16 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
+    try{
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_unsubmitted_customer_credits"})===true){
+      const released=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
+      if(released?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:released.releaseId||null});
+     }
+    }catch{
+     const deferred=await queue.defer(job.id,workerId,job.lease_token,deferSeconds,{code:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED",message:"Customer-credit release could not be confirmed; retrying safely."});
+     if(deferred===true)return {claimed:true,finished:true,status:"queued",jobId:job.id,reason:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED"};
+     return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
+    }
     if(QUARANTINE.has(code)){
      const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{code,message});
      if(quarantined!==true)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
