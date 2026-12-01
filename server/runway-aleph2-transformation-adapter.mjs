@@ -82,38 +82,47 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    });
   },
   async submit({request,prepared,job,signal,idempotencyKey}={}){
-   if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
-   const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
-   if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
-    throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
-   if(keyframes.length>5)
-    throw fail("Aleph 2.0 accepts at most five keyframe images.","RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED");
-   if(request.outputFormat==="png_sequence")
-    throw fail("PNG-sequence output is not enabled until archive inspection and frame/audio publication are implemented.","RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED");
-   const sourceEnvelope=validateAleph2SourceEnvelope(prepared,request);
-   const input={
-    provider:"runway",model:"aleph2",operation:"video-to-video",
-    prompt:request.prompt,durationSeconds:sourceEnvelope.durationSeconds,
-    sourceMetadata:sourceEnvelope,
-    sourceVideoAssetId:request.sourceAsset?.id,
-    keyframeAssetIds:keyframes.map(frame=>frame.assetId),
-    keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
-    outputFormat:request.outputFormat||"mp4",
-    proresProfile:request.proresProfile||"4444",
-    idempotencyKey
-   };
-   const providerPrepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey,prepared});
-   if(!providerPrepared||typeof providerPrepared.videoUri!=="string"||!providerPrepared.videoUri.startsWith("runway://"))
-    throw fail("Runway Aleph2 source and keyframes were not securely prepared.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
-   if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
-      providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
-    throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit({
-    ...providerPrepared,
-    outputFormat:input.outputFormat,
-    proresProfile:input.proresProfile,
-    runwayUsageTag:runwayUsageTagForJob(job.id)
-   },{job,signal,idempotencyKey});
+   let generationPostStarted=false;
+   try{
+    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
+    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
+    if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
+     throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
+    if(keyframes.length>5)
+     throw fail("Aleph 2.0 accepts at most five keyframe images.","RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED");
+    if(request.outputFormat==="png_sequence")
+     throw fail("PNG-sequence output is not enabled until archive inspection and frame/audio publication are implemented.","RUNWAY_ALEPH2_OUTPUT_FORMAT_UNSUPPORTED");
+    const sourceEnvelope=validateAleph2SourceEnvelope(prepared,request);
+    const input={
+     provider:"runway",model:"aleph2",operation:"video-to-video",
+     prompt:request.prompt,durationSeconds:sourceEnvelope.durationSeconds,
+     sourceMetadata:sourceEnvelope,
+     sourceVideoAssetId:request.sourceAsset?.id,
+     keyframeAssetIds:keyframes.map(frame=>frame.assetId),
+     keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
+     outputFormat:request.outputFormat||"mp4",
+     proresProfile:request.proresProfile||"4444",
+     idempotencyKey
+    };
+    const providerPrepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey,prepared});
+    if(!providerPrepared||typeof providerPrepared.videoUri!=="string"||!providerPrepared.videoUri.startsWith("runway://"))
+     throw fail("Runway Aleph2 source and keyframes were not securely prepared.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
+       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
+     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
+    generationPostStarted=true;
+    return await runwayAdapter.submit({
+     ...providerPrepared,
+     outputFormat:input.outputFormat,
+     proresProfile:input.proresProfile,
+     runwayUsageTag:runwayUsageTagForJob(job.id)
+    },{job,signal,idempotencyKey});
+   }catch(error){
+    if(!generationPostStarted||error?.definitiveNoSubmission===true){
+     try{error.definitiveNoSubmission=true;}catch{}
+    }
+    throw error;
+   }
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
