@@ -72,6 +72,11 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
  assert.equal(output.privateObjects.length,1);
  assert.equal(output.privateObjects[0].private,true);
  assert.equal(calls.find(x=>x[0]==="ingest")[1].idempotencyKey,"runway-aleph2-output:provider-task-1");
+ const ingestionCall=calls.find(x=>x[0]==="ingest")[1];
+ assert.equal(ingestionCall.task.taskId,"provider-task-1");
+ assert.deepEqual(ingestionCall.task.outputUrls,["https://cdn.runway.example/output.mp4"]);
+ assert.equal(ingestionCall.input.provider,"runway");
+ assert.equal(ingestionCall.input.model,"aleph2");
 });
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter}=fixture();
