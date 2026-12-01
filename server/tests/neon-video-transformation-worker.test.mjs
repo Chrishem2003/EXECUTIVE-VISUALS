@@ -57,6 +57,7 @@ test("claims only video.transform jobs and finalizes private output after idempo
 });
 test("settles verified provider failure cost and refunds unused customer credits before failing the job",async()=>{
  const {worker,calls,deps}=fixture();
+ const activePlan=await deps.plans.get();activePlan.approval.approvedBudgetMicros=200000;
  const settlements=[];
  deps.tasks={reserveSubmission:async()=>({id:taskId,state:"reserved"}),markSubmitting:async()=>true,
   markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,markProcessing:async()=>true,
