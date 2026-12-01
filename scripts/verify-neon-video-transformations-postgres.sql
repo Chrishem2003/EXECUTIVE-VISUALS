@@ -61,5 +61,53 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE NOTICE 'Batch 190 transformation schema, least-privilege RPC grants and pinned search paths verified.';
+  IF to_regclass('executive_visuals.video_transformation_financial_reservations') IS NULL
+     OR to_regclass('executive_visuals.video_transformation_cost_ledger') IS NULL
+     OR to_regclass('executive_visuals.video_transformation_settlement_receipts') IS NULL
+     OR to_regprocedure('executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,bigint,bigint,text,jsonb)') IS NULL
+     OR to_regprocedure('executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,bigint,jsonb)') IS NULL
+     OR to_regprocedure('executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)') IS NULL THEN
+    RAISE EXCEPTION 'BATCH_200_TRANSFORMATION_FINANCIAL_SCHEMA_MISSING';
+  END IF;
+
+  IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_financial_reservations','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_financial_reservations','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_cost_ledger','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_cost_ledger','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_settlement_receipts','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_settlement_receipts','SELECT,INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'BATCH_200_FINANCIAL_TABLE_DIRECT_ACCESS_MUST_REMAIN_DENIED';
+  END IF;
+
+  IF NOT has_function_privilege('executive_visuals_worker_login',
+       'executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,bigint,bigint,text,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('executive_visuals_worker_login',
+       'executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,bigint,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('executive_visuals_worker_login',
+       'executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE')
+     OR has_function_privilege('executive_visuals_api_login',
+       'executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,bigint,bigint,text,jsonb)','EXECUTE')
+     OR has_function_privilege('executive_visuals_api_login',
+       'executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,bigint,jsonb)','EXECUTE')
+     OR has_function_privilege('executive_visuals_api_login',
+       'executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'BATCH_200_FINANCIAL_RPC_PRIVILEGE_BOUNDARY_INVALID';
+  END IF;
+
+  FOR fn IN
+    SELECT p.proname,p.proconfig FROM pg_proc p
+    JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='executive_visuals'
+      AND p.proname IN ('reserve_video_transformation_customer_credits_v1',
+        'settle_video_transformation_customer_credits_v1','release_unsubmitted_video_transformation_credits_v1',
+        'get_video_transformation_financial_readiness_v1')
+  LOOP
+    IF fn.proconfig IS NULL OR NOT EXISTS (
+      SELECT 1 FROM unnest(fn.proconfig) setting WHERE setting LIKE 'search_path=pg_catalog%'
+    ) THEN
+      RAISE EXCEPTION 'BATCH_200_FINANCIAL_FUNCTION_SEARCH_PATH_NOT_PINNED: %',fn.proname;
+    END IF;
+  END LOOP;
+
+  RAISE NOTICE 'Batches 190/200 transformation schema, wallet reservation, settlement, least-privilege RPC grants and pinned search paths verified.';
 END $$;
