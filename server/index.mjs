@@ -1241,7 +1241,7 @@ export function createAppServer() {
       if(path==="/api/me"&&req.method==="GET"){send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
       if(["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal"].includes(path)&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
-        const body=await readJson(req,32*1024);
+        const body=await readJson(req,path===operatorReviewPath+"/evidence"?12*1024*1024:32*1024);
         const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,idempotencyKey:String(req.headers["idempotency-key"]||"")});
         if(result.status<300&&result.body?.checkout)audit(db,user.id,"subscription.provider_checkout.created","subscription_payment",String(result.body?.checkout?.paymentId||"unknown"),{provider:result.body?.checkout?.provider||String(body.provider||"")});
         send(res,result.status,result.body,cors);return;
@@ -1371,6 +1371,7 @@ export function createAppServer() {
         const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
         if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
            (path===operatorReviewPath+"/candidates"&&req.method==="GET")||
+           (path===operatorReviewPath+"/evidence"&&req.method==="POST")||
            (operatorReviewDecisionMatch&&req.method==="POST")){
           if(!neonTransformationOperatorReviewApi){
             fail(res,503,"NEON_STAGING_RUNTIME_NOT_ENABLED","The isolated Neon staging operator-review API is not enabled.");return;
@@ -1381,7 +1382,7 @@ export function createAppServer() {
           }
           const authorizeOperator=async({actorId,operation})=>
             actorId===user.id&&isPlatformAdministrator(user)===true&&isRecentOwnerAal2(user)===true&&
-            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review"].includes(operation);
+            ["list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review","upload_submission_review_evidence"].includes(operation);
           const operatorReviewFailure=(error)=>{
             const code=String(error?.code||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_FAILED");
             const status=error?.status||(
@@ -1393,6 +1394,24 @@ export function createAppServer() {
             fail(res,status,code,status>=500?"Operator recovery storage is unavailable or not ready.":error?.message||"Operator review request was rejected.");
           };
           try{
+            if(path===operatorReviewPath+"/evidence"&&req.method==="POST"){
+              const allowed=new Set(["receiptId","reviewId","purpose","contentType","dataBase64"]);
+              if(Object.keys(body).some(key=>!allowed.has(key))||typeof body.dataBase64!=="string"||
+                 body.dataBase64.length>11184812||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.dataBase64)){
+                fail(res,400,"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID","Evidence upload must contain only a supported base64 file and its review scope.");return;
+              }
+              const bytes=Buffer.from(body.dataBase64,"base64");
+              if(bytes.length<1||bytes.length>8388608||bytes.toString("base64")!==body.dataBase64){
+                fail(res,413,"VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_SIZE_INVALID","Evidence must be a valid file no larger than 8 MiB.");return;
+              }
+              const evidence=await neonTransformationOperatorReviewApi.uploadEvidence({
+                actorId:user.id,authorizeOperator,receiptId:body.receiptId,reviewId:body.reviewId??null,
+                purpose:body.purpose,bytes,contentType:body.contentType
+              });
+              audit(db,user.id,"admin.transformation_review.evidence_uploaded","submission_review_evidence",evidence.evidenceId,
+                {receiptId:body.receiptId,purpose:body.purpose,contentType:evidence.contentType,byteSize:evidence.byteSize,sha256:evidence.sha256});
+              send(res,201,{evidence},cors);return;
+            }
             if(path===operatorReviewPath+"/candidates"&&req.method==="GET"){
               const limit=Number(url.searchParams.get("limit")||100);
               const candidates=await neonTransformationOperatorReviewApi.listCandidates({actorId:user.id,authorizeOperator,limit});
