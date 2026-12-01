@@ -591,6 +591,13 @@ export function createRunwayCloudVideoAdapter({
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
+        if (selectedModel === "aleph2") {
+          const credits = submitted?.estimatedCost?.credits;
+          return {
+            taskId: taskId(submitted.id), status: "queued",
+            estimatedCostCredits: Number.isSafeInteger(credits) && credits >= 0 ? credits : null
+          };
+        }
         return { taskId: taskId(submitted.id), status: "queued" };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
