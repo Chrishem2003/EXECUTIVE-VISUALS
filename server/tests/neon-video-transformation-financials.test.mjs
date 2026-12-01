@@ -89,7 +89,7 @@ test("releases only verified pre-submission reservations and never fabricates a 
  const {financials,calls}=fixture({"release_unsubmitted_video_transformation_credits_v1":[{
   release_id:settlementId,released:true,balance:1000
  }]});
- const result=await financials.releaseUnsubmitted({job,lease,code:"RUNWAY_REJECTED_BEFORE_TASK"});
+ const result=await financials.releaseVerified({job,lease,code:"RUNWAY_REJECTED_BEFORE_TASK"});
  assert.equal(result.released,true);
  assert.equal(result.releaseId,settlementId);
  assert.equal(JSON.parse(calls[0].values[5]).evidenceType,"verified_no_submission");
@@ -118,7 +118,7 @@ test("releases a failed task reservation only when final provider cost is exactl
   "release_unsubmitted_video_transformation_credits_v1":[{release_id:null,released:false,balance:800}],
   "release_zero_cost_failed_video_transformation_credits_v1":[{release_id:settlementId,released:true,balance:1000,replayed:false}]
  });
- const result=await financials.releaseUnsubmitted({job,lease,code:"VIDEO_TRANSFORM_PROVIDER_FAILED",taskId});
+ const result=await financials.releaseVerified({job,lease,code:"VIDEO_TRANSFORM_PROVIDER_FAILED",taskId});
  assert.equal(result.released,true);
  assert.equal(result.releaseId,settlementId);
  assert.equal(result.reason,"verified_zero_provider_cost");
