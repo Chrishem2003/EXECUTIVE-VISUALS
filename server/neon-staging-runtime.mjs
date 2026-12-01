@@ -57,6 +57,7 @@ export async function createNeonStagingRuntime({
   transformationWorkerId = null,
   transformationWorkerProcessOptions = {},
   onEvidenceCleanupEvent = () => {},
+  createEvidenceCleanupWorkerProcess = createCloudVideoWorkerProcess,
   fetchImpl = globalThis.fetch
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
@@ -170,7 +171,7 @@ export async function createNeonStagingRuntime({
       ? createNeonVideoTransformationEvidenceCleanupWorker({repository:evidenceCleanupRepository,storage,
           workerId:(workerId || "neon-staging") + "-evidence-cleanup"}) : null;
     const evidenceCleanupWorkerProcess = evidenceCleanupWorker
-      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: evidenceCleanupWorker, onEvent: onEvidenceCleanupEvent }) : null;
+      ? createEvidenceCleanupWorkerProcess({ ...workerProcessOptions, worker: evidenceCleanupWorker, onEvent: onEvidenceCleanupEvent }) : null;
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
