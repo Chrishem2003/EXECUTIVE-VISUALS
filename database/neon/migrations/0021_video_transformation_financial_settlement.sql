@@ -218,6 +218,10 @@ begin
   or p_actual_amount_micros>fr.reserved_amount_micros or p_actual_credits>fr.reserved_credits then
   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_MISMATCH';
  end if;
+ select * into policy_row from executive_visuals.video_generation_budget_policies where id=fr.policy_id for update;
+ if policy_row.id is null or policy_row.reserved_amount<fr.reserved_amount then
+  raise exception 'VIDEO_TRANSFORMATION_BUDGET_RESERVATION_CORRUPT';
+ end if;
  select * into prior from executive_visuals.video_transformation_settlement_receipts where job_id=p_job_id for update;
  if prior.id is not null then
   if prior.action<>'settled' or prior.actual_amount_micros<>p_actual_amount_micros
@@ -252,6 +256,8 @@ begin
   evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount_micros=p_actual_amount_micros,
   actual_credits=p_actual_credits,state='settled',settlement_evidence=p_evidence,settled_at=clock_timestamp() where id=fr.id;
+ update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount-fr.reserved_amount,
+  spent_amount=spent_amount+(p_actual_amount_micros::numeric/1000000),updated_at=clock_timestamp() where id=fr.policy_id;
  select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  return query select receipt_id,ledger_id,current_balance,delta,false;
 end $$;
@@ -288,6 +294,10 @@ begin
  end if;
  select * into cr from executive_visuals.billing_credit_reservations where id=fr.credit_reservation_id for update;
  if cr.id is null or cr.state<>'reserved' then raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_STATE_INVALID'; end if;
+ select * into policy_row from executive_visuals.video_generation_budget_policies where id=fr.policy_id for update;
+ if policy_row.id is null or policy_row.reserved_amount<fr.reserved_amount then
+  raise exception 'VIDEO_TRANSFORMATION_BUDGET_RESERVATION_CORRUPT';
+ end if;
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=p_owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
@@ -301,6 +311,9 @@ begin
   evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount_micros=0,
   actual_credits=0,state='released',settlement_evidence=p_evidence,settled_at=clock_timestamp() where id=fr.id;
+ update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount-fr.reserved_amount,updated_at=clock_timestamp()
+  where id=fr.policy_id;
+ delete from executive_visuals.video_generation_usage_reservations where job_id=p_job_id and capability='video.transform';
  select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  return query select receipt_id,true,current_balance;
 end $$;
