@@ -64,7 +64,7 @@ test("Neon worker refuses stale lease acknowledgements",async()=>{
 });
 test("repository composition requires the owner-scoped task operations",()=>{
  const eventRepository=createNeonElevenLabsDubbingEventRepository({pool:poolWith().pool});
- assert.throws(()=>composeNeonElevenLabsDubbingRepository({eventRepository,taskRepository:{}}),/findDubbingTaskByProviderIds/);
+ assert.throws(()=>composeNeonElevenLabsDubbingRepository({eventRepository,taskRepository:{}}),/recordDubbingSubmission/);
  const taskRepository=Object.fromEntries(["recordDubbingSubmission","persistDubbingTask","getDubbingTask","resolveDubbingProject","claimDubbingCompletion","markDubbingState","findDubbingTaskByProviderIds","markDubbingProjectState","markDubbingTaskState","claimDubbingReconciliationBatch","finishDubbingReconciliationTask"].map(name=>[name,async()=>{}]));
  assert.equal(typeof composeNeonElevenLabsDubbingRepository({eventRepository,taskRepository}).claimDubbingWebhookEvent,"function");
 });
