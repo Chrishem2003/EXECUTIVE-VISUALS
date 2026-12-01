@@ -109,7 +109,7 @@ export function createCloudVideoTransformationExecutor({
     submitted=await adapter.submit({request,prepared,signal,idempotencyKey:task.id});
    }catch(error){
     await ensureLease(lease,signal);
-    if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR"].includes(error?.code)){
+    if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN"].includes(error?.code)){
      if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease)!==true)throw fail("Could not persist ambiguous provider submission under the active lease.","CLOUD_WORKER_LEASE_LOST");
      throw fail("Provider submission may have been accepted. The task is held for reconciliation.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
     }
