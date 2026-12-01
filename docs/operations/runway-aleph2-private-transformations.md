@@ -36,7 +36,7 @@ submission time, and nets only the exact `taskId` charge/refund rows.
 
 - Model: Runway Aleph 2.0
 - Input: private MP4/MOV/WebM video, 2–30 seconds, maximum 1080p and 30 fps
-- Keyframes: up to five private JPEG, PNG, or WebP images with strictly increasing normalized timestamps
+- Keyframes: up to five private JPEG, PNG, or WebP images with strictly increasing normalized `at` positions (0–1), passed through using Runway's fractional-timeline field
 - Untimed reference-image lists: not supported by this adapter
 - Output: private MP4 only
 - Operations exposed by this adapter: object replacement, background replacement,
