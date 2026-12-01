@@ -1337,7 +1337,7 @@ async function runAction(action:HTMLElement){
   if(track?.kind!=="video"||!clip||track.locked){state.message="Select an unlocked video clip before splitting a moment.";paint();return;}
   const splitAt=Math.round(state.playheadFrame),frameRate=state.timeline.frameRate.numerator/state.timeline.frameRate.denominator,start=Math.round(clip.timelineStart.value/clip.timelineStart.rate*frameRate),end=start+Math.round(clip.duration.value/clip.duration.rate*frameRate);
   if(splitAt<=start||splitAt>=end){state.message="Move the playhead strictly inside the selected clip before splitting it.";paint();return;}
-  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory,newClipId=crypto.randomUUID();
+  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory,previousSelectedClipId=state.selectedClipId,previousSelectedTrack=state.selectedTrack,newClipId=crypto.randomUUID();
   try{
    recordUndo();state.timeline=splitClip(state.timeline,trackId,clipId,splitAt,newClipId);
    state.selectedTrack=trackId;state.selectedClipId=newClipId;commitUndo("Split source at playhead for moment edit");
@@ -1345,7 +1345,7 @@ async function runAction(action:HTMLElement){
    await persist();
    state.message="Moment split and saved. The original media asset remains unchanged; Undo restores the unsplit clip.";
   }catch(error){
-   state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();
+   state.timeline=previous;state.timelineHistory=previousHistory;state.selectedClipId=previousSelectedClipId;state.selectedTrack=previousSelectedTrack;cancelPendingTimelineEdit();
    state.message=error instanceof Error?error.message:"The selected moment could not be split.";
   }
   paint();return;
