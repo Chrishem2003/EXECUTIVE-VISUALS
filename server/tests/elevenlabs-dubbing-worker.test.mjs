@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import {
  createElevenLabsDubbingWebhookHandler,
  createElevenLabsDubbingWorker,
+ handleElevenLabsDubbingWebhookRequest,
  verifyElevenLabsWebhook
 } from "../elevenlabs-dubbing-worker.mjs";
 import { startElevenLabsDubbingWorker } from "../elevenlabs-dubbing-worker-supervisor.mjs";
@@ -158,4 +159,27 @@ test("runtime composition wires governed adapter and worker without enabling rem
  assert.equal(runtime.audioAdapter.provider,"elevenlabs");
  assert.equal(typeof runtime.worker.runEventCycle,"function");
  await assert.rejects(()=>runtime.audioAdapter.getDubbingStatus(providerProjectId,languageId,{ownerId,projectScopeId}),{code:"ELEVENLABS_DISABLED"});
+});
+
+
+test("raw-body HTTP adapter acknowledges a valid signed event without exposing provider payload data",async()=>{
+ const repository=eventRepository();
+ const handler=createElevenLabsDubbingWebhookHandler({secret,repository,nowSeconds:()=>nowSeconds});
+ const input=signed();
+ const req={headers:{"elevenlabs-signature":input.signature},async *[Symbol.asyncIterator](){yield input.rawBody;}};
+ const response={headers:null,status:null,body:null,writeHead(status,headers){this.status=status;this.headers=headers;},end(body){this.body=body;}};
+ const result=await handleElevenLabsDubbingWebhookRequest(req,response,{handler});
+ assert.equal(result.status,"queued");assert.equal(response.status,202);
+ assert.equal(JSON.parse(response.body).received,true);
+ assert.equal(response.headers["cache-control"],"no-store");
+});
+test("raw-body HTTP adapter rejects invalid signatures without acknowledging provider delivery",async()=>{
+ const repository=eventRepository();
+ const handler=createElevenLabsDubbingWebhookHandler({secret,repository,nowSeconds:()=>nowSeconds});
+ const input=signed();
+ const req={headers:{"elevenlabs-signature":"t=1800000000,v0="+"0".repeat(64)},async *[Symbol.asyncIterator](){yield input.rawBody;}};
+ const response={writeHead(status){this.status=status;},end(body){this.body=body;}};
+ const result=await handleElevenLabsDubbingWebhookRequest(req,response,{handler});
+ assert.equal(result.status,"rejected");assert.equal(response.status,401);
+ assert.equal(repository.events.length,0);
 });
