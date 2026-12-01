@@ -22,7 +22,7 @@ The unique job, task, usage-tag and provider/task constraints prevent accidental
 5. After the provider responds, the exact provider task ID is persisted with `record_video_transformation_provider_receipt_v1` before the task is advanced to `submitted`.
 6. Ambiguous outcomes are marked `unknown`; definite rejections are marked `rejected`. Neither can be silently replayed as a new provider request.
 
-A crash after intent creation but before the provider request can conservatively leave the task in `dispatching`. This is intentional: safety wins over automatic retry. The operator must establish that no provider task was created before any new billable attempt is authorized. A new attempt must have a new durable task and tag.
+A crash after the provider task receipt is committed but before the task row advances is recovered automatically: the next lease-fenced reservation reads the immutable receipt, checks that no conflict rows exist, and advances the task with the exact provider task ID. A crash after intent creation but before a provider receipt is committed can conservatively leave the task in `dispatching` or `unknown`. This is intentional: safety wins over automatic retry. The operator must establish that no provider task was created before any new billable attempt is authorized. A new attempt must have a new durable task and tag.
 
 ## Financial evidence
 
