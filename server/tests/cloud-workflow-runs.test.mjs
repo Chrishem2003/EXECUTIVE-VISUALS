@@ -92,3 +92,112 @@ test("workflow run repository maps RPC failures to stable error codes", async ()
     error => error.code === "WORKFLOW_RUN_SOURCE_REVISION_CONFLICT" && error.status === 409
   );
 });
+
+
+test("workflow run repository lists only rows in the authorized owner or project scope", async () => {
+  const requests = [];
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    authorize: async input => input.ownerId === ids.ownerId && input.projectId === ids.projectId && input.action === "read",
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return response([{
+        id: ids.runId, workflow_id: ids.workflowId, owner_id: ids.ownerId,
+        project_id: ids.projectId, job_id: ids.jobId, workflow_revision: 4,
+        snapshot_hash: "a".repeat(64), snapshot, status: "queued", error: null,
+        created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z", completed_at: null
+      }]);
+    }
+  });
+  const rows = await repository.list({ workflowId: ids.workflowId, ownerId: ids.ownerId, projectId: ids.projectId, limit: 20 });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, ids.runId);
+  assert.equal(rows[0].workflowRevision, 4);
+  const url = new URL(requests[0].url);
+  assert.equal(url.pathname, "/rest/v1/workflow_runs");
+  assert.equal(url.searchParams.get("workflow_id"), "eq." + ids.workflowId);
+  assert.equal(url.searchParams.get("project_id"), "eq." + ids.projectId);
+  assert.equal(url.searchParams.get("limit"), "20");
+  assert.equal(requests[0].options.method, "GET");
+  assert.equal(requests[0].options.headers["accept-profile"], "executive_visuals");
+});
+
+test("workflow run repository rejects unauthorized project reads before querying PostgreSQL", async () => {
+  let calls = 0;
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    authorize: async () => false,
+    fetchImpl: async () => { calls++; return response([]); }
+  });
+  await assert.rejects(
+    repository.list({ workflowId: ids.workflowId, ownerId: ids.ownerId, projectId: ids.projectId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_ACCESS_DENIED" && error.status === 403
+  );
+  await assert.rejects(
+    repository.get({ runId: ids.runId, ownerId: ids.ownerId, projectId: ids.projectId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_ACCESS_DENIED" && error.status === 403
+  );
+  assert.equal(calls, 0);
+});
+
+test("workflow run repository reads one run and its node execution evidence", async () => {
+  const requests = [];
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async url => {
+      requests.push(url);
+      if (url.includes("/workflow_runs?")) return response([{
+        id: ids.runId, workflow_id: ids.workflowId, owner_id: ids.ownerId,
+        project_id: null, job_id: ids.jobId, workflow_revision: 4,
+        snapshot_hash: "b".repeat(64), snapshot, status: "running", error: null,
+        created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:01:00Z", completed_at: null
+      }]);
+      return response([{
+        node_id: "n1", status: "completed", attempt: 2,
+        input: { prompt: "test" }, output: { assetId: "asset-1" }, error: null,
+        started_at: "2026-12-01T10:00:10Z", completed_at: "2026-12-01T10:00:30Z"
+      }]);
+    }
+  });
+  const run = await repository.get({ runId: ids.runId, ownerId: ids.ownerId });
+  assert.equal(run.id, ids.runId);
+  assert.equal(run.status, "running");
+  assert.deepEqual(run.nodes, [{
+    nodeId: "n1", status: "completed", attempt: 2,
+    input: { prompt: "test" }, output: { assetId: "asset-1" }, error: null,
+    startedAt: "2026-12-01T10:00:10Z", completedAt: "2026-12-01T10:00:30Z"
+  }]);
+  assert.equal(requests.length, 2);
+  assert.equal(new URL(requests[0]).searchParams.get("owner_id"), "eq." + ids.ownerId);
+  assert.equal(new URL(requests[1]).searchParams.get("run_id"), "eq." + ids.runId);
+});
+
+test("workflow run repository returns null for missing or cross-owner run IDs", async () => {
+  const repository = createCloudWorkflowRunRepository({ ...config, fetchImpl: async () => response([]) });
+  assert.equal(await repository.get({ runId: ids.runId, ownerId: ids.ownerId }), null);
+});
+
+test("workflow run repository validates list bounds and detects out-of-scope database rows", async () => {
+  let calls = 0;
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    fetchImpl: async () => {
+      calls++;
+      return response([{
+        id: ids.runId, workflow_id: ids.workflowId, owner_id: ids.ownerId,
+        project_id: ids.projectId, job_id: ids.jobId, workflow_revision: 1,
+        snapshot_hash: "a".repeat(64), snapshot, status: "queued", error: null,
+        created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z", completed_at: null
+      }]);
+    }
+  });
+  await assert.rejects(
+    repository.list({ workflowId: ids.workflowId, ownerId: ids.ownerId, limit: 101 }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_INVALID_LIMIT"
+  );
+  await assert.rejects(
+    repository.list({ workflowId: ids.workflowId, ownerId: ids.ownerId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_SCOPE_VIOLATION"
+  );
+  assert.equal(calls, 1);
+});
