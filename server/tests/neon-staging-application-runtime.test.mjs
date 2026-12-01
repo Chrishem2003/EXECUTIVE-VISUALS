@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonStagingApprovalDispatch} from "../neon-staging-application-runtime.mjs";
+import {approvedNeonStagingIdentity} from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv={
+  ...approvedNeonStagingIdentity,
   NEON_STAGING_APPLICATION_DISPATCH_ENABLED:"true",
   NEON_STAGING_RUNTIME_ENABLED:"true",
-  NEON_STAGING_BRANCH_NAME:"executive-visuals-staging",
   AUTH_MODE:"supabase",
   SUPABASE_URL:"https://auth.example.test",
   SUPABASE_PUBLISHABLE_KEY:"public-test-key",
@@ -18,7 +19,7 @@ function readyRuntime(){
     async factory(args){
       state.quote=args.quoteCustomerCredits;
       return {
-        backend:"neon-postgres",branch:"executive-visuals-staging",
+        backend:"neon-postgres",branch:"staging",
         async checkReadiness(){return{applicationDispatchReady:true,ready:true};},
         async close(){state.closed=true;},
         videoApprovals:{approvals:{register(){},enqueue(){}}}
@@ -95,4 +96,14 @@ test("rejects malformed runtime options before opening Neon connections",async()
   await assert.rejects(createNeonStagingApprovalDispatch({
     env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,runtimeOptions:null
   }),/runtime options/);
+});
+
+test("rejects the production-capable Neon project before composing application dispatch",async()=>{
+ let runtimeCalls=0;
+ await assert.rejects(createNeonStagingApprovalDispatch({
+  env:{...baseEnv,NEON_STAGING_PROJECT_ID:"dawn-credit-96457353",NEON_STAGING_BRANCH_ID:"br-cool-meadow-befe3yf4"},
+  db:{prepare(){}},canWriteProject:()=>true,
+  async createRuntime(){runtimeCalls++;return readyRuntime().factory({});}
+ }),/approved isolated project, branch, endpoint and database/);
+ assert.equal(runtimeCalls,0);
 });
