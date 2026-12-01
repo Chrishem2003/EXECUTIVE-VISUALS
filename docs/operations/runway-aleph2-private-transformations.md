@@ -30,7 +30,11 @@ that the linked Runway workspace usage endpoint is available; after success it
 reconciles the exact provider task, tool, transaction IDs, charges, and refunds.
 The integration reads the linked-workspace endpoint
 `GET /v1/organization/webapp/usage`, scopes the query to the durable provider
-submission time, and nets only the exact `taskId` charge/refund rows.
+submission time, and nets only the exact `taskId` charge/refund rows. Runway
+documents this linked-workspace reporting capability for Enterprise
+organizations; the real endpoint must return an authorized response before
+preflight or submission is permitted. A missing entitlement or denied response
+keeps the worker fail-closed.
 
 ## Current supported envelope
 
