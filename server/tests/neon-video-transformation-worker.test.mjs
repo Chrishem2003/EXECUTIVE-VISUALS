@@ -77,6 +77,20 @@ test("reserves customer credits before any provider submission and blocks when t
  assert.equal(blocked.calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
 });
 
+
+test("releases a reserved customer-credit balance when terminal pre-submission validation fails",async()=>{
+ const {deps,calls}=fixture();
+ let reads=0;
+ const originalPlan=deps.plans.get;
+ deps.plans.get=async(...args)=>{reads++;if(reads===1)return originalPlan(...args);throw Object.assign(new Error("plan changed before execution"),{code:"TRANSFORMATION_PLAN_SCOPE_INVALID"});};
+ const active=createNeonVideoTransformationWorker(deps);
+ const result=await active.runCycle();
+ assert.equal(result.status,"blocked");
+ const release=calls.find(x=>x[0]==="release-credits");
+ assert.ok(release);
+ assert.equal(release[1].evidence.evidenceType,"verified_no_submission");
+});
+
 test("quarantines ambiguous provider submissions and never retries the paid request",async()=>{
  const {worker,calls,deps}=fixture();
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
