@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonVideoTransformationOperatorReviewApi} from "../neon-video-transformation-operator-review-api.mjs";
 
-function fixture({ready=true,verify=true,uploadError=null}={}){
+function fixture({ready=true,verify=true,uploadError=null,removeError=null,cleanupError=null}={}){
  const calls=[];
  const runtime={
   storage:{
@@ -10,9 +10,9 @@ function fixture({ready=true,verify=true,uploadError=null}={}){
    upload:async(objectPath,bytes,contentType)=>{calls.push({type:"upload",objectPath,size:bytes.byteLength,contentType});if(uploadError)throw uploadError;},
    verifyObject:async(objectPath,expected)=>{calls.push({type:"verify",objectPath,expected});return verify?{size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType}:{size:expected.expectedSize,sha256:"0".repeat(64),contentType:expected.contentType};},
    createSignedUrl:async objectPath=>{calls.push({type:"sign",objectPath});return "https://private.example/signed";},
-   remove:async objectPath=>{calls.push({type:"remove",objectPath});return true;}
+   remove:async objectPath=>{calls.push({type:"remove",objectPath});if(removeError)throw removeError;return true;}
   },
-  createOperatorReviewRepository:({authorizeOperator})=>{
+  createEvidenceCleanupRepository:()=>({enqueue:async args=>{calls.push({type:"cleanupEnqueue",args});if(cleanupError)throw cleanupError;return{cleanupId:"55555555-5555-4555-8555-555555555555",state:"pending"};}}),\n  createOperatorReviewRepository:({authorizeOperator})=>{
   calls.push({type:"repository",authorizeOperator});
   return{
    checkReadiness:async()=>({ready}),
@@ -143,4 +143,25 @@ test("compensates a possibly committed object when the upload request times out"
  assert.ok(remove,"must attempt deletion because the PUT may have committed before the connection failed");
  assert.equal(remove.objectPath,upload.objectPath);
  assert.equal(calls.some(x=>x.type==="registerEvidence"),false);
+});
+
+test("persists a durable cleanup intent when immediate deletion of an unregistered object fails",async()=>{
+ const {api,calls}=fixture({verify:false,removeError:Object.assign(new Error("storage temporarily unavailable"),{code:"NEON_STORAGE_HTTP_503"})});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
+ const cleanup=calls.find(x=>x.type==="cleanupEnqueue");
+ assert.ok(cleanup,"failed compensation must be recorded durably");
+ assert.equal(cleanup.args.actorId,"11111111-1111-4111-8111-111111111111");
+ assert.match(cleanup.args.objectPath,/^11111111-1111-4111-8111-111111111111\\/operator-reviews\\/22222222-2222-4222-8222-222222222222\\//);
+ assert.equal(cleanup.args.reason,"NEON_STORAGE_HTTP_503");
+});
+
+test("fails explicitly when failed storage compensation cannot be persisted",async()=>{
+ const {api}=fixture({verify:false,removeError:new Error("storage unavailable"),cleanupError:new Error("database unavailable")});
+ await assert.rejects(()=>api.uploadEvidence({actorId:"11111111-1111-4111-8111-111111111111",
+  authorizeOperator:async()=>true,receiptId:"22222222-2222-4222-8222-222222222222",
+  purpose:"opening",bytes:new Uint8Array([137,80,78,71,13,10,26,10]),contentType:"image/png"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
 });
