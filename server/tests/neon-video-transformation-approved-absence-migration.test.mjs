@@ -5,8 +5,8 @@ import {readFile} from "node:fs/promises";
 const migration=await readFile(new URL("../../database/neon/migrations/0026_approved_provider_absence_release.sql",import.meta.url),"utf8");
 
 test("absence resolution requires a distinct two-person approved provider-absence review",()=>{
- assert.match(migration,/review_case\.status<>'approved'/);
- assert.match(migration,/review_case\.decision<>'provider_absence_confirmed'/);
+ assert.match(migration,/review_row\.status<>'approved'/);
+ assert.match(migration,/review_row\.decision<>'provider_absence_confirmed'/);
  assert.match(migration,/review_row\.reviewed_by=review_row\.opened_by/);
  assert.match(migration,/lease_owner=p_worker_id and job_row\.lease_token=p_lease_token and job_row\.lease_expires_at>clock_timestamp\(\)/);
 });
