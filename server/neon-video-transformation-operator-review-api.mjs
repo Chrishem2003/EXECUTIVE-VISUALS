@@ -74,7 +74,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    let uploadAttempted=false,registered=false;
    try{
     const storageReadiness=await storage.checkReadiness();
-    if(storageReadiness?.ready!==true)throw fail("Private Neon object storage is not ready for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+    if(storageReadiness?.ready!==true||storageReadiness?.storage!=="private"||storageReadiness?.provider!=="neon-object-storage")throw fail("Private Neon object storage is not ready for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
     // A network failure can occur after Neon has committed the PUT. Treat the
     // deterministic unique key as possibly present from the moment PUT begins.
     uploadAttempted=true;
