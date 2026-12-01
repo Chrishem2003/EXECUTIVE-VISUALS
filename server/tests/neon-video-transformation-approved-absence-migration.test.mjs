@@ -47,3 +47,10 @@ test("absence resolution is worker-only and has a readiness probe",()=>{
  assert.match(migration,/absence_event_type_ready/);
  assert.doesNotMatch(migration,/begin_video_transformation_submission_v1/);
 });
+
+
+test("rejects inconsistent pre-existing financial or customer-credit reservations",()=>{
+ assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_FINANCIAL_RESERVATION_INVALID/);
+ assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_INVALID/);
+ assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_ABSENCE_CREDIT_RESERVATION_ORPHANED/);
+});
