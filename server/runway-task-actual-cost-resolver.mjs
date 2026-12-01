@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
 const TOOL_BY_MODEL = Object.freeze({
   "veo3.1": "veo 3.1",
-  "veo3.1_fast": "veo 3.1 fast"
+  "veo3.1_fast": "veo 3.1 fast",
+  "aleph2": "aleph 2.0"
 });
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,7 +75,7 @@ export function createRunwayTaskActualCostResolver({
     if (input?.provider !== "runway" || task?.provider !== "runway" || task?.model !== model ||
         !expectedTool || typeof providerTaskId !== "string" || !UUID.test(providerTaskId) ||
         task?.taskId !== providerTaskId || task?.status !== "succeeded") {
-      throw fail("Runway settlement requires the exact succeeded Veo task and model identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
+      throw fail("Runway settlement requires the exact succeeded task and supported model identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
     }
     const submittedAt = validTimestamp(submissionMetadata?.submittedAt || job?.created_at || job?.createdAt);
     const current = validTimestamp(now());
@@ -128,12 +130,16 @@ export function createRunwayTaskActualCostResolver({
       for (const row of page.data) {
         if (row?.taskId !== providerTaskId) continue;
         const timestamp = validTimestamp(row.timestamp);
+        const validCreditRow = row?.type === "charge"
+          ? Number.isSafeInteger(row.credits) && row.credits > 0
+          : row?.type === "refund"
+            ? Number.isSafeInteger(row.credits) && row.credits < 0
+            : false;
         if (!timestamp || timestamp.getTime() < submittedAt.getTime() - 5 * 60000 || timestamp.getTime() > current.getTime() + 5 * 60000 ||
             typeof row.transactionId !== "string" || !row.transactionId.trim() || row.transactionId.length > 256 ||
-            row.unit !== "credits" || row.type !== "charge" ||
-            !Number.isSafeInteger(row.credits) || row.credits < 1 ||
+            row.unit !== "credits" || !validCreditRow ||
             typeof row.tool !== "string" || row.tool.trim().toLowerCase() !== expectedTool) {
-          throw fail("Runway usage row does not match the exact task, model, time window or credit schema.", "RUNWAY_TASK_BILLING_ROW_INVALID");
+          throw fail("Runway usage row does not match the exact task, model, time window or signed credit schema.", "RUNWAY_TASK_BILLING_ROW_INVALID");
         }
         if (transactions.has(row.transactionId)) throw fail("Runway workspace usage repeated a transaction ID.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
         transactions.set(row.transactionId, { credits: row.credits, type: row.type });
@@ -146,14 +152,23 @@ export function createRunwayTaskActualCostResolver({
       cursor = page.nextCursor;
     }
 
-    if (!transactions.size) throw fail("Runway has not reported per-generation credits for this task yet.", "RUNWAY_TASK_BILLING_NOT_SETTLED");
+    if (!transactions.size || ![...transactions.values()].some(row => row.type === "charge")) {
+      throw fail("Runway has not reported a per-generation charge for this task yet.", "RUNWAY_TASK_BILLING_NOT_SETTLED");
+    }
     const credits = [...transactions.values()].reduce((sum, row) => sum + row.credits, 0);
-    if (!Number.isSafeInteger(credits) || credits < 1) throw fail("Runway task usage has no valid charge.", "RUNWAY_TASK_BILLING_ROW_INVALID");
+    if (!Number.isSafeInteger(credits) || credits < 0) throw fail("Runway task usage has an invalid net charge after refunds.", "RUNWAY_TASK_BILLING_ROW_INVALID");
+    const transactionEvidence = [...transactions.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([transactionId, row]) => transactionId + ":" + row.type + ":" + row.credits)
+      .join("|");
+    const transactionDigest = createHash("sha256").update(transactionEvidence).digest("hex");
     return Object.freeze({
       amount: Number((credits * 0.01).toFixed(2)),
       currency: "USD",
-      evidenceReference: "runway-workspace-task-usage:" + providerTaskId + ":" + credits + "credits",
+      evidenceReference: "runway-workspace-task-usage:" + providerTaskId + ":" + credits + "net-credits:" + transactionDigest,
       creditsCharged: credits,
+      chargedCredits: [...transactions.values()].filter(row => row.type === "charge").reduce((sum, row) => sum + row.credits, 0),
+      refundedCredits: -[...transactions.values()].filter(row => row.type === "refund").reduce((sum, row) => sum + row.credits, 0),
       transactionCount: transactions.size,
       model,
       providerTool: matchingTool
