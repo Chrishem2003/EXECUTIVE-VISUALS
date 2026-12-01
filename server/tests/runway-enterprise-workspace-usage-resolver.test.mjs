@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRunwayEnterpriseWorkspaceUsageResolver } from "../runway-task-actual-cost-resolver.mjs";
+import { createRunwayEnterpriseWorkspaceUsageResolver } from "../runway-enterprise-workspace-usage-resolver.mjs";
 
 const id = "497f6eca-6276-4993-bfeb-53cbbbba6f08";
 const submittedAt = "2026-11-16T10:00:00.000Z";
