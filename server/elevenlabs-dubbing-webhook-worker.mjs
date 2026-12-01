@@ -45,7 +45,7 @@ export function createElevenLabsDubbingWebhookWorker({
   await repository.finish({
    eventId:event.id,workerId,claimToken:event.claimToken,state,errorCode,retrySeconds
   });
-  return Object.freeze({claimed:true,status:state,eventId:event.id,errorCode,result});
+  return Object.freeze({claimed:true,finished:state==="processed"||state==="reconciliation_required",status:state,eventId:event.id,errorCode,result});
  }
- return Object.freeze({runCycle});
+ return Object.freeze({runCycle,async recoverExpired(){return 0;}});
 }
