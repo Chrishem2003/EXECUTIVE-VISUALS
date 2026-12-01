@@ -121,4 +121,5 @@ test("approval PostgreSQL integration fixtures cover authorization, replay and l
   assert.ok(integration.includes("approval did not invalidate the previous worker lease"));
   assert.ok(integration.includes("approval node did not record the approval receipt"));
   assert.ok(integration.includes("workflow approval idempotency conflict was not rejected"));
+  assert.ok(integration.includes("personal workflow owner approval was not accepted"));
 });
