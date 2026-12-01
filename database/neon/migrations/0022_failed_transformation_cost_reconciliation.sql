@@ -185,7 +185,8 @@ language sql security definer set search_path=pg_catalog,executive_visuals as $f
  select
   to_regprocedure('executive_visuals.record_video_transformation_terminal_cost_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,jsonb)') is not null,
   to_regprocedure('executive_visuals.release_zero_cost_failed_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)') is not null,
-  exists(select 1 from pg_constraint where conname='video_transformation_financial_reservations_state_check'),
+  exists(select 1 from pg_constraint where conname='video_transformation_financial_reservations_state_check'
+   and pg_get_constraintdef(oid) like '%cost_recorded%'),
   exists(select 1 from pg_indexes where schemaname='executive_visuals' and indexname='ev_video_transform_receipt_job_action_uq');
 $function$;
 
