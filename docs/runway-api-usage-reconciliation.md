@@ -37,7 +37,7 @@ The API usage endpoint supports up to 90 days per query. The resolver rejects ol
 
 Runway publishes Aleph 2.0 at 28 credits per second with a 56-credit minimum. Each credit costs USD $0.01. ProRes and PNG-sequence outputs add 5 credits per second. 10-bit Rec.709 adds 20 credits per second, or 40 credits per second above 4 megapixels.
 
-The preflight quote and submitted request must use the same `outputFormat`. Supported formats in this adapter are `mp4`, `prores`, `png_sequence`, and `sdr_rec709_10bit`. ProRes profile selection is validated against the published profiles.
+The preflight quote and submitted request must use the same `outputFormat`. The pricing calculator models `mp4`, `prores`, `png_sequence`, and `sdr_rec709_10bit`. The current private media publisher enables `mp4`, `prores`, and `sdr_rec709_10bit`. PNG-sequence execution is deliberately blocked until archive inspection, frame registration, and companion-audio publication are implemented. ProRes profile selection is validated against the published profiles.
 
 ## Required environment configuration
 
