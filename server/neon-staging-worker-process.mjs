@@ -115,7 +115,9 @@ export async function startNeonStagingWorkerProcess({
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
-      createDubbingWebhookAudioAdapter,
+      createDubbingWebhookAudioAdapter: typeof createDubbingWebhookAudioAdapter === "function"
+        ? context => createDubbingWebhookAudioAdapter({ ...context, provider, quoteCustomerCredits })
+        : null,
       dubbingWebhookWorkerId: workerId + "-dubbing",
       workerProcessOptions: {
         idlePollMs: boundedInteger(env.NEON_WORKER_IDLE_POLL_MS, 1500, 10, 60000, "NEON_WORKER_IDLE_POLL_MS"),
