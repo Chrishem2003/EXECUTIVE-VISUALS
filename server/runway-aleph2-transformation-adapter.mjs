@@ -124,7 +124,11 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   },
   async resolveActualCost({providerTaskId,result,job,request}={}){
    const resolved=await runwayAdapter.resolveActualCost({
-    providerTaskId,task:{id:providerTaskId,job,providerOutput:result,request}
+    provider:"runway",model:"aleph2",
+    job,input:{provider:"runway",model:"aleph2"},
+    providerTaskId,
+    task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
+    submissionMetadata:{submittedAt:job?.created_at||job?.createdAt}
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
