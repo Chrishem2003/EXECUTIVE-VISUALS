@@ -22,7 +22,7 @@ export function createElevenLabsDubbingWebhookWorker({
     if(taskLease&&await audioAdapter.renewDubbingCompletion(taskLease)!==true){
      leaseLost=true;controller.abort();
     }
-   }).catch(()=>{leaseLost=true;});
+   }).catch(()=>{leaseLost=true;controller.abort();});
   },heartbeatIntervalMs);
   heartbeat.unref?.();
   try{
