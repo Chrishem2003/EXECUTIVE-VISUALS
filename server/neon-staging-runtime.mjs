@@ -309,7 +309,7 @@ export async function createNeonStagingRuntime({
       },
       async submitApprovedTransformation({ planId, ownerId, projectId } = {}) {
         if (!transformationWorker || !transformationWorkerProcess) {
-          throw new Error("Neon video-transformation dispatch is disabled; no job was created.");
+          throw Object.assign(new Error("Neon video-transformation dispatch is disabled; no job was created."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
         if (typeof authorizeTransformationSubmit !== "function") {
           throw new Error("Neon transformation submission requires an explicit authenticated project-authorization callback.");
@@ -318,14 +318,14 @@ export async function createNeonStagingRuntime({
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
         if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
-          throw new Error("Only an approved, owner/project-scoped transformation plan can be queued.");
+          throw Object.assign(new Error("Only an approved, owner/project-scoped transformation plan can be queued."),{code:"VIDEO_TRANSFORMATION_PLAN_NOT_APPROVED"});
         }
         if (!transformationWorker.listSupported().includes(plan.approval.adapterId)) {
-          throw new Error("The approved transformation adapter is not registered in the dedicated worker.");
+          throw Object.assign(new Error("The approved transformation adapter is not registered in the dedicated worker."),{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE"});
         }
         const readiness = await checkReadiness();
         if (readiness.videoTransformations?.workerReady !== true) {
-          throw new Error("Transformation worker, durable schema, queue and private storage must pass readiness before dispatch.");
+          throw Object.assign(new Error("Transformation worker, durable schema, queue and private storage must pass readiness before dispatch."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
         let quote;
         try{quote=await preflightTransformation({ownerId,projectId,plan,adapterId:plan.approval.adapterId,requestHash:plan.requestHash});}
