@@ -87,6 +87,21 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
  assert.deepEqual(calls[3].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
 });
 
+
+test("resets a submitting task only after an explicitly documented Runway no-submission response",async()=>{
+ const calls=[];let reads=0;
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:++reads===1?"reserved":"submitting"}}]};
+  return{rows:[{changed:true}]};
+ }}});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(await repository.tasks.markSubmissionRetryable(task,{code:"RUNWAY_RATE_LIMITED"},worker),true);
+ const transitionCall=calls.at(-1);
+ assert.deepEqual(transitionCall.values.slice(4,11),["submitting","reserved",null,null,null,"RUNWAY_RATE_LIMITED",null]);
+});
+
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
@@ -145,6 +160,8 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(financeSql,/reserve_video_transformation_customer_credits_v1/);
  assert.match(financeSql,/settle_video_transformation_customer_credits_v1/);
  assert.match(financeSql,/approved_customer_credits/);
+ assert.match(financeSql,/p_next_state in \('reserved','submitted','submission_unknown','failed'\)/);
+ assert.match(financeSql,/RUNWAY_RATE_LIMITED/);
  assert.match(financeSql,/customer_credit_policy_version/);
  assert.doesNotMatch(financeSql,/drop table|truncate|delete from/i);
 });
