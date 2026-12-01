@@ -326,7 +326,7 @@ begin
  ) values(p_job_id,j.owner_id,j.project_id,fr.provider,fr.model,p_provider_task_id,fr.currency,
   fr.reserved_amount,amount_value,t.cost_evidence_id,'video-transformation-cost:'||p_task_id::text);
  update executive_visuals.billing_credit_reservations set actual_credits=credits_value,state='settled',
-  evidence=proof,settled_at=clock_timestamp() where id=cr.id;
+  evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=amount_value,
   actual_credits=credits_value,state='settled',evidence=p_evidence,settled_at=clock_timestamp() where id=fr.id;
  select * into bp from executive_visuals.video_generation_budget_policies
