@@ -322,3 +322,29 @@ test("confirmed provider language failure releases the held customer reservation
  assert.equal(calls.release.length,1);assert.equal(calls.release[0].reservationId,"reservation-1");
  assert.equal(calls.states.at(-1).state,"failed");assert.equal(calls.ingest.length,0);assert.equal(calls.settle.length,0);
 });
+
+
+test("dubbing completion resumes from its durable private-output checkpoint without downloading or ingesting twice",async()=>{
+ const {adapter,calls}=harness({
+  getDubbingTask:async input=>({provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",requestHash:"a".repeat(64),state:"processing",completionCheckpoint:"output_ingested",outputAssetId:"623e4567-e89b-42d3-a456-426614174000",operation:"dubbing.language.create"}),
+  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:true,claimToken:"523e4567-e89b-42d3-a456-426614174000",attemptCount:2,checkpoint:"output_ingested",outputAssetId:"623e4567-e89b-42d3-a456-426614174000"};}
+ });
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-resume"});
+ assert.equal(result.status,"completed");
+ assert.equal(result.assetId,"623e4567-e89b-42d3-a456-426614174000");
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.checkpoints.length,0);
+ assert.equal(calls.settle.length,1);
+ assert.equal(calls.states.at(-1).state,"completed");
+});
+
+test("dubbing completion does not call ElevenLabs while another worker owns an unexpired task lease",async()=>{
+ const {adapter,calls}=harness({
+  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:false,reason:"active_lease_or_terminal"};}
+ });
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-b"});
+ assert.equal(result.status,"processing");
+ assert.equal(calls.provider.length,0);
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
+});
