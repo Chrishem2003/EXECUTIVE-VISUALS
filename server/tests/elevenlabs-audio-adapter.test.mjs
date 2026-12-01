@@ -11,7 +11,7 @@ const card=(operation,model)=>({
  amountPerUnit:operation==="speech.generate"?0.0001:0.01,minimumAmount:0
 });
 function harness(overrides={}){
- const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[],completionClaims:[],states:[]};
+ const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[],completionClaims:[],completionRenewals:[],checkpoints:[],states:[]};
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-elevenlabs-secret",enabled:true,allowRemote:true,
   fetchImpl:async(url,options={})=>{
@@ -30,7 +30,9 @@ function harness(overrides={}){
   getDubbingTask:async input=>{calls.taskLookup.push(input);return {provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",state:"submitted",operation:"dubbing.language.create"};},
   recordDubbingSubmission:async input=>{calls.journal.push(input);return {created:true};},
   persistDubbingTask:async input=>{calls.persist.push(input);return {persisted:true};},
-  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:true};},
+  claimDubbingCompletion:async input=>{calls.completionClaims.push(input);return {claimed:true,claimToken:"523e4567-e89b-42d3-a456-426614174000",attemptCount:1,checkpoint:"none",outputAssetId:null};},
+  renewDubbingCompletion:async input=>{calls.completionRenewals.push(input);return true;},
+  checkpointDubbingOutput:async input=>{calls.checkpoints.push(input);return {assetId:input.assetId};},
   markDubbingState:async input=>{calls.states.push(input);return {updated:true};},
   rateCards:{
    "speech.generate":{"eleven_multilingual_v2":card("speech.generate","eleven_multilingual_v2")},
@@ -279,10 +281,11 @@ test("dubbing completion privately ingests final audio and settles the exact add
   if(String(url).includes("/language/"))return {ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}})};
   return {ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"ready"})};
  }});
- const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId});
+ let registeredLease=null;
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-test",onLease:lease=>{registeredLease=lease;}});
  assert.equal(result.status,"completed");assert.equal(result.assetId,"private-asset-1");assert.equal(result.settled,true);
- assert.equal(calls.completionClaims.length,1);assert.equal(calls.ingest[0].operation,"dubbing.complete");
- assert.equal(calls.settle[0].operation,"dubbing.language.create");assert.equal(calls.states.at(-1).state,"completed");
+ assert.equal(calls.completionClaims.length,1);assert.equal(calls.completionClaims[0].workerId,"dubbing-worker-test");assert.equal(registeredLease.claimToken,"523e4567-e89b-42d3-a456-426614174000");assert.equal(calls.ingest[0].operation,"dubbing.complete");assert.match(calls.ingest[0].idempotencyKey,/^elevenlabs:dubbing:output:/);assert.equal(calls.checkpoints.length,1);assert.equal(calls.checkpoints[0].assetId,"private-asset-1");
+ assert.equal(calls.settle[0].operation,"dubbing.language.create");assert.equal(calls.states.at(-1).state,"completed");assert.equal(calls.states.at(-1).workerId,"dubbing-worker-test");assert.equal(calls.settle[0].idempotencyKey,"elevenlabs:dubbing:settlement:reservation-1");
 });
 
 
@@ -314,7 +317,7 @@ test("confirmed provider language failure releases the held customer reservation
   const payload=String(url).includes("/language/")?{status:"failed",target_language:"fr",error:{code:"provider_failure"}}:{status:"ready"};
   return {ok:true,status:200,headers:{get:()=>null},json:async()=>payload};
  }});
- const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId});
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-test"});
  assert.equal(result.status,"failed");assert.equal(result.reservationReleased,true);
  assert.equal(calls.release.length,1);assert.equal(calls.release[0].reservationId,"reservation-1");
  assert.equal(calls.states.at(-1).state,"failed");assert.equal(calls.ingest.length,0);assert.equal(calls.settle.length,0);
