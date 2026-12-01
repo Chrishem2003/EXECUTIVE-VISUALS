@@ -17,8 +17,8 @@ test("registers evidence through an API-only security-definer RPC with a pinned 
  assert.match(migration,/grant execute on function[\s\S]*?to executive_visuals_api_login/);
  assert.match(migration,/from public,executive_visuals_worker_login/);
  assert.match(migration,/p_object_path !~/);
- assert.ok(migration.includes("right(lower(p_object_path),length(case p_content_type"));
- assert.ok(migration.includes("application/json"));
+ assert.match(migration,/expected_extension := case p_content_type/);
+ assert.match(migration,/right\(lower\(p_object_path\),length\(expected_extension\)\) <> expected_extension/);
  assert.match(migration,/get_video_transform_operator_evidence_v1/);
  assert.match(migration,/grant execute on function executive_visuals.get_video_transform_operator_evidence_v1\\(uuid\\)[\\s\\S]*?to executive_visuals_api_login/);
 });
