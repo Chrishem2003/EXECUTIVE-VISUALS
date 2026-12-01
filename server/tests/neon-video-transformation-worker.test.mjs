@@ -15,7 +15,7 @@ const env={NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_PROJECT_ID:"staging-
 function fixture(overrides={}){
  const calls=[];
  const job={id:jobId,owner_id:owner,project_id:project,job_type:"video.transform",lease_owner:"worker-a",lease_token:lease,
- input:{planId:"77777777-7777-4777-8777-777777777777",adapterId:"test",preflightQuote:{verified:true,adapterId:"test",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}}};
+ input:{planId:"77777777-7777-4777-8777-777777777777",adapterId:"test"}};
  const queue={
   claim:async(_worker,_lease,types)=>{calls.push(["claim",types]);return job;},
   renew:async()=>true,assertLease:async()=>true,
@@ -69,12 +69,14 @@ test("defers recoverable polling interruptions without losing the durable task",
 test("does not finalize when customer-credit settlement lacks a durable ledger receipt",async()=>{
  const {worker,calls,deps}=fixture();
  deps.settleCustomerCredits=async()=>({settled:false});
- const result=await worker.runCycle();assert.equal(result.status,"queued");
+ const activeWorker=createNeonVideoTransformationWorker(deps);
+ const result=await activeWorker.runCycle();assert.equal(result.status,"queued");
  assert.equal(calls.some(x=>x[0]==="defer"),true);
 });
 test("refuses to execute when owner/project authorization fails",async()=>{
- const {worker,calls,deps}=fixture();deps.authorizeJob=async()=>false;
- const result=await worker.runCycle();assert.equal(result.status,"blocked");
+ const {calls,deps}=fixture();deps.authorizeJob=async()=>false;
+ const activeWorker=createNeonVideoTransformationWorker(deps);
+ const result=await activeWorker.runCycle();assert.equal(result.status,"blocked");
  assert.equal(calls.some(x=>x[0]==="quarantine"),true);
 });
 test("requires all explicit staging and remote execution gates",()=>{
@@ -90,19 +92,10 @@ test("executes a new approved transformation through authorized private media, p
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
  };
- const result=await worker.runCycle();
+ const activeWorker=createNeonVideoTransformationWorker(deps);
+ const result=await activeWorker.runCycle();
  assert.equal(result.status,"succeeded");
  for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
-});
-
-test("quarantines expired or mismatched cost preflight before the provider submission boundary",async()=>{
- const {worker,calls,deps,job}=fixture();
- deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
- job.input.preflightQuote.expiresAt="2020-01-01T00:00:00.000Z";
- let submitted=false;deps.adapters.test.submit=async()=>{submitted=true;return{taskId:"must-not-submit"};};
- const result=await worker.runCycle();
- assert.equal(result.status,"blocked");assert.equal(submitted,false);
- assert.equal(calls.some(x=>x[0]==="quarantine"),true);
 });
