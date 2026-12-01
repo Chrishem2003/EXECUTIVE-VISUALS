@@ -157,6 +157,11 @@ begin
  select * into r from executive_visuals.video_transformation_credit_reservations
   where job_id=p_job_id and owner_id=p_owner_id for update;
  if not found then raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_MISSING'; end if;
+ if exists(select 1 from executive_visuals.video_transformation_tasks x
+  where x.job_id=p_job_id and (x.provider_task_id is not null
+   or x.state in ('submitting','submission_unknown','submitted','processing','succeeded'))) then
+  raise exception 'VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_MAY_HAVE_OCCURRED' using errcode='42501';
+ end if;
  if r.state='released' then
   if r.evidence<>p_evidence then raise exception 'VIDEO_TRANSFORMATION_CREDIT_RELEASE_CONFLICT' using errcode='23505'; end if;
   select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
