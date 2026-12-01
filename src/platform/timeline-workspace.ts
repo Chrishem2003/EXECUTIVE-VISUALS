@@ -1991,6 +1991,34 @@ document.addEventListener("click",event=>{
   }
   return;
  }
+ const addMomentEffect=target.closest<HTMLElement>("[data-tl-add-moment-effect]");
+ if(addMomentEffect&&state.timeline){
+  const form=document.querySelector<HTMLFormElement>("#tl-clip-inspector"),track=state.timeline.tracks.find(item=>item.id===form?.dataset.track),clip=track?.clips.find(item=>item.id===form?.dataset.clip);
+  if(track?.kind==="video"&&clip&&form){
+   const data=new FormData(form),start=Number(data.get("momentStartSeconds")),end=Number(data.get("momentEndSeconds")),duration=clip.duration.value/clip.duration.rate;
+   const layers=Array.isArray(clip.metadata?.timelineEffectSegments)?clip.metadata.timelineEffectSegments as Array<Record<string,unknown>>:[];
+   if(layers.length>=24){alert("A clip can contain at most 24 moment effect layers.");return;}
+   if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>duration||end>86400){alert("Moment edit range must be inside the selected clip, with end after start.");return;}
+   const values={brightness:Math.max(-0.5,Math.min(0.5,Number(data.get("momentBrightness"))||0)),contrast:Math.max(0.5,Math.min(2,Number(data.get("momentContrast"))||1)),saturation:Math.max(0,Math.min(2,Number(data.get("momentSaturation"))||1)),sharpen:Math.max(0,Math.min(1,Number(data.get("momentSharpen"))||0))};
+   recordUndo();clip.metadata={...clip.metadata,timelineEffectSegments:[...layers,{id:crypto.randomUUID(),startSeconds:Number(start.toFixed(4)),endSeconds:Number(end.toFixed(4)),effects:values}]};
+   const validation=validateTimeline(state.timeline);
+   if(!validation.valid){cancelPendingTimelineEdit();alert(validation.issues[0]?.message||"Moment edit could not be validated.");return;}
+   commitUndo("Add moment effect layer");state.message="Saving selected-moment effect layer…";
+   void persist().then(()=>{state.message="Moment effect saved. It will render only inside the selected clip-local time range.";paint();}).catch(error=>{state.message=error instanceof Error?error.message:"Moment effect could not be saved.";paint();});
+  }
+  return;
+ }
+ const removeMomentEffect=target.closest<HTMLElement>("[data-tl-remove-moment-effect]");
+ if(removeMomentEffect&&state.timeline){
+  const form=document.querySelector<HTMLFormElement>("#tl-clip-inspector"),track=state.timeline.tracks.find(item=>item.id===form?.dataset.track),clip=track?.clips.find(item=>item.id===form?.dataset.clip),index=Number(removeMomentEffect.dataset.tlRemoveMomentEffect);
+  const layers=Array.isArray(clip?.metadata?.timelineEffectSegments)?clip!.metadata!.timelineEffectSegments as Array<Record<string,unknown>>:[];
+  if(track?.kind==="video"&&clip&&Number.isSafeInteger(index)&&index>=0&&index<layers.length){
+   recordUndo();clip.metadata={...clip.metadata,timelineEffectSegments:layers.filter((_,layerIndex)=>layerIndex!==index)};
+   commitUndo("Remove moment effect layer");state.message="Saving moment effect removal…";
+   void persist().then(()=>{state.message="Moment effect layer removed.";paint();}).catch(error=>{state.message=error instanceof Error?error.message:"Moment effect could not be removed.";paint();});
+  }
+  return;
+ }
  const motionRemove=target.closest<HTMLElement>("[data-tl-motion-remove]");
  if(motionRemove&&state.timeline){
   const form=document.querySelector<HTMLFormElement>("#tl-clip-inspector"),track=state.timeline.tracks.find(item=>item.id===form?.dataset.track),clip=track?.clips.find(item=>item.id===form?.dataset.clip),index=Number(motionRemove.dataset.tlMotionRemove);
