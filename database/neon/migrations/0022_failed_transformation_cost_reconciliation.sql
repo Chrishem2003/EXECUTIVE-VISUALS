@@ -32,7 +32,7 @@ declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformati
  policy_row executive_visuals.video_generation_budget_policies%rowtype;
  prior executive_visuals.video_transformation_settlement_receipts%rowtype;
  ledger_row executive_visuals.video_transformation_cost_ledger%rowtype;
- receipt_id uuid; overrun bigint;
+ receipt_id uuid; overrun bigint; evidence_payload jsonb;
 begin
  if p_job_id is null or p_task_id is null or p_owner_id is null or p_project_id is null
   or p_worker_id is null or char_length(btrim(p_worker_id)) not between 1 and 128 or p_lease_token is null
@@ -54,8 +54,8 @@ begin
  if j.id is null then raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_LEASE_INVALID'; end if;
  select * into t from executive_visuals.video_transformation_tasks where id=p_task_id and job_id=p_job_id
   and owner_id=p_owner_id and project_id=p_project_id for update;
- if t.id is null or t.state not in ('submitted','processing') or t.provider_task_id<>p_evidence->>'providerTaskId'
-  or t.provider<>p_evidence->>'provider' or t.model<>p_evidence->>'model' then
+ if t.id is null or t.provider_task_id is distinct from p_evidence->>'providerTaskId'
+  or t.provider is distinct from p_evidence->>'provider' or t.model is distinct from p_evidence->>'model' then
   raise exception 'VIDEO_TRANSFORMATION_TERMINAL_TASK_MISMATCH';
  end if;
  select * into fr from executive_visuals.video_transformation_financial_reservations
@@ -68,25 +68,29 @@ begin
   where job_id=p_job_id and action='cost_recorded' for update;
  if prior.id is not null then
   select * into ledger_row from executive_visuals.video_transformation_cost_ledger where job_id=p_job_id;
-  if prior.actual_amount_micros<>p_actual_amount_micros or prior.evidence<>p_evidence
-   or ledger_row.actual_amount_micros<>p_actual_amount_micros or ledger_row.evidence<>p_evidence then
+  overrun:=greatest(p_actual_amount_micros-fr.reserved_amount_micros,0);
+  evidence_payload:=p_evidence||jsonb_build_object('budgetOverrunMicros',overrun);
+  if prior.actual_amount_micros<>p_actual_amount_micros or prior.evidence<>evidence_payload
+   or ledger_row.actual_amount_micros<>p_actual_amount_micros or ledger_row.evidence<>evidence_payload then
    raise exception 'VIDEO_TRANSFORMATION_TERMINAL_COST_REPLAY_CONFLICT';
   end if;
   return query select prior.id,p_actual_amount_micros,greatest(p_actual_amount_micros-fr.reserved_amount_micros,0),true;
   return;
  end if;
+ if t.state not in ('submitted','processing') then raise exception 'VIDEO_TRANSFORMATION_TERMINAL_TASK_STATE_INVALID'; end if;
  if fr.state<>'reserved' then raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_STATE_INVALID'; end if;
  select * into policy_row from executive_visuals.video_generation_budget_policies where id=fr.policy_id for update;
  if policy_row.id is null or policy_row.reserved_amount<fr.reserved_amount then
   raise exception 'VIDEO_TRANSFORMATION_BUDGET_RESERVATION_CORRUPT';
  end if;
  overrun:=greatest(p_actual_amount_micros-fr.reserved_amount_micros,0);
+ evidence_payload:=p_evidence||jsonb_build_object('budgetOverrunMicros',overrun);
  insert into executive_visuals.video_transformation_cost_ledger(
   job_id,reservation_id,task_id,owner_id,project_id,provider,model,provider_task_id,currency,
   reserved_amount_micros,actual_amount_micros,evidence_reference,idempotency_key,evidence
  ) values(p_job_id,fr.id,p_task_id,p_owner_id,p_project_id,fr.provider,fr.model,t.provider_task_id,fr.currency,
-  fr.reserved_amount_micros,p_actual_amount_micros,t.cost_evidence_id,'video-transformation-cost:'||p_job_id::text,
-  p_evidence||jsonb_build_object('budgetOverrunMicros',overrun))
+  fr.reserved_amount_micros,p_actual_amount_micros,p_evidence->>'evidenceReference','video-transformation-cost:'||p_job_id::text,
+  evidence_payload)
  returning id into receipt_id;
  update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount-fr.reserved_amount,
   spent_amount=spent_amount+(p_actual_amount_micros::numeric/1000000),updated_at=clock_timestamp() where id=fr.policy_id;
@@ -94,12 +98,12 @@ begin
   currency='USD',cost_evidence_id=p_evidence->>'evidenceId',provider_status=upper(p_evidence->>'status'),
   updated_at=clock_timestamp() where id=p_task_id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount_micros=p_actual_amount_micros,
-  state='cost_recorded',settlement_evidence=p_evidence||jsonb_build_object('budgetOverrunMicros',overrun)
+  state='cost_recorded',settlement_evidence=evidence_payload
   where id=fr.id;
  insert into executive_visuals.video_transformation_settlement_receipts(
   job_id,reservation_id,ledger_entry_id,idempotency_key,action,provider_task_id,actual_amount_micros,actual_credits,evidence
  ) values(p_job_id,fr.id,null,'video-transformation-cost-recorded:'||p_job_id::text,'cost_recorded',
-  t.provider_task_id,p_actual_amount_micros,0,p_evidence||jsonb_build_object('budgetOverrunMicros',overrun))
+  t.provider_task_id,p_actual_amount_micros,0,evidence_payload)
  returning id into receipt_id;
  return query select receipt_id,p_actual_amount_micros,overrun,false;
 end
@@ -113,7 +117,7 @@ declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformati
  fr executive_visuals.video_transformation_financial_reservations%rowtype;
  cr executive_visuals.billing_credit_reservations%rowtype;
  prior executive_visuals.video_transformation_settlement_receipts%rowtype;
- receipt_id uuid; ledger_id uuid; current_balance bigint;
+ receipt_id uuid; ledger_id uuid; current_balance bigint; ledger_row executive_visuals.video_transformation_cost_ledger%rowtype; release_evidence jsonb;
 begin
  if p_job_id is null or p_owner_id is null or p_project_id is null or p_worker_id is null
   or char_length(btrim(p_worker_id)) not between 1 and 128 or p_lease_token is null
@@ -129,16 +133,26 @@ begin
  select * into fr from executive_visuals.video_transformation_financial_reservations where job_id=p_job_id for update;
  select * into cr from executive_visuals.billing_credit_reservations where id=fr.credit_reservation_id for update;
  if t.id is null or t.state not in ('failed','cancelled') or t.provider_task_id is null
-  or t.actual_cost_micros<>0 or t.currency<>'USD' or t.cost_evidence_id is null
-  or fr.id is null or fr.state not in ('cost_recorded','released') or fr.actual_amount_micros<>0
+  or t.actual_cost_micros is distinct from 0 or t.currency<>'USD' or t.cost_evidence_id is null
+  or fr.id is null or fr.state not in ('cost_recorded','released') or fr.actual_amount_micros is distinct from 0
   or cr.id is null then
   select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
   return query select null::uuid,false,current_balance,false; return;
  end if;
+ select * into ledger_row from executive_visuals.video_transformation_cost_ledger where job_id=p_job_id for update;
+ if ledger_row.id is null or ledger_row.actual_amount_micros<>0 or ledger_row.provider_task_id<>t.provider_task_id
+  or ledger_row.evidence_reference<>t.cost_evidence_id then
+  select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
+  return query select null::uuid,false,current_balance,false; return;
+ end if;
+ release_evidence:=p_evidence||jsonb_build_object('providerTaskId',t.provider_task_id,'costEvidenceId',t.cost_evidence_id,'actualCostMicros',0);
  select * into prior from executive_visuals.video_transformation_settlement_receipts
   where job_id=p_job_id and action='released' for update;
  if prior.id is not null then
   select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
+  if prior.evidence->>'providerTaskId'<>t.provider_task_id or prior.evidence->>'costEvidenceId'<>t.cost_evidence_id then
+   raise exception 'VIDEO_TRANSFORMATION_ZERO_COST_RELEASE_REPLAY_CONFLICT';
+  end if;
   return query select prior.id,true,current_balance,true; return;
  end if;
  if cr.state<>'reserved' or fr.state<>'cost_recorded' then
@@ -149,16 +163,16 @@ begin
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
  values(p_owner_id,cr.reserved_credits,'generation_refund',p_job_id,'credit-release-zero:'||cr.id::text,
-  'Transformation customer credits released after verified zero provider cost',p_evidence)
+  'Transformation customer credits released after verified zero provider cost',release_evidence)
  returning id into ledger_id;
  insert into executive_visuals.video_transformation_settlement_receipts(
   job_id,reservation_id,ledger_entry_id,idempotency_key,action,provider_task_id,actual_amount_micros,actual_credits,evidence
  ) values(p_job_id,fr.id,ledger_id,'video-transformation-zero-cost-release:'||p_job_id::text,'released',
-  t.provider_task_id,0,0,p_evidence) returning id into receipt_id;
+  t.provider_task_id,0,0,release_evidence) returning id into receipt_id;
  update executive_visuals.billing_credit_reservations set actual_credits=0,state='released',
-  evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
+  evidence=release_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_credits=0,state='released',
-  settlement_evidence=settlement_evidence||p_evidence,settled_at=clock_timestamp() where id=fr.id;
+  settlement_evidence=settlement_evidence||release_evidence,settled_at=clock_timestamp() where id=fr.id;
  select coalesce(sum(amount),0) into current_balance from executive_visuals.billing_credit_ledger where owner_id=p_owner_id;
  return query select receipt_id,true,current_balance,false;
 end
