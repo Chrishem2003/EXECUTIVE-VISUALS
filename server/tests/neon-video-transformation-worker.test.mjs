@@ -133,7 +133,7 @@ test("executes a new approved transformation through authorized private media, p
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
   beginSubmission:async()=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
   recordProviderReceipt:async()=>({receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+jobId,replayed:false}),
-  markSubmissionReceiptUnknown:async()=>true,
+  markSubmissionReceiptUnknown:async()=>true,markSubmissionReceiptRejected:async()=>true,
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
  };
