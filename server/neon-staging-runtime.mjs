@@ -11,6 +11,7 @@ import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
+import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
@@ -71,6 +72,7 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const videoTransformations = createNeonVideoTransformationRepository({ pool });
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
     const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
     const workerRequested = workerAdapters !== null;
@@ -147,7 +149,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus, transformationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -156,7 +158,8 @@ export async function createNeonStagingRuntime({
         batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness(),
-        dubbingWebhookRuntime ? dubbingWebhookRuntime.checkReadiness() : Promise.resolve(null)
+        dubbingWebhookRuntime ? dubbingWebhookRuntime.checkReadiness() : Promise.resolve(null),
+        videoTransformations.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -175,6 +178,7 @@ export async function createNeonStagingRuntime({
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
+        videoTransformations: Object.freeze({ configured: true, ...transformationStatus }),
         batch178Persistence: batch178Status || { configured: false, ready: false },
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
@@ -228,6 +232,7 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
+      videoTransformations,
       workflowWorker,
       dubbingWebhookWorker: dubbingWebhookRuntime ? Object.freeze({
         workerId: dubbingWebhookRuntime.workerId,

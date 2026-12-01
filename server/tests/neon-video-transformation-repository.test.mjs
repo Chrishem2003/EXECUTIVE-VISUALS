@@ -57,6 +57,20 @@ test("plan reads require exact owner and project scope",async()=>{
  assert.equal(await hidden.get(plan,{ownerId:owner,projectId:project}),null);
 });
 
+test("durable plan lookup and listing remain scoped to owner and project",async()=>{
+ const calls=[];
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("get_video_transformation_plan_by_owner_v1"))return{rows:[{plan:approved}]};
+  return{rows:[{plans:[approved]}]};
+ }}});
+ assert.deepEqual(await repository.getOwned(plan,{ownerId:owner}),approved);
+ assert.deepEqual(await repository.list({ownerId:owner,projectId:project}),[approved]);
+ assert.deepEqual(calls[0].values,[plan,owner]);
+ assert.deepEqual(calls[1].values,[owner,project,100]);
+ await assert.rejects(repository.list({ownerId:owner,projectId:project,limit:101}),/between 1 and 100/);
+});
+
 test("reserves one durable task against the active job lease and replays its persisted state",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
@@ -109,12 +123,25 @@ test("rejects task state mutation without the exact lease context",async()=>{
 
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
-  plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
+  plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,get_plan_ready:true,list_plans_ready:true,reserve_task_ready:true,
   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
  assert.equal((await missing.checkReadiness()).ready,false);
+});
+
+
+test("plan read migration grants bounded owner-scoped lookup and listing without table access",async()=>{
+ const sql=await readFile(new URL("../../database/neon/migrations/0020_video_transformation_plan_reads.sql",import.meta.url),"utf8");
+ assert.match(sql,/get_video_transformation_plan_by_owner_v1\(uuid,uuid\)/);
+ assert.match(sql,/list_video_transformation_plans_v1\(uuid,uuid,integer\)/);
+ assert.match(sql,/where owner_id=p_owner_id and project_id=p_project_id/i);
+ assert.match(sql,/p_limit not between 1 and 100/i);
+ assert.match(sql,/security definer/i);
+ assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
+ assert.match(sql,/revoke all on function executive_visuals\.get_video_transformation_plan_by_owner_v1\(uuid,uuid\) from public/i);
+ assert.match(sql,/to executive_visuals_api_login/i);
 });
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
