@@ -166,7 +166,7 @@ export function createCloudVideoTransformationExecutor({
     submitted=await adapter.submit({request,prepared,signal,idempotencyKey:task.id,usageTag:submission.usageTag});
    }catch(error){
     await ensureLease(lease,signal);
-    if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN"].includes(error?.code)){
+    if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN","RUNWAY_SERVER_ERROR"].includes(error?.code)){
      if(await tasks.markSubmissionReceiptUnknown(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],lease})!==true)
       throw fail("Could not persist ambiguous provider submission receipt under the active lease.","CLOUD_WORKER_LEASE_LOST");
      if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease)!==true)throw fail("Could not persist ambiguous provider submission under the active lease.","CLOUD_WORKER_LEASE_LOST");
@@ -194,8 +194,10 @@ export function createCloudVideoTransformationExecutor({
     try{await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_RECEIPT_PERSISTENCE_UNKNOWN"},lease);}catch{}
     throw fail("Provider accepted a task but its immutable receipt could not be persisted; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
    }
-   if(!durableReceipt||durableReceipt.conflict===true||durableReceipt.usageTag!==submission.usageTag)
-    throw fail("Provider task ID did not match its immutable usage-tag submission identity.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   if(!durableReceipt||durableReceipt.conflict===true||durableReceipt.usageTag!==submission.usageTag){
+    try{await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_RECEIPT_CONFLICT"},lease);}catch{}
+    throw fail("Provider task ID did not match its immutable usage-tag submission identity; the conflict is quarantined for review.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   }
    if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
   let providerState=task.providerStatus||"PENDING",result=null;
