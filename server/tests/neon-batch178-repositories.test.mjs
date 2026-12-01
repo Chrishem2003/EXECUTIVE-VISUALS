@@ -85,3 +85,25 @@ test("dubbing task repository returns explicit projectScopeId required by the co
  const task=await repos.audio.getDubbingTask({ownerId,projectId:"proj_123456",languageId:"lang_123456",projectScopeId:projectId});
  assert.equal(task.ownerId,ownerId);assert.equal(task.projectScopeId,projectId);assert.equal(task.projectId,projectId);
 });
+
+
+test("dubbing project lookup is owner and project scoped and returns source provenance",async()=>{
+ const row={id:"44444444-4444-4444-8444-444444444444",owner_id:ownerId,project_scope_id:projectId,provider:"elevenlabs",operation:"dubbing.create",request_hash:"a".repeat(64),source_asset_id:"55555555-5555-4555-8555-555555555555",target_language:"fr",source_language:"en",source_audio_seconds:4,quote_id:"quote-1",reservation_id:"reservation-1",rate_card_version:"rate-1",state:"submitted",provider_project_id:"proj_123456",provider_language_id:"lang_123456"};
+ const calls=[];
+ const client={async query(sql,values=[]){calls.push({sql:String(sql),values});return{rows:String(sql).includes("provider_project_id=$3")?[row]:[],rowCount:1};},release(){}};
+ const pool={connect:async()=>client,query:async()=>({rows:[]})};
+ const repos=createNeonBatch178Repositories({pool});
+ const result=await repos.audio.getDubbingProject({providerProjectId:"proj_123456",ownerId,projectScopeId:projectId});
+ assert.equal(result.authorized,true);
+ assert.equal(result.providerProjectId,"proj_123456");
+ assert.equal(result.sourceAssetId,row.source_asset_id);
+ assert.equal(result.sourceAudioSeconds,4);
+ assert.deepEqual(calls[1].values,[ownerId,projectId,"proj_123456"]);
+ assert.match(calls[1].sql,/owner_id=\$1 AND project_scope_id=\$2/);
+});
+
+test("dubbing project lookup rejects malformed provider identifiers before database access",async()=>{
+ const pool=mockPool(),repos=createNeonBatch178Repositories({pool});
+ await assert.rejects(()=>repos.audio.getDubbingProject({providerProjectId:"bad/project",ownerId,projectScopeId:projectId}),error=>error.code==="ELEVENLABS_PROJECT_INVALID");
+ assert.equal(pool.calls.length,0);
+});
