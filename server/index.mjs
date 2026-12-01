@@ -44,6 +44,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { createNeonVideoTransformationOperatorReviewApi } from "./neon-video-transformation-operator-review-api.mjs";
 import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
@@ -485,6 +486,8 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const neonTransformationOperatorReviewApi=neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime
+ ?createNeonVideoTransformationOperatorReviewApi({runtime:neonStagingApprovalRuntime.runtime}):null;
 const neonStagingReadinessProbe=await createNeonStagingReadinessProbe({env:process.env});
 const neonStagingPersistenceReadiness=neonStagingReadinessProbe.enabled
  ?await neonStagingReadinessProbe.checkReadiness().catch(error=>({
