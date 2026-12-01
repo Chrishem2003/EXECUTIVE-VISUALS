@@ -416,15 +416,17 @@ begin
   where n.nspname='executive_visuals' and p.proname in (
    'open_video_transformation_submission_operator_review_v1',
    'decide_video_transformation_submission_operator_review_v1',
-   'list_video_transformation_submission_operator_reviews_v1'
+   'list_video_transformation_submission_operator_reviews_v1',
+   'list_video_transformation_submission_operator_review_candidates_v1'
   );
- if review_rpc_count<>3 then raise exception 'BATCH208_OPERATOR_REVIEW_RPC_COUNT_INVALID'; end if;
+ if review_rpc_count<>4 then raise exception 'BATCH208_OPERATOR_REVIEW_RPC_COUNT_INVALID'; end if;
  select string_agg(p.proname,',') into unsafe_review_rpcs
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='executive_visuals' and p.proname in (
    'open_video_transformation_submission_operator_review_v1',
    'decide_video_transformation_submission_operator_review_v1',
-   'list_video_transformation_submission_operator_reviews_v1'
+   'list_video_transformation_submission_operator_reviews_v1',
+   'list_video_transformation_submission_operator_review_candidates_v1'
   ) and (
    not exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting
     where setting like 'search_path=pg_catalog%pg_temp')
