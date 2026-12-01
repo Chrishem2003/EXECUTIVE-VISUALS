@@ -14,7 +14,7 @@ begin
     jsonb_typeof(keyframes)='array' and jsonb_array_length(keyframes)<=5
    );
  end if;
-end
+end;
 $migration$;
 
 create or replace function executive_visuals.create_video_transformation_plan_v2(
@@ -27,14 +27,14 @@ declare existing executive_visuals.video_transformation_plans%rowtype;
  inserted integer; ref_id uuid; frame jsonb; frame_id uuid; frame_at numeric; previous_at numeric:=-1;
 begin
  if p_id is null or p_owner_id is null or p_project_id is null or p_source_asset_id is null
-  or p_operation not in ('vehicle_replace','wardrobe_replace','wardrobe_transform','object_replace','background_replace',
+  or p_operation is null or p_operation not in ('vehicle_replace','wardrobe_replace','wardrobe_transform','object_replace','background_replace',
    'person_replace','style_transfer','visual_restyle','object_remove','relight')
   or p_prompt is null or char_length(btrim(p_prompt)) not between 8 and 8000
-  or p_duration_seconds not between 1 and 30
+  or p_duration_seconds is null or p_duration_seconds not between 1 and 30
   or p_reference_asset_ids is null or jsonb_typeof(p_reference_asset_ids) is distinct from 'array'
   or p_keyframes is null or jsonb_typeof(p_keyframes) is distinct from 'array'
   or p_preservation is null or jsonb_typeof(p_preservation) is distinct from 'array'
-  or p_rights_confirmed is distinct from true
+  or p_subject_consent_confirmed is null or p_rights_confirmed is distinct from true
   or (p_operation='person_replace' and p_subject_consent_confirmed is distinct from true)
   or p_request_hash is null or char_length(p_request_hash)<>64 or p_request_hash !~ '^[a-f0-9]{64}'
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 180 then
@@ -116,7 +116,7 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_IDEMPOTENCY_CONFLICT' using errcode='23505';
  end if;
  return query select existing.id,(inserted=0);
-end
+end;
 $function$;
 
 create or replace function executive_visuals.approve_video_transformation_plan_v1(
