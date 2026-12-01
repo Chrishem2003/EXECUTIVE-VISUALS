@@ -15,7 +15,7 @@ function fixture({removeError=null,complete=false}={}){
   recoverExpired:async limit=>{calls.push({type:"recover",limit});return 3;},
   checkReadiness:async()=>({ready:true})
  };
- const storage={checkReadiness:async()=>({ready:true}),remove:async path=>{calls.push({type:"remove",path});if(removeError)throw removeError;return true;}};
+ const storage={bucket:"executive-visuals-media",checkReadiness:async()=>({ready:true,storage:"private",provider:"neon-object-storage"}),remove:async path=>{calls.push({type:"remove",path});if(removeError)throw removeError;return true;}};
  return{worker:createNeonVideoTransformationEvidenceCleanupWorker({repository,storage,workerId:"staging-evidence-cleanup"}),calls};
 }
 
