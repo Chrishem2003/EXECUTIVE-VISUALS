@@ -97,7 +97,7 @@ export function createCloudVideoTransformationExecutor({
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
    if(task.state!=="reserved")throw fail("Transformation task is not in a safe submission state.","TRANSFORMATION_TASK_STATE_CONFLICT");
-   await ensureLease(lease,signal);await tasks.markSubmitting(task.id,lease);onProgress(5);
+   await ensureLease(lease,signal);if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");onProgress(5);
    let submitted;
    try{
     await ensureLease(lease,signal);
@@ -105,15 +105,15 @@ export function createCloudVideoTransformationExecutor({
    }catch(error){
     await ensureLease(lease,signal);
     if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR"].includes(error?.code)){
-     await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease);
+     if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease)!==true)throw fail("Could not persist ambiguous provider submission under the active lease.","CLOUD_WORKER_LEASE_LOST");
      throw fail("Provider submission may have been accepted. The task is held for reconciliation.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
     }
-    await tasks.markFailed(task.id,{code:String(error?.code||"VIDEO_TRANSFORM_PROVIDER_REJECTED").slice(0,80)},lease);
+    if(await tasks.markFailed(task.id,{code:String(error?.code||"VIDEO_TRANSFORM_PROVIDER_REJECTED").slice(0,80)},lease)!==true)throw fail("Provider rejection could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
     throw error;
    }
    providerTaskId=String(submitted?.taskId||"");
-   if(!providerTaskId){await ensureLease(lease,signal);await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease);throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
-   await ensureLease(lease,signal);await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease);
+   if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
+   await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
@@ -122,12 +122,12 @@ export function createCloudVideoTransformationExecutor({
    providerState=String(result?.status||"").toUpperCase();
    if(providerState==="SUCCEEDED")break;
    if(["FAILED","CANCELLED","CANCELED"].includes(providerState)){
-    await ensureLease(lease,signal);await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PROVIDER_"+providerState},lease);
+    await ensureLease(lease,signal);if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PROVIDER_"+providerState},lease)!==true)throw fail("Provider failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
     throw fail("Transformation provider ended with "+providerState+".","VIDEO_TRANSFORM_PROVIDER_FAILED");
    }
    if(!["PENDING","QUEUED","RUNNING","PROCESSING","THROTTLED"].includes(providerState))
     throw fail("Transformation provider returned an unknown task state.","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID");
-   await ensureLease(lease,signal);await tasks.markProcessing(task.id,{providerStatus:providerState},lease);
+   await ensureLease(lease,signal);if(await tasks.markProcessing(task.id,{providerStatus:providerState},lease)!==true)throw fail("Provider progress could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
    onProgress(Math.min(85,10+Math.floor((attempt+1)/maxPolls*75)));
    await sleepImpl(pollIntervalMs,signal);
   }
@@ -144,7 +144,7 @@ export function createCloudVideoTransformationExecutor({
    throw fail("Exact provider actual-cost evidence is unavailable; output was not published.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   if(cost.actualCostMicros>approval.approvedBudgetMicros){
    await ensureLease(lease,signal);
-   await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED",actualCostMicros:cost.actualCostMicros,costEvidenceId:cost.evidenceId},lease);
+   if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED",actualCostMicros:cost.actualCostMicros,costEvidenceId:cost.evidenceId},lease)!==true)throw fail("Budget overrun could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
    throw fail("Actual provider cost exceeded the approved budget; output was not published.","VIDEO_TRANSFORM_BUDGET_EXCEEDED");
   }
   await ensureLease(lease,signal);
@@ -153,8 +153,8 @@ export function createCloudVideoTransformationExecutor({
   if(!published||typeof published.id!=="string"||published.ownerId!==job.owner_id||published.projectId!==job.project_id||published.private!==true)
    throw fail("Private transformation output publication returned an invalid owner-scoped receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
   await ensureLease(lease,signal);
-  await tasks.markSucceeded(task.id,{providerTaskId,outputAssetId:published.id,actualCostMicros:cost.actualCostMicros,
-   currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,requestHash},lease);
+  if(await tasks.markSucceeded(task.id,{providerTaskId,outputAssetId:published.id,actualCostMicros:cost.actualCostMicros,
+   currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,requestHash},lease)!==true)throw fail("Private output was published but durable task settlement lost its worker lease; reconciliation is required.","CLOUD_WORKER_LEASE_LOST");
   onProgress(100);
   return {planId:plan.id,taskId:task.id,providerTaskId,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,currency:cost.currency,qaEvidenceId:qa.evidenceId,replayed:false};
  };
