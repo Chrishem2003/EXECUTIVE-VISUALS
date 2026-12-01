@@ -70,7 +70,7 @@ export function createCloudVideoTransformationExecutor({
   const adapter=adapters[approval.adapterId];
   if(!adapter||typeof adapter.submit!=="function"||typeof adapter.poll!=="function"||typeof adapter.download!=="function")
    throw fail("The approved transformation adapter is not registered.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
-  const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[]});
+  const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[]});
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
      prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
    throw fail("Private source-media authorization or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
@@ -78,7 +78,7 @@ export function createCloudVideoTransformationExecutor({
    requestId:plan.id,projectId:plan.projectId,
    sourceAsset:{id:prepared.sourceAsset.id,media_type:prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType,sha256:prepared.sourceAsset.sha256},
    operation:plan.operation,targetDescription:plan.targetDescription||plan.prompt,prompt:plan.prompt,
-   referenceAssetIds:plan.referenceAssetIds||[],durationSeconds:plan.durationSeconds,
+   referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[],durationSeconds:plan.durationSeconds,
    preserve:plan.preservation||[],consent:{rightsConfirmed:plan.rightsConfirmed===true,subjectConsentConfirmed:plan.subjectConsentConfirmed===true}
   });
   assertTransformationCapabilities(request,adapter.capabilities||{});
