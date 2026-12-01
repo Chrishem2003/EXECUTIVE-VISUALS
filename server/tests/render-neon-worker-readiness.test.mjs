@@ -1,16 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness.mjs";\nimport {readFile} from "node:fs/promises";
+import {evaluateRenderNeonWorkerReadiness} from "../render-neon-worker-readiness.mjs";
+import {readFile} from "node:fs/promises";
+import {approvedNeonStagingIdentity,approvedNeonWorkerDatabaseUrl} from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv={
+ ...approvedNeonStagingIdentity,
  NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true",
- NEON_STAGING_BRANCH_NAME:"staging",NEON_STAGING_PROJECT_ID:"test-project-219",
- NEON_STAGING_BRANCH_ID:"br-test-staging-219",NEON_STAGING_ENDPOINT_ID:"ep-test-staging-219",
- NEON_STAGING_DATABASE_NAME:"executive_visuals",
- NEON_DATABASE_URL:"postgresql://executive_visuals_api_login:api-secret@ep-test-staging-219-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
- NEON_WORKER_DATABASE_URL:"postgresql://executive_visuals_worker_login:worker-secret@ep-test-staging-219-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+ NEON_WORKER_DATABASE_URL:approvedNeonWorkerDatabaseUrl,
  NEON_STORAGE_ACCESS_KEY_ID:"api-key-id",NEON_STORAGE_SECRET_ACCESS_KEY:"api-storage-secret",
- NEON_WORKER_STORAGE_ENDPOINT:"https://br-test-staging-219.storage.c-9.us-east-2.aws.neon.tech",
+ NEON_WORKER_STORAGE_ENDPOINT:"https://"+approvedNeonStagingIdentity.NEON_STAGING_BRANCH_ID+".storage.c-9.us-east-2.aws.neon.tech",
  NEON_WORKER_STORAGE_REGION:"us-east-2",NEON_WORKER_STORAGE_ACCESS_KEY_ID:"worker-key-id",
  NEON_WORKER_STORAGE_SECRET_ACCESS_KEY:"worker-storage-secret",NEON_WORKER_STORAGE_BUCKET:"executive-visuals-media"
 };
@@ -71,4 +70,12 @@ test("deployment runbook records live service drift and free-tier durability lim
  assert.match(doc,/DO NOT SYNC|Do not sync/i);
  assert.match(doc,/No dedicated background worker is currently deployed/i);
  assert.match(doc,/No background worker service has been created/i);
+});
+
+test("Render preflight rejects the production-capable Neon project even when the worker URL looks valid",()=>{
+ const result=evaluateRenderNeonWorkerReadiness({env:{...baseEnv,
+  NEON_STAGING_PROJECT_ID:"dawn-credit-96457353",NEON_STAGING_BRANCH_ID:"br-cool-meadow-befe3yf4",
+  NEON_WORKER_STORAGE_ENDPOINT:"https://br-cool-meadow-befe3yf4.storage.c-9.us-east-2.aws.neon.tech"
+ },render});
+ assert.ok(result.blockers.includes("NEON_STAGING_IDENTITY_NOT_APPROVED"));
 });
