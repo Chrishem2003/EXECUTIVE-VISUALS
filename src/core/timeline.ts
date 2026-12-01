@@ -223,10 +223,11 @@ export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
  if(!String(id||"").trim()||!String(assetId||"").trim()||!String(name||"").trim())
   throw new Error("Dubbed audio insertion requires a clip ID, private asset ID and filename.");
  const audioExtensions=new Set([".wav",".mp3",".m4a",".aac",".ogg",".flac"]);
- const extension=name.toLowerCase().slice(name.lastIndexOf("."));
- if(!mediaType.startsWith("audio/")||!["audio/wav","audio/x-wav","audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/flac"].includes(mediaType.toLowerCase())||!audioExtensions.has(extension))
+ const filename=String(name||""),mime=String(mediaType||"").toLowerCase();
+ const extension=filename.toLowerCase().slice(filename.lastIndexOf("."));
+ if(!mime.startsWith("audio/")||!["audio/wav","audio/x-wav","audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/flac"].includes(mime)||!audioExtensions.has(extension))
   throw new Error("Workflow dubbing insertion accepts only supported audio assets.");
- if(!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(String(locale||"")))
+ if(String(locale||"").length>35||!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(String(locale||"")) )
   throw new Error("Dubbed audio requires a valid BCP-47 target locale.");
  for(const [value,label] of [[localizationProjectId,"localization project"],[languageId,"provider language"],[sourceAssetId,"source asset"]]){
   if(!String(value||"").trim()||String(value).length>200)throw new Error("Dubbed audio requires a valid "+label+" reference.");
@@ -258,7 +259,7 @@ export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
   timelineStart:rational(startFrame,fps),
   duration:rational(durationFrames,fps),
   enabled:true,
-  metadata:{generated:true,source:"workflow-dubbing-localization",role:"localized-dialogue",provider:"elevenlabs",locale,localizationProjectId,languageId,sourceAssetId,mediaType}
+  metadata:{generated:true,source:"workflow-dubbing-localization",role:"localized-dialogue",provider:"elevenlabs",locale,localizationProjectId,languageId,sourceAssetId,mediaType:mime
  };
  return addClip(next,targetTrackId,clip);
 }
