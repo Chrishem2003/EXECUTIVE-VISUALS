@@ -117,14 +117,14 @@ test("rejects task state mutation without the exact lease context",async()=>{
  assert.equal(calls,0);
 });
 
-test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
+test("readiness requires the durable plan and task tables, submission timestamp and financial RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
-  ?{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]}
+  ?{rows:[{policy_ready:true,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true,submission_timestamp_ready:true,get_task_rpc_ready:true}]}
   :{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
    transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]}}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async(sql)=>sql.includes("video_transformation_credit_policies")
-  ?{rows:[{policy_ready:false,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]}
+  ?{rows:[{policy_ready:false,reservation_ready:true,settlement_ready:true,release_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true,submission_timestamp_ready:true,get_task_rpc_ready:true}]}
   :{rows:[{plans_ready:true,tasks_ready:false}]}}});
  assert.equal((await missing.checkReadiness()).ready,false);
 });
