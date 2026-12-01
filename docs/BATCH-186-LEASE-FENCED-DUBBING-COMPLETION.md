@@ -50,7 +50,7 @@ The webhook worker remains behind `ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED=tru
 - Adds schema USAGE for the two existing runtime roles; existing owner RLS policies and table grants remain in force.
 - Adds an index for expired task-lease recovery.
 
-The migration is applied only to disposable PostgreSQL in CI. It has not been applied to Neon staging or production.
+The migration is applied only to disposable PostgreSQL in CI. It has not been applied to Neon staging or production. Before any separately approved staging application, stop the prior worker process and verify no legacy completion is actively running so an immediately expired synthetic lease cannot race an older worker.
 
 ## Verification
 
