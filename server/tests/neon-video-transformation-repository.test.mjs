@@ -36,7 +36,9 @@ test("rejects malformed plan identity, hash, duration and reference lists before
  await assert.rejects(repository.createPlan({...base,id:"bad"}),/UUID/);
  await assert.rejects(repository.createPlan({...base,requestHash:"bad"}),/SHA-256/);
  await assert.rejects(repository.createPlan({...base,durationSeconds:0}),/duration/);
- await assert.rejects(repository.createPlan({...base,referenceAssetIds:[source,source,source,source,source]}),/four unique UUIDs/);\n await assert.rejects(repository.createPlan({...base,referenceAssetIds:[source,source]}),/unique UUIDs/);\n await assert.rejects(repository.createPlan({...base,preservation:["timing","timing"]}),/duplicated/);
+ await assert.rejects(repository.createPlan({...base,referenceAssetIds:[source,source,source,source,source]}),/four unique UUIDs/);
+ await assert.rejects(repository.createPlan({...base,referenceAssetIds:[source,source]}),/unique UUIDs/);
+ await assert.rejects(repository.createPlan({...base,preservation:["timing","timing"]}),/duplicated/);
  assert.equal(calls,0);
 });
 
