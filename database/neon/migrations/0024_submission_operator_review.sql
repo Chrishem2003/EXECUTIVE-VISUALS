@@ -121,7 +121,8 @@ begin
  if prior.id is not null then
   if prior.opened_by<>p_actor_id or prior.decision<>p_decision
    or prior.observed_provider_task_id is distinct from p_observed_provider_task_id
-   or prior.evidence_sha256<>p_evidence_sha256 then
+   or prior.evidence_type<>p_evidence_type or prior.evidence_reference<>p_evidence_reference
+   or prior.evidence_sha256<>p_evidence_sha256 or prior.rationale<>p_rationale then
    raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_ALREADY_EXISTS';
   end if;
   return query select prior.id,prior.status,true; return;
