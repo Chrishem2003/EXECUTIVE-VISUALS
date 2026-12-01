@@ -254,9 +254,11 @@ update executive_visuals.jobs set lease_owner='worker-batch207',
  lease_expires_at=clock_timestamp()+interval '10 minutes'
  where id='f2000003-2000-4000-8000-000000000003';
 set local role executive_visuals_worker_login;
-do $
-declare replay_result record;
+do $batch207$
+declare replay_result record; expected_release_id uuid;
 begin
+ select id into expected_release_id from executive_visuals.video_transformation_settlement_receipts
+  where job_id='f2000003-2000-4000-8000-000000000003' and action='released';
  select * into replay_result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
   'f2000003-2000-4000-8000-000000000003',
   'f2000005-2000-4000-8000-000000000005',
@@ -266,11 +268,11 @@ begin
   'f1000002-1000-4000-8000-000000000002'
  );
  if replay_result.resolved is distinct from true or replay_result.released is distinct from true
-  or replay_result.release_id is null
+  or replay_result.release_id is distinct from expected_release_id
   or replay_result.replayed is distinct from true then
   raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_REPLAY_FAILED';
  end if;
-end $;
+end $batch207$;
 
 
 
