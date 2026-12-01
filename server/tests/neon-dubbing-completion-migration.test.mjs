@@ -11,6 +11,7 @@ test("Batch 186 migration adds task-level completion leases and resumable privat
  assert.match(sql,/completion_checkpoint text/);
  assert.match(sql,/output_ingested/);
  assert.match(sql,/provider_audio_completion_lease/);
+ assert.match(sql,/grant usage on schema executive_visuals to executive_visuals_api_login,executive_visuals_worker_login/i);
  assert.match(sql,/completion_claim_token is null/);
  assert.doesNotMatch(sql,/\bDROP\s+(TABLE|SCHEMA|COLUMN)\b/i);
  assert.doesNotMatch(sql,/DELETE\s+FROM\s+executive_visuals\.provider_audio_submissions/i);
