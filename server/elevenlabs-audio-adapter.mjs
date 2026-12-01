@@ -365,7 +365,7 @@ export function createElevenLabsAudioAdapter({
    ]);
    const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
    if(["failed","error"].includes(state.status)){
-    await releaseReservation({reservationId:task.reservationId,reasonCode:"ELEVENLABS_DUBBING_FAILED",...scope});
+    await releaseReservation({reservationId:task.reservationId,reasonCode:"ELEVENLABS_DUBBING_FAILED",ownerId,projectId:projectScopeId});
     await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
     return Object.freeze({status:"failed",projectId,languageId,settled:false,reservationReleased:true});
    }
