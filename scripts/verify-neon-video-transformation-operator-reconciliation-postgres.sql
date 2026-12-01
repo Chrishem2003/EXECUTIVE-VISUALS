@@ -137,24 +137,6 @@ insert into executive_visuals.video_transformation_submission_receipts(
  'batch206-absence-idempotency','unknown'
 );
 
-insert into executive_visuals.video_transformation_submission_operator_reviews(
- id,receipt_id,job_id,task_id,provider,decision,observed_provider_task_id,opened_by,
- evidence_type,evidence_reference,evidence_sha256,rationale,status,reviewed_by,
- review_evidence_reference,review_evidence_sha256,review_rationale,reviewed_at
-) values(
- 'f2000008-2000-4000-8000-000000000008',
- 'f2000007-2000-4000-8000-000000000007',
- 'f2000003-2000-4000-8000-000000000003',
- 'f2000005-2000-4000-8000-000000000005',
- 'runway','provider_absence_confirmed',null,
- 'f2000009-2000-4000-8000-000000000009',
- 'provider_dashboard','evidence://runway/absence/verified',repeat('e',64),
- 'Provider account audit confirms no matching task exists for this dispatch.',
- 'approved','f200000a-2000-4000-8000-00000000000a',
- 'evidence://independent-review/absence',repeat('f',64),
- 'Independent reviewer confirms the account, time window and absence evidence.',clock_timestamp()
-);
-
 -- Give the absence case a real customer-credit reservation so the RPC must release
 -- the existing hold exactly once, restore the balance and free the budget reservation.
 insert into executive_visuals.billing_credit_accounts(owner_id)
@@ -207,13 +189,47 @@ insert into executive_visuals.video_generation_usage_reservations(job_id,owner_i
  values('f2000003-2000-4000-8000-000000000003',
  'f1000001-1000-4000-8000-000000000001','runway','aleph2','video.transform');
 
-insert into executive_visuals.video_transformation_submission_operator_review_events(
- review_id,actor_id,event_type,evidence_reference,evidence_sha256,rationale
-) values
- ('f2000008-2000-4000-8000-000000000008','f2000009-2000-4000-8000-000000000009','opened',
-  'evidence://runway/absence/verified',repeat('e',64),'Provider account audit confirms no matching task exists.'),
- ('f2000008-2000-4000-8000-000000000008','f200000a-2000-4000-8000-00000000000a','approved',
-  'evidence://independent-review/absence',repeat('f',64),'Independent reviewer confirms the account, time window and absence evidence.');
+set local role executive_visuals_api_login;
+do $batch208_review_open$
+declare candidate_count integer; opened record; same_actor record; approved record;
+begin
+ select count(*) into candidate_count
+  from executive_visuals.list_video_transformation_submission_operator_review_candidates_v1(50)
+  where receipt_id='f2000007-2000-4000-8000-000000000007';
+ if candidate_count<>1 then raise exception 'BATCH208_AMBIGUOUS_SUBMISSION_CANDIDATE_MISSING'; end if;
+
+ select * into opened from executive_visuals.open_video_transformation_submission_operator_review_v1(
+  'f2000007-2000-4000-8000-000000000007',
+  'f2000009-2000-4000-8000-000000000009',
+  'provider_absence_confirmed',null,'provider_dashboard',
+  'evidence://runway/absence/verified',repeat('e',64),
+  'Provider account audit confirms no matching task exists for this dispatch.'
+ );
+ if opened.status<>'pending' or opened.replayed is distinct from false then
+  raise exception 'BATCH208_OPERATOR_REVIEW_OPEN_FAILED';
+ end if;
+
+ begin
+  select * into same_actor from executive_visuals.decide_video_transformation_submission_operator_review_v1(
+   opened.review_id,'f2000009-2000-4000-8000-000000000009','approved',
+   'evidence://same-actor/approval',repeat('f',64),
+   'The original reviewer must not approve their own absence determination.'
+  );
+  raise exception 'BATCH208_TWO_PERSON_APPROVAL_WAS_ALLOWED';
+ exception when others then
+  if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_TWO_PERSON_APPROVAL_REQUIRED' then raise; end if;
+ end;
+
+ select * into approved from executive_visuals.decide_video_transformation_submission_operator_review_v1(
+  opened.review_id,'f200000a-2000-4000-8000-00000000000a','approved',
+  'evidence://independent-review/absence',repeat('f',64),
+  'Independent reviewer confirms the account, time window and absence evidence.'
+ );
+ if approved.status<>'approved' or approved.replayed is distinct from false then
+  raise exception 'BATCH208_INDEPENDENT_REVIEW_APPROVAL_FAILED';
+ end if;
+end $batch208_review_open$;
+reset role;
 
 -- Direct state changes cannot bypass the immutable unknown-receipt guard.
 do $$
@@ -359,7 +375,7 @@ begin
   raise exception 'BATCH207_CUSTOMER_CREDIT_BALANCE_NOT_RESTORED';
  end if;
  if (select count(*) from executive_visuals.video_transformation_submission_operator_review_events
-  where review_id='f2000008-2000-4000-8000-000000000008' and event_type='absence_resolved'
+  where review_id=(select id from executive_visuals.video_transformation_submission_operator_reviews where receipt_id='f2000007-2000-4000-8000-000000000007') and event_type='absence_resolved'
    and worker_id='worker-batch206')<>1 then
   raise exception 'BATCH207_ABSENCE_AUDIT_EVENT_MISSING';
  end if;
