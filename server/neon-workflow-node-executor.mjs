@@ -138,7 +138,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
       }else if(node.kind==="audio.dubbing.add_language"){
         const providerProjectId=requiredText(config.providerProjectId??values.providerProjectId,"Dubbing provider project ID",120);
-        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.media??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.addDubbingLanguage({ownerId,projectId,providerProjectId,sourceAssetId,targetLanguage,estimate,signal,idempotencyKey});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||!["queued","processing"].includes(result.status)){
