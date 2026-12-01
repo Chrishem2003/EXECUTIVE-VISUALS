@@ -1235,7 +1235,7 @@ test("preserves documented retryable Runway load-shedding responses", async () =
     });
     await assert.rejects(
       () => adapter.submit(input),
-      error => error.code === "RUNWAY_SERVER_ERROR" && error.retryable === true && error.retryAfterSeconds === 30
+      error => error.code === "RUNWAY_SERVER_ERROR" && error.retryable === true && error.retryAfterSeconds === 30 && error.definitiveNoSubmission === true
     );
   }
 });
@@ -1281,6 +1281,6 @@ test("marks documented Runway 429 rate limits as explicitly retryable", async ()
   });
   await assert.rejects(
     () => adapter.submit(input),
-    error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60
+    error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60 && error.definitiveNoSubmission === true
   );
 });
