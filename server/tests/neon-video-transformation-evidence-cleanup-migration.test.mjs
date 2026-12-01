@@ -36,3 +36,9 @@ test("bounds retries, dead-letters exhausted work and recovers expired leases",(
  assert.match(migration,/CLEANUP_LEASE_EXPIRED/);
  assert.match(migration,/retry_scheduled/);
 });
+
+test("pins every cleanup RPC search path and revokes PUBLIC execution",()=>{
+ const hardened=migration.match(/security definer set search_path=pg_catalog,executive_visuals,pg_temp/g)||[];
+ assert.equal(hardened.length,5);
+ assert.match(migration,/from public,executive_visuals_api_login,executive_visuals_worker_login/);
+});
