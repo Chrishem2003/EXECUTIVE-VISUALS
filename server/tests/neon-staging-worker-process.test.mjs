@@ -264,3 +264,38 @@ test("closes the runtime and never starts transformations when transformation-sp
   assert.equal(transformationStarted, 0);
   assert.equal(closed, 1);
 });
+
+test("starts operator evidence cleanup only behind its explicit dedicated-worker gate and durable readiness",async()=>{
+ const proc=processStub();
+ let started=0,closed=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},evidenceCleanup:{workerReady:true},branch:"executive-visuals-staging"};},
+  async startVideoWorker(){return{started:true};},
+  async startEvidenceCleanupWorker(){started++;return{started:true};},
+  async close(){closed++;}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED:"true"},
+  processRef:proc,createProviderAdapters(){return provider;},async createRuntime(){return runtime;}
+ });
+ assert.equal(started,1);
+ assert.match(proc.stdout.last,/"evidenceCleanupWorker":"started"/);
+ await worker.close();
+ assert.equal(closed,1);
+});
+
+test("does not start operator evidence cleanup when its durable queue or worker grants are not ready",async()=>{
+ let cleanupStarted=0,closed=0;
+ await assert.rejects(startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED:"true"},
+  processRef:null,createProviderAdapters(){return provider;},
+  async createRuntime(){return{
+   async checkReadiness(){return{workerReady:true,storage:{ready:true},evidenceCleanup:{workerReady:false}};},
+   async startVideoWorker(){return{started:true};},
+   async startEvidenceCleanupWorker(){cleanupStarted++;return{started:true};},
+   async close(){closed++;}
+  };}
+ }),/Operator evidence cleanup worker startup blocked/);
+ assert.equal(cleanupStarted,0);
+ assert.equal(closed,1);
+});
