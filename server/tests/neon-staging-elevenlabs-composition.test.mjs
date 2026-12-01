@@ -28,6 +28,7 @@ function fixture({assetOverrides={},audioOverrides={},governanceOverrides={},fet
  };
  const audio={
   async recordDubbingSubmission(input){calls.repo.push(["record",input]);return{created:true};},
+  async markDubbingSubmissionFailure(input){calls.repo.push(["submission-failure",input]);return{state:input.state};},
   async persistDubbingTask(input){calls.repo.push(["persist",input]);return{persisted:true};},
   async getDubbingProject(input){calls.repo.push(["project",input]);return{authorized:true,ownerId,projectScopeId:projectId,providerProjectId:input.providerProjectId,sourceAssetId,sourceAudioSeconds:4,state:"ready"};},
   async getDubbingTask(input){calls.repo.push(["task",input]);return{provider:"elevenlabs",ownerId,projectScopeId:projectId,sourceAssetId,sourceAudioSeconds:4,reservationId:"reservation-1",requestHash:"a".repeat(64),state:"submitted",operation:"dubbing.language.create"};},
