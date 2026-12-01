@@ -159,7 +159,8 @@
     "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs",
     "verify:cloud-evidence-ledger": "node --test server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs",
     "verify:sqlite-consistent-backup": "node --test server/tests/sqlite-consistent-backup.test.mjs server/tests/sqlite-backup-archive.test.mjs",
-    "backup:sqlite": "node scripts/sqlite-consistent-backup.mjs"
+    "backup:sqlite": "node scripts/sqlite-consistent-backup.mjs",
+    "verify:cloud-workflow-audit": "node --test server/tests/cloud-workflow-audit.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
