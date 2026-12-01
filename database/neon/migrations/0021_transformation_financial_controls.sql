@@ -31,6 +31,7 @@ create table if not exists executive_visuals.video_transformation_financial_rese
  reserved_amount numeric(14,6) not null check(reserved_amount>0),
  actual_amount numeric(14,6) check(actual_amount is null or actual_amount>=0),
  reserved_credits bigint not null check(reserved_credits>0),
+ credits_per_usd numeric(14,6) not null check(credits_per_usd>0 and credits_per_usd<=1000000),
  actual_credits bigint check(actual_credits is null or actual_credits>=0),
  state text not null default 'reserved' check(state in ('reserved','settled','released')),
  idempotency_key text not null unique check(char_length(idempotency_key) between 1 and 200),
@@ -94,7 +95,7 @@ declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformati
  p executive_visuals.video_transformation_plans%rowtype; cp executive_visuals.video_transformation_credit_policies%rowtype;
  bp executive_visuals.video_generation_budget_policies%rowtype; prior executive_visuals.video_transformation_financial_reservations%rowtype;
  cr executive_visuals.billing_credit_reservations%rowtype; amount_value numeric(14,6); credits_value bigint;
- balance_value bigint; held_value bigint; new_id uuid;
+ balance_value bigint; new_id uuid;
 begin
  if p_task_id is null or p_job_id is null or p_worker_id is null or char_length(btrim(p_worker_id)) not between 1 and 128 or p_lease_token is null then
   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_ARGUMENTS_INVALID'; end if;
@@ -112,9 +113,7 @@ begin
    or cr.id is null or cr.owner_id<>j.owner_id or cr.reserved_credits<>prior.reserved_credits then
    raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_CONFLICT'; end if;
   select coalesce(sum(amount),0) into balance_value from executive_visuals.billing_credit_ledger where owner_id=j.owner_id;
-  select coalesce(sum(reserved_credits),0) into held_value from executive_visuals.video_transformation_financial_reservations
-   where owner_id=j.owner_id and state='reserved';
-  return query select prior.id,prior.reserved_credits,balance_value-held_value,true; return;
+  return query select prior.id,prior.reserved_credits,balance_value,true; return;
  end if;
  if t.state<>'reserved' then raise exception 'VIDEO_TRANSFORMATION_TASK_NOT_RESERVABLE'; end if;
  select * into p from executive_visuals.video_transformation_plans where id=t.plan_id
@@ -142,22 +141,23 @@ begin
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=j.owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  select coalesce(sum(amount),0) into balance_value from executive_visuals.billing_credit_ledger where owner_id=j.owner_id;
- select coalesce(sum(reserved_credits),0) into held_value from executive_visuals.video_transformation_financial_reservations
-  where owner_id=j.owner_id and state='reserved';
- if balance_value-held_value<credits_value then raise exception 'BILLING_INSUFFICIENT_CREDITS'; end if;
+ if balance_value<credits_value then raise exception 'BILLING_INSUFFICIENT_CREDITS'; end if;
  if exists(select 1 from executive_visuals.billing_credit_reservations where job_id=p_job_id) then
   raise exception 'VIDEO_TRANSFORMATION_CREDIT_RESERVATION_CONFLICT'; end if;
  insert into executive_visuals.video_transformation_financial_reservations(
-  task_id,job_id,owner_id,project_id,adapter_id,provider,model,currency,reserved_amount,reserved_credits,idempotency_key
- ) values(p_task_id,p_job_id,j.owner_id,j.project_id,p.adapter_id,cp.provider,cp.model,p.currency,amount_value,credits_value,
+  task_id,job_id,owner_id,project_id,adapter_id,provider,model,currency,reserved_amount,reserved_credits,credits_per_usd,idempotency_key
+ ) values(p_task_id,p_job_id,j.owner_id,j.project_id,p.adapter_id,cp.provider,cp.model,p.currency,amount_value,credits_value,cp.credits_per_usd,
   'video-transformation:'||p_task_id::text) returning id into new_id;
  insert into executive_visuals.billing_credit_reservations(owner_id,job_id,idempotency_key,reserved_credits)
  values(j.owner_id,p_job_id,'video-transformation:'||p_task_id::text,credits_value);
+ insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description)
+ values(j.owner_id,-credits_value,'generation_reserve',p_job_id,'transformation-credit-reserve:'||p_task_id::text,
+  'Approved video transformation customer-credit reservation');
  insert into executive_visuals.video_generation_usage_reservations(job_id,owner_id,provider,model,capability)
  values(p_job_id,j.owner_id,cp.provider,cp.model,'video.transform');
  update executive_visuals.video_generation_budget_policies set reserved_amount=reserved_amount+amount_value,updated_at=clock_timestamp()
   where id=bp.id;
- return query select new_id,credits_value,balance_value-held_value-credits_value,false;
+ return query select new_id,credits_value,balance_value-credits_value,false;
 end $$;
 
 create or replace function executive_visuals.settle_video_transformation_customer_credits_v1(
@@ -167,7 +167,7 @@ create or replace function executive_visuals.settle_video_transformation_custome
 language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare j executive_visuals.jobs%rowtype; t executive_visuals.video_transformation_tasks%rowtype;
  fr executive_visuals.video_transformation_financial_reservations%rowtype; cr executive_visuals.billing_credit_reservations%rowtype;
- cp executive_visuals.video_transformation_credit_policies%rowtype; bp executive_visuals.video_generation_budget_policies%rowtype;
+ bp executive_visuals.video_generation_budget_policies%rowtype;
  prior executive_visuals.video_transformation_customer_settlements%rowtype;
  amount_value numeric(14,6); credits_value bigint; balance_value bigint; ledger_id uuid; receipt_value uuid;
 begin
@@ -201,20 +201,16 @@ begin
   return query select prior.id,prior.credit_ledger_id,balance_value,prior.actual_credits,true; return;
  end if;
  if fr.state<>'reserved' or cr.state<>'reserved' then raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_RESERVATION_NOT_ACTIVE'; end if;
- select * into cp from executive_visuals.video_transformation_credit_policies
-  where owner_id=j.owner_id and project_id=j.project_id and adapter_id=fr.adapter_id for update;
- if not found or not cp.enabled or cp.provider<>fr.provider or cp.model<>fr.model then
-  raise exception 'VIDEO_TRANSFORMATION_CREDIT_POLICY_CHANGED'; end if;
  amount_value:=p_actual_cost_micros::numeric/1000000;
- credits_value:=ceil((p_actual_cost_micros::numeric/1000000)*cp.credits_per_usd)::bigint;
- if amount_value>fr.reserved_amount or credits_value>fr.reserved_credits or credits_value>cp.max_customer_credits_per_job then
+ credits_value:=ceil((p_actual_cost_micros::numeric/1000000)*fr.credits_per_usd)::bigint;
+ if amount_value>fr.reserved_amount or credits_value>fr.reserved_credits then
   raise exception 'VIDEO_TRANSFORMATION_ACTUAL_COST_EXCEEDS_RESERVATION'; end if;
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=j.owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
- if credits_value>0 then
+ if fr.reserved_credits>credits_value then
   insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
-  values(j.owner_id,-credits_value,'generation_settlement',p_job_id,'video-transformation-settlement:'||p_task_id::text,
-   'Verified video transformation customer-credit settlement',p_evidence) returning id into ledger_id;
+  values(j.owner_id,fr.reserved_credits-credits_value,'generation_refund',p_job_id,'video-transformation-settlement:'||p_task_id::text,
+   'Release unused approved video transformation credits after provider reconciliation',p_evidence) returning id into ledger_id;
  end if;
  insert into executive_visuals.video_generation_cost_ledger(
   job_id,owner_id,project_id,provider,model,provider_task_id,currency,reserved_amount,actual_amount,evidence_reference,idempotency_key
@@ -263,8 +259,14 @@ begin
  select * into fr from executive_visuals.video_transformation_financial_reservations where task_id=p_task_id for update;
  select * into cr from executive_visuals.billing_credit_reservations where job_id=p_job_id for update;
  if fr.id is null or cr.id is null then raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_RESERVATION_MISSING'; end if;
- if fr.state='released' then return query select fr.id,true; return; end if;
+ if fr.state='released' then
+  if fr.evidence<>p_evidence then raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_CONFLICT'; end if;
+  return query select fr.id,true; return;
+ end if;
  if fr.state<>'reserved' or cr.state<>'reserved' then raise exception 'VIDEO_TRANSFORMATION_RESERVATION_NOT_RELEASABLE'; end if;
+ insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
+ values(j.owner_id,fr.reserved_credits,'generation_refund',p_job_id,'transformation-credit-release:'||p_task_id::text,
+  'Release reserved transformation credits after verified no-charge evidence',p_evidence);
  update executive_visuals.billing_credit_reservations set actual_credits=0,state='released',
   evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=0,actual_credits=0,
