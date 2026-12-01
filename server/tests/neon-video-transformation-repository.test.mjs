@@ -25,8 +25,8 @@ test("creates tenant-scoped transformation plans using immutable request hashes 
   operation:"object_replace",prompt:"Replace the red car with a blue car",durationSeconds:5,
   referenceAssetIds:[],preservation:["timing"],rightsConfirmed:true,requestHash:hash,idempotencyKey:"transform-001"}),
  {planId:plan,replayed:false});
- assert.match(call.sql,/create_video_transformation_plan_v2/);
- assert.equal(call.values[0],plan);assert.equal(call.values[1],owner);assert.deepEqual(JSON.parse(call.values[8]),[]);assert.equal(call.values[12],hash);
+ assert.match(call.sql,/create_video_transformation_plan_v1/);
+ assert.equal(call.values[0],plan);assert.equal(call.values[1],owner);assert.equal(call.values[11],hash);
 });
 
 test("rejects malformed plan identity, hash, duration and reference lists before database access",async()=>{
@@ -79,7 +79,7 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  assert.match(calls[3].sql,/transition_video_transformation_task_v1/);
- assert.deepEqual(calls[2].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
+ assert.deepEqual(calls[3].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
 });
 
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
@@ -115,7 +115,7 @@ test("rejects task state mutation without the exact lease context",async()=>{
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
-  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true
+  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
@@ -146,35 +146,4 @@ test("completed task replay returns durable output, provider cost, currency and 
  assert.equal(receipt.state,"succeeded");assert.equal(receipt.actualCostMicros,125);
  assert.equal(receipt.currency,"USD");assert.equal(receipt.costEvidenceId,"cost-evidence-9");
  assert.equal(receipt.qaEvidenceId,"qa-evidence-9");assert.equal(receipt.outputAssetId,output);
-});
-
-test("persists up to five normalized keyframes with the Neon plan idempotency contract",async()=>{
- let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan_id:plan,replayed:false}]};}}});
- const frames=[{assetId:source,at:0},{assetId:output,at:0.5}];
- const result=await repository.createPlan({id:plan,ownerId:owner,projectId:project,sourceAssetId:source,
-  operation:"object_replace",prompt:"Replace the red car with a blue car",durationSeconds:5,
-  referenceAssetIds:[],keyframes:frames,preservation:["timing"],rightsConfirmed:true,requestHash:hash,idempotencyKey:"transform-keys"});
- assert.equal(result.planId,plan);assert.match(call.sql,/create_video_transformation_plan_v2/);
- assert.deepEqual(JSON.parse(call.values[8]),frames);
- assert.deepEqual(JSON.parse(call.values[9]),["timing"]);
-});
-test("rejects unordered, excessive or mixed keyframes before Neon access",async()=>{
- let calls=0;const repository=createNeonVideoTransformationRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
- const base={id:plan,ownerId:owner,projectId:project,sourceAssetId:source,operation:"object_replace",
-  prompt:"Replace the red car with a blue car",durationSeconds:5,rightsConfirmed:true,requestHash:hash,idempotencyKey:"transform-keys"};
- await assert.rejects(repository.createPlan({...base,keyframes:[{assetId:source,at:0.5},{assetId:output,at:0.4}]}),/ordered normalized timestamps/);
- await assert.rejects(repository.createPlan({...base,keyframes:Array.from({length:6},(_,i)=>({assetId:source,at:i/5}))}),/up to five/);
- await assert.rejects(repository.createPlan({...base,referenceAssetIds:[source],keyframes:[{assetId:output,at:0}]}),/cannot be combined/);
- assert.equal(calls,0);
-});
-
-test("Batch 192 migration adds validated keyframes and tenant-scoped plan listing",async()=>{
- const sql=await readFile(new URL("../../database/neon/migrations/0020_transformation_keyframes_api_lifecycle.sql",import.meta.url),"utf8");
- assert.match(sql,/add column if not exists keyframes jsonb not null default '\[\]'::jsonb/i);
- assert.match(sql,/create_video_transformation_plan_v2/i);
- assert.match(sql,/jsonb_array_length\(p_keyframes\)>5/i);
- assert.match(sql,/VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID/);
- assert.match(sql,/a\.owner_id=p_owner_id and a\.project_id=p_project_id and a\.state='ready' and a\.media_type like 'image\/%'/);
- assert.match(sql,/list_video_transformation_plans_v1/);
- assert.match(sql,/grant execute on function executive_visuals\.list_video_transformation_plans_v1\(uuid,uuid\) to executive_visuals_api_login/i);
 });
