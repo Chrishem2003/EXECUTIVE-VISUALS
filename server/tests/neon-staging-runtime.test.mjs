@@ -13,7 +13,7 @@ test("composes durable workflow execution storage but never advertises dispatch 
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
-  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true,transformation_credit_reservation_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
@@ -38,7 +38,7 @@ test("clears the SQLite workflow-definition blocker only when Supabase definitio
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
-  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true,transformation_credit_reservation_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
@@ -118,7 +118,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(typeof runtime.batch178Repositories.audio.recordDubbingSubmission, "function");
   assert.equal(status.batch178Persistence.ready, false, "Batch 178 persistence remains gated until its owner-RLS migration is applied and verified");
 
@@ -493,7 +493,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const runtime=await createNeonStagingRuntime({env:enabledEnv,pool,storage,includeStorage:true,enableBatch178Persistence:false,
   transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
-  settleTransformationCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
+  quoteCustomerCredits:({amountMicros})=>Math.max(1,Math.ceil(amountMicros/10000)),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
   transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
  const status=await runtime.checkReadiness();

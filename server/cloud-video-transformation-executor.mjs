@@ -93,7 +93,7 @@ export function createCloudVideoTransformationExecutor({
   const sourceDurationSeconds=Number(prepared.sourceMetadata?.durationSeconds??prepared.sourceAsset.durationSeconds);
   if(normalizedRequest.keyframes.length&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<=0||sourceDurationSeconds>3600))
    throw fail("Private source probing did not provide a valid duration for timestamped keyframes.","VIDEO_TRANSFORM_SOURCE_DURATION_UNAVAILABLE");
-  const request=Object.freeze({...normalizedRequest,keyframes:Object.freeze(normalizedRequest.keyframes.map(frame=>Object.freeze({
+  const request=Object.freeze({...normalizedRequest,outputFormat:plan.outputFormat||"mp4",keyframes:Object.freeze(normalizedRequest.keyframes.map(frame=>Object.freeze({
    assetId:frame.assetId,at:Number((frame.at*sourceDurationSeconds).toFixed(3))
   })))});
   assertTransformationCapabilities(request,adapter.capabilities||{});
@@ -187,6 +187,6 @@ export function createCloudVideoTransformationExecutor({
   if(await tasks.markSucceeded(task.id,{providerTaskId,outputAssetId:published.id,actualCostMicros:cost.actualCostMicros,
    currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,requestHash},lease)!==true)throw fail("Private output was published but durable task settlement lost its worker lease; reconciliation is required.","CLOUD_WORKER_LEASE_LOST");
   onProgress(100);
-  return {planId:plan.id,taskId:task.id,providerTaskId,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,currency:cost.currency,qaEvidenceId:qa.evidenceId,replayed:false};
+  return {planId:plan.id,taskId:task.id,providerTaskId,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,replayed:false};
  };
 }

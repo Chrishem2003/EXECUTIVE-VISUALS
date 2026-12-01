@@ -89,7 +89,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    const input={
     provider:"runway",model:"aleph2",operation:"video-to-video",
     prompt:request.prompt,durationSeconds:sourceEnvelope.durationSeconds,
-    sourceMetadata:sourceEnvelope,
+    outputFormat:request.outputFormat||"mp4",sourceMetadata:sourceEnvelope,
     sourceVideoAssetId:request.sourceAsset?.id,
     keyframeAssetIds:keyframes.map(frame=>frame.assetId),
     keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
@@ -101,7 +101,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   return runwayAdapter.submit({...providerPrepared,outputFormat:input.outputFormat,sourceMetadata:sourceEnvelope},{job,signal,idempotencyKey});
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");

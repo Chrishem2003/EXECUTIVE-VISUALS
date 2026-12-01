@@ -5,8 +5,29 @@ DECLARE
   fn record;
 BEGIN
   IF to_regclass('executive_visuals.video_transformation_plans') IS NULL
-     OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL THEN
+     OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL
+     OR to_regclass('executive_visuals.video_transformation_credit_reservations') IS NULL THEN
     RAISE EXCEPTION 'BATCH_190_TRANSFORMATION_TABLES_MISSING';
+  END IF;
+
+  IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_credit_reservations','SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.video_transformation_credit_reservations','SELECT,INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'BATCH_200_TRANSFORMATION_CREDIT_TABLE_DIRECT_ACCESS_MUST_REMAIN_DENIED';
+  END IF;
+
+  IF NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,bigint,text)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,bigint,jsonb)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.release_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,jsonb)','EXECUTE')
+    OR has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,bigint,text)','EXECUTE')
+    OR has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,bigint,jsonb)','EXECUTE')
+    OR has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.release_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'BATCH_200_TRANSFORMATION_CREDIT_RPC_GRANTS_INVALID';
   END IF;
 
   IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_plans','SELECT,INSERT,UPDATE,DELETE')
@@ -51,7 +72,8 @@ BEGIN
         'create_video_transformation_plan_v1','approve_video_transformation_plan_v1',
         'get_video_transformation_plan_v1','reserve_video_transformation_task_v1',
         'transition_video_transformation_task_v1','succeed_video_transformation_task_v1',
-        'get_video_transformation_task_v1'
+        'get_video_transformation_task_v1','reserve_video_transformation_customer_credits_v1',
+        'settle_video_transformation_customer_credits_v1','release_video_transformation_customer_credits_v1'
       )
   LOOP
     IF fn.proconfig IS NULL OR NOT EXISTS (
@@ -61,5 +83,5 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE NOTICE 'Batch 190 transformation schema, least-privilege RPC grants and pinned search paths verified.';
+  RAISE NOTICE 'Transformation schema, Batch 200 credit reservation RPC grants and pinned search paths verified.';
 END $$;

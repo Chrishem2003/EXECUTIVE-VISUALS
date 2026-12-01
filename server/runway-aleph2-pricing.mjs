@@ -22,13 +22,17 @@ export function quoteRunwayAleph2({
   if (!Object.hasOwn(OUTPUT_SURCHARGES, outputFormat)) {
     throw fail("Aleph 2.0 output format is not supported by the published pricing schedule.");
   }
+  if (outputFormat === "sdr_rec709_10bit" &&
+      (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)) {
+    throw fail("Aleph 2.0 10-bit SDR pricing requires verified output dimensions.");
+  }
   if ((width === null) !== (height === null) ||
       width !== null && (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)) {
     throw fail("Aleph 2.0 quote dimensions must be supplied as a valid width/height pair.");
   }
   const billableSeconds = Math.ceil(durationSeconds);
   const baseCredits = Math.max(56, billableSeconds * 28);
-  const surchargeRate = outputFormat === "sdr_rec709_10bit" && width !== null && width * height > 4_000_000
+  const surchargeRate = outputFormat === "sdr_rec709_10bit" && width * height > 4_000_000
     ? 40
     : OUTPUT_SURCHARGES[outputFormat];
   const credits = baseCredits + billableSeconds * surchargeRate;
