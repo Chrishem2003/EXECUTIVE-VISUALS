@@ -40,7 +40,9 @@ function fixture(overrides={}){
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
-  settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"credit-ledger-1"}),
+  reserveCustomerCredits:async input=>{calls.push(["reserve-credits",input]);return{reserved:true,reservationId:"credit-reservation-1",reservedCredits:200};},
+  settleCustomerCredits:async input=>{calls.push(["settle-credits",input]);return{settled:true,ledgerEntryId:"credit-ledger-1",reservationId:"credit-reservation-1"};},
+  releaseCustomerCredits:async input=>{calls.push(["release-credits",input]);return{released:true};},
   authorizeJob:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
  return {worker:createNeonVideoTransformationWorker(deps),calls,deps,job};
@@ -51,7 +53,30 @@ test("claims only video.transform jobs and finalizes private output after idempo
  assert.deepEqual(calls[0],["claim",["video.transform"]]);
  const final=calls.find(x=>x[0]==="finish");assert.equal(final[3],"succeeded");
  assert.equal(final[4].outputAssetId,outputId);assert.equal(final[4].customerCreditLedgerEntryId,"credit-ledger-1");
+ assert.equal(final[4].customerCreditReservationId,"credit-reservation-1");
+ assert.equal(calls.some(x=>x[0]==="reserve-credits"),true);
 });
+
+test("reserves customer credits before any provider submission and blocks when the reservation is unavailable",async()=>{
+ const {worker,deps,calls}=fixture();
+ const order=[];
+ deps.reserveCustomerCredits=async()=>{order.push("reserve");return{reserved:true,reservationId:"credit-reservation-1",reservedCredits:200};};
+ deps.adapters.test.submit=async()=>{order.push("provider-submit");return{taskId:"provider-task"};};
+ deps.tasks={reserveSubmission:async()=>({id:taskId,state:"reserved"}),markSubmitting:async()=>true,markSubmitted:async()=>true,
+  markSubmissionUnknown:async()=>true,markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
+ const active=createNeonVideoTransformationWorker(deps);
+ const result=await active.runCycle();
+ assert.equal(result.status,"succeeded");
+ assert.deepEqual(order,["reserve","provider-submit"]);
+ const blocked=fixture();
+ blocked.deps.reserveCustomerCredits=async()=>{throw Object.assign(new Error("insufficient credits"),{code:"TRANSFORMATION_CUSTOMER_CREDITS_INSUFFICIENT"});};
+ blocked.deps.adapters.test.submit=async()=>{throw new Error("provider must not be called");};
+ const noFunds=createNeonVideoTransformationWorker(blocked.deps);
+ const blockedResult=await noFunds.runCycle();
+ assert.equal(blockedResult.status,"blocked");
+ assert.equal(blocked.calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
+});
+
 test("quarantines ambiguous provider submissions and never retries the paid request",async()=>{
  const {worker,calls,deps}=fixture();
  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
