@@ -40,8 +40,8 @@ function requiredFunction(value,label){if(typeof value!=="function")throw new Er
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
 export function createNeonVideoTransformationWorker({
- queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,settleCustomerCredits,
- authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
+ queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,reserveCustomerCredits,settleCustomerCredits,releaseCustomerCredits,
+ authorizeJob,authorizeSubmit=authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
  if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||
@@ -61,8 +61,11 @@ export function createNeonVideoTransformationWorker({
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
+ requiredFunction(reserveCustomerCredits,"pre-submission customer-credit reservation");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
+ requiredFunction(releaseCustomerCredits,"verified no-submission customer-credit release");
  requiredFunction(authorizeJob,"owner/project authorization");
+ requiredFunction(authorizeSubmit,"separate provider-submit authorization");
  requiredText(workerId,"worker identity");
  if(!adapters||typeof adapters!=="object"||Array.isArray(adapters)||Object.keys(adapters).length<1||Object.keys(adapters).length>100)
   throw new Error("Transformation worker requires a bounded adapter registry.");
@@ -114,7 +117,7 @@ export function createNeonVideoTransformationWorker({
     if(authorized!==true)throw fail("Owner/project authorization failed; transformation execution is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     const guardedAdapters=Object.fromEntries(Object.entries(adapters).map(([adapterId,adapter])=>[adapterId,Object.freeze({
      provider:adapter.provider,model:adapter.model,capabilities:adapter.capabilities,
-     async submit(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit({...args,job});},
+     async submit(args){await assertQueueLease();if(await authorizeSubmit({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Separate adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit({...args,job});},
      async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll({...args,job});},
      async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download({...args,job});}
     })]));
