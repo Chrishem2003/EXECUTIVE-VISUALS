@@ -115,6 +115,5 @@ begin
   if v_rows<>0 then raise exception 'cross-tenant task mutation was allowed'; end if;
 
   perform set_config('app.owner_id',v_owner::text,true);
-  delete from executive_visuals.provider_audio_submissions where id=v_id and owner_id=v_owner;
 end $$;
 rollback;
