@@ -57,6 +57,8 @@ test("validates evidence hashes, rationale, UUIDs and bounded review queries",as
  const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>({rows:[]})},authorizeOperator:async()=>true});
  await assert.rejects(()=>repo.openReview({...valid,evidenceSha256:"not-a-hash"}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+ await assert.rejects(()=>repo.openReview({...valid,evidenceSha256:hash.toUpperCase()}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
  await assert.rejects(()=>repo.openReview({...valid,rationale:"short"}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
  const deniedRepo=createNeonVideoTransformationOperatorReviewRepository({
