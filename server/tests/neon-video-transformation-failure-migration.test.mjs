@@ -31,6 +31,7 @@ test("automatic refund requires a durable zero-cost provider receipt and termina
  assert.match(sql,/t\.actual_cost_micros is distinct from 0/);
  assert.match(sql,/ledger_row\.actual_amount_micros<>0/);
  assert.match(sql,/ledger_row\.provider_task_id<>t\.provider_task_id/);
+ assert.match(sql,/cr\.reserved_credits is distinct from fr\.reserved_credits/);
  assert.match(sql,/verified_zero_provider_cost/);
  assert.match(sql,/action='released'/);
 });
