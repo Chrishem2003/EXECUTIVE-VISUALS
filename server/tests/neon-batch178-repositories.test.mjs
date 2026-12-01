@@ -48,7 +48,7 @@ test("Batch 178 readiness requires all tables, forced RLS and owner policies",as
  pool.query=async()=>({rows:[{
   audio:true,localization:true,vectors:true,
   audio_forced_rls:true,localization_forced_rls:true,vectors_forced_rls:true,
-  audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true
+  audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true,audio_completion_claim:true,audio_completion_lease:true,audio_completion_checkpoint:true,audio_api_schema_usage:true,audio_worker_schema_usage:true
  }]});
  assert.equal((await repos.checkReadiness()).ready,true);
 });

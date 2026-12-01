@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createNeonDubbingWebhookRuntime } from "../neon-dubbing-webhook-runtime.mjs";
 
 const workerId = "dubbing-worker-staging";
-const adapter = { provider: "elevenlabs", async completeDubbing() { return { status: "completed", settled: true }; } };
+const adapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed", settled: true }; } };
 function poolWith({ ready = true } = {}) {
   const calls = [];
   return {

@@ -408,6 +408,7 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
       if (sql.includes("workflow_runs")) return { rows: [{ role_name: "executive_visuals_api_login", runs_ready: true, nodes_ready: true, create_ready: true, read_ready: true, list_ready: true, resume_ready: true, run_state_ready: true, node_state_ready: true, api_create_allowed: true, api_read_allowed: true, api_list_allowed: true, api_resume_allowed: true, worker_run_allowed: false, worker_node_allowed: false }] };
       if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
       if (sql.includes("provider_webhook_inbox")) return { rows: [{ inbox_ready: true, targets_ready: true, ingest_ready: true, claim_ready: true, finish_ready: true, renew_ready: true }] };
+      if (sql.includes("information_schema.columns")) return { rows: [{ audio: true, localization: true, vectors: true, audio_forced_rls: true, localization_forced_rls: true, vectors_forced_rls: true, audio_owner_policy: true, localization_owner_policy: true, vectors_owner_policy: true, audio_completion_claim: true, audio_completion_lease: true, audio_completion_checkpoint: true, audio_api_schema_usage: true, audio_worker_schema_usage: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("ingest_elevenlabs_dubbing_webhook")) return { rows: [{ inbox_ready: true, targets_ready: true, ingest_ready: true, claim_ready: true, finish_ready: true, renew_ready: true }] };
@@ -417,10 +418,11 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
     },
     async end() { ended++; }
   };
-  const audioAdapter = { provider: "elevenlabs", async completeDubbing() { return { status: "completed", settled: true }; } };
+  const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed", settled: true }; } };
   const runtime = await createNeonStagingRuntime({
     env: { ...env, ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true" },
     pool,
+    storage: { async checkReadiness() { return { ready: true }; } },
     workerId: "neon-worker-test",
     createDubbingWebhookAudioAdapter: async context => {
       adapterContext = context;
@@ -432,6 +434,7 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
   assert.equal(adapterContext.workerId, "neon-worker-test-dubbing");
   assert.equal(adapterContext.customerCredits, runtime.financials);
   assert.equal(runtime.dubbingWebhookWorker.workerId, "neon-worker-test-dubbing");
+  assert.equal(runtime.dubbingWebhookWorker.start, undefined, "the raw worker start method cannot bypass staging readiness");
   const readiness = await runtime.checkReadiness();
   assert.equal(readiness.dubbingWebhookWorker.ready, true);
   assert.equal(readiness.dubbingWebhookWorker.process.running, false);
