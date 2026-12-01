@@ -145,6 +145,7 @@ on:
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "scripts/verify-neon-video-transformation-evidence-cleanup-postgres.sql"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
