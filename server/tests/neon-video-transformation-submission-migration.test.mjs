@@ -38,6 +38,9 @@ test("provider task receipt is one-to-one, immutable and cannot be rebound",asyn
  assert.match(receipt,/insert into executive_visuals.video_transformation_submission_conflicts/);
  assert.match(receipt,/conflicting_task_id/);
  assert.match(receipt,/where provider=p_provider and provider_task_id=p_provider_task_id and task_id<>p_task_id/);
+ const lockAt=receipt.indexOf("pg_advisory_xact_lock(hashtextextended(p_provider || ':' || p_provider_task_id,0))");
+ const collisionLookupAt=receipt.indexOf("select * into conflicting from executive_visuals.video_transformation_submission_receipts");
+ assert.ok(lockAt>=0&&lockAt<collisionLookupAt,"provider/task ID lock must precede collision lookup to serialize concurrent receipts");
  assert.match(receipt,/return query select r\.id,r\.usage_tag,true,true/);
  assert.match(receipt,/r\.state='submitted'/);
  assert.match(receipt,/provider_task_id=p_provider_task_id/);
