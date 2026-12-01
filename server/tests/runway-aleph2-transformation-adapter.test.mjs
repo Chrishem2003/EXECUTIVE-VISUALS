@@ -28,11 +28,28 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
    keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.5}]}});
  assert.equal(result.taskId,"provider-task-1");
- assert.equal(calls[0][1].operation,"video-to-video");
- assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
- assert.equal(calls[0][1].keyframes[0].at,0.5);
- assert.equal(calls[0][2].job,job);
+ const prepareCall=calls.find(call=>call[0]==="prepare");
+ assert.equal(prepareCall[1].operation,"video-to-video");
+ assert.equal(prepareCall[1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
+ assert.equal(prepareCall[1].keyframes[0].at,0.5);
+ assert.equal(prepareCall[2].job,job);
+ assert.equal(calls.some(call=>call[0]==="billing-ready"),true);
 });
+
+test("blocks Aleph 2.0 provider preparation and submission when workspace usage access is unavailable",async()=>{
+ const {runwayAdapter,calls}=fixture();
+ const adapter=createRunwayAleph2TransformationAdapter({
+  runwayAdapter:{...runwayAdapter,assertActualCostReady:undefined},capabilities,validateOutputUrl:async()=>true
+ });
+ const prepared={sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}};
+ await assert.rejects(()=>adapter.submit({
+  job,prepared,signal:new AbortController().signal,
+  request:{prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]}
+ }),{code:"RUNWAY_TASK_BILLING_DISABLED"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
+ assert.equal(calls.filter(call=>call[0]==="submit").length,0);
+});
+
 test("enforces Aleph 2.0 source duration, frame-rate and resolution limits before provider upload",async()=>{
  const {adapter,calls}=fixture();
  const request={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
