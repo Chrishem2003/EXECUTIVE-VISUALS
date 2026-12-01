@@ -4,7 +4,7 @@ import { createCloudAssetAuthorizer } from "./cloud-asset-auth.mjs";
 import { createCloudMediaAssetIO } from "./cloud-media-io.mjs";
 import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs";
 import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
-import { createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
+import { createRunwayAleph2InputResolver, createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
 import { createCloudAssetService } from "./cloud-asset-service.mjs";
 import { createFfprobeVideoOutputValidator, createPrivateVideoOutputIngestor } from "./private-video-output-ingestion.mjs";
 import { createFalVideoProviderAdapter } from "./fal-video-provider-registration.mjs";
@@ -159,11 +159,7 @@ export function createNeonStagingProviderAdapters({
       assets:privateAssets.assets,fetchImpl,maxBytes:maxBytesPerOutput,timeoutMs:Math.min(timeoutMs,30000)
     });
     const runwayUsage=createRunwayTaskActualCostResolver({apiKey:runwayApiKey,enabled:true,fetchImpl});
-    const prepareRunwayInput=async(_input,{prepared}={})=>{
-      if(!prepared?.sourceVideo?.buffer||!Array.isArray(prepared.keyframes))
-        throw Object.assign(new Error("Aleph 2.0 requires verified private source media and timestamped keyframes."),{code:"RUNWAY_ALEPH2_INPUT_INVALID"});
-      return {sourceVideo:prepared.sourceVideo,keyframes:prepared.keyframes};
-    };
+    const prepareRunwayInput=createRunwayAleph2InputResolver();
     const runwayAdapter=createRunwayCloudVideoAdapter({
       apiKey:runwayApiKey,model:"aleph2",enabled:env.VIDEO_GATEWAY_ENABLED==="true",
       allowRemote:env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",
