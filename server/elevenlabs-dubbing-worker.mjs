@@ -150,6 +150,8 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
    try{
     if(task.provider!=="elevenlabs"||!task.ownerId||!task.projectScopeId||!task.providerProjectId||!task.languageId)throw fail("Dubbing reconciliation task has invalid tenant scope.","ELEVENLABS_TASK_FORBIDDEN");
     const status=await audioAdapter.getDubbingStatus(task.providerProjectId,task.languageId,{ownerId:task.ownerId,projectScopeId:task.projectScopeId});
+    if(status.projectStatus==="ready")await repository.markDubbingProjectState({providerProjectId:task.providerProjectId,state:"ready"});
+    else if(status.projectStatus==="failed")await repository.markDubbingProjectState({providerProjectId:task.providerProjectId,state:"failed"});
     if(status.status==="completed"&&status.outputsAvailable){
      const completed=await audioAdapter.completeDubbing({projectId:task.providerProjectId,languageId:task.languageId,ownerId:task.ownerId,projectScopeId:task.projectScopeId});
      if(completed?.status!=="completed"||completed.settled!==true)throw fail("Dubbing reconciliation could not verify private publication and settlement.","VIDEO_BUDGET_COST_UNRESOLVED",409);
