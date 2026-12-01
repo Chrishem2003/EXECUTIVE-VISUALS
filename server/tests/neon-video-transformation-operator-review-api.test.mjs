@@ -79,8 +79,8 @@ test("uploads, reads back and hashes private evidence before registering its imm
  assert.equal(result.byteSize,8);
  assert.match(result.sha256,/^[a-f0-9]{64}$/);
  assert.equal(result.signedUrl,"https://private.example/signed");
- assert.deepEqual(calls.map(x=>x.type).filter(x=>["upload","verify","sign","registerEvidence"].includes(x)),
-  ["upload","verify","sign","registerEvidence"]);
+ assert.deepEqual(calls.map(x=>x.type).filter(x=>["storageReady","upload","verify","sign","registerEvidence"].includes(x)),
+  ["storageReady","upload","verify","sign","registerEvidence"]);
  assert.equal(calls.find(x=>x.type==="registerEvidence").args.sha256,result.sha256);
 });
 
