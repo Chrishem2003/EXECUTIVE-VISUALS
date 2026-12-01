@@ -205,6 +205,36 @@ export function initAdminOperationsWorkspace(){
    }catch(error){state.error=error instanceof Error?error.message:"Account access change failed.";if(button)button.disabled=false;paint();}
    return;
   }
+  const transformationResolutionForm=target.closest<HTMLFormElement>("[data-admin-transformation-credit-resolution]");
+  if(transformationResolutionForm){
+   event.preventDefault();
+   const values=new FormData(transformationResolutionForm),jobId=String(values.get("jobId")||""),
+    resolution=String(values.get("resolution")||""),reason=String(values.get("reason")||"").trim();
+   if(!jobId||!["charge_actual_cost","refund_all"].includes(resolution)||reason.length<8||reason.length>500){
+    state.transformationCreditResolutionMessage="Choose a resolution and provide an audit reason of at least 8 characters.";paint();return;
+   }
+   const confirmation=resolution==="charge_actual_cost"
+    ?"Charge the customer only the verified provider cost, capped at the approved reserved credits, and refund unused credits?"
+    :"Refund all reserved customer credits and have the business absorb the recorded provider cost?";
+   if(!window.confirm(confirmation+" This action is final and will be audited."))return;
+   const submit=transformationResolutionForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+   if(submit)submit.disabled=true;
+   state.transformationCreditResolutionMessage="Recording the owner-approved customer-credit resolution…";paint();
+   void apiRequest<{resolution:{chargedCredits:number;refundedCredits:number;balance:number;replayed:boolean}}>("/api/admin/operations/transformations/"+encodeURIComponent(jobId)+"/resolve-customer-credits",{
+    method:"POST",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},
+    body:JSON.stringify({resolution,reason})
+   }).then(result=>{
+    state.transformationCreditResolutionMessage=(result.resolution.replayed?"Replayed":"Completed")+
+     " financial resolution. Charged "+result.resolution.chargedCredits.toLocaleString()+
+     " credits; refunded "+result.resolution.refundedCredits.toLocaleString()+
+     " credits. New wallet balance: "+result.resolution.balance.toLocaleString()+" credits.";
+    return loadAdminOperationsWorkspace();
+   }).catch(error=>{
+    state.transformationCreditResolutionMessage=error instanceof Error?error.message:"Customer-credit resolution failed; the reservation remains held.";
+    if(submit)submit.disabled=false;paint();
+   });
+   return;
+  }
   const reconcileForm=target.closest<HTMLFormElement>("[data-admin-subscription-reconcile]");
   if(reconcileForm){
    event.preventDefault();
