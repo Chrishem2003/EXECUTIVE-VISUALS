@@ -374,7 +374,7 @@ begin
 end $$;
 
 
-do $
+do $$
 declare invalid_functions text;
 begin
  select string_agg(p.proname,',') into invalid_functions
@@ -399,6 +399,6 @@ begin
  ) then
   raise exception 'BATCH207_PUBLIC_EXECUTE_MUST_REMAIN_REVOKED';
  end if;
-end $;
+end $$;
 
 rollback;
