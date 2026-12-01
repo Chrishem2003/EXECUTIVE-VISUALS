@@ -137,3 +137,21 @@ test("enforces provider-specific minimum polling intervals even when global poll
  assert.deepEqual(delays,[5000]);
  assert.equal(polls,2);
 });
+
+
+test("stops before provider submission when an approved absence review closes and releases the original attempt",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ const releaseId="99999999-9999-4999-8999-999999999999";
+ dependencies.tasks.reserveSubmission=async()=>({
+  id:"77777777-7777-4777-8777-777777777777",state:"failed",
+  errorCode:"PROVIDER_TASK_ABSENCE_CONFIRMED",customerCreditsReleased:true,customerCreditReleaseId:releaseId
+ });
+ await assert.rejects(()=>execute({job}),error=>{
+  assert.equal(error.code,"PROVIDER_TASK_ABSENCE_CONFIRMED");
+  assert.equal(error.customerCreditsReleased,true);
+  assert.equal(error.customerCreditReleaseId,releaseId);
+  return true;
+ });
+ assert.equal(calls.includes("submit"),false);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="begin-submission"),false);
+});
