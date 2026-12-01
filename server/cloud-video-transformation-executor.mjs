@@ -102,6 +102,17 @@ export function createCloudVideoTransformationExecutor({
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
    if(task.state!=="reserved")throw fail("Transformation task is not in a safe submission state.","TRANSFORMATION_TASK_STATE_CONFLICT");
+   const quote=input.preflightQuote||{};
+   const quoteExpiry=Date.parse(String(quote.expiresAt||""));
+   const expectedModel=adapter.model||approval.capability;
+   if(quote.verified!==true||quote.adapterId!==approval.adapterId||quote.model!==expectedModel||
+      !Number.isSafeInteger(quote.estimatedCostMicros)||quote.estimatedCostMicros!==approval.estimatedCostMicros||
+      quote.currency!==approval.currency||quote.requestHash!==requestHash||
+      typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()||!Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now()){
+    await ensureLease(lease,signal);
+    await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PREFLIGHT_STALE"},lease);
+    throw fail("A fresh non-billable quote matching the approved model, request, estimate and currency is required before paid provider submission.","VIDEO_TRANSFORM_PREFLIGHT_STALE");
+   }
    await ensureLease(lease,signal);if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");onProgress(5);
    let submitted;
    try{
