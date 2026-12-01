@@ -1,0 +1,103 @@
+const STATUS_MAP=Object.freeze({queued:"QUEUED",pending:"PENDING",running:"RUNNING",processing:"PROCESSING",
+ succeeded:"SUCCEEDED",failed:"FAILED",cancelled:"CANCELLED",canceled:"CANCELLED",throttled:"THROTTLED"});
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+const textValue=(value,label,max=500)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Runway Aleph2 adapter requires "+label+".");return value;};
+
+function validateCapabilities(capabilities){
+ if(!capabilities||typeof capabilities!=="object"||Array.isArray(capabilities)||
+    !Array.isArray(capabilities.operations)||capabilities.operations.length<1||
+    !Array.isArray(capabilities.preserves)||capabilities.preserves.length<1||
+    !Number.isInteger(capabilities.maxDurationSeconds)||capabilities.maxDurationSeconds<1||capabilities.maxDurationSeconds>30||
+    !Number.isInteger(capabilities.maxKeyframes)||capabilities.maxKeyframes<1||capabilities.maxKeyframes>5)
+  throw new Error("Runway Aleph2 adapter requires an explicit, bounded provider capability profile.");
+ const operations=[...new Set(capabilities.operations)];
+ const preserves=[...new Set(capabilities.preserves)];
+ if(operations.length!==capabilities.operations.length||preserves.length!==capabilities.preserves.length)
+  throw new Error("Runway Aleph2 capability declarations cannot contain duplicates.");
+ return Object.freeze({...capabilities,operations:Object.freeze(operations),preserves:Object.freeze(preserves)});
+}
+
+/**
+ * Adapt the existing Runway cloud adapter to the durable Neon transformation
+ * worker contract. All asset resolution, ephemeral uploads, private ingestion
+ * and billing evidence remain delegated to the configured Runway adapter.
+ *
+ * download() ingests provider output into private staging storage. The worker's
+ * mediaIO.publish() must then register/promote the inspected private asset into
+ * workflow_assets and return an owner/project-scoped private receipt.
+ */
+export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,id="runway:aleph2"}={}){
+ textValue(id,"a stable adapter ID",80);
+ for(const method of ["prepareInput","submit","getStatus","ingestOutputs","resolveActualCost"])
+  if(typeof runwayAdapter?.[method]!=="function")throw new Error("Runway Aleph2 adapter is missing "+method+".");
+ const declared=validateCapabilities(capabilities);
+ if(runwayAdapter.provider&&runwayAdapter.provider!=="runway")throw new Error("Runway Aleph2 adapter provider identity is invalid.");
+ if(runwayAdapter.model&&runwayAdapter.model!=="aleph2")throw new Error("Runway Aleph2 adapter must use the Aleph 2.0 model profile.");
+ return Object.freeze({
+  id,provider:"runway",model:"aleph2",capabilities:declared,
+  async submit({request,job,signal,idempotencyKey}={}){
+   if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
+   const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
+   const input={
+    provider:"runway",model:"aleph2",operation:"video-to-video",
+    prompt:request.prompt,durationSeconds:request.durationSeconds,
+    sourceVideoAssetId:request.sourceAsset?.id,
+    keyframeAssetIds:keyframes.map(frame=>frame.assetId),
+    keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
+    idempotencyKey
+   };
+   const prepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey});
+   if(!prepared||typeof prepared.videoUri!=="string"||!prepared.videoUri.startsWith("runway://"))
+    throw fail("Runway Aleph2 source and keyframes were not securely prepared.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+   return runwayAdapter.submit(prepared,{job,signal,idempotencyKey});
+  },
+  async poll({taskId,job,signal}={}){
+   if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
+   const result=await runwayAdapter.getStatus(textValue(taskId,"a provider task ID",200));
+   const status=String(result?.status||"").toLowerCase();
+   return {...result,taskId:result?.taskId||taskId,status:STATUS_MAP[status]||"UNKNOWN",jobId:job?.id};
+  },
+  async download({taskId,result,job,signal}={}){
+   if(signal?.aborted)throw fail("Runway Aleph2 output ingestion was cancelled.","JOB_CANCELLED");
+   if(!result||result.status!=="SUCCEEDED"||!Array.isArray(result.outputUrls)||result.outputUrls.length<1)
+    throw fail("Runway Aleph2 completed without a verified output URL.","VIDEO_TRANSFORM_OUTPUT_MISSING");
+   const ingestion=await runwayAdapter.ingestOutputs({
+    job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
+    idempotencyKey:"runway-aleph2-output:"+taskId
+   });
+   if(!ingestion||!Array.isArray(ingestion.assetIds)||ingestion.assetIds.length<1||
+      ingestion.assetIds.some(assetId=>typeof assetId!=="string"||!assetId.trim()))
+    throw fail("Runway output was not ingested into private staging storage.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");
+   return Object.freeze({provider:"runway",model:"aleph2",providerTaskId:taskId,
+    privateIngestion:Object.freeze(ingestion),assetIds:Object.freeze([...ingestion.assetIds])});
+  },
+  async resolveActualCost({providerTaskId,result,job,request}={}){
+   const resolved=await runwayAdapter.resolveActualCost({
+    providerTaskId,task:{id:providerTaskId,job,providerOutput:result,request}
+   });
+   if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
+    throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+   let actualCostMicros=resolved.actualCostMicros;
+   if(!Number.isSafeInteger(actualCostMicros)){
+    const amount=Number(resolved.amount);
+    const micros=amount*1_000_000;
+    if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(micros))
+     throw fail("Runway usage evidence cannot be converted to exact integer micros.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+    actualCostMicros=micros;
+   }
+   const evidenceId=resolved.evidenceReference||resolved.evidenceId;
+   if(typeof evidenceId!=="string"||!evidenceId.trim())
+    throw fail("Runway usage evidence omitted its authoritative evidence reference.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+   return {actualCostMicros,currency:resolved.currency,evidenceId};
+  }
+ });
+}
+
+export function createRunwayAleph2ActualCostResolver(adapters){
+ if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ return async function resolveActualCost({adapterId,...context}={}){
+  const adapter=adapters[adapterId];
+  if(typeof adapter?.resolveActualCost!=="function")throw fail("The selected adapter has no authoritative actual-cost resolver.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  return adapter.resolveActualCost(context);
+ };
+}
