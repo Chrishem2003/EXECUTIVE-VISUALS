@@ -70,6 +70,7 @@ test("reserves one durable task against the active job lease and replays its per
 test("task transitions use the exact lease and compare-and-set state",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
   if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
   return{rows:[{changed:true}]};
  }}});
@@ -82,6 +83,7 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
   if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"submitting"}}]};
   return{rows:[{changed:true}]};
  }}});
@@ -91,7 +93,7 @@ test("provider submission uncertainty is persisted instead of resubmitted",async
 });
 
 test("successful task settlement carries exact output, actual cost and evidence under the active lease",async()=>{
- let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{changed:true}]};}}});
+ let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};return{rows:[{changed:true}]};}}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSucceeded(task,{outputAssetId:output,actualCostMicros:125,currency:"USD",
   costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence"},worker),true);
