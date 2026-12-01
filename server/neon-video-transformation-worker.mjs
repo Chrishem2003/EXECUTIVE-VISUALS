@@ -147,7 +147,8 @@ export function createNeonVideoTransformationWorker({
      return resolveActualCost({...args,job});
     };
     const execute=createCloudVideoTransformationExecutor({
-     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,adapters:guardedAdapters,
+     plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,
+     reserveCustomerCredits,adapters:guardedAdapters,
      assertLease:context=>plans.assertLease(context),requirePreflight:true
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
@@ -158,8 +159,11 @@ export function createNeonVideoTransformationWorker({
     try{
      settlement=await settleCustomerCredits({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
+      provider:result.provider,model:result.model,providerTaskId:result.providerTaskId,
       actualCostMicros:result.actualCostMicros,currency:result.currency,
-      idempotencyKey:"video-transformation:"+result.taskId,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
+      costEvidenceId:result.costEvidenceId,costEvidenceType:result.costEvidenceType,
+      idempotencyKey:"video-transformation:"+result.taskId,
+      lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
      });
     }catch{
      throw fail("Customer-credit settlement could not be confirmed; the completed transformation will be replayed against the same idempotency key.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
