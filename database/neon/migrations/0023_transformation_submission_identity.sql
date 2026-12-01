@@ -32,11 +32,13 @@ create table executive_visuals.video_transformation_submission_conflicts (
  job_id uuid not null references executive_visuals.jobs(id) on delete restrict,
  task_id uuid not null references executive_visuals.video_transformation_tasks(id) on delete restrict,
  provider text not null,
- expected_provider_task_id text not null,
+ expected_provider_task_id text,
  observed_provider_task_id text not null,
+ conflicting_receipt_id uuid references executive_visuals.video_transformation_submission_receipts(id) on delete restrict,
+ conflicting_task_id uuid references executive_visuals.video_transformation_tasks(id) on delete restrict,
  created_at timestamptz not null default clock_timestamp(),
  unique(receipt_id,observed_provider_task_id),
- check(expected_provider_task_id<>observed_provider_task_id)
+ check(expected_provider_task_id is null or expected_provider_task_id<>observed_provider_task_id)
 );
 create index ev_transform_submission_conflict_job
  on executive_visuals.video_transformation_submission_conflicts(job_id,created_at desc);
@@ -118,6 +120,7 @@ create or replace function executive_visuals.record_video_transformation_provide
 ) returns table(receipt_id uuid,usage_tag text,replayed boolean,conflict boolean)
 language plpgsql security definer set search_path=pg_catalog,executive_visuals as $function$
 declare j executive_visuals.jobs%rowtype; r executive_visuals.video_transformation_submission_receipts%rowtype;
+ conflicting executive_visuals.video_transformation_submission_receipts%rowtype;
 begin
  if p_job_id is null or p_task_id is null or p_owner_id is null or p_project_id is null or p_lease_token is null
   or p_worker_id is null or char_length(btrim(p_worker_id)) not between 1 and 128
@@ -133,6 +136,17 @@ begin
   where job_id=p_job_id and task_id=p_task_id and owner_id=p_owner_id and project_id=p_project_id
    and provider=p_provider for update;
  if r.id is null then raise exception 'VIDEO_TRANSFORMATION_SUBMISSION_INTENT_MISSING'; end if;
+ select * into conflicting from executive_visuals.video_transformation_submission_receipts
+  where provider=p_provider and provider_task_id=p_provider_task_id and task_id<>p_task_id for update;
+ if conflicting.id is not null then
+  insert into executive_visuals.video_transformation_submission_conflicts(
+   receipt_id,job_id,task_id,provider,expected_provider_task_id,observed_provider_task_id,
+   conflicting_receipt_id,conflicting_task_id
+  ) values(r.id,p_job_id,p_task_id,p_provider,null,p_provider_task_id,conflicting.id,conflicting.task_id)
+  on conflict(receipt_id,observed_provider_task_id) do nothing;
+  return query select r.id,r.usage_tag,true,true;
+  return;
+ end if;
  if r.state='submitted' then
   if r.provider_task_id<>p_provider_task_id then
    insert into executive_visuals.video_transformation_submission_conflicts(
