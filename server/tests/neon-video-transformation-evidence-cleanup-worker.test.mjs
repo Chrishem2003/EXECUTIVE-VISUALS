@@ -6,7 +6,7 @@ const task={cleanupId:"55555555-5555-4555-8555-555555555555",actorId:"11111111-1
  objectPath:"11111111-1111-4111-8111-111111111111/operator-reviews/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333.png",
  attempts:2,maxAttempts:8,leaseToken:"66666666-6666-4666-8666-666666666666"};
 
-function fixture({removeError=null,complete=false}={}){
+function fixture({removeError=null,removeResult=true,complete=false}={}){
  const calls=[];
  const repository={
   claim:async args=>{calls.push({type:"claim",args});return task;},
@@ -15,7 +15,7 @@ function fixture({removeError=null,complete=false}={}){
   recoverExpired:async limit=>{calls.push({type:"recover",limit});return 3;},
   checkReadiness:async()=>({ready:true})
  };
- const storage={bucket:"executive-visuals-media",checkReadiness:async()=>({ready:true,storage:"private",provider:"neon-object-storage"}),remove:async path=>{calls.push({type:"remove",path});if(removeError)throw removeError;return true;}};
+ const storage={bucket:"executive-visuals-media",checkReadiness:async()=>({ready:true,storage:"private",provider:"neon-object-storage"}),remove:async path=>{calls.push({type:"remove",path});if(removeError)throw removeError;return removeResult;}};
  return{worker:createNeonVideoTransformationEvidenceCleanupWorker({repository,storage,workerId:"staging-evidence-cleanup"}),calls};
 }
 
@@ -62,4 +62,13 @@ test("refuses to delete a cleanup key outside the claimed actor evidence namespa
  assert.equal(result.status,"dead_letter");
  assert.equal(calls.some(x=>x.type==="remove"),false);
  assert.equal(calls.find(x=>x.type==="fail").args.errorCode,"CLEANUP_OBJECT_SCOPE_INVALID");
+});
+
+test("does not mark cleanup complete when storage fails to confirm deletion",async()=>{
+ const {worker,calls}=fixture({removeResult:false});
+ const result=await worker.runCycle();
+ assert.equal(result.finished,false);
+ assert.equal(result.status,"pending");
+ const failure=calls.find(x=>x.type==="fail");
+ assert.equal(failure.args.errorCode,"NEON_STORAGE_DELETE_NOT_CONFIRMED");
 });
