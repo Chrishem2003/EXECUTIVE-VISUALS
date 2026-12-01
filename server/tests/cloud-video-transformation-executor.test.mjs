@@ -36,7 +36,7 @@ function fixture(overrides={}){
  const dependencies={
   plans:{get:async()=>plan},tasks,
   mediaIO:{
-   prepareInput:async()=>({sourceAsset:{id:sourceId,projectId:project,media_type:"video/mp4",sha256:"b".repeat(64)}}),
+   prepareInput:async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",sha256:"b".repeat(64)}}),
    publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};}
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
@@ -98,8 +98,11 @@ test("converts normalized keyframe positions to probed source timestamps before 
   {assetId:"99999999-9999-4999-8999-999999999999",at:0},
   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:1}
  ];
- dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,projectId:project,media_type:"video/mp4"},
-  sourceMetadata:{durationSeconds:8}});
+ dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4"},
+  sourceMetadata:{durationSeconds:8},keyframes:[
+   {assetId:"99999999-9999-4999-8999-999999999999",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame0"),filename:"frame0.png",mimeType:"image/png",at:0},
+   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame1"),filename:"frame1.png",mimeType:"image/png",at:8}
+  ]});
  let submittedRequest;
  dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes"};};
  const result=await execute({job});

@@ -15,7 +15,7 @@ import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
 import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
-import { createNeonVideoTransformationWorker } from "./neon-video-transformation-worker.mjs";
+import { createNeonVideoTransformationWorker, createTransformationActualCostResolver, createTransformationPreflightResolver } from "./neon-video-transformation-worker.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -115,24 +115,32 @@ export async function createNeonStagingRuntime({
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
     const transformationWorkerRequested = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true";
+    let transformationAdapterRegistry = null;
+    let transformationActualCostResolver = null;
+    let transformationPreflightResolver = null;
     if (transformationWorkerRequested && (!Array.isArray(transformationAdapters) || transformationAdapters.length < 1 ||
         transformationAdapters.some(adapter => !adapter || typeof adapter.id !== "string" || !adapter.id.trim() || adapter.id.length > 80) ||
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" || typeof preflightTransformation !== "function" ||
+        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
     if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
       throw new Error("Neon transformation worker requires explicitly configured private object storage with a readiness probe.");
     }
+    if (transformationWorkerRequested) {
+      transformationAdapterRegistry = Object.fromEntries(transformationAdapters.map(adapter => [adapter.id, adapter]));
+      transformationActualCostResolver = resolveTransformationActualCost || createTransformationActualCostResolver(transformationAdapterRegistry);
+      transformationPreflightResolver = preflightTransformation || createTransformationPreflightResolver(transformationAdapterRegistry);
+    }
     const transformationWorker = transformationWorkerRequested
       ? createNeonVideoTransformationWorker({
           queue, plans: videoTransformations, tasks: videoTransformations.tasks,
           mediaIO: transformationMediaIO, visualQa: transformationVisualQa,
-          adapters: Object.fromEntries(transformationAdapters.map(adapter => [adapter.id, adapter])),
-          resolveActualCost: resolveTransformationActualCost,
+          adapters: transformationAdapterRegistry,
+          resolveActualCost: transformationActualCostResolver,
           settleCustomerCredits: settleTransformationCustomerCredits,
           authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
         })
@@ -328,7 +336,7 @@ export async function createNeonStagingRuntime({
           throw Object.assign(new Error("Transformation worker, durable schema, queue and private storage must pass readiness before dispatch."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
         let quote;
-        try{quote=await preflightTransformation({ownerId,projectId,plan,adapterId:plan.approval.adapterId,requestHash:plan.requestHash});}
+        try{quote=await transformationPreflightResolver({ownerId,projectId,plan,adapterId:plan.approval.adapterId,requestHash:plan.requestHash});}
         catch{throw Object.assign(new Error("A fresh non-billable provider quote could not be verified. No provider request or credit charge was made."),{code:"VIDEO_TRANSFORM_PREFLIGHT_REJECTED"});}
         const quoteExpiry=Date.parse(String(quote?.expiresAt||""));
         if(!quote||quote.verified!==true||quote.adapterId!==plan.approval.adapterId||
