@@ -434,6 +434,7 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
   assert.equal(adapterContext.workerId, "neon-worker-test-dubbing");
   assert.equal(adapterContext.customerCredits, runtime.financials);
   assert.equal(runtime.dubbingWebhookWorker.workerId, "neon-worker-test-dubbing");
+  assert.equal(runtime.dubbingWebhookWorker.start, undefined, "the raw worker start method cannot bypass staging readiness");
   const readiness = await runtime.checkReadiness();
   assert.equal(readiness.dubbingWebhookWorker.ready, true);
   assert.equal(readiness.dubbingWebhookWorker.process.running, false);
