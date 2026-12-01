@@ -122,10 +122,27 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
  where p.id=p_plan_id and p.owner_id=p_owner_id and p.project_id=p_project_id;
 $$;
 
+create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $
+ select coalesce(jsonb_agg(jsonb_build_object(
+  'id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
+  'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
+  'referenceAssetIds',p.reference_asset_ids,'keyframes',p.keyframes,'preservation',p.preservation,
+  'status',p.status,'rightsConfirmed',p.rights_confirmed,'subjectConsentConfirmed',p.subject_consent_confirmed,
+  'requestHash',p.request_hash,'approval',case when p.approval_id is null then null else jsonb_build_object(
+   'id',p.approval_id,'estimatedCostMicros',p.estimated_cost_micros,'approvedBudgetMicros',p.approved_budget_micros,
+   'currency',p.currency,'adapterId',p.adapter_id,'capability',p.capability,'approvedAt',p.approved_at) end
+ ) order by p.created_at desc),'[]'::jsonb)
+ from executive_visuals.video_transformation_plans p
+ where p.owner_id=p_owner_id and p.project_id=p_project_id;
+$;
+
 revoke all on function executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text) from public;
 grant execute on function executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text) to executive_visuals_api_login;
 revoke all on function executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid) from public;
+revoke all on function executive_visuals.list_video_transformation_plans_v1(uuid,uuid) from public;
 grant execute on function executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid) to executive_visuals_api_login,executive_visuals_worker_login;
+grant execute on function executive_visuals.list_video_transformation_plans_v1(uuid,uuid) to executive_visuals_api_login;
 
 commit;
 
