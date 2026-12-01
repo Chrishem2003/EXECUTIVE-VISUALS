@@ -245,11 +245,16 @@ begin
   or result.release_id is null or result.replayed is distinct from false then
   raise exception 'BATCH207_APPROVED_ABSENCE_RELEASE_FAILED';
  end if;
+ -- Reassign the still-processing job lease to another worker before replay.
+ update executive_visuals.jobs set lease_owner='worker-batch207',
+  lease_token='f200000d-2000-4000-8000-00000000000d',
+  lease_expires_at=clock_timestamp()+interval '10 minutes'
+  where id='f2000003-2000-4000-8000-000000000003';
  select * into replay_result from executive_visuals.resolve_approved_video_transformation_provider_absence_v1(
   'f2000003-2000-4000-8000-000000000003',
   'f2000005-2000-4000-8000-000000000005',
-  'worker-batch206',
-  'f200000c-2000-4000-8000-00000000000c',
+  'worker-batch207',
+  'f200000d-2000-4000-8000-00000000000d',
   'f1000001-1000-4000-8000-000000000001',
   'f1000002-1000-4000-8000-000000000002'
  );
