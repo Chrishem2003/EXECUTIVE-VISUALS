@@ -206,7 +206,7 @@ begin
   or coalesce(p_evidence->>'model','')<>coalesce(t.model,'')
   or coalesce(p_evidence->>'evidenceReference','')<>coalesce(t.cost_evidence_id,'')
   or coalesce(p_evidence->>'evidenceId','')<>coalesce(t.cost_evidence_id,'')
-  or coalesce(p_evidence->>'evidenceType','')<>'provider_usage_reconciliation' then
+  or coalesce(p_evidence->>'evidenceType','')<>'provider_task_cost' then
   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_COST_EVIDENCE_MISMATCH';
  end if;
  select * into fr from executive_visuals.video_transformation_financial_reservations where job_id=p_job_id and task_id=p_task_id for update;
