@@ -49,6 +49,7 @@ export async function createNeonStagingRuntime({
   settleTransformationCustomerCredits = null,
   authorizeTransformationJob = null,
   authorizeTransformationSubmit = null,
+  preflightTransformation = null,
   transformationWorkerId = null,
   transformationWorkerProcessOptions = {},
   fetchImpl = globalThis.fetch
@@ -119,7 +120,7 @@ export async function createNeonStagingRuntime({
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" || typeof preflightTransformation !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
@@ -308,7 +309,7 @@ export async function createNeonStagingRuntime({
       },
       async submitApprovedTransformation({ planId, ownerId, projectId } = {}) {
         if (!transformationWorker || !transformationWorkerProcess) {
-          throw new Error("Neon video-transformation dispatch is disabled; no job was created.");
+          throw Object.assign(new Error("Neon video-transformation dispatch is disabled; no job was created."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
         if (typeof authorizeTransformationSubmit !== "function") {
           throw new Error("Neon transformation submission requires an explicit authenticated project-authorization callback.");
@@ -316,19 +317,33 @@ export async function createNeonStagingRuntime({
         const allowed = await authorizeTransformationSubmit({ ownerId, projectId, planId, operation: "submit" });
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
-        if (!plan || !["approved","queued","running"].includes(plan.status) || !plan.approval?.approvedAt) {
-          throw new Error("Only an approved, owner/project-scoped transformation plan can be queued.");
+        if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
+          throw Object.assign(new Error("Only an approved, owner/project-scoped transformation plan can be queued."),{code:"VIDEO_TRANSFORMATION_PLAN_NOT_APPROVED"});
         }
         if (!transformationWorker.listSupported().includes(plan.approval.adapterId)) {
-          throw new Error("The approved transformation adapter is not registered in the dedicated worker.");
+          throw Object.assign(new Error("The approved transformation adapter is not registered in the dedicated worker."),{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE"});
         }
         const readiness = await checkReadiness();
         if (readiness.videoTransformations?.workerReady !== true) {
-          throw new Error("Transformation worker, durable schema, queue and private storage must pass readiness before dispatch.");
+          throw Object.assign(new Error("Transformation worker, durable schema, queue and private storage must pass readiness before dispatch."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
+        let quote;
+        try{quote=await preflightTransformation({ownerId,projectId,plan,adapterId:plan.approval.adapterId,requestHash:plan.requestHash});}
+        catch{throw Object.assign(new Error("A fresh non-billable provider quote could not be verified. No provider request or credit charge was made."),{code:"VIDEO_TRANSFORM_PREFLIGHT_REJECTED"});}
+        const quoteExpiry=Date.parse(String(quote?.expiresAt||""));
+        if(!quote||quote.verified!==true||quote.adapterId!==plan.approval.adapterId||
+           typeof quote.model!=="string"||!quote.model.trim()||
+           !Number.isSafeInteger(quote.estimatedCostMicros)||quote.estimatedCostMicros!==plan.approval.estimatedCostMicros||
+           quote.currency!==plan.approval.currency||quote.requestHash!==plan.requestHash||
+           typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()||
+           !Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now())
+          throw Object.assign(new Error("The current provider quote does not exactly match the approved model, request, estimate and currency, or has expired. Requote and reapprove before submission."),{code:"VIDEO_TRANSFORM_PREFLIGHT_REJECTED"});
+        const preflightQuote={verified:true,adapterId:quote.adapterId,model:quote.model,
+          estimatedCostMicros:quote.estimatedCostMicros,currency:quote.currency,requestHash:quote.requestHash,
+          expiresAt:new Date(quoteExpiry).toISOString(),evidenceId:quote.evidenceId};
         return queue.enqueue({
           ownerId, projectId, jobType: "video.transform",
-          input: { planId, adapterId: plan.approval.adapterId },
+          input: { planId, adapterId: plan.approval.adapterId, preflightQuote },
           idempotencyKey: "video-transformation:" + planId, maxAttempts: 5
         });
       },

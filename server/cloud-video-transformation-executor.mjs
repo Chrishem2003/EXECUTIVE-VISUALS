@@ -27,7 +27,7 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
  */
 export function createCloudVideoTransformationExecutor({
  plans,tasks,mediaIO,visualQa,resolveActualCost,adapters,
- assertLease,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
+ assertLease,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
   [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
@@ -70,17 +70,23 @@ export function createCloudVideoTransformationExecutor({
   const adapter=adapters[approval.adapterId];
   if(!adapter||typeof adapter.submit!=="function"||typeof adapter.poll!=="function"||typeof adapter.download!=="function")
    throw fail("The approved transformation adapter is not registered.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
-  const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[]});
+  const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[]});
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
      prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
    throw fail("Private source-media authorization or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
-  const request=normalizeVideoTransformationRequest({
+  const normalizedRequest=normalizeVideoTransformationRequest({
    requestId:plan.id,projectId:plan.projectId,
    sourceAsset:{id:prepared.sourceAsset.id,media_type:prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType,sha256:prepared.sourceAsset.sha256},
    operation:plan.operation,targetDescription:plan.targetDescription||plan.prompt,prompt:plan.prompt,
-   referenceAssetIds:plan.referenceAssetIds||[],durationSeconds:plan.durationSeconds,
+   referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[],durationSeconds:plan.durationSeconds,
    preserve:plan.preservation||[],consent:{rightsConfirmed:plan.rightsConfirmed===true,subjectConsentConfirmed:plan.subjectConsentConfirmed===true}
   });
+  const sourceDurationSeconds=Number(prepared.sourceMetadata?.durationSeconds??prepared.sourceAsset.durationSeconds);
+  if(normalizedRequest.keyframes.length&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<=0||sourceDurationSeconds>3600))
+   throw fail("Private source probing did not provide a valid duration for timestamped keyframes.","VIDEO_TRANSFORM_SOURCE_DURATION_UNAVAILABLE");
+  const request=Object.freeze({...normalizedRequest,keyframes:Object.freeze(normalizedRequest.keyframes.map(frame=>Object.freeze({
+   assetId:frame.assetId,at:Number((frame.at*sourceDurationSeconds).toFixed(3))
+  })))});
   assertTransformationCapabilities(request,adapter.capabilities||{});
   const requestHash=String(plan.requestHash||"");
   if(!/^[a-f0-9]{64}$/i.test(requestHash))throw fail("Approved transformation is missing its immutable request hash.","TRANSFORMATION_REQUEST_HASH_INVALID");
@@ -102,6 +108,17 @@ export function createCloudVideoTransformationExecutor({
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
    if(task.state!=="reserved")throw fail("Transformation task is not in a safe submission state.","TRANSFORMATION_TASK_STATE_CONFLICT");
+   const quote=input.preflightQuote||{};
+   const quoteExpiry=Date.parse(String(quote.expiresAt||""));
+   const expectedModel=adapter.model||approval.capability;
+   if(requirePreflight&&(quote.verified!==true||quote.adapterId!==approval.adapterId||quote.model!==expectedModel||
+      !Number.isSafeInteger(quote.estimatedCostMicros)||quote.estimatedCostMicros!==approval.estimatedCostMicros||
+      quote.currency!==approval.currency||quote.requestHash!==requestHash||
+      typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()||!Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now())){
+    await ensureLease(lease,signal);
+    await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PREFLIGHT_STALE"},lease);
+    throw fail("A fresh non-billable quote matching the approved model, request, estimate and currency is required before paid provider submission.","VIDEO_TRANSFORM_PREFLIGHT_STALE");
+   }
    await ensureLease(lease,signal);if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");onProgress(5);
    let submitted;
    try{

@@ -35,16 +35,18 @@ export function createNeonVideoTransformationRepository({pool}={}){
   return result.rows?.[0]?.changed===true;
  }
  return Object.freeze({
-  async createPlan({id:planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,referenceAssetIds=[],preservation=[],rightsConfirmed,subjectConsentConfirmed=false,requestHash,idempotencyKey}={}){
+  async createPlan({id:planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,referenceAssetIds=[],keyframes=[],preservation=[],rightsConfirmed,subjectConsentConfirmed=false,requestHash,idempotencyKey}={}){
    id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");id(sourceAssetId,"Source asset ID");
    if(!HASH.test(String(requestHash||"")))throw new Error("Transformation request hash must be SHA-256.");
    text(idempotencyKey,"Transformation idempotency key",180);
    if(idempotencyKey.length<8)throw new Error("Transformation idempotency key must contain at least 8 characters.");
    if(!Number.isInteger(durationSeconds)||durationSeconds<1||durationSeconds>30)throw new Error("Transformation duration must be between 1 and 30 seconds.");
    if(!Array.isArray(referenceAssetIds)||referenceAssetIds.length>4||referenceAssetIds.some(x=>!UUID.test(String(x)))||new Set(referenceAssetIds).size!==referenceAssetIds.length)throw new Error("Transformation references must contain at most four unique UUIDs.");
+   if(!Array.isArray(keyframes)||keyframes.length>5||keyframes.some(frame=>!object(frame)||Object.keys(frame).some(key=>!["assetId","at"].includes(key))||!UUID.test(String(frame.assetId||""))||typeof frame.at!=="number"||!Number.isFinite(frame.at)||frame.at<0||frame.at>1)||keyframes.some((frame,index)=>index>0&&frame.at<=keyframes[index-1].at))throw new Error("Transformation keyframes must contain up to five ordered normalized timestamps and private image UUIDs.");
+   if(keyframes.length&&referenceAssetIds.length)throw new Error("Transformation keyframes cannot be combined with reference images.");
    if(!Array.isArray(preservation)||preservation.length>10||preservation.some(x=>typeof x!=="string")||new Set(preservation).size!==preservation.length)throw new Error("Transformation preservation constraints are invalid or duplicated.");
-   const result=await query("select * from executive_visuals.create_video_transformation_plan_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13)",
-    [planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,JSON.stringify(referenceAssetIds),JSON.stringify(preservation),rightsConfirmed===true,subjectConsentConfirmed===true,requestHash.toLowerCase(),idempotencyKey]);
+   const result=await query("select * from executive_visuals.create_video_transformation_plan_v2($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12,$13,$14)",
+    [planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,JSON.stringify(referenceAssetIds),JSON.stringify(keyframes),JSON.stringify(preservation),rightsConfirmed===true,subjectConsentConfirmed===true,requestHash.toLowerCase(),idempotencyKey]);
    const row=result.rows?.[0];
    if(!row||!UUID.test(String(row.plan_id||""))||typeof row.replayed!=="boolean")throw fail("Neon transformation plan creation returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return Object.freeze({planId:row.plan_id,replayed:row.replayed});
@@ -59,6 +61,13 @@ export function createNeonVideoTransformationRepository({pool}={}){
    const plan=result.rows?.[0]?.plan??null;
    if(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.status!=="approved"||!object(plan.approval))throw fail("Neon transformation approval returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return Object.freeze(plan);
+  },
+  async list({ownerId,projectId}={}){
+   id(ownerId,"Owner ID");id(projectId,"Project ID");
+   const result=await query("select executive_visuals.list_video_transformation_plans_v1($1::uuid,$2::uuid) as plans",[ownerId,projectId]);
+   const plans=result.rows?.[0]?.plans??[];
+   if(!Array.isArray(plans)||plans.some(plan=>!object(plan)||plan.ownerId!==ownerId||plan.projectId!==projectId))throw fail("Neon transformation list returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   return Object.freeze(plans);
   },
   async get(planId,{ownerId,projectId}={}){
    id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
@@ -110,7 +119,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
    }
   }),
   async checkReadiness(){
-   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready");
+   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready,to_regprocedure('executive_visuals.list_video_transformation_plans_v1(uuid,uuid)') is not null as list_plan_ready");
    const row=result.rows?.[0]||{};
    return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
   }
