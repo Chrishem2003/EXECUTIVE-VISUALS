@@ -296,46 +296,46 @@ INSERT INTO executive_visuals.jobs(
   id,owner_id,project_id,job_type,status,input,lease_owner,lease_token,lease_expires_at,lease_heartbeat_at
 ) VALUES
 (
-  '21212121-2121-4212-8212-212121212121',
+  '34343434-3434-4434-8434-343434343434',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   '12121212-1212-4212-8212-121212121212',
   'workflow.execute','processing',
-  '{"runId":"22222222-2222-4222-8222-222222222222"}'::jsonb,
-  'approval-worker','23232323-2323-4232-8232-232323232323',
+  '{"runId":"33333333-3333-4333-8333-333333333333"}'::jsonb,
+  'approval-worker','35353535-3535-4535-8535-353535353535',
   clock_timestamp()+interval '10 minutes',clock_timestamp()
 ),
 (
-  '24242424-2424-4424-8424-242424242424',
+  '37373737-3737-4737-8737-373737373737',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   '12121212-1212-4212-8212-121212121212',
   'workflow.execute','processing',
-  '{"runId":"25252525-2525-4525-8525-252525252525"}'::jsonb,
-  'approval-worker-2','26262626-2626-4626-8626-262626262626',
+  '{"runId":"36363636-3636-4636-8636-363636363636"}'::jsonb,
+  'approval-worker-2','38383838-3838-4838-8838-383838383838',
   clock_timestamp()+interval '10 minutes',clock_timestamp()
 );
 INSERT INTO executive_visuals.workflow_runs(id,job_id,owner_id,project_id,status)
 VALUES
 (
-  '22222222-2222-4222-8222-222222222222',
-  '21212121-2121-4212-8212-212121212121',
+  '33333333-3333-4333-8333-333333333333',
+  '34343434-3434-4434-8434-343434343434',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   '12121212-1212-4212-8212-121212121212','awaiting_approval'
 ),
 (
-  '25252525-2525-4525-8525-252525252525',
-  '24242424-2424-4424-8424-242424242424',
+  '36363636-3636-4636-8636-363636363636',
+  '37373737-3737-4737-8737-373737373737',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   '12121212-1212-4212-8212-121212121212','awaiting_approval'
 );
 INSERT INTO executive_visuals.workflow_node_runs(id,run_id,node_id,status,attempt)
 VALUES
 (
-  '27272727-2727-4727-8727-272727272727',
-  '22222222-2222-4222-8222-222222222222','human-approval-checkpoint','awaiting_approval',1
+  '39393939-3939-4939-8939-393939393939',
+  '33333333-3333-4333-8333-333333333333','human-approval-checkpoint','awaiting_approval',1
 ),
 (
-  '28282828-2828-4828-8828-282828282828',
-  '25252525-2525-4525-8525-252525252525','human-approval-checkpoint-2','awaiting_approval',1
+  '41414141-4141-4141-8141-414141414141',
+  '36363636-3636-4636-8636-363636363636','human-approval-checkpoint-2','awaiting_approval',1
 );
 SET ROLE service_role;
 DO $batch184$
@@ -343,37 +343,37 @@ DECLARE denied boolean := false; ok boolean;
 BEGIN
   BEGIN
     PERFORM executive_visuals.approve_workflow_node_v1(
-      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
       'human-approval-checkpoint',
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      '29292929-2929-4929-8929-292929292929'
+      '42424242-4242-4242-8242-424242424242'
     );
   EXCEPTION WHEN insufficient_privilege THEN denied := true;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'project viewer was allowed to approve workflow'; END IF;
 
   ok := executive_visuals.approve_workflow_node_v1(
-    '22222222-2222-4222-8222-222222222222',
+    '33333333-3333-4333-8333-333333333333',
     'human-approval-checkpoint',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-    '30303030-3030-4030-8030-303030303030'
+    '43434343-4343-4343-8343-434343434343'
   );
   IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'project editor approval was not accepted'; END IF;
 
   ok := executive_visuals.approve_workflow_node_v1(
-    '22222222-2222-4222-8222-222222222222',
+    '33333333-3333-4333-8333-333333333333',
     'human-approval-checkpoint',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-    '30303030-3030-4030-8030-303030303030'
+    '43434343-4343-4343-8343-434343434343'
   );
   IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'same approval request did not replay'; END IF;
 
   BEGIN
     PERFORM executive_visuals.approve_workflow_node_v1(
-      '25252525-2525-4525-8525-252525252525',
+      '36363636-3636-4636-8636-363636363636',
       'human-approval-checkpoint-2',
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      '30303030-3030-4030-8030-303030303030'
+      '43434343-4343-4343-8343-434343434343'
     );
     RAISE EXCEPTION 'workflow approval idempotency conflict was not rejected';
   EXCEPTION WHEN unique_violation THEN
@@ -381,9 +381,9 @@ BEGIN
   END;
 
   ok := executive_visuals.set_workflow_run_state_v1(
-    '21212121-2121-4212-8212-212121212121','approval-worker',
-    '23232323-2323-4232-8232-232323232323',
-    '22222222-2222-4222-8222-222222222222','running',NULL
+    '34343434-3434-4434-8434-343434343434','approval-worker',
+    '35353535-3535-4535-8535-353535353535',
+    '33333333-3333-4333-8333-333333333333','running',NULL
   );
   IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'approval did not invalidate the previous worker lease'; END IF;
 END $batch184$;
@@ -393,9 +393,9 @@ DO $batch184$
 DECLARE j executive_visuals.jobs%ROWTYPE; r executive_visuals.workflow_runs%ROWTYPE;
   n executive_visuals.workflow_node_runs%ROWTYPE; events integer;
 BEGIN
-  SELECT * INTO j FROM executive_visuals.jobs WHERE id='21212121-2121-4212-8212-212121212121';
-  SELECT * INTO r FROM executive_visuals.workflow_runs WHERE id='22222222-2222-4222-8222-222222222222';
-  SELECT * INTO n FROM executive_visuals.workflow_node_runs WHERE id='27272727-2727-4727-8727-272727272727';
+  SELECT * INTO j FROM executive_visuals.jobs WHERE id='34343434-3434-4434-8434-343434343434';
+  SELECT * INTO r FROM executive_visuals.workflow_runs WHERE id='33333333-3333-4333-8333-333333333333';
+  SELECT * INTO n FROM executive_visuals.workflow_node_runs WHERE id='39393939-3939-4939-8939-393939393939';
   SELECT count(*) INTO events FROM executive_visuals.job_events
     WHERE job_id=j.id AND event_type IN ('workflow.run.approved','job.requeued');
   IF j.status <> 'queued' OR j.lease_token IS NOT NULL OR j.lease_owner IS NOT NULL
