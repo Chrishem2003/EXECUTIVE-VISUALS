@@ -43,6 +43,20 @@ test("rejects unsupported output formats, unsafe dimensions and out-of-range dur
   ]) assert.throws(() => quoteRunwayAleph2(input));
 });
 
+test("binds 10-bit preflight evidence to the exact source resolution", () => {
+  const low = createRunwayAleph2PreflightQuote({
+    requestHash: "b".repeat(64), durationSeconds: 8, outputFormat: "sdr_rec709_10bit",
+    width: 1920, height: 1080, now: () => new Date("2026-12-01T12:00:00.000Z")
+  });
+  const high = createRunwayAleph2PreflightQuote({
+    requestHash: "b".repeat(64), durationSeconds: 8, outputFormat: "sdr_rec709_10bit",
+    width: 3840, height: 2160, now: () => new Date("2026-12-01T12:00:00.000Z")
+  });
+  assert.notEqual(low.evidenceId, high.evidenceId);
+  assert.match(low.evidenceId, /1920x1080$/);
+  assert.match(high.evidenceId, /3840x2160$/);
+});
+
 test("creates an expiring, request-hash-bound non-billable preflight receipt", () => {
   const quote = createRunwayAleph2PreflightQuote({
     requestHash: "a".repeat(64), durationSeconds: 8, outputFormat: "prores",
