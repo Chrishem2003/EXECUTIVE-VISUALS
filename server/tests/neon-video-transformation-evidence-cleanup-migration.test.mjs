@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const migration=await readFile(new URL("../../database/neon/migrations/0030_operator_evidence_cleanup_outbox.sql",import.meta.url),"utf8");
+
+test("creates a durable bounded cleanup outbox and append-only attempt journal",()=>{
+ assert.match(migration,/video_transformation_operator_evidence_cleanup/);
+ assert.match(migration,/video_transformation_operator_evidence_cleanup_events/);
+ assert.match(migration,/state in \('pending','leased','succeeded','dead_letter'\)/);
+ assert.match(migration,/max_attempts integer not null default 8/);
+ assert.match(migration,/event_type text not null check/);
+ assert.match(migration,/on delete restrict/);
+});
+
+test("enqueues only actor-scoped operator evidence object paths through the API role",()=>{
+ assert.match(migration,/enqueue_video_transform_operator_evidence_cleanup_v1/);
+ assert.match(migration,/p_object_path !~/);
+ assert.match(migration,/to executive_visuals_api_login/);
+ assert.match(migration,/revoke all on table[\s\S]*from public,executive_visuals_api_login,executive_visuals_worker_login/);
+});
+
+test("claims with skip-locked leases and completes only under an unexpired matching fencing token",()=>{
+ assert.match(migration,/for update skip locked/);
+ assert.match(migration,/lease_token=gen_random_uuid\(\)/);
+ assert.match(migration,/q\.lease_owner=p_worker_id/);
+ assert.match(migration,/q\.lease_token=p_lease_token/);
+ assert.match(migration,/q\.lease_expires_at>clock_timestamp\(\)/);
+ assert.match(migration,/to executive_visuals_worker_login/);
+});
+
+test("bounds retries, dead-letters exhausted work and recovers expired leases",()=>{
+ assert.match(migration,/attempts>=q\.max_attempts/);
+ assert.match(migration,/dead_letter/);
+ assert.match(migration,/recover_video_transform_operator_evidence_cleanup_v1/);
+ assert.match(migration,/CLEANUP_LEASE_EXPIRED/);
+ assert.match(migration,/retry_scheduled/);
+});
