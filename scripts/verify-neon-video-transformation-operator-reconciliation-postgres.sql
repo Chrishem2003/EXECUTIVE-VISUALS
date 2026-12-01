@@ -315,7 +315,7 @@ begin
 end $batch208_candidates$;
 reset role;
 
-do $
+do $$
 declare receipt_state text; receipt_task text; task_state text; task_provider_id text; events integer; absence_receipt_state text; absence_task_state text; absence_provider_task text;
 begin
  select state,provider_task_id into receipt_state,receipt_task
