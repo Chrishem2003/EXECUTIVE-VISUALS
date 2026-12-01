@@ -159,7 +159,7 @@
     "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs",
     "verify:neon-dubbing-worker": "node --test server/tests/neon-dubbing-webhook-runtime.test.mjs server/tests/neon-staging-dubbing-worker-process.test.mjs server/tests/elevenlabs-dubbing-webhook-worker.test.mjs server/tests/neon-postgres-dubbing-webhooks.test.mjs server/tests/neon-dubbing-completion-repository.test.mjs server/tests/neon-dubbing-completion-migration.test.mjs server/tests/elevenlabs-audio-adapter.test.mjs server/tests/neon-batch178-repositories.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-worker-process.test.mjs",
     "verify:neon-storage-live": "node scripts/verify-neon-object-storage-roundtrip.mjs",
-    "verify:neon-tenant-recovery": "node --test server/tests/neon-workflow-asset-migration.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-tenant-recovery-contract.test.mjs"
+    "verify:neon-tenant-recovery": "node --test server/tests/neon-workflow-asset-migration.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-tenant-recovery-contract.test.mjs server/tests/neon-batch178-tenant-rls-postgres-contract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
