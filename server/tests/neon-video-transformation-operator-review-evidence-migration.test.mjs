@@ -18,7 +18,6 @@ test("registers evidence through an API-only security-definer RPC with a pinned 
  assert.match(migration,/from public,executive_visuals_worker_login/);
  assert.match(migration,/p_object_path !~/);
  assert.match(migration,/get_video_transform_operator_evidence_v1/);
- assert.match(migration,/grant execute on function executive_visuals.get_video_transform_operator_evidence_v1\\(uuid\\)[\\s\\S]*?to executive_visuals_api_login/);
 });
 
 test("binds opening evidence to the first reviewer and decision evidence to a different operator",()=>{
@@ -34,3 +33,5 @@ test("consumes each evidence object once and keeps evidence metadata immutable",
  assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_IMMUTABLE/);
  assert.match(migration,/if tg_op='DELETE' then raise exception/);
 });
+
+ assert.match(migration,/grant execute on function executive_visuals\.get_video_transform_operator_evidence_v1\(uuid\)[\s\S]*?to executive_visuals_api_login/);
