@@ -1,5 +1,6 @@
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(Number(value))?Number(value):0));
 const fail=(message)=>Object.assign(new Error(message),{code:"INVALID_TIMELINE_EFFECT_STACK"});
+const PRESETS=new Set(["warm-film","cool-cinema","monochrome","soft-highlight","clean-detail","night-scene"]);
 
 function compileLayer(effects,preScale,postScale,label){
  const brightness=clamp(effects.brightness??0,-0.5,0.5);
@@ -30,7 +31,7 @@ export function buildTimelineClipEffects(metadata={}){
   for(const layer of effects.layers){
    if(!layer||typeof layer!=="object"||Array.isArray(layer)||typeof layer.id!=="string"||!layer.id.trim()||layer.id.length>160||ids.has(layer.id)||
       typeof layer.name!=="string"||!layer.name.trim()||layer.name.length>80||
-      typeof layer.preset!=="string"||layer.preset.length>40||typeof layer.enabled!=="boolean")fail("Timeline effect layer identity or state is invalid.");
+      typeof layer.preset!=="string"||!PRESETS.has(layer.preset)||typeof layer.enabled!=="boolean")fail("Timeline effect layer identity or state is invalid.");
    ids.add(layer.id);
    for(const [key,min,max] of [["brightness",-0.5,0.5],["contrast",0.5,2],["saturation",0,2],["denoise",0,10],["sharpen",0,1]]){
     if(typeof layer[key]!=="number"||!Number.isFinite(layer[key])||layer[key]<min||layer[key]>max)fail("Timeline effect layer "+key+" is outside its supported range.");
