@@ -311,6 +311,7 @@ export async function createNeonStagingRuntime({
       storage,
       videoWorker,
       videoTransformations,
+      videoTransformationFinancials: transformationFinancials,
       videoTransformationWorker: transformationWorker,
       checkReadiness,
       async startVideoWorker() {
