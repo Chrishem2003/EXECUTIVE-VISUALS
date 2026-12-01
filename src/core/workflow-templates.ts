@@ -117,7 +117,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
    port("source","media",true)
   ],[port("result","any"),port("approved","structured-data")],{x:390,y:220},{targetLanguages:languages}),
   node("create-dubbing-project","audio.dubbing.create","Create first language and dubbing project",[
-   port("audio","audio",true),port("approval","any",true)
+   port("media","media",true),port("approval","any",true)
   ],[port("providerProjectId","structured-data"),port("languageId","structured-data"),port("targetLanguage","structured-data"),port("status","text")],{x:760,y:220},{targetLanguage:languages[0],estimate:{}})
  ];
  const edges:WorkflowEdge[]=[
@@ -129,7 +129,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
   const language=languages[index],nodeId="add-language-"+index;
   const x=1120+((index-1)%2)*380,y=100+Math.floor((index-1)/2)*260;
   nodes.push(node(nodeId,"audio.dubbing.add_language","Generate "+language+" language target",[
-   port("providerProjectId","structured-data",true),port("audio","audio",true),port("approval","any",true)
+   port("providerProjectId","structured-data",true),port("media","media",true),port("approval","any",true)
   ],[port("providerProjectId","structured-data"),port("languageId","structured-data"),port("targetLanguage","structured-data"),port("status","text")],{x,y},{targetLanguage:language,estimate:{}}));
   edges.push(
    {id:"project-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"providerProjectId",targetNodeId:nodeId,targetPortId:"providerProjectId"},
