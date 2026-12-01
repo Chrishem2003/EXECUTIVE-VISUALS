@@ -110,6 +110,7 @@ export function createNeonVideoTransformationWorker({
    },heartbeatIntervalMs);
    heartbeat?.unref?.();
    onEvent({type:"video.transformation.started",jobId:job.id,workerId});
+   let creditReservation=null;
    try{
     await assertQueueLease();
     const authorized=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,jobType:job.job_type,operation:"execute"});
@@ -120,7 +121,7 @@ export function createNeonVideoTransformationWorker({
        !Number.isSafeInteger(planForReservation.approval.approvedBudgetMicros)||planForReservation.approval.approvedBudgetMicros<1||
        !/^[A-Z]{3}$/.test(String(planForReservation.approval.currency||"")))
      throw fail("Transformation customer-credit reservation requires the exact approved tenant-scoped plan and budget.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
-    const creditReservation=await reserveCustomerCredits({
+    creditReservation=await reserveCustomerCredits({
      ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,plan:planForReservation,
      reservedBudgetMicros:planForReservation.approval.approvedBudgetMicros,currency:planForReservation.approval.currency,
      idempotencyKey:"video-transformation-reserve:"+job.id,
