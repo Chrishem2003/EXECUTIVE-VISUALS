@@ -51,10 +51,12 @@ export function createNeonVideoTransformationEvidenceCleanupRepository({pool,aut
     attempts:row.attempts,maxAttempts:row.max_attempts,leaseToken:row.lease_token,leaseExpiresAt:row.lease_expires_at});
   },
   async complete({cleanupId,workerId,leaseToken}={}){
+   if(!UUID.test(String(cleanupId||""))||!UUID.test(String(leaseToken||"")))throw fail("Cleanup completion lease identity is invalid.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_INPUT_INVALID");
    const result=await query("select executive_visuals.complete_video_transform_operator_evidence_cleanup_v1($1::uuid,$2,$3::uuid) as completed",[cleanupId,boundedText(workerId,"Worker identity",128),leaseToken]);
    return result.rows?.[0]?.completed===true;
   },
   async fail({cleanupId,workerId,leaseToken,errorCode,retryDelaySeconds=60}={}){
+   if(!UUID.test(String(cleanupId||""))||!UUID.test(String(leaseToken||"")))throw fail("Cleanup failure lease identity is invalid.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_INPUT_INVALID");
    const code=String(errorCode||"CLEANUP_FAILED").toUpperCase().replace(/[^A-Z0-9_]/g,"_").slice(0,80)||"CLEANUP_FAILED";
    const result=await query("select executive_visuals.fail_video_transform_operator_evidence_cleanup_v1($1::uuid,$2,$3::uuid,$4,$5) as state",
     [cleanupId,boundedText(workerId,"Worker identity",128),leaseToken,code,retryDelaySeconds]);
