@@ -444,6 +444,17 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
 }):null;
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
+ authorizeOperator:async({actorId})=>{
+  if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!/^[0-9a-f-]{36}$/i.test(String(actorId||"")))return false;
+  try{
+   const [actor,role]=await Promise.all([
+    getSupabaseAdminUser({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:actorId}),
+    getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:actorId})
+   ]);
+   const ownerEmail=String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase();
+   return actor?.emailVerified===true&&(Boolean(role)||String(actor.email||"").trim().toLowerCase()===ownerEmail);
+  }catch{return false;}
+ },
  authorizeProjectWrite:async({ownerId,projectId})=>{
   if(cloudProjectsPostgresEnabled){
    if(!cloudProjectRepository)return false;
@@ -1348,7 +1359,8 @@ export function createAppServer() {
           fail(res,502,"D1_STAGING_UNAVAILABLE",error?.name==="TimeoutError"?"The staging Worker did not respond in time.":"The isolated D1 staging Worker could not be reached.");return;
         }
       }
-      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test";
+      const operatorReviewPath=path.startsWith("/api/admin/operations/submission-reviews");
+      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test"||operatorReviewPath;
       if((path.startsWith("/api/admin/")||path.startsWith("/api/finance/"))&&!hasDedicatedAdminGate&&!isPlatformAdministrator(user)){
         audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
         if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
@@ -1357,12 +1369,59 @@ export function createAppServer() {
         fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
       }
       if(path.startsWith("/api/admin/operations/")){
-        if(!isPlatformAdministrator(user)){
+        if(!isPlatformAdministrator(user)&&!operatorReviewPath){
           audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
           if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
             void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
           }
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
+        }
+        if(operatorReviewPath){
+          const reviewRepository=neonStagingApprovalRuntime.runtime?.operatorReviews;
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!reviewRepository){
+            fail(res,503,"OPERATOR_REVIEW_RUNTIME_UNAVAILABLE","The isolated Neon operator-review repository is not enabled or ready.");return;
+          }
+          const authTime=Number(user.authTime),ageSeconds=Date.now()/1000-authTime;
+          const freshAal2=user.emailVerified===true&&user.assuranceLevel==="aal2"&&Number.isFinite(authTime)&&ageSeconds>=-30&&ageSeconds<=600;
+          if(!freshAal2){fail(res,403,"OPERATOR_REAUTH_REQUIRED","A verified email and a fresh Supabase AAL2 session are required for every operator-review action.");return;}
+          let operatorRole=null;
+          try{operatorRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:user.id});}
+          catch(error){fail(res,503,error.code||"OPERATOR_ROLE_LOOKUP_FAILED","Operator authorization could not be verified. No review action was performed.");return;}
+          const ownerEmail=String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase();
+          const isOwner=String(user.email||"").trim().toLowerCase()===ownerEmail&&user.emailVerified===true;
+          if(!operatorRole&&!isOwner){fail(res,403,"OPERATOR_ROLE_REQUIRED","A separately provisioned platform operator role is required.");return;}
+          if(path==="/api/admin/operations/submission-reviews"&&req.method==="GET"){
+            try{
+              const status=url.searchParams.get("status")||null;
+              const limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100)));
+              const reviews=await reviewRepository.listReviews({actorId:user.id,status,limit});
+              send(res,200,{reviews,policy:{twoPersonApproval:true,providerResubmission:false,receiptMutation:false,evidenceBytesVerified:false}},cors);return;
+            }catch(error){fail(res,400,error.code||"OPERATOR_REVIEW_LIST_FAILED","Operator review queue could not be loaded.");return;}
+          }
+          if(path==="/api/admin/operations/submission-reviews/open"&&req.method==="POST"){
+            if(!rateAllowed("operator-review-open:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many operator review submissions.");return;}
+            try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+            catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+            const body=await readJson(req,16*1024);
+            try{
+              const result=await reviewRepository.openReview({receiptId:body.receiptId,actorId:user.id,decision:body.decision,providerTaskId:body.providerTaskId??null,evidenceType:body.evidenceType,evidenceReference:body.evidenceReference,evidenceSha256:body.evidenceSha256,rationale:body.rationale});
+              await writeSupabaseAdminAudit({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"platform_admin.provider_submission_review_opened",subjectType:"provider_submission_receipt",subjectId:String(body.receiptId),details:{reviewId:result.reviewId,decision:body.decision,status:result.status,evidenceReference:body.evidenceReference,evidenceSha256:body.evidenceSha256}});
+              send(res,200,{review:result},cors);return;
+            }catch(error){fail(res,400,error.code||"OPERATOR_REVIEW_OPEN_FAILED","Operator review could not be opened; verify the ambiguous receipt and evidence fields.");return;}
+          }
+          const decisionMatch=path.match(/^\/api\/admin\/operations\/submission-reviews\/([0-9a-f-]{36})\/decision$/i);
+          if(decisionMatch&&req.method==="POST"){
+            if(!rateAllowed("operator-review-decision:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many operator review decisions.");return;}
+            try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+            catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+            const body=await readJson(req,16*1024);
+            try{
+              const result=await reviewRepository.decideReview({reviewId:decisionMatch[1],actorId:user.id,decision:body.decision,evidenceReference:body.evidenceReference,evidenceSha256:body.evidenceSha256,rationale:body.rationale});
+              await writeSupabaseAdminAudit({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"platform_admin.provider_submission_review_decided",subjectType:"provider_submission_review",subjectId:decisionMatch[1],details:{decision:body.decision,status:result.status,evidenceReference:body.evidenceReference,evidenceSha256:body.evidenceSha256}});
+              send(res,200,{review:result},cors);return;
+            }catch(error){fail(res,400,error.code||"OPERATOR_REVIEW_DECISION_FAILED","Operator review decision was rejected; a different verified operator and valid evidence are required.");return;}
+          }
+          fail(res,405,"OPERATOR_REVIEW_METHOD_NOT_ALLOWED","Unsupported operator-review route or method.");return;
         }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
