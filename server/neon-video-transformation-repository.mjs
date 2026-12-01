@@ -117,7 +117,7 @@ export function createNeonVideoTransformationRepository({pool,quoteCustomerCredi
      outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
      currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
      qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null,
-     errorCode:persisted.errorCode??null});
+     errorCode:persisted.errorCode??null,createdAt:persisted.createdAt??null});
    },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
    markSubmissionRetryable:(taskId,details,lease)=>transition(taskId,lease,"reserved",details),
