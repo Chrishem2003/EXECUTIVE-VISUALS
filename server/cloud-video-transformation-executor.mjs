@@ -26,7 +26,7 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
  * provider URLs as durable asset URLs.
  */
 export function createCloudVideoTransformationExecutor({
- plans,tasks,mediaIO,visualQa,resolveActualCost,adapters,
+ plans,tasks,mediaIO,visualQa,resolveActualCost,reserveCustomerCredits,adapters,
  assertLease,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
@@ -37,8 +37,8 @@ export function createCloudVideoTransformationExecutor({
  ];
  for(const [target,method] of required)if(typeof target?.[method]!=="function")
   throw new Error("Transformation executor is missing required "+method+" dependency.");
- if(typeof resolveActualCost!=="function"||typeof assertLease!=="function"||!adapters||typeof adapters!=="object")
-  throw new Error("Transformation executor requires exact cost, lease and adapter resolvers.");
+ if(typeof resolveActualCost!=="function"||typeof reserveCustomerCredits!=="function"||typeof assertLease!=="function"||!adapters||typeof adapters!=="object")
+  throw new Error("Transformation executor requires exact cost, customer-credit reservation, lease and adapter resolvers.");
  if(!Number.isInteger(pollIntervalMs)||pollIntervalMs<1000||pollIntervalMs>60000||
     !Number.isInteger(maxPolls)||maxPolls<1||maxPolls>720)
   throw new Error("Transformation polling limits are invalid.");
@@ -65,6 +65,9 @@ export function createCloudVideoTransformationExecutor({
   if(!["approved","awaiting_execution","queued","running"].includes(plan.status)||!approval.approvedAt||
      approval.adapterId!==input.adapterId||!Number.isSafeInteger(approval.estimatedCostMicros)||
      !Number.isSafeInteger(approval.approvedBudgetMicros)||approval.approvedBudgetMicros<approval.estimatedCostMicros||
+     !Number.isSafeInteger(approval.approvedCustomerCredits)||approval.approvedCustomerCredits<1||
+     !Number.isSafeInteger(approval.customerCreditsPerUsd)||approval.customerCreditsPerUsd<1||
+     typeof approval.customerCreditPolicyVersion!=="string"||!approval.customerCreditPolicyVersion.trim()||
      !/^[A-Z]{3}$/.test(String(approval.currency||"")))
    throw fail("Transformation requires a matching, approved adapter and bounded budget.","TRANSFORMATION_APPROVAL_INVALID");
   const adapter=adapters[approval.adapterId];
@@ -109,7 +112,9 @@ export function createCloudVideoTransformationExecutor({
     throw fail("Completed transformation task is missing its private output, cost or QA evidence.","TRANSFORMATION_TASK_LEDGER_CORRUPT");
    return {planId:plan.id,taskId:task.id,providerTaskId:task.providerTaskId||null,
     outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
-    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,replayed:true};
+    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,
+    provider:task.provider||adapter.provider||String(approval.adapterId).split(":")[0],
+    model:task.model||adapter.model||approval.capability,costEvidenceType:"provider_task_receipt",replayed:true};
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
@@ -128,7 +133,37 @@ export function createCloudVideoTransformationExecutor({
     await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PREFLIGHT_STALE"},lease);
     throw fail("A fresh non-billable quote matching the approved model, request, estimate and currency is required before paid provider submission.","VIDEO_TRANSFORM_PREFLIGHT_STALE");
    }
-   await ensureLease(lease,signal);if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");onProgress(5);
+   await ensureLease(lease,signal);
+   let customerReservation;
+   try{
+    customerReservation=await reserveCustomerCredits({
+     ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:task.id,
+     provider:adapter.provider||String(approval.adapterId).split(":")[0],
+     model:adapter.model||approval.capability,
+     reservedAmountMicros:approval.approvedBudgetMicros,
+     reservedCredits:approval.approvedCustomerCredits,
+     currency:approval.currency,
+     policyVersion:approval.customerCreditPolicyVersion,
+     creditsPerUsd:approval.customerCreditsPerUsd,
+     idempotencyKey:"video-transformation:"+task.id,lease
+    });
+   }catch(error){
+    if(error?.code==="BILLING_INSUFFICIENT_CREDITS"||String(error?.message||"").includes("BILLING_INSUFFICIENT_CREDITS")){
+     await ensureLease(lease,signal);
+     if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT"},lease)!==true)
+      throw fail("Insufficient customer credits could not be recorded under the active lease.","CLOUD_WORKER_LEASE_LOST");
+     throw fail("Insufficient customer credits: no provider submission was made.","VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT");
+    }
+    throw error;
+   }
+   if(!customerReservation||customerReservation.reserved!==true||
+      typeof customerReservation.reservationId!=="string"||!customerReservation.reservationId.trim()||
+      typeof customerReservation.ledgerEntryId!=="string"||!customerReservation.ledgerEntryId.trim()){
+    throw fail("Customer-credit reservation did not return a durable idempotent ledger receipt.","TRANSFORMATION_CUSTOMER_RESERVATION_UNRESOLVED");
+   }
+   await ensureLease(lease,signal);
+   if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   onProgress(5);
    let submitted;
    try{
     await ensureLease(lease,signal);
@@ -187,6 +222,9 @@ export function createCloudVideoTransformationExecutor({
   if(await tasks.markSucceeded(task.id,{providerTaskId,outputAssetId:published.id,actualCostMicros:cost.actualCostMicros,
    currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,requestHash},lease)!==true)throw fail("Private output was published but durable task settlement lost its worker lease; reconciliation is required.","CLOUD_WORKER_LEASE_LOST");
   onProgress(100);
-  return {planId:plan.id,taskId:task.id,providerTaskId,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,currency:cost.currency,qaEvidenceId:qa.evidenceId,replayed:false};
+  return {planId:plan.id,taskId:task.id,providerTaskId,provider:adapter.provider||String(approval.adapterId).split(":")[0],
+   model:adapter.model||approval.capability,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,
+   currency:cost.currency,costEvidenceId:cost.evidenceId,costEvidenceType:cost.evidenceType||"provider_task_receipt",
+   qaEvidenceId:qa.evidenceId,replayed:false};
  };
 }
