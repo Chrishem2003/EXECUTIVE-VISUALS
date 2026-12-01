@@ -78,8 +78,8 @@ begin
   where job_id=p_job_id and task_id=p_task_id and owner_id=p_owner_id and project_id=p_project_id for update;
  if r.id is null then raise exception 'VIDEO_TRANSFORMATION_OPERATOR_RECONCILIATION_RECEIPT_NOT_FOUND'; end if;
 
- select * into review from executive_visuals.video_transformation_submission_operator_reviews
-  where receipt_id=r.id for update;
+ select * into review from executive_visuals.video_transformation_submission_operator_reviews review_row
+  where review_row.receipt_id=r.id for update;
  if review.id is null or review.status<>'approved' or review.decision<>'provider_task_found'
   or review.reviewed_by is null or review.reviewed_by=review.opened_by
   or review.observed_provider_task_id is null then
@@ -88,11 +88,13 @@ begin
  end if;
 
  perform pg_advisory_xact_lock(hashtextextended(r.provider || ':' || review.observed_provider_task_id,0));
- select * into conflicting from executive_visuals.video_transformation_submission_receipts
-  where provider=r.provider and provider_task_id=review.observed_provider_task_id and task_id<>p_task_id for update;
+ select * into conflicting from executive_visuals.video_transformation_submission_receipts receipt_row
+  where receipt_row.provider=r.provider and receipt_row.provider_task_id=review.observed_provider_task_id
+   and receipt_row.task_id<>p_task_id for update;
  if conflicting.id is not null then raise exception 'VIDEO_TRANSFORMATION_OPERATOR_PROVIDER_TASK_CONFLICT'; end if;
- if exists(select 1 from executive_visuals.video_transformation_tasks
-  where provider=r.provider and provider_task_id=review.observed_provider_task_id and id<>p_task_id) then
+ if exists(select 1 from executive_visuals.video_transformation_tasks task_row
+  where task_row.provider=r.provider and task_row.provider_task_id=review.observed_provider_task_id
+   and task_row.id<>p_task_id) then
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_PROVIDER_TASK_CONFLICT';
  end if;
 
