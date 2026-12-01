@@ -137,3 +137,15 @@ test("transformation dispatch reuses the same immutable video approval on idempo
  assert.equal(submitted[0].approvalId,submitted[1].approvalId);
  assert.equal(second.body.videoApprovalId,first.body.videoApprovalId);
 });
+
+
+test("Aleph 2.0 compiler preserves up to five explicit keyframe timestamps",()=>{
+ const keyframes=[
+  {assetId:reference,at:0},{assetId:reference,at:0.2},{assetId:reference,at:0.45},
+  {assetId:reference,at:0.7},{assetId:reference,at:1}
+ ];
+ const result=buildAleph2TransformationShots({plan:makePlan({keyframes}),sourceMetadata,providerCatalog});
+ assert.deepEqual(result.dispatchShots[0].keyframes,keyframes);
+ assert.throws(()=>buildAleph2TransformationShots({plan:makePlan({keyframes:[...keyframes,{assetId:reference,at:1}]}),sourceMetadata,providerCatalog}),e=>e.code==="TRANSFORMATION_KEYFRAME_LIMIT");
+ assert.throws(()=>buildAleph2TransformationShots({plan:makePlan({keyframes:[{assetId:reference,at:0.5},{assetId:reference,at:0.4}]}),sourceMetadata,providerCatalog}),e=>e.code==="TRANSFORMATION_KEYFRAME_INVALID");
+});
