@@ -34,6 +34,16 @@ export function createNeonDubbingWebhookRepository({pool}={}){
     providerLanguageId:row.provider_language_id||null,attemptCount:Number(row.attempt_count)||0
    });
   },
+  async renew({eventId,workerId,claimToken,leaseSeconds=90}={}){
+   if(!UUID.test(String(eventId||""))||!UUID.test(String(claimToken||""))||
+      typeof workerId!=="string"||!workerId.trim()||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)
+    throw fail("Webhook inbox renewal arguments are invalid.","ELEVENLABS_WEBHOOK_RENEW_INVALID");
+   const result=await pool.query(
+    "select executive_visuals.renew_elevenlabs_dubbing_webhook($1::uuid,$2,$3::uuid,$4) as renewed",
+    [eventId,workerId,claimToken,leaseSeconds]
+   );
+   return result.rows?.[0]?.renewed===true;
+  },
   async finish({eventId,workerId,claimToken,state,errorCode=null,retrySeconds=0}={}){
    if(!UUID.test(String(eventId||""))||!UUID.test(String(claimToken||""))||
       typeof workerId!=="string"||!workerId.trim()||
@@ -53,10 +63,11 @@ export function createNeonDubbingWebhookRepository({pool}={}){
     to_regclass('executive_visuals.provider_audio_webhook_targets') is not null as targets_ready,
     to_regprocedure('executive_visuals.ingest_elevenlabs_dubbing_webhook(text,text,text,text,bigint,jsonb)') is not null as ingest_ready,
     to_regprocedure('executive_visuals.claim_elevenlabs_dubbing_webhook(text,integer)') is not null as claim_ready,
-    to_regprocedure('executive_visuals.finish_elevenlabs_dubbing_webhook(uuid,text,uuid,text,text,integer)') is not null as finish_ready`);
+    to_regprocedure('executive_visuals.finish_elevenlabs_dubbing_webhook(uuid,text,uuid,text,text,integer)') is not null as finish_ready,
+    to_regprocedure('executive_visuals.renew_elevenlabs_dubbing_webhook(uuid,text,uuid,integer)') is not null as renew_ready`);
    const row=result.rows?.[0]||{};
-   const ready=row.inbox_ready===true&&row.targets_ready===true&&row.ingest_ready===true&&row.claim_ready===true&&row.finish_ready===true;
-   return Object.freeze({configured:true,ready,checks:Object.freeze({inbox:row.inbox_ready===true,targets:row.targets_ready===true,ingest:row.ingest_ready===true,claim:row.claim_ready===true,finish:row.finish_ready===true})});
+   const ready=row.inbox_ready===true&&row.targets_ready===true&&row.ingest_ready===true&&row.claim_ready===true&&row.finish_ready===true&&row.renew_ready===true;
+   return Object.freeze({configured:true,ready,checks:Object.freeze({inbox:row.inbox_ready===true,targets:row.targets_ready===true,ingest:row.ingest_ready===true,claim:row.claim_ready===true,finish:row.finish_ready===true,renew:row.renew_ready===true})});
   }
  });
 }
