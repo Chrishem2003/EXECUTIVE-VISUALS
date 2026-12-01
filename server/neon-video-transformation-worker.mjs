@@ -118,6 +118,7 @@ export function createNeonVideoTransformationWorker({
     const planForReservation=await plans.get(job.input?.planId,{ownerId:job.owner_id,projectId:job.project_id});
     if(!planForReservation||planForReservation.id!==job.input?.planId||planForReservation.ownerId!==job.owner_id||
        planForReservation.projectId!==job.project_id||!planForReservation.approval||
+       typeof planForReservation.approval.adapterId!=="string"||!adapters[planForReservation.approval.adapterId]||
        !Number.isSafeInteger(planForReservation.approval.approvedBudgetMicros)||planForReservation.approval.approvedBudgetMicros<1||
        !/^[A-Z]{3}$/.test(String(planForReservation.approval.currency||"")))
      throw fail("Transformation customer-credit reservation requires the exact approved tenant-scoped plan and budget.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
@@ -176,8 +177,8 @@ export function createNeonVideoTransformationWorker({
     try{
      settlement=await settleCustomerCredits({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
-      providerTaskId:result.providerTaskId,provider:adapters[job.input?.adapterId]?.provider||null,
-      model:adapters[job.input?.adapterId]?.model||null,
+      providerTaskId:result.providerTaskId,provider:adapters[planForReservation.approval.adapterId]?.provider||null,
+      model:adapters[planForReservation.approval.adapterId]?.model||null,
       actualCostMicros:result.actualCostMicros,currency:result.currency,
       evidenceId:result.costEvidenceId,evidenceReference:result.costEvidenceId,
       reservationId:creditReservation.reservationId,reservedCredits:creditReservation.reservedCredits,
