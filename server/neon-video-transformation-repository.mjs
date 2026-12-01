@@ -119,7 +119,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
     const row=result.rows?.[0]??null;
     if(row===null)return null;
     if(!UUID.test(String(row.attempt_id||""))||typeof row.provider!=="string"||typeof row.model!=="string"||
-       typeof row.usage_tag!=="string"||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
+       typeof row.usage_tag!=="string"||!/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.usage_tag)||!["dispatching","submitted","unknown","rejected"].includes(row.state)||
        !Number.isSafeInteger(Number(row.conflict_count))||
        row.provider_task_id!==null&&typeof row.provider_task_id!=="string")
      throw fail("Neon submission receipt lookup returned an invalid durable record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
@@ -147,7 +147,7 @@ export function createNeonVideoTransformationRepository({pool}={}){
     const result=await query("select * from executive_visuals.record_video_transformation_provider_receipt_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8)",
      [context.jobId,taskId,context.workerId,context.leaseToken,context.ownerId,context.projectId,provider,providerTaskId]);
     const row=result.rows?.[0];
-    if(!row||!UUID.test(String(row.receipt_id||""))||typeof row.usage_tag!=="string"||typeof row.replayed!=="boolean"||typeof row.conflict!=="boolean")
+    if(!row||!UUID.test(String(row.receipt_id||""))||typeof row.usage_tag!=="string"||!/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.usage_tag)||typeof row.replayed!=="boolean"||typeof row.conflict!=="boolean")
      throw fail("Neon provider task receipt returned an invalid durable record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
     return Object.freeze({receiptId:row.receipt_id,usageTag:row.usage_tag,replayed:row.replayed,conflict:row.conflict});
    },
