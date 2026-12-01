@@ -5,7 +5,7 @@ Batch 213 adds a durable cleanup outbox for private operator-review evidence who
 ## Safety model
 
 - The API validates and authorizes the operator before it writes an evidence object.
-- If verification or registration fails, the API attempts an immediate idempotent delete.
+- If verification fails, or registration is confirmed absent, the API attempts an immediate idempotent delete. If the registration RPC response is lost, the API reads the exact evidence receipt back before deciding what to do. A matching committed row is treated as success; an unreadable or conflicting outcome retains the object and raises an explicit ambiguity error rather than deleting an object that may already be referenced.
 - If that delete fails, the API persists a cleanup intent through the API-only enqueue RPC. If the intent cannot be persisted, the API returns `VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED`; it does not pretend cleanup succeeded.
 - Cleanup rows contain only the actor UUID, exact object key, bounded reason, retry state and lease metadata. Direct table access is revoked from API and worker logins.
 - The cleanup worker claims one row with `FOR UPDATE SKIP LOCKED`, receives a unique lease token, deletes only the exact actor-scoped operator-evidence key, and completes/fails only while its worker identity and unexpired lease token still match.
