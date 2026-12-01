@@ -18,15 +18,15 @@ This batch closes the missing pre-execution customer-credit reservation boundary
 
 ## Pricing correction
 
-The previous Aleph 2.0 helper included a 10-bit Rec.709 surcharge that was not supported by the official Edit Studio pricing reference. This batch removes that unsupported tier and any invented dimension-based pricing.
-
-Official Edit Studio rates:
+The Aleph 2.0 preflight quote now reflects the Runway Dev pricing schedule:
 - Base: 28 credits per second, 56-credit minimum.
 - MP4: base rate.
-- ProRes: +5 credits per second.
-- PNG sequence: +5 credits per second.
+- ProRes and PNG sequence: +5 credits per second.
+- 10-bit Rec.709 SDR: +20 credits per second, or +40 credits per second above 4 megapixels.
 
-ProRes and PNG sequence availability is plan-gated (Max, Unlimited Legacy and Enterprise) and currently documented for Edit Studio. This is not a claim that these formats are available through every Runway Dev API path. The app must not expose these options unless the connected execution path and customer entitlement are verified.
+The 10-bit tier requires verified output dimensions; no surcharge is guessed from a label alone. Aleph 2.0 accepts input video up to 1080p, so the above-4MP tier is retained in the generic quote calculator for exact future capability profiles but is not reachable through the current adapter's 1080p input gate.
+
+Runway Dev exposes `aleph2` on `POST /v1/video_to_video`; professional output formats are API request options. Consumer Edit Studio plan availability is a separate product entitlement and must not be assumed to describe Dev API access. The adapter must still verify that the connected execution path supports the requested output format before submission.
 
 ## Validation
 
