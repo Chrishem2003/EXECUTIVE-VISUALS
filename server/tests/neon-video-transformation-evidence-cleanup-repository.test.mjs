@@ -32,3 +32,12 @@ test("maps empty claim result to idle",async()=>{
  const {repository}=fixture([[]]);
  assert.equal(await repository.claim({workerId:"worker-1"}),null);
 });
+
+test("requires explicit operator authorization before enqueue",async()=>{
+ const calls=[];
+ const repository=createNeonVideoTransformationEvidenceCleanupRepository({authorizeOperator:async()=>false,
+  pool:{query:async(...args)=>{calls.push(args);return{rows:[]};}}});
+ await assert.rejects(()=>repository.enqueue({actorId,objectPath,reason:"failure"}),
+  error=>error.code==="VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
+ assert.equal(calls.length,0);
+});
