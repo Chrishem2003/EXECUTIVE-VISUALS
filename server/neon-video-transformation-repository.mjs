@@ -53,8 +53,8 @@ export function createNeonVideoTransformationRepository({pool,quoteCustomerCredi
   },
   async approvePlan({planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability}={}){
    id(planId,"Transformation plan ID");id(ownerId,"Owner ID");
-   if(!Number.isSafeInteger(estimatedCostMicros)||estimatedCostMicros<0||!Number.isSafeInteger(approvedBudgetMicros)||approvedBudgetMicros<estimatedCostMicros)throw new Error("Transformation approval requires a non-negative estimate and a covering budget.");
-   if(!/^[A-Z]{3}$/.test(String(currency||"")))throw new Error("Transformation currency must be an ISO-style three-letter code.");
+   if(!Number.isSafeInteger(estimatedCostMicros)||estimatedCostMicros<1||!Number.isSafeInteger(approvedBudgetMicros)||approvedBudgetMicros<estimatedCostMicros||approvedBudgetMicros>1000000000000)throw new Error("Transformation approval requires a positive bounded estimate and a covering budget.");
+   if(currency!=="USD")throw new Error("Transformation customer-credit approval currently requires USD pricing.");
    text(adapterId,"Transformation adapter ID",80);text(capability,"Transformation capability",120);
    if(typeof quoteCustomerCredits!=="function"||
       !Number.isSafeInteger(quoteCustomerCredits.creditsPerUsd)||quoteCustomerCredits.creditsPerUsd<1||
