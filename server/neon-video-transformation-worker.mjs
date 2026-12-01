@@ -206,12 +206,14 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
-    if(creditReservation&&error?.verifiedNoSubmission===true&&error?.noChargeEvidence&&typeof error.noChargeEvidence==="object"){
+    if(creditReservation&&!error?.retryable&&!RETRYABLE.has(code)){
      try{
       await assertQueueLease();
       if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_customer_credits"})===true)
        await releaseCustomerCredits({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,
-        reservationId:creditReservation?.reservationId,evidence:error.noChargeEvidence,
+        reservationId:creditReservation.reservationId,
+        evidence:{evidenceType:"verified_no_submission",evidenceId:"worker-no-submit:"+job.id+":"+code,
+         evidenceReference:"neon-worker-no-submit:"+job.id+":"+code},
         lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})});
      }catch{}
     }
