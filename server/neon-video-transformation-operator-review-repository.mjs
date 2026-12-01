@@ -65,11 +65,12 @@ export function createNeonVideoTransformationOperatorReviewRepository({
         'list_video_transformation_submission_operator_review_candidates_v1')
        and exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) setting
         where setting like 'search_path=pg_catalog%pg_temp')) as review_rpc_search_paths_ready,
-      (select count(*)=3 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      (select count(*)=4 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
        where n.nspname='executive_visuals' and p.proname in (
         'open_video_transformation_submission_operator_review_v1',
         'decide_video_transformation_submission_operator_review_v1',
-        'list_video_transformation_submission_operator_reviews_v1')
+        'list_video_transformation_submission_operator_reviews_v1',
+        'list_video_transformation_submission_operator_review_candidates_v1')
        and has_function_privilege('executive_visuals_api_login',p.oid,'EXECUTE')
        and not has_function_privilege('executive_visuals_worker_login',p.oid,'EXECUTE')
        and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
