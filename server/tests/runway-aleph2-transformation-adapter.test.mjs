@@ -13,7 +13,9 @@ function fixture(){
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
   async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
-  async ingestOutputs(input){calls.push(["ingest",input]);return{assetIds:["private-stage-asset"],private:true};},
+  async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
+  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.owner_id+"/"+job.project_id+"/66666666-6666-4666-8666-666666666666/output.mp4",
+  mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
  return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example",preflightQuote:async context=>({verified:true,adapterId:context.adapterId,model:context.model,estimatedCostMicros:100,currency:"USD",requestHash:context.requestHash,expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})}),calls,runwayAdapter};
@@ -35,7 +37,7 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
  const status=await adapter.poll({taskId:"provider-task-1",job});
  assert.equal(status.status,"SUCCEEDED");
  const output=await adapter.download({taskId:"provider-task-1",result:status,job});
- assert.deepEqual(output.assetIds,["private-stage-asset"]);
+ assert.deepEqual(output.assetIds,["66666666-6666-4666-8666-666666666666"]);
  assert.equal(output.privateIngestion.private,true);
  assert.equal(calls.find(x=>x[0]==="ingest")[1].idempotencyKey,"runway-aleph2-output:provider-task-1");
 });
@@ -67,7 +69,7 @@ test("rejects provider output outside the configured host allowlist and non-priv
  await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://untrusted.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_URL_REJECTED"});
- runwayAdapter.ingestOutputs=async()=>({assetIds:["asset-not-private"],private:false});
+ runwayAdapter.ingestOutputs=async()=>({privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",ownerId:job.owner_id,projectId:job.project_id,objectPath:"bad/path",mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:false}]});
  const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true});
  await assert.rejects(()=>allowed.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
