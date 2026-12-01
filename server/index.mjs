@@ -88,11 +88,14 @@ import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 import { createElevenLabsDubbingWebhookReceiver } from "./elevenlabs-dubbing-webhook.mjs";
 import { createNeonDubbingWebhookRepository } from "./neon-postgres-dubbing-webhooks.mjs";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
 let elevenLabsDubbingWebhookRuntimePromise=null;
 async function getElevenLabsDubbingWebhookRuntime(){
  if(elevenLabsDubbingWebhookRuntimePromise)return elevenLabsDubbingWebhookRuntimePromise;
  elevenLabsDubbingWebhookRuntimePromise=(async()=>{
+  if(process.env.NEON_STAGING_RUNTIME_ENABLED!=="true")throw Object.assign(new Error("Dubbing webhook ingestion is restricted to the explicitly enabled isolated Neon staging runtime."),{code:"NEON_STAGING_RUNTIME_DISABLED"});
+  resolveNeonStagingIdentity({env:process.env,requireEndpointBinding:true,expectedRole:"executive_visuals_api_login"});
   const secret=String(process.env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"");
   if(secret.length<16)throw Object.assign(new Error("ElevenLabs webhook signing secret is not configured."),{code:"ELEVENLABS_WEBHOOK_SECRET_MISSING"});
   const pool=await createNeonPostgresPool({connectionString:process.env.NEON_DATABASE_URL,applicationName:"executive-visuals-dubbing-webhooks",max:2});
