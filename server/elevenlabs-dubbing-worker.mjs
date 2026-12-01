@@ -189,7 +189,7 @@ export async function handleElevenLabsDubbingWebhookRequest(req,res,{handler}={}
   }
   const result=await handler.handle({rawBody:Buffer.concat(chunks),signature:req.headers?.["elevenlabs-signature"]||req.headers?.["ElevenLabs-Signature"]});
   const body=JSON.stringify({received:true,status:result.status});
-  res.writeHead(202,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
+  res.writeHead(200,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
   res.end(body);
   return result;
  }catch(error){
