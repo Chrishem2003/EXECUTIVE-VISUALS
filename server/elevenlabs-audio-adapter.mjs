@@ -203,7 +203,7 @@ export function createElevenLabsAudioAdapter({
    const source=sourceLanguage?bounded(sourceLanguage,20,"Source language"):undefined;
    if(typeof persistDubbingTask!=="function"||typeof recordDubbingSubmission!=="function"||typeof resolveAuthorizedAsset!=="function")throw fail("Dubbing requires an authorized source resolver and durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const sourceAsset=await resolveAuthorizedAsset({assetId,ownerId,projectId,action:"dubbing_source"});
-   if(!sourceAsset||sourceAsset.authorized!==true||!sourceAsset.downloadUrl)throw fail("Dubbing source must be an authorized private project asset.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
+   if(!sourceAsset||sourceAsset.authorized!==true||sourceAsset.ownerId!==ownerId||sourceAsset.projectId!==projectId||!sourceAsset.downloadUrl)throw fail("Dubbing source must be explicitly authorized for this owner and project.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
    const sourceUrl=new URL(sourceAsset.downloadUrl);
    if(sourceUrl.protocol!=="https:"||sourceUrl.username||sourceUrl.password||sourceUrl.port||sourceUrl.hash||
       !Array.isArray(allowedSourceHosts)||!allowedSourceHosts.some(host=>sourceUrl.hostname===host||sourceUrl.hostname.endsWith("."+host)))
@@ -287,10 +287,12 @@ export function createElevenLabsAudioAdapter({
    if(typeof resolveDubbingProject!=="function")throw fail("Dubbing transcript access requires owner-scoped project lookup.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const project=safeId(providerProjectId),record=await resolveDubbingProject({providerProjectId:project,ownerId,projectScopeId});
    if(!record||record.authorized!==true||record.ownerId!==ownerId||record.projectScopeId!==projectScopeId||record.providerProjectId!==project)throw fail("Dubbing project is not authorized for this owner.","ELEVENLABS_DUBBING_PROJECT_FORBIDDEN");
+   const sourceDuration=Number(record.sourceAudioSeconds);
+   if(!Number.isFinite(sourceDuration)||sourceDuration<0.5||sourceDuration>10800)throw fail("Dubbing source transcript requires verified source duration metadata.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    const payload=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/transcript",{signal});
    if(!Array.isArray(payload.segments)||payload.segments.length>20000)throw fail("Provider source transcript is invalid or oversized.","ELEVENLABS_TRANSCRIPT_INVALID");
    const segments=payload.segments.map(segment=>({id:safeId(segment.id),text:bounded(String(segment.text||""),10000,"Transcript segment"),speakerId:segment.speaker_id||null,start:Number(segment.start_s),end:Number(segment.end_s)}));
-   if(segments.some(segment=>!Number.isFinite(segment.start)||!Number.isFinite(segment.end)||segment.start<0||segment.end<=segment.start||segment.end>Number(record.sourceAudioSeconds)+2))throw fail("Provider source transcript has invalid segment timing.","ELEVENLABS_TRANSCRIPT_INVALID");
+   if(segments.some(segment=>!Number.isFinite(segment.start)||!Number.isFinite(segment.end)||segment.start<0||segment.end<=segment.start||segment.end>sourceDuration+2))throw fail("Provider source transcript has invalid segment timing.","ELEVENLABS_TRANSCRIPT_INVALID");
    return Object.freeze({providerProjectId:project,language:payload.language||null,revision:Number(payload.revision)||0,segments});
   },
   async getDubbingLanguageTranscript({projectId,languageId,ownerId,projectScopeId,signal}={}){
@@ -350,7 +352,7 @@ export function createElevenLabsAudioAdapter({
    assertEnabled();requireScope(ownerId,projectScopeId);
    if(typeof getDubbingTask!=="function"||typeof claimDubbingCompletion!=="function"||typeof markDubbingState!=="function")throw fail("Dubbing completion requires durable lookup, atomic claim and state persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const task=await getDubbingTask({projectId,languageId,ownerId,projectScopeId});
-   if(!task||task.provider!=="elevenlabs"||!task.reservationId||task.ownerId!==ownerId)throw fail("Dubbing task is not authorized for this owner.","ELEVENLABS_TASK_FORBIDDEN");
+   if(!task||task.provider!=="elevenlabs"||!task.reservationId||task.ownerId!==ownerId||task.projectScopeId!==projectScopeId)throw fail("Dubbing task is not authorized for this owner and project.","ELEVENLABS_TASK_FORBIDDEN");
    if(task.state==="completed"&&task.outputAssetId)return Object.freeze({status:"completed",provider:"elevenlabs",projectId,languageId,assetId:task.outputAssetId,settled:true,replayed:true});
    if(task.state!=="submitted")throw fail("Dubbing completion is already running or requires reconciliation.","ELEVENLABS_COMPLETION_NOT_CLAIMABLE");
    const [projectState,languageState]=await Promise.all([
