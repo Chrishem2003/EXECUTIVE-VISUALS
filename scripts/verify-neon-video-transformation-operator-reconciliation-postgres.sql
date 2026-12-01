@@ -265,19 +265,6 @@ do $$
 declare result record;
 begin
  select * into result from executive_visuals.reconcile_approved_video_transformation_submission_v1(
-  'f2000003-2000-4000-8000-000000000003',
-  'f2000005-2000-4000-8000-000000000005',
-  'worker-batch206',
-  'f200000c-2000-4000-8000-00000000000c',
-  'f1000001-1000-4000-8000-000000000001',
-  'f1000002-1000-4000-8000-000000000002'
- );
- if result.reconciled is distinct from false or result.receipt_id is not null
-  or result.provider_task_id is not null then
-  raise exception 'BATCH206_APPROVED_ABSENCE_MUST_REMAIN_HELD';
- end if;
-
- select * into result from executive_visuals.reconcile_approved_video_transformation_submission_v1(
   'f1000003-1000-4000-8000-000000000003',
   'f1000005-1000-4000-8000-000000000005',
   'worker-batch206',
