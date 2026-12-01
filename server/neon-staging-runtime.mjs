@@ -202,7 +202,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus, transformationStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus, transformationStatus, transformationFinancialStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -212,7 +212,8 @@ export async function createNeonStagingRuntime({
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness(),
         dubbingWebhookRuntime ? dubbingWebhookRuntime.checkReadiness() : Promise.resolve(null),
-        videoTransformations.checkReadiness()
+        videoTransformations.checkReadiness(),
+        transformationFinancials ? transformationFinancials.checkReadiness() : Promise.resolve(null)
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -222,7 +223,7 @@ export async function createNeonStagingRuntime({
         endpointId: stagingIdentity.endpointId || null,
         databaseName: stagingIdentity.databaseName || null,
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true),
+          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true && transformationFinancialStatus?.ready === true),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
@@ -258,7 +259,8 @@ export async function createNeonStagingRuntime({
         videoTransformations: Object.freeze({
           repository: transformationStatus,
           workerConfigured: Boolean(transformationWorker && transformationWorkerProcess),
-          workerReady: transformationStatus.ready === true && queueStatus.ready === true &&
+          financials: transformationFinancialStatus || { ready: false, configured: false },
+          workerReady: transformationStatus.ready === true && transformationFinancialStatus?.ready === true && queueStatus.ready === true &&
             Boolean(transformationWorker && transformationWorkerProcess && storage?.checkReadiness) &&
             storageStatus?.ready === true,
           supportedAdapters: transformationWorker?.listSupported() || [],
