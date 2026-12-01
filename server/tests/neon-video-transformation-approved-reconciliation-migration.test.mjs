@@ -67,3 +67,10 @@ test("drops PostgreSQL's truncated legacy event-type constraint before adding re
  assert.match(migration,/drop constraint if exists video_transformation_submission_operator_revie_event_type_check/);
  assert.match(migration,/add constraint ev_transform_operator_review_event_type_check[\s\S]*?reconciled/);
 });
+
+
+test("approved absence reviews do not authorize provider-task attachment or resubmission",()=>{
+ assert.match(migration,/review\.decision<>'provider_task_found'/);
+ assert.match(migration,/return query select false,null::uuid,null::text,null::text,null::text,false/);
+ assert.doesNotMatch(migration,/begin_video_transformation_submission_v1/);
+});
