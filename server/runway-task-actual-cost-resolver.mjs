@@ -143,8 +143,9 @@ export function createRunwayTaskActualCostResolver({
 
     const modelCredits = new Map();
     for (const day of page.results) {
-      if (!day || typeof day.date !== "string" || !Array.isArray(day.usedCredits)) {
-        throw fail("Runway model usage breakdown is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+      if (!day || typeof day.date !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(day.date) ||
+          day.date < startDate || day.date >= beforeDate || !Array.isArray(day.usedCredits)) {
+        throw fail("Runway model usage breakdown is malformed or outside the requested UTC date window.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
       for (const item of day.usedCredits) {
         if (!item || typeof item.model !== "string" || typeof item.amount !== "number" ||
@@ -156,8 +157,9 @@ export function createRunwayTaskActualCostResolver({
     }
     const tagCredits = new Map();
     for (const day of page.resultsByTag) {
-      if (!day || typeof day.date !== "string" || !Array.isArray(day.usedCredits)) {
-        throw fail("Runway tag usage breakdown is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+      if (!day || typeof day.date !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(day.date) ||
+          day.date < startDate || day.date >= beforeDate || !Array.isArray(day.usedCredits)) {
+        throw fail("Runway tag usage breakdown is malformed or outside the requested UTC date window.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
       for (const item of day.usedCredits) {
         if (!item || (item.tag !== null && typeof item.tag !== "string") ||
