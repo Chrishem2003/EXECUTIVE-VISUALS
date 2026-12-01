@@ -77,7 +77,10 @@ export function createNeonTransformationApi({repository,authorizeProjectWrite,au
    if(!Number.isSafeInteger(estimate)||estimate<0||!Number.isSafeInteger(budget)||budget<estimate||!/^[A-Z]{3}$/.test(currency))
     throw fail("Provide a non-negative estimate, a covering approved budget and a valid currency.","TRANSFORMATION_BUDGET_INVALID");
    if(!adapterId||adapterId.length>80||!capability||capability.length>120)throw fail("A declared adapter and capability are required.","TRANSFORMATION_ADAPTER_REQUIRED");
-   return repository.approvePlan({planId,ownerId,estimatedCostMicros:estimate,approvedBudgetMicros:budget,currency,adapterId,capability});
+   await repository.approvePlan({planId,ownerId,estimatedCostMicros:estimate,approvedBudgetMicros:budget,currency,adapterId,capability});
+   const approved=await repository.getOwned(planId,{ownerId});
+   if(!approved||approved.status!=="approved"||approved.approval?.ownerId===false)throw fail("Durable transformation approval was not confirmed by read-after-write.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT",503);
+   return approved;
   }
  });
 }
