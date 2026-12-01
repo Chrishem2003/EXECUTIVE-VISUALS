@@ -229,6 +229,7 @@ export async function createNeonStagingRuntime({
         dubbingWebhookRuntime ? dubbingWebhookRuntime.checkReadiness() : Promise.resolve(null),
         videoTransformations.checkReadiness()
       ]);
+      const transformationFinancialReady = financialStatus.transformationReady === true;
       return Object.freeze({
         backend: "neon-postgres",
         branch: stagingBranchName,
@@ -237,7 +238,7 @@ export async function createNeonStagingRuntime({
         endpointId: stagingIdentity.endpointId || null,
         databaseName: stagingIdentity.databaseName || null,
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true),
+          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || (transformationStatus.ready === true && transformationFinancialReady)),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
@@ -273,9 +274,13 @@ export async function createNeonStagingRuntime({
         videoTransformations: Object.freeze({
           repository: transformationStatus,
           workerConfigured: Boolean(transformationWorker && transformationWorkerProcess),
-          workerReady: transformationStatus.ready === true && queueStatus.ready === true &&
+          financialReady: transformationFinancialReady,
+          workerReady: transformationStatus.ready === true && transformationFinancialReady && queueStatus.ready === true &&
             Boolean(transformationWorker && transformationWorkerProcess && storage?.checkReadiness) &&
             storageStatus?.ready === true,
+          blocker: !transformationStatus.ready ? "NEON_TRANSFORMATION_SCHEMA_NOT_READY" :
+            !transformationFinancialReady ? "NEON_TRANSFORMATION_CREDIT_RESERVATION_NOT_READY" :
+            !storageStatus?.ready ? "NEON_PRIVATE_STORAGE_NOT_READY" : null,
           supportedAdapters: transformationWorker?.listSupported() || [],
           ...(transformationWorkerProcess?.status() || { running: false, cycles: 0, claimed: 0, finished: 0, recovered: 0, failures: 0, stopRequested: false, lastCycleAt: null, lastRecoveryAt: null, lastErrorCode: null })
         }),
