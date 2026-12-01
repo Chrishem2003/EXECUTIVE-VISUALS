@@ -72,8 +72,11 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    await runwayAdapter.assertActualCostReady();
    if(typeof preflightQuote==="function")return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});
    const plan=context?.plan||{};
+   const sourceDuration=Number(context?.sourceMetadata?.durationSeconds);
+   if(!Number.isFinite(sourceDuration)||sourceDuration<2||sourceDuration>30)
+    throw fail("Aleph 2.0 pricing requires a verified private-source duration between 2 and 30 seconds.","RUNWAY_ALEPH2_SOURCE_DURATION_INVALID");
    return createRunwayAleph2PreflightQuote({
-    adapterId:id,requestHash:context?.requestHash,durationSeconds:plan.durationSeconds,
+    adapterId:id,requestHash:context?.requestHash,durationSeconds:sourceDuration,
     outputFormat:plan.outputFormat||"mp4",
     width:context?.sourceMetadata?.width??null,height:context?.sourceMetadata?.height??null
    });
@@ -101,7 +104,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   const submitted=await runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   return {...submitted,submittedAt:submitted?.submittedAt||new Date().toISOString()};
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
@@ -134,13 +138,13 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     privateIngestion:Object.freeze(ingestion),privateObjects:Object.freeze([...privateObjects]),
     assetIds:Object.freeze(privateObjects.map(object=>object.assetId))});
   },
-  async resolveActualCost({providerTaskId,result,job,request}={}){
+  async resolveActualCost({providerTaskId,result,job,request,submissionMetadata}={}){
    const resolved=await runwayAdapter.resolveActualCost({
     provider:"runway",model:"aleph2",
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
     task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
-    submissionMetadata:{submittedAt:job?.created_at||job?.createdAt}
+    submissionMetadata
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
