@@ -36,6 +36,7 @@ on:
       - "scripts/verify-neon-video-transformations-postgres.sql"
       - "scripts/verify-neon-video-transformation-submission.sql"
       - "scripts/verify-neon-video-transformation-operator-reconciliation-postgres.sql"
+      - "scripts/verify-neon-video-transformation-evidence-cleanup-postgres.sql"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/runway-model-router-video-adapter.mjs"
@@ -221,6 +222,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0027_operator_review_api_search_path_hardening.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0028_operator_review_candidate_discovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0029_operator_review_verified_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0030_operator_evidence_cleanup_outbox.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
       - name: Verify queued video cancellation and atomic verified-no-submission credit release
@@ -243,3 +245,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-submission.sql
       - name: Verify two-person operator review, approved task reconciliation and approved-absence atomic credit release
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-operator-reconciliation-postgres.sql
+      - name: Verify durable operator-evidence cleanup outbox, lease fencing, retries and recovery
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformation-evidence-cleanup-postgres.sql
