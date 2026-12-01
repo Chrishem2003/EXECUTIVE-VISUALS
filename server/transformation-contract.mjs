@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 const OPERATIONS=new Set(["vehicle_replace","wardrobe_replace","wardrobe_transform","object_replace","background_replace","person_replace","style_transfer","visual_restyle","object_remove","relight"]);
-const PRESERVATION=new Set(["camera_motion","timing","composition","source_audio","subject_identity","pose","lighting","background"]);
+const PRESERVATION=new Set(["camera_motion","camera_movement","timing","composition","source_audio","subject_identity","pose","pose_movement","lighting","background"]);
 const DEFAULT_PRESERVATION=["camera_motion","timing","composition","source_audio"];
 export class VideoTransformationValidationError extends Error{
  constructor(message,code="VIDEO_TRANSFORM_INVALID_REQUEST"){super(message);this.name="VideoTransformationValidationError";this.code=code;}
@@ -55,7 +55,7 @@ export function normalizeVideoTransformationRequest(input){
   requestId:input.requestId==null?randomUUID():requiredText(input.requestId,"requestId",160),
   ...(input.projectId==null?{}:{projectId:requiredText(input.projectId,"projectId",160)}),
   sourceAsset,operation,targetDescription:requiredText(input.targetDescription,"targetDescription",500),
-  prompt:requiredText(input.prompt,"prompt",6000),referenceAssetIds:assetIds(input.referenceAssetIds),
+  prompt:requiredText(input.prompt,"prompt",6000),referenceAssetIds:assetIds(input.referenceAssetIds),keyframes:frames,
   durationSeconds,preserve:[...preserve],
   consent:Object.freeze({rightsConfirmed:true,subjectConsentConfirmed:consent.subjectConsentConfirmed===true}),
   execution:Object.freeze({mode:"draft",submitted:false,requiresApproval:true,estimatedCost:null})
