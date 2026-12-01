@@ -243,6 +243,9 @@ test("keeps ambiguous submissions held when no approved provider-task review exi
   if(sql.includes("reconcile_approved_video_transformation_submission_v1"))return{rows:[{
    reconciled:false,receipt_id:null,provider_task_id:null,provider:null,model:null,replayed:false
   }]};
+  if(sql.includes("resolve_approved_video_transformation_provider_absence_v1"))return{rows:[{
+   resolved:false,released:false,release_id:null,balance:null,replayed:false
+  }]};
   throw new Error("Unexpected SQL: "+sql);
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
