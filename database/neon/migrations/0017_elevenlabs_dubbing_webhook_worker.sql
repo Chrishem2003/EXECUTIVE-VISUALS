@@ -181,10 +181,47 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.assert_dubbing_webhook_event_lease_v1(
+ p_event_id uuid,p_worker_id text,p_lease_token uuid
+)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+ SELECT EXISTS(
+  SELECT 1 FROM executive_visuals.provider_audio_webhook_events
+  WHERE id=p_event_id AND state='processing' AND lease_owner=p_worker_id
+   AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+ );
+$function$;
+
+CREATE OR REPLACE FUNCTION executive_visuals.renew_dubbing_webhook_event_lease_v1(
+ p_event_id uuid,p_worker_id text,p_lease_token uuid,p_lease_seconds integer DEFAULT 900
+)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_count integer;
+BEGIN
+ IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 900 THEN
+  RAISE EXCEPTION 'DUBBING_WEBHOOK_LEASE_INVALID' USING ERRCODE='22023';
+ END IF;
+ UPDATE executive_visuals.provider_audio_webhook_events
+ SET lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds)
+ WHERE id=p_event_id AND state='processing' AND lease_owner=p_worker_id
+  AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp();
+ GET DIAGNOSTICS v_count=ROW_COUNT;
+ RETURN v_count=1;
+END;
+$function$;
+
 GRANT EXECUTE ON FUNCTION executive_visuals.enqueue_dubbing_webhook_event_v1(text,text,text,text,double precision)
  TO executive_visuals_api_login,executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.claim_dubbing_webhook_event_v1(text,integer)
  TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.assert_dubbing_webhook_event_lease_v1(uuid,text,uuid) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.renew_dubbing_webhook_event_lease_v1(uuid,text,uuid,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.finish_dubbing_webhook_event_v1(uuid,text,uuid)
  TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.retry_dubbing_webhook_event_v1(uuid,text,uuid,text,boolean)
