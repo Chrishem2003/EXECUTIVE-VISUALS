@@ -66,8 +66,7 @@ test("does not publish when visual QA does not pass",async()=>{
 });
 
 test("does not publish when actual provider cost exceeds the approved budget",async()=>{
- const {execute,calls,dependencies}=fixture();
- dependencies.resolveActualCost=async()=>({actualCostMicros:201,currency:"USD",evidenceId:"cost-evidence-2"});
+ const {execute,calls}=fixture({resolveActualCost:async()=>({actualCostMicros:201,currency:"USD",evidenceId:"cost-evidence-2"})});
  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED"});
  assert.equal(calls.includes("publish"),false);
 });
@@ -81,8 +80,7 @@ test("holds ambiguous provider submissions for reconciliation instead of retryin
 });
 
 test("rejects lost worker leases before any provider request",async()=>{
- const {execute,calls,dependencies}=fixture();
- dependencies.assertLease=async()=>false;
+ const {execute,calls}=fixture({assertLease:async()=>false});
  await assert.rejects(()=>execute({job}),{code:"CLOUD_WORKER_LEASE_LOST"});
  assert.equal(calls.includes("submit"),false);
 });
