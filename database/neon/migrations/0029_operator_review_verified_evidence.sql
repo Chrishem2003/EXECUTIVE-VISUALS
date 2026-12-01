@@ -33,7 +33,7 @@ begin
  if p_evidence_id is null or p_receipt_id is null or p_actor_id is null or p_purpose is null
   or p_purpose not in ('opening','decision')
   or p_object_path is null or char_length(p_object_path) not between 1 and 1024
-  or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/'||p_receipt_id::text||'/'||p_evidence_id::text||'[.][A-Za-z0-9]{1,8}  or p_content_type is null or p_content_type not in ('image/jpeg','image/png','image/webp','application/pdf','text/plain','text/vtt','application/json')
+  or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/'||p_receipt_id::text||'/'||p_evidence_id::text||'[.][A-Za-z0-9]{1,8}$')
   or p_byte_size is null or p_byte_size not between 1 and 8388608
   or p_sha256 is null or p_sha256 !~ '^[a-f0-9]{64}$'
   or (p_purpose='opening' and p_review_id is not null)
