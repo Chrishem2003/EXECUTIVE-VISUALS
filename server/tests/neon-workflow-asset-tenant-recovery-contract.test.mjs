@@ -23,3 +23,11 @@ test("backup restore uses a unique isolated target and never drops a fixed resto
  assert.match(backup,/pg_policy/);
  assert.match(backup,/relforcerowsecurity/);
 });
+
+test("real PostgreSQL RLS script exercises owner isolation and pooled-context reset",async()=>{
+ const rls=await readFile(new URL("../../scripts/verify-neon-batch178-tenant-rls-postgres.sql",import.meta.url),"utf8");
+ assert.match(rls,/set local role executive_visuals_api_login/i);
+ assert.match(rls,/Cross-tenant vector artifact read was not denied/);
+ assert.match(rls,/Cross-tenant insert passed the RLS WITH CHECK policy/);
+ assert.match(rls,/reset app\.owner_id/i);
+});
