@@ -14,6 +14,7 @@ test("submission identity migration persists one immutable provider attempt per 
  assert.match(sql,/usage_tag text not null unique/);
  assert.match(sql,/idempotency_key text not null unique/);
  assert.match(sql,/ev_transform_submission_provider_task_uq/);
+ assert.match(sql,/video_transformation_submission_conflicts/);
  assert.match(sql,/reject_video_transformation_submission_identity_mutation_v1/);
 });
 
@@ -33,6 +34,7 @@ test("provider task receipt is one-to-one, immutable and cannot be rebound",asyn
  const sql=await readFile(migrationUrl,"utf8");
  const receipt=sql.slice(sql.indexOf("create or replace function executive_visuals.record_video_transformation_provider_receipt_v1"),
   sql.indexOf("create or replace function executive_visuals.mark_video_transformation_submission_unknown_v1"));
+ assert.match(receipt,/video_transformation_submission_conflicts/);
  assert.match(receipt,/VIDEO_TRANSFORMATION_PROVIDER_RECEIPT_CONFLICT/);
  assert.match(receipt,/r\.state='submitted'/);
  assert.match(receipt,/provider_task_id=p_provider_task_id/);
