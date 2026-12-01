@@ -182,7 +182,9 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(financeSql,/transition_video_transformation_task_v1/);
  assert.match(financeSql,/set search_path=pg_catalog,executive_visuals/);
  assert.match(financeSql,/revoke all on executive_visuals\.video_transformation_credit_policies,[\s\S]*video_transformation_financial_reservations/);
- assert.doesNotMatch(financeSql,/drop table|truncate|delete from/i);
+ assert.doesNotMatch(financeSql,/drop table|truncate/i);
+ assert.doesNotMatch(financeSql,/delete from executive_visuals\.(jobs|billing_credit_ledger|video_transformation_financial_reservations)/i);
+ assert.match(financeSql,/if proof->>'evidenceType'='verified_no_submission' then[\s\S]*delete from executive_visuals\.video_generation_usage_reservations/);
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
