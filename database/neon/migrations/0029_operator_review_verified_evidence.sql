@@ -111,6 +111,14 @@ create trigger ev_transform_operator_review_evidence_immutable
  before update or delete on executive_visuals.video_transformation_submission_operator_review_evidence
  for each row execute function executive_visuals.reject_video_transformation_submission_operator_review_evidence_mutation_v1();
 
+create or replace function executive_visuals.get_video_transformation_submission_operator_review_evidence_v1(p_evidence_id uuid)
+returns table(evidence_id uuid,receipt_id uuid,review_id uuid,purpose text,object_path text,content_type text,byte_size bigint,sha256 text,consumed_at timestamptz)
+language sql stable security definer set search_path=pg_catalog,executive_visuals,pg_temp as $function$
+ select id,receipt_id,review_id,purpose,object_path,content_type,byte_size,sha256,consumed_at
+ from executive_visuals.video_transformation_submission_operator_review_evidence
+ where id=p_evidence_id
+$function$;
+
 create or replace function executive_visuals.get_video_transformation_submission_operator_review_evidence_readiness_v1()
 returns table(evidence_table_ready boolean,register_rpc_ready boolean,evidence_guard_ready boolean)
 language sql stable security definer set search_path=pg_catalog,executive_visuals,pg_temp as $function$
@@ -124,6 +132,10 @@ revoke all on table executive_visuals.video_transformation_submission_operator_r
 revoke all on function executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(uuid,uuid,uuid,uuid,text,text,text,bigint,text)
  from public,executive_visuals_worker_login;
 grant execute on function executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(uuid,uuid,uuid,uuid,text,text,text,bigint,text)
+ to executive_visuals_api_login;
+revoke all on function executive_visuals.get_video_transformation_submission_operator_review_evidence_v1(uuid)
+ from public,executive_visuals_worker_login;
+grant execute on function executive_visuals.get_video_transformation_submission_operator_review_evidence_v1(uuid)
  to executive_visuals_api_login;
 revoke all on function executive_visuals.get_video_transformation_submission_operator_review_evidence_readiness_v1()
  from public,executive_visuals_api_login,executive_visuals_worker_login;
