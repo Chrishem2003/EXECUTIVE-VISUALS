@@ -16,7 +16,7 @@ const worker={jobId:job,workerId:"worker-a",leaseToken:lease};
 const approved={id:plan,ownerId:owner,projectId:project,sourceAssetId:source,operation:"object_replace",
  prompt:"Replace the red car with a blue car",durationSeconds:5,referenceAssetIds:[],preservation:["timing","camera_motion"],
  status:"approved",requestHash:hash,approval:{id:"approval-1",approvedAt:"2026-12-01T00:00:00Z",
- estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace",
+ estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"test-adapter:test-model",capability:"object_replace",
  estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"test-policy-v1",customerCreditsPerUsd:100}};
 
 test("creates tenant-scoped transformation plans using immutable request hashes and idempotency",async()=>{
@@ -47,11 +47,11 @@ test("approval requires a bounded estimate, covering budget and a persisted cust
  let call;
  const quote=Object.assign(({currency,amountMicros})=>Math.ceil(amountMicros*100/1000000),{creditsPerUsd:100,policyVersion:"test-policy-v1"});
  const repository=createNeonVideoTransformationRepository({quoteCustomerCredits:quote,pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan:approved}]};}}});
- assert.equal((await repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"})).status,"approved");
+ assert.equal((await repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"test-adapter:test-model",capability:"object_replace"})).status,"approved");
  assert.match(call.sql,/approve_video_transformation_plan_v2/);
  assert.equal(call.values[7],1);assert.equal(call.values[8],1);
  assert.equal(call.values[9],"test-policy-v1");assert.equal(call.values[10],100);
- await assert.rejects(repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:201,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}),/covering budget/);
+ await assert.rejects(repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:201,approvedBudgetMicros:200,currency:"USD",adapterId:"test-adapter:test-model",capability:"object_replace"}),/covering budget/);
 });
 
 test("plan reads require exact owner and project scope",async()=>{
