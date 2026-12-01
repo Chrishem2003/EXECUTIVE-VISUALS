@@ -141,3 +141,12 @@ test("resolves only owner-scoped source and keyframe buffers prepared by the Neo
  await assert.rejects(()=>resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:3}]},{prepared,job}),
   {code:"VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED"});
 });
+
+
+test("preserves the underlying Runway minimum polling interval through the Aleph2 adapter wrapper",()=>{
+ const {runwayAdapter}=fixture();
+ runwayAdapter.minimumPollIntervalMs=5000;
+ const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,
+  validateOutputUrl:async()=>true});
+ assert.equal(adapter.minimumPollIntervalMs,5000);
+});
