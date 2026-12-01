@@ -136,9 +136,10 @@ export async function createNeonStagingRuntime({
         new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
         typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
         typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof reserveTransformationCredits !== "function" || typeof settleTransformationCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
+        typeof reserveTransformationCredits !== "function" || typeof settleTransformationCredits !== "function" ||
+        typeof quoteCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
-      throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
+      throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, the versioned customer-credit policy, credit reservation/settlement, authorization and a dedicated worker identity.");
     }
     if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
       throw new Error("Neon transformation worker requires explicitly configured private object storage with a readiness probe.");
