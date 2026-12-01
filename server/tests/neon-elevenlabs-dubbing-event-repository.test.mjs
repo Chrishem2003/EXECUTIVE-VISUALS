@@ -68,3 +68,14 @@ test("repository composition requires the owner-scoped task operations",()=>{
  const taskRepository=Object.fromEntries(["findDubbingTaskByProviderIds","markDubbingProjectState","markDubbingTaskState","claimDubbingReconciliationBatch","finishDubbingReconciliationTask"].map(name=>[name,async()=>{}]));
  assert.equal(typeof composeNeonElevenLabsDubbingRepository({eventRepository,taskRepository}).claimDubbingWebhookEvent,"function");
 });
+
+
+test("Neon inbox asserts and renews only the original active worker lease",async()=>{
+ const {pool,calls}=poolWith([{rows:[{valid:true}]},{rows:[{renewed:true}]}]);
+ const repository=createNeonElevenLabsDubbingEventRepository({pool});
+ assert.equal(await repository.assertDubbingWebhookEventLease({eventId,workerId:"worker-1",leaseToken}),true);
+ assert.equal(await repository.renewDubbingWebhookEventLease({eventId,workerId:"worker-1",leaseToken,leaseSeconds:600}),true);
+ assert.match(calls[0].sql,/assert_dubbing_webhook_event_lease_v1/);
+ assert.match(calls[1].sql,/renew_dubbing_webhook_event_lease_v1/);
+ assert.deepEqual(calls[1].values,[eventId,"worker-1",leaseToken,600]);
+});
