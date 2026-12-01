@@ -229,7 +229,7 @@ test("dubbing translation editing records the provider revision and returns stal
 test("dubbing regeneration requires a settled target, approved fresh quote and durable journal",async()=>{
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
   calls.provider.push({url,method:options.method});
-  return {ok:true,status:202,headers:{get:()=>null},json:async()=>({status:"queued",revision:2,output_revision:1})};
+  return {ok:true,status:options.method==="POST"?202:200,headers:{get:()=>null},json:async()=>options.method==="POST"?({status:"queued",revision:2,output_revision:1}):({status:"stale",target_language:"fr",revision:2,output_revision:1})};
  }});
  const result=await adapter.regenerateDubbingLanguage({projectId:"proj_123456",languageId:"lang_123456",sourceAssetId:"private-source",ownerId,projectScopeId:projectId,estimate:{maximumUsd:0.05},idempotencyKey:"dub:regen:2"});
  assert.equal(result.status,"queued");assert.equal(result.revision,2);
