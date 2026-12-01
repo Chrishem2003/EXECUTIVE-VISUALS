@@ -30,6 +30,11 @@ test("absence resolution closes the original receipt and fails the original task
  assert.match(migration,/PROVIDER_TASK_ABSENCE_CONFIRMED/);
 });
 
+test("idempotent replay is keyed to the approved review, not the original worker lease",()=>{
+ assert.match(migration,/event_row\.review_id=review_row\.id and event_row\.event_type='absence_resolved'[\s\S]*?order by event_row\.created_at desc limit 1/);
+ assert.doesNotMatch(migration,/event_row\.worker_id=p_worker_id/);
+});
+
 test("credit release reuses the existing verified no-submission financial release ledger",()=>{
  assert.match(migration,/release_unsubmitted_video_transformation_credits_v1/);
  assert.match(migration,/'evidenceType','verified_no_submission'/);
