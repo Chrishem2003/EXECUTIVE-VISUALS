@@ -107,3 +107,45 @@ test("dubbing project lookup rejects malformed provider identifiers before datab
  await assert.rejects(()=>repos.audio.getDubbingProject({providerProjectId:"bad/project",ownerId,projectScopeId:projectId}),error=>error.code==="ELEVENLABS_PROJECT_INVALID");
  assert.equal(pool.calls.length,0);
 });
+
+
+test("dubbing submission failures are durably classified without changing tenant scope",async()=>{
+ const pool=mockPool(),repos=createNeonBatch178Repositories({pool});
+ await assert.rejects(()=>repos.audio.markDubbingSubmissionFailure({ownerId,requestHash:"bad",state:"failed"}),error=>error.code==="ELEVENLABS_REQUEST_HASH_INVALID");
+ assert.equal(pool.calls.length,0);
+});
+
+
+test("prepaid retry submission journals the original request and bounded retry attempt",async()=>{
+ const calls=[],id="44444444-4444-4444-8444-444444444444";
+ const client={async query(sql,values=[]){calls.push({sql:String(sql),values});return String(sql).includes("INSERT INTO executive_visuals.provider_audio_submissions")?{rows:[{id,state:"submitting"}],rowCount:1}:{rows:[],rowCount:0};},release(){calls.push({sql:"RELEASE",values:[]});}};
+ const pool={connect:async()=>client,query:async()=>({rows:[]})};
+ const repos=createNeonBatch178Repositories({pool});
+ const result=await repos.audio.recordDubbingSubmission({
+  ownerId,projectScopeId:projectId,provider:"elevenlabs",operation:"dubbing.language.retry",
+  requestHash:"a".repeat(64),parentRequestHash:"b".repeat(64),retryAttempt:2,
+  sourceAssetId:"55555555-5555-4555-8555-555555555555",targetLanguage:"fr",sourceLanguage:"en",
+  sourceAudioSeconds:30,quoteId:"quote-1",reservationId:"reservation-1",rateCardVersion:"rate-v1"
+ });
+ assert.equal(result.created,true);
+ assert.equal(result.id,id);
+ assert.equal(calls[2].values[4],"dubbing.language.retry");
+ assert.equal(calls[2].values[13],"b".repeat(64));
+ assert.equal(calls[2].values[14],2);
+});
+
+test("prepaid retry submission rejects missing parent lineage or excessive attempts before database access",async()=>{
+ const pool=mockPool(),repos=createNeonBatch178Repositories({pool});
+ await assert.rejects(()=>repos.audio.recordDubbingSubmission({
+  ownerId,projectScopeId:projectId,provider:"elevenlabs",operation:"dubbing.language.retry",
+  requestHash:"a".repeat(64),retryAttempt:1,sourceAssetId:"55555555-5555-4555-8555-555555555555",
+  targetLanguage:"fr",sourceAudioSeconds:30,quoteId:"quote-1",reservationId:"reservation-1",rateCardVersion:"rate-v1"
+ }),error=>error.code==="ELEVENLABS_PREPAID_RETRY_INVALID");
+ await assert.rejects(()=>repos.audio.recordDubbingSubmission({
+  ownerId,projectScopeId:projectId,provider:"elevenlabs",operation:"dubbing.language.retry",
+  requestHash:"a".repeat(64),parentRequestHash:"b".repeat(64),retryAttempt:21,
+  sourceAssetId:"55555555-5555-4555-8555-555555555555",targetLanguage:"fr",sourceAudioSeconds:30,
+  quoteId:"quote-1",reservationId:"reservation-1",rateCardVersion:"rate-v1"
+ }),error=>error.code==="ELEVENLABS_PREPAID_RETRY_INVALID");
+ assert.equal(pool.calls.length,0);
+});

@@ -227,7 +227,7 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
    if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};}
    return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language/lang-1")
     ?{status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.wav"}}
-    :{status:"completed"}};
+    :{status:"ready"}};
   }
  });
  const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId,workerId:"batch178-test-worker"});

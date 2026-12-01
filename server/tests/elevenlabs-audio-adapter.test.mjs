@@ -11,7 +11,7 @@ const card=(operation,model)=>({
  amountPerUnit:operation==="speech.generate"?0.0001:0.01,minimumAmount:0
 });
 function harness(overrides={}){
- const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[],completionClaims:[],completionRenewals:[],checkpoints:[],states:[]};
+ const calls={provider:[],reserve:[],settle:[],release:[],ingest:[],voice:[],journal:[],persist:[],projectLookup:[],taskLookup:[],completionClaims:[],completionRenewals:[],checkpoints:[],states:[],submissionFailures:[]};
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-elevenlabs-secret",enabled:true,allowRemote:true,
   fetchImpl:async(url,options={})=>{
@@ -34,6 +34,7 @@ function harness(overrides={}){
   renewDubbingCompletion:async input=>{calls.completionRenewals.push(input);return true;},
   checkpointDubbingOutput:async input=>{calls.checkpoints.push(input);return {assetId:input.assetId};},
   markDubbingState:async input=>{calls.states.push(input);return {updated:true};},
+  markDubbingSubmissionFailure:async input=>{calls.submissionFailures.push(input);return {state:input.state};},
   rateCards:{
    "speech.generate":{"eleven_multilingual_v2":card("speech.generate","eleven_multilingual_v2")},
    "sound_effect.generate":{"eleven_text_to_sound_v3":card("sound_effect.generate","eleven_text_to_sound_v3")},
@@ -389,4 +390,83 @@ test("Dubbing completion rejects unsupported output extensions before private do
  await assert.rejects(adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-unsupported"}),{code:"ELEVENLABS_OUTPUT_FORMAT_UNSUPPORTED"});
  assert.equal(calls.provider.filter(call=>String(call.url).includes("storage.googleapis.com")).length,0);
  assert.equal(calls.ingest.length,0);
+});
+
+
+test("failed prepaid first language keeps its reservation available for retry",async()=>{
+ const {adapter,calls}=harness({
+  getDubbingTask:async input=>({provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,
+   sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",quoteId:"quote-1",
+   requestHash:"a".repeat(64),state:"submitted",operation:"dubbing.create"}),
+  fetchImpl:async(url,options={})=>{
+   calls.provider.push({url,method:options.method});
+   const payload=String(url).includes("/language/")?{status:"failed",target_language:"fr",error:{code:"provider_failure"}}:{status:"ready"};
+   return{ok:true,status:200,headers:{get:()=>null},json:async()=>payload};
+  }
+ });
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-prepaid"});
+ assert.equal(result.status,"failed_retry_available");
+ assert.equal(result.retryAvailable,true);
+ assert.equal(result.reservationHeld,true);
+ assert.equal(result.reservationReleased,false);
+ assert.equal(calls.release.length,0);
+ assert.equal(calls.settle.length,0);
+ assert.equal(calls.states.at(-1).errorCode,"ELEVENLABS_FIRST_LANGUAGE_PREPAYMENT_RETAINED");
+});
+
+test("failed project preparation releases the first-language prepayment",async()=>{
+ const {adapter,calls}=harness({
+  getDubbingTask:async input=>({provider:"elevenlabs",ownerId:input.ownerId,projectScopeId:input.projectScopeId,
+   sourceAssetId:"private-source",sourceAudioSeconds:4,reservationId:"reservation-1",requestHash:"a".repeat(64),
+   state:"submitted",operation:"dubbing.create"}),
+  fetchImpl:async(url,options={})=>{
+   calls.provider.push({url,method:options.method});
+   return{ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).includes("/language/")?
+    {status:"failed",target_language:"fr"}:{status:"failed"}};
+  }
+ });
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-project-failed"});
+ assert.equal(result.status,"project_failed");
+ assert.equal(result.reservationReleased,true);
+ assert.equal(calls.release.length,1);
+ assert.equal(calls.release[0].reasonCode,"ELEVENLABS_PROJECT_PREPARATION_FAILED");
+});
+
+test("prepaid first-language retry reuses the original reservation and never creates a second quote",async()=>{
+ const {adapter,calls}=harness({
+  resolveDubbingProject:async input=>{calls.projectLookup.push(input);return{
+   authorized:true,ownerId:input.ownerId,projectScopeId:input.projectScopeId,providerProjectId:input.providerProjectId,
+   sourceAssetId:"private-source",sourceAudioSeconds:4,targetLanguage:"fr",sourceLanguage:"en",
+   reservationId:"reservation-1",quoteId:"quote-1",requestHash:"a".repeat(64),
+   rateCardVersion:"elevenlabs-test-2026-11",operation:"dubbing.create",state:"failed"
+  };},
+  fetchImpl:async(url,options={})=>{
+   calls.provider.push({url,method:options.method,body:options.body});
+   return{ok:true,status:options.method==="POST"?201:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language")?
+    {language_id:"lang_retry_123",status:"queued"}:{status:"ready"}};
+  }
+ });
+ const result=await adapter.retryDubbingLanguage({providerProjectId:"proj_123456",sourceAssetId:"private-source",
+  targetLanguage:"fr",ownerId,projectId,idempotencyKey:"retry-first-language-1"});
+ assert.equal(result.status,"queued");
+ assert.equal(result.reusedPrepaidReservation,true);
+ assert.equal(result.operation,"dubbing.language.retry");
+ assert.equal(calls.reserve.length,0);
+ assert.equal(calls.release.length,0);
+ assert.equal(calls.journal[0].operation,"dubbing.language.retry");
+ assert.equal(calls.journal[0].reservationId,"reservation-1");
+ assert.equal(calls.persist[0].reservationId,"reservation-1");
+ assert.equal(calls.persist[0].languageId,"lang_retry_123");
+});
+
+test("prepaid retry rejects a different target language and does not reserve",async()=>{
+ const {adapter,calls}=harness({resolveDubbingProject:async input=>({
+  authorized:true,ownerId:input.ownerId,projectScopeId:input.projectScopeId,providerProjectId:input.providerProjectId,
+  sourceAssetId:"private-source",sourceAudioSeconds:4,targetLanguage:"fr",reservationId:"reservation-1",
+  quoteId:"quote-1",rateCardVersion:"elevenlabs-test-2026-11",operation:"dubbing.create",state:"failed"
+ })});
+ await assert.rejects(adapter.retryDubbingLanguage({providerProjectId:"proj_123456",sourceAssetId:"private-source",
+  targetLanguage:"de",ownerId,projectId,idempotencyKey:"retry-wrong-language"}),{code:"ELEVENLABS_PREPAID_RETRY_NOT_AVAILABLE"});
+ assert.equal(calls.reserve.length,0);
+ assert.equal(calls.provider.length,0);
 });
