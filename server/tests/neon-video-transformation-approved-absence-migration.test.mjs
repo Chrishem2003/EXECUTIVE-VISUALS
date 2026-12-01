@@ -8,7 +8,7 @@ test("absence resolution requires a distinct two-person approved provider-absenc
  assert.match(migration,/review_row\.status<>'approved'/);
  assert.match(migration,/review_row\.decision<>'provider_absence_confirmed'/);
  assert.match(migration,/review_row\.reviewed_by=review_row\.opened_by/);
- assert.match(migration,/job_row.lease_owner=p_worker_id and job_row\.lease_token=p_lease_token and job_row\.lease_expires_at>clock_timestamp\(\)/);
+ assert.match(migration,/job_row\\.lease_owner=p_worker_id\\s+and job_row\\.lease_token=p_lease_token\\s+and job_row\\.lease_expires_at>clock_timestamp\\(\\)/);
 });
 
 test("only an unknown receipt and submission_unknown task with no provider identity can be resolved",()=>{
