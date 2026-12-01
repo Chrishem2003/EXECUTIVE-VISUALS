@@ -164,7 +164,7 @@ begin
    or cr.id is null or cr.owner_id<>j.owner_id or cr.reserved_credits<>prior.reserved_credits then
    raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_CONFLICT';
   end if;
-  if prior.state<>'reserved' or cr.state<>'reserved' then
+  if not ((prior.state='reserved' and cr.state='reserved') or (prior.state='settled' and cr.state='settled')) then
    raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_NOT_ACTIVE';
   end if;
   select coalesce(sum(amount),0) into balance_value from executive_visuals.billing_credit_ledger where owner_id=j.owner_id;
@@ -250,7 +250,8 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_SETTLEMENT_EVIDENCE_MISMATCH'; end if;
  select * into fr from executive_visuals.video_transformation_financial_reservations where task_id=p_task_id for update;
  select * into cr from executive_visuals.billing_credit_reservations where job_id=p_job_id and owner_id=j.owner_id for update;
- if fr.id is null or cr.id is null or fr.state not in ('reserved','settled') or cr.reserved_credits<>fr.reserved_credits then
+ if fr.id is null or cr.id is null or fr.state not in ('reserved','settled') or cr.reserved_credits<>fr.reserved_credits
+  or fr.currency<>p_currency or t.provider is distinct from fr.provider or t.model is distinct from fr.model then
   raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_RESERVATION_MISSING'; end if;
  select * into prior from executive_visuals.video_transformation_customer_settlements where task_id=p_task_id for update;
  if prior.id is not null then
@@ -322,6 +323,7 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_MISMATCH'; end if;
  if p_evidence->>'evidenceType'='verified_no_charge_cancellation' and
   (t.provider_task_id is null or p_evidence->>'providerTaskId' is distinct from t.provider_task_id
+   or t.provider is distinct from fr.provider or t.model is distinct from fr.model
    or p_evidence->>'actualCostMicros' is distinct from '0'
    or upper(coalesce(t.provider_status,'')) not in ('FAILED','CANCELLED','CANCELED')) then
   raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_MISMATCH'; end if;
