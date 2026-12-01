@@ -114,7 +114,7 @@ test("rejects task state mutation without the exact lease context",async()=>{
 
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
-  if(sql.includes("get_video_transformation_operator_absence_readiness_v1"))return{rows:[{
+  if(sql.trim().startsWith("select * from executive_visuals.get_video_transformation_operator_absence_readiness_v1"))return{rows:[{
    absence_resolution_rpc_ready:true,worker_only_grant_ready:true,absence_event_type_ready:true,unsubmitted_credit_release_ready:true
   }]};
   return{rows:[{
@@ -327,7 +327,7 @@ test("does not resolve an absence review until the database confirms two-person 
 
 test("fails worker readiness when the approved-absence ledger or least-privilege grant is not ready",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
-  if(sql.includes("get_video_transformation_operator_absence_readiness_v1"))return{rows:[{
+  if(sql.trim().startsWith("select * from executive_visuals.get_video_transformation_operator_absence_readiness_v1"))return{rows:[{
    absence_resolution_rpc_ready:true,worker_only_grant_ready:false,absence_event_type_ready:true,unsubmitted_credit_release_ready:true
   }]};
   return{rows:[{
