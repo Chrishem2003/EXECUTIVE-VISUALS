@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validDate=value=>{
+ if(typeof value!=="string"||!value.trim())return null;
  const parsed=new Date(value);
  return Number.isFinite(parsed.getTime())?parsed:null;
 };
