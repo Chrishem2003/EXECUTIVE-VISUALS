@@ -13,9 +13,19 @@ update executive_visuals.provider_audio_submissions
 set completion_checkpoint = case
   when state = 'completed' and output_asset_id is not null then 'settled'
   when state = 'failed' then 'failed'
+  when state = 'processing' and output_asset_id is not null then 'output_ingested'
   else completion_checkpoint
 end
 where completion_checkpoint = 'none';
+
+-- Fence any legacy processing rows that predate task-level leases. Their
+-- synthetic lease expires immediately so the first Batch 186 worker can safely
+-- reclaim them with a new token instead of leaving them stuck forever.
+update executive_visuals.provider_audio_submissions
+set completion_claim_worker = 'batch-186-migration-recovery',
+    completion_claim_token = gen_random_uuid(),
+    completion_lease_expires_at = clock_timestamp()
+where state = 'processing' and completion_claim_token is null;
 
 do $$
 begin
