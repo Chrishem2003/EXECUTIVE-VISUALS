@@ -161,7 +161,8 @@
     "verify:neon-storage-live": "node scripts/verify-neon-object-storage-roundtrip.mjs",
     "verify:neon-tenant-recovery": "node --test server/tests/neon-workflow-asset-migration.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-tenant-recovery-contract.test.mjs server/tests/neon-batch178-tenant-rls-postgres-contract.test.mjs",
     "verify:neon-storage-recovery": "node --test server/tests/neon-storage-branch-recovery-contract.test.mjs",
-    "verify:tenant-http": "node --test server/tests/cloud-asset-tenant-http-integration.test.mjs"
+    "verify:tenant-http": "node --test server/tests/cloud-asset-tenant-http-integration.test.mjs",
+    "verify:render-neon-worker": "node --test server/tests/render-neon-worker-readiness.test.mjs && node scripts/verify-render-neon-worker-readiness.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
