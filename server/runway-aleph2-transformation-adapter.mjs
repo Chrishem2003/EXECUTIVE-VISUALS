@@ -1,4 +1,5 @@
 import { createRunwayAleph2PreflightQuote } from "./runway-aleph2-pricing.mjs";
+import { runwayUsageTagForJob } from "./runway-task-actual-cost-resolver.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATUS_MAP=Object.freeze({queued:"QUEUED",pending:"PENDING",running:"RUNNING",processing:"PROCESSING",
  succeeded:"SUCCEEDED",failed:"FAILED",cancelled:"CANCELLED",canceled:"CANCELLED",throttled:"THROTTLED"});
@@ -93,6 +94,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     sourceVideoAssetId:request.sourceAsset?.id,
     keyframeAssetIds:keyframes.map(frame=>frame.assetId),
     keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
+    outputFormat:request.outputFormat||"mp4",
+    proresProfile:request.proresProfile||"4444",
     idempotencyKey
    };
    const providerPrepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey,prepared});
@@ -101,7 +104,12 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   return runwayAdapter.submit({
+    ...providerPrepared,
+    outputFormat:input.outputFormat,
+    proresProfile:input.proresProfile,
+    runwayUsageTag:runwayUsageTagForJob(job.id)
+   },{job,signal,idempotencyKey});
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
@@ -140,7 +148,10 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
     task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
-    submissionMetadata:{submittedAt:job?.created_at||job?.createdAt}
+    submissionMetadata:{
+     submittedAt:result?.metadata?.submittedAt||job?.created_at||job?.createdAt,
+     usageTag:runwayUsageTagForJob(job.id)
+    }
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
