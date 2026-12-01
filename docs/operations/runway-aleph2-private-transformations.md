@@ -58,5 +58,9 @@ Missing remote-execution gates, API credentials, usage access, output host
 allowlist, private source assets, financial policies, or required Neon schema
 must prevent submission. Uncertain provider submission and missing cost evidence
 must retain reservations for reconciliation rather than silently refunding
-credits. No production activation, database migration, or paid provider call is
-performed by configuration documentation alone.
+credits. A provider-success/output-ingestion-or-QA failure still needs the
+separate failed-output cost-recording and administrative resolution workflow;
+until that workflow is deployed and verified, keep paid transformation
+execution disabled outside isolated staging. No production activation,
+database migration, or paid provider call is performed by configuration
+documentation alone.
