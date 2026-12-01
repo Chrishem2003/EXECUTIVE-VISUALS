@@ -129,7 +129,7 @@ test("registers evidence metadata only through the API-only Neon evidence RPC",a
   objectPath:actorA+"/operator-reviews/"+receipt+"/55555555-5555-4555-8555-555555555555.png",
   contentType:"image/png",byteSize:64,sha256:hash});
  assert.equal(result.evidenceReference,"neon-evidence://55555555-5555-4555-8555-555555555555");
- assert.match(sql,/register_video_transformation_submission_operator_review_evidence_v1/);
+ assert.match(sql,/register_video_transform_operator_evidence_v1/);
  assert.equal(values[3],actorA);
  assert.equal(values[8],hash);
 });
@@ -153,6 +153,6 @@ test("reads evidence metadata only after request-scoped operator authorization",
  const result=await repo.getEvidence({evidenceId:review,actorId:actorB});
  assert.equal(result.evidenceId,review);
  assert.equal(result.byteSize,64);
- assert.match(sql,/get_video_transformation_submission_operator_review_evidence_v1/);
+ assert.match(sql,/get_video_transform_operator_evidence_v1/);
  assert.deepEqual(values,[review]);
 });
