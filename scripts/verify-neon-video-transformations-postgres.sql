@@ -29,6 +29,8 @@ BEGIN
     OR NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.list_video_transformation_plans_v1(uuid,uuid)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)','EXECUTE')
@@ -50,7 +52,8 @@ BEGIN
     OR EXISTS (
       SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
-      WHERE n.nspname='executive_visuals' AND p.proname='create_video_transformation_plan_v1'
+      WHERE n.nspname='executive_visuals' AND p.proname IN ('create_video_transformation_plan_v1','create_video_transformation_plan_v2',
+        'approve_video_transformation_plan_v1','get_video_transformation_plan_v1','list_video_transformation_plans_v1')
         AND acl.grantee=0 AND acl.privilege_type='EXECUTE'
     ) THEN
     RAISE EXCEPTION 'BATCH_190_RUNTIME_RPC_PRIVILEGE_BOUNDARY_INVALID';
