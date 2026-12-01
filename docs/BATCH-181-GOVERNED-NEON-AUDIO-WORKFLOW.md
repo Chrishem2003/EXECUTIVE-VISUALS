@@ -10,6 +10,18 @@ Sources reviewed:
 - https://runway.com/news/introducing-aleph-2-and-edit-studio
 - https://runway.com/changelog
 
+## Provider API evidence
+
+The ElevenLabs adapter was checked against current official API references rather than relying on old endpoint assumptions:
+- Text-to-speech: https://elevenlabs.io/docs/api-reference/text-to-speech/convert
+- Sound effects: https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert
+- Dubbing project creation: https://elevenlabs.io/docs/api-reference/dubbing/create-project
+- Dubbing language targets: https://elevenlabs.io/docs/api-reference/dubbing/language-targets/create-language-target
+- Dubbing v2 and deprecated legacy route notice: https://elevenlabs.io/docs/changelog/2026/10/26
+- SFX v3 launch and model behavior: https://elevenlabs.io/blog/sfx-v3-for-developers
+
+The current sound-effects API exposes a `character-cost` response header. Batch 181 captures that receipt and refuses to settle guessed usage when it is absent. Dubbing v2 is a project plus language-target lifecycle; project creation can queue the first target and charges a minimum one-language amount, so the existing quote must cover that minimum before submission.
+
 ## Implemented in this batch
 
 - Fixes a tenant-scope defect in the Neon workflow node executor: asset resolution now receives the actual claimed job and immutable run context instead of reading undeclared variables.
