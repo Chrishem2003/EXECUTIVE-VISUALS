@@ -1,18 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { approvedNeonStagingIdentity, approvedNeonWorkerDatabaseUrl } from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv = {
+  ...approvedNeonStagingIdentity,
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
-  NEON_STAGING_DATABASE_NAME: "executive_visuals",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
-  NEON_DATABASE_URL: "postgresql://executive_visuals_api_login:api-password@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
-  NEON_WORKER_DATABASE_URL: "postgresql://executive_visuals_worker_login:worker-password@ep-floral-bird-bew4kq75-pooler.c-9.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+  NEON_WORKER_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
   NEON_STORAGE_ACCESS_KEY_ID: "api-storage-key-id",
   NEON_STORAGE_SECRET_ACCESS_KEY: "api-storage-secret-key",
-  NEON_WORKER_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+  NEON_WORKER_STORAGE_ENDPOINT: "https://" + approvedNeonStagingIdentity.NEON_STAGING_BRANCH_ID + ".storage.c-9.us-east-2.aws.neon.tech",
   NEON_WORKER_STORAGE_REGION: "us-east-2",
   NEON_WORKER_STORAGE_ACCESS_KEY_ID: "worker-storage-key-id",
   NEON_WORKER_STORAGE_SECRET_ACCESS_KEY: "worker-storage-secret-key",
@@ -305,4 +304,14 @@ test("does not start operator evidence cleanup when its durable queue or worker 
  }),/Operator evidence cleanup worker startup blocked/);
  assert.equal(cleanupStarted,0);
  assert.equal(closed,1);
+});
+
+test("rejects a production-capable Neon project before constructing provider adapters",async()=>{
+ let providerCalls=0;
+ await assert.rejects(startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_STAGING_PROJECT_ID:"dawn-credit-96457353",NEON_STAGING_BRANCH_ID:"br-cool-meadow-befe3yf4"},
+  processRef:null,
+  createProviderAdapters(){providerCalls++;return provider;}
+ }),/approved isolated project, branch, endpoint and database/);
+ assert.equal(providerCalls,0);
 });
