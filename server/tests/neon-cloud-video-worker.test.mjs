@@ -103,7 +103,7 @@ test("Neon worker composition fails closed without staging, remote and authoriza
     async resolveActualCost(){ return { amount: 1, actualCredits: 10, currency: "USD", evidenceReference: "receipt" }; }
   };
   assert.throws(() => createNeonCloudVideoWorker({ runtime: f.runtime, workerId, adapters: [adapter], authorizeJob: async()=>true, quoteCustomerCredits: f.quoteCustomerCredits, env: {} }), /staging runtime/);
-  const env = { NEON_STAGING_RUNTIME_ENABLED: "true", NEON_STAGING_BRANCH_NAME: "executive-visuals-staging", CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
+  const env = { NEON_STAGING_RUNTIME_ENABLED: "true", NEON_STAGING_BRANCH_NAME: "staging", CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
   assert.throws(() => createNeonCloudVideoWorker({ runtime: f.runtime, workerId, adapters: [adapter], env }), /authorization callback/);
   const worker = createNeonCloudVideoWorker({ runtime: f.runtime, workerId, adapters: [adapter], authorizeJob: async()=>true, quoteCustomerCredits: f.quoteCustomerCredits, env });
   assert.deepEqual(worker.listSupported(), ["runway:gen4.5"]);
