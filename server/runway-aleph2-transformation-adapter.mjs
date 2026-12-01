@@ -49,6 +49,9 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    const prepared=await runwayAdapter.prepareInput(input,{job,signal,idempotencyKey});
    if(!prepared||typeof prepared.videoUri!=="string"||!prepared.videoUri.startsWith("runway://"))
     throw fail("Runway Aleph2 source and keyframes were not securely prepared.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+   if(keyframes.length&&(!Array.isArray(prepared.keyframes)||prepared.keyframes.length!==keyframes.length||
+      prepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
+    throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
    return runwayAdapter.submit(prepared,{job,signal,idempotencyKey});
   },
   async poll({taskId,job,signal}={}){
@@ -59,13 +62,13 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   },
   async download({taskId,result,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 output ingestion was cancelled.","JOB_CANCELLED");
-   if(!result||result.status!=="SUCCEEDED"||!Array.isArray(result.outputUrls)||result.outputUrls.length<1)
+   if(!result||result.status!=="SUCCEEDED"||!Array.isArray(result.outputUrls)||result.outputUrls.length<1||result.outputUrls.some(value=>{try{const url=new URL(value);return url.protocol!=="https:"||url.username||url.password;}catch{return true;}}))
     throw fail("Runway Aleph2 completed without a verified output URL.","VIDEO_TRANSFORM_OUTPUT_MISSING");
    const ingestion=await runwayAdapter.ingestOutputs({
     job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
     idempotencyKey:"runway-aleph2-output:"+taskId
    });
-   if(!ingestion||!Array.isArray(ingestion.assetIds)||ingestion.assetIds.length<1||
+   if(!ingestion||ingestion.private!==true||!Array.isArray(ingestion.assetIds)||ingestion.assetIds.length<1||
       ingestion.assetIds.some(assetId=>typeof assetId!=="string"||!assetId.trim()))
     throw fail("Runway output was not ingested into private staging storage.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");
    return Object.freeze({provider:"runway",model:"aleph2",providerTaskId:taskId,
