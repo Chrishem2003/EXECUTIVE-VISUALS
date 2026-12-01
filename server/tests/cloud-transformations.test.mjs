@@ -6,12 +6,23 @@ const owner="11111111-1111-4111-8111-111111111111";
 const project="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const source="33333333-3333-4333-8333-333333333333";
 const reference="44444444-4444-4444-8444-444444444444";
+const reference2="55555555-5555-4555-8555-555555555555";
+const reference3="66666666-6666-4666-8666-666666666666";
+const reference4="77777777-7777-4777-8777-777777777777";
+const reference5="88888888-8888-4888-8888-888888888888";
+const otherProject="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const otherReference="99999999-9999-4999-8999-999999999999";
 
 function fixture({canWrite=true,readiness={},transformationDispatch=null,sourceProbe=true}={}){
  const state={jobs:[],events:[]};
  const assets=new Map([
   [source,{id:source,ownerId:owner,projectId:project,mediaType:"video/mp4"}],
-  [reference,{id:reference,ownerId:owner,projectId:project,mediaType:"image/png"}]
+  [reference,{id:reference,ownerId:owner,projectId:project,mediaType:"image/png"}],
+  [reference2,{id:reference2,ownerId:owner,projectId:project,mediaType:"image/png"}],
+  [reference3,{id:reference3,ownerId:owner,projectId:project,mediaType:"image/png"}],
+  [reference4,{id:reference4,ownerId:owner,projectId:project,mediaType:"image/png"}],
+  [reference5,{id:reference5,ownerId:owner,projectId:project,mediaType:"image/png"}],
+  [otherReference,{id:otherReference,ownerId:owner,projectId:otherProject,mediaType:"image/png"}]
  ]);
  const service={
   projects:{get:async()=>({id:project,ownerId:owner})},
@@ -131,4 +142,33 @@ test("cloud transformation submission fails closed when private source probing o
  const blocked=await noProbe.api.handle({method:"POST",path:"/api/cloud/transformations/"+created.body.plan.id+"/submit",ownerId:owner,body:{}});
  assert.equal(blocked.status,503);
  assert.equal(blocked.body.error.code,"TRANSFORMATION_SOURCE_PROBE_UNAVAILABLE");
+});
+
+
+test("cloud transformation drafts accept up to five private project-scoped timestamped keyframes",async()=>{
+ const f=fixture();
+ const keyframes=[
+  {assetId:reference,at:0},{assetId:reference2,at:0.2},{assetId:reference3,at:0.45},
+  {assetId:reference4,at:0.7},{assetId:reference5,at:1}
+ ];
+ const created=await f.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...f.body,keyframes},idempotencyKey:"cloud-transform-keyframes"});
+ assert.equal(created.status,201);
+ assert.deepEqual(created.body.plan.keyframes,keyframes);
+});
+
+test("cloud transformation keyframes reject mixed references, invalid order, more than five and cross-project images",async()=>{
+ const mixed=fixture();
+ const mixedResult=await mixed.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...mixed.body,referenceAssetIds:[reference],keyframes:[{assetId:reference,at:0}]},idempotencyKey:"cloud-transform-keyframe-mixed"});
+ assert.equal(mixedResult.status,400);
+ assert.equal(mixedResult.body.error.code,"TRANSFORMATION_KEYFRAME_INVALID");
+ const order=fixture();
+ const orderResult=await order.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...order.body,keyframes:[{assetId:reference,at:0.5},{assetId:reference2,at:0.4}]},idempotencyKey:"cloud-transform-keyframe-order"});
+ assert.equal(orderResult.status,400);
+ const limit=fixture();
+ const limitResult=await limit.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...limit.body,keyframes:Array.from({length:6},(_,index)=>({assetId:[reference,reference2,reference3,reference4,reference5,reference][index],at:index/5}))},idempotencyKey:"cloud-transform-keyframe-limit"});
+ assert.equal(limitResult.status,400);
+ const scope=fixture();
+ const scopeResult=await scope.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...scope.body,keyframes:[{assetId:otherReference,at:0}]},idempotencyKey:"cloud-transform-keyframe-scope"});
+ assert.equal(scopeResult.status,422);
+ assert.equal(scopeResult.body.error.code,"TRANSFORMATION_KEYFRAME_ASSET_INVALID");
 });
