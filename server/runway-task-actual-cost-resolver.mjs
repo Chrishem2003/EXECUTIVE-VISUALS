@@ -30,7 +30,7 @@ export function createRunwayTaskActualCostResolver({enabled=true}={}){
   }
   const credits=task?.cost?.credits;
   if(!Number.isSafeInteger(credits)||credits<0){
-   throw fail("Runway terminal task has not supplied its final cost.estimatedCost is never accepted as actual billing.","RUNWAY_TASK_COST_NOT_READY");
+   throw fail("Runway terminal task has not supplied its final cost.estimatedCost is never accepted as actual billing.","VIDEO_PROVIDER_POLL_DEFERRED");
   }
   const createdAt=validDate(task.createdAt||task.created_at);
   if(!createdAt)throw fail("Runway terminal task omitted its authoritative creation timestamp.","RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
