@@ -115,7 +115,7 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
    await repository.finishDubbingWebhookEvent({eventId,workerId,leaseToken,status:"processed"});
    return Object.freeze({claimed:true,status:"processed",eventId});
   }catch(error){
-   const retryable=error?.status===409||error?.status===503||error?.code==="ELEVENLABS_OUTPUT_DOWNLOAD_FAILED"||error?.code==="ELEVENLABS_PRIVATE_INGESTION_FAILED"||error?.code==="VIDEO_BUDGET_COST_UNRESOLVED";
+   const retryable=error?.status===409||error?.status===503||error?.code==="ELEVENLABS_OUTPUT_DOWNLOAD_FAILED"||error?.code==="ELEVENLABS_PRIVATE_INGESTION_FAILED"||error?.code==="VIDEO_BUDGET_COST_UNRESOLVED"||error?.code==="ELEVENLABS_COMPLETION_ALREADY_CLAIMED";
    await repository.retryDubbingWebhookEvent({eventId,workerId,leaseToken,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED").slice(0,100),retryable});
    return Object.freeze({claimed:true,status:retryable?"retry":"failed",eventId,errorCode:String(error?.code||"DUBBING_EVENT_PROCESSING_FAILED")});
   }
