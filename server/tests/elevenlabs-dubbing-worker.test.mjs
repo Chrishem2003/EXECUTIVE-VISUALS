@@ -210,3 +210,9 @@ test("polling reconciliation restores project readiness when the ready webhook w
  assert.equal(result.results[0].status,"processing");
  assert.equal(repository.projectStates[0].state,"ready");
 });
+
+
+test("webhook ingress returns a retryable persistence failure when Neon is temporarily unavailable",async()=>{
+ const handler=createElevenLabsDubbingWebhookHandler({secret,repository:{enqueueDubbingWebhookEvent:async()=>{throw new Error("database unavailable");}},nowSeconds:()=>nowSeconds});
+ await assert.rejects(()=>handler.handle(signed()),{code:"ELEVENLABS_WEBHOOK_PERSISTENCE_FAILED",status:503});
+});
