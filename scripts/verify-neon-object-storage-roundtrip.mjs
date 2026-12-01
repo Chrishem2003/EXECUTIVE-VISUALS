@@ -31,6 +31,7 @@ export async function runNeonObjectStorageAcceptance({storage,fetchImpl=globalTh
   const unsignedUrl=new URL("/"+encodeURIComponent(storage.bucket)+"/"+objectPath.split("/").map(encodeURIComponent).join("/"),storage.endpoint).href;
   const publicResponse=await fetchImpl(unsignedUrl,{method:"GET",redirect:"error",signal});
   if(publicResponse.ok)throw Object.assign(new Error("Neon storage object is readable without a signed URL."),{code:"NEON_STORAGE_PUBLIC_READ_EXPOSED"});
+  if(![401,403,404].includes(publicResponse.status))throw Object.assign(new Error("Neon unsigned object request did not fail closed (HTTP "+publicResponse.status+")."),{code:"NEON_STORAGE_PUBLIC_READ_UNVERIFIED"});
   const signedResponse=await fetchImpl(signed.href,{method:"GET",redirect:"error",signal});
   if(!signedResponse.ok)throw Object.assign(new Error("Neon signed URL read-back failed (HTTP "+signedResponse.status+")."),{code:"NEON_STORAGE_SIGNED_READ_FAILED"});
   const actualType=signedResponse.headers?.get?.("content-type")?.split(";")[0]?.trim().toLowerCase();
