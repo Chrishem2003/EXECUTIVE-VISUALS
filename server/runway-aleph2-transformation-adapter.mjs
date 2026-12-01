@@ -156,14 +156,14 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     privateIngestion:Object.freeze(ingestion),privateObjects:Object.freeze([...privateObjects]),
     assetIds:Object.freeze(privateObjects.map(object=>object.assetId))});
   },
-  async resolveActualCost({providerTaskId,result,job,request}={}){
+  async resolveActualCost({providerTaskId,result,job,request,submissionMetadata}={}){
    const resolved=await runwayAdapter.resolveActualCost({
     provider:"runway",model:"aleph2",
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
     task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
     submissionMetadata:{
-     submittedAt:result?.metadata?.submittedAt||job?.created_at||job?.createdAt,
+     submittedAt:submissionMetadata?.submittedAt||result?.metadata?.submittedAt||job?.created_at||job?.createdAt,
      usageTag:runwayUsageTagForJob(job.id)
     }
    });
