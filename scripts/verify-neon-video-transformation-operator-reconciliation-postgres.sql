@@ -88,7 +88,7 @@ insert into executive_visuals.video_transformation_submission_operator_review_ev
   'evidence://independent-review/verified',repeat('c',64),'Independent reviewer confirmed task identity.');
 
 -- Direct state changes cannot bypass the immutable unknown-receipt guard.
-do $
+do $$
 begin
  begin
   update executive_visuals.video_transformation_submission_receipts
