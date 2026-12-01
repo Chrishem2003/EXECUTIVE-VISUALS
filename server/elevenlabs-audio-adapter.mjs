@@ -35,6 +35,7 @@ export function createElevenLabsAudioAdapter({
  renewDubbingCompletion,
  checkpointDubbingOutput,
  markDubbingState,
+ markDubbingSubmissionFailure,
  allowedSourceHosts=String(process.env.ELEVENLABS_SOURCE_ASSET_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
  rateCard,rateCards=(()=>{try{const records=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));if(!Array.isArray(records))return {};return records.filter(card=>card?.provider==="elevenlabs").reduce((out,card)=>{out[card.operation]??={};out[card.operation][card.model]=card;return out;},{});}catch{return {};}})(),
  timeoutMs=60000,
@@ -205,7 +206,7 @@ export function createElevenLabsAudioAdapter({
    const scope=requireScope(ownerId,projectId);
    const assetId=bounded(sourceAssetId,160,"Source asset ID"),target=bounded(targetLanguage,20,"Target language");
    const source=sourceLanguage?bounded(sourceLanguage,20,"Source language"):undefined;
-   if(typeof persistDubbingTask!=="function"||typeof recordDubbingSubmission!=="function"||typeof resolveAuthorizedAsset!=="function")throw fail("Dubbing requires an authorized source resolver and durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   if(typeof persistDubbingTask!=="function"||typeof recordDubbingSubmission!=="function"||typeof markDubbingSubmissionFailure!=="function"||typeof resolveAuthorizedAsset!=="function")throw fail("Dubbing requires an authorized source resolver and durable task persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const sourceAsset=await resolveAuthorizedAsset({assetId,ownerId,projectId,action:"dubbing_source"});
    if(!sourceAsset||sourceAsset.authorized!==true||sourceAsset.ownerId!==ownerId||sourceAsset.projectId!==projectId||!sourceAsset.downloadUrl)throw fail("Dubbing source must be explicitly authorized for this owner and project.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
    const sourceUrl=new URL(sourceAsset.downloadUrl);
@@ -234,9 +235,9 @@ export function createElevenLabsAudioAdapter({
     await persistDubbingTask({provider:"elevenlabs",ownerId,projectId:providerProjectId,projectScopeId:projectId,sourceAssetId:assetId,languageId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:providerProjectId,projectScopeId:projectId,languageId,targetLanguage:target});
    }catch(error){
-    if(!providerCreated&&error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){
-     try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED",...scope});}catch{}
-    }
+    const state=providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed";
+    try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
+    if(state==="failed")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED",...scope});}catch{}
     throw error;
    }
   },
@@ -245,7 +246,7 @@ export function createElevenLabsAudioAdapter({
    const providerProject=safeId(providerProjectId),assetId=bounded(sourceAssetId,160,"Source asset ID");
    const target=bounded(targetLanguage,20,"Target language");
    if(!/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(target))throw fail("Target language must be a supported BCP-47 language or dialect tag.","ELEVENLABS_LANGUAGE_INVALID");
-   if(typeof resolveDubbingProject!=="function"||typeof persistDubbingTask!=="function"||typeof recordDubbingSubmission!=="function")
+   if(typeof resolveDubbingProject!=="function"||typeof persistDubbingTask!=="function"||typeof recordDubbingSubmission!=="function"||typeof markDubbingSubmissionFailure!=="function")
     throw fail("Additional dubbing languages require owner-scoped project lookup and durable task journaling.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const projectRecord=await resolveDubbingProject({providerProjectId:providerProject,ownerId,projectScopeId:projectId});
    if(!projectRecord||projectRecord.authorized!==true||projectRecord.ownerId!==ownerId||projectRecord.projectScopeId!==projectId||projectRecord.providerProjectId!==providerProject||projectRecord.sourceAssetId!==assetId||projectRecord.state!=="ready")
@@ -270,7 +271,9 @@ export function createElevenLabsAudioAdapter({
     await persistDubbingTask({provider:"elevenlabs",operation,ownerId,projectId:providerProject,projectScopeId:projectId,sourceAssetId:assetId,languageId,targetLanguage:target,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version,state:"submitted"});
     return Object.freeze({provider:"elevenlabs",status:String(payload.status||"queued"),projectId:providerProject,projectScopeId:projectId,languageId,targetLanguage:target,operation});
    }catch(error){
-    if(!providerCreated&&error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED",...scope});}catch{}}
+    const state=providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed";
+    try{await markDubbingSubmissionFailure({ownerId,requestHash,state,errorCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED"});}catch{}
+    if(state==="failed")try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_LANGUAGE_CREATE_FAILED",...scope});}catch{}
     throw error;
    }
   },
