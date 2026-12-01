@@ -83,7 +83,10 @@ BEGIN
      OR to_regclass('executive_visuals.video_transformation_settlement_receipts') IS NULL
      OR to_regprocedure('executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,bigint,bigint,text,jsonb)') IS NULL
      OR to_regprocedure('executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,bigint,jsonb)') IS NULL
-     OR to_regprocedure('executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)') IS NULL THEN
+     OR to_regprocedure('executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)') IS NULL
+     OR to_regprocedure('executive_visuals.record_video_transformation_terminal_cost_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,jsonb)') IS NULL
+     OR to_regprocedure('executive_visuals.release_zero_cost_failed_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)') IS NULL
+     OR to_regprocedure('executive_visuals.get_video_transformation_failure_reconciliation_readiness_v1()') IS NULL THEN
     RAISE EXCEPTION 'BATCH_200_TRANSFORMATION_FINANCIAL_SCHEMA_MISSING';
   END IF;
 
@@ -102,6 +105,14 @@ BEGIN
        'executive_visuals.settle_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,bigint,jsonb)','EXECUTE')
      OR NOT has_function_privilege('executive_visuals_worker_login',
        'executive_visuals.release_unsubmitted_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('executive_visuals_worker_login',
+       'executive_visuals.record_video_transformation_terminal_cost_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('executive_visuals_worker_login',
+       'executive_visuals.release_zero_cost_failed_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE')
+     OR has_function_privilege('executive_visuals_api_login',
+       'executive_visuals.record_video_transformation_terminal_cost_v1(uuid,uuid,text,uuid,uuid,uuid,bigint,jsonb)','EXECUTE')
+     OR has_function_privilege('executive_visuals_api_login',
+       'executive_visuals.release_zero_cost_failed_video_transformation_credits_v1(uuid,text,uuid,uuid,uuid,jsonb)','EXECUTE')
      OR has_function_privilege('executive_visuals_api_login',
        'executive_visuals.reserve_video_transformation_customer_credits_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,bigint,bigint,text,jsonb)','EXECUTE')
      OR has_function_privilege('executive_visuals_api_login',
@@ -117,7 +128,8 @@ BEGIN
     WHERE n.nspname='executive_visuals'
       AND p.proname IN ('reserve_video_transformation_customer_credits_v1',
         'settle_video_transformation_customer_credits_v1','release_unsubmitted_video_transformation_credits_v1',
-        'get_video_transformation_financial_readiness_v1')
+        'record_video_transformation_terminal_cost_v1','release_zero_cost_failed_video_transformation_credits_v1',
+        'get_video_transformation_financial_readiness_v1','get_video_transformation_failure_reconciliation_readiness_v1')
   LOOP
     IF fn.proconfig IS NULL OR NOT EXISTS (
       SELECT 1 FROM unnest(fn.proconfig) setting WHERE setting LIKE 'search_path=pg_catalog%'
