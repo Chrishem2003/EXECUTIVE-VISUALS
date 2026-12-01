@@ -96,7 +96,7 @@ begin
   (p_expected_state='submitted' and p_next_state in ('processing','failed')) or
   (p_expected_state='processing' and p_next_state in ('processing','failed'))
  ) then raise exception 'VIDEO_TRANSFORMATION_TASK_TRANSITION_INVALID' using errcode='22023'; end if;
- if p_next_state='reserved' and (p_expected_state<>'submitting' or p_error_code not in ('RUNWAY_RATE_LIMITED','RUNWAY_SERVER_ERROR')) then
+ if p_next_state='reserved' and (p_expected_state<>'submitting' or p_error_code is null or p_error_code not in ('RUNWAY_RATE_LIMITED','RUNWAY_SERVER_ERROR')) then
   raise exception 'VIDEO_TRANSFORMATION_RETRY_RESET_NOT_VERIFIED' using errcode='42501';
  end if;
  if p_next_state='submitted' and (p_provider_task_id is null or char_length(p_provider_task_id) not between 1 and 240) then
