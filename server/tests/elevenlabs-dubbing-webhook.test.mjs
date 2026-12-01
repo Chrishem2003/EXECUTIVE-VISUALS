@@ -46,8 +46,8 @@ test("receiver durably accepts a verified event and reports duplicate deliveries
  const receiver=createElevenLabsDubbingWebhookReceiver({secret,now:()=>now,repository:{ingest:async value=>{calls.push(value);return {accepted:true,replayed:calls.length>1,eventId:"423e4567-e89b-42d3-a456-426614174000"};}}});
  const request=signed(event());
  const first=await receiver.handle(request),second=await receiver.handle(request);
- assert.equal(first.status,202);assert.equal(first.body.replayed,false);
- assert.equal(second.status,202);assert.equal(second.body.replayed,true);
+ assert.equal(first.status,200);assert.equal(first.body.replayed,false);
+ assert.equal(second.status,200);assert.equal(second.body.replayed,true);
  assert.equal(calls.length,2);assert.equal(calls[0].eventHash,calls[1].eventHash);
  assert.equal(JSON.stringify(calls[0]).includes("X-Goog-Signature"),false);
 });
