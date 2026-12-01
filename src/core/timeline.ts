@@ -222,11 +222,11 @@ export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
  const {id,assetId,name,mediaType,durationSeconds,locale,localizationProjectId,languageId,sourceAssetId,newTrackId}=input;
  if(!String(id||"").trim()||!String(assetId||"").trim()||!String(name||"").trim())
   throw new Error("Dubbed audio insertion requires a clip ID, private asset ID and filename.");
- const audioExtensions=new Set([".wav",".mp3",".m4a",".aac",".ogg",".flac"]);
  const filename=String(name||""),mime=String(mediaType||"").toLowerCase();
  const extension=filename.toLowerCase().slice(filename.lastIndexOf("."));
- if(!mime.startsWith("audio/")||!["audio/wav","audio/x-wav","audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/flac"].includes(mime)||!audioExtensions.has(extension))
-  throw new Error("Workflow dubbing insertion accepts only supported audio assets.");
+ const supportedMimeByExtension:Record<string,string[]>={".wav":["audio/wav","audio/x-wav"],".mp3":["audio/mpeg"],".m4a":["audio/mp4"],".aac":["audio/aac"],".ogg":["audio/ogg"],".flac":["audio/flac"]};
+ if(!supportedMimeByExtension[extension]?.includes(mime))
+  throw new Error("Workflow dubbing insertion accepts only supported audio assets with a matching filename extension.");
  if(String(locale||"").length>35||!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(String(locale||"")) )
   throw new Error("Dubbed audio requires a valid BCP-47 target locale.");
  for(const [value,label] of [[localizationProjectId,"localization project"],[languageId,"provider language"],[sourceAssetId,"source asset"]]){
@@ -242,7 +242,7 @@ export function insertWorkflowDubbingAsset(timeline:EditorialTimeline,input:{
  const startFrame=Math.round(startSeconds*fps),durationFrames=Math.max(1,Math.ceil(durationSeconds*fps));
  const start=startFrame/fps,end=start+durationFrames/fps;
  const baseName="Dubbed Audio · "+locale;
- const available=timeline.tracks.find(track=>track.kind==="audio"&&track.name.startsWith(baseName)&&track.enabled&&!track.locked&&
+ const available=timeline.tracks.find(track=>track.kind==="audio"&&(track.name===baseName||track.name.startsWith(baseName+" ("))&&track.enabled&&!track.locked&&
   !track.clips.some(clip=>clip.enabled!==false&&seconds(clip.timelineStart)<end&&seconds(clip.timelineStart)+seconds(clip.duration)>start));
  let next=timeline,targetTrackId=available?.id||"";
  if(!targetTrackId){
