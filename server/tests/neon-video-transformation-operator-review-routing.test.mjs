@@ -12,9 +12,11 @@ test("wires the request-scoped operator review API into the Neon staging runtime
  assert.match(source,/operatorReviewPath\+"\/candidates"/);
 });
 
-test("requires platform administrator identity and a current owner AAL2 session for every review action",()=>{
- assert.match(source,/isRecentOwnerAal2\(user\)!==true/);
- assert.match(source,/actorId===user\.id&&isPlatformAdministrator\(user\)===true&&isRecentOwnerAal2\(user\)===true/);
+test("requires a separately provisioned platform operator and a current verified AAL2 session",()=>{
+ assert.match(source,/isRecentPlatformAdminAal2\(user\)!==true/);
+ assert.match(source,/getSupabasePlatformAdminRole/);
+ assert.match(source,/platformOperatorRole/);
+ assert.match(source,/upload_submission_review_evidence/);
  assert.match(source,/list_submission_reviews","list_submission_review_candidates","open_submission_review","decide_submission_review/);
 });
 
