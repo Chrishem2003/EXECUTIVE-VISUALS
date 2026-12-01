@@ -131,7 +131,7 @@ test("provides a non-billable quote preflight bound to the approved request hash
 
 test("resolves only owner-scoped source and keyframe buffers prepared by the Neon media boundary",async()=>{
  const resolve=createRunwayAleph2InputResolver();
- const prepared={sourceAsset:{ownerId:job.owner_id,projectId:job.project_id},
+ const prepared={sourceAsset:{ownerId:job.owner_id,projectId:job.project_id},sourceMetadata:{durationSeconds:8},
   sourceVideo:{buffer:Buffer.from("video"),filename:"source.mp4",mimeType:"video/mp4"},
   keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",ownerId:job.owner_id,projectId:job.project_id,mediaType:"image/png",buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:0.25}]};
  const result=await resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:0.25}]},{prepared,job});
