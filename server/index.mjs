@@ -1368,7 +1368,7 @@ export function createAppServer() {
           fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
         }
         const operatorReviewPath="/api/admin/operations/transformation-reviews";
-        const operatorReviewDecisionMatch=path.match(/^\\/api\\/admin\\/operations\\/transformation-reviews\\/([0-9a-f-]{36})\\/decision$/i);
+        const operatorReviewDecisionMatch=path.match(/^\/api\/admin\/operations\/transformation-reviews\/([0-9a-f-]{36})\/decision$/i);
         if((path===operatorReviewPath&&(req.method==="GET"||req.method==="POST"))||
            (operatorReviewDecisionMatch&&req.method==="POST")){
           if(!neonTransformationOperatorReviewApi){
