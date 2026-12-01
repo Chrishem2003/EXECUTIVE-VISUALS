@@ -86,7 +86,10 @@ test("provider submission uncertainty is persisted instead of resubmitted",async
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
-  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
+  if(sql.includes("get_video_transformation_task_v1")){
+   const reads=calls.filter(item=>item.sql.includes("get_video_transformation_task_v1")).length;
+   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:reads===1?"reserved":"submitting"}}]};
+  }
   return{rows:[{changed:true}]};
  }}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
