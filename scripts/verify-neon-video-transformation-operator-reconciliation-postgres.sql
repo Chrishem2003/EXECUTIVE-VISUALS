@@ -61,10 +61,18 @@ insert into executive_visuals.video_transformation_submission_receipts(
  'batch206-recovery-idempotency','unknown'
 );
 
+insert into executive_visuals.video_transformation_submission_operator_review_evidence(
+ id,receipt_id,actor_id,purpose,object_path,content_type,byte_size,sha256
+) values(
+ 'f1000013-1000-4000-8000-000000000013',
+ 'f1000007-1000-4000-8000-000000000007',
+ 'f1000009-1000-4000-8000-000000000009','opening',
+ 'f1000009-1000-4000-8000-000000000009/operator-reviews/f1000007-1000-4000-8000-000000000007/f1000013-1000-4000-8000-000000000013.png',
+ 'image/png',32,repeat('b',64)
+);
 insert into executive_visuals.video_transformation_submission_operator_reviews(
  id,receipt_id,job_id,task_id,provider,decision,observed_provider_task_id,opened_by,
- evidence_type,evidence_reference,evidence_sha256,rationale,status,reviewed_by,
- review_evidence_reference,review_evidence_sha256,review_rationale,reviewed_at
+ evidence_type,evidence_reference,evidence_sha256,rationale
 ) values(
  'f1000008-1000-4000-8000-000000000008',
  'f1000007-1000-4000-8000-000000000007',
@@ -72,20 +80,34 @@ insert into executive_visuals.video_transformation_submission_operator_reviews(
  'f1000005-1000-4000-8000-000000000005',
  'runway','provider_task_found','f100000b-1000-4000-8000-00000000000b',
  'f1000009-1000-4000-8000-000000000009',
- 'provider_dashboard','evidence://runway/task/verified',repeat('b',64),
- 'Provider dashboard confirms the exact task identifier for this submission.',
- 'approved','f100000a-1000-4000-8000-00000000000a',
- 'evidence://independent-review/verified',repeat('c',64),
- 'Independent reviewer confirmed provider task ID and original job scope.',clock_timestamp()
+ 'provider_dashboard','neon-evidence://f1000013-1000-4000-8000-000000000013',repeat('b',64),
+ 'Provider dashboard confirms the exact task identifier for this submission.'
 );
+insert into executive_visuals.video_transformation_submission_operator_review_evidence(
+ id,receipt_id,review_id,actor_id,purpose,object_path,content_type,byte_size,sha256
+) values(
+ 'f1000014-1000-4000-8000-000000000014',
+ 'f1000007-1000-4000-8000-000000000007',
+ 'f1000008-1000-4000-8000-000000000008',
+ 'f100000a-1000-4000-8000-00000000000a','decision',
+ 'f100000a-1000-4000-8000-00000000000a/operator-reviews/f1000007-1000-4000-8000-000000000007/f1000014-1000-4000-8000-000000000014.png',
+ 'image/png',32,repeat('c',64)
+);
+update executive_visuals.video_transformation_submission_operator_reviews
+ set status='approved',reviewed_by='f100000a-1000-4000-8000-00000000000a',
+  review_evidence_reference='neon-evidence://f1000014-1000-4000-8000-000000000014',
+  review_evidence_sha256=repeat('c',64),
+  review_rationale='Independent reviewer confirmed provider task ID and original job scope.',
+  reviewed_at=clock_timestamp()
+ where id='f1000008-1000-4000-8000-000000000008';
 
 insert into executive_visuals.video_transformation_submission_operator_review_events(
  review_id,actor_id,event_type,evidence_reference,evidence_sha256,rationale
 ) values
  ('f1000008-1000-4000-8000-000000000008','f1000009-1000-4000-8000-000000000009','opened',
-  'evidence://runway/task/verified',repeat('b',64),'Provider dashboard confirms the exact task identifier.'),
+  'neon-evidence://f1000013-1000-4000-8000-000000000013',repeat('b',64),'Provider dashboard confirms the exact task identifier.'),
  ('f1000008-1000-4000-8000-000000000008','f100000a-1000-4000-8000-00000000000a','approved',
-  'evidence://independent-review/verified',repeat('c',64),'Independent reviewer confirmed task identity.');
+  'neon-evidence://f1000014-1000-4000-8000-000000000014',repeat('c',64),'Independent reviewer confirmed task identity.');
 
 -- A two-person-approved absence review must remain held; it is not retry authorization.
 insert into executive_visuals.jobs(
