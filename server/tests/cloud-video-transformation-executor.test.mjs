@@ -76,7 +76,7 @@ test("does not publish when actual provider cost exceeds the approved budget",as
 });
 
 test("settles final provider cost for failed tasks before returning a terminal failure receipt",async()=>{
- const {execute,calls,dependencies}=fixture();
+ const {execute,calls,dependencies,plan}=fixture();plan.approval.approvedBudgetMicros=200000;
  dependencies.adapters["test-adapter"].poll=async()=>({status:"FAILED",createdAt:"2026-12-01T10:00:00.000Z",cost:{credits:10}});
  dependencies.resolveActualCost=async()=>({actualCostMicros:100000,currency:"USD",evidenceId:"failed-cost-evidence"});
  const result=await execute({job});
@@ -88,7 +88,7 @@ test("settles final provider cost for failed tasks before returning a terminal f
 });
 
 test("replays a previously failed provider task with its durable final-cost receipt",async()=>{
- const {execute,calls,dependencies,plan}=fixture();plan.status="failed";
+ const {execute,calls,dependencies,plan}=fixture();plan.status="failed";plan.approval.approvedBudgetMicros=200000;
  const task={id:"77777777-7777-4777-8777-777777777777",state:"failed",providerTaskId:"provider-task-1",
   providerStatus:"CANCELED",provider:"test-provider",model:"test-model",actualCostMicros:100000,
   currency:"USD",costEvidenceId:"cancelled-cost-evidence"};
