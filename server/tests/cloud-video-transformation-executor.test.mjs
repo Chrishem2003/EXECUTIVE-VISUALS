@@ -45,6 +45,8 @@ function fixture(overrides={}){
   reserveCustomerCredits:async()=>{calls.push("customer-credit-reserve");return{
    reserved:true,reservationId:"99999999-9999-4999-8999-999999999999",
    ledgerEntryId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};},
+  releaseCustomerCredits:async()=>{calls.push("customer-credit-release");return{
+   released:true,ledgerEntryId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"};},
   adapters:{"test-adapter":adapter},assertLease:async()=>true,sleepImpl:async()=>{},pollIntervalMs:1000,maxPolls:2,
   ...overrides
  };
@@ -72,6 +74,27 @@ test("does not submit to the provider when approved customer credits cannot be r
  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT"});
  assert.equal(calls.includes("submit"),false);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="failed"&&x[1].code==="VIDEO_TRANSFORM_CUSTOMER_CREDITS_INSUFFICIENT"),true);
+});
+
+
+test("releases reserved customer credits only when the provider proves no task was created",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{
+  const error=new Error("HTTP 400 rejected");error.code="RUNWAY_REQUEST_REJECTED";error.definitiveNoSubmission=true;throw error;
+ };
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_REJECTED"});
+ assert.equal(calls.includes("customer-credit-reserve"),true);
+ assert.equal(calls.includes("customer-credit-release"),true);
+ assert.equal(calls.includes("submit"),false);
+});
+
+test("keeps reserved customer credits held when provider submission outcome is ambiguous",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{
+  const error=new Error("unknown");error.code="VIDEO_GATEWAY_SUBMISSION_UNKNOWN";throw error;
+ };
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.includes("customer-credit-release"),false);
 });
 
 test("does not publish when visual QA does not pass",async()=>{
