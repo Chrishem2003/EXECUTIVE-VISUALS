@@ -95,11 +95,12 @@ export function createPrivateAudioOutputIngestor({
       codec:probe.codec,container:probe.container,sampleRate:probe.sampleRate,channels:probe.channels
      }}
     });
-    if(!asset||typeof asset.id!=="string"||asset.id!==asset.assetId&&asset.id.length===0)
+    const assetId=asset?.id||asset?.assetId;
+    if(typeof assetId!=="string"||!UUID.test(assetId))
      throw fail("Private asset registry did not return a stable asset identity.","PRIVATE_AUDIO_ASSET_REGISTRATION_FAILED");
-    return Object.freeze({assetId:asset.id||asset.assetId,durationSeconds:probe.durationSeconds,
+    return Object.freeze({assetId,durationSeconds:probe.durationSeconds,
      mimeType:mime,mediaType:mime,size:bytes.byteLength,sha256:asset.sha256||null,
-     audioProbe:probe,replayed:asset.metadata?.idempotencyKey===idempotencyKey});
+     audioProbe:probe,replayed:asset.replayed===true});
    }finally{await rm(directory,{recursive:true,force:true});}
   }
  });
