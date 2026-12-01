@@ -4,7 +4,7 @@ import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RETRYABLE=new Set([
- "NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR","VIDEO_TRANSFORM_POLL_LIMIT",
+ "NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR","NEON_FINANCIAL_DATABASE_ERROR","VIDEO_TRANSFORM_POLL_LIMIT",
  "VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","RUNWAY_UNAVAILABLE","RUNWAY_SERVER_ERROR",
  "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED"
 ]);
@@ -40,7 +40,7 @@ function requiredFunction(value,label){if(typeof value!=="function")throw new Er
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
 export function createNeonVideoTransformationWorker({
- queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,settleCustomerCredits,
+ queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,reserveCustomerCredits,settleCustomerCredits,
  authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
@@ -61,6 +61,7 @@ export function createNeonVideoTransformationWorker({
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
+ requiredFunction(reserveCustomerCredits,"idempotent customer-credit reservation before provider submission");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
  requiredFunction(authorizeJob,"owner/project authorization");
  requiredText(workerId,"worker identity");
