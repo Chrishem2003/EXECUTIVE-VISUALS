@@ -61,3 +61,9 @@ test("qualifies receipt and task columns to avoid PL/pgSQL output-variable ambig
  assert.match(migration,/receipt_row\.provider_task_id=review\.observed_provider_task_id/);
  assert.match(migration,/task_row\.provider_task_id=review\.observed_provider_task_id/);
 });
+
+
+test("drops PostgreSQL's truncated legacy event-type constraint before adding reconciled",()=>{
+ assert.match(migration,/drop constraint if exists video_transformation_submission_operator_revie_event_type_check/);
+ assert.match(migration,/add constraint ev_transform_operator_review_event_type_check[\s\S]*?reconciled/);
+});
