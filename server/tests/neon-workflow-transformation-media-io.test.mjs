@@ -28,7 +28,7 @@ function fixture(){
  };
  const workflowAssets={
   get:async({assetId,ownerId,projectId})=>{const a=assets.get(assetId);return a&&a.ownerId===ownerId&&a.projectId===projectId?a:null;},
-  register:async input=>{registered.set(input.assetId,{...input,id:input.assetId,ownerId,projectId,state:"ready"});return{assetId:input.assetId,replayed:false};}
+  register:async input=>{const asset={...input,id:input.assetId,ownerId,projectId,state:"ready"};registered.set(input.assetId,asset);assets.set(input.assetId,asset);return{assetId:input.assetId,replayed:false};}
  };
  const fetchImpl=async url=>{
   const path=new URL(url).pathname.slice(1);
