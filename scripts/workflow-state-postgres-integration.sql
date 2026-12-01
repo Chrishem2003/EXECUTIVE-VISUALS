@@ -246,7 +246,7 @@ VALUES (
   '12121212-1212-4212-8212-121212121212','queued'
 );
 SET ROLE service_role;
-DO $$
+DO $batch183$
 DECLARE denied boolean := false; ok boolean;
 BEGIN
   BEGIN
