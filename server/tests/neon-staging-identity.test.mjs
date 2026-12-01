@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveNeonStagingIdentity } from "../neon-staging-identity.mjs";
+import { APPROVED_NEON_STAGING_IDENTITY, resolveNeonStagingIdentity } from "../neon-staging-identity.mjs";
 
 const base = {
   NEON_STAGING_BRANCH_NAME: "staging",
@@ -99,4 +99,15 @@ test("rejects a branch ID mismatch even when the project and endpoint are correc
     env: { ...base, NEON_STAGING_BRANCH_ID: "br-mute-thunder-befc5kjf" },
     requireEndpointBinding: true
   }), /approved isolated project, branch, endpoint and database/);
+});
+
+test("commits only the verified isolated staging tuple as the approved runtime identity",()=>{
+  assert.deepEqual(APPROVED_NEON_STAGING_IDENTITY,{
+    branchName:"staging",
+    projectId:"hidden-boat-85273783",
+    branchId:"br-rapid-cherry-bemy096c",
+    endpointId:"ep-floral-bird-bew4kq75",
+    databaseName:"executive_visuals"
+  });
+  assert.notEqual(APPROVED_NEON_STAGING_IDENTITY.projectId,"dawn-credit-96457353");
 });
