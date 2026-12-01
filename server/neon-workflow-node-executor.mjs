@@ -122,7 +122,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
       }else if(node.kind==="audio.sound_effect.generate"){
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
-        const durationSeconds=Number(config.durationSeconds);
+        const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
         const result=await audioAdapter.generateSoundEffect({ownerId,projectId,prompt,durationSeconds,
           modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal});
         if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
