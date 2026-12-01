@@ -307,6 +307,8 @@ export function createNeonStagingProviderAdapters({
       }))),
       storage: "neon-private",
       metadata: "supabase",
+      transformation: transformationDependencies ? "runway-aleph2-private" : "disabled",
+      transformationBilling: transformationDependencies ? "runway-workspace-task-usage" : "disabled",
       billing: adapters.length === 1
         ? (adapters[0].provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost")
         : "provider-specific-task-cost"
