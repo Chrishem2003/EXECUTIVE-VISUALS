@@ -307,8 +307,10 @@ declare
 begin
  if p_task_id is null or p_job_id is null or p_worker_id is null or char_length(btrim(p_worker_id)) not between 1 and 128
   or p_lease_token is null or p_evidence is null or jsonb_typeof(p_evidence) is distinct from 'object'
-  or p_evidence->>'evidenceType' not in ('verified_no_submission','verified_no_charge_cancellation')
-  or coalesce(p_evidence->>'evidenceId','')='' or coalesce(p_evidence->>'evidenceReference','')='' then
+  or octet_length(p_evidence::text)>8000
+  or coalesce(p_evidence->>'evidenceType','') not in ('verified_no_submission','verified_no_charge_cancellation')
+  or char_length(coalesce(p_evidence->>'evidenceId','')) not between 1 and 256
+  or char_length(coalesce(p_evidence->>'evidenceReference','')) not between 1 and 1000 then
   raise exception 'VIDEO_TRANSFORMATION_RELEASE_EVIDENCE_INVALID'; end if;
  select * into j from executive_visuals.jobs where id=p_job_id and job_type='video.transform' and status='processing'
   and lease_owner=p_worker_id and lease_token=p_lease_token and lease_expires_at>clock_timestamp() for update;
