@@ -26,12 +26,25 @@ import { TimelineRecoveryStore, assessTimelineRecovery, checksumTimeline, reques
 import { createTimelineHistory, createTimelineHistoryOperation, applyTimelineHistoryOperation, recordTimelineHistory, redoTimelineHistory, undoTimelineHistory, type TimelineHistory } from "../core/timeline-history-operations";
 import { retryTimelineSave } from "../core/timeline-save-retry";
 import { createStoryboardTimeline, reflowStoryboardTimelinePlan, getStoryboardShotAssetAttachments, attachStoryboardShotAsset, type StoryboardTimelinePlan } from "../core/storyboard-timeline";
-import { insertWorkflowCaptionAsset } from "../core/timeline.ts";
+import { insertWorkflowCaptionAsset, insertWorkflowDubbingAsset } from "../core/timeline.ts";
 import { mapSceneChangesToTimelineFrames } from "../core/scene-detection.ts";
 import { analyzeTranscriptPauses, analyzeTranscriptText, createTranscriptPaperEditTrack, parseTranscriptInput, suggestShortFormHighlights } from "../core/transcript-paper-edit.ts";
 import { rankMediaAssets, type MediaSearchHit } from "../core/media-library-search.ts";
 
 type Asset={id:string;name:string;mediaType:string;size:number;projectId?:string|null;sha256?:string;derivativeOf?:string|null;metadata?:Record<string,unknown>};
+function workflowDubbingAssetEligible(asset:Asset,timeline:EditorialTimeline|null):boolean{
+ if(!timeline)return false;
+ const metadata=asset.metadata||{},name=String(asset.name||"").toLowerCase(),mime=String(asset.mediaType||"").toLowerCase();
+ const extension=name.slice(name.lastIndexOf("."));
+ const supported=[".wav",".mp3",".m4a",".aac",".ogg",".flac"];
+ const duration=Number(metadata.durationSeconds),locale=String(metadata.targetLanguage||"");
+ return ["audio/wav","audio/x-wav","audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/flac"].includes(mime)&&
+  supported.includes(extension)&&Number.isFinite(duration)&&duration>0&&
+  locale.length<=35&&/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(locale)&&
+  Boolean(metadata.projectIdProvider&&metadata.languageId&&metadata.sourceAssetId)&&
+  (!metadata.projectId||metadata.projectId===timeline.projectId)&&
+  (!asset.projectId||asset.projectId===timeline.projectId);
+}
 type SavedTimeline={id:string;projectId?:string|null;name:string;revision:number;document?:EditorialTimeline};
 type CloudProject={id:string;name:string};
 type CloudReview={id:string;projectId:string;assetId:string|null;assetSha256?:string|null;timelineId:string|null;timelineRevision:number|null;frameNumber:number|null;durationFrames:number|null;timecodeSeconds:number|null;body:string;decision:"comment"|"approve"|"request_changes";status:"open"|"resolved"|"dismissed";visibility:"project"|"internal";authorId:string;createdAt:string;updatedAt:string};
@@ -783,6 +796,7 @@ export function renderTimelineWorkspace(){
  storyboardTimelinePlanPanel()+ '<div class="timeline-editor-grid"><section class="panel"><div class="eyebrow">SEQUENCE SETTINGS</div><h3>'+(state.timeline?esc(state.timeline.name):"No sequence loaded")+'</h3>'+
  '<form id="tl-create-template" class="timeline-template-form"><label>Start a sequence from a template</label><select name="templateId">'+TIMELINE_TEMPLATES.map(template=>'<option value="'+esc(template.id)+'">'+esc(template.name)+' · '+template.width+'×'+template.height+' · '+template.frameRate+' fps</option>').join("")+'</select><small>Creates an editable sequence with a suitable frame size, frame rate and track layout. No media or provider jobs are created.</small><button class="secondary wide">＋ Create from template</button></form><div class="eyebrow" style="margin-top:18px">CUSTOM TRACKS</div><form id="tl-add-track"><label>Track name</label><input name="name" required placeholder="Video 2 / Music / Captions"><label>Track type</label><select name="kind"><option value="video">Video</option><option value="audio">Audio</option><option value="overlay">Overlay</option><option value="caption">Captions</option></select><button class="secondary">＋ Add track</button></form>'+
  '<div class="eyebrow" style="margin-top:18px">WORKFLOW CAPTION HANDOFF</div><form id="tl-insert-workflow-caption"><label>Generated WebVTT caption asset</label><select name="assetId" required>'+state.assets.filter(asset=>asset.mediaType==="text/vtt"&&asset.name.toLowerCase().endsWith(".vtt")&&Number(asset.metadata?.durationSeconds)>0).map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.name)+' · '+Number(asset.metadata?.durationSeconds).toFixed(1)+'s</option>').join("")+'</select><label>Insert at timeline time (seconds)</label><input name="startSeconds" type="number" min="0" max="604800" step="0.01" value="'+(state.playheadFrame/fps()).toFixed(2)+'"><small>Choose a WebVTT asset produced by the review-first caption workflow. The editor creates or reuses an unlocked caption lane; your source video and caption sidecar remain unchanged.</small><button class="secondary wide" type="submit" '+(state.assets.some(asset=>asset.mediaType==="text/vtt"&&asset.name.toLowerCase().endsWith(".vtt")&&Number(asset.metadata?.durationSeconds)>0)?"":"disabled")+'>＋ Insert captions into timeline</button></form>'+
+ '<div class="eyebrow" style="margin-top:18px">WORKFLOW DUBBING HANDOFF</div><form id="tl-insert-workflow-dubbing"><label>Completed private dubbed audio</label><select name="assetId" required>'+state.assets.filter(asset=>workflowDubbingAssetEligible(asset,state.timeline)).map(asset=>'<option value="'+esc(asset.id)+'">'+esc(asset.name)+' · '+esc(String(asset.metadata?.targetLanguage||""))+' · '+Number(asset.metadata?.durationSeconds).toFixed(1)+'s</option>').join("")+'</select><label>Insert at timeline time (seconds)</label><input name="startSeconds" type="number" min="0" max="604800" step="0.01" value="'+(state.playheadFrame/fps()).toFixed(2)+'"><small>Only completed private audio outputs with verified duration, locale, source and provider task references for this project are eligible. The source mix is preserved; each language is placed on its own editable dialogue lane.</small><button class="secondary wide" type="submit" '+(state.assets.some(asset=>workflowDubbingAssetEligible(asset,state.timeline))?"":"disabled")+'>＋ Insert localized dialogue</button></form>'+
  '<div class="eyebrow" style="margin-top:18px">CLOUD AUDIO MASTERING</div>'+(state.mode==="cloud"?'<form id="tl-audio-mastering" class="timeline-mastering-form"><label class="inline-check"><input name="enabled" type="checkbox" '+(state.timeline?.audioMastering?.enabled===true?'checked':'')+'> Enable loudness mastering</label><label class="inline-check"><input name="dualMono" type="checkbox" '+(state.timeline?.audioMastering?.dualMono===true?'checked':'')+'> Treat mono sources as dual-mono</label><label>Mastering profile</label><select name="profile"><option value="web-podcast" '+(state.timeline?.audioMastering?.profile!=="ebu-r128"&&state.timeline?.audioMastering?.profile!=="custom"?"selected":"")+ '>Web / Podcast (-16 LUFS)</option><option value="ebu-r128" '+(state.timeline?.audioMastering?.profile==="ebu-r128"?"selected":"")+ '>EBU R128 broadcast (-23 LUFS)</option><option value="custom" '+(state.timeline?.audioMastering?.profile==="custom"?"selected":"")+ '>Custom target</option></select><div class="form-grid"><div><label>Integrated loudness (LUFS)</label><input name="integratedLoudness" type="number" min="-70" max="-5" step="0.1" value="'+Number(state.timeline?.audioMastering?.integratedLoudness??-16)+'" '+(state.timeline?.audioMastering?.profile==="custom"?"":"disabled")+' aria-describedby="tl-mastering-profile-help"></div><div><label>Loudness range (LU)</label><input name="loudnessRange" type="number" min="1" max="50" step="0.1" value="'+Number(state.timeline?.audioMastering?.loudnessRange??11)+'"></div><div><label>True peak (dBTP)</label><input name="truePeak" type="number" min="-9" max="0" step="0.1" value="'+Number(state.timeline?.audioMastering?.truePeak??-1.5)+'"></div></div><button class="secondary" type="submit">Save mastering settings</button><small id="tl-mastering-profile-help" class="muted">Applied by cloud rendering only. Web / Podcast targets -16 LUFS; EBU R128 targets -23 LUFS and enforces a maximum -1 dBTP ceiling. The integrated loudness target is editable only for Custom. LRA and true peak remain editable for every profile. After encoding, the renderer measures actual LUFS, LRA and true peak and reports delivery QC in the cloud render status.</small></form>':'<p class="muted">Switch to a cloud project to configure EBU R128 mastering. Local rendering is unchanged.</p>')+
  renderMediaSearchPanel()+renderCreativeDirectorPanel()+'<div class="eyebrow" style="margin-top:18px">ADD SOURCE CLIP</div><form id="tl-add-clip"><label>Source asset</label><select id="tl-asset-select" name="assetId" required>'+assetOptions()+'</select><label>Destination track</label><select name="trackId">'+(state.timeline?.tracks.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("")||"")+'</select><div class="form-grid"><div><label>Timeline start (frames)</label><input name="start" type="number" min="0" value="'+maxEnd()+'"></div><div><label>Source in (source frames)</label><input name="sourceIn" type="number" min="0" value="0"></div><div><label>Duration (timeline frames)</label><input name="duration" type="number" min="1" value="'+(fps()*5)+'"></div></div><button class="primary wide">＋ Place clip on timeline</button></form>'+
  '<form id="tl-detect-scenes"><div class="eyebrow" style="margin-top:18px">AI-ASSISTED SCENE DETECTION</div><label>Video clip to analyze</label><select name="clipId" required>'+(state.timeline?.tracks.filter(track=>track.kind==="video").flatMap(track=>track.clips.filter(clip=>state.assets.some(asset=>asset.id===clip.assetId&&asset.mediaType.startsWith("video/"))).map(clip=>'<option value="'+esc(clip.id)+'">'+esc(clip.name)+'</option>')).join("")||"")+'</select><small>Runs FFmpeg scene-change detection on the selected source, then adds review markers at detected cuts. It never splits, trims or deletes footage automatically.</small><button class="secondary wide" type="submit" '+(state.timeline?.tracks.some(track=>track.kind==="video"&&track.clips.some(clip=>state.assets.some(asset=>asset.id===clip.assetId&&asset.mediaType.startsWith("video/"))))?"":"disabled")+'>⌁ Detect scene changes and add markers</button></form>'+
@@ -1435,6 +1449,26 @@ document.addEventListener("submit",event=>{
    state.message="Caption sidecar inserted as an editable timeline caption clip. Choose a style preset, preview, then render to burn captions into the master.";
    void persist().then(paint).catch(error=>{state.message=error instanceof Error?error.message:"Caption timeline save failed.";paint();});
   }catch(error){state.message=error instanceof Error?error.message:"Caption insertion failed.";paint();}
+  return;
+ }
+ if(form.id==="tl-insert-workflow-dubbing"){
+  event.preventDefault();
+  const data=new FormData(form),assetId=String(data.get("assetId")||"");
+  const asset=state.assets.find(item=>item.id===assetId);
+  if(!asset||!workflowDubbingAssetEligible(asset,state.timeline)){
+   state.message="Choose a completed private dubbing output with verified duration and matching project provenance.";paint();return;
+  }
+  try{
+   const next=insertWorkflowDubbingAsset(state.timeline,{
+    id:crypto.randomUUID(),assetId:asset.id,name:asset.name,mediaType:asset.mediaType,
+    durationSeconds:Number(asset.metadata?.durationSeconds),locale:String(asset.metadata?.targetLanguage),
+    localizationProjectId:String(asset.metadata?.projectIdProvider),languageId:String(asset.metadata?.languageId),
+    sourceAssetId:String(asset.metadata?.sourceAssetId),startSeconds:Number(data.get("startSeconds")),newTrackId:crypto.randomUUID()
+   });
+   recordUndo();state.timeline=next;commitUndo("Insert localized dialogue");
+   state.message="Localized dialogue inserted as a separate editable audio lane. Original audio remains unchanged; review the mix and captions before mastering.";
+   void persist().then(paint).catch(error=>{state.message=error instanceof Error?error.message:"Localized dialogue timeline save failed.";paint();});
+  }catch(error){state.message=error instanceof Error?error.message:"Localized dialogue insertion failed.";paint();}
   return;
  }
  if(form.id==="tl-add-track"){
