@@ -121,12 +121,13 @@ declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
  expected_estimated bigint; expected_approved bigint;
 begin
  if p_estimated_cost_micros is null or p_estimated_cost_micros<1
-  or p_approved_budget_micros is null or p_approved_budget_micros<p_estimated_cost_micros
+  or p_approved_budget_micros is null or p_approved_budget_micros<p_estimated_cost_micros or p_approved_budget_micros>1000000000000
   or p_currency is null or p_currency<>'USD'
   or p_adapter_id is null or char_length(btrim(p_adapter_id)) not between 1 and 80
   or p_capability is null or char_length(btrim(p_capability)) not between 1 and 120
-  or p_estimated_customer_credits is null or p_estimated_customer_credits<1
+  or p_estimated_customer_credits is null or p_estimated_customer_credits<1 or p_estimated_customer_credits>100000000
   or p_approved_customer_credits is null or p_approved_customer_credits<p_estimated_customer_credits
+  or p_approved_customer_credits>100000000
   or p_customer_credit_policy_version is null or char_length(btrim(p_customer_credit_policy_version)) not between 1 and 80
   or p_customer_credits_per_usd is null or p_customer_credits_per_usd not between 1 and 1000000 then
   raise exception 'VIDEO_TRANSFORMATION_APPROVAL_INVALID' using errcode='22023';
