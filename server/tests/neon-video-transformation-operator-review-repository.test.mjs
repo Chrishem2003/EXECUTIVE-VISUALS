@@ -103,3 +103,15 @@ test("fails closed when review RPC search paths or least-privilege grants are in
  }]})},authorizeOperator:async()=>true});
  assert.equal((await repo.checkReadiness()).ready,false);
 });
+
+
+test("lists ambiguous submission candidates only after operator authorization",async()=>{
+ let values,sql;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query,args)=>{
+  sql=query;values=args;return{rows:[{receipt_id:receipt,receipt_state:"unknown",task_state:"submission_unknown"}]};
+ }},authorizeOperator:async identity=>identity.actorId===actorA&&identity.operation==="list_submission_review_candidates"});
+ const result=await repo.listCandidates({actorId:actorA,limit:25});
+ assert.equal(result[0].receipt_id,receipt);
+ assert.match(sql,/list_video_transformation_submission_operator_review_candidates_v1/);
+ assert.deepEqual(values,[25]);
+});
