@@ -214,17 +214,25 @@ insert into executive_visuals.video_generation_usage_reservations(job_id,owner_i
 set local role executive_visuals_api_login;
 do $batch208_review_open$
 declare candidate_count integer; opened record; same_actor record; approved record;
+ opening_evidence record; decision_evidence record;
 begin
  select count(*) into candidate_count
   from executive_visuals.list_video_transformation_submission_operator_review_candidates_v1(50)
   where receipt_id='f2000007-2000-4000-8000-000000000007';
  if candidate_count<>1 then raise exception 'BATCH208_AMBIGUOUS_SUBMISSION_CANDIDATE_MISSING'; end if;
 
+ select * into opening_evidence from executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(
+  'f2000013-2000-4000-8000-000000000013',
+  'f2000007-2000-4000-8000-000000000007',null,
+  'f2000009-2000-4000-8000-000000000009','opening',
+  'f2000009-2000-4000-8000-000000000009/operator-reviews/f2000007-2000-4000-8000-000000000007/f2000013-2000-4000-8000-000000000013.png',
+  'image/png',32,repeat('e',64)
+ );
  select * into opened from executive_visuals.open_video_transformation_submission_operator_review_v1(
   'f2000007-2000-4000-8000-000000000007',
   'f2000009-2000-4000-8000-000000000009',
   'provider_absence_confirmed',null,'provider_dashboard',
-  'evidence://runway/absence/verified',repeat('e',64),
+  opening_evidence.evidence_reference,opening_evidence.sha256,
   'Provider account audit confirms no matching task exists for this dispatch.'
  );
  if opened.status<>'pending' or opened.replayed is distinct from false then
@@ -242,9 +250,16 @@ begin
   if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_TWO_PERSON_APPROVAL_REQUIRED' then raise; end if;
  end;
 
+ select * into decision_evidence from executive_visuals.register_video_transformation_submission_operator_review_evidence_v1(
+  'f2000014-2000-4000-8000-000000000014',
+  'f2000007-2000-4000-8000-000000000007',opened.review_id,
+  'f200000a-2000-4000-8000-00000000000a','decision',
+  'f200000a-2000-4000-8000-00000000000a/operator-reviews/f2000007-2000-4000-8000-000000000007/f2000014-2000-4000-8000-000000000014.png',
+  'image/png',32,repeat('f',64)
+ );
  select * into approved from executive_visuals.decide_video_transformation_submission_operator_review_v1(
   opened.review_id,'f200000a-2000-4000-8000-00000000000a','approved',
-  'evidence://independent-review/absence',repeat('f',64),
+  decision_evidence.evidence_reference,decision_evidence.sha256,
   'Independent reviewer confirms the account, time window and absence evidence.'
  );
  if approved.status<>'approved' or approved.replayed is distinct from false then
