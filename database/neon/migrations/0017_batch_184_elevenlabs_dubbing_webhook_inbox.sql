@@ -136,6 +136,23 @@ begin
  return next claimed;
 end $$;
 
+create or replace function executive_visuals.renew_elevenlabs_dubbing_webhook(
+ p_event_id uuid,p_worker text,p_claim_token uuid,p_lease_seconds integer default 90
+) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+declare changed integer;
+begin
+ if p_worker is null or char_length(btrim(p_worker)) not between 1 and 128
+  or p_lease_seconds is null or p_lease_seconds not between 15 and 900 then
+  raise exception 'invalid webhook lease renewal arguments';
+ end if;
+ update executive_visuals.provider_webhook_inbox set
+  lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
+ where id=p_event_id and state='processing' and claim_worker=p_worker
+  and claim_token=p_claim_token and lease_expires_at>clock_timestamp();
+ get diagnostics changed=row_count;
+ return changed=1;
+end $;
+
 create or replace function executive_visuals.finish_elevenlabs_dubbing_webhook(
  p_event_id uuid,p_worker text,p_claim_token uuid,p_state text,p_error_code text default null,p_retry_seconds integer default 0
 ) returns boolean language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
@@ -157,7 +174,9 @@ revoke all on executive_visuals.provider_webhook_inbox from public,executive_vis
 revoke all on function executive_visuals.ingest_elevenlabs_dubbing_webhook(text,text,text,text,bigint,jsonb) from public;
 revoke all on function executive_visuals.claim_elevenlabs_dubbing_webhook(text,integer) from public;
 revoke all on function executive_visuals.finish_elevenlabs_dubbing_webhook(uuid,text,uuid,text,text,integer) from public;
+revoke all on function executive_visuals.renew_elevenlabs_dubbing_webhook(uuid,text,uuid,integer) from public;
 grant execute on function executive_visuals.ingest_elevenlabs_dubbing_webhook(text,text,text,text,bigint,jsonb) to executive_visuals_api_login;
 grant execute on function executive_visuals.claim_elevenlabs_dubbing_webhook(text,integer) to executive_visuals_worker_login;
 grant execute on function executive_visuals.finish_elevenlabs_dubbing_webhook(uuid,text,uuid,text,text,integer) to executive_visuals_worker_login;
+grant execute on function executive_visuals.renew_elevenlabs_dubbing_webhook(uuid,text,uuid,integer) to executive_visuals_worker_login;
 commit;
