@@ -98,7 +98,7 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
  const costJob={...job,created_at:"2026-12-01T10:00:00.000Z"};
  const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job:costJob,result:{status:"SUCCEEDED"}});
- assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
+ assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123",evidenceType:"provider_usage_reconciliation"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
