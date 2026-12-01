@@ -96,7 +96,7 @@ begin
   end if;
   frame_id:=(frame->>'assetId')::uuid;
   frame_at:=(frame->>'at')::numeric;
-  if frame_at<0 or frame_at>=1 or frame_at<=previous_at then
+  if frame_at<0 or frame_at>1 or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
   previous_at:=frame_at;
