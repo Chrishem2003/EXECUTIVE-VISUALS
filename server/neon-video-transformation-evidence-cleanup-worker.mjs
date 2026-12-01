@@ -33,7 +33,7 @@ export function createNeonVideoTransformationEvidenceCleanupWorker({
   async recoverExpired(limit=100){return repository.recoverExpired(limit);},
   async checkReadiness(){
    const [database,objectStorage]=await Promise.all([repository.checkReadiness(),storage.checkReadiness()]);
-   return Object.freeze({ready:database?.ready===true&&objectStorage?.ready===true,database,storage:objectStorage});
+   return Object.freeze({ready:database?.ready===true&&objectStorage?.ready===true&&objectStorage?.storage==="private"&&objectStorage?.provider==="neon-object-storage",database,storage:objectStorage});
   },
   workerId
  });
