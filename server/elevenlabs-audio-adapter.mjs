@@ -304,7 +304,7 @@ export function createElevenLabsAudioAdapter({
     sourceAudioSeconds:Number(projectRecord.sourceAudioSeconds),originalRequestHash:projectRecord.requestHash,retryAttempt};
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.language.retry",input,ownerId,projectId,
     idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
-   let providerCreated=false;
+   let providerCreated=false,journalCreated=false;
    try{
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.language.retry",ownerId,
      projectScopeId:projectId,providerProjectId:providerProject,sourceAssetId:assetId,targetLanguage:target,
@@ -312,6 +312,7 @@ export function createElevenLabsAudioAdapter({
      quoteId:projectRecord.quoteId,reservationId:projectRecord.reservationId,requestHash,rateCardVersion:selectedRateCard.version,
      parentRequestHash:projectRecord.requestHash,retryAttempt});
     if(!journal?.created)throw fail("Prepaid retry was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
+    journalCreated=true;
     const payload=await request("/v1/dubbing/project/"+encodeURIComponent(providerProject)+"/language",{
      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target_language:target}),signal
     });
@@ -326,7 +327,7 @@ export function createElevenLabsAudioAdapter({
     return Object.freeze({provider:"elevenlabs",status:String(payload.status||"queued"),projectId:providerProject,
      projectScopeId:projectId,languageId,targetLanguage:target,operation:"dubbing.language.retry",reusedPrepaidReservation:true});
    }catch(error){
-    try{await markDubbingSubmissionFailure({ownerId,requestHash,
+    if(journalCreated)try{await markDubbingSubmissionFailure({ownerId,requestHash,
      state:providerCreated||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"?"reconciliation_required":"failed",
      errorCode:error?.code||"ELEVENLABS_PREPAID_RETRY_FAILED"});}catch{}
     throw error;
