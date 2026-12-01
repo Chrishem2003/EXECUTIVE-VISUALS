@@ -72,7 +72,7 @@ export function createRunwayCloudVideoAdapter({
     throw fail("Runway cloud adapter requires private output ingestion and an authoritative task-level billing resolver.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
   if ((selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") && typeof assertActualCostReady !== "function") {
-    throw fail("Veo execution requires a live Enterprise task-billing readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
+    throw fail("Veo execution requires a configured final task-cost resolver readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
 
   const assertEnabled = () => {
