@@ -20,7 +20,7 @@ export function createNeonStagingElevenLabsAudioAdapter({
   throw fail("ElevenLabs audio and remote execution must both be explicitly enabled after pricing and data review.","ELEVENLABS_REMOTE_DISABLED");
  if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)
   throw fail("ElevenLabs composition requires a bounded dedicated worker identity.","ELEVENLABS_WORKER_ID_INVALID");
- if(typeof fetchImpl!=="function"||!provider?.assets||typeof provider.assets.get!=="function"||
+ if(typeof fetchImpl!=="function"||!String(env.ELEVENLABS_API_KEY||"").trim()||!provider?.assets||typeof provider.assets.get!=="function"||
   typeof provider.assets.createSignedUrl!=="function"||typeof provider.ingestPrivateAudio!=="function")
   throw fail("Neon staging provider composition must expose authorized private assets and FFprobe-backed audio ingestion.","ELEVENLABS_PRIVATE_INGESTION_REQUIRED");
  const audio=batch178Repositories?.audio;
@@ -41,7 +41,7 @@ export function createNeonStagingElevenLabsAudioAdapter({
 
  async function signedAsset({assetId,ownerId,projectId,action}={}){
   boundedId(ownerId,"Owner ID");boundedId(projectId,"Project ID");boundedId(assetId,"Asset ID");
-  if(!["dubbing_source","audio_read"].includes(action))throw fail("Private asset action is not allowed for the ElevenLabs composition.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
+  if(!["dubbing_source","audio_read","transcription_source","forced_alignment_source"].includes(action))throw fail("Private asset action is not allowed for the ElevenLabs composition.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
   const asset=await provider.assets.get({ownerId,assetId});
   if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId)
    return Object.freeze({authorized:false,ownerId,projectId});
