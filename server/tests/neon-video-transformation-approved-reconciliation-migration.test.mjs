@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const migration=await readFile(new URL("../../database/neon/migrations/0025_approved_provider_task_reconciliation.sql",import.meta.url),"utf8");
+
+test("reconciliation requires an approved provider-task-found review and the exact active worker lease",()=>{
+ assert.match(migration,/review\.status<>'approved'/);
+ assert.match(migration,/review\.decision<>'provider_task_found'/);
+ assert.match(migration,/lease_owner=p_worker_id and lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/);
+ assert.match(migration,/owner_id=p_owner_id and project_id=p_project_id/);
+ assert.match(migration,/job_type='video\.transform' and status='processing'/);
+});
+
+test("reconciliation serializes and rejects provider task ID collisions",()=>{
+ assert.match(migration,/pg_advisory_xact_lock/);
+ assert.match(migration,/VIDEO_TRANSFORMATION_OPERATOR_PROVIDER_TASK_CONFLICT/);
+ assert.match(migration,/provider=r\.provider and provider_task_id=review\.observed_provider_task_id/);
+ assert.match(migration,/provider=r\.provider and provider_task_id=review\.observed_provider_task_id and id<>p_task_id/);
+});
+
+test("reconciliation attaches the existing provider task to the original receipt and task",()=>{
+ assert.match(migration,/set state='submitted',provider_task_id=review\.observed_provider_task_id/);
+ assert.match(migration,/transition_video_transformation_task_v1/);
+ assert.match(migration,/review\.observed_provider_task_id,r\.provider,r\.model/);
+ assert.match(migration,/event_type,evidence_reference,evidence_sha256,rationale,worker_id/);
+ assert.match(migration,/event_type in \('opened','approved','rejected','reconciled'\)/);
+});
+
+test("reconciliation is worker-only and has no resubmission or customer-credit side effects",()=>{
+ assert.match(migration,/grant execute on function executive_visuals\.reconcile_approved_video_transformation_submission_v1[\s\S]*?to executive_visuals_worker_login/);
+ assert.match(migration,/revoke all on function executive_visuals\.reconcile_approved_video_transformation_submission_v1[\s\S]*?from public,executive_visuals_api_login,executive_visuals_worker_login/);
+ assert.doesNotMatch(migration,/release_zero_cost_failed_video_transformation_credits/);
+ assert.doesNotMatch(migration,/billing_credit_ledger/);
+ assert.doesNotMatch(migration,/http|fetch\(/i);
+});
+
+test("migration readiness checks worker-only reconciliation and append-only audit event guard",()=>{
+ assert.match(migration,/get_video_transformation_operator_reconciliation_readiness_v1/);
+ assert.match(migration,/has_function_privilege\('executive_visuals_worker_login'/);
+ assert.match(migration,/ev_transform_operator_review_event_guard/);
+});
