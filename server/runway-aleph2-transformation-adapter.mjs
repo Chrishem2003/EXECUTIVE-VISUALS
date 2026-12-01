@@ -65,7 +65,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
  if(runwayAdapter.provider&&runwayAdapter.provider!=="runway")throw new Error("Runway Aleph2 adapter provider identity is invalid.");
  if(runwayAdapter.model&&runwayAdapter.model!=="aleph2")throw new Error("Runway Aleph2 adapter must use the Aleph 2.0 model profile.");
  return Object.freeze({
-  id,provider:"runway",model:"aleph2",capabilities:declared,
+  id,provider:"runway",model:"aleph2",requiresProviderEstimate:true,capabilities:declared,
   async preflight(context){
    if(typeof runwayAdapter.assertActualCostReady!=="function")
     throw fail("Aleph 2.0 requires linked-workspace per-task billing readiness before submission.","RUNWAY_TASK_BILLING_DISABLED");
@@ -101,7 +101,19 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   const submitted=await runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   if(!submitted||typeof submitted.taskId!=="string"||!submitted.taskId.trim())
+    throw fail("Runway Aleph2 submission did not return a provider task ID.","RUNWAY_SUBMISSION_UNKNOWN");
+   return Object.freeze({
+    ...submitted,
+    estimatedCostCredits:Number.isSafeInteger(submitted.estimatedCostCredits)&&submitted.estimatedCostCredits>=0
+     ? submitted.estimatedCostCredits : null
+   });
+  },
+  async cancel({taskId,job,signal}={}){
+   if(signal?.aborted)throw fail("Runway Aleph2 cancellation was interrupted.","JOB_CANCELLED");
+   if(typeof runwayAdapter.cancel!=="function")throw fail("Runway Aleph2 adapter does not expose provider cancellation.","RUNWAY_CANCEL_UNAVAILABLE");
+   return runwayAdapter.cancel(textValue(taskId,"a provider task ID",200),{job});
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
