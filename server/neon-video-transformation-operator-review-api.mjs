@@ -1,3 +1,5 @@
+import {createHash,randomUUID} from "node:crypto";
+
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 
 export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
@@ -15,6 +17,33 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  }
 
  return Object.freeze({
+  async uploadEvidence({actorId,authorizeOperator,receiptId,reviewId=null,purpose,bytes,contentType}={}){
+   const value=await repository(authorizeOperator);
+   const storage=runtime.storage;
+   if(!storage||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
+    throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+   if(!(bytes instanceof Uint8Array)||bytes.byteLength<1||bytes.byteLength>8388608)
+    throw fail("Evidence files must contain between 1 byte and 8 MiB.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/pdf":"pdf","text/plain":"txt","text/vtt":"vtt","application/json":"json"};
+   if(!Object.hasOwn(extensions,contentType))throw fail("Evidence file type is not supported.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   const digest=createHash("sha256").update(bytes).digest("hex");
+   const evidenceId=randomUUID();
+   const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
+   let uploaded=false,registered=false;
+   try{
+    await storage.upload(objectPath,bytes,contentType);uploaded=true;
+    const verified=await storage.verifyObject(objectPath,{expectedSize:bytes.byteLength,expectedSha256:digest,contentType});
+    if(verified?.size!==bytes.byteLength||verified?.sha256!==digest||verified?.contentType!==contentType)
+     throw fail("Stored evidence did not match the uploaded bytes.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
+    const evidence=await value.registerEvidence({evidenceId,receiptId,reviewId,actorId,purpose,objectPath,contentType,byteSize:bytes.byteLength,sha256:digest});
+    registered=true;
+    const signedUrl=await storage.createSignedUrl(objectPath,300);
+    return Object.freeze({...evidence,signedUrl,expiresInSeconds:300});
+   }catch(error){
+    if(uploaded&&!registered)await storage.remove(objectPath).catch(()=>{});
+    throw error;
+   }
+  },
   async listCandidates({actorId,authorizeOperator,limit=100}={}){
    const value=await repository(authorizeOperator);
    return value.listCandidates({actorId,limit});
