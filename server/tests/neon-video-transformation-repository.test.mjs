@@ -167,3 +167,14 @@ test("rejects unordered, excessive or mixed keyframes before Neon access",async(
  await assert.rejects(repository.createPlan({...base,referenceAssetIds:[source],keyframes:[{assetId:output,at:0}]}),/cannot be combined/);
  assert.equal(calls,0);
 });
+
+test("Batch 192 migration adds validated keyframes and tenant-scoped plan listing",async()=>{
+ const sql=await readFile(new URL("../../database/neon/migrations/0020_transformation_keyframes_api_lifecycle.sql",import.meta.url),"utf8");
+ assert.match(sql,/add column if not exists keyframes jsonb not null default '\[\]'::jsonb/i);
+ assert.match(sql,/create_video_transformation_plan_v2/i);
+ assert.match(sql,/jsonb_array_length\(p_keyframes\)>5/i);
+ assert.match(sql,/VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID/);
+ assert.match(sql,/a\.owner_id=p_owner_id and a\.project_id=p_project_id and a\.state='ready' and a\.media_type like 'image\/%'/);
+ assert.match(sql,/list_video_transformation_plans_v1/);
+ assert.match(sql,/grant execute on function executive_visuals\.list_video_transformation_plans_v1\(uuid,uuid\) to executive_visuals_api_login/i);
+});
