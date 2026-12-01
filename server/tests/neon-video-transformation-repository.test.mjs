@@ -336,7 +336,7 @@ test("fails worker readiness when the approved-absence ledger or least-privilege
    submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,submission_unknown_ready:true,
    get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,
    operator_reconciliation_ready:true,operator_absence_resolution_ready:true,operator_absence_readiness_probe_ready:true
-  }]};
+ }}});
  }}}});
  assert.equal((await repository.checkReadiness()).ready,false);
 });
