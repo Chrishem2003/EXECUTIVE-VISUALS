@@ -23,6 +23,8 @@ function harness(overrides={}){
   releaseReservation:async input=>{calls.release.push(input);},
   resolveVoice:async input=>{calls.voice.push(input);return {authorized:true,consentVerified:true,voiceId:input.voiceId};},
   ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-asset-1"};},
+  resolveAuthorizedAsset:async input=>({authorized:true,ownerId:input.ownerId,projectId:input.projectId,durationSeconds:4,mediaType:"audio/mpeg",downloadUrl:"https://storage.googleapis.com/private-bucket/audio.mp3"}),
+  readPrivateAudio:async input=>({bytes:Buffer.from([0x49,0x44,0x33,0x04]),mimeType:"audio/mpeg",filename:"source.mp3"}),
   rateCards:{
    "speech.generate":{"eleven_multilingual_v2":card("speech.generate","eleven_multilingual_v2")},
    "sound_effect.generate":{"eleven_text_to_sound_v3":card("sound_effect.generate","eleven_text_to_sound_v3")},
