@@ -64,10 +64,8 @@ test("rejects the privileged database owner role for application runtime traffic
 test("accepts the separate worker login only when the worker runtime explicitly expects it", () => {
   const workerEnv = {
     ...base,
-    NEON_STAGING_DATABASE_NAME: "executive_visuals_clean",
     NEON_DATABASE_URL: base.NEON_DATABASE_URL
       .replace("executive_visuals_api_login", "executive_visuals_worker_login")
-      .replace("/executive_visuals?", "/executive_visuals_clean?")
   };
   assert.deepEqual(resolveNeonStagingIdentity({
     env: workerEnv, requireEndpointBinding: true, expectedRole: "executive_visuals_worker_login"
@@ -81,4 +79,24 @@ test("accepts the separate worker login only when the worker runtime explicitly 
   assert.throws(() => resolveNeonStagingIdentity({
     env: workerEnv, requireEndpointBinding: true
   }), /dedicated executive_visuals_api_login role/);
+});
+
+test("rejects the separate production-capable Neon project even when its branch is named staging", () => {
+  assert.throws(() => resolveNeonStagingIdentity({
+    env: { ...base, NEON_STAGING_PROJECT_ID: "dawn-credit-96457353", NEON_STAGING_BRANCH_ID: "br-cool-meadow-befe3yf4" },
+    requireEndpointBinding: true
+  }), /approved isolated project, branch, endpoint and database/);
+});
+
+test("rejects a staging-looking branch alias that belongs to another Neon project", () => {
+  assert.throws(() => resolveNeonStagingIdentity({
+    env: { ...base, NEON_STAGING_BRANCH_NAME: "executive-visuals-staging" }
+  }), /only the approved staging branch name/);
+});
+
+test("rejects a branch ID mismatch even when the project and endpoint are correct", () => {
+  assert.throws(() => resolveNeonStagingIdentity({
+    env: { ...base, NEON_STAGING_BRANCH_ID: "br-mute-thunder-befc5kjf" },
+    requireEndpointBinding: true
+  }), /approved isolated project, branch, endpoint and database/);
 });
