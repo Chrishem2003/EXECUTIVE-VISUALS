@@ -829,6 +829,14 @@ cloudWorkflowResumeTimer?.unref();
 let elevenLabsWebhookHandler=null;
 let elevenLabsWebhookPool=null;
 if(process.env.ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL&&process.env.ELEVENLABS_DUBBING_WEBHOOK_SECRET){
+ const webhookDatabase=new URL(process.env.ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL);
+ if(!["postgres:","postgresql:"].includes(webhookDatabase.protocol)||
+    decodeURIComponent(webhookDatabase.username)!=="executive_visuals_api_login"||
+    !webhookDatabase.hostname.includes("-pooler.")||
+    decodeURIComponent(webhookDatabase.pathname.replace(/^\\//,""))!=="executive_visuals"){
+  throw new Error("ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL must use the dedicated pooled executive_visuals_api_login role.");
+ }
+ if(process.env.ELEVENLABS_DUBBING_WEBHOOK_SECRET.length<16)throw new Error("ELEVENLABS_DUBBING_WEBHOOK_SECRET must contain at least 16 characters.");
  const {Pool}=await import("pg");
  elevenLabsWebhookPool=new Pool({
   connectionString:process.env.ELEVENLABS_DUBBING_WEBHOOK_DATABASE_URL,
