@@ -15,6 +15,10 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  }
 
  return Object.freeze({
+  async listCandidates({actorId,authorizeOperator,limit=100}={}){
+   const value=await repository(authorizeOperator);
+   return value.listCandidates({actorId,limit});
+  },
   async listReviews({actorId,authorizeOperator,status=null,limit=100}={}){
    const value=await repository(authorizeOperator);
    return value.listReviews({actorId,status,limit});
