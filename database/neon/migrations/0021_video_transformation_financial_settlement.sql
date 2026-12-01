@@ -218,10 +218,6 @@ begin
   or p_actual_amount_micros>fr.reserved_amount_micros or p_actual_credits>fr.reserved_credits then
   raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_RESERVATION_MISMATCH';
  end if;
- select * into policy_row from executive_visuals.video_generation_budget_policies where id=fr.policy_id for update;
- if policy_row.id is null or policy_row.reserved_amount<fr.reserved_amount then
-  raise exception 'VIDEO_TRANSFORMATION_BUDGET_RESERVATION_CORRUPT';
- end if;
  select * into prior from executive_visuals.video_transformation_settlement_receipts where job_id=p_job_id for update;
  if prior.id is not null then
   if prior.action<>'settled' or prior.actual_amount_micros<>p_actual_amount_micros
@@ -234,6 +230,10 @@ begin
   return;
  end if;
  if fr.state<>'reserved' or cr.state<>'reserved' then raise exception 'VIDEO_TRANSFORMATION_FINANCIAL_STATE_INVALID'; end if;
+ select * into policy_row from executive_visuals.video_generation_budget_policies where id=fr.policy_id for update;
+ if policy_row.id is null or policy_row.reserved_amount<fr.reserved_amount then
+  raise exception 'VIDEO_TRANSFORMATION_BUDGET_RESERVATION_CORRUPT';
+ end if;
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=p_owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
  delta:=cr.reserved_credits-p_actual_credits;
