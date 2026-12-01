@@ -127,7 +127,7 @@ export async function createNeonStagingRuntime({
         typeof authorizeTransformationJob !== "function" || typeof authorizeTransformationSubmit !== "function" ||
         typeof quoteCustomerCredits !== "function" ||
         typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
-      throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
+      throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, terminal cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
     if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
       throw new Error("Neon transformation worker requires explicitly configured private object storage with a readiness probe.");
