@@ -128,3 +128,12 @@ test("ElevenLabs sound effects may let the model choose duration when no duratio
  assert.equal(calls.settle[0].usage.characterCost,12);
  assert.equal(JSON.parse(calls.provider[0].body).duration_seconds,undefined);
 });
+
+test("workflow idempotency keys bind repeated identical provider requests to the same durable request hash",async()=>{
+ const {adapter,calls}=harness();
+ await adapter.generateSpeech({ownerId,projectId,text:"Same script",voiceId:"voice_123",idempotencyKey:"workflow:run-1:node-1"});
+ await adapter.generateSpeech({ownerId,projectId,text:"Same script",voiceId:"voice_123",idempotencyKey:"workflow:run-2:node-1"});
+ assert.notEqual(calls.reserve[0].requestHash,calls.reserve[1].requestHash);
+ assert.equal(calls.reserve[0].idempotencyKey,"workflow:run-1:node-1");
+ assert.equal(calls.reserve[1].idempotencyKey,"workflow:run-2:node-1");
+});
