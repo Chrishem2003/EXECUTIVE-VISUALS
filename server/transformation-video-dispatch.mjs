@@ -64,8 +64,22 @@ export function buildAleph2TransformationShots({plan,sourceMetadata,providerCata
  const directive=OPERATIONS[operation];
  if(!directive)throw fail("The approved transformation operation is not supported by the Aleph 2.0 adapter.","TRANSFORMATION_OPERATION_UNSUPPORTED");
  const refs=Array.isArray(input.referenceAssetIds)?input.referenceAssetIds:[];
- if(refs.length>1)throw fail("Aleph 2.0 references require timestamped keyframes. This release accepts one optional first-frame guide; additional timed keyframes are not yet supported.","TRANSFORMATION_KEYFRAME_TIMESTAMPS_REQUIRED");
- if(refs.some(id=>!UUID.test(String(id))))throw fail("Reference image IDs are invalid.","TRANSFORMATION_REFERENCE_INVALID");
+ let keyframes=Array.isArray(input.keyframes)?input.keyframes:[];
+ if(input.keyframes!==undefined&&!Array.isArray(input.keyframes))throw fail("Aleph 2.0 keyframes must be an array.","TRANSFORMATION_KEYFRAME_INVALID");
+ if(keyframes.length&&refs.length)throw fail("Use timestamped keyframes or legacy reference images, not both.","TRANSFORMATION_KEYFRAME_INVALID");
+ if(!keyframes.length&&refs.length){
+  if(refs.length>1)throw fail("Multiple reference images require explicit timestamps in the keyframes field.","TRANSFORMATION_KEYFRAME_TIMESTAMPS_REQUIRED");
+  keyframes=[{assetId:refs[0],at:0}];
+ }
+ if(keyframes.length>5)throw fail("Aleph 2.0 accepts at most five timestamped keyframes.","TRANSFORMATION_KEYFRAME_LIMIT");
+ let previousAt=-1;
+ keyframes=keyframes.map((item,index)=>{
+  if(!item||typeof item!=="object"||Array.isArray(item)||Object.keys(item).some(key=>!["assetId","at"].includes(key))||
+     !UUID.test(String(item.assetId||""))||typeof item.at!=="number"||!Number.isFinite(item.at)||item.at<0||item.at>1||item.at<=previousAt)
+   throw fail("Keyframe "+(index+1)+" requires a private image asset and a strictly increasing normalized timestamp from 0 to 1.","TRANSFORMATION_KEYFRAME_INVALID");
+  previousAt=item.at;
+  return {assetId:item.assetId,at:item.at};
+ });
  const preserve=Array.isArray(input.preservation)?input.preservation:[];
  if(preserve.some(value=>!PRESERVATION[value]))throw fail("A requested preservation constraint is not supported by the transformation adapter.","TRANSFORMATION_PRESERVATION_UNSUPPORTED");
  const prompt=[directive+".",String(input.prompt||"").trim(),preserve.length?"Preserve "+preserve.map(value=>PRESERVATION[value]).join("; ")+".":""].filter(Boolean).join(" ");
@@ -81,7 +95,7 @@ export function buildAleph2TransformationShots({plan,sourceMetadata,providerCata
  const preflightShot=Object.freeze({...common,operation:"edit",sourceVideoAssetId:sourceId});
  const dispatchShot=Object.freeze({
   ...common,operation:"video-to-video",sourceVideoAssetId:sourceId,
-  ...(refs.length?{keyframes:[{assetId:refs[0],at:0}]}:{}),
+  ...(keyframes.length?{keyframes}:{}),
   transformationPlanId:plan.id,transformationOperation:operation,
   preservation:preserve
  });
