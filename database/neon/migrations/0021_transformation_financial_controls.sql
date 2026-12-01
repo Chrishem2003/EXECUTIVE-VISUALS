@@ -333,16 +333,20 @@ begin
  if fr.state<>'reserved' or cr.state<>'reserved' then
   raise exception 'VIDEO_TRANSFORMATION_RESERVATION_NOT_RELEASABLE';
  end if;
- insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
  perform 1 from executive_visuals.billing_credit_accounts where owner_id=j.owner_id and status='active' for update;
  if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
+ insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
  values(j.owner_id,fr.reserved_credits,'generation_refund',p_job_id,
   'transformation-credit-release:'||p_task_id::text,
   'Release reserved transformation credits after verified no-charge evidence',proof);
  update executive_visuals.billing_credit_reservations set actual_credits=0,state='released',
-  evidence=p_evidence,settled_at=clock_timestamp() where id=cr.id;
+  evidence=proof,settled_at=clock_timestamp() where id=cr.id;
  update executive_visuals.video_transformation_financial_reservations set actual_amount=0,actual_credits=0,
   state='released',evidence=proof,settled_at=clock_timestamp() where id=fr.id;
+ if proof->>'evidenceType'='verified_no_submission' then
+  delete from executive_visuals.video_generation_usage_reservations
+   where job_id=p_job_id and owner_id=j.owner_id and provider=fr.provider and model=fr.model;
+ end if;
  if proof->>'evidenceType'='verified_no_submission' then
   delete from executive_visuals.video_generation_usage_reservations where job_id=p_job_id and owner_id=j.owner_id;
  end if;
