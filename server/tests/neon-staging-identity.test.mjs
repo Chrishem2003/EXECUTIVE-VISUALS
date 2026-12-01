@@ -74,7 +74,7 @@ test("accepts the separate worker login only when the worker runtime explicitly 
     projectId: "hidden-boat-85273783",
     branchId: "br-rapid-cherry-bemy096c",
     endpointId: "ep-floral-bird-bew4kq75",
-    databaseName: "executive_visuals_clean"
+    databaseName: "executive_visuals"
   });
   assert.throws(() => resolveNeonStagingIdentity({
     env: workerEnv, requireEndpointBinding: true
