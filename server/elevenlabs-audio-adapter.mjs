@@ -48,7 +48,9 @@ export function createElevenLabsAudioAdapter({
    if(response.status===429){const seconds=Number(response.headers?.get?.("retry-after"))||30;throw Object.assign(fail("ElevenLabs rate limit reached.","ELEVENLABS_RATE_LIMITED"),{retryAfterSeconds:Math.max(5,Math.min(900,seconds))});}
    if(response.status>=500)throw fail("ElevenLabs returned a temporary server error.","ELEVENLABS_TEMPORARY_ERROR");
    if(!response.ok)throw fail("ElevenLabs rejected the request ("+response.status+").","ELEVENLABS_REQUEST_REJECTED");
-   return responseType==="bytes"?new Uint8Array(await response.arrayBuffer()):await response.json();
+   if(responseType==="bytes")return new Uint8Array(await response.arrayBuffer());
+   if(responseType==="bytesWithHeaders")return {bytes:new Uint8Array(await response.arrayBuffer()),headers:response.headers};
+   return await response.json();
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
  const rateCardFor=(operation,model)=>rateCards?.[operation]?.[model]||rateCards?.[operation]||rateCard;
@@ -99,13 +101,17 @@ export function createElevenLabsAudioAdapter({
   async generateSoundEffect({ownerId,projectId,prompt,durationSeconds,modelId="eleven_text_to_sound_v3",promptInfluence=0.3,estimate,signal}={}){
    assertEnabled();requireScope(ownerId,projectId);
    const text=bounded(prompt,2000,"Sound-effect prompt");
-   if(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30)throw fail("Sound-effect duration must be between 0.5 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
+   if(durationSeconds!==undefined&&durationSeconds!==null&&(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30))throw fail("Sound-effect duration must be between 0.5 and 30 seconds when specified.","ELEVENLABS_INPUT_INVALID");
    if(modelId!=="eleven_text_to_sound_v3")throw fail("Only the current SFX v3 model is enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
    if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
    return execute({ownerId,projectId,operation:"sound_effect.generate",input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async()=>{
-    const bytes=await request("/v1/sound-generation",{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text,duration_seconds:durationSeconds,model_id:modelId,prompt_influence:promptInfluence}),signal,responseType:"bytes"});
-    return {bytes,mimeType:"audio/mpeg",model:modelId,receipt:null};
-   },usageFromResponse:()=>({durationSeconds,billingUnit:"seconds",modelId})});
+    const response=await request("/v1/sound-generation",{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text,...(durationSeconds===undefined||durationSeconds===null?{}:{duration_seconds:durationSeconds}),model_id:modelId,prompt_influence:promptInfluence}),signal,responseType:"bytesWithHeaders"});
+    return {bytes:response.bytes,responseHeaders:response.headers,mimeType:"audio/mpeg",model:modelId,receipt:null};
+   },usageFromResponse:result=>{
+    const characterCost=Number(result.responseHeaders?.get?.("character-cost"));
+    if(!Number.isSafeInteger(characterCost)||characterCost<1)throw fail("ElevenLabs did not return a valid character-cost usage receipt; settlement is held for reconciliation.","ELEVENLABS_USAGE_UNAVAILABLE");
+    return {characterCost,billingUnit:"characters",durationSeconds:durationSeconds??null,modelId};
+   }});
   },
   async createDubbing({sourceAssetId,targetLanguage,sourceLanguage,ownerId,projectId,estimate,signal}={}){
    assertEnabled();
