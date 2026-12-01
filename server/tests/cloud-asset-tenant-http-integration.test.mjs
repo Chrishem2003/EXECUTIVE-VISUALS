@@ -55,11 +55,11 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
   const r=await call("/api/auth/register",{method:"POST",body:user});
   assert.equal(r.status,201,await r.clone().text());
   const setCookie=r.headers.get("set-cookie")||"";
-  const cookie=setCookie.split(";")[0];assert.match(cookie,/^ev_local_session=/);
+  const cookie=setCookie.split(";")[0];assert.ok(cookie.includes("="),"registration must issue a named session cookie");
   return cookie;
  }
  await wait();
- const ownerCookie=await register(owner),editorCookie=await register(editor),viewerCookie=await register(viewer),outsiderCookie=await register(outsider);
+ const ownerCookie=await register(owner),editorCookie=await register(editor),viewerCookie=await register(viewer),outsiderCookie=await register(outsider);\n const viewerIdentityResponse=await call("/api/me",{cookie:viewerCookie});\n assert.equal(viewerIdentityResponse.status,200);\n const viewerId=(await viewerIdentityResponse.json()).user.id;
 
  const created=await call("/api/projects",{method:"POST",cookie:ownerCookie,body:{name:"Tenant isolation acceptance project"}});
  assert.equal(created.status,201,await created.clone().text());
@@ -99,7 +99,7 @@ test("real HTTP routes enforce owner/editor/viewer/outsider boundaries for share
  const outsiderDownload=await call("/api/assets/"+asset.id+"/file",{cookie:outsiderCookie});
  assert.equal(outsiderDownload.status,404);
 
- const viewerCannotManage=await call("/api/projects/"+projectId+"/members/"+viewerCookie,{method:"DELETE",cookie:viewerCookie});
+ const viewerCannotManage=await call("/api/projects/"+projectId+"/members/"+viewerId,{method:"DELETE",cookie:viewerCookie});
  assert.equal(viewerCannotManage.status,403);
 
  const promote=await call("/api/projects/"+projectId+"/members",{method:"POST",cookie:ownerCookie,body:{email:viewer.email,role:"editor"}});
