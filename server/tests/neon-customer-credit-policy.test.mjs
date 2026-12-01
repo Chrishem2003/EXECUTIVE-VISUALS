@@ -12,16 +12,16 @@ test("uses one deterministic integer-micro USD conversion for approval and actua
   assert.equal(Object.isFrozen(quote), true);
 });
 
-test("rejects non-USD, zero, fractional-micro and unsafe actual charges", () => {
+test("allows zero-net fully refunded tasks and rejects non-USD, fractional-micro and unsafe charges", () => {
   const quote = createNeonCustomerCreditQuotePolicy({ env: { NEON_CUSTOMER_CREDITS_PER_USD: "250" } });
   for (const input of [
     { currency: "EUR", amountMicros: 1_000_000 },
-    { currency: "USD", amountMicros: 0 },
     { currency: "USD", amountMicros: 1.5 },
     { currency: "USD", amountMicros: Number.MAX_SAFE_INTEGER + 1 }
   ]) {
     assert.throws(() => quote(input), error => error.code === "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
   }
+  assert.equal(quote({ currency: "USD", amountMicros: 0 }), 0);
 });
 
 test("requires a bounded explicit positive conversion rate", () => {
