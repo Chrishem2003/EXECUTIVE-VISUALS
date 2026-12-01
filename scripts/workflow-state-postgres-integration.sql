@@ -178,7 +178,7 @@ VALUES (
   '99999999-9999-4999-8999-999999999999','render-shot-c','running',1
 );
 SET ROLE service_role;
-DO $
+DO $batch183$
 DECLARE ok boolean; denied boolean := false;
 BEGIN
   BEGIN
@@ -214,7 +214,7 @@ BEGIN
     '99999999-9999-4999-8999-999999999999','running',NULL
   );
   IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'stale worker lease wrote after cancellation'; END IF;
-END $$;
+END $batch183$;
 RESET ROLE;
 
 DO $$
