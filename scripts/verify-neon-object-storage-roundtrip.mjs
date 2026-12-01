@@ -39,10 +39,10 @@ export async function runNeonObjectStorageAcceptance({storage,fetchImpl=globalTh
       signed.pathname!==expectedPath||signed.username||signed.password||signed.hash||
       params.get("X-Amz-Algorithm")!=="AWS4-HMAC-SHA256"||
       params.get("X-Amz-Expires")!=="300"||params.get("X-Amz-SignedHeaders")!=="host"||
-      credentialParts.length!==5||!/^\\d{8}$/.test(credentialParts[1])||
+      credentialParts.length!==5||!/^\d{8}$/.test(credentialParts[1])||
       !/^[a-z0-9]+(?:-[a-z0-9]+){2,3}$/.test(credentialParts[2])||
       credentialParts[3]!=="s3"||credentialParts[4]!=="aws4_request"||
-      !/^\\d{8}T\\d{6}Z$/.test(params.get("X-Amz-Date")||"")||
+      !/^\d{8}T\d{6}Z$/.test(params.get("X-Amz-Date")||"")||
       !/^[a-f0-9]{64}$/i.test(signature))
     throw new Error();
   }catch{throw Object.assign(new Error("Neon storage returned a signed URL outside the configured private endpoint, bucket, object or bounded expiry."),{code:"NEON_STORAGE_SIGNED_URL_UNSAFE"});}
