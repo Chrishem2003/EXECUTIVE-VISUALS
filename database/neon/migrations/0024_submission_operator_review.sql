@@ -95,7 +95,7 @@ declare r executive_visuals.video_transformation_submission_receipts%rowtype;
  prior executive_visuals.video_transformation_submission_operator_reviews%rowtype;
  new_id uuid;
 begin
- if p_receipt_id is null or p_actor_id is null
+ if p_receipt_id is null or p_actor_id is null or p_decision is null
   or p_decision not in ('provider_task_found','provider_absence_confirmed')
   or (p_decision='provider_task_found' and (p_observed_provider_task_id is null or char_length(btrim(p_observed_provider_task_id)) not between 1 and 240))
   or (p_decision='provider_absence_confirmed' and p_observed_provider_task_id is not null)
@@ -146,7 +146,7 @@ create or replace function executive_visuals.decide_video_transformation_submiss
 language plpgsql security definer set search_path=pg_catalog,executive_visuals as $function$
 declare r executive_visuals.video_transformation_submission_operator_reviews%rowtype;
 begin
- if p_review_id is null or p_actor_id is null or p_decision not in ('approved','rejected')
+ if p_review_id is null or p_actor_id is null or p_decision is null or p_decision not in ('approved','rejected')
   or p_evidence_reference is null or char_length(btrim(p_evidence_reference)) not between 1 and 500
   or p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$'
   or p_rationale is null or char_length(btrim(p_rationale)) not between 12 and 2000 then
@@ -155,7 +155,8 @@ begin
  select * into r from executive_visuals.video_transformation_submission_operator_reviews where id=p_review_id for update;
  if r.id is null then raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_NOT_FOUND'; end if;
  if r.status<>'pending' then
-  if r.status=p_decision and r.reviewed_by=p_actor_id and r.review_evidence_sha256=p_evidence_sha256 then
+  if r.status=p_decision and r.reviewed_by=p_actor_id and r.review_evidence_sha256=p_evidence_sha256
+   and r.review_evidence_reference=p_evidence_reference and r.review_rationale=p_rationale then
    return query select r.id,r.status,true; return;
   end if;
   raise exception 'VIDEO_TRANSFORMATION_OPERATOR_REVIEW_ALREADY_DECIDED';
