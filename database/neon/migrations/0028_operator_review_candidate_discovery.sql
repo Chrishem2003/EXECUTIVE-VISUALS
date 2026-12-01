@@ -102,6 +102,7 @@ begin
   on review_row.receipt_id=receipt_row.id
  where receipt_row.state in ('dispatching','unknown') and receipt_row.provider_task_id is null
   and task_row.state in ('submitting','submission_unknown') and task_row.provider_task_id is null
+  and task_row.provider=receipt_row.provider and task_row.model=receipt_row.model
   and job_row.job_type='video.transform' and job_row.status in ('processing','queued','quarantined')
   and review_row.id is null
  order by job_row.updated_at desc,receipt_row.created_at desc
