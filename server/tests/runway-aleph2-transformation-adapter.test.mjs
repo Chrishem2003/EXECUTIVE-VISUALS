@@ -150,3 +150,15 @@ test("preserves the underlying Runway minimum polling interval through the Aleph
   validateOutputUrl:async()=>true});
  assert.equal(adapter.minimumPollIntervalMs,5000);
 });
+
+
+test("exposes conservative provider cancellation through the Aleph2 adapter",async()=>{
+ const {runwayAdapter}=fixture();
+ runwayAdapter.cancel=async providerTaskId=>({providerTaskId,cancellationRequested:true,accepted:true,
+  alreadyAbsent:false,refundStatus:"unknown",generationStopConfirmed:false});
+ const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true});
+ const result=await adapter.cancel({taskId:"provider-task-1"});
+ assert.equal(result.providerTaskId,"provider-task-1");
+ assert.equal(result.refundStatus,"unknown");
+ assert.equal(result.generationStopConfirmed,false);
+});
