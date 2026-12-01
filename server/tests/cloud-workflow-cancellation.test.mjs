@@ -105,3 +105,18 @@ test("workflow cancellation migration locks and terminalizes the run, queue job 
   assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_run_v1"));
   assert.ok(sql.includes("TO service_role"));
 });
+
+
+test("PostgreSQL cancellation integration fixtures cover personal and project authorization, replay and stale workers", async () => {
+  const integration = await readFile(new URL("../../scripts/workflow-state-postgres-integration.sql", import.meta.url), "utf8");
+  const bootstrap = await readFile(new URL("../../scripts/workflow-state-postgres-bootstrap.sql", import.meta.url), "utf8");
+  assert.ok(bootstrap.includes("CREATE TABLE executive_visuals.projects"));
+  assert.ok(bootstrap.includes("CREATE TABLE executive_visuals.project_members"));
+  assert.ok(bootstrap.includes("project_id uuid REFERENCES executive_visuals.projects(id)"));
+  assert.ok(integration.includes("personal workflow cancellation was not accepted"));
+  assert.ok(integration.includes("same cancellation request did not replay"));
+  assert.ok(integration.includes("stale worker lease wrote after cancellation"));
+  assert.ok(integration.includes("project viewer was allowed to cancel workflow"));
+  assert.ok(integration.includes("project editor cancellation replay was not accepted"));
+  assert.ok(integration.includes("n.status <> 'skipped'"));
+});
