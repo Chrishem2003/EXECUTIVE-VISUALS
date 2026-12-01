@@ -693,7 +693,7 @@ export function createRunwayCloudVideoAdapter({
         throw fail("Runway terminal task omitted its final cost or authoritative creation timestamp; keep the reservation unresolved.","RUNWAY_TASK_COST_NOT_READY");
       }
       const finalCost = Object.freeze({ credits: task.cost.credits });
-      const terminalEvidence = { taskId: id, cost: finalCost, createdAt: task.createdAt, provider: "runway", model: selectedModel };
+      const terminalEvidence = { id, taskId: id, cost: finalCost, createdAt: task.createdAt, provider: "runway", model: selectedModel };
       if (task.status === "FAILED") {
         return { ...terminalEvidence, status: "failed", failure: "Runway task failed.", failureCode: task.failureCode || "RUNWAY_TASK_FAILED" };
       }
