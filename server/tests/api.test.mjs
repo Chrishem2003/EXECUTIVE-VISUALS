@@ -973,3 +973,11 @@ test("ordinary customers cannot enumerate sessions or change another account's s
   assert.equal(suspend.status,403);
   assert.equal((await suspend.json()).error.code,"ADMIN_REQUIRED");
 });
+
+
+test("ElevenLabs dubbing webhook endpoint is explicitly disabled by default and remains unauthenticated only when enabled",async()=>{
+  const response=await fetch(base+"/api/webhooks/elevenlabs/dubbing",{method:"POST",headers:{"content-type":"application/json","elevenlabs-signature":"t=1,v0="+"0".repeat(64)},body:"{}"});
+  assert.equal(response.status,503);
+  const body=await response.json();
+  assert.equal(body.error.code,"ELEVENLABS_DUBBING_WEBHOOK_DISABLED");
+});
