@@ -240,7 +240,7 @@ test("FFprobe validator accepts bounded MP4 video and returns inspected stream m
       callback(null, JSON.stringify({
         format: { duration: "12.5", format_name: "mov,mp4,m4a,3gp,3g2,mj2" },
         streams: [
-          { codec_type: "video", codec_name: "h264", width: 1920, height: 1080 },
+          { codec_type: "video", codec_name: "h264", width: 1920, height: 1080, avg_frame_rate: "30/1" },
           { codec_type: "audio", codec_name: "aac" }
         ]
       }), "");
@@ -251,6 +251,7 @@ test("FFprobe validator accepts bounded MP4 video and returns inspected stream m
   assert.equal(result.mediaType, "video/mp4");
   assert.equal(result.metadata.durationSeconds, 12.5);
   assert.equal(result.metadata.width, 1920);
+  assert.equal(result.metadata.frameRate, 30);
   assert.equal(invoked.command, "/tools/ffprobe");
   assert.ok(invoked.args.includes("-show_entries"));
   assert.equal(invoked.options.shell, undefined);
