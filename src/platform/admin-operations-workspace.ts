@@ -64,6 +64,28 @@ function renderComplimentaryAccessPanel(){
  '<button type="submit" class="secondary" '+(!ready||!customers.length?'disabled':'')+'>Grant complimentary Free access</button></form></section>';
 }
 
+function renderTransformationCreditResolutionPanel(){
+ const access=state.transformationCreditHoldsAccess;
+ const holds=state.transformationCreditHolds;
+ const status=access==="ready"?"Owner AAL2 verified":"Recent owner MFA required";
+ const rows=holds.map(hold=>'<article class="admin-ops-provider"><div><b>'+esc(hold.provider)+' · '+esc(hold.model)+'</b><span class="readiness-pill warn">'+esc(hold.providerStatus)+' · customer credits held</span></div>'+
+  '<small>Job '+esc(hold.jobId)+' · task '+esc(hold.taskId)+'</small>'+
+  '<small>Provider task: '+esc(hold.providerTaskId)+'</small>'+
+  '<div class="admin-ops-status-grid"><div><span>Verified provider cost</span><b>'+money(hold.actualCostMicros)+'</b></div><div><span>Approved provider budget</span><b>'+money(hold.reservedCostMicros)+'</b></div><div><span>Budget overrun</span><b>'+money(hold.budgetOverrunMicros)+'</b></div><div><span>Customer credits reserved</span><b>'+hold.reservedCredits.toLocaleString()+'</b></div><div><span>Charge actual-cost option</span><b>'+hold.estimatedChargeCredits.toLocaleString()+' credits</b></div><div><span>Refund if charged</span><b>'+hold.estimatedRefundCredits.toLocaleString()+' credits</b></div><div><span>Current wallet balance</span><b>'+hold.availableCredits.toLocaleString()+' credits</b></div><div><span>Recorded</span><b>'+esc(date(hold.createdAt))+'</b></div></div>'+
+  '<small>Cost evidence: '+esc(hold.costEvidenceId)+'</small>'+
+  '<form data-admin-transformation-credit-resolution><input type="hidden" name="jobId" value="'+esc(hold.jobId)+'">'+
+  '<label>Resolution<select name="resolution" required><option value="">Choose a resolution</option><option value="charge_actual_cost">Charge verified provider cost · refund unused credits</option><option value="refund_all">Refund all reserved customer credits · company absorbs provider cost</option></select></label>'+
+  '<label>Audit reason<textarea name="reason" required minlength="8" maxlength="500" rows="2" placeholder="Explain why this failed task is being charged or fully refunded"></textarea></label>'+
+  '<small>Charging is capped at the customer-approved reserved credits. Any provider budget overrun remains the company\'s expense. This action is final and audited.</small>'+
+  '<button type="submit" class="secondary">Resolve customer-credit hold</button></form></article>').join("");
+ return '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">FAILED TRANSFORMATION FINANCIAL REVIEW</div><h2>Customer-credit holds</h2></div><span class="readiness-pill '+(access==="ready"?"good":"warn")+'">'+status+'</span></div>'+
+  '<p class="muted">Non-zero provider costs from failed transformations remain held until the owner explicitly decides whether to charge verified cost or refund all reserved customer credits. Zero-cost failures are refunded automatically.</p>'+
+  (state.transformationCreditHoldsMessage?'<div class="notice '+(access==="ready"?"":"warning")+'">'+esc(state.transformationCreditHoldsMessage)+'</div>':'')+
+  (state.transformationCreditResolutionMessage?'<div class="notice">'+esc(state.transformationCreditResolutionMessage)+'</div>':'')+
+  (access!=="ready"?"":holds.length?'<div class="admin-ops-provider-grid">'+rows+'</div>':'<div class="empty">No non-zero-cost failed transformation holds are awaiting resolution.</div>')+
+  '<small>Every resolution requires recent owner MFA. The provider-cost ledger remains immutable; a full customer refund does not erase the business expense.</small></section>';
+}
+
 export function renderAdminOperationsWorkspace(){
  if(!isAdminOperationsAllowed())return '<div class="notice warning">Administrator access is required to view this workspace.</div>';
  const o=state.overview;
