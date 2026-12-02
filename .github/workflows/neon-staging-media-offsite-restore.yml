@@ -12,6 +12,10 @@ on:
         description: Exact private R2 manifest object path from a successful backup receipt
         required: true
         type: string
+      restore_id:
+        description: Caller-generated UUID for this restore; retain it so an interrupted run can be recovered
+        required: true
+        type: string
       manifest_sha256:
         description: SHA-256 from the successful backup receipt
         required: true
@@ -49,6 +53,7 @@ jobs:
       MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION: ${{ inputs.allow_overwrite_existing_staging_media && 'OVERWRITE_EXISTING_STAGING_MEDIA_WITH_VERIFIED_BACKUP' || '' }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: ${{ inputs.manifest_path }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+      MEDIA_OFFSITE_RESTORE_ID: ${{ inputs.restore_id }}
       MEDIA_OFFSITE_RESTORE_OUTPUT: reports/media-offsite-restore.json
       NEON_STORAGE_BUCKET: executive-visuals-media
       R2_BACKUP_BUCKET: executive-visuals-backups
