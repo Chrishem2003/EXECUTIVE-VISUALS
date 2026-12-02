@@ -196,6 +196,7 @@ test("composes direct Runway Aleph 2.0 transformation dependencies with private 
   assert.equal(result.transformationDependencies.adapters[0].id, "runway:aleph2");
   assert.equal(typeof result.transformationDependencies.mediaIO.prepareInput, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.publish, "function");
+  assert.equal(typeof result.transformationDependencies.mediaIO.discardUnpublished, "function");
   assert.equal(typeof result.transformationDependencies.visualQa.inspect, "function");
   assert.equal(typeof result.transformationDependencies.resolveActualCost, "function");
   assert.equal(typeof result.transformationDependencies.preflight, "function");
