@@ -119,6 +119,17 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       }
       return Object.freeze({jobId:row.job_id,status:row.status,replayed:row.replayed});
     },
+    async getFinancialSettlementContext({runId,ownerId}={}){
+      requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");
+      const result=await query("select executive_visuals.get_workflow_financial_settlement_context_v1($1::uuid,$2::uuid) as context",[runId,ownerId]);
+      const context=result.rows?.[0]?.context;
+      if(context===null||context===undefined)return null;
+      if(!object(context)||context.runId!==runId||context.ownerId!==ownerId||!HASH.test(String(context.quoteHash||""))||
+        !HASH.test(String(context.snapshotHash||""))||!Array.isArray(context.providerBudgetReservations)||!Array.isArray(context.providerReservations)){
+        throw fail("Neon workflow financial context returned an invalid snapshot.","NEON_WORKFLOW_INVALID_FINANCIAL_CONTEXT");
+      }
+      return Object.freeze(context);
+    },
     async finalizeFinancials({jobId,ownerId,workerId,leaseToken,runId,status,actualCredits,providerEvidence,output=null,error=null}={}){
       requiredId(jobId,"Job ID");requiredId(ownerId,"Owner ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");
       requiredText(workerId,"Worker ID",128);
