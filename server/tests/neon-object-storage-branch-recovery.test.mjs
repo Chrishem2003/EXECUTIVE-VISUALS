@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
-  APPROVED_OBJECT_RECOVERY_TARGET,
   runNeonObjectStorageBranchRecoveryDrill,
   validateNeonObjectRecoveryEnvironment
 } from "../../scripts/run-neon-object-storage-branch-recovery-drill.mjs";
@@ -21,31 +21,31 @@ const env = Object.freeze({
 const projectId = env.NEON_PROJECT_ID;
 const parentId = env.NEON_PARENT_BRANCH_ID;
 const projectPath = "/projects/" + projectId;
-const parentEndpoint = "https://" + parentId + ".storage.c-9.us-east-2.aws.neon.tech";
 
 function json(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return body; } };
 }
-function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = false, deleteChildFails = false, storageDoesNotInherit = false, storageNotReadyFirst = false } = {}) {
-  const branches = new Map([[parentId, {
-    id: parentId, name: "staging", parent_id: null, default: true, current_state: "ready"
-  }], ["br-legacy-test-000001", {
-    id: "br-legacy-test-000001", name: "migration-validation-0012-0013",
-    parent_id: parentId, default: false, current_state: "ready"
-  }]]);
+function fixture(options = {}) {
+  const { publicBucket = false, computeOnSeed = false, postAmbiguous = false,
+    deleteChildFails = false, storageDoesNotInherit = false, storageNotReadyFirst = false } = options;
+  const branches = new Map([
+    [parentId, { id: parentId, name: "staging", parent_id: null, default: true, current_state: "ready" }],
+    ["br-legacy-test-000001", { id: "br-legacy-test-000001", name: "migration-validation", parent_id: parentId, default: false, current_state: "ready" }]
+  ]);
   const objects = new Map([[parentId, new Map()]]);
   const calls = [];
-  const branchIds = [];\n  let storageReads = 0;
-  const fetchImpl = async (url, options = {}) => {
+  const branchIds = [];
+  const storageReads = new Map();
+  const fetchImpl = async (url, requestOptions = {}) => {
     const parsed = new URL(url);
     const path = parsed.pathname.replace("/api/v2", "");
-    const method = options.method || "GET";
-    calls.push({ method, path, body: options.body ? JSON.parse(options.body) : null });
-    if (options.headers?.authorization !== "Bearer " + env.NEON_API_KEY) return json({}, 401);
+    const method = requestOptions.method || "GET";
+    calls.push({ method, path, body: requestOptions.body ? JSON.parse(requestOptions.body) : null });
+    if (requestOptions.headers?.authorization !== "Bearer " + env.NEON_API_KEY) return json({}, 401);
     if (path === projectPath && method === "GET") return json({ project: { id: projectId, region_id: "aws-us-east-2" } });
-    if (path === projectPath + "/branches?limit=100" && method === "GET") return json({ branches: [...branches.values()] });
+    if (path === projectPath + "/branches" && method === "GET") return json({ branches: [...branches.values()] });
     if (path === projectPath + "/branches" && method === "POST") {
-      const body = JSON.parse(options.body).branch;
+      const body = JSON.parse(requestOptions.body).branch;
       const id = body.parent_id === parentId ? "br-seed-test-000001" : "br-child-test-000001";
       const item = { id, name: body.name, parent_id: body.parent_id, default: false, current_state: "ready" };
       branches.set(id, item);
@@ -55,23 +55,31 @@ function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = 
       if (postAmbiguous) throw Object.assign(new Error("socket reset after POST"), { code: "ECONNRESET" });
       return json({ branch: item }, 201);
     }
-    const branchMatch = path.match(/^\/projects\/[^/]+\/branches\/([^/]+)(?:\/(storage|buckets|endpoints))?$/);
-    if (branchMatch) {
-      const id = decodeURIComponent(branchMatch[1]);
-      const sub = branchMatch[2] || "";
+    const match = path.match(/^\/projects\/[^/]+\/branches\/([^/]+)(?:\/(storage|buckets|endpoints))?$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      const sub = match[2] || "";
       if (method === "GET" && !sub) return branches.has(id) ? json({ branch: branches.get(id) }) : json({}, 404);
-      if (method === "GET" && sub === "storage") {\n        storageReads += 1;\n        if (storageNotReadyFirst && id !== parentId && storageReads === 2) return json({}, 404);\n        return json({
-        enabled: true,
-        s3_endpoint: "https://" + id + ".storage.c-9.us-east-2.aws.neon.tech",
-        region: "us-east-2",
-        force_path_style: true
-      });
+      if (method === "GET" && sub === "storage") {
+        const count = (storageReads.get(id) || 0) + 1;
+        storageReads.set(id, count);
+        if (storageNotReadyFirst && id !== parentId && count === 1) return json({}, 404);
+        return json({
+          enabled: true,
+          s3_endpoint: "https://" + id + ".storage.c-9.us-east-2.aws.neon.tech",
+          region: "us-east-2",
+          force_path_style: true
+        });
+      }
       if (method === "GET" && sub === "buckets") return json({ buckets: [{
         name: "executive-visuals-media", access_level: publicBucket ? "public_read" : "private"
       }] });
-      if (method === "GET" && sub === "endpoints") return json({ endpoints: computeOnSeed && id === "br-seed-test-000001" ? [{ id: "ep-unexpected" }] : [] });
+      if (method === "GET" && sub === "endpoints") return json({
+        endpoints: computeOnSeed && id === "br-seed-test-000001" ? [{ id: "ep-unexpected" }] : []
+      });
       if (method === "DELETE" && !sub) {
         if (deleteChildFails && id === "br-child-test-000001") return json({}, 500);
+        if ([...branches.values()].some(item => item.parent_id === id)) return json({}, 409);
         branches.delete(id);
         objects.delete(id);
         return json({}, 200);
@@ -94,7 +102,7 @@ function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = 
       async verifyObject(path, expected) {
         const item = store.get(path);
         if (!item) throw Object.assign(new Error("object not found"), { status: 404, code: "NEON_STORAGE_HTTP_404" });
-        const sha256 = (await import("node:crypto")).createHash("sha256").update(item.bytes).digest("hex");
+        const sha256 = createHash("sha256").update(item.bytes).digest("hex");
         if (item.bytes.length !== expected.expectedSize || sha256 !== expected.expectedSha256 || item.contentType !== expected.contentType) {
           throw Object.assign(new Error("object mismatch"), { code: "NEON_OBJECT_CHECKSUM_MISMATCH" });
         }
@@ -106,8 +114,12 @@ function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = 
   return { fetchImpl, storageFactory, branches, objects, calls, branchIds };
 }
 const run = options => runNeonObjectStorageBranchRecoveryDrill({
-  env, now: () => new Date("2026-12-02T12:00:00.000Z"), sleep: async () => {},
-  maxWaitMs: 100, pollIntervalMs: 1, ...options
+  env,
+  now: () => new Date("2026-12-02T12:00:00.000Z"),
+  sleep: async () => {},
+  maxWaitMs: 100,
+  pollIntervalMs: 1,
+  ...options
 });
 
 test("requires explicit approval and exact staging project, parent, bucket and storage credentials", () => {
@@ -125,7 +137,7 @@ test("requires explicit approval and exact staging project, parent, bucket and s
   ]) assert.throws(() => validateNeonObjectRecoveryEnvironment({ ...env, ...patch }));
 });
 
-test("creates two no-compute branches and proves inherited objects, child tombstones and writes are isolated", async () => {
+test("creates two no-compute branches and proves inherited objects, tombstones and writes are isolated", async () => {
   const h = fixture();
   const report = await run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory });
   assert.equal(report.status, "branchable_object_storage_recovery_passed");
@@ -146,8 +158,7 @@ test("creates two no-compute branches and proves inherited objects, child tombst
   assert.equal(h.calls.filter(call => call.method === "DELETE" && call.path.includes("/branches/")).length, 2);
 });
 
-
-test("waits for branchable Object Storage registration after the branch becomes ready", async () => {
+test("waits for branchable Object Storage registration after branch readiness", async () => {
   const h = fixture({ storageNotReadyFirst: true });
   const report = await run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory });
   assert.equal(report.status, "branchable_object_storage_recovery_passed");
@@ -155,7 +166,7 @@ test("waits for branchable Object Storage registration after the branch becomes 
   assert.ok(h.calls.some(call => call.path.endsWith("/storage")));
 });
 
-test("reconciles an ambiguous non-idempotent branch-create response without retrying POST", async () => {
+test("reconciles an ambiguous branch-create response without retrying non-idempotent POST", async () => {
   const h = fixture({ postAmbiguous: true });
   const report = await run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory });
   assert.equal(report.status, "branchable_object_storage_recovery_passed");
@@ -173,7 +184,7 @@ test("refuses public buckets before creating any disposable branch", async () =>
   assert.equal(h.branchIds.length, 0);
 });
 
-test("refuses to exceed the conservative free-plan branch ceiling before creation", async () => {
+test("refuses to exceed the conservative ten-branch ceiling before creation", async () => {
   const h = fixture();
   for (let index = 0; index < 8; index += 1) {
     const id = "br-extra-test-" + String(index).padStart(6, "0");
