@@ -53,15 +53,32 @@ export function createNeonWorkflowExecutionApplication({
     }
     if(!UUID.test(String(projectId||"")))return {status:422,body:{error:{code:"WORKFLOW_PROJECT_REQUIRED",message:"Durable workflow execution requires a canonical project identity."}}};
     if(!await allowed(authorizeProjectWrite,{actorId,projectId}))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
+    try{validateSnapshot({snapshot,snapshotHash,nodes});}
+    catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
+    if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
+    try{
+      if(typeof repository.getFinancialQuote==="function"){
+        const existingQuote=await repository.getFinancialQuote({runId,ownerId:actorId});
+        if(existingQuote){
+          const existingExecution=await repository.get({runId,ownerId:actorId});
+          if(existingQuote.workflowId!==workflowId||existingQuote.projectId!==projectId||
+            existingQuote.snapshotHash!==snapshotHash||Number(existingQuote.quoteSnapshot?.revision)!==revision){
+            return {status:409,body:{error:{code:"WORKFLOW_RUN_IDEMPOTENCY_CONFLICT",message:"This run ID is already bound to a different immutable workflow snapshot or financial quote."}}};
+          }
+          return {status:200,body:{runId,jobId:existingQuote.jobId,status:existingExecution.run.status,
+            snapshotHash,quoteHash:existingQuote.quoteHash,providerReservationCount:Number(existingQuote.providerReservationCount),
+            availableCredits:Number(existingQuote.availableCredits),idempotentReplay:true,backend:"neon-postgres"}};
+        }
+      }
+    }catch(error){
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_QUOTE_LOOKUP_FAILED",message:"Existing workflow financial admission could not be verified. No duplicate job was queued."}}};
+    }
     if(await isDispatchReady()!==true){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
     }
     if(typeof quoteWorkflow!=="function"){
       return {status:503,body:{error:{code:"WORKFLOW_FINANCIAL_QUOTING_NOT_READY",message:"Workflow creation is disabled until the server-side financial quote and provider budget approval service is configured. No job was queued."}}};
     }
-    try{validateSnapshot({snapshot,snapshotHash,nodes});}
-    catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
-    if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
     try{
       const financial=await quoteWorkflow({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes});
       if(!financial||!financial.quote||!Array.isArray(financial.providerReservations)){
