@@ -1,0 +1,61 @@
+name: Neon staging PITR branch rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_create_and_delete_disposable_branch:
+        description: Approve creating and deleting exactly one disposable branch in the isolated Neon staging project
+        required: true
+        type: boolean
+        default: false
+      restore_point_utc:
+        description: Historical UTC restore point, RFC 3339 (must be within current staging history retention)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-staging-pitr-branch-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  pitr-rehearsal:
+    if: inputs.confirm_create_and_delete_disposable_branch == true && github.ref == 'refs/heads/feat/batch-231-neon-pitr-recovery-drill'
+    name: Rehearse historical PITR branch creation and cleanup (staging)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: staging
+    env:
+      NEON_PITR_REHEARSAL_ENABLED: "true"
+      NEON_PITR_REHEARSAL_CONFIRMATION: CREATE_AND_DELETE_ONE_DISPOSABLE_STAGING_BRANCH
+      NEON_PITR_PROJECT_ID: hidden-boat-85273783
+      NEON_PITR_PARENT_BRANCH_ID: br-rapid-cherry-bemy096c
+      NEON_PITR_REGION: aws-us-east-2
+      NEON_PITR_REHEARSAL_TIMESTAMP: ${{ inputs.restore_point_utc }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PITR_REHEARSAL_OUTPUT: reports/neon-pitr-rehearsal.json
+    steps:
+      - name: Check out the explicitly selected rehearsal branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run confirmed compute-free PITR branch rehearsal
+        run: npm run rehearsal:neon-pitr
+      - name: Upload PITR rehearsal evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-staging-pitr-rehearsal
+          path: reports/neon-pitr-rehearsal.json
+          if-no-files-found: warn
+          retention-days: 30
