@@ -10,19 +10,21 @@ const projectId="423e4567-e89b-42d3-a456-426614174000";
 const lease="523e4567-e89b-42d3-a456-426614174000";
 const hash="a".repeat(64);
 const snapshot={nodes:[{id:"prompt",kind:"prompt"}],edges:[]};
+const quote={quoteHash:"b".repeat(64),snapshotHash:hash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"};
+const providerReservations=[{nodeId:"prompt",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"c".repeat(64),approvalId:projectId,reservedAmount:1.25}];
 
 test("creates one durable Neon execution and validates the database receipt",async()=>{
  let call;
- const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false}]};}}});
- assert.deepEqual(await repository.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,nodes:[{nodeId:"prompt"}]}),
- {runId,jobId:id,status:"queued",replayed:false});
- assert.match(call.sql,/create_workflow_execution_v1/);
- assert.deepEqual(call.values,[runId,workflowId,id,projectId,2,hash,JSON.stringify(snapshot),JSON.stringify([{nodeId:"prompt",status:"pending"}]),3]);
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false,quote_hash:quote.quoteHash,credit_reservation_id:projectId,provider_reservation_count:1,available_credits:"400"}]};}}});
+ assert.deepEqual(await repository.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,nodes:[{nodeId:"prompt"}],quote,providerReservations}),
+ {runId,jobId:id,status:"queued",replayed:false,quoteHash:quote.quoteHash,creditReservationId:projectId,providerReservationCount:1,availableCredits:400});
+ assert.match(call.sql,/create_workflow_execution_financial_v1/);
+ assert.deepEqual(call.values,[runId,workflowId,id,projectId,2,hash,JSON.stringify(snapshot),JSON.stringify([{nodeId:"prompt",status:"pending"}]),JSON.stringify(quote),JSON.stringify([{...providerReservations[0],reservedAmount:"1.250000"}]),3]);
 });
 
 test("creation enforces UUIDs, hashes, bounded immutable snapshots and unique initial nodes",async()=>{
  let calls=0;const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
- const base={runId,workflowId,ownerId:id,revision:1,snapshotHash:hash,snapshot,nodes:[{nodeId:"n1"}]};
+ const base={runId,workflowId,ownerId:id,revision:1,snapshotHash:hash,snapshot,nodes:[{nodeId:"n1"}],quote,providerReservations:[{...providerReservations[0],nodeId:"n1"}]};
  await assert.rejects(repository.create({...base,ownerId:"bad"}),/UUID/);
  await assert.rejects(repository.create({...base,snapshotHash:"bad"}),/SHA-256/);
  await assert.rejects(repository.create({...base,snapshot:[]}),/JSON object/);
