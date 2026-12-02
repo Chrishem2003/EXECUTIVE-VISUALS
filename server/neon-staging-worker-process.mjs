@@ -6,6 +6,8 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
+import { createCloudProjectRepository } from "./cloud-projects.mjs";
+import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
@@ -28,7 +30,9 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
-  createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
+  createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({
+    assets: context.workflowAssets, storage: context.storage, workspaceDocuments: context.workspaceDocuments
+  }),
   createRuntime = createNeonStagingRuntime
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
@@ -93,6 +97,28 @@ export async function startNeonStagingWorkerProcess({
       !provider.storage || typeof provider.authorizeJob !== "function") {
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
   }
+  let workspaceDocuments = null;
+  if (workerEnv.CLOUD_PROJECTS_POSTGRES_ENABLED === "true") {
+    const supabaseServerKey = resolveSupabaseServerKey(workerEnv);
+    if (!workerEnv.SUPABASE_URL || !supabaseServerKey) {
+      throw new Error("Durable Neon workspace context requires SUPABASE_URL and a server-only Supabase key.");
+    }
+    let projectRepository = null;
+    projectRepository = createCloudProjectRepository({
+      url: workerEnv.SUPABASE_URL,
+      serviceRoleKey: supabaseServerKey,
+      fetchImpl,
+      authorize: async ({ ownerId, projectId, action }) => {
+        const access = await projectRepository.getAccess({ ownerId, projectId });
+        return Boolean(access && (action === "read" || ["owner", "editor"].includes(access.accessRole)));
+      }
+    });
+    const workspaceReadiness = await projectRepository.checkReadiness();
+    if (workspaceReadiness?.ready !== true) {
+      throw new Error("Durable Supabase workspace repository failed its readiness check.");
+    }
+    workspaceDocuments = projectRepository;
+  }
   let runtime = null;
   let closed = false;
   let shutdownPromise = null;
@@ -103,7 +129,7 @@ export async function startNeonStagingWorkerProcess({
       throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor factory; no workflow jobs will be claimed.");
     }
     runtime = await createRuntime({
-      env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
+      env: workerEnv, Pool, storage: provider.storage, includeStorage: true, workspaceDocuments,
       createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
         ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
         : null,
