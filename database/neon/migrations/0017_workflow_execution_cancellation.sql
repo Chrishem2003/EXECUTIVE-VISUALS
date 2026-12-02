@@ -164,6 +164,137 @@ BEGIN
 END;
 $function$;
 
+-- Close worker/API races after a cancellation request. These replacement RPCs keep
+-- the original job -> run -> node lock order and existing role grants.
+CREATE OR REPLACE FUNCTION executive_visuals.set_workflow_run_state_v1(
+  p_job_id uuid,p_worker_id text,p_lease_token uuid,p_run_id uuid,p_status text,p_error jsonb DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+DECLARE v_job executive_visuals.jobs%ROWTYPE; v_run executive_visuals.workflow_runs%ROWTYPE;
+  v_job_status text; v_finished timestamptz;
+BEGIN
+  IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
+    OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
+    OR p_status IS NULL OR p_status NOT IN ('running','awaiting_approval','completed','partial','failed','blocked','cancelled')
+    OR (p_error IS NOT NULL AND jsonb_typeof(p_error)<>'object') THEN
+    RAISE EXCEPTION 'WORKFLOW_STATE_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_job FROM executive_visuals.jobs
+  WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+    AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+  FOR UPDATE;
+  IF NOT FOUND OR v_job.job_type<>'workflow.execute'
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN false; END IF;
+  -- Once cancellation is requested, only the lease holder may finalize it.
+  IF v_job.cancel_requested_at IS NOT NULL AND p_status<>'cancelled' THEN RETURN false; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF NOT (
+    (v_run.status='queued' AND p_status IN ('running','blocked','failed','cancelled'))
+    OR (v_run.status='running' AND p_status IN ('awaiting_approval','completed','partial','failed','blocked','cancelled'))
+    OR (v_run.status='blocked' AND p_status IN ('running','awaiting_approval','failed','cancelled'))
+    OR (v_run.status='awaiting_approval' AND p_status IN ('running','blocked','failed','cancelled'))
+    OR (v_run.status='partial' AND p_status IN ('running','failed','cancelled'))
+    OR (v_run.status='failed' AND p_status IN ('running','cancelled'))
+    OR v_run.status=p_status
+  ) THEN RAISE EXCEPTION 'WORKFLOW_STATE_TRANSITION_INVALID' USING ERRCODE='22023'; END IF;
+
+  UPDATE executive_visuals.workflow_runs SET status=p_status,error=p_error,updated_at=clock_timestamp(),
+    completed_at=CASE WHEN p_status IN ('completed','partial','failed','blocked','cancelled') THEN clock_timestamp() ELSE NULL END
+  WHERE id=p_run_id AND job_id=p_job_id;
+  INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
+  VALUES(p_job_id,v_job.owner_id,'workflow.run.status',
+    jsonb_build_object('runId',p_run_id,'fromStatus',v_run.status,'toStatus',p_status)
+    || CASE WHEN p_error IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('error',p_error) END);
+
+  IF p_status IN ('completed','partial','failed','blocked','cancelled','awaiting_approval') THEN
+    v_job_status:=CASE p_status WHEN 'completed' THEN 'succeeded' WHEN 'partial' THEN 'partial'
+      WHEN 'failed' THEN 'failed' WHEN 'blocked' THEN 'blocked' WHEN 'awaiting_approval' THEN 'blocked' ELSE 'cancelled' END;
+    v_finished:=clock_timestamp();
+    UPDATE executive_visuals.jobs SET status=v_job_status,
+      progress=CASE WHEN p_status='completed' THEN 100 ELSE progress END,
+      output=jsonb_build_object('runId',p_run_id,'status',p_status),error=p_error,
+      updated_at=v_finished,completed_at=v_finished,lease_owner=NULL,lease_token=NULL,
+      lease_expires_at=NULL,lease_heartbeat_at=NULL
+    WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+      AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp();
+    IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_STATE_LEASE_LOST_DURING_FINALIZE' USING ERRCODE='40001'; END IF;
+    INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
+    VALUES(p_job_id,v_job.owner_id,'job.finished',jsonb_build_object('status',v_job_status,'workflowRunId',p_run_id));
+  END IF;
+  RETURN true;
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION executive_visuals.set_workflow_node_state_v1(
+  p_job_id uuid,p_worker_id text,p_lease_token uuid,p_run_id uuid,p_node_id text,
+  p_expected_status text,p_status text,p_attempt integer,
+  p_input jsonb DEFAULT NULL,p_output jsonb DEFAULT NULL,p_error jsonb DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+DECLARE v_job executive_visuals.jobs%ROWTYPE; v_run executive_visuals.workflow_runs%ROWTYPE;
+  v_node executive_visuals.workflow_node_runs%ROWTYPE;
+BEGIN
+  IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
+    OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
+    OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
+    OR p_expected_status IS NULL OR p_expected_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
+    OR p_status IS NULL OR p_status NOT IN ('pending','running','completed','failed','blocked','awaiting_approval','skipped')
+    OR p_attempt IS NULL OR p_attempt NOT BETWEEN 0 AND 1000
+    OR (p_input IS NOT NULL AND jsonb_typeof(p_input)<>'object')
+    OR (p_output IS NOT NULL AND jsonb_typeof(p_output)<>'object')
+    OR (p_error IS NOT NULL AND jsonb_typeof(p_error)<>'object') THEN
+    RAISE EXCEPTION 'WORKFLOW_NODE_STATE_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_job FROM executive_visuals.jobs
+  WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+    AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+  FOR UPDATE;
+  IF NOT FOUND OR v_job.job_type<>'workflow.execute'
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN false; END IF;
+  -- After cancellation, permit only the active node's completed/skipped checkpoint.
+  -- Pending nodes cannot start and failed/approval transitions cannot outrun cancellation.
+  IF v_job.cancel_requested_at IS NOT NULL
+    AND NOT (p_expected_status='running' AND p_status IN ('completed','skipped')) THEN RETURN false; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id
+    AND status IN ('queued','running','blocked','awaiting_approval') FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  SELECT * INTO v_node FROM executive_visuals.workflow_node_runs
+  WHERE run_id=p_run_id AND node_id=p_node_id FOR UPDATE;
+  IF NOT FOUND OR v_node.status<>p_expected_status OR p_attempt<v_node.attempt THEN RETURN false; END IF;
+  IF NOT (
+    (p_expected_status='pending' AND p_status IN ('running','skipped','blocked','failed','awaiting_approval'))
+    OR (p_expected_status='running' AND p_status IN ('completed','failed','blocked','awaiting_approval','skipped','running'))
+    OR (p_expected_status='blocked' AND p_status IN ('running','failed','skipped'))
+    OR (p_expected_status='awaiting_approval' AND p_status IN ('running','blocked','skipped'))
+    OR (p_expected_status='failed' AND p_status IN ('running','failed'))
+    OR p_expected_status=p_status
+  ) THEN RAISE EXCEPTION 'WORKFLOW_NODE_STATE_TRANSITION_INVALID' USING ERRCODE='22023'; END IF;
+  UPDATE executive_visuals.workflow_node_runs SET status=p_status,attempt=p_attempt,
+    input=coalesce(p_input,input),output=p_output,error=p_error,
+    started_at=CASE WHEN p_status='running' THEN coalesce(started_at,clock_timestamp()) ELSE started_at END,
+    completed_at=CASE WHEN p_status IN ('completed','failed','blocked','skipped') THEN clock_timestamp() ELSE NULL END
+  WHERE run_id=p_run_id AND node_id=p_node_id AND status=p_expected_status;
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
+  VALUES(p_job_id,v_job.owner_id,'workflow.node.status',
+    jsonb_build_object('runId',p_run_id,'nodeId',p_node_id,'fromStatus',p_expected_status,'toStatus',p_status,'attempt',p_attempt));
+  RETURN true;
+END;
+$function$;
+
+
 REVOKE ALL ON TABLE executive_visuals.workflow_cancellation_requests FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text) TO executive_visuals_api_login;
