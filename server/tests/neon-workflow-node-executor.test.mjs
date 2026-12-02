@@ -210,3 +210,13 @@ test("checks documented voice consent before any governed audio provider call",a
   error=>error.code==="IDENTITY_PERMISSION_REQUIRED");
  assert.equal(calls,0);
 });
+
+test("quarantines shot continuity references that fail private object integrity",async()=>{
+ let quarantine;
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments,assets:{
+  async get(){return asset;},async quarantine(input){quarantine=input;}
+ },storage:{async verifyObject(){throw Object.assign(new Error("hash mismatch"),{code:"NEON_OBJECT_SHA256_MISMATCH"});}}});
+ await assert.rejects(()=>execute({node:{id:"continuity-1",kind:"shot.continuity",config:{shotId:"shot-1",prompt:"Frame"},outputs:[{id:"prompt"}]},job,run}),
+  error=>error.code==="SHOT_REFERENCE_INTEGRITY_FAILED"&&error.blocked===true);
+ assert.deepEqual(quarantine,{assetId,ownerId,projectId,reason:"NEON_OBJECT_SHA256_MISMATCH"});
+});
