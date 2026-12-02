@@ -599,8 +599,8 @@ test("restore runner writes a sanitized failure receipt when the restore fails",
 
 test("interrupted restore recovery requires the exact private staging and offsite journal receipts", () => {
   const env = {
-    NEON_STORAGE_ENDPOINT: "https://storage.example.test", NEON_STORAGE_REGION: "aws-us-east-2",
-    NEON_STORAGE_ACCESS_KEY_ID: "neon-access-key", NEON_STORAGE_SECRET_ACCESS_KEY: "n".repeat(32),
+    NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.hidden-boat-85273783.us-east-2.aws.neon.tech", NEON_STORAGE_REGION: "us-east-2",
+    NEON_STORAGE_ACCESS_KEY_ID: "nak_live_abcdefgh", NEON_STORAGE_SECRET_ACCESS_KEY: "nsk_live_abcdefgh",
     NEON_STORAGE_BUCKET: "executive-visuals-media", R2_ACCOUNT_ID: "a".repeat(32),
     R2_ACCESS_KEY_ID: "r".repeat(20), R2_SECRET_ACCESS_KEY: "r".repeat(40),
     R2_BACKUP_BUCKET: "executive-visuals-backups",
