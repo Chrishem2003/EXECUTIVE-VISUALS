@@ -24,7 +24,7 @@ test("composes durable workflow execution storage but never advertises dispatch 
  assert.equal(typeof runtime.workflowExecutions.setRunState,"function");
  assert.equal(typeof runtime.workflowExecutions.setNodeState,"function");
  const status=await runtime.checkReadiness();
- assert.equal(status.workflowExecution.storageReady,true);
+ assert.equal(status.workflowExecution.storageReady,true,JSON.stringify(status.workflowExecution.repository));
  assert.equal(status.workflowExecution.runtimeReady,false);
  assert.equal(status.workflowExecution.dispatchReady,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
