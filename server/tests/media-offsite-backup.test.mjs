@@ -501,9 +501,11 @@ test("backup workflow is manual, protected, bounded and scoped to the dedicated 
 test("persists a verified write-ahead journal offsite before the first destination mutation", async () => {
   const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
   const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
-  const backupReceipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const recoveryPointId = randomUUID();
+  const backupReceipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), recoveryPointId, now: clock });
   const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: backupReceipt.manifestPath, expectedSha256: backupReceipt.manifestSha256 });
   const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
+  const recoveryPointId = randomUUID();
   const restoreId = randomUUID();
   const expectedJournalPath = restoreId + "/" + manifest.backupId + "/restore-journal.json";
   const upload = destination.uploadFile.bind(destination);
@@ -513,12 +515,13 @@ test("persists a verified write-ahead journal offsite before the first destinati
     assert.ok(stored, "durable journal must exist before destination upload");
     const journal = JSON.parse(stored.bytes.toString("utf8"));
     assert.equal(journal.status, "publishing");
+    assert.equal(journal.recoveryPointId, recoveryPointId);
     assert.equal(journal.entries[0].state, "write_intent");
     journalObservedBeforeWrite = true;
     return upload(...args);
   };
   const receipt = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest, restoreId, now: clock,
-    manifestSha256: backupReceipt.manifestSha256 });
+    manifestSha256: backupReceipt.manifestSha256, expectedRecoveryPointId: recoveryPointId });
   assert.equal(journalObservedBeforeWrite, true);
   assert.equal(receipt.journalPath, expectedJournalPath);
   assert.match(receipt.journalSha256, /^[a-f0-9]{64}$/);
