@@ -266,6 +266,50 @@ export function createCloudflareR2Storage({
       return { bucket: bucketName, path: objectPath, size: file.size, sha256: file.sha256, contentType };
     },
 
+    async listObjects({ maxObjects = 100000, signal = null } = {}) {
+      if (!Number.isInteger(maxObjects) || maxObjects < 1 || maxObjects > 100000) {
+        throw new Error("R2 object inventory limit must be between 1 and 100000.");
+      }
+      const objects = [];
+      let continuationToken = null;
+      do {
+        const query = new Map([
+          ["list-type", "2"],
+          ["max-keys", "1000"],
+          ["encoding-type", "url"]
+        ]);
+        if (continuationToken) query.set("continuation-token", continuationToken);
+        const response = await request("GET", base + bucketPath, { query, signal });
+        const xml = await response.text();
+        if (typeof xml !== "string" || !xml.includes("<ListBucketResult")) {
+          throw new Error("R2 returned an invalid ListObjectsV2 response.");
+        }
+        const blocks = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(match => match[1]);
+        for (const block of blocks) {
+          const encodedKey = xmlTag(block, "Key");
+          const size = Number(xmlTag(block, "Size"));
+          if (!encodedKey || !Number.isSafeInteger(size) || size < 1 || size > maxBytes) {
+            throw new Error("R2 inventory contains an invalid or unsupported object.");
+          }
+          const key = decodeObjectKey(encodedKey);
+          safeObjectPath(key);
+          objects.push({
+            path: key,
+            size,
+            etag: String(xmlTag(block, "ETag") || "").replace(/^"|"$/g, ""),
+            lastModified: xmlTag(block, "LastModified")
+          });
+          if (objects.length > maxObjects) {
+            throw Object.assign(new Error("R2 inventory exceeds the configured object limit."), { code: "R2_STORAGE_INVENTORY_LIMIT" });
+          }
+        }
+        const truncated = xmlTag(xml, "IsTruncated") === "true";
+        continuationToken = truncated ? xmlTag(xml, "NextContinuationToken") : null;
+        if (truncated && !continuationToken) throw new Error("R2 omitted its ListObjectsV2 continuation token.");
+      } while (continuationToken);
+      return objects;
+    },
+
     async headObject(objectPath) {
       const path = safeObjectPath(objectPath);
       const response = await request("HEAD", objectUrl(path), { acceptNotFound: true });
