@@ -141,7 +141,8 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       if(Buffer.byteLength(JSON.stringify(safe),"utf8")>8000)throw new Error("Workflow usage record exceeds the 8 KiB limit.");
       const result=await query("select * from executive_visuals.record_workflow_usage_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7::jsonb)",[jobId,workerId,leaseToken,runId,nodeId,idempotencyKey,JSON.stringify(safe)]);
       const row=result.rows?.[0];
-      if(!row||!UUID.test(String(row.event_id||""))||typeof row.replayed!=="boolean")throw fail("Neon workflow usage recording returned an invalid receipt.","NEON_WORKFLOW_INVALID_USAGE_RECEIPT");
+      if(!row)throw fail("Workflow usage was not recorded because the active lease or running node could not be verified.","WORKFLOW_LEASE_LOST");
+      if(!UUID.test(String(row.event_id||""))||typeof row.replayed!=="boolean")throw fail("Neon workflow usage recording returned an invalid receipt.","NEON_WORKFLOW_INVALID_USAGE_RECEIPT");
       return Object.freeze({eventId:row.event_id,replayed:row.replayed});
     },
     async checkReadiness(){
