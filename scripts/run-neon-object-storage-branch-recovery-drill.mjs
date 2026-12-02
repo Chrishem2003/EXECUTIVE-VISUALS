@@ -391,7 +391,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
   report.cleanupConfirmed = cleanupErrors.length === 0 && pendingBranchSpecs.length === 0 && branches.every(record => report.cleanup.some(item => item.branchId === record.id && item.confirmed === true));
   if (operationErrorCode || cleanupErrors.length || pendingBranchSpecs.length || report.orphanedBranches?.length || report.status !== "branchable_object_storage_recovery_passed") {
     report.status = cleanupErrors.length || pendingBranchSpecs.length || report.orphanedBranches?.length ? "failed_cleanup_unconfirmed" : "failed";
-    const error = new Error("Neon branchable Object Storage recovery drill did not pass all isolation and cleanup checks.");
+    const diagnostic = { operationErrorCode, cleanupErrorCount: cleanupErrors.length, reportErrors: report.errors, reportStatus: report.status, createdBranchCount: branches.length, orphanedBranchCount: report.orphanedBranches?.length || 0 };\n    const error = new Error("Neon branchable Object Storage recovery drill did not pass all isolation and cleanup checks: " + JSON.stringify(diagnostic));
     error.code = cleanupErrors[0] || operationErrorCode || "NEON_OBJECT_RECOVERY_DRILL_INCOMPLETE";
     error.report = report;
     throw error;
