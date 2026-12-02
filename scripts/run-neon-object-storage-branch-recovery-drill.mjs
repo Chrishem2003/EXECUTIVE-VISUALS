@@ -196,7 +196,17 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
       report.computeEndpointsCreated = true;
       throw new Error("Neon unexpectedly created compute for a no-compute Object Storage rehearsal branch.");
     }
-    const storagePayload = await request("GET", projectPath + "/branches/" + encodeURIComponent(record.id) + "/storage", null, "branch storage inspection");
+    const storageDeadline = Date.now() + maxWaitMs;
+    let storagePayload = null;
+    while (true) {
+      try {
+        storagePayload = await request("GET", projectPath + "/branches/" + encodeURIComponent(record.id) + "/storage", null, "branch storage inspection");
+        break;
+      } catch (error) {
+        if (error?.status !== 404 || Date.now() >= storageDeadline) throw error;
+        await sleep(Math.min(pollIntervalMs, Math.max(1, storageDeadline - Date.now())));
+      }
+    }
     if (storagePayload?.enabled !== true || storagePayload.region !== target.storageRegion || typeof storagePayload.s3_endpoint !== "string") {
       throw new Error("Neon Object Storage is not enabled on the disposable branch.");
     }
@@ -323,13 +333,18 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     report.errors.push(operationErrorCode);
   } finally {
     for (const record of [...branches].reverse()) await cleanupBranch(record);
-    try {
-      const inventory = await listBranches();
-      report.branchCountAfterCleanup = inventory.length;
-      report.orphanedBranches = branches.filter(record => inventory.some(item => item?.id === record.id)).map(record => ({ id: record.id, name: record.name }));
-    } catch (error) {
-      cleanupErrors.push(safeCode(error, "NEON_OBJECT_RECOVERY_INVENTORY_FAILED"));
-      report.errors.push("NEON_OBJECT_RECOVERY_FINAL_INVENTORY_FAILED");
+    if (branches.length === 0) {
+      report.branchCountAfterCleanup = report.branchCountBefore;
+      report.orphanedBranches = [];
+    } else {
+      try {
+        const inventory = await listBranches();
+        report.branchCountAfterCleanup = inventory.length;
+        report.orphanedBranches = branches.filter(record => inventory.some(item => item?.id === record.id)).map(record => ({ id: record.id, name: record.name }));
+      } catch (error) {
+        cleanupErrors.push(safeCode(error, "NEON_OBJECT_RECOVERY_INVENTORY_FAILED"));
+        report.errors.push("NEON_OBJECT_RECOVERY_FINAL_INVENTORY_FAILED");
+      }
     }
   }
 
