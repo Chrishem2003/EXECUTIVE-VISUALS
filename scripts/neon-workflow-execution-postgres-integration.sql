@@ -340,6 +340,8 @@ SELECT (
   AND has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE')
