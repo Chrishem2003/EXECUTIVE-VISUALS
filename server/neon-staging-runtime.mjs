@@ -49,6 +49,8 @@ export async function createNeonStagingRuntime({
   if (env.SUPABASE_URL && env.NEON_DATABASE_URL && env.NEON_DATABASE_URL === env.SUPABASE_URL) {
     throw new Error("Neon staging database URL must not reuse the Supabase API URL.");
   }
+  if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
+  if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
 
   const pool = suppliedPool || await createNeonPostgresPool({
     connectionString: env.NEON_DATABASE_URL,
