@@ -82,18 +82,7 @@ SELECT (status='processing') AS lease_ready FROM executive_visuals.jobs WHERE id
 \endif
 
 SET ROLE executive_visuals_worker_login;
-SELECT (context->>'quoteHash'=repeat('f',64)
-  AND jsonb_array_length(context->'providerBudgetReservations')=1
-  AND context->>'state'='reserved'
-  AND context->>'jobId'<>context->>'admissionJobId') AS financial_context_ready
-FROM (SELECT executive_visuals.get_workflow_financial_settlement_context_v1(
-  :'resume_job_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','workflow-financial-ci',
-  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd') AS context) c \gset
-\if :financial_context_ready
-\else
-  \echo 'Worker financial settlement context was not scoped or lease-fenced'
-  \quit 1
-\endif
+
 SELECT executive_visuals.set_workflow_run_state_v1(:'workflow_job_id'::uuid,'workflow-ci',
   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','dddddddd-dddd-4ddd-8ddd-dddddddddddd','running',NULL) AS changed \gset
 \if :changed
@@ -240,6 +229,18 @@ UPDATE executive_visuals.jobs SET status='processing',lease_owner='workflow-fina
   lease_expires_at=clock_timestamp()+interval '5 minutes',lease_heartbeat_at=clock_timestamp()
 WHERE id=:'resume_job_id'::uuid AND status='queued';
 SET ROLE executive_visuals_worker_login;
+SELECT (context->>'quoteHash'=repeat('f',64)
+  AND jsonb_array_length(context->'providerBudgetReservations')=1
+  AND context->>'state'='reserved'
+  AND context->>'jobId'<>context->>'admissionJobId') AS financial_context_ready
+FROM (SELECT executive_visuals.get_workflow_financial_settlement_context_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd') AS context) c \gset
+\if :financial_context_ready
+\else
+  \echo 'Worker financial settlement context was not scoped or lease-fenced'
+  \quit 1
+\endif
 SELECT executive_visuals.set_workflow_run_state_v1(:'resume_job_id'::uuid,'workflow-financial-ci',
   '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd','running',NULL) AS changed \gset settlement_start_
 \if :settlement_start_changed
