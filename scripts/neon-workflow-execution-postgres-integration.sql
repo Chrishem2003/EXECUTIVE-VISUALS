@@ -66,6 +66,19 @@ BEGIN
 END;
 $financial_immutability$;
 
+SET ROLE executive_visuals_worker_login;
+SELECT (context->>'quoteHash'=repeat('f',64)
+  AND jsonb_array_length(context->'providerBudgetReservations')=1
+  AND context->>'state'='reserved') AS financial_context_ready
+FROM (SELECT executive_visuals.get_workflow_financial_settlement_context_v1(
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') AS context) c \gset
+\if :financial_context_ready
+\else
+  \echo 'Worker financial settlement context was not scoped or readable'
+  \quit 1
+\endif
+RESET ROLE;
+
 SELECT job_id AS workflow_job_id FROM executive_visuals.workflow_runs
 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' \gset
 
