@@ -319,32 +319,32 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     const ownerId = randomUUID();
     const parentAssetId = randomUUID();
     const childAssetId = randomUUID();
-    const parentPath = ownerId + "/" + parentAssetId + "/parent-sentinel.txt";
+    const parentObjectKey = ownerId + "/" + parentAssetId + "/parent-sentinel.txt";
     const childPath = ownerId + "/" + childAssetId + "/child-sentinel.txt";
     const parentBytes = Buffer.from("EXECUTIVE_VISUALS_NEON_BRANCH_RECOVERY_PARENT " + runId + "\n", "utf8");
     const childBytes = Buffer.from("EXECUTIVE_VISUALS_NEON_BRANCH_RECOVERY_CHILD " + runId + "\n", "utf8");
     failureStage = "parent_synthetic_absence_check";
-    await expectMissing(parentStorage, parentPath, parentBytes);
+    await expectMissing(parentStorage, parentObjectKey, parentBytes);
 
     failureStage = "seed_branch_create";
     const seed = await createBranch(seedName, target.parentBranchId);
     report.seedBranchId = seed.id;
     report.inheritedBucketVerified = true;
     failureStage = "seed_object_upload_and_verify";
-    await expectMissing(seed.storage, parentPath, parentBytes);
-    await seed.storage.upload(parentPath, parentBytes, "text/plain");
-    report.seedObject = await expectObject(seed.storage, parentPath, parentBytes);
+    await expectMissing(seed.storage, parentObjectKey, parentBytes);
+    await seed.storage.upload(parentObjectKey, parentBytes, "text/plain");
+    report.seedObject = await expectObject(seed.storage, parentObjectKey, parentBytes);
 
     failureStage = "child_branch_create";
     const child = await createBranch(childName, seed.id);
     report.childBranchId = child.id;
     failureStage = "child_inherited_object_check";
-    await expectObject(child.storage, parentPath, parentBytes);
+    await expectObject(child.storage, parentObjectKey, parentBytes);
     report.inheritedObjectVerified = true;
 
     failureStage = "child_tombstone_check";
-    await child.storage.remove(parentPath);
-    await expectMissing(child.storage, parentPath, parentBytes);
+    await child.storage.remove(parentObjectKey);
+    await expectMissing(child.storage, parentObjectKey, parentBytes);
     report.childTombstoneIsolated = true;
 
     failureStage = "child_only_object_write";
@@ -353,10 +353,10 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     report.childObject = await expectObject(child.storage, childPath, childBytes);
 
     failureStage = "parent_isolation_check";
-    await expectObject(seed.storage, parentPath, parentBytes);
+    await expectObject(seed.storage, parentObjectKey, parentBytes);
     await expectMissing(seed.storage, childPath, childBytes);
     report.parentObjectPreserved = true;
-    await expectMissing(parentStorage, parentPath, parentBytes);
+    await expectMissing(parentStorage, parentObjectKey, parentBytes);
     await expectMissing(parentStorage, childPath, childBytes);
     report.parentBranchUnchanged = true;
     report.childWriteIsolated = true;
