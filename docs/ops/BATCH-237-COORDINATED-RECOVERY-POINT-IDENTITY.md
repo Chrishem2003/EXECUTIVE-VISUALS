@@ -9,10 +9,16 @@ PostgreSQL recovery and object-storage recovery are separate systems. A successf
 - Add an optional caller-generated UUID `recoveryPointId` to the immutable media backup manifest.
 - Include that UUID in the sanitized backup receipt.
 - Preserve the identity when restoring media and include it in the restore receipt.
+- Persist the identity in the durable offsite restore journal and enforce the same expected-ID check during interrupted-run recovery.
 - Add an optional expected recovery-point UUID to the restore API and protected manual restore workflow.
 - When an expected UUID is supplied, validate it and compare it with the immutable manifest before any destination mutation. A mismatch fails closed with `MEDIA_RECOVERY_POINT_ID_MISMATCH`.
 - Keep routine media-only backups compatible: the UUID is optional unless the operator is explicitly coordinating a database/media recovery point.
 - Add tests for matching IDs, mismatches with zero destination writes, malformed UUIDs, and workflow/environment validation.
+
+
+### Interrupted-run recovery
+
+When the original restore runner stops, the separate recovery workflow accepts the same optional `expected_recovery_point_id`. The journal must contain that exact UUID before recovery can mutate the destination. A mismatch returns `MEDIA_RECOVERY_POINT_ID_MISMATCH`; the recovery runner does not delete or overwrite destination objects.
 
 ## Operator protocol for a coordinated drill
 
