@@ -50,7 +50,7 @@ Neon documents Object Storage as branch-aware and copy-on-write: a child inherit
 - The script checks the branch count against a conservative ten-branch ceiling before creation.
 - Synthetic object keys are UUID-scoped and generated uniquely per run.
 - Parent-scoped Object Storage credentials are used only on descendants; no new credentials are issued or rotated.
-- Branch creation is never retried after an ambiguous POST; the unique branch name is reconciled through read-only inventory.
+- Branch creation is never retried after an ambiguous POST; the unique branch name is reconciled through read-only inventory. Both branches also receive a one-hour provider-side expiry so an interrupted runner does not leave permanent test branches.
 - Cleanup deletes only branches whose exact ID, generated name, parent and non-default status are verified.
 - Cleanup is confirmed by branch inventory. An unconfirmed cleanup fails the drill and records possible orphan branch IDs.
 - No R2 bucket, paid storage service, production resource, migration, deployment or production branch is touched.
