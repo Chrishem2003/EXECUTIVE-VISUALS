@@ -83,7 +83,7 @@ The live command refuses to run without the exact target values and both explici
 
 ## Evidence and limits
 
-The sanitized JSON artifact records branch IDs/names, object hashes and sizes, inherited-bucket and object checks, tombstone isolation, child-write isolation, compute-endpoint absence, cleanup confirmation and elapsed drill time.
+The sanitized JSON artifact records branch IDs/names, object hashes and sizes, inherited-bucket and object checks, tombstone isolation, child-write isolation, unexpected compute-endpoint detection, cleanup confirmation and elapsed drill time.
 
 The elapsed time measures only this branch/object acceptance workflow. It is not a full application restore RTO. The test also does not prove provider-wide disaster recovery, independent-region recovery, customer asset integrity for a non-empty production-like dataset, or off-provider backup availability.
 
