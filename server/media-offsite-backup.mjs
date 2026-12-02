@@ -112,7 +112,7 @@ export async function runMediaOffsiteBackup({
       throw new Error("Both source and destination must confirm private storage readiness.");
     }
     if (sourceReady.provider === destinationReady.provider) {
-      throw new Error("Offsite backup source and destination must be different storage providers.");
+      throw Object.assign(new Error("Offsite backup source and destination must be different storage providers."), { code: "MEDIA_BACKUP_PROVIDER_NOT_INDEPENDENT" });
     }
     const destinationInventory = await destinationStorage.listObjects({ maxObjects: 100000, signal });
     if (!Array.isArray(destinationInventory) || destinationInventory.length > 100000) throw new Error("Destination storage inventory is invalid or exceeds the object limit.");
