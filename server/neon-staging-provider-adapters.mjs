@@ -63,13 +63,20 @@ export function createNeonStagingProviderAdapters({
   const aleph2Requested = env.RUNWAY_ALEPH2_TRANSFORMATION_ENABLED === "true";
   const runwayRequested = runwayRouterRequested || aleph2Requested;
   let runwayOutputHosts = [];
+  if (runwayRouterRequested) {
+    if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" ||
+        !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
+        !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
+      throw new Error("Runway Model Router requires its explicit remote gate, configuration ID and server-side API key.");
+    }
+  }
+  if (aleph2Requested) {
+    if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" ||
+        !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
+      throw new Error("Runway Aleph 2.0 requires its explicit remote gate and server-side API key.");
+    }
+  }
   if (runwayRequested) {
-    if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
-      throw new Error("Runway execution requires its explicit remote gate and server-side API key.");
-    }
-    if (runwayRouterRequested && !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim()) {
-      throw new Error("Runway Model Router requires its configuration ID.");
-    }
     runwayOutputHosts = String(env.RUNWAY_OUTPUT_HOSTS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
     if (runwayOutputHosts.length < 1 || runwayOutputHosts.length > 100 ||
         runwayOutputHosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
