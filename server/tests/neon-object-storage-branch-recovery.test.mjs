@@ -251,8 +251,7 @@ test("workflow is manual, branch-restricted, protected and requires two-branch c
   assert.match(workflow, /confirm_create_and_delete_two_disposable_branches:/);
   assert.match(workflow, /type: boolean/);
   assert.match(workflow, /default: false/);
-  assert.match(workflow, /environment:\s*
-\s+name: staging/);
+  assert.match(workflow, /environment:[\s\S]*?name: staging/);
   assert.match(workflow, /NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}/);
   assert.match(workflow, /NEON_STORAGE_ACCESS_KEY_ID: \$\{\{ secrets\.NEON_STORAGE_ACCESS_KEY_ID \}\}/);
   assert.match(workflow, /NEON_STORAGE_SECRET_ACCESS_KEY: \$\{\{ secrets\.NEON_STORAGE_SECRET_ACCESS_KEY \}\}/);
