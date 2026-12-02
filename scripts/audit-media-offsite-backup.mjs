@@ -27,7 +27,11 @@ export function validateMediaBackupAuditEnvironment(env = process.env) {
 async function main() {
   validateMediaBackupAuditEnvironment();
   const storage = createCloudflareR2Storage({ bucket: process.env.R2_BACKUP_BUCKET });
-  const maxAgeSeconds = Number(process.env.MEDIA_BACKUP_AUDIT_MAX_AGE_SECONDS || 86400);
+  const maxAgeHours = Number(process.env.MEDIA_BACKUP_AUDIT_MAX_AGE_HOURS || 24);
+  if (!Number.isFinite(maxAgeHours) || maxAgeHours <= 0 || maxAgeHours > 8760) {
+    throw new Error("Media backup audit age threshold must be greater than zero and no more than one year.");
+  }
+  const maxAgeSeconds = Math.floor(maxAgeHours * 3600);
   const maxTotalBytes = Number(process.env.MEDIA_BACKUP_AUDIT_MAX_BYTES || 8_000_000_000);
   const verifyObjects = process.env.MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS === "true";
   const report = await auditMediaOffsiteBackup({ backupStorage: storage, maxAgeSeconds, maxTotalBytes, verifyObjects });
