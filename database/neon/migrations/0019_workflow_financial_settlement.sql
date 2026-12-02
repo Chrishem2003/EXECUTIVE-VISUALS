@@ -114,7 +114,7 @@ END;
 $function$;
 
 CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(
-  p_job_id uuid,p_owner_id uuid,p_worker_id text,p_lease_token uuid,p_run_id uuid
+  p_owner_id uuid,p_worker_id text,p_lease_token uuid,p_run_id uuid
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, executive_visuals, pg_temp
@@ -122,18 +122,20 @@ AS $function$
 DECLARE v_quote executive_visuals.workflow_financial_quotes%ROWTYPE; v_reservations jsonb;
   v_job executive_visuals.jobs%ROWTYPE; v_run executive_visuals.workflow_runs%ROWTYPE;
 BEGIN
-  IF p_job_id IS NULL OR p_run_id IS NULL OR p_owner_id IS NULL OR p_lease_token IS NULL
+  IF p_run_id IS NULL OR p_owner_id IS NULL OR p_lease_token IS NULL
     OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128 THEN
     RAISE EXCEPTION 'WORKFLOW_FINANCIAL_CONTEXT_ARGUMENTS_INVALID' USING ERRCODE='22023';
   END IF;
-  SELECT * INTO v_job FROM executive_visuals.jobs WHERE id=p_job_id AND owner_id=p_owner_id
+  SELECT job_id INTO v_run.job_id FROM executive_visuals.workflow_runs WHERE id=p_run_id AND owner_id=p_owner_id;
+  IF NOT FOUND OR v_run.job_id IS NULL THEN RAISE EXCEPTION 'WORKFLOW_FINANCIAL_CONTEXT_RUN_INVALID' USING ERRCODE='42501'; END IF;
+  SELECT * INTO v_job FROM executive_visuals.jobs WHERE id=v_run.job_id AND owner_id=p_owner_id
     AND job_type='workflow.execute' AND status='processing' AND lease_owner=p_worker_id
     AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp() FOR SHARE;
   IF NOT FOUND OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN
     RAISE EXCEPTION 'WORKFLOW_FINANCIAL_CONTEXT_LEASE_INVALID' USING ERRCODE='42501';
   END IF;
   SELECT * INTO v_run FROM executive_visuals.workflow_runs
-    WHERE id=p_run_id AND owner_id=p_owner_id AND job_id=p_job_id FOR SHARE;
+    WHERE id=p_run_id AND owner_id=p_owner_id AND job_id=v_job.id FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_FINANCIAL_CONTEXT_RUN_INVALID' USING ERRCODE='42501'; END IF;
   SELECT q.* INTO v_quote FROM executive_visuals.workflow_financial_quotes q
   WHERE q.run_id=p_run_id AND q.owner_id=p_owner_id FOR SHARE;
@@ -146,7 +148,7 @@ BEGIN
   INTO v_reservations FROM executive_visuals.workflow_provider_budget_reservations b
   WHERE b.run_id=p_run_id AND b.owner_id=p_owner_id;
   RETURN jsonb_build_object(
-    'runId',v_quote.run_id,'jobId',p_job_id,'admissionJobId',v_quote.job_id,'ownerId',v_quote.owner_id,
+    'runId',v_quote.run_id,'jobId',v_job.id,'admissionJobId',v_quote.job_id,'ownerId',v_quote.owner_id,
     'projectId',v_quote.project_id,'workflowId',v_quote.workflow_id,'snapshotHash',v_quote.snapshot_hash,
     'quoteHash',v_quote.quote_hash,'currency',v_quote.currency,'reservedCredits',v_quote.reserved_credits,
     'expiresAt',v_quote.expires_at,'quoteSnapshot',v_quote.quote_snapshot,
@@ -157,7 +159,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid,text,uuid,uuid)
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)
   FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid,text,uuid,uuid)
   TO executive_visuals_worker_login;
