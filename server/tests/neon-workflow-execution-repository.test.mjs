@@ -100,11 +100,11 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
 });
 
 test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
- const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
- const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
  const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
  assert.equal((await workerRepository.checkReadiness()).ready,true);
  assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
@@ -139,4 +139,36 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("TO executive_visuals_worker_login"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_v1"));
+});
+
+test("cancels an owner/project-scoped workflow using an idempotent durable receipt",async()=>{
+ let call;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{
+  call={sql,values};
+  return{rows:[{run_id:runId,job_id:id,status:"cancellation_requested",cancellation_requested:true,replayed:false,reason:"cancellation_requested"}]};
+ }}});
+ const result=await repository.cancel({runId,ownerId:id,projectId,actorId:id,cancellationKey:"cancel-key-001"});
+ assert.deepEqual(result,{runId,jobId:id,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"});
+ assert.match(call.sql,/cancel_workflow_execution_v1/);
+ assert.deepEqual(call.values,[runId,id,projectId,id,"cancel-key-001"]);
+});
+
+test("workflow cancellation rejects invalid scope and idempotency keys before database access",async()=>{
+ let calls=0;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ const base={runId,ownerId:id,projectId,actorId:id,cancellationKey:"cancel-key-001"};
+ await assert.rejects(repository.cancel({...base,projectId:"bad"}),/UUID/);
+ await assert.rejects(repository.cancel({...base,cancellationKey:"short"}),/at least 8/);
+ await assert.rejects(repository.cancel({...base,cancellationKey:"bad key value"}),/invalid/);
+ assert.equal(calls,0);
+});
+
+test("workflow cancellation migration is idempotent, lease-aware and API-only",async()=>{
+ const sql=await readFile(new URL("../../database/neon/migrations/0017_workflow_execution_cancellation.sql",import.meta.url),"utf8");
+ assert.match(sql,/cancel_workflow_execution_v1/);
+ assert.match(sql,/cancel_requested_at=coalesce\(cancel_requested_at/);
+ assert.match(sql,/status='processing' AND v_run.status='running'/);
+ assert.match(sql,/status IN \('pending','awaiting_approval'\)/);
+ assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals.cancel_workflow_execution_v1/);
+ assert.match(sql,/FROM PUBLIC/);
 });
