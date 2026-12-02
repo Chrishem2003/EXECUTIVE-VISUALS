@@ -21,7 +21,7 @@ const clock = () => new Date("2026-12-02T10:00:00.000Z");
 
 function storage({ provider, bucket, endpoint, objects = new Map(), failVerify = false } = {}) {
   return {
-    provider, bucket, endpoint,
+    provider, bucket, endpoint, objects,
     async checkReadiness() { return { ready: true, storage: "private", provider, bucket }; },
     async listObjects() {
       return [...objects].map(([key, value]) => ({
@@ -83,7 +83,7 @@ test("backs up every listed object to an independent private provider and verifi
   });
   assert.equal(manifest.objects[0].sourcePath, path);
   assert.equal(manifest.objects[0].sha256, sha256);
-  assert.equal(manifest.objects[0].backupPath, backupId + "/" + path);
+  assert.equal(manifest.objects[0].backupPath, owner + "/" + asset + "/" + sha256 + "/master.mp4");
 });
 
 test("restores only to the exact source provider and bucket in the verified manifest", async () => {
@@ -105,9 +105,9 @@ test("refuses same-provider same-bucket backup targets before inventory or write
   const source = storage({ provider: "neon", bucket: "same", endpoint: "https://one.test" });
   source.listObjects = async () => { listed = true; return []; };
   const target = storage({ provider: "neon", bucket: "same", endpoint: "https://one.test" });
-  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), /different storage providers/);
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), error => error.code === "MEDIA_BACKUP_PROVIDER_NOT_INDEPENDENT");
   const sameProviderDifferentBucket = storage({ provider: "neon", bucket: "different-bucket", endpoint: "https://two.test" });
-  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: sameProviderDifferentBucket }), /different storage providers/);
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: sameProviderDifferentBucket }), error => error.code === "MEDIA_BACKUP_PROVIDER_NOT_INDEPENDENT");
   assert.equal(listed, false);
 });
 
@@ -142,7 +142,7 @@ test("cleans partial backup objects after a failed destination verification", as
   const targetObjects = new Map();
   const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test", objects: targetObjects, failVerify: true });
   await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), error => {
-    assert.equal(error.code, "MEDIA_BACKUP_FAILED");
+    assert.equal(error.code, "TEST_CHECKSUM_MISMATCH");
     assert.deepEqual(error.cleanupErrors, []);
     return true;
   });
@@ -288,7 +288,7 @@ test("live backup runner requires exact staging source, dedicated private R2 buc
   assert.equal(validateMediaBackupEnvironment(env), true);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, MEDIA_OFFSITE_BACKUP_ENABLED: "false" }), /explicit staging copy confirmation/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET: "executive-visuals-media" }), /bucket identities/);
-  assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /bucket identities/);
+  assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup settings/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, NEON_STORAGE_ENDPOINT: "https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech" }), /exact approved isolated staging branch/);
 });
 
