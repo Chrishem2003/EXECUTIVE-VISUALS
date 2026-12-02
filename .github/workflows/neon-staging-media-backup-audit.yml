@@ -1,0 +1,81 @@
+name: Audit media offsite backup freshness
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_media_backup_audit:
+        description: Approve a read-only inventory and freshness audit of the dedicated private R2 backup bucket
+        required: true
+        type: boolean
+        default: false
+      confirm_backup_bucket_is_private:
+        description: Confirm the dedicated R2 bucket has no public r2.dev or custom-domain access
+        required: true
+        type: boolean
+        default: false
+      max_backup_age_hours:
+        description: Maximum acceptable age of the latest verified media backup
+        required: true
+        type: string
+        default: "24"
+      verify_all_object_checksums:
+        description: Download every object in the latest backup and verify its full SHA-256 (higher request and transfer volume)
+        required: true
+        type: boolean
+        default: false
+      confirm_full_object_readback:
+        description: Separately approve full object downloads and SHA-256 verification
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-staging-media-backup-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: inputs.confirm_read_only_media_backup_audit && inputs.confirm_backup_bucket_is_private && (github.ref == 'refs/heads/feat/batch-233-media-backup-freshness-audit' || github.ref == 'refs/heads/main')
+    name: Audit media backup RPO, integrity and storage budget (read-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: staging
+    env:
+      MEDIA_BACKUP_AUDIT_ENABLED: "true"
+      MEDIA_BACKUP_AUDIT_CONFIRMATION: RUN_READ_ONLY_MEDIA_BACKUP_AUDIT
+      MEDIA_BACKUP_AUDIT_MAX_AGE_HOURS: ${{ inputs.max_backup_age_hours }}
+      MEDIA_BACKUP_AUDIT_MAX_BYTES: "8000000000"
+      MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: ${{ inputs.verify_all_object_checksums }}
+      MEDIA_BACKUP_AUDIT_FULL_VERIFY_CONFIRMATION: ${{ inputs.confirm_full_object_readback && 'DOWNLOAD_AND_VERIFY_EVERY_BACKUP_OBJECT' || '' }}
+      MEDIA_BACKUP_AUDIT_OUTPUT: reports/media-backup-audit.json
+      R2_ACCOUNT_ID: 73fcbb668f329e8ee333d6df4fdb078c
+      R2_BACKUP_BUCKET: executive-visuals-backups
+      R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: ${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - name: Check out reviewed Batch 233
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run read-only media backup audit
+        run: npm run audit:media-offsite-backup
+      - name: Upload sanitized media backup audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-offsite-backup-audit
+          path: reports/media-backup-audit.json
+          if-no-files-found: warn
+          retention-days: 30
