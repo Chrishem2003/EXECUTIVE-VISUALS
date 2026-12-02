@@ -31,15 +31,15 @@ jobs:
       NEON_PARENT_BRANCH_ID: br-rapid-cherry-bemy096c
       NEON_STORAGE_REGION: us-east-2
       NEON_STORAGE_BUCKET: executive-visuals-media
-      NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
-      NEON_STORAGE_ACCESS_KEY_ID: \${{ secrets.NEON_STORAGE_ACCESS_KEY_ID }}
-      NEON_STORAGE_SECRET_ACCESS_KEY: \${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_STORAGE_ACCESS_KEY_ID: ${{ secrets.NEON_STORAGE_ACCESS_KEY_ID }}
+      NEON_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
       NEON_OBJECT_RECOVERY_OUTPUT: reports/neon-object-storage-recovery.json
     steps:
       - name: Check out the reviewed recovery branch
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
