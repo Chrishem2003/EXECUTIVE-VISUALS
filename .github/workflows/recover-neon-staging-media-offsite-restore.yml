@@ -8,13 +8,17 @@ on:
         required: true
         type: boolean
         default: false
-      journal_path:
-        description: Exact restore-journal object path from the restore receipt
+      restore_id:
+        description: Caller-pinned UUID supplied to the interrupted restore workflow
+        required: true
+        type: string
+      manifest_path:
+        description: Exact immutable backup manifest path used by the interrupted restore
         required: true
         type: string
       journal_sha256:
-        description: Exact journal SHA-256 from the restore receipt
-        required: true
+        description: Optional exact journal SHA-256 from the restore receipt; leave blank if the runner stopped before producing one
+        required: false
         type: string
       manifest_sha256:
         description: SHA-256 of the original approved backup manifest
@@ -44,7 +48,8 @@ jobs:
     env:
       MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "true"
       MEDIA_OFFSITE_RESTORE_RECOVERY_CONFIRMATION: RECOVER_INTERRUPTED_RESTORE_IN_ISOLATED_STAGING
-      MEDIA_OFFSITE_RESTORE_JOURNAL_PATH: ${{ inputs.journal_path }}
+      MEDIA_OFFSITE_RESTORE_ID: ${{ inputs.restore_id }}
+      MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: ${{ inputs.manifest_path }}
       MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: ${{ inputs.journal_sha256 }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
       MEDIA_OFFSITE_RESTORE_RECOVERY_OUTPUT: reports/media-offsite-restore-recovery.json
