@@ -611,6 +611,8 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   assert.match(workflow, /default: false/);
   assert.match(workflow, /MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE:/);
   assert.match(workflow, /MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION:/);
+  assert.match(workflow, /expected_recovery_point_id:/);
+  assert.match(workflow, /MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID:/);
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.match(workflow, /feat\/batch-232-independent-media-backup/);
@@ -618,6 +620,16 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   assert.match(workflow, /refs\/heads\/main/);
 });
 
+
+test("backup workflow is manual, staging-protected and supports optional coordinated recovery-point identity", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-offsite-backup.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /recovery_point_id:/);
+  assert.match(workflow, /MEDIA_OFFSITE_RECOVERY_POINT_ID:/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request|schedule):/m);
+  assert.match(workflow, /feat\/batch-237-coordinated-recovery-point-identity/);
+});
 
 test("live backup runner requires exact staging source, dedicated private R2 bucket and explicit confirmation", () => {
   const env = {
