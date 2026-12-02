@@ -24,6 +24,10 @@ export function validateMediaRestoreEnvironment(env = process.env) {
       !/^[a-f0-9]{64}$/i.test(env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256)) {
     throw new Error("Media restore source, destination or manifest identity is invalid.");
   }
+  if (env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true" &&
+      env.MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION !== "OVERWRITE_EXISTING_STAGING_MEDIA_WITH_VERIFIED_BACKUP") {
+    throw new Error("Overwriting existing staging media requires a separate explicit confirmation.");
+  }
   return true;
 }
 
@@ -36,7 +40,12 @@ async function main() {
     manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH,
     expectedSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
   });
-  const receipt = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest });
+  const receipt = await runMediaOffsiteRestore({
+    backupStorage: backup,
+    destinationStorage: destination,
+    manifest,
+    allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true"
+  });
   const outputPath = process.env.MEDIA_OFFSITE_RESTORE_OUTPUT || "reports/media-offsite-restore.json";
   const absolute = resolve(outputPath);
   await mkdir(dirname(absolute), { recursive: true });
