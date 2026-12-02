@@ -13,6 +13,7 @@ SELECT executive_visuals.issue_workflow_provider_budget_approval_v1(
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc','runway','model-router','prompt',
   repeat('c',64),'USD',2.5,'workflow-ci-provider-approval',300
 ) AS workflow_approval_id \gset
+SELECT clock_timestamp()+interval '1 hour' AS workflow_quote_expires_at \gset
 
 SET ROLE executive_visuals_api_login;
 SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
@@ -22,7 +23,7 @@ SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
   '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
   '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,
   jsonb_build_object('quoteHash',repeat('f',64),'snapshotHash',repeat('a',64),
-    'currency','USD','reservedCredits',1000,'expiresAt',clock_timestamp()+interval '1 hour'),
+    'currency','USD','reservedCredits',1000,'expiresAt',:'workflow_quote_expires_at'::timestamptz),
   jsonb_build_array(jsonb_build_object('nodeId','prompt','provider','runway','model','model-router',
     'currency','USD','requestHash',repeat('c',64),'approvalId',:'workflow_approval_id'::uuid,
     'reservedAmount',1.5)),
@@ -120,7 +121,7 @@ SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
   '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
   '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,
   jsonb_build_object('quoteHash',repeat('f',64),'snapshotHash',repeat('a',64),
-    'currency','USD','reservedCredits',1000,'expiresAt',clock_timestamp()+interval '1 hour'),
+    'currency','USD','reservedCredits',1000,'expiresAt',:'workflow_quote_expires_at'::timestamptz),
   jsonb_build_array(jsonb_build_object('nodeId','prompt','provider','runway','model','model-router',
     'currency','USD','requestHash',repeat('c',64),'approvalId',:'workflow_approval_id'::uuid,
     'reservedAmount',1.5)),
