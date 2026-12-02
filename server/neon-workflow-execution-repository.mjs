@@ -119,6 +119,48 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       }
       return Object.freeze({jobId:row.job_id,status:row.status,replayed:row.replayed});
     },
+    async finalizeFinancials({jobId,ownerId,workerId,leaseToken,runId,status,actualCredits,providerEvidence,output=null,error=null}={}){
+      requiredId(jobId,"Job ID");requiredId(ownerId,"Owner ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");
+      requiredText(workerId,"Worker ID",128);
+      if(!["completed","partial","failed","cancelled"].includes(status))throw new Error("Workflow financial terminal status is invalid.");
+      if(!Number.isSafeInteger(actualCredits)||actualCredits<0||actualCredits>100000000)throw new Error("Workflow actual credits are invalid.");
+      if(!Array.isArray(providerEvidence)||providerEvidence.length<1||providerEvidence.length>500)throw new Error("Workflow provider settlement evidence must contain 1–500 records.");
+      if(output!==null)boundedObject(output,"Workflow settlement output",256*1024);
+      if(error!==null)boundedObject(error,"Workflow settlement error",64*1024);
+      if(["completed","partial"].includes(status)&&output===null)throw new Error("Successful workflow settlement requires an output object.");
+      if(["failed","cancelled"].includes(status)&&error===null)throw new Error("Failed or cancelled workflow settlement requires an error object.");
+      const seen=new Set();
+      const safeEvidence=providerEvidence.map(line=>{
+        if(!object(line))throw new Error("Workflow provider settlement evidence must be an object.");
+        const nodeId=requiredText(line.nodeId,"Provider evidence node ID");
+        if(seen.has(nodeId))throw new Error("Workflow provider evidence node IDs must be unique.");
+        seen.add(nodeId);
+        const provider=requiredText(line.provider,"Provider evidence provider",100).toLowerCase();
+        const model=requiredText(line.model,"Provider evidence model",160);
+        if(!/^[A-Z]{3}$/.test(String(line.currency||"")))throw new Error("Provider evidence currency is invalid.");
+        const amount=Number(line.actualAmount);
+        if(!Number.isFinite(amount)||amount<0||amount>1000000||Math.round(amount*1000000)!==amount*1000000)throw new Error("Provider actual amount is invalid.");
+        const evidenceType=requiredText(line.evidenceType,"Provider evidence type",80);
+        if(!["provider_task_receipt","provider_invoice","provider_usage_reconciliation","verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidenceType))throw new Error("Provider evidence type is not supported.");
+        const evidenceReference=requiredText(line.evidenceReference,"Provider evidence reference",1000);
+        const evidenceId=requiredText(line.evidenceId,"Provider evidence ID",256);
+        const providerTaskId=line.providerTaskId==null?null:requiredText(line.providerTaskId,"Provider task ID",256);
+        if(["provider_task_receipt","provider_invoice","provider_usage_reconciliation"].includes(evidenceType)&&!providerTaskId)throw new Error("Provider task receipt is required for billed evidence.");
+        if(evidenceType.startsWith("verified_no_")&&amount!==0)throw new Error("Verified no-charge evidence must have zero actual cost.");
+        return {nodeId,provider,model,currency:line.currency,actualAmount:amount.toFixed(6),evidenceType,evidenceReference,evidenceId,...(providerTaskId?{providerTaskId}:{})};
+      });
+      const result=await query("select * from executive_visuals.finalize_workflow_execution_financials_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb)",
+        [jobId,ownerId,workerId,leaseToken,runId,status,actualCredits,JSON.stringify(safeEvidence),output===null?null:JSON.stringify(output),error===null?null:JSON.stringify(error)]);
+      const row=result.rows?.[0];
+      if(!row||row.run_id!==runId||row.job_id!==jobId||row.status!==status||typeof row.finalized!=="boolean"||
+        typeof row.replayed!=="boolean"||!HASH.test(String(row.quote_hash||""))||
+        !Number.isSafeInteger(Number(row.credit_adjustment))||!Number.isSafeInteger(Number(row.available_credits))){
+        throw fail("Neon workflow financial finalization returned an invalid receipt.","NEON_WORKFLOW_INVALID_FINANCIAL_RECEIPT");
+      }
+      return Object.freeze({runId:row.run_id,jobId:row.job_id,status:row.status,finalized:row.finalized,replayed:row.replayed,
+        quoteHash:row.quote_hash,providerCostTotal:Number(row.provider_cost_total),creditAdjustment:Number(row.credit_adjustment),
+        availableCredits:Number(row.available_credits)});
+    },
     async setRunState({jobId,workerId,leaseToken,runId,status,error=null}={}){
       requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);
       if(!["running","awaiting_approval","completed","partial","failed","blocked","cancelled"].includes(status))throw new Error("Workflow run status is invalid.");
