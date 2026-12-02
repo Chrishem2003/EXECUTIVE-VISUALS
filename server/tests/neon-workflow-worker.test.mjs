@@ -22,7 +22,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  const queue={
   async claim(id,seconds,types){calls.claims++;assert.equal(id,workerId);assert.deepEqual(types,["workflow.execute"]);return job;},
   async renew(){return leaseValid;},async assertLease(){return leaseValid;},
-  async cancellationRequested(){return cancelled;},
+  async cancellationRequested(){return typeof cancelled==="function"?cancelled():cancelled;},
   async quarantine(...args){calls.quarantines.push(args);return true;},
   async recover(){return 0;}
  };
@@ -248,4 +248,17 @@ test("executes a tenant-scoped private reference through the worker and checkpoi
  assert.equal(f.rows[0].output.image,assetId);
  assert.equal(f.rows[0].output.asset,assetId);
  assert.equal(Object.hasOwn(f.rows[0].output,"url"),false);
+});
+
+test("cancellation observed during a running node skips that checkpoint before finalizing the run",async()=>{
+ let checks=0;
+ const f=fixture({cancelled:()=>++checks>=3,executeNode:async({assertLease})=>{
+  await assertLease();
+  return {generated:true};
+ }});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"cancelled");
+ assert.equal(f.rows[0].status,"skipped");
+ assert.equal(f.calls.nodeStates.some(input=>input.status==="skipped"&&input.error?.code==="WORKFLOW_CANCELLED"),true);
+ assert.equal(f.calls.runStates.at(-1).status,"cancelled");
 });
