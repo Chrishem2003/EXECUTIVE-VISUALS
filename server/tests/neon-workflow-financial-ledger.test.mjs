@@ -49,6 +49,10 @@ test("provider budget reservations require exact approval, policy, node and mode
   assert.match(sql,/ORDER BY a\.id FOR UPDATE OF a/);
   assert.match(sql,/ORDER BY p\.id FOR UPDATE OF p/);
   assert.match(sql,/consumed_at=clock_timestamp\(\)/);
+  assert.match(sql,/approved_by uuid NOT NULL/);
+  assert.match(sql,/v_requested_amount>v_policy\.max_per_job_amount/);
+  assert.ok(sql.includes("::numeric>1000000"));
+  assert.match(sql,/WORKFLOW_PROVIDER_ROLLING_REQUEST_LIMIT/);
 });
 
 test("workflow credit admission uses one job-scoped reservation and append-only ledger debit",async()=>{
