@@ -274,7 +274,7 @@ export async function runMediaOffsiteRestore({
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
   validateAdapter(destinationStorage, ["headObject", "downloadFile", "uploadFile", "verifyObject", "remove"], "Restore destination");
   if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
-  validateManifest(manifest);
+  validateMediaBackupManifest(manifest);
   if (backupStorage.bucket === destinationStorage.bucket &&
       backupStorage.endpoint === destinationStorage.endpoint) {
     throw new Error("Restore destination must be independent from the backup source.");
