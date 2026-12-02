@@ -27,7 +27,7 @@ Do not use credentials or endpoints from the separate `Executive-Visuals Pro` pr
 3. Confirm the read-only acceptance input.
 4. Review the job summary and sanitized result.
 
-The workflow checks the exact Batch 220 identity tuple before creating a PostgreSQL connection. It then verifies the live database name, API role, PostgreSQL major version, primary status, restricted role attributes, application schema, migration ledger, applied migration count, and RLS-enabled tables.
+The workflow checks the exact Batch 220 identity tuple before creating a PostgreSQL connection. It then verifies the live database name, API role, PostgreSQL major version, primary status, restricted role attributes, application schema, migration ledger, migration-ledger presence, and RLS-enabled tables.
 
 ## Safety boundary
 
