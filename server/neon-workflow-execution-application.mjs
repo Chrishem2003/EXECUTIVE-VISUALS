@@ -156,7 +156,7 @@ export function createNeonWorkflowExecutionApplication({
           idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
       }
       if(receipt.status==="cancelled"){
-        if(!receipt.replayed)await audit(actorId,"workflow.neon_cancelled","workflow_run",runId,
+        if(!receipt.replayed&&receipt.reason!=="already_cancelled")await audit(actorId,"workflow.neon_cancelled","workflow_run",runId,
           {jobId:receipt.jobId,replayed:false,reason:receipt.reason},projectId);
         return {status:200,body:{runId,jobId:receipt.jobId,status:"cancelled",
           idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
