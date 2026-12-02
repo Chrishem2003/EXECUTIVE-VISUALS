@@ -52,8 +52,8 @@ function validateCapabilities(capabilities){
  * and billing evidence remain delegated to the configured Runway adapter.
  *
  * download() ingests provider output into private staging storage. The worker's
- * mediaIO.publish() must then register/promote the inspected private asset into
- * workflow_assets and return an owner/project-scoped private receipt.
+ * mediaIO.publish() must verify the ingested private asset in the canonical
+ * private asset catalog and return an owner/project-scoped private receipt.
  */
 export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl,preflightQuote=null,id="runway:aleph2"}={}){
  textValue(id,"a stable adapter ID",80);
