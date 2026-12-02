@@ -10,7 +10,7 @@ const APPROVED = Object.freeze({
 const fail = (message) => { throw new Error(`Credential inventory rejected: ${message}`); };
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonEmpty = (value) => typeof value === "string" && value.trim().length > 0;
-const validDate = (value) => value === null || (nonEmpty(value) && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value) && !Number.isNaN(Date.parse(value)));
+const validDate = (value) => value === null || (nonEmpty(value) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && !Number.isNaN(Date.parse(value)));
 const allowedScopes = new Set(["storage:read", "storage:write", "ai_gateway:invoke", "functions:invoke"]);
 
 function rejectSecrets(value, path = "inventory") {
@@ -23,7 +23,7 @@ function rejectSecrets(value, path = "inventory") {
     if (/(?:secret|password|api[_-]?token|token[_-]?id|access[_-]?key|secret[_-]?key|connection[_-]?string|authorization|bearer|signed[_-]?url)/i.test(key)) {
       fail(`sensitive field is prohibited at ${path}.`);
     }
-    rejectSecrets(child, `${path}.${key}`);
+    if (typeof child === "string" && /(?:nak_live_|nsk_live_|postgres(?:ql)?:\\/\\/|x-amz-signature=|x-amz-credential=|bearer\\s+[a-z0-9._-]{12,})/i.test(child)) {\n      fail(`secret-like value is prohibited at ${path}.${key}.`);\n    }\n    rejectSecrets(child, `${path}.${key}`);
   }
 }
 
