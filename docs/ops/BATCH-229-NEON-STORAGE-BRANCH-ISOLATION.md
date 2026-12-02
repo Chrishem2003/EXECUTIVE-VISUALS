@@ -38,6 +38,7 @@ The script independently validates all of these values before making any network
 - If branch creation times out after Neon created the branch, it lists branches and discovers only the unique run-specific name under the exact parent.
 - It refuses to delete a branch whose identity no longer matches the run, a default branch, or a branch with children.
 - If deletion cannot be confirmed, it reports cleanup failure instead of claiming success.
+- If a child-only sentinel is unexpectedly visible on the parent, the cleanup path removes only that unique run-scoped key from the parent before removing the parent sentinel.
 - A failure report contains only safe branch identifiers, hashes and error codes; it never includes the Neon API key, S3 token, secret access key, or signed URL.
 
 ## Scope boundaries
