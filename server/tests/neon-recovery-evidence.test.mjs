@@ -94,4 +94,8 @@ test("rejects secrets, connection strings, signed URLs and credentials in eviden
     evidence.evidenceRefs[0] = value;
     assert.throws(() => validateNeonRecoveryEvidence(evidence), /recovery evidence rejected/i);
   }
+
+  const signedUrlInMetadata = validEvidence();
+  signedUrlInMetadata.measurements.operatorNote = "X-Amz-Credential=leaked";
+  assert.throws(() => validateNeonRecoveryEvidence(signedUrlInMetadata), /recovery evidence rejected/i);
 });
