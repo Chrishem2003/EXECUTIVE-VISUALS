@@ -643,6 +643,7 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   assert.match(workflow, /MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION:/);
   assert.match(workflow, /expected_recovery_point_id:/);
   assert.match(workflow, /MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID:/);
+  assert.match(workflow, /feat\/batch-237-coordinated-recovery-point-identity/);
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.match(workflow, /feat\/batch-232-independent-media-backup/);
