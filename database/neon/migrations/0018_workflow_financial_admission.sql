@@ -323,7 +323,7 @@ BEGIN
     run_id,job_id,owner_id,project_id,workflow_id,snapshot_hash,quote_hash,currency,
     reserved_credits,provider_reservations,quote_snapshot,expires_at
   ) VALUES (
-    p_run_id,v_run.id,p_owner_id,v_run.project_id,v_run.workflow_id,v_run.snapshot_hash,
+    p_run_id,v_job.id,p_owner_id,v_run.project_id,v_run.workflow_id,v_run.snapshot_hash,
     v_quote_hash,v_currency,v_reserved_credits,p_provider_reservations,p_quote,v_expires_at
   );
 
@@ -345,7 +345,7 @@ BEGIN
     INSERT INTO executive_visuals.workflow_provider_budget_reservations(
       run_id,job_id,node_id,owner_id,project_id,provider,model,currency,policy_id,approval_id,reserved_amount
     ) VALUES (
-      p_run_id,v_run.id,v_line->>'nodeId',p_owner_id,v_run.project_id,lower(v_line->>'provider'),
+      p_run_id,v_job.id,v_line->>'nodeId',p_owner_id,v_run.project_id,lower(v_line->>'provider'),
       v_line->>'model',v_currency,v_policy.id,v_approval.id,(v_line->>'reservedAmount')::numeric
     );
     UPDATE executive_visuals.video_generation_budget_policies
