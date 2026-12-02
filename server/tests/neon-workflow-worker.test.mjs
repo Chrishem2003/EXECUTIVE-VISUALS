@@ -144,7 +144,8 @@ test("persists cancellation and exits without executing any node",async()=>{
  const result=await f.worker.runCycle();
  assert.equal(result.status,"cancelled");
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
- assert.equal(f.calls.nodeStates.length,0);
+ assert.ok(f.calls.nodeStates.length>0);
+ assert.ok(f.calls.nodeStates.every(input=>input.status==="skipped"));
 });
 
 test("restores reused skipped-node outputs outside the selected execution order",async()=>{
