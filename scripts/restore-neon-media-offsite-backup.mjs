@@ -28,6 +28,9 @@ export function validateMediaRestoreEnvironment(env = process.env) {
       !/^[a-f0-9]{64}$/i.test(env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256)) {
     throw new Error("Media restore source, destination or manifest identity is invalid.");
   }
+  if (env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID)) {
+    throw new Error("Expected coordinated recovery point ID must be a UUID.");
+  }
   validateApprovedNeonStagingStorageIdentity({
     endpoint: env.NEON_STORAGE_ENDPOINT,
     region: env.NEON_STORAGE_REGION,
@@ -57,7 +60,8 @@ async function main() {
     manifest,
     allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true",
     manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256,
-    restoreId: process.env.MEDIA_OFFSITE_RESTORE_ID
+    restoreId: process.env.MEDIA_OFFSITE_RESTORE_ID,
+    expectedRecoveryPointId: process.env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID || null
   });
   const receipt = {
     ...restoreReceipt,
@@ -85,7 +89,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       completedAt: new Date().toISOString(),
       errorCode: code,
       manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH || null,
-      manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null
+      manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null,
+      recoveryPointId: process.env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID || null
     };
     try {
       await mkdir(dirname(outputPath), { recursive: true });
