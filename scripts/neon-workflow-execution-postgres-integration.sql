@@ -47,7 +47,10 @@ BEGIN
   BEGIN
     UPDATE executive_visuals.workflow_provider_budget_approvals
       SET approval_note='tampered'
-      WHERE id=:'workflow_approval_id'::uuid;
+      WHERE id=(SELECT id FROM executive_visuals.workflow_provider_budget_approvals
+        WHERE owner_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+          AND project_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+          AND provider='runway' AND model='model-router' AND node_id='prompt');
   EXCEPTION WHEN SQLSTATE '23514' THEN v_blocked:=true;
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'Provider budget approval mutation was not blocked'; END IF;
