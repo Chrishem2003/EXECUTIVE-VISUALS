@@ -532,8 +532,11 @@ export function createRunwayCloudVideoAdapter({
             (index > 0 && frame.at <= keyframes[index - 1].at))) {
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
+          // Runway REST accepts absolute keyframe positions as `seconds`;
+          // its `at` form is fractional [0,1], while this worker stores seconds.
+          const apiKeyframes = keyframes.map(frame => ({ uri: frame.uri, seconds: frame.at }));
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
-            ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
+            ...(apiKeyframes.length ? { keyframes: apiKeyframes } : {}), outputFormat: "mp4" };
         } else if (selectedModel === "seedance2_5") {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
