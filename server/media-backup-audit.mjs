@@ -97,7 +97,7 @@ export async function auditMediaOffsiteBackup({
     const download = await backupStorage.downloadFile(latest.path, localPath, { signal });
     const bytes = await readFile(localPath);
     const manifestSha256 = createHash("sha256").update(bytes).digest("hex");
-    if (download.sha256 !== manifestSha256 || download.size !== bytes.byteLength) {
+    if (download.sha256 !== manifestSha256 || download.size !== bytes.byteLength || download.contentType !== "application/json") {
       throw Object.assign(new Error("Latest backup manifest failed its transfer integrity check."), { code: "MEDIA_BACKUP_MANIFEST_INTEGRITY_FAILED" });
     }
     const manifest = validateMediaBackupManifest(JSON.parse(bytes.toString("utf8")));
