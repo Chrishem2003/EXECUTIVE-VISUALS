@@ -26,8 +26,8 @@ test("workflow finance migration creates immutable quote, multi-provider reserva
 test("workflow financial admission binds quote to immutable owner, project, run and snapshot",async()=>{
   const sql=await readFile(migrationUrl,"utf8");
   assert.match(sql,/v_run\.snapshot_hash<>p_quote->>'snapshotHash'/);
-  assert.match(sql,/v_run\.owner_id=p_owner_id/);
-  assert.match(sql,/v_job\.job_type='workflow\.execute'/);
+  assert.match(sql,/WHERE id=p_run_id AND owner_id=p_owner_id FOR UPDATE/);
+  assert.match(sql,/AND job_type='workflow\.execute' FOR UPDATE/);
   assert.match(sql,/quote_snapshot<>p_quote/);
   assert.match(sql,/provider_reservations<>p_provider_reservations/);
   assert.match(sql,/WORKFLOW_FINANCIAL_RESERVATION_IDEMPOTENCY_CONFLICT/);
