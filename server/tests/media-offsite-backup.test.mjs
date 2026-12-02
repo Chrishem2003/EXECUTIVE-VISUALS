@@ -123,7 +123,7 @@ test("deduplicates identical media across backup runs and records destination us
   assert.equal(second.destinationBytesBefore, first.destinationBytesAfter);
   assert.equal(targetObjects.size, 3);
   const manifest = await readMediaBackupManifest({ backupStorage: target, manifestPath: second.manifestPath, expectedSha256: second.manifestSha256 });
-  assert.equal(manifest.objects[0].backupPath, first.manifestPath.split("/")[0] + "/" + owner + "/" + asset + "/" + sha256 + "/master.mp4");
+  assert.equal(manifest.objects[0].backupPath, owner + "/" + asset + "/" + sha256 + "/master.mp4");
 });
 
 test("refuses new media when existing R2 bucket usage would exceed the configured budget", async () => {
