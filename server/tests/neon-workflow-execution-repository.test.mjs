@@ -7,6 +7,7 @@ const id="123e4567-e89b-42d3-a456-426614174000";
 const runId="223e4567-e89b-42d3-a456-426614174000";
 const workflowId="323e4567-e89b-42d3-a456-426614174000";
 const projectId="423e4567-e89b-42d3-a456-426614174000";
+const jobId="623e4567-e89b-42d3-a456-426614174000";
 const lease="523e4567-e89b-42d3-a456-426614174000";
 const hash="a".repeat(64);
 const snapshot={nodes:[{id:"prompt",kind:"prompt"}],edges:[]};
