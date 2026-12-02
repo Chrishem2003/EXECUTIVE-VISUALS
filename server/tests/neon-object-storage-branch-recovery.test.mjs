@@ -158,7 +158,10 @@ test("creates two no-compute branches and proves inherited objects, tombstones a
   assert.equal(h.branchIds.length, 2);
   assert.equal(h.branches.size, 2);
   assert.equal(h.objects.get(parentId).size, 0);
-  assert.ok(h.calls.filter(call => call.method === "POST" && call.path === projectPath + "/branches").every(call => !("endpoints" in call.body)));
+  const createCalls = h.calls.filter(call => call.method === "POST" && call.path === projectPath + "/branches");
+  assert.ok(createCalls.every(call => !("endpoints" in call.body)));
+  assert.ok(createCalls.every(call => Date.parse(call.body.branch.expires_at) > Date.parse("2026-12-02T12:00:00.000Z")));
+  assert.ok(createCalls.every(call => Date.parse(call.body.branch.expires_at) <= Date.parse("2026-12-02T13:00:00.000Z")));
   assert.equal(h.calls.filter(call => call.method === "DELETE" && call.path.includes("/branches/")).length, 2);
 });
 
