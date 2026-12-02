@@ -115,6 +115,7 @@ export async function runMediaOffsiteBackup({
       if (signal?.aborted) throw Object.assign(new Error("Media backup was cancelled."), { code: "MEDIA_BACKUP_ABORTED" });
       const item = inventory[index];
       const sourcePath = validateObjectPath(item?.path);
+      if (sourcePath.split("/").length > 11) throw new Error("Source object path is too deep for an immutable offsite backup prefix.");
       if (seen.has(sourcePath)) throw new Error("Source storage returned a duplicate object path.");
       seen.add(sourcePath);
       if (!Number.isSafeInteger(item.size) || item.size < 1 || item.size > MAX_OBJECT_BYTES) {
@@ -168,8 +169,8 @@ export async function runMediaOffsiteBackup({
     const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n");
     const manifestSha256 = createHash("sha256").update(bytes).digest("hex");
     manifestPath = backupId + "/" + backupId + "/manifest.json";
-    await destinationStorage.upload(manifestPath, bytes, "application/json");
     uploaded.push(manifestPath);
+    await destinationStorage.upload(manifestPath, bytes, "application/json");
     const verifiedManifest = await destinationStorage.verifyObject(manifestPath, {
       expectedSize: bytes.byteLength,
       expectedSha256: manifestSha256,
