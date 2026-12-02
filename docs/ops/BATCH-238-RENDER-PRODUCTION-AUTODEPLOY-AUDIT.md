@@ -27,15 +27,14 @@ The production service's latest deployment on 2026-12-02 was triggered by a new 
 
 ## Required operator configuration
 
-1. In GitHub, configure the repository Environment named `production` with required reviewers and prevent self-review where supported.
-2. Add a dedicated Render API credential as the environment secret `RENDER_API_KEY`. Do not place it in the application service's runtime environment or commit it to the repository.
-3. Run **Render production auto-deploy safety audit** manually from the `main` branch and set `confirm_read_only_audit=true`.
-4. The audit must pass only after the Render Dashboard setting for the exact production service has been changed to **Auto-Deploy: Off**.
-5. Re-read the service in Render and confirm no deployment was triggered by the configuration-only change.
+1. Keep the workflow and credential setup dormant while issue #953's explicit staging-cutover safety hold remains open.
+2. After issue #953 is resolved, configure the repository Environment named `production` with required reviewers and add a dedicated Render API credential as the environment secret `RENDER_API_KEY`. Do not place it in the application service's runtime environment or commit it.
+3. Only after separate owner approval, run **Render production auto-deploy safety audit** manually from the `main` branch with `confirm_read_only_audit=true`.
+4. If the audit reports automatic deployment enabled, stop and report the result. Do not change Render settings under the current issue #953 hold.
 
 ## Important outstanding action
 
-This code does not and cannot silently change the Render service configuration. The connected Render tools currently provide service inspection and deployment actions but no service-settings update operation. The owner must turn Auto-Deploy off in the Render Dashboard. Issue [#1039](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1039) remains open until the live service metadata proves both values are off.
+This code does not and cannot silently change the Render service configuration. The connected Render tools currently provide service inspection but no service-settings update operation. Issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) explicitly prohibits auto-deploy changes while the SQLite-to-PostgreSQL staging cutover is unresolved. Therefore keep the live setting untouched and treat issue [#1039](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1039) as a deferred control item. Revisit it only after issue #953 is resolved and the owner separately approves the setting change.
 
 ## Safety
 
