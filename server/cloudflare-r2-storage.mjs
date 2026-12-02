@@ -275,8 +275,7 @@ export function createCloudflareR2Storage({
       do {
         const query = new Map([
           ["list-type", "2"],
-          ["max-keys", "1000"],
-          ["encoding-type", "url"]
+          ["max-keys", "1000"]
         ]);
         if (continuationToken) query.set("continuation-token", continuationToken);
         const response = await request("GET", base + bucketPath, { query, signal });
