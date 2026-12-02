@@ -268,19 +268,29 @@ export async function runMediaOffsiteRestore({
   destinationStorage,
   manifest,
   allowOverwrite = false,
-  signal = null
+  signal = null,
+  now = () => new Date()
 } = {}) {
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
-  validateAdapter(destinationStorage, ["headObject", "uploadFile", "verifyObject"], "Restore destination");
+  validateAdapter(destinationStorage, ["headObject", "downloadFile", "uploadFile", "verifyObject", "remove"], "Restore destination");
   if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
-  validateMediaBackupManifest(manifest);
+  validateManifest(manifest);
   if (backupStorage.bucket === destinationStorage.bucket &&
       backupStorage.endpoint === destinationStorage.endpoint) {
     throw new Error("Restore destination must be independent from the backup source.");
   }
+  const startedAt = now();
+  if (!(startedAt instanceof Date) || !Number.isFinite(startedAt.getTime())) throw new Error("Media restore clock is invalid.");
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-restore-"));
-  const restored = [];
+  const staged = [];
+  const committed = [];
+  const rollback = [];
   let skippedExisting = 0;
+  let overwrittenExisting = 0;
+  let primaryError = null;
+  let rollbackFailed = false;
+  const safeCode = error => typeof error?.code === "string" && /^[A-Z0-9_]{1,100}$/.test(error.code)
+    ? error.code : "MEDIA_OFFSITE_RESTORE_FAILED";
   try {
     const backupReady = await backupStorage.checkReadiness();
     const destinationReady = await destinationStorage.checkReadiness();
@@ -292,54 +302,162 @@ export async function runMediaOffsiteRestore({
         destinationReady.provider !== manifest.source.provider || destinationReady.bucket !== manifest.source.bucket) {
       throw new Error("Restore provider and bucket identities do not match the signed-off backup manifest.");
     }
+
+    // Phase 1: download and verify every backup object before making any destination change.
     for (let index = 0; index < manifest.objects.length; index += 1) {
-      if (signal?.aborted) throw Object.assign(new Error("Media restore was cancelled."), { code: "MEDIA_RESTORE_ABORTED" });
+      if (signal?.aborted) throw Object.assign(new Error("Media restore was cancelled during preflight."), { code: "MEDIA_RESTORE_ABORTED" });
       const item = manifest.objects[index];
-      const localPath = join(tempDir, String(index).padStart(8, "0") + ".blob");
-      const downloaded = await backupStorage.downloadFile(item.backupPath, localPath, { signal });
+      const backupPath = join(tempDir, "backup-" + String(index).padStart(8, "0") + ".blob");
+      const downloaded = await backupStorage.downloadFile(item.backupPath, backupPath, { signal });
+      const backupBytes = await readFile(backupPath);
+      const backupSha256 = createHash("sha256").update(backupBytes).digest("hex");
       if (downloaded.size !== item.size || downloaded.sha256 !== item.sha256 ||
+          backupBytes.length !== item.size || backupSha256 !== item.sha256 ||
           downloaded.contentType !== item.contentType) {
-        throw new Error("Offsite backup object failed checksum or metadata verification.");
+        throw Object.assign(new Error("Offsite backup object failed checksum or metadata verification."), { code: "MEDIA_RESTORE_BACKUP_OBJECT_INVALID" });
       }
       const existing = await destinationStorage.headObject(item.sourcePath);
-      if (existing?.exists === true) {
+      const record = {
+        sourcePath: item.sourcePath,
+        backupPath,
+        size: item.size,
+        sha256: item.sha256,
+        contentType: item.contentType,
+        originalExists: existing?.exists === true,
+        originalPath: null,
+        originalSize: null,
+        originalSha256: null,
+        originalContentType: null,
+        action: "write"
+      };
+      if (record.originalExists) {
         try {
           await destinationStorage.verifyObject(item.sourcePath, {
             expectedSize: item.size, expectedSha256: item.sha256, contentType: item.contentType, signal
           });
+          record.action = "skip";
           skippedExisting += 1;
+          staged.push(record);
           continue;
-        } catch (error) {
+        } catch {
           if (!allowOverwrite) {
             const conflict = new Error("Restore refused to overwrite an existing staging object that differs from the backup.");
             conflict.code = "MEDIA_RESTORE_TARGET_CONFLICT";
             throw conflict;
           }
         }
+        const originalPath = join(tempDir, "original-" + String(index).padStart(8, "0") + ".blob");
+        const originalDownload = await destinationStorage.downloadFile(item.sourcePath, originalPath, { signal });
+        const originalBytes = await readFile(originalPath);
+        const originalSha256 = createHash("sha256").update(originalBytes).digest("hex");
+        const afterSnapshot = await destinationStorage.headObject(item.sourcePath);
+        if (afterSnapshot?.exists !== true || afterSnapshot.size !== existing.size ||
+            afterSnapshot.etag !== existing.etag || originalDownload.size !== originalBytes.length ||
+            originalDownload.sha256 !== originalSha256 ||
+            (existing.contentType && originalDownload.contentType !== existing.contentType)) {
+          throw Object.assign(new Error("Existing destination object changed while its rollback snapshot was being captured."), { code: "MEDIA_RESTORE_TARGET_CHANGED_DURING_PREFLIGHT" });
+        }
+        record.originalPath = originalPath;
+        record.originalSize = originalBytes.length;
+        record.originalSha256 = originalSha256;
+        record.originalContentType = originalDownload.contentType;
       }
-      await destinationStorage.uploadFile(item.sourcePath, localPath, item.contentType, { signal });
-      const verified = await destinationStorage.verifyObject(item.sourcePath, {
-        expectedSize: item.size,
-        expectedSha256: item.sha256,
-        contentType: item.contentType,
+      staged.push(record);
+    }
+
+    // Phase 2: apply the fully preflighted plan. Every attempted write is journaled
+    // before the network call so ambiguous upload outcomes are included in rollback.
+    for (const record of staged) {
+      if (record.action === "skip") continue;
+      if (signal?.aborted) throw Object.assign(new Error("Media restore was cancelled during publication."), { code: "MEDIA_RESTORE_ABORTED" });
+      committed.push(record);
+      await destinationStorage.uploadFile(record.sourcePath, record.backupPath, record.contentType, { signal });
+      const verified = await destinationStorage.verifyObject(record.sourcePath, {
+        expectedSize: record.size,
+        expectedSha256: record.sha256,
+        contentType: record.contentType,
         signal
       });
-      if (verified.size !== item.size || verified.sha256 !== item.sha256) {
-        throw new Error("Restored media object failed destination verification.");
+      if (verified.size !== record.size || verified.sha256 !== record.sha256 ||
+          verified.contentType !== record.contentType) {
+        throw Object.assign(new Error("Restored media object failed destination verification."), { code: "MEDIA_RESTORE_DESTINATION_VERIFY_FAILED" });
       }
-      restored.push(item.sourcePath);
+      if (record.originalExists) overwrittenExisting += 1;
+    }
+
+    const completedAt = now();
+    if (!(completedAt instanceof Date) || !Number.isFinite(completedAt.getTime()) || completedAt.getTime() < startedAt.getTime()) {
+      throw new Error("Media restore completion clock is invalid.");
     }
     return Object.freeze({
       status: "verified",
       backupId: manifest.backupId,
-      restoredObjectCount: restored.length,
+      restoredObjectCount: committed.length,
       skippedExistingObjectCount: skippedExisting,
+      overwrittenExistingObjectCount: overwrittenExisting,
       totalBytes: manifest.totalBytes,
       destination: { provider: destinationReady.provider, bucket: destinationReady.bucket },
-      verification: "source-and-destination-sha256"
+      verification: "complete-backup-preflight-and-destination-sha256",
+      rollback: { attempted: false, confirmed: null },
+      startedAt: startedAt.toISOString(),
+      completedAt: completedAt.toISOString(),
+      elapsedSeconds: Number(((completedAt.getTime() - startedAt.getTime()) / 1000).toFixed(3))
     });
+  } catch (error) {
+    primaryError = error;
+    // Reverse the applied prefix. Restore overwritten objects from their verified
+    // snapshots; remove newly created objects and confirm absence.
+    for (const record of [...committed].reverse()) {
+      try {
+        if (record.originalExists) {
+          await destinationStorage.uploadFile(record.sourcePath, record.originalPath, record.originalContentType);
+          const restored = await destinationStorage.verifyObject(record.sourcePath, {
+            expectedSize: record.originalSize,
+            expectedSha256: record.originalSha256,
+            contentType: record.originalContentType
+          });
+          if (restored.size !== record.originalSize || restored.sha256 !== record.originalSha256 ||
+              restored.contentType !== record.originalContentType) {
+            throw new Error("Original destination object failed rollback verification.");
+          }
+        } else {
+          await destinationStorage.remove(record.sourcePath);
+          const afterRemoval = await destinationStorage.headObject(record.sourcePath);
+          if (afterRemoval?.exists === true) throw new Error("New destination object remains after rollback removal.");
+        }
+        rollback.push({ restored: true });
+      } catch (rollbackError) {
+        rollbackFailed = true;
+        rollback.push({ restored: false, errorCode: safeCode(rollbackError) });
+      }
+    }
   } finally {
     await rm(tempDir, { recursive: true, force: true });
+  }
+
+  if (primaryError) {
+    const code = safeCode(primaryError);
+    const error = new Error(
+      rollbackFailed
+        ? "Media restore failed and rollback could not be fully confirmed."
+        : committed.length
+          ? "Media restore failed; all attempted destination changes were rolled back and verified."
+          : "Media restore failed during preflight before destination changes were made."
+    );
+    error.code = rollbackFailed ? "MEDIA_RESTORE_ROLLBACK_UNCONFIRMED" :
+      committed.length ? "MEDIA_RESTORE_FAILED_ROLLED_BACK" : code;
+    error.restoreReport = Object.freeze({
+      status: rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes",
+      backupId: manifest.backupId,
+      attemptedWriteCount: committed.length,
+      rollbackAttempted: committed.length > 0,
+      rollbackConfirmed: committed.length > 0 ? !rollbackFailed : null,
+      rollbackRestoredCount: rollback.filter(item => item.restored).length,
+      rollbackFailedCount: rollback.filter(item => !item.restored).length,
+      primaryErrorCode: code,
+      rollback
+    });
+    throw error;
   }
 }
 
