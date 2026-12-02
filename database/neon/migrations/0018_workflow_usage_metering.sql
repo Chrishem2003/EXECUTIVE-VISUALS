@@ -102,7 +102,8 @@ BEGIN
         OR char_length(evidence_fields.value #>> '{}') NOT BETWEEN 1 AND 1000) THEN
     RAISE EXCEPTION 'WORKFLOW_USAGE_EVIDENCE_INVALID' USING ERRCODE='22023';
   END IF;
-  IF (v_currency IS NOT NULL AND v_currency !~ '^[A-Z]{3}
+  IF (v_currency IS NOT NULL AND v_currency !~ '^[A-Z]{3}$')
+    OR (v_cost IS NOT NULL AND v_currency IS NULL)
     OR (v_pricing IS NOT NULL AND char_length(v_pricing) NOT BETWEEN 1 AND 120)
     OR (v_prompt IS NOT NULL AND v_prompt>1000000000000)
     OR (v_completion IS NOT NULL AND v_completion>1000000000000)
