@@ -34,14 +34,14 @@ jobs:
       NEON_PITR_PROJECT_ID: hidden-boat-85273783
       NEON_PITR_PARENT_BRANCH_ID: br-rapid-cherry-bemy096c
       NEON_PITR_REGION: aws-us-east-2
-      NEON_PITR_REHEARSAL_TIMESTAMP: \${{ inputs.restore_point_utc }}
-      NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
+      NEON_PITR_REHEARSAL_TIMESTAMP: ${{ inputs.restore_point_utc }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       NEON_PITR_REHEARSAL_OUTPUT: reports/neon-pitr-rehearsal.json
     steps:
       - name: Check out the explicitly selected rehearsal branch
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
