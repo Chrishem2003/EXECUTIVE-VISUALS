@@ -117,7 +117,9 @@ export async function startNeonStagingWorkerProcess({
     if (workspaceReadiness?.ready !== true) {
       throw new Error("Durable Supabase workspace repository failed its readiness check.");
     }
-    workspaceDocuments = projectRepository;
+    workspaceDocuments = Object.freeze({
+      getWorkspaceDocument: input => projectRepository.getWorkspaceDocument(input)
+    });
   }
   let runtime = null;
   let closed = false;
