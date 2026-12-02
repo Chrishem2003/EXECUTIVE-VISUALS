@@ -663,9 +663,11 @@ export async function recoverInterruptedMediaOffsiteRestore({
         !Array.isArray(journal.entries) || journal.entries.length > MAX_OBJECTS ||
         !journal.backup?.provider || !journal.backup?.bucket || !journal.destination?.provider || !journal.destination?.bucket ||
         (journal.recoveryPointId !== undefined && journal.recoveryPointId !== null && !UUID.test(String(journal.recoveryPointId))) ||
-        (expectedManifestSha256 !== null && journal.manifestSha256 !== String(expectedManifestSha256).toLowerCase()) ||
-        (expectedRecoveryPointId !== null && journal.recoveryPointId !== expectedRecoveryPointId)) {
+        (expectedManifestSha256 !== null && journal.manifestSha256 !== String(expectedManifestSha256).toLowerCase())) {
       throw Object.assign(new Error("Restore recovery journal schema, identity or manifest binding is invalid."), { code: "MEDIA_RESTORE_JOURNAL_INVALID" });
+    }
+    if (expectedRecoveryPointId !== null && journal.recoveryPointId !== expectedRecoveryPointId) {
+      throw Object.assign(new Error("Interrupted restore journal does not match the requested coordinated recovery point."), { code: "MEDIA_RECOVERY_POINT_ID_MISMATCH" });
     }
     const [journalReady, destinationReady] = await Promise.all([journalStorage.checkReadiness(), destinationStorage.checkReadiness()]);
     if (journalReady?.ready !== true || journalReady.storage !== "private" ||
