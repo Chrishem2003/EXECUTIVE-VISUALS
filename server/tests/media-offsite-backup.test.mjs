@@ -347,6 +347,7 @@ test("backup workflow is manual, protected, bounded and scoped to the dedicated 
   assert.match(workflow, /MEDIA_OFFSITE_BACKUP_MAX_BYTES: "8000000000"/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.match(workflow, /feat\/batch-232-independent-media-backup/);
+  assert.match(workflow, /feat\/batch-235-transactional-media-restore/);
   assert.match(workflow, /refs\/heads\/main/);
 });
 
@@ -385,6 +386,14 @@ test("live backup runner requires exact staging source, dedicated private R2 buc
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET: "executive-visuals-media" }), /bucket identities/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup settings/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, NEON_STORAGE_ENDPOINT: "https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech" }), /exact approved isolated staging branch/);
+});
+
+test("restore runner writes a sanitized failure receipt when the restore fails", async () => {
+  const script = await readFile(new URL("../../scripts/restore-neon-media-offsite-backup.mjs", import.meta.url), "utf8");
+  assert.match(script, /main\(\)\.catch\(async error =>/);
+  assert.match(script, /error\?\.restoreReport/);
+  assert.match(script, /MEDIA_OFFSITE_RESTORE_RECEIPT_WRITE_FAILED/);
+  assert.match(script, /flag: "wx"/);
 });
 
 test("live restore runner requires a pinned manifest and independent overwrite confirmation", () => {
