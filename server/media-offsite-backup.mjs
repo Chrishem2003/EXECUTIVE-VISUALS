@@ -32,7 +32,9 @@ function validateAdapter(adapter, methods, label) {
 
 export function validateMediaBackupManifest(manifest) {
   if (!manifest || manifest.schemaVersion !== 1 || manifest.backupType !== "executive-visuals-media-offsite" ||
-      !UUID.test(String(manifest.backupId || "")) || !Array.isArray(manifest.objects) ||
+      !UUID.test(String(manifest.backupId || "")) ||
+      (manifest.recoveryPointId !== undefined && manifest.recoveryPointId !== null && !UUID.test(String(manifest.recoveryPointId))) ||
+      !Array.isArray(manifest.objects) ||
       manifest.objects.length > MAX_OBJECTS || !manifest.source?.provider || !manifest.destination?.provider) {
     throw new Error("Media backup manifest schema is invalid.");
   }
@@ -85,12 +87,16 @@ export async function runMediaOffsiteBackup({
   sourceStorage,
   destinationStorage,
   backupId = randomUUID(),
+  recoveryPointId = null,
   now = () => new Date(),
   maxObjects = MAX_OBJECTS,
   maxTotalBytes = MAX_TOTAL_BYTES,
   signal = null
 } = {}) {
   if (!UUID.test(String(backupId))) throw new Error("Media backup ID must be a UUID.");
+  if (recoveryPointId !== null && !UUID.test(String(recoveryPointId))) {
+    throw Object.assign(new Error("Coordinated recovery point ID must be a UUID."), { code: "MEDIA_RECOVERY_POINT_ID_INVALID" });
+  }
   if (!Number.isInteger(maxObjects) || maxObjects < 1 || maxObjects > MAX_OBJECTS ||
       !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1 || maxTotalBytes > MAX_TOTAL_BYTES) {
     throw new Error("Media backup safety limits are invalid.");
@@ -202,6 +208,7 @@ export async function runMediaOffsiteBackup({
       schemaVersion: 1,
       backupType: "executive-visuals-media-offsite",
       backupId,
+      recoveryPointId,
       createdAt: startedAt.toISOString(),
       completedAt: completedAt.toISOString(),
       source: { provider: sourceReady.provider, bucket: sourceReady.bucket },
@@ -308,6 +315,7 @@ export async function runMediaOffsiteRestore({
   journalStorage = backupStorage,
   restoreId = randomUUID(),
   manifestSha256 = null,
+  expectedRecoveryPointId = null,
   maxJournalBucketBytes = MAX_RESTORE_JOURNAL_BUCKET_BYTES
 } = {}) {
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
@@ -320,6 +328,12 @@ export async function runMediaOffsiteRestore({
   if (manifestSha256 !== null && !SHA256.test(String(manifestSha256))) throw new Error("Restore manifest SHA-256 is invalid.");
   if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
   validateMediaBackupManifest(manifest);
+  if (expectedRecoveryPointId !== null && !UUID.test(String(expectedRecoveryPointId))) {
+    throw Object.assign(new Error("Expected recovery point ID must be a UUID."), { code: "MEDIA_RECOVERY_POINT_ID_INVALID" });
+  }
+  if (expectedRecoveryPointId !== null && manifest.recoveryPointId !== expectedRecoveryPointId) {
+    throw Object.assign(new Error("Media backup manifest is not bound to the requested coordinated recovery point."), { code: "MEDIA_RECOVERY_POINT_ID_MISMATCH" });
+  }
   const journalPath = restoreJournalPath(restoreId, manifest.backupId);
   if (!Number.isSafeInteger(maxJournalBucketBytes) || maxJournalBucketBytes < 1 || maxJournalBucketBytes > MAX_RESTORE_JOURNAL_BUCKET_BYTES) {
     throw Object.assign(new Error("Restore journal storage budget must be between one byte and the approved 8 GB ceiling."), { code: "MEDIA_RESTORE_JOURNAL_BUDGET_INVALID" });
@@ -524,6 +538,7 @@ export async function runMediaOffsiteRestore({
       status: "verified",
       restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
       backupId: manifest.backupId,
+      recoveryPointId: manifest.recoveryPointId || null,
       restoredObjectCount: committed.length,
       skippedExistingObjectCount: skippedExisting,
       overwrittenExistingObjectCount: overwrittenExisting,
