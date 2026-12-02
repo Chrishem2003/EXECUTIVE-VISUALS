@@ -171,8 +171,9 @@
     "accept:neon-staging-hosted": "node scripts/verify-neon-staging-hosted-acceptance.mjs",
     "verify:production-deploy-gate": "node --test server/tests/production-deploy-workflow-gate.test.mjs",
     "verify:neon-migration-target": "node --test scripts/apply-neon-postgres-migrations.test.mjs",
-    "verify:neon-recovery-evidence": "node --test server/tests/neon-recovery-evidence.test.mjs",
-    "verify:neon-credential-inventory": "node --test server/tests/neon-credential-inventory.test.mjs"
+    "verify:neon-recovery-evidence" && npm run verify:neon-worker-shutdown: "node --test server/tests/neon-recovery-evidence.test.mjs",
+    "verify:neon-credential-inventory": "node --test server/tests/neon-credential-inventory.test.mjs",
+    "verify:neon-worker-shutdown": "node --test server/tests/neon-staging-worker-process.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
