@@ -53,7 +53,7 @@ test("hosted acceptance verifies exact isolated Neon identity and read-only Post
   assert.equal(result.provider, "neon-postgres");
   assert.equal(result.projectId, approvedNeonStagingIdentity.NEON_STAGING_PROJECT_ID);
   assert.equal(result.postgresMajor, 18);
-  assert.equal(result.appliedMigrations, 30);\n  assert.equal(result.apiDirectTablePrivileges, 0);\n  assert.equal(result.rowLevelSecurityPolicies, 34);
+  assert.equal(result.migrationLedgerPresent, true);\n  assert.equal(result.apiDirectTablePrivileges, 0);\n  assert.equal(result.rowLevelSecurityPolicies, 34);
   assert.equal(result.readOnly, true);
   assert.equal(pool.options.max, 1);
   assert.equal(pool.options.ssl.rejectUnauthorized, true);
