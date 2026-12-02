@@ -345,12 +345,51 @@ BEGIN
 END;
 $function$;
 
+
+-- One statement creates the durable run and reserves every financial dimension.
+-- Any reservation failure raises and rolls back the queue/run inserts as part of this statement.
+CREATE OR REPLACE FUNCTION executive_visuals.create_workflow_execution_financial_v1(
+  p_run_id uuid, p_workflow_id uuid, p_owner_id uuid, p_project_id uuid,
+  p_workflow_revision integer, p_snapshot_hash text, p_snapshot jsonb,
+  p_nodes jsonb, p_quote jsonb, p_provider_reservations jsonb,
+  p_max_attempts integer DEFAULT 3
+) RETURNS TABLE(
+  run_id uuid, job_id uuid, status text, replayed boolean,
+  quote_hash text, credit_reservation_id uuid,
+  provider_reservation_count integer, available_credits bigint
+)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+DECLARE
+  v_execution record;
+  v_financial record;
+BEGIN
+  SELECT * INTO v_execution
+  FROM executive_visuals.create_workflow_execution_v1(
+    p_run_id,p_workflow_id,p_owner_id,p_project_id,p_workflow_revision,
+    p_snapshot_hash,p_snapshot,p_nodes,p_max_attempts
+  );
+  SELECT * INTO v_financial
+  FROM executive_visuals.reserve_workflow_financials_v1(
+    p_run_id,p_owner_id,p_quote,p_provider_reservations
+  );
+  RETURN QUERY SELECT
+    v_execution.run_id,v_execution.job_id,v_execution.status,
+    (v_execution.replayed AND v_financial.replayed),
+    v_financial.quote_hash,v_financial.credit_reservation_id,
+    v_financial.provider_reservation_count,v_financial.available_credits;
+END;
+$function$;
+
 REVOKE ALL ON executive_visuals.workflow_financial_quotes,
   executive_visuals.workflow_provider_budget_approvals,
   executive_visuals.workflow_provider_budget_reservations,
   executive_visuals.workflow_provider_cost_ledger FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.reserve_workflow_financials_v1(uuid,uuid,jsonb,jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) TO executive_visuals_api_login;
 
 -- Until the atomic create+reserve wrapper is installed, the API must not call the
 -- legacy queue-only create RPC. This keeps the incomplete financial path fail-closed.
