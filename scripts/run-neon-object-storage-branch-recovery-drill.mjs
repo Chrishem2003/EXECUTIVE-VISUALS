@@ -108,6 +108,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
   const pendingBranchSpecs = [];
   const cleanupErrors = [];
   let operationErrorCode = null;
+  let failureStage = "initialization";
   const report = {
     schemaVersion: 1,
     drillType: "neon-branchable-object-storage-isolation-and-recovery",
@@ -257,7 +258,8 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
       catch (error) { deleteError = error; }
       const deadline = Date.now() + maxWaitMs;
       while (true) {
-        const inventory = await listBranches();
+        failureStage = "branch_inventory_preflight";
+    const inventory = await listBranches();
         if (!inventory.some(item => item?.id === record.id)) {
           report.cleanup.push({ branchId: record.id, branchName: record.name, deleted: true, confirmed: true });
           return;
@@ -274,14 +276,17 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
   }
 
   try {
+    failureStage = "project_preflight";
     const projectPayload = await request("GET", projectPath, null, "project preflight");
     const project = projectPayload?.project;
     if (!project || project.id !== target.projectId || project.region_id !== target.regionId) throw new Error("Neon project identity or region does not match the approved staging target.");
+    failureStage = "parent_branch_preflight";
     const parentPayload = await request("GET", parentPath, null, "parent branch preflight");
     const parent = parentPayload?.branch;
     if (!parent || parent.id !== target.parentBranchId || parent.name !== target.parentBranchName || parent.default !== true || parent.current_state !== "ready") {
       throw new Error("Neon parent is not the exact ready default staging branch.");
     }
+    failureStage = "parent_storage_preflight";
     const parentStoragePayload = await request("GET", parentPath + "/storage", null, "parent storage preflight");
     if (parentStoragePayload?.enabled !== true || parentStoragePayload.region !== target.storageRegion || typeof parentStoragePayload.s3_endpoint !== "string") {
       throw new Error("Neon Object Storage is not enabled on the approved staging parent.");
@@ -290,6 +295,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     if (parentEndpoint.protocol !== "https:" || !parentEndpoint.hostname.startsWith(target.parentBranchId + ".storage.")) {
       throw new Error("Neon returned an unexpected parent-scoped Object Storage endpoint.");
     }
+    failureStage = "parent_bucket_preflight";
     const parentBucketsPayload = await request("GET", parentPath + "/buckets", null, "parent bucket preflight");
     assertPrivateBucket(parentBucketsPayload, target.bucket);
 
@@ -306,6 +312,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
       secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
       bucket: target.bucket
     });
+    failureStage = "parent_storage_adapter_readiness";
     const parentReady = await parentStorage.checkReadiness();
     if (parentReady?.ready !== true || parentReady.storage !== "private" || parentReady.bucket !== target.bucket) throw new Error("Staging parent storage did not pass private-bucket readiness.");
 
@@ -316,28 +323,36 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     const childPath = ownerId + "/" + childAssetId + "/child-sentinel.txt";
     const parentBytes = Buffer.from("EXECUTIVE_VISUALS_NEON_BRANCH_RECOVERY_PARENT " + runId + "\n", "utf8");
     const childBytes = Buffer.from("EXECUTIVE_VISUALS_NEON_BRANCH_RECOVERY_CHILD " + runId + "\n", "utf8");
+    failureStage = "parent_synthetic_absence_check";
     await expectMissing(parentStorage, parentPath, parentBytes);
 
+    failureStage = "seed_branch_create";
     const seed = await createBranch(seedName, target.parentBranchId);
     report.seedBranchId = seed.id;
     report.inheritedBucketVerified = true;
+    failureStage = "seed_object_upload_and_verify";
     await expectMissing(seed.storage, parentPath, parentBytes);
     await seed.storage.upload(parentPath, parentBytes, "text/plain");
     report.seedObject = await expectObject(seed.storage, parentPath, parentBytes);
 
+    failureStage = "child_branch_create";
     const child = await createBranch(childName, seed.id);
     report.childBranchId = child.id;
+    failureStage = "child_inherited_object_check";
     await expectObject(child.storage, parentPath, parentBytes);
     report.inheritedObjectVerified = true;
 
+    failureStage = "child_tombstone_check";
     await child.storage.remove(parentPath);
     await expectMissing(child.storage, parentPath, parentBytes);
     report.childTombstoneIsolated = true;
 
+    failureStage = "child_only_object_write";
     await expectMissing(child.storage, childPath, childBytes);
     await child.storage.upload(childPath, childBytes, "text/plain");
     report.childObject = await expectObject(child.storage, childPath, childBytes);
 
+    failureStage = "parent_isolation_check";
     await expectObject(seed.storage, parentPath, parentBytes);
     await expectMissing(seed.storage, childPath, childBytes);
     report.parentObjectPreserved = true;
@@ -348,6 +363,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     report.status = "branchable_object_storage_recovery_passed";
   } catch (error) {
     operationErrorCode = safeCode(error);
+    report.failureStage = failureStage;
     report.errors.push(operationErrorCode);
   } finally {
     if (pendingBranchSpecs.length) {
@@ -391,7 +407,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
   report.cleanupConfirmed = cleanupErrors.length === 0 && pendingBranchSpecs.length === 0 && branches.every(record => report.cleanup.some(item => item.branchId === record.id && item.confirmed === true));
   if (operationErrorCode || cleanupErrors.length || pendingBranchSpecs.length || report.orphanedBranches?.length || report.status !== "branchable_object_storage_recovery_passed") {
     report.status = cleanupErrors.length || pendingBranchSpecs.length || report.orphanedBranches?.length ? "failed_cleanup_unconfirmed" : "failed";
-    const diagnostic = { operationErrorCode, cleanupErrorCount: cleanupErrors.length, reportErrors: report.errors, reportStatus: report.status, createdBranchCount: branches.length, orphanedBranchCount: report.orphanedBranches?.length || 0 };
+    const diagnostic = { failureStage, operationErrorCode, cleanupErrorCount: cleanupErrors.length, reportErrors: report.errors, reportStatus: report.status, createdBranchCount: branches.length, orphanedBranchCount: report.orphanedBranches?.length || 0 };
     const error = new Error("Neon branchable Object Storage recovery drill did not pass all isolation and cleanup checks: " + JSON.stringify(diagnostic));
     error.code = cleanupErrors[0] || operationErrorCode || "NEON_OBJECT_RECOVERY_DRILL_INCOMPLETE";
     error.report = report;
