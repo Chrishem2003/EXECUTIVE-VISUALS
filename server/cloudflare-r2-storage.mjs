@@ -338,10 +338,13 @@ export function createCloudflareR2Storage({
           callback(null, chunk);
         }
       });
+      let outputCreated = false;
+      const output = createWriteStream(filePath, { flags: "wx" });
+      output.once("open", () => { outputCreated = true; });
       try {
-        await pipeline(response.body, meter, createWriteStream(filePath, { flags: "wx" }), { signal: combinedSignal });
+        await pipeline(response.body, meter, output, { signal: combinedSignal });
       } catch (error) {
-        await rm(filePath, { force: true }).catch(() => {});
+        if (outputCreated) await rm(filePath, { force: true }).catch(() => {});
         if (signal?.aborted) throw Object.assign(new Error("R2 object download was cancelled."), { code: "R2_STORAGE_ABORTED" });
         throw error;
       }
