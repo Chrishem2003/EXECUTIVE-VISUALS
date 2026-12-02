@@ -75,6 +75,9 @@ export function createNeonAleph2TransformationDependencies({
       !Number.isInteger(prepared.sourceMetadata.height)){
     throw fail("Aleph 2.0 source bytes and ffprobe metadata are incomplete.","VIDEO_TRANSFORM_SOURCE_INVALID");
    }
+   const sourceBytes=Buffer.from(prepared.sourceVideo.buffer);
+   if(sourceBytes.length!==sourceAsset.size||createHash("sha256").update(sourceBytes).digest("hex")!==String(sourceAsset.sha256).toLowerCase())
+    throw fail("Aleph 2.0 source bytes do not match the private asset size and SHA-256 receipt.","VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
    const frames=[];
    for(let index=0;index<normalizedFrames.length;index++){
     const requested=normalizedFrames[index],resolved=prepared.keyframes?.[index];
@@ -113,6 +116,10 @@ export function createNeonAleph2TransformationDependencies({
       stored.size!==object.byteSize||stored.sha256!==object.sha256||mediaType(stored)!==mediaType({mediaType:object.mediaType})){
     throw fail("Aleph 2.0 private output could not be verified against durable asset metadata.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    }
+   const storageReceipt=await storage.verifyObject(object.objectPath,{expectedSize:object.byteSize,expectedSha256:object.sha256,contentType:object.mediaType});
+   if(!storageReceipt||storageReceipt.bucket!=="executive-visuals-media"||storageReceipt.path!==object.objectPath||
+      storageReceipt.size!==object.byteSize||storageReceipt.sha256!==object.sha256||storageReceipt.contentType!==object.mediaType)
+    throw fail("Aleph 2.0 private output object failed physical storage verification.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    return Object.freeze({id:stored.id,ownerId,projectId,private:true,
     idempotencyKey,sha256:stored.sha256,byteSize:stored.size,mediaType:mediaType(stored)});
   }
