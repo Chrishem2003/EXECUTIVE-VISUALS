@@ -8,6 +8,8 @@ const SHA256 = /^[a-f0-9]{64}$/i;
 const MAX_OBJECTS = 10000;
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024 * 1024;
 const MAX_OBJECT_BYTES = 1024 * 1024 * 1024;
+const MAX_RESTORE_JOURNAL_BUCKET_BYTES = 8_000_000_000;
+const RESTORE_JOURNAL_RESERVE_BYTES = 64 * 1024 * 1024;
 
 function validateObjectPath(value) {
   if (typeof value !== "string" || value.length > 1024 || value.startsWith("/") || value.includes("\\")) {
@@ -281,7 +283,7 @@ function restoreJournalSnapshotPath(restoreId, backupId, index, sha256) {
 }
 
 function restoreJournalAdapter(adapter) {
-  validateAdapter(adapter, ["upload", "downloadFile", "verifyObject", "headObject", "remove"], "Restore journal");
+  validateAdapter(adapter, ["upload", "downloadFile", "verifyObject", "headObject", "remove", "listObjects"], "Restore journal");
 }
 
 async function persistRestoreJournal(storage, path, journal) {
@@ -307,7 +309,8 @@ export async function runMediaOffsiteRestore({
   now = () => new Date(),
   journalStorage = backupStorage,
   restoreId = randomUUID(),
-  manifestSha256 = null
+  manifestSha256 = null,
+  maxJournalBucketBytes = MAX_RESTORE_JOURNAL_BUCKET_BYTES
 } = {}) {
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
   validateAdapter(destinationStorage, ["headObject", "downloadFile", "uploadFile", "verifyObject", "remove"], "Restore destination");
@@ -317,9 +320,12 @@ export async function runMediaOffsiteRestore({
     throw Object.assign(new Error("Restore journal must remain in the exact independent private backup store."), { code: "MEDIA_RESTORE_JOURNAL_IDENTITY_MISMATCH" });
   }
   if (manifestSha256 !== null && !SHA256.test(String(manifestSha256))) throw new Error("Restore manifest SHA-256 is invalid.");
-  const journalPath = restoreJournalPath(restoreId, manifest.backupId);
   if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
   validateMediaBackupManifest(manifest);
+  const journalPath = restoreJournalPath(restoreId, manifest.backupId);
+  if (!Number.isSafeInteger(maxJournalBucketBytes) || maxJournalBucketBytes < 1 || maxJournalBucketBytes > MAX_RESTORE_JOURNAL_BUCKET_BYTES) {
+    throw Object.assign(new Error("Restore journal storage budget must be between one byte and the approved 8 GB ceiling."), { code: "MEDIA_RESTORE_JOURNAL_BUDGET_INVALID" });
+  }
   if (backupStorage.bucket === destinationStorage.bucket &&
       backupStorage.endpoint === destinationStorage.endpoint) {
     throw new Error("Restore destination must be independent from the backup source.");
@@ -358,6 +364,25 @@ export async function runMediaOffsiteRestore({
         destinationReady.provider !== manifest.source.provider || destinationReady.bucket !== manifest.source.bucket) {
       throw Object.assign(new Error("Restore provider and bucket identities do not match the signed-off backup manifest."), { code: "MEDIA_RESTORE_IDENTITY_MISMATCH" });
     }
+
+    const journalInventory = await journalStorage.listObjects({ maxObjects: 100000, signal });
+    if (!Array.isArray(journalInventory) || journalInventory.length > 100000) {
+      throw Object.assign(new Error("Restore journal bucket inventory is invalid or exceeds the object limit."), { code: "MEDIA_RESTORE_JOURNAL_INVENTORY_INVALID" });
+    }
+    let journalBucketBytes = 0;
+    for (const item of journalInventory) {
+      if (!Number.isSafeInteger(item?.size) || item.size < 0) {
+        throw Object.assign(new Error("Restore journal bucket inventory contains an invalid object size."), { code: "MEDIA_RESTORE_JOURNAL_INVENTORY_INVALID" });
+      }
+      journalBucketBytes += item.size;
+      if (!Number.isSafeInteger(journalBucketBytes) || journalBucketBytes > maxJournalBucketBytes) {
+        throw Object.assign(new Error("Restore journal bucket already exceeds the approved storage budget."), { code: "MEDIA_RESTORE_JOURNAL_BUDGET_EXCEEDED" });
+      }
+    }
+    if ((await journalStorage.headObject(journalPath))?.exists === true) {
+      throw Object.assign(new Error("Restore journal path already exists; use a new restore ID."), { code: "MEDIA_RESTORE_JOURNAL_ALREADY_EXISTS" });
+    }
+    let journalSnapshotBytes = 0;
 
     // Phase 1: download and verify every backup object before making any destination change.
     for (let index = 0; index < manifest.objects.length; index += 1) {
@@ -429,6 +454,10 @@ export async function runMediaOffsiteRestore({
         record.originalContentType = originalDownload.contentType;
         record.originalEtag = existing.etag;
         record.originalSnapshotPath = restoreJournalSnapshotPath(restoreId, manifest.backupId, index, originalSha256);
+        journalSnapshotBytes += originalBytes.length;
+        if (!Number.isSafeInteger(journalSnapshotBytes) || journalBucketBytes + journalSnapshotBytes + RESTORE_JOURNAL_RESERVE_BYTES > maxJournalBucketBytes) {
+          throw Object.assign(new Error("Verified rollback snapshots would exceed the approved offsite restore journal budget."), { code: "MEDIA_RESTORE_JOURNAL_BUDGET_EXCEEDED" });
+        }
         await journalStorage.upload(record.originalSnapshotPath, originalBytes, originalDownload.contentType);
         const snapshotReceipt = await journalStorage.verifyObject(record.originalSnapshotPath, {
           expectedSize: originalBytes.length, expectedSha256: originalSha256, contentType: originalDownload.contentType
