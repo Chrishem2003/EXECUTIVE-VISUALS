@@ -30,7 +30,7 @@ jobs:
       NEON_RECOVERY_PROJECT_ID: hidden-boat-85273783
       NEON_RECOVERY_BRANCH_ID: br-rapid-cherry-bemy096c
       NEON_RECOVERY_REGION: aws-us-east-2
-      NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       NEON_RECOVERY_AUDIT_OUTPUT: reports/neon-recovery-readiness.json
     steps:
       - name: Check out reviewed default-branch audit code
