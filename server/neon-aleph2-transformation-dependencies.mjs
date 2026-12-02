@@ -132,6 +132,29 @@ export function createNeonAleph2TransformationDependencies({
     idempotencyKey,sha256:stored.sha256,byteSize:stored.size,mediaType:mediaType(stored),
     transformationPlanId:metadata.transformationPlanId,providerTaskId:metadata.providerTaskId,
     requestHash:metadata.requestHash,qaEvidenceId:metadata.qaEvidenceId,costEvidenceId:metadata.costEvidenceId});
+  },
+  async discardUnpublished({ownerId,projectId,output,providerTaskId,reason="unpublished"}={}){
+   requireScope(ownerId,projectId);
+   if(!UUID.test(String(providerTaskId||""))||!output||
+      !Array.isArray(output.privateObjects)||output.privateObjects.length!==1)
+    throw fail("Aleph 2.0 cleanup requires the exact provider task and one private output receipt.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID");
+   const object=output.privateObjects[0];
+   if(!object||object.private!==true||object.ownerId!==ownerId||object.projectId!==projectId||
+      !UUID.test(String(object.assetId||""))||object.objectPath!==projectId+"/"+object.assetId+"/original.mp4"||
+      object.mediaType!=="video/mp4")
+    throw fail("Aleph 2.0 cleanup refused an output outside the exact private project scope.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID");
+   const stored=await getPrivateAsset(assets,{ownerId,assetId:object.assetId});
+   if(!stored||stored.id!==object.assetId||stored.ownerId!==ownerId||stored.projectId!==projectId||
+      stored.storageBucket!=="executive-visuals-media"||stored.objectPath!==object.objectPath||
+      stored.metadata?.provider!=="runway"||stored.metadata?.model!=="aleph2"||
+      stored.metadata?.providerTaskId!==providerTaskId||stored.metadata?.validated!==true||
+      stored.metadata?.outputIndex!==0)
+    throw fail("Aleph 2.0 cleanup refused an asset without the matching validated provider task receipt.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID");
+   const removed=await assets.softDelete({ownerId,assetId:object.assetId});
+   if(!removed||removed.id!==object.assetId||removed.deleted!==true)
+    throw fail("Aleph 2.0 unpublished output could not be safely tombstoned.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+   return Object.freeze({assetId:object.assetId,deleted:true,storageRemoved:removed.storageRemoved===true,
+    cleanupPending:removed.cleanupPending===true,reason:String(reason).slice(0,80)});
   }
  });
 
