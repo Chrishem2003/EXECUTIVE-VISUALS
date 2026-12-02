@@ -34,6 +34,10 @@ export async function createNeonStagingApprovalDispatch({
       ...runtimeOptions,
       env,
       quoteCustomerCredits,
+      workflowAuthorizeProjectWrite:async({ownerId,projectId})=>{
+        if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId,projectId})===true;
+        return await canWriteProject(ownerId,projectId)===true;
+      },
       enableVideoApprovals: true
     });
     if(runtime?.backend!=="neon-postgres"||runtime?.branch!==stagingIdentity.branchName){
