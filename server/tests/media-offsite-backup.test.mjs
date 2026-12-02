@@ -491,7 +491,7 @@ test("recovers an interrupted new-object restore by removing only the exact atte
   const journalSha256 = createHash("sha256").update(journalBytes).digest("hex");
   await backup.upload(journalPath, journalBytes, "application/json");
   const receipt = await recoverInterruptedMediaOffsiteRestore({ journalStorage: backup, destinationStorage: destination,
-    journalPath, expectedJournalSha256: journalSha256, expectedManifestSha256: manifestSha256, now: clock });
+    journalPath, expectedManifestSha256: manifestSha256, now: clock });
   assert.equal(receipt.status, "recovered_rollback");
   assert.equal(receipt.recoveredEntryCount, 1);
   assert.equal(destination.objects.has(path), false);
@@ -613,6 +613,7 @@ test("interrupted restore recovery requires the exact private staging and offsit
     MEDIA_OFFSITE_RESTORE_RECOVERY_CONFIRMATION: "RECOVER_INTERRUPTED_RESTORE_IN_ISOLATED_STAGING"
   };
   assert.equal(validateMediaRestoreRecoveryEnvironment(env), true);
+  assert.equal(validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "" }), true);
   assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "false" }),
     /explicit isolated staging confirmation/);
   assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "bad" }),
