@@ -125,7 +125,7 @@ test("rejects an expired history point or non-ready parent before branch creatio
   const suspended = harness({ parentReady: false });
   await assert.rejects(runNeonPitrBranchRehearsal({
     env, fetchImpl: suspended.fetchImpl, now: () => fixedNow, sleep: async () => {}
-  }), /not the exact ready default staging branch/);
+  }), error => error.code === "NEON_PITR_PARENT_NOT_READY");
   assert.equal(suspended.calls.some(call => call.method === "POST"), false);
 });
 
