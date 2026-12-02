@@ -395,8 +395,9 @@ test("API dispatch readiness requires the explicit external worker release asser
  assert.equal(status.workflowExecution.runtimeReady,true);
  assert.equal(status.workflowExecution.dispatchReady,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
- assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_CREDIT_RESERVATION_NOT_PORTED"));
- assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_PROVIDER_BUDGET_RESERVATION_NOT_PORTED"));
- assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED"));
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"));
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED"));
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED"));
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"));
  await runtime.close();
 });
