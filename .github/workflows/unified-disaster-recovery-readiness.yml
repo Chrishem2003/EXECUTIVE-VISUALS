@@ -1,0 +1,74 @@
+name: Unified disaster recovery readiness audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_run_unified_readiness_audit:
+        description: Confirm a read-only Neon and R2 recovery-readiness audit.
+        required: true
+        default: false
+        type: boolean
+      confirm_backup_bucket_is_private:
+        description: Confirm the dedicated executive-visuals-backups bucket is private in Cloudflare.
+        required: true
+        default: false
+        type: boolean
+      confirm_recovery_cutover_hold_lifted:
+        description: Confirm issue 953 is resolved and the owner has lifted the staging recovery safety hold.
+        required: true
+        default: false
+        type: boolean
+      confirm_full_object_readback:
+        description: Separately authorize downloading every backup object for SHA-256 read-back (may incur egress).
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_run_unified_readiness_audit == true && inputs.confirm_backup_bucket_is_private == true && inputs.confirm_recovery_cutover_hold_lifted == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run unified read-only disaster recovery audit
+        run: node scripts/audit-executive-visuals-disaster-recovery.mjs
+        env:
+          EXECUTIVE_VISUALS_RECOVERY_AUDIT_HOLD_LIFTED: ${{ inputs.confirm_recovery_cutover_hold_lifted }}
+          NEON_RECOVERY_AUDIT_ENABLED: "true"
+          NEON_RECOVERY_AUDIT_CONFIRMATION: RUN_READ_ONLY_NEON_RECOVERY_AUDIT
+          NEON_RECOVERY_PROJECT_ID: hidden-boat-85273783
+          NEON_RECOVERY_BRANCH_ID: br-rapid-cherry-bemy096c
+          NEON_RECOVERY_REGION: aws-us-east-2
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BACKUP_BUCKET: executive-visuals-backups
+          R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: ${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
+          MEDIA_BACKUP_AUDIT_ENABLED: "true"
+          MEDIA_BACKUP_AUDIT_CONFIRMATION: RUN_READ_ONLY_MEDIA_BACKUP_AUDIT
+          MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: ${{ inputs.confirm_full_object_readback }}
+          MEDIA_BACKUP_AUDIT_FULL_VERIFY_CONFIRMATION: ${{ inputs.confirm_full_object_readback && 'DOWNLOAD_AND_VERIFY_EVERY_BACKUP_OBJECT' || '' }}
+          MEDIA_BACKUP_AUDIT_MAX_AGE_HOURS: "24"
+          MEDIA_BACKUP_AUDIT_MAX_BYTES: "8000000000"
+          UNIFIED_RECOVERY_AUDIT_OUTPUT: reports/unified-disaster-recovery-readiness.json
+      - name: Retain sanitized readiness report
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-disaster-recovery-readiness
+          path: reports/*.json
+          if-no-files-found: error
+          retention-days: 30
