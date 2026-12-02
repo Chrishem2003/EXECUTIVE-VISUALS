@@ -33,11 +33,14 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 function workflowScope(job,run){
   const jobOwner=job?.owner_id,runOwner=run?.ownerId;
   const jobProject=job?.project_id,runProject=run?.projectId;
-  if(jobOwner&&runOwner&&jobOwner!==runOwner)throw blocked("Workflow owner scope does not match its claimed job.","WORKFLOW_TENANT_SCOPE_MISMATCH");
-  if(jobProject&&runProject&&jobProject!==runProject)throw blocked("Workflow project scope does not match its claimed job.","WORKFLOW_TENANT_SCOPE_MISMATCH");
-  const ownerId=jobOwner||runOwner,projectId=jobProject||runProject;
-  if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw blocked("A canonical owner and project scope is required for private assets and provider operations.","WORKFLOW_TENANT_SCOPE_REQUIRED");
-  return {ownerId,projectId};
+  if(!UUID.test(String(jobOwner||""))||!UUID.test(String(runOwner||""))||
+     !UUID.test(String(jobProject||""))||!UUID.test(String(runProject||""))){
+    throw blocked("A canonical owner and project scope is required on both the claimed job and immutable run.","WORKFLOW_TENANT_SCOPE_REQUIRED");
+  }
+  if(jobOwner!==runOwner||jobProject!==runProject){
+    throw blocked("Workflow owner and project scope must match across the claimed job and immutable run.","WORKFLOW_TENANT_SCOPE_MISMATCH");
+  }
+  return {ownerId:jobOwner,projectId:jobProject};
 }
 function requiredText(value,label,max=50000){
   if(typeof value!=="string"||!value.trim()||value.length>max)throw blocked(label+" is missing or invalid.","WORKFLOW_AUDIO_INPUT_INVALID");
