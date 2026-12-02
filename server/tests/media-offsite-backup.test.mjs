@@ -274,6 +274,32 @@ test("rolls back all attempted new objects after an ambiguous later upload failu
   assert.equal(destination.objects.size, 0);
 });
 
+test("stops an approved overwrite if the destination changes after preflight", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const destination = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes: Buffer.from("original"), contentType: "video/mp4" }]])
+  });
+  const head = destination.headObject.bind(destination);
+  let calls = 0;
+  destination.headObject = async key => {
+    calls += 1;
+    if (calls === 3) destination.objects.set(path, { bytes: Buffer.from("concurrent update"), contentType: "video/mp4" });
+    return head(key);
+  };
+  let writes = 0;
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({
+    backupStorage: backup, destinationStorage: destination, manifest, allowOverwrite: true
+  }), error => error.code === "MEDIA_RESTORE_TARGET_CHANGED_BEFORE_WRITE");
+  assert.equal(writes, 0);
+  assert.deepEqual(destination.objects.get(path).bytes, Buffer.from("concurrent update"));
+});
+
 test("detects a later destination conflict before writing earlier objects", async () => {
   const secondPath = owner + "/323e4567-e89b-42d3-a456-426614174000/master.mp4";
   const source = storage({
