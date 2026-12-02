@@ -82,7 +82,13 @@ test("rejects secret material and connection details anywhere in the inventory",
   }
 });
 
-test("rejects secret-like values even when placed in an otherwise ordinary metadata field", () => {\n  const data = inventory();\n  data.branches[0].credentials[0].name = "nak_live_example-token-value";\n  assert.throws(() => validateNeonCredentialInventory(data), /secret-like value is prohibited/i);\n});\n\ntest("rejects unknown scopes, malformed timestamps and duplicate scope entries", () => {
+test("rejects secret-like values even when placed in an otherwise ordinary metadata field", () => {
+  const data = inventory();
+  data.branches[0].credentials[0].name = "nak_live_example-token-value";
+  assert.throws(() => validateNeonCredentialInventory(data), /secret-like value is prohibited/i);
+});
+
+test("rejects unknown scopes, malformed timestamps and duplicate scope entries", () => {
   const invalidScope = inventory();
   invalidScope.branches[0].credentials[0].scopes = ["storage:admin"];
   assert.throws(() => validateNeonCredentialInventory(invalidScope), /scopes are invalid/i);
