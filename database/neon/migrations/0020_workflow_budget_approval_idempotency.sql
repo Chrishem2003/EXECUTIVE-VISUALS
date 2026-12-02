@@ -53,7 +53,7 @@ CREATE OR REPLACE FUNCTION executive_visuals.issue_workflow_provider_budget_appr
   p_owner_id uuid,p_approved_by uuid,p_project_id uuid,p_provider text,p_model text,p_node_id text,
   p_request_hash text,p_currency text,p_approved_max_amount numeric,p_approval_key text,
   p_approval_note text DEFAULT '',p_ttl_minutes integer DEFAULT 30
-) RETURNS uuid
+) RETURNS TABLE(approval_id uuid,expires_at timestamptz,replayed boolean)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, executive_visuals, pg_temp
 AS $function$
@@ -61,6 +61,7 @@ DECLARE
   v_policy executive_visuals.video_generation_budget_policies%ROWTYPE;
   v_existing executive_visuals.workflow_provider_budget_approvals%ROWTYPE;
   v_id uuid;
+  v_expiry timestamptz;
 BEGIN
   IF p_owner_id IS NULL OR p_approved_by IS NULL OR p_project_id IS NULL
     OR p_provider IS NULL OR char_length(btrim(p_provider)) NOT BETWEEN 1 AND 100
@@ -95,7 +96,8 @@ BEGIN
     IF v_existing.expires_at<=clock_timestamp() THEN
       RAISE EXCEPTION 'WORKFLOW_BUDGET_APPROVAL_EXPIRED' USING ERRCODE='23514';
     END IF;
-    RETURN v_existing.id;
+    RETURN QUERY SELECT v_existing.id,v_existing.expires_at,true;
+    RETURN;
   END IF;
 
   SELECT * INTO v_policy
@@ -114,8 +116,8 @@ BEGIN
   ) VALUES (
     p_owner_id,p_approved_by,p_project_id,lower(p_provider),p_model,p_node_id,p_request_hash,p_currency,
     p_approved_max_amount,p_approval_key,p_approval_note,clock_timestamp()+make_interval(mins=>p_ttl_minutes)
-  ) RETURNING id INTO v_id;
-  RETURN v_id;
+  ) RETURNING id,workflow_provider_budget_approvals.expires_at INTO v_id,v_expiry;
+  RETURN QUERY SELECT v_id,v_expiry,false;
 END;
 $function$;
 
