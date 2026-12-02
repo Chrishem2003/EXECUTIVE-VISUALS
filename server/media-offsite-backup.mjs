@@ -342,6 +342,7 @@ export async function runMediaOffsiteRestore({
     destination: { provider: manifest.source.provider, bucket: manifest.source.bucket },
     status: "preflighting", createdAt: startedAt.toISOString(), updatedAt: startedAt.toISOString(), entries: [] };
   let journalReceipt = null;
+  let journalInitialized = false;
   const persistJournal = async status => {
     journal.status = status;
     journal.updatedAt = now().toISOString();
@@ -479,6 +480,7 @@ export async function runMediaOffsiteRestore({
         state: record.state, action: record.action });
     }
     await persistJournal("prepared");
+    journalInitialized = true;
 
     // Phase 2: apply the fully preflighted plan. Every attempted write is journaled
     // before the network call so ambiguous upload outcomes are included in rollback.
@@ -535,7 +537,9 @@ export async function runMediaOffsiteRestore({
     });
   } catch (error) {
     primaryError = error;
-    try { await persistJournal("rolling_back"); } catch { rollbackFailed = true; }
+    if (journalInitialized || journalReceipt) {
+      try { await persistJournal("rolling_back"); } catch { rollbackFailed = true; }
+    }
     // Reverse the applied prefix. Restore overwritten objects from their verified
     // snapshots; remove newly created objects and confirm absence.
     for (const record of [...committed].reverse()) {
@@ -565,7 +569,9 @@ export async function runMediaOffsiteRestore({
         rollbackFailed = true;
         const journalEntry = journal.entries.find(entry => entry.index === record.index);
         if (journalEntry) journalEntry.state = "rollback_unconfirmed";
-        try { await persistJournal("rollback_unconfirmed"); } catch {}
+        if (journalInitialized || journalReceipt) {
+          try { await persistJournal("rollback_unconfirmed"); } catch {}
+        }
         rollback.push({ restored: false, errorCode: safeCode(rollbackError) });
       }
     }
@@ -584,7 +590,9 @@ export async function runMediaOffsiteRestore({
     );
     error.code = rollbackFailed ? "MEDIA_RESTORE_ROLLBACK_UNCONFIRMED" :
       committed.length ? "MEDIA_RESTORE_FAILED_ROLLED_BACK" : code;
-    try { await persistJournal(rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes"); } catch { rollbackFailed = true; }
+    if (journalInitialized || journalReceipt) {
+      try { await persistJournal(rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes"); } catch { rollbackFailed = true; }
+    }
     error.restoreReport = Object.freeze({
       restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
       status: rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes",
