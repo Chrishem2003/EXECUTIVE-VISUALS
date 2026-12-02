@@ -7,7 +7,9 @@ const owner="11111111-1111-4111-8111-111111111111";
 const project="22222222-2222-4222-8222-222222222222";
 const sourceId="33333333-3333-4333-8333-333333333333";
 const frameId="44444444-4444-4444-8444-444444444444";
-const outputId="55555555-5555-4555-8555-555555555555";\nconst taskId="66666666-6666-4666-8666-666666666666";\nconst providerTaskId="77777777-7777-4777-8777-777777777777";
+const outputId="55555555-5555-4555-8555-555555555555";
+const taskId="66666666-6666-4666-8666-666666666666";
+const providerTaskId="77777777-7777-4777-8777-777777777777";
 const digest="a".repeat(64);
 const sourceBytes=Buffer.from("source-video");
 const frameBytes=Buffer.from("frame");
@@ -18,7 +20,8 @@ const source={id:sourceId,ownerId:owner,projectId:project,mediaType:"video/mp4",
  storageBucket:"executive-visuals-media",size:sourceBytes.length,sha256:sourceDigest,durationSeconds:8};
 const frame={id:frameId,ownerId:owner,projectId:project,mediaType:"image/png",storageBucket:"executive-visuals-media",size:frameBytes.length,sha256:frameDigest};
 const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",media_type:"video/mp4",
- storageBucket:"executive-visuals-media",objectPath:project+"/"+outputId+"/original.mp4",size:1100,sha256:digest,\n metadata:{provider:"runway",model:"aleph2",providerTaskId,outputIndex:0,validated:true}};
+ storageBucket:"executive-visuals-media",objectPath:project+"/"+outputId+"/original.mp4",size:1100,sha256:digest,
+ metadata:{provider:"runway",model:"aleph2",providerTaskId,outputIndex:0,validated:true}};
 function fixture({qaOutput,qaAudioCount=1}={}){
  const calls=[];
  const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;}};
@@ -52,7 +55,11 @@ test("prepares Aleph 2.0 source and keyframes through the tenant-scoped private 
  assert.equal(prepared.providerPrepared.sourceVideo,prepared.sourceVideo);
  assert.equal(calls.some(x=>x[0]==="prepare"),true);
 });
-test("rejects generic reference assets instead of silently dropping them",async()=>{\n const {deps}=fixture();\n await assert.rejects(()=>deps.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId,referenceAssetIds:[frameId]}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});\n});\ntest("rejects cross-project source and keyframe assets before any provider request",async()=>{
+test("rejects generic reference assets instead of silently dropping them",async()=>{
+ const {deps}=fixture();
+ await assert.rejects(()=>deps.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId,referenceAssetIds:[frameId]}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});
+});
+test("rejects cross-project source and keyframe assets before any provider request",async()=>{
  const {deps}=fixture();
  const crossProject={...source,projectId:"99999999-9999-4999-8999-999999999999"};
  const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame};
@@ -61,19 +68,25 @@ test("rejects generic reference assets instead of silently dropping them",async(
  const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true});
  await assert.rejects(()=>composed.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});
 });
-test("publishes only a verified private object under the project-scoped asset path",async()=>{
+test("publishes only a verified private object with matching provider, task, QA and cost receipts",async()=>{
  const {deps,calls}=fixture();
- const result=await deps.mediaIO.publish({ownerId:owner,projectId:project,idempotencyKey:"task-1",
+ const metadata={transformationPlanId:sourceId,taskId,providerTaskId,requestHash:digest,
+  qaEvidenceId:"sha256:"+digest,costEvidenceId:"runway-task-cost:"+providerTaskId};
+ const result=await deps.mediaIO.publish({ownerId:owner,projectId:project,idempotencyKey:taskId,metadata,
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project,
    objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",byteSize:1100,
    sha256:digest,private:true}]}});
  assert.deepEqual({id:result.id,ownerId:result.ownerId,projectId:result.projectId,private:result.private},
   {id:outputId,ownerId:owner,projectId:project,private:true});
- assert.equal(calls.some(x=>x[0]==="get"&&x[1]===outputId),true);\n assert.equal(result.qaEvidenceId,"sha256:"+digest);\n assert.equal(result.costEvidenceId,"runway-task-cost:"+providerTaskId);
+ assert.equal(calls.some(x=>x[0]==="get"&&x[1]===outputId),true);
+ assert.equal(result.qaEvidenceId,metadata.qaEvidenceId);
+ assert.equal(result.costEvidenceId,metadata.costEvidenceId);
 });
 test("rejects a private output whose durable object path or checksum does not match its asset record",async()=>{
  const {deps}=fixture();
- await assert.rejects(()=>deps.mediaIO.publish({ownerId:owner,projectId:project,idempotencyKey:"task-1",
+ const metadata={transformationPlanId:sourceId,taskId,providerTaskId,requestHash:digest,
+  qaEvidenceId:"sha256:"+digest,costEvidenceId:"runway-task-cost:"+providerTaskId};
+ await assert.rejects(()=>deps.mediaIO.publish({ownerId:owner,projectId:project,idempotencyKey:taskId,metadata,
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project,
    objectPath:owner+"/"+project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",byteSize:1100,
    sha256:digest,private:true}]}}),{code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
