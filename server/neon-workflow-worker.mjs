@@ -134,7 +134,7 @@ export function createNeonWorkflowWorker({
     if(checkpoints.size!==includedIds.length||includedIds.some(nodeId=>!checkpoints.has(nodeId))){
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
-    const outputs=new Map();
+    let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
@@ -162,8 +162,14 @@ export function createNeonWorkflowWorker({
         await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
           nodeId:current.nodeId,expectedStatus:"running",status:"skipped",attempt:current.attempt,
           input:current.input,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
-        // The API may already have atomically changed this active checkpoint to skipped.
-        // The terminal run-state RPC below remains the authoritative lease fence.
+        checkpoints.set(current.nodeId,{...checkpoints.get(current.nodeId),status:"skipped",attempt:current.attempt,input:current.input});
+      }
+      const refreshed=await repository.get({runId:execution.run.id,ownerId:job.owner_id});
+      if(refreshed?.run?.id===execution.run.id)checkpoints=checkpointMap(refreshed.nodes);
+      outputs=new Map();
+      for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
+      // The API may already have atomically changed pending checkpoints to skipped.
+      // The terminal financial RPC remains the authoritative lease fence.
       }
       const changed=await finalizeRun({status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."}});
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
@@ -256,6 +262,7 @@ export function createNeonWorkflowWorker({
             expectedStatus:"running",status:"completed",attempt,input:nodeInput,output});
           await requireMutation(saved,"Workflow node output could not be checkpointed under the current lease.");
           outputs.set(node.id,output);
+          checkpoints.set(node.id,{...checkpoints.get(node.id),status:"completed",attempt,input:nodeInput,output});
           activeNode=null;
           if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
             cancellationObserved=true;
@@ -275,7 +282,8 @@ export function createNeonWorkflowWorker({
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
             expectedStatus:"running",status,attempt,input:nodeInput,error:detail});
           await requireMutation(saved,"Workflow node failure could not be checkpointed under the current lease.");
-           activeNode=null;
+          checkpoints.set(node.id,{...checkpoints.get(node.id),status,error:detail,attempt,input:nodeInput});
+          activeNode=null;
           const finalStatus=status==="blocked"?"blocked":"failed";
           if(finalStatus==="failed"){
             for(const [pendingNodeId,pendingCheckpoint] of checkpoints){
@@ -284,6 +292,7 @@ export function createNeonWorkflowWorker({
                 nodeId:pendingNodeId,expectedStatus:"pending",status:"skipped",attempt:pendingCheckpoint.attempt||0,
                 input:pendingCheckpoint.input||null,error:{code:"WORKFLOW_UPSTREAM_FAILED",message:"Node was not executed because an upstream node failed."}});
               await requireMutation(skipped,"Pending workflow node could not be skipped after upstream failure.");
+              checkpoints.set(pendingNodeId,{...pendingCheckpoint,status:"skipped",error:{code:"WORKFLOW_UPSTREAM_FAILED"}});
             }
           }
           const finalized=finalStatus==="failed"
