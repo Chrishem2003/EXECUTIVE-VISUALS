@@ -23,7 +23,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
   async resumeAfterApproval(input){calls.push(["resume",input]);return{jobId:job,status:"queued",replayed:false};},
-  async cancel(input){calls.push(["cancel",input]);return cancelResult||{runId,jobId,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
+  async cancel(input){calls.push(["cancel",input]);return cancelResult||{runId:run,jobId:job,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
  };
  const audits=[];
  const app=createNeonWorkflowExecutionApplication({repository,
@@ -117,12 +117,12 @@ test("approval is blocked for unauthorized actors, non-pending runs and invalid 
 
 test("workflow cancellation remains available as a safety path and requests a lease-fenced worker stop",async()=>{
  const f=fixture({ready:false});
- const result=await f.app.cancel({runId,actorId:owner,cancellationKey:"cancel-request-01"});
+ const result=await f.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"});
  assert.equal(result.status,202);
  assert.equal(result.body.status,"cancellation_requested");
  assert.equal(result.body.backend,"neon-postgres");
  const call=f.calls.find(item=>item[0]==="cancel")[1];
- assert.deepEqual(call,{runId,ownerId:owner,projectId,actorId:owner,cancellationKey:"cancel-request-01"});
+ assert.deepEqual(call,{runId:run,ownerId:owner,projectId:project,actorId:owner,cancellationKey:"cancel-request-01"});
  assert.equal(f.audits[0][1],"workflow.neon_cancellation_requested");
 });
 
@@ -139,9 +139,9 @@ test("workflow cancellation rejects unauthorized actors, invalid keys and hidden
 });
 
 test("workflow cancellation reports terminal runs without changing their durable state",async()=>{
- const f=fixture({execution:{run:{id:run,ownerId:owner,projectId,status:"completed"},nodes:[]},
-  cancelResult:{runId,jobId,status:"completed",cancellationRequested:false,replayed:false,reason:"terminal_run"}});
- const result=await f.app.cancel({runId,actorId:owner,cancellationKey:"cancel-request-01"});
+ const f=fixture({execution:{run:{id:run,ownerId:owner,projectId:project,status:"completed"},nodes:[]},
+  cancelResult:{runId:run,jobId:job,status:"completed",cancellationRequested:false,replayed:false,reason:"terminal_run"}});
+ const result=await f.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"});
  assert.equal(result.status,409);
  assert.equal(result.body.error.code,"WORKFLOW_CANCELLATION_NOT_AVAILABLE");
 });
