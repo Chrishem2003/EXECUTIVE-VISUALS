@@ -161,7 +161,7 @@ $function$;
 
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)
   FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid,text,uuid,uuid)
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)
   TO executive_visuals_worker_login;
 
 CREATE OR REPLACE FUNCTION executive_visuals.finalize_workflow_execution_financials_v1(
