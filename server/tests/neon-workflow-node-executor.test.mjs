@@ -66,10 +66,29 @@ test("blocks mismatched tenant scope before private asset lookup",async()=>{
  assert.equal(lookups,0);
 });
 
+test("requires matching valid owner and project IDs from both the claimed job and immutable run",async()=>{
+ let lookups=0;
+ const execute=createNeonWorkflowNodeExecutor({assets:{async get(){lookups++;}},storage:{async verifyObject(){}}});
+ const otherOwner="223e4567-e89b-42d3-a456-426614174000";
+ const otherProject="523e4567-e89b-42d3-a456-426614174000";
+ const invalid=[
+  {job,run:{ownerId:otherOwner,projectId}},
+  {job,run:{ownerId,projectId:otherProject}},
+  {job,run:null},
+  {job:null,run},
+  {job:{owner_id:ownerId,project_id:null},run:{ownerId,projectId:null}}
+ ];
+ for(const context of invalid){
+  await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},...context}),
+   error=>["WORKFLOW_TENANT_SCOPE_REQUIRED","WORKFLOW_TENANT_SCOPE_MISMATCH"].includes(error.code)&&error.blocked===true);
+ }
+ assert.equal(lookups,0);
+});
+
 test("blocks an asset outside the claimed tenant without attempting object storage",async()=>{
  let storageReads=0;
  const execute=createNeonWorkflowNodeExecutor({assets:{async get(){return null;}},storage:{async verifyObject(){storageReads++;}}});
- await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},job}),
+ await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},job,run}),
   error=>error.code==="WORKFLOW_ASSET_NOT_FOUND"&&error.blocked===true);
  assert.equal(storageReads,0);
 });
@@ -80,7 +99,7 @@ test("quarantines a private asset when verified bytes fail checksum validation",
   assets:{async get(){return asset;},async quarantine(input){quarantine=input;return true;}},
   storage:{async verifyObject(){throw Object.assign(new Error("checksum mismatch"),{code:"NEON_OBJECT_SHA256_MISMATCH"});}}
  });
- await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},job}),
+ await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},job,run}),
   error=>error.code==="WORKFLOW_ASSET_INTEGRITY_FAILED"&&error.blocked===true);
  assert.deepEqual(quarantine,{assetId,ownerId,projectId,reason:"NEON_OBJECT_SHA256_MISMATCH"});
 });
