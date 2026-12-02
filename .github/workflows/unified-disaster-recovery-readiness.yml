@@ -50,24 +50,24 @@ jobs:
       NEON_RECOVERY_PROJECT_ID: hidden-boat-85273783
       NEON_RECOVERY_BRANCH_ID: br-rapid-cherry-bemy096c
       NEON_RECOVERY_REGION: aws-us-east-2
-      NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       MEDIA_BACKUP_AUDIT_ENABLED: "true"
       MEDIA_BACKUP_AUDIT_CONFIRMATION: RUN_READ_ONLY_MEDIA_BACKUP_AUDIT
-      MEDIA_BACKUP_AUDIT_MAX_AGE_HOURS: \${{ inputs.max_media_backup_age_hours }}
+      MEDIA_BACKUP_AUDIT_MAX_AGE_HOURS: ${{ inputs.max_media_backup_age_hours }}
       MEDIA_BACKUP_AUDIT_MAX_BYTES: "8000000000"
-      MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: \${{ inputs.verify_all_media_checksums }}
-      MEDIA_BACKUP_AUDIT_FULL_VERIFY_CONFIRMATION: \${{ inputs.confirm_full_media_readback && 'DOWNLOAD_AND_VERIFY_EVERY_BACKUP_OBJECT' || '' }}
+      MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: ${{ inputs.verify_all_media_checksums }}
+      MEDIA_BACKUP_AUDIT_FULL_VERIFY_CONFIRMATION: ${{ inputs.confirm_full_media_readback && 'DOWNLOAD_AND_VERIFY_EVERY_BACKUP_OBJECT' || '' }}
       R2_ACCOUNT_ID: 73fcbb668f329e8ee333d6df4fdb078c
       R2_BACKUP_BUCKET: executive-visuals-backups
-      R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: \${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
-      R2_ACCESS_KEY_ID: \${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: ${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       UNIFIED_DISASTER_RECOVERY_OUTPUT_DIR: reports/unified-disaster-recovery
     steps:
       - name: Check out reviewed Batch 235
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
