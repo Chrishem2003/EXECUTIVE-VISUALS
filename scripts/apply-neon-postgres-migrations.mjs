@@ -8,6 +8,66 @@ const { Pool } = pg;
 const DEFAULT_MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "database", "neon", "migrations");
 const LOCK_KEY = "executive_visuals:neon_schema_migrations";
 
+const APPROVED_STAGING_MIGRATION_TARGET = Object.freeze({
+  target: "isolated-staging",
+  projectId: "hidden-boat-85273783",
+  branchId: "br-rapid-cherry-bemy096c",
+  endpointId: "ep-floral-bird-bew4kq75",
+  databaseName: "executive_visuals",
+  branchName: "staging"
+});
+
+/**
+ * Guard the CLI entry point before it opens a database connection.
+ * Disposable local PostgreSQL is allowed only in CI. Any remote target must
+ * prove the exact approved isolated staging identity and explicit confirmation.
+ */
+export function assertApprovedNeonMigrationTarget(connectionString, env = process.env) {
+  let url;
+  try { url = new URL(String(connectionString || "")); }
+  catch { throw new Error("A valid PostgreSQL migration connection URL is required."); }
+  if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname) {
+    throw new Error("Migration target must be a PostgreSQL connection URL.");
+  }
+
+  const host = url.hostname.toLowerCase();
+  if (["localhost", "127.0.0.1", "::1"].includes(host)) {
+    if (env.CI !== "true") {
+      throw new Error("Local PostgreSQL migration targets are permitted only in CI verification.");
+    }
+    return Object.freeze({ target: "ci-local" });
+  }
+
+  const approved = APPROVED_STAGING_MIGRATION_TARGET;
+  if (env.NEON_MIGRATION_TARGET !== approved.target ||
+      env.NEON_MIGRATION_CONFIRMATION !== "APPLY_ISOLATED_STAGING" ||
+      env.NEON_STAGING_PROJECT_ID !== approved.projectId ||
+      env.NEON_STAGING_BRANCH_ID !== approved.branchId ||
+      env.NEON_STAGING_ENDPOINT_ID !== approved.endpointId ||
+      env.NEON_STAGING_DATABASE_NAME !== approved.databaseName ||
+      env.NEON_STAGING_BRANCH_NAME !== approved.branchName) {
+    throw new Error("Remote Neon migrations require explicit confirmation and the exact allowlisted isolated staging project, branch, endpoint and database.");
+  }
+
+  const endpoint = host.split(".")[0];
+  if (endpoint !== approved.endpointId ||
+      !host.endsWith(".us-east-2.aws.neon.tech") ||
+      endpoint.endsWith("-pooler") ||
+      decodeURIComponent(url.pathname.replace(/^\\/+/, "")) !== approved.databaseName ||
+      url.searchParams.get("sslmode") !== "require" ||
+      !decodeURIComponent(url.username)) {
+    throw new Error("Remote Neon migration connection does not match the approved direct, TLS-required isolated staging endpoint and database.");
+  }
+
+  return Object.freeze({
+    target: approved.target,
+    projectId: approved.projectId,
+    branchId: approved.branchId,
+    endpointId: approved.endpointId,
+    databaseName: approved.databaseName
+  });
+}
+
 function normalizeMigrationSql(source, filename) {
   let sql = String(source).replace(/^\uFEFF/, "").trim();
   sql = sql.replace(/^((?:\s*--[^\n]*(?:\n|$))*)begin\s*;/i, "$1").replace(/commit\s*;\s*$/i, "").trim();
@@ -106,6 +166,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   } else {
     try {
       assertDirectConnection(connectionString);
+      assertApprovedNeonMigrationTarget(connectionString, process.env);
       const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
       try {
         const results = await applyNeonMigrations({
