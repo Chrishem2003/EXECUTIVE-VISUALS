@@ -285,6 +285,29 @@ export async function runNeonStorageBranchIsolation({
       cleanupErrors.push(error);
     }
   }
+  if (childUploadAttempted) {
+    try {
+      try {
+        await parentStorage.verifyObject(childPath, {
+          expectedSize: childBytes.length,
+          expectedSha256: childHash,
+          contentType: "text/plain"
+        });
+        await parentStorage.remove(childPath);
+      } catch (error) {
+        if (error?.code === "NEON_STORAGE_HTTP_404") {
+          // The child-only object is correctly absent from the parent.
+        } else if (["NEON_OBJECT_SIZE_MISMATCH", "NEON_OBJECT_SHA256_MISMATCH", "NEON_OBJECT_MEDIA_TYPE_MISMATCH"].includes(error?.code)) {
+          // A unique test key leaked to the parent with altered bytes; remove only this run's key.
+          await parentStorage.remove(childPath);
+        } else {
+          throw error;
+        }
+      }
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+  }
   if (childUploadAttempted && childStorage && childBranchId && cleanupErrors.length) {
     try { await childStorage.remove(childPath); } catch (error) { cleanupErrors.push(error); }
   }
