@@ -59,9 +59,9 @@ Source Neon Object Storage:
 Dedicated R2 backup bucket:
 - `R2_ACCESS_KEY_ID`
 - `R2_SECRET_ACCESS_KEY`
-- `R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION` — exact value `PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD`, set only after checking that no public `r2.dev` domain or custom domain is enabled for the backup bucket
 
-The Cloudflare account ID is pinned in the workflow to the connected account; it is not a secret. The Neon source endpoint must use the exact `br-rapid-cherry-bemy096c.storage.*.us-east-2.aws.neon.tech` host pattern, the `us-east-2` region and branch-scoped `nak_live_` / `nsk_live_` credentials.\n\nBucket names are fixed by the workflow:
+
+The Cloudflare account ID is pinned in the workflow to the connected account; it is not a secret. The Neon source endpoint must use the exact `br-rapid-cherry-bemy096c.storage.*.us-east-2.aws.neon.tech` host pattern, the `us-east-2` region and branch-scoped `nak_live_` / `nsk_live_` credentials. Each manual workflow also requires a separate boolean confirmation that the R2 bucket has no public `r2.dev` domain or custom domain enabled.\n\nBucket names are fixed by the workflow:
 - Source: `executive-visuals-media`
 - Destination: `executive-visuals-backups`
 
