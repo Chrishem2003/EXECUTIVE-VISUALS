@@ -150,14 +150,14 @@ export function createNeonWorkflowExecutionApplication({
         return {status:409,body:{error:{code:"WORKFLOW_CANCELLATION_NOT_AVAILABLE",message:"This workflow is already terminal or its durable job state requires reconciliation."}}};
       }
       if(receipt.cancellationRequested===true){
-        await audit(actorId,"workflow.neon_cancellation_requested","workflow_run",runId,
-          {jobId:receipt.jobId,replayed:receipt.replayed},projectId);
+        if(!receipt.replayed)await audit(actorId,"workflow.neon_cancellation_requested","workflow_run",runId,
+          {jobId:receipt.jobId,replayed:false},projectId);
         return {status:202,body:{runId,jobId:receipt.jobId,status:"cancellation_requested",
           idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
       }
       if(receipt.status==="cancelled"){
-        await audit(actorId,"workflow.neon_cancelled","workflow_run",runId,
-          {jobId:receipt.jobId,replayed:receipt.replayed,reason:receipt.reason},projectId);
+        if(!receipt.replayed)await audit(actorId,"workflow.neon_cancelled","workflow_run",runId,
+          {jobId:receipt.jobId,replayed:false,reason:receipt.reason},projectId);
         return {status:200,body:{runId,jobId:receipt.jobId,status:"cancelled",
           idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
       }
