@@ -163,7 +163,7 @@ test("workflow cancellation rejects invalid scope and idempotency keys before da
  assert.equal(calls,0);
 });
 
-test("workflow cancellation migration is idempotent, lease-aware and API-only",async()=>{
+test("workflow cancellation migration is lease-aware and API-only",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0017_workflow_execution_cancellation.sql",import.meta.url),"utf8");
  assert.match(sql,/cancel_workflow_execution_v1/);
  assert.match(sql,/cancel_requested_at=coalesce\(cancel_requested_at/);
