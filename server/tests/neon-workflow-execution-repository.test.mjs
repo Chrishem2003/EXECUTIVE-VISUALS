@@ -119,6 +119,7 @@ test("rejects unmetered prompt payloads, unknown fields and unreconciled usage b
  await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,prompt:"raw user prompt"}}),/unsupported field/);
  await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,promptTokens:2,completionTokens:3,totalTokens:8}}),/do not reconcile/);
  await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,estimatedCostMicros:10}}),/requires an ISO/);
+ await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,evidence:{prompt:"raw provider prompt"}}}),/receipt fields/);
  assert.equal(calls,0);
 });
 
@@ -170,6 +171,9 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(usageSql.includes("status='running'"));
  assert.ok(usageSql.includes("ON CONFLICT(idempotency_key) DO NOTHING"));
  assert.ok(usageSql.includes("WORKFLOW_USAGE_IDEMPOTENCY_CONFLICT"));
+ assert.ok(usageSql.includes("WORKFLOW_USAGE_EVIDENCE_INVALID"));
+ assert.ok(usageSql.includes("evidenceReference"));
+ assert.ok(usageSql.includes("WORKFLOW_USAGE_LEDGER_IS_APPEND_ONLY"));
  assert.ok(usageSql.includes("WORKFLOW_USAGE_LEDGER_IS_APPEND_ONLY"));
  assert.ok(usageSql.includes("TO executive_visuals_worker_login"));
  assert.ok(usageSql.includes("FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login"));
