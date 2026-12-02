@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   runNeonRecoveryReadinessAudit,
   validateNeonRecoveryAuditTarget
@@ -162,4 +163,25 @@ test("rejects invalid project history retention and malformed API collections", 
     return badCollection.fetchImpl(url, options);
   };
   await assert.rejects(runNeonRecoveryReadinessAudit({ env, fetchImpl, now: () => now }));
+});
+
+
+test("live recovery audit workflow is manual, read-only, exact-staging scoped and artifact-backed", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-staging-recovery-readiness.yml", import.meta.url), "utf8");
+  const script = await readFile(new URL("../../scripts/audit-neon-recovery-readiness.mjs", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /confirm_read_only_recovery_audit:/);
+  assert.match(workflow, /type: boolean/);
+  assert.match(workflow, /default: false/);
+  assert.match(workflow, /inputs\.confirm_read_only_recovery_audit == true && github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.match(workflow, /NEON_RECOVERY_PROJECT_ID: hidden-boat-85273783/);
+  assert.match(workflow, /NEON_RECOVERY_BRANCH_ID: br-rapid-cherry-bemy096c/);
+  assert.match(workflow, /NEON_RECOVERY_AUDIT_CONFIRMATION: RUN_READ_ONLY_NEON_RECOVERY_AUDIT/);
+  assert.match(workflow, /NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}/);
+  assert.match(workflow, /run: npm run audit:neon-recovery-readiness/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
+  assert.doesNotMatch(script, /method:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i);
+  assert.doesNotMatch(script, /\/restore|\/reset|\/backup_schedule["']\s*,\s*["'](?:PUT|POST|PATCH|DELETE)/i);
 });
