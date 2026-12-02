@@ -135,25 +135,40 @@ export function createNeonWorkflowWorker({
     const outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const abortController=new AbortController();
-    let leaseLost=false,heartbeatError=null;
+    let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
+    const finalizeCancellation=async()=>{
+      if(activeNode){
+        const current=activeNode;activeNode=null;
+        const skipped=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
+          nodeId:current.nodeId,expectedStatus:"running",status:"skipped",attempt:current.attempt,
+          input:current.input,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
+        if(!skipped)throw fail("Workflow cancellation could not checkpoint the active node under its lease.","WORKFLOW_LEASE_LOST");
+      }
+      const changed=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"cancelled"});
+      if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
+      throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
+    };
     const heartbeat=setInterval(async()=>{
       try{
         const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
-        if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));}
+        if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
+        if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
+          cancellationObserved=true;
+          if(!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
+        }
       }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
     },heartbeatIntervalMs);
     heartbeat.unref?.();
-    const assertLease=async()=>{
+    const assertLease=async({ignoreCancellation=false}={})=>{
       if(leaseLost)throw fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST");
       if(await queue.assertLease(jobId,workerId,leaseToken)!==true){
         leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));
         throw fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST");
       }
       if(heartbeatError)throw fail("Workflow worker lease renewal failed.","WORKFLOW_LEASE_LOST");
-      if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
-        const changed=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"cancelled"});
-        if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
-        throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
+      if(!ignoreCancellation&&await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
+        cancellationObserved=true;
+        await finalizeCancellation();
       }
     };
     try{
@@ -186,6 +201,7 @@ export function createNeonWorkflowWorker({
         const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
           expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput});
         if(!marked)throw fail("Workflow node checkpoint could not be claimed under the current lease.","WORKFLOW_LEASE_LOST");
+        activeNode={nodeId:node.id,attempt,input:nodeInput};
         if(node.kind==="approval"){
           const approvalOutput=outputs.get(node.id);
           if(!approvalOutput||approvalOutput.approved!==true){
@@ -204,14 +220,21 @@ export function createNeonWorkflowWorker({
             idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
             signal:abortController.signal,assertLease
           });
-          await assertLease();
+          await assertLease({ignoreCancellation:true});
           if(!object(output))throw fail("Workflow node executor must return a JSON object output.","WORKFLOW_NODE_OUTPUT_INVALID");
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
             expectedStatus:"running",status:"completed",attempt,input:nodeInput,output});
           if(!saved)throw fail("Workflow node output could not be checkpointed under the current lease.","WORKFLOW_LEASE_LOST");
           outputs.set(node.id,output);
+          activeNode=null;
+          if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
+            cancellationObserved=true;
+            await finalizeCancellation();
+          }
         }catch(error){
-          if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
+          if(error?.code==="WORKFLOW_CANCELLED"||cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
+            await finalizeCancellation();
+          }
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
