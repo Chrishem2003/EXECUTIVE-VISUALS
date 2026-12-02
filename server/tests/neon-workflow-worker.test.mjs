@@ -262,3 +262,25 @@ test("cancellation observed during a running node skips that checkpoint before f
  assert.equal(f.calls.nodeStates.some(input=>input.status==="skipped"&&input.error?.code==="WORKFLOW_CANCELLED"),true);
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
 });
+
+test("cancellation between lease check and node claim prevents the next node from starting",async()=>{
+ const f=fixture();
+ let cancellationChecks=0,executions=0;
+ f.workerQueue.cancellationRequested=async()=>++cancellationChecks>=3;
+ const original=f.repository.setNodeState;
+ f.repository.setNodeState=async input=>{
+  if(input.status==="running"){
+   const row=f.rows.find(item=>item.nodeId===input.nodeId);
+   row.status="skipped";
+   return false;
+  }
+  return original(input);
+ };
+ const executeNode=async()=>{executions++;return{generated:true};};
+ const worker=createNeonWorkflowWorker({queue:f.workerQueue,repository:f.repository,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:60000});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"cancelled");
+ assert.equal(executions,0);
+ assert.equal(f.rows[0].status,"skipped");
+ assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+});
