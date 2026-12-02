@@ -612,6 +612,7 @@ export async function runMediaOffsiteRestore({
     }
     error.restoreReport = Object.freeze({
       restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
+      recoveryPointId: manifest.recoveryPointId || null,
       status: rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes",
       backupId: manifest.backupId,
       attemptedWriteCount: committed.length,
