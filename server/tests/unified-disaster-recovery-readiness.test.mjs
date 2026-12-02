@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildUnifiedDisasterRecoveryReadinessReport } from "../unified-disaster-recovery-readiness.mjs";
+import { validateUnifiedDisasterRecoveryEnvironment } from "../../scripts/audit-executive-visuals-disaster-recovery.mjs";
 
 const postgres = () => ({
   auditType: "read-only-neon-recovery-readiness",
@@ -60,6 +61,33 @@ test("rejects mismatched Neon staging and media storage identities", () => {
   assert.throws(() => buildUnifiedDisasterRecoveryReadinessReport({
     postgresReport: postgres(), mediaReport: { ...media(), destination: { provider: "cloudflare-r2", bucket: "production" } }
   }), /approved staging and offsite bucket identities/);
+});
+
+
+test("requires exact Neon staging identity and private R2 audit confirmation", () => {
+  const env = {
+    NEON_RECOVERY_AUDIT_ENABLED: "true",
+    NEON_RECOVERY_AUDIT_CONFIRMATION: "RUN_READ_ONLY_NEON_RECOVERY_AUDIT",
+    NEON_RECOVERY_PROJECT_ID: "hidden-boat-85273783",
+    NEON_RECOVERY_BRANCH_ID: "br-rapid-cherry-bemy096c",
+    NEON_RECOVERY_REGION: "aws-us-east-2",
+    NEON_API_KEY: "placeholder-public-test-value",
+    R2_ACCOUNT_ID: "73fcbb668f329e8ee333d6df4fdb078c",
+    R2_ACCESS_KEY_ID: "public-test-id",
+    R2_SECRET_ACCESS_KEY: "public-test-secret",
+    R2_BACKUP_BUCKET: "executive-visuals-backups",
+    R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
+    MEDIA_BACKUP_AUDIT_ENABLED: "true",
+    MEDIA_BACKUP_AUDIT_CONFIRMATION: "RUN_READ_ONLY_MEDIA_BACKUP_AUDIT",
+    MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: "false"
+  };
+  assert.equal(validateUnifiedDisasterRecoveryEnvironment(env), true);
+  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({
+    ...env, NEON_RECOVERY_BRANCH_ID: "production"
+  }), /exact approved isolated staging project and branch/);
+  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({
+    ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: ""
+  }), /Missing required media backup audit settings/);
 });
 
 test("unified recovery workflow is manual and staging-protected", async () => {
