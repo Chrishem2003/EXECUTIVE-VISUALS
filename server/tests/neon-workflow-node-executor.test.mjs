@@ -220,3 +220,12 @@ test("quarantines shot continuity references that fail private object integrity"
   error=>error.code==="SHOT_REFERENCE_INTEGRITY_FAILED"&&error.blocked===true);
  assert.deepEqual(quarantine,{assetId,ownerId,projectId,reason:"NEON_OBJECT_SHA256_MISMATCH"});
 });
+
+test("evaluates deterministic branch operators without remote side effects",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ const node={id:"branch-1",kind:"branch",config:{operator:"greater-than",compareTo:10},outputs:[{id:"true"},{id:"false"}]};
+ assert.deepEqual(await execute({node,dependencies:[{edge:{sourcePortId:"value",targetPortId:"input"},output:{value:12}}]}),{true:12});
+ assert.deepEqual(await execute({node:{...node,config:{operator:"equals",compareTo:"approved"}},dependencies:[{edge:{sourcePortId:"value",targetPortId:"input"},output:{value:"pending"}}]}),{false:"pending"});
+ await assert.rejects(()=>execute({node:{...node,config:{operator:"execute-code"}},dependencies:[]}),
+  error=>error.code==="WORKFLOW_BRANCH_OPERATOR_INVALID"&&error.blocked===true);
+});
