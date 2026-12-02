@@ -99,12 +99,36 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
  assert.equal(calls,2);
 });
 
+test("records bounded provider usage through the worker-only, lease-fenced Neon RPC",async()=>{
+ let call;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{event_id:"623e4567-e89b-42d3-a456-426614174000",replayed:false}]};}}});
+ const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",
+  promptTokens:12,completionTokens:8,totalTokens:20,durationMs:900,estimatedCostMicros:350,currency:"USD",pricingRevision:"2026-12-01",evidence:{evidenceType:"provider_usage_response"}};
+ const result=await repository.recordUsage({jobId:id,workerId:"worker-a",leaseToken:lease,runId,nodeId:"speech",idempotencyKey:"workflow:"+runId+":speech",usage});
+ assert.deepEqual(result,{eventId:"623e4567-e89b-42d3-a456-426614174000",replayed:false});
+ assert.match(call.sql,/record_workflow_usage_v1/);
+ assert.deepEqual(call.values.slice(0,6),[id,"worker-a",lease,runId,"speech","workflow:"+runId+":speech"]);
+ assert.deepEqual(JSON.parse(call.values[6]),{...usage});
+});
+
+test("rejects unmetered prompt payloads, unknown fields and unreconciled usage before database access",async()=>{
+ let calls=0;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ const base={jobId:id,workerId:"worker-a",leaseToken:lease,runId,nodeId:"speech",idempotencyKey:"workflow:"+runId+":speech",
+  usage:{provider:"test",model:"test-model",capability:"text.generate"}};
+ await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,prompt:"raw user prompt"}}),/unsupported field/);
+ await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,promptTokens:2,completionTokens:3,totalTokens:8}}),/do not reconcile/);
+ await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,estimatedCostMicros:10}}),/requires an ISO/);
+ await assert.rejects(repository.recordUsage({...base,usage:{...base.usage,evidence:{prompt:"raw provider prompt"}}}),/receipt fields/);
+ assert.equal(calls,0);
+});
+
 test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
- const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,usage_table_ready:true,usage_record_ready:true,worker_usage_allowed:true,api_usage_allowed:false,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
- const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true,worker_usage_allowed:true,api_usage_allowed:false};
  const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
  assert.equal((await workerRepository.checkReadiness()).ready,true);
  assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
@@ -118,6 +142,7 @@ test("readiness verifies complete schema and mutually exclusive API/worker grant
 
 test("migration pins secure search path, role grants and lease checks",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0015_durable_workflow_execution.sql",import.meta.url),"utf8");
+ const usageSql=await readFile(new URL("../../database/neon/migrations/0018_workflow_usage_metering.sql",import.meta.url),"utf8");
  assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_runs"));
  assert.ok(sql.includes("CREATE TABLE executive_visuals.workflow_node_runs"));
  assert.ok(sql.includes("node_index integer NOT NULL"));
@@ -139,6 +164,19 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("TO executive_visuals_worker_login"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_v1"));
+ assert.ok(usageSql.includes("CREATE TABLE executive_visuals.workflow_usage_events"));
+ assert.ok(usageSql.includes("record_workflow_usage_v1"));
+ assert.ok(usageSql.includes("lease_token=p_lease_token"));
+ assert.ok(usageSql.includes("lease_expires_at>clock_timestamp()"));
+ assert.ok(usageSql.includes("status='running'"));
+ assert.ok(usageSql.includes("ON CONFLICT(idempotency_key) DO NOTHING"));
+ assert.ok(usageSql.includes("WORKFLOW_USAGE_IDEMPOTENCY_CONFLICT"));
+ assert.ok(usageSql.includes("WORKFLOW_USAGE_EVIDENCE_INVALID"));
+ assert.ok(usageSql.includes("evidenceReference"));
+ assert.ok(usageSql.includes("WORKFLOW_USAGE_LEDGER_IS_APPEND_ONLY"));
+ assert.ok(usageSql.includes("WORKFLOW_USAGE_LEDGER_IS_APPEND_ONLY"));
+ assert.ok(usageSql.includes("TO executive_visuals_worker_login"));
+ assert.ok(usageSql.includes("FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login"));
 });
 
 test("cancels an owner/project-scoped workflow using an idempotent durable receipt",async()=>{
