@@ -394,7 +394,7 @@ test("rejects tampered manifests and wrong restore targets", async () => {
   const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
   const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
   const wrong = storage({ provider: "neon", bucket: "production", endpoint: "https://prod.test" });
-  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: wrong, manifest }), /identities do not match/);
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: wrong, manifest }), error => error.code === "MEDIA_RESTORE_IDENTITY_MISMATCH" && error.restoreReport.status === "preflight_failed_no_writes");
   await assert.rejects(readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: "0".repeat(64) }), /SHA-256 verification failed/);
 });
 
