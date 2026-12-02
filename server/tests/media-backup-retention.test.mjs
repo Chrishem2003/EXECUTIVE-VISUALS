@@ -15,7 +15,7 @@ const owner = "123e4567-e89b-42d3-a456-426614174000";
 const asset = "223e4567-e89b-42d3-a456-426614174000";
 const objectPath = owner + "/" + asset + "/master.mp4";
 const token = "DELETE_ONLY_UNREFERENCED_BACKUP_OBJECTS_AND_EXPIRED_MANIFESTS";
-const day = 24 * 60 * 60 * 1000;
+const day = 24 * 60 * 60;
 
 function createStorage({ provider, bucket, objects = new Map(), clock = () => new Date() } = {}) {
   return {
