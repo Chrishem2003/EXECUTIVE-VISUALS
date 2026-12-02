@@ -201,6 +201,27 @@ test("refuses to overwrite a conflicting staging object unless explicit overwrit
   assert.deepEqual(sourceObjects.get(path).bytes, bytes);
 });
 
+test("does not turn destination verification transport errors into overwrite permission", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const original = Buffer.from("preserve this staging object");
+  const destination = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes: original, contentType: "video/mp4" }]])
+  });
+  let writes = 0;
+  destination.verifyObject = async () => { throw Object.assign(new Error("temporary network failure"), { code: "ECONNRESET" }); };
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({
+    backupStorage: backup, destinationStorage: destination, manifest, allowOverwrite: true
+  }), error => error.code === "ECONNRESET");
+  assert.equal(writes, 0);
+  assert.deepEqual(destination.objects.get(path).bytes, original);
+});
+
 test("preflights every backup object before writing any destination object", async () => {
   const secondPath = owner + "/323e4567-e89b-42d3-a456-426614174000/master.mp4";
   const sourceObjects = new Map([
