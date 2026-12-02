@@ -156,8 +156,13 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     return parseCollection(payload, "branches", "branch inventory");
   }
   async function getBranch(id) {
-    const payload = await request("GET", projectPath + "/branches/" + encodeURIComponent(id), null, "branch identity");
-    return payload?.branch || null;
+    try {
+      const payload = await request("GET", projectPath + "/branches/" + encodeURIComponent(id), null, "branch identity");
+      return payload?.branch || null;
+    } catch (error) {
+      if (error?.status === 404) return null;
+      throw error;
+    }
   }
   async function waitForBranch(id, name, parentId) {
     const deadline = Date.now() + maxWaitMs;
