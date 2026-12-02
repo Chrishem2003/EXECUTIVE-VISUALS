@@ -121,18 +121,21 @@ export async function auditMediaOffsiteBackup({
         continue;
       }
       const head = await backupStorage.headObject(object.backupPath);
-      if (head?.exists !== true || head.size !== object.size) {
+      if (head?.exists !== true || head.size !== object.size || head.contentType !== object.contentType) {
         integrity.missingObjectCount += 1;
         continue;
       }
       if (verifyObjects) {
         try {
-          await backupStorage.verifyObject(object.backupPath, {
+          const verified = await backupStorage.verifyObject(object.backupPath, {
             expectedSize: object.size,
             expectedSha256: object.sha256,
             contentType: object.contentType,
             signal
           });
+          if (verified.size !== object.size || verified.sha256 !== object.sha256) {
+            throw new Error("Backup object SHA-256 read-back receipt did not match the manifest.");
+          }
         } catch {
           integrity.mismatchObjectCount += 1;
         }
