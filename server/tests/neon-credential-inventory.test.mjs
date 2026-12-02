@@ -75,14 +75,14 @@ test("flags overlapping active permission sets for operator review, without assu
 });
 
 test("rejects secret material and connection details anywhere in the inventory", () => {
-  for (const key of ["api_token", "secret_access_key", "authorization", "connection_string", "signed_url"]) {
+  for (const key of ["api_token", "token_id", "secret_access_key", "authorization", "connection_string", "signed_url"]) {
     const data = inventory();
     data.branches[0].credentials[0][key] = "must-not-be-exported";
     assert.throws(() => validateNeonCredentialInventory(data), /sensitive field is prohibited/i);
   }
 });
 
-test("rejects unknown scopes, malformed timestamps and duplicate scope entries", () => {
+test("rejects secret-like values even when placed in an otherwise ordinary metadata field", () => {\n  const data = inventory();\n  data.branches[0].credentials[0].name = "nak_live_example-token-value";\n  assert.throws(() => validateNeonCredentialInventory(data), /secret-like value is prohibited/i);\n});\n\ntest("rejects unknown scopes, malformed timestamps and duplicate scope entries", () => {
   const invalidScope = inventory();
   invalidScope.branches[0].credentials[0].scopes = ["storage:admin"];
   assert.throws(() => validateNeonCredentialInventory(invalidScope), /scopes are invalid/i);
