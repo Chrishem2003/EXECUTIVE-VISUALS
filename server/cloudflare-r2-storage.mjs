@@ -1,6 +1,8 @@
 import { createHash, createHmac } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { stat, rm } from "node:fs/promises";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const DEFAULT_BUCKET = "executive-visuals-media";
 const EMPTY_SHA256 = createHash("sha256").update("").digest("hex");
@@ -46,6 +48,24 @@ function canonicalQuery(entries) {
     .sort(([ak, av], [bk, bv]) => ak < bk ? -1 : ak > bk ? 1 : av < bv ? -1 : av > bv ? 1 : 0)
     .map(([key, value]) => key + "=" + value)
     .join("&");
+}
+
+
+function decodeXml(value) {
+  return String(value || "").replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, number) => String.fromCodePoint(Number(number)))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+function xmlTag(block, name) {
+  const match = block.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">"));
+  return match ? decodeXml(match[1]) : null;
+}
+
+function decodeObjectKey(value) {
+  try { return decodeURIComponent(value); }
+  catch { throw new Error("R2 returned an invalid encoded object key."); }
 }
 
 function safeBucket(value) {
@@ -94,7 +114,7 @@ export function createCloudflareR2Storage({
     return base + bucketPath + "/" + safeObjectPath(path);
   }
 
-  function signedHeaders({ method, path, payloadHash, contentType = null, body = null, signal = null }) {
+  function signedHeaders({ method, path, query = new Map(), payloadHash, contentType = null, body = null, signal = null }) {
     const { amzDate, date } = timestamp();
     const headers = {
       host,
@@ -107,7 +127,7 @@ export function createCloudflareR2Storage({
     const canonicalRequest = [
       method,
       path,
-      "",
+      canonicalQuery(query),
       canonicalHeaders,
       signedHeaderNames,
       payloadHash
@@ -134,7 +154,7 @@ export function createCloudflareR2Storage({
     };
   }
 
-  async function request(method, url, { payloadHash = EMPTY_SHA256, contentType = null, body = null, contentLength = null, signal = null, acceptNotFound = false } = {}) {
+  async function request(method, url, { payloadHash = EMPTY_SHA256, contentType = null, body = null, contentLength = null, signal = null, acceptNotFound = false, query = new Map() } = {}) {
     const parsed = new URL(url);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -143,13 +163,15 @@ export function createCloudflareR2Storage({
       const signed = signedHeaders({
         method,
         path: parsed.pathname,
+        query,
         payloadHash,
         contentType,
         body,
         signal: combinedSignal
       });
       if (contentLength !== null) signed.headers["content-length"] = String(contentLength);
-      const response = await fetchImpl(url, {
+      const requestUrl = parsed.origin + parsed.pathname + (query.size ? "?" + canonicalQuery(query) : "");
+      const response = await fetchImpl(requestUrl, {
         method,
         headers: signed.headers,
         ...(body === null ? {} : { body }),
@@ -242,6 +264,76 @@ export function createCloudflareR2Storage({
         throw new Error("R2 media file changed while it was uploaded.");
       }
       return { bucket: bucketName, path: objectPath, size: file.size, sha256: file.sha256, contentType };
+    },
+
+    async verifyObject(objectPath, { expectedSize, expectedSha256, contentType = null, signal = null } = {}) {
+      const path = safeObjectPath(objectPath);
+      if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes ||
+          !/^[a-f0-9]{64}$/i.test(String(expectedSha256 || ""))) {
+        throw new Error("R2 object verification size or SHA-256 is invalid.");
+      }
+      if (contentType !== null && !MIME_TYPES.has(contentType)) throw new Error("R2 object verification media type is invalid.");
+      const response = await request("GET", objectUrl(path), { signal });
+      const rawLength = response.headers?.get?.("content-length");
+      const returnedType = String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (rawLength !== null && rawLength !== undefined && Number(rawLength) !== expectedSize) {
+        throw Object.assign(new Error("R2 object size does not match its backup receipt."), { code: "R2_OBJECT_SIZE_MISMATCH" });
+      }
+      if (contentType && returnedType !== contentType) {
+        throw Object.assign(new Error("R2 object content type does not match its backup receipt."), { code: "R2_OBJECT_MEDIA_TYPE_MISMATCH" });
+      }
+      if (!response.body || typeof response.body[Symbol.asyncIterator] !== "function") {
+        throw new Error("R2 object verification response has no readable body.");
+      }
+      const digest = createHash("sha256");
+      let size = 0;
+      for await (const chunk of response.body) {
+        if (signal?.aborted) throw Object.assign(new Error("R2 object verification was cancelled."), { code: "R2_STORAGE_ABORTED" });
+        size += chunk.length;
+        if (size > expectedSize || size > maxBytes) throw Object.assign(new Error("R2 object exceeds its expected size."), { code: "R2_OBJECT_SIZE_MISMATCH" });
+        digest.update(chunk);
+      }
+      const sha256 = digest.digest("hex");
+      if (size !== expectedSize) throw Object.assign(new Error("R2 object size does not match its backup receipt."), { code: "R2_OBJECT_SIZE_MISMATCH" });
+      if (sha256 !== expectedSha256.toLowerCase()) throw Object.assign(new Error("R2 object SHA-256 does not match its backup receipt."), { code: "R2_OBJECT_SHA256_MISMATCH" });
+      return { bucket: bucketName, path: objectPath, size, sha256, contentType: returnedType || contentType };
+    },
+
+    async downloadFile(objectPath, filePath, { signal = null } = {}) {
+      const path = safeObjectPath(objectPath);
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+      const response = await request("GET", objectUrl(path), { signal: combinedSignal });
+      const rawLength = response.headers?.get?.("content-length");
+      if (rawLength !== null && rawLength !== undefined &&
+          (!/^\d+$/.test(String(rawLength)) || Number(rawLength) < 1 || Number(rawLength) > maxBytes)) {
+        throw new Error("R2 object download length is invalid or exceeds the configured limit.");
+      }
+      const contentType = String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (!MIME_TYPES.has(contentType)) throw new Error("R2 object download media type is unsupported.");
+      if (!response.body) throw new Error("R2 object download response has no body.");
+      const digest = createHash("sha256");
+      let size = 0;
+      const meter = new Transform({
+        transform(chunk, encoding, callback) {
+          size += chunk.length;
+          if (size > maxBytes) return callback(Object.assign(new Error("R2 object download exceeds the configured size limit."), { code: "R2_STORAGE_TOO_LARGE" }));
+          digest.update(chunk);
+          callback(null, chunk);
+        }
+      });
+      try {
+        await pipeline(response.body, meter, createWriteStream(filePath, { flags: "wx" }), { signal: combinedSignal });
+      } catch (error) {
+        await rm(filePath, { force: true }).catch(() => {});
+        if (signal?.aborted) throw Object.assign(new Error("R2 object download was cancelled."), { code: "R2_STORAGE_ABORTED" });
+        throw error;
+      }
+      if (size < 1 || rawLength && size !== Number(rawLength)) {
+        await rm(filePath, { force: true });
+        throw new Error("R2 object download size does not match its response metadata.");
+      }
+      return { bucket: bucketName, path: objectPath, size, sha256: digest.digest("hex"), contentType };
     },
 
     async createSignedUrl(objectPath, expiresIn = 300) {
