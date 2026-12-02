@@ -348,6 +348,9 @@ export async function runMediaOffsiteRestore({
             throw conflict;
           }
         }
+        if (typeof existing.etag !== "string" || !existing.etag || !Number.isSafeInteger(existing.size) || existing.size < 1) {
+          throw Object.assign(new Error("Existing destination object lacks stable metadata required for a safe overwrite snapshot."), { code: "MEDIA_RESTORE_TARGET_METADATA_UNAVAILABLE" });
+        }
         const originalPath = join(tempDir, "original-" + String(index).padStart(8, "0") + ".blob");
         const originalDownload = await destinationStorage.downloadFile(item.sourcePath, originalPath, { signal });
         const originalBytes = await readFile(originalPath);
