@@ -130,7 +130,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     object&&object.private===true&&object.ownerId===job?.owner_id&&object.projectId===job?.project_id&&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(object.assetId||""))&&
     typeof object.objectPath==="string"&&object.objectPath.startsWith((job.project_id||job.owner_id)+"/"+object.assetId+"/")&&
-    typeof object.mediaType==="string"&&object.mediaType.startsWith("video/")&&
+    object.mediaType==="video/mp4"&&
     Number.isSafeInteger(object.byteSize)&&object.byteSize>0&&/^[a-f0-9]{64}$/i.test(String(object.sha256||""))&&
     typeof object.originalName==="string"&&object.originalName.trim());
    if(!valid)throw fail("Runway output was not ingested into a single owner/project-scoped private object receipt.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");
