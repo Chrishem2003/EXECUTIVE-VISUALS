@@ -45,3 +45,10 @@ The automated tests cover full preflight before writes, ambiguous upload failure
 ## Remaining launch gate
 
 Batch 235 does not establish complete recovery time. A future end-to-end rehearsal must restore a selected PostgreSQL recovery point and its corresponding media into isolated staging, verify database-to-object references and tenant ownership, and record the complete elapsed recovery duration. Database PITR and object-store backup remain distinct recovery controls.
+
+
+## Batch 236 interruption-recovery extension
+
+Batch 236 adds a private offsite write-ahead journal and verified original-object snapshots. Each restore write intent is persisted before the destination upload, and a separate manual staging workflow can reverse an interrupted write after the original runner is gone. Recovery only removes exact attempted bytes or restores an independently verified original snapshot; unexpected concurrent bytes are never overwritten or deleted. This extension is documented in [Batch 236 — Durable interrupted media restore recovery](BATCH-236-DURABLE-MEDIA-RESTORE-JOURNAL.md).
+
+The journal and snapshots consume additional backup-bucket storage. A hard 8 GB bucket ceiling and 64 MiB journal reserve are enforced. This does not establish atomic PostgreSQL-plus-media recovery or a measured end-to-end RTO.
