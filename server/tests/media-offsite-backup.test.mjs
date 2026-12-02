@@ -24,6 +24,10 @@ function storage({ provider, bucket, endpoint, objects = new Map(), failVerify =
     async listObjects() {
       return [...objects].map(([key, value]) => ({ path: key, size: value.bytes.length }));
     },
+    async headObject(key) {
+      const value = objects.get(key);
+      return value ? { exists: true, size: value.bytes.length, contentType: value.contentType } : { exists: false };
+    },
     async downloadFile(key, filePath) {
       const value = objects.get(key);
       if (!value) throw Object.assign(new Error("missing object"), { code: "TEST_NOT_FOUND" });
@@ -112,6 +116,35 @@ test("enforces inventory count and total byte budgets before copying all data", 
   const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
   const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
   await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target, maxObjects: 1, maxTotalBytes: 4 }), error => error.code === "MEDIA_BACKUP_SIZE_LIMIT");
+});
+
+
+test("skips already-restored identical objects without rewriting them", async () => {
+  const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  let uploads = 0;
+  const originalUpload = source.uploadFile.bind(source);
+  source.uploadFile = async (...args) => { uploads += 1; return originalUpload(...args); };
+  const restored = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest });
+  assert.equal(restored.restoredObjectCount, 0);
+  assert.equal(restored.skippedExistingObjectCount, 1);
+  assert.equal(uploads, 0);
+});
+
+test("refuses to overwrite a conflicting staging object unless explicit overwrite is enabled", async () => {
+  const sourceObjects = new Map([[path, { bytes: Buffer.from("newer staging content"), contentType: "video/mp4" }]]);
+  const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: sourceObjects });
+  const backup = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
+  const original = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: original, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest }), error => error.code === "MEDIA_RESTORE_TARGET_CONFLICT");
+  assert.deepEqual(sourceObjects.get(path).bytes, Buffer.from("newer staging content"));
+  const overwritten = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest, allowOverwrite: true });
+  assert.equal(overwritten.restoredObjectCount, 1);
+  assert.deepEqual(sourceObjects.get(path).bytes, bytes);
 });
 
 test("rejects tampered manifests and wrong restore targets", async () => {
