@@ -78,8 +78,11 @@ export function buildUnifiedDisasterRecoveryReadinessReport({
  }else if(mediaStatus!=="fresh"){
   gates.push(gate("OFFSITE_MEDIA_BACKUP_STATUS_UNVERIFIED","critical"));
  }
- if(usage.withinBudget===false){
+ if(usage.withinBudget!==true){
   if(!gates.some(item=>item.code==="OFFSITE_MEDIA_BACKUP_BUDGET_EXCEEDED"))gates.push(gate("OFFSITE_MEDIA_BACKUP_BUDGET_EXCEEDED","critical"));
+ }
+ if(integrity.mode!=="full-sha256-readback"){
+  gates.push(gate("OFFSITE_MEDIA_BACKUP_FULL_READBACK_NOT_VERIFIED","warning"));
  }
  if(Number(integrity.missingObjectCount||0)>0||Number(integrity.mismatchObjectCount||0)>0){
   if(!gates.some(item=>item.code==="OFFSITE_MEDIA_BACKUP_INTEGRITY_FAILED"))gates.push(gate("OFFSITE_MEDIA_BACKUP_INTEGRITY_FAILED","critical"));
@@ -89,6 +92,7 @@ export function buildUnifiedDisasterRecoveryReadinessReport({
  }
  gates.push(gate("RECOVERY_TIME_OBJECTIVE_NOT_MEASURED","warning"));
 
+ if(postgresReport.status==="blocked")gates.push(gate("POSTGRES_RECOVERY_READINESS_BLOCKED","critical"));
  const blocked=gates.some(item=>item.severity==="critical");
  const nextActions=[];
  if(mediaStatus==="stale"||gates.some(item=>item.code==="OFFSITE_MEDIA_BACKUP_EXCEEDS_RPO_TARGET")){
