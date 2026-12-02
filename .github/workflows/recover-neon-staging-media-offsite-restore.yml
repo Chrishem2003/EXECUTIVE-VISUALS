@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   recover:
-    if: inputs.confirm_recovery_to_staging == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-236-durable-media-restore-journal' || github.ref == 'refs/heads/main')
+    if: inputs.confirm_recovery_to_staging == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-236-durable-media-restore-journal' || github.ref == 'refs/heads/feat/batch-237-coordinated-recovery-point-identity' || github.ref == 'refs/heads/main')
     name: Recover interrupted media restore (manual approval)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
