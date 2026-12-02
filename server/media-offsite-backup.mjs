@@ -129,13 +129,13 @@ export async function runMediaOffsiteBackup({
       if (typeof item.etag !== "string" || !item.etag) throw new Error("Source inventory omitted the object ETag required for a consistent backup snapshot.");
       const before = await sourceStorage.headObject(sourcePath);
       if (before?.exists !== true || before.size !== item.size || before.etag !== item.etag) {
-        throw new Error("Source object changed after inventory or its current version could not be verified.");
+        throw Object.assign(new Error("Source object changed after inventory or its current version could not be verified."), { code: "MEDIA_BACKUP_SOURCE_VERSION_CHANGED" });
       }
       const localPath = join(tempDir, String(index).padStart(8, "0") + ".blob");
       const downloaded = await sourceStorage.downloadFile(sourcePath, localPath, { signal });
       const after = await sourceStorage.headObject(sourcePath);
       if (after?.exists !== true || after.size !== item.size || after.etag !== before.etag) {
-        throw new Error("Source object changed while its backup bytes were being read.");
+        throw Object.assign(new Error("Source object changed while its backup bytes were being read."), { code: "MEDIA_BACKUP_SOURCE_VERSION_CHANGED" });
       }
       if (downloaded.size !== item.size || !SHA256.test(String(downloaded.sha256 || "")) ||
           typeof downloaded.contentType !== "string" || downloaded.contentType.length > 128) {
