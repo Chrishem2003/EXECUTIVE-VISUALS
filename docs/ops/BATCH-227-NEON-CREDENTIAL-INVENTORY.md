@@ -23,7 +23,7 @@ A metadata-only Neon credential listing showed:
 - The staging private bucket exists and currently lists no objects.
 - No credential secret values were retrieved or included in this report.
 
-These findings do not establish whether an apparently unused credential is referenced by a dormant service, deployment environment, scheduled workflow, or recovery procedure. Therefore **no credential was revoked, rotated, or modified**.
+These findings do not establish whether an apparently unused credential is referenced by a dormant service, deployment environment, scheduled workflow, or recovery procedure. Therefore **no credential was revoked, rotated, or modified**.\n\nA separate read-only Render inspection confirmed that the production web service `EXECUTIVE-VISUALS` currently has `autoDeploy=yes` with commit-triggered deployment from `main`, while the separate staging service has `autoDeploy=no`. The application-level manual deployment gate does not override this external Render setting. This is a P0 release blocker; change it through a controlled Render configuration operation and verify the resulting setting before any production-bound merge.
 
 ## Validator contract
 
@@ -34,7 +34,7 @@ The sanitized inventory format contains only:
 - Allowed permission scopes
 - Created, expiration, last-used, and revoked timestamps
 
-It must not contain API tokens, S3 secret keys, access keys, database connection strings, authorization headers, or signed URLs.
+It must not contain API tokens, opaque token IDs, S3 secret keys, access keys, database connection strings, authorization headers, signed URLs, or secret-like values in ordinary metadata fields.
 
 The validator reports:
 
