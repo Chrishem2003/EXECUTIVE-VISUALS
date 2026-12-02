@@ -189,6 +189,15 @@ BEGIN
   SELECT * INTO v_quote FROM executive_visuals.workflow_financial_quotes
     WHERE run_id=p_run_id AND owner_id=p_owner_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_FINANCIAL_QUOTE_NOT_FOUND' USING ERRCODE='23514'; END IF;
+  IF v_quote.project_id<>v_run.project_id OR v_quote.workflow_id<>v_run.workflow_id
+    OR v_quote.snapshot_hash<>v_run.snapshot_hash OR v_job.project_id<>v_quote.project_id
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN
+    RAISE EXCEPTION 'WORKFLOW_FINANCIAL_SETTLEMENT_SCOPE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  IF EXISTS (SELECT 1 FROM executive_visuals.workflow_provider_budget_reservations r
+    WHERE r.run_id=p_run_id AND (r.job_id<>v_quote.job_id OR r.owner_id<>p_owner_id OR r.project_id<>v_quote.project_id)) THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_RESERVATION_SCOPE_DRIFT' USING ERRCODE='23514';
+  END IF;
   SELECT * INTO v_credit FROM executive_visuals.billing_credit_reservations
     WHERE job_id=v_quote.job_id AND owner_id=p_owner_id FOR UPDATE;
   IF NOT FOUND OR v_credit.reserved_credits<>v_quote.reserved_credits THEN
