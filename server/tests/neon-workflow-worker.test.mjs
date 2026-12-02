@@ -22,7 +22,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  const queue={
   async claim(id,seconds,types){calls.claims++;assert.equal(id,workerId);assert.deepEqual(types,["workflow.execute"]);return job;},
   async renew(){return leaseValid;},async assertLease(){return leaseValid;},
-  async cancellationRequested(){return cancelled;},
+  async cancellationRequested(){return typeof cancelled==="function"?cancelled():cancelled;},
   async quarantine(...args){calls.quarantines.push(args);return true;},
   async recover(){return 0;}
  };
@@ -32,7 +32,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
  };
  const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode});
- return {worker,calls,execution,rows,job};
+ return {worker,calls,execution,rows,job,queue,repository};
 }
 
 test("executes graph nodes in dependency order and checkpoints every output",async()=>{
@@ -248,4 +248,39 @@ test("executes a tenant-scoped private reference through the worker and checkpoi
  assert.equal(f.rows[0].output.image,assetId);
  assert.equal(f.rows[0].output.asset,assetId);
  assert.equal(Object.hasOwn(f.rows[0].output,"url"),false);
+});
+
+test("cancellation observed during a running node skips that checkpoint before finalizing the run",async()=>{
+ let checks=0;
+ const f=fixture({cancelled:()=>++checks>=3,executeNode:async({assertLease})=>{
+  await assertLease();
+  return {generated:true};
+ }});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"cancelled");
+ assert.equal(f.rows[0].status,"skipped");
+ assert.equal(f.calls.nodeStates.some(input=>input.status==="skipped"&&input.error?.code==="WORKFLOW_CANCELLED"),true);
+ assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+});
+
+test("cancellation between lease check and node claim prevents the next node from starting",async()=>{
+ const f=fixture();
+ let cancellationChecks=0,executions=0;
+ f.queue.cancellationRequested=async()=>++cancellationChecks>=3;
+ const original=f.repository.setNodeState;
+ f.repository.setNodeState=async input=>{
+  if(input.status==="running"){
+   const row=f.rows.find(item=>item.nodeId===input.nodeId);
+   row.status="skipped";
+   return false;
+  }
+  return original(input);
+ };
+ const executeNode=async()=>{executions++;return{generated:true};};
+ const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:10000});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"cancelled");
+ assert.equal(executions,0);
+ assert.equal(f.rows[0].status,"skipped");
+ assert.equal(f.calls.runStates.at(-1).status,"cancelled");
 });
