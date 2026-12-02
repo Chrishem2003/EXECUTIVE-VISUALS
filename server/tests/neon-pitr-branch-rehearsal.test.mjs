@@ -28,7 +28,9 @@ function response(body = {}, status = 200) {
 function harness({ retention = 21600, parentReady = true, cleanupFails = false, postAmbiguous = false, deleteDelayPolls = 0 } = {}) {
   const calls = [];
   let created = null;
-  let deleted = false;\n  let deleteRequested = false;\n  let deletePolls = 0;
+  let deleted = false;
+  let deleteRequested = false;
+  let deletePolls = 0;
   const fetchImpl = async (url, options = {}) => {
     const path = new URL(url).pathname.replace("/api/v2", "");
     const method = options.method || "GET";
@@ -61,7 +63,8 @@ function harness({ retention = 21600, parentReady = true, cleanupFails = false, 
     }
     if (path === projectPath + "/branches/" + branchId && method === "DELETE") {
       if (cleanupFails) return response({}, 500);
-      deleted = true;
+      deleteRequested = true;
+      if (deleteDelayPolls === 0) deleted = true;
       return response({}, 200);
     }
     return response({}, 404);
