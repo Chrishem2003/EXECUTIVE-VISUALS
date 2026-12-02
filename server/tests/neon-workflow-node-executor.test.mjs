@@ -229,3 +229,10 @@ test("evaluates deterministic branch operators without remote side effects",asyn
  await assert.rejects(()=>execute({node:{...node,config:{operator:"execute-code"}},dependencies:[]}),
   error=>error.code==="WORKFLOW_BRANCH_OPERATOR_INVALID"&&error.blocked===true);
 });
+
+test("fails closed when the saved workspace revision differs from the immutable workflow run",async()=>{
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments});
+ await assert.rejects(()=>execute({node:{id:"knowledge-1",kind:"knowledge.search",config:{query:"studio"},outputs:[{id:"document"}]},
+  job,run:{...run,snapshot:{workspaceContext:{revision:6}}}}),
+  error=>error.code==="WORKFLOW_WORKSPACE_REVISION_MISMATCH"&&error.blocked===true);
+});
