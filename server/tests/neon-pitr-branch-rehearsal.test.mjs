@@ -99,7 +99,7 @@ test("creates a compute-free historical child, waits for ready and confirms exac
   const post = h.calls.find(call => call.method === "POST");
   assert.ok(post);
   assert.equal(post.body.branch.parent_id, env.NEON_PITR_PARENT_BRANCH_ID);
-  assert.equal(post.body.branch.parent_timestamp, env.NEON_PITR_REHEARSAL_TIMESTAMP);
+  assert.equal(post.body.branch.parent_timestamp, "2026-12-02T11:00:00.000Z");
   assert.equal(post.body.branch.init_source, "parent-data");
   assert.equal("endpoints" in post.body, false);
   assert.equal(report.status, "pitr_branch_rehearsal_passed");
@@ -119,7 +119,7 @@ test("rejects an expired history point or non-ready parent before branch creatio
   const expired = harness({ retention: 1800 });
   await assert.rejects(runNeonPitrBranchRehearsal({
     env, fetchImpl: expired.fetchImpl, now: () => fixedNow, sleep: async () => {}
-  }), /outside the currently observed/);
+  }), error => error.code === "NEON_PITR_HISTORY_OUT_OF_RANGE");
   assert.equal(expired.calls.some(call => call.method === "POST"), false);
 
   const suspended = harness({ parentReady: false });
