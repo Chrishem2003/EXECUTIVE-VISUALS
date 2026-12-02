@@ -14,7 +14,7 @@ const source={id:sourceId,ownerId:owner,projectId:project,mediaType:"video/mp4",
 const frame={id:frameId,ownerId:owner,projectId:project,mediaType:"image/png",storageBucket:"executive-visuals-media",size:100,sha256:digest};
 const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",media_type:"video/mp4",
  storageBucket:"executive-visuals-media",objectPath:project+"/"+outputId+"/original.mp4",size:1100,sha256:digest};
-function fixture({qaOutput}={}){
+function fixture({qaOutput,qaAudioCount=1}={}){
  const calls=[];
  const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;}};
  const sourceResolver={
@@ -109,4 +109,12 @@ test("fails closed when the authorization callback denies source preparation",as
  });
  await assert.rejects(()=>denied.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),
   {code:"VIDEO_TENANT_AUTHORIZATION_DENIED"});
+});
+
+test("fails technical QA when Aleph 2.0 drops source audio",async()=>{
+ const {deps}=fixture({qaAudioCount:0});
+ const result=await deps.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
+ assert.equal(result.passed,false);
+ assert.equal(result.metadata.checks.audioPreserved,false);
 });
