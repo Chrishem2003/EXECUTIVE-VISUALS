@@ -27,7 +27,7 @@ function json(body, status = 200) {
 }
 function fixture(options = {}) {
   const { publicBucket = false, computeOnSeed = false, postAmbiguous = false,
-    deleteChildFails = false, storageDoesNotInherit = false, storageNotReadyFirst = false } = options;
+    deleteChildFails = false, storageDoesNotInherit = false, storageNotReadyFirst = false, postAmbiguousListFailsOnce = false } = options;
   const branches = new Map([
     [parentId, { id: parentId, name: "staging", parent_id: null, default: true, current_state: "ready" }],
     ["br-legacy-test-000001", { id: "br-legacy-test-000001", name: "migration-validation", parent_id: parentId, default: false, current_state: "ready" }]
@@ -35,7 +35,7 @@ function fixture(options = {}) {
   const objects = new Map([[parentId, new Map()]]);
   const calls = [];
   const branchIds = [];
-  const storageReads = new Map();
+  const storageReads = new Map();\n  let listFailureUsed = false;
   const fetchImpl = async (url, requestOptions = {}) => {
     const parsed = new URL(url);
     const path = parsed.pathname.replace("/api/v2", "");
@@ -43,7 +43,7 @@ function fixture(options = {}) {
     calls.push({ method, path, body: requestOptions.body ? JSON.parse(requestOptions.body) : null });
     if (requestOptions.headers?.authorization !== "Bearer " + env.NEON_API_KEY) return json({}, 401);
     if (path === projectPath && method === "GET") return json({ project: { id: projectId, region_id: "aws-us-east-2" } });
-    if (path === projectPath + "/branches" && method === "GET") return json({ branches: [...branches.values()] });
+    if (path === projectPath + "/branches" && method === "GET") {\n      if (postAmbiguousListFailsOnce && branchIds.length > 0 && !listFailureUsed) { listFailureUsed = true; return json({}, 503); }\n      return json({ branches: [...branches.values()] });\n    }
     if (path === projectPath + "/branches" && method === "POST") {
       const body = JSON.parse(requestOptions.body).branch;
       const id = body.parent_id === parentId ? "br-seed-test-000001" : "br-child-test-000001";
@@ -52,7 +52,7 @@ function fixture(options = {}) {
       branchIds.push(id);
       const parentObjects = objects.get(body.parent_id) || new Map();
       objects.set(id, new Map(storageDoesNotInherit && id === "br-child-test-000001" ? [] : parentObjects));
-      if (postAmbiguous) throw Object.assign(new Error("socket reset after POST"), { code: "ECONNRESET" });
+      if (postAmbiguous || postAmbiguousListFailsOnce) throw Object.assign(new Error("socket reset after POST"), { code: "ECONNRESET" });
       return json({ branch: item }, 201);
     }
     const match = path.match(/^\/projects\/[^/]+\/branches\/([^/]+)(?:\/(storage|buckets|endpoints))?$/);
@@ -172,6 +172,18 @@ test("reconciles an ambiguous branch-create response without retrying non-idempo
   assert.equal(report.status, "branchable_object_storage_recovery_passed");
   assert.equal(h.calls.filter(call => call.method === "POST" && call.path === projectPath + "/branches").length, 2);
   assert.equal(report.cleanupConfirmed, true);
+});
+
+
+test("reconciles a branch after an ambiguous create and transient inventory failure during final cleanup", async () => {
+  const h = fixture({ postAmbiguousListFailsOnce: true });
+  await assert.rejects(run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory }), error => {
+    assert.equal(error.report.cleanupConfirmed, true);
+    assert.equal(error.report.orphanedBranches.length, 0);
+    assert.equal(error.report.cleanup.length, 1);
+    return true;
+  });
+  assert.equal(h.branches.size, 2);
 });
 
 test("refuses public buckets before creating any disposable branch", async () => {
