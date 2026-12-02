@@ -220,6 +220,7 @@ test("streams Neon object downloads to a new file with a verified SHA-256 receip
     assert.equal(receipt.sha256, createHash("sha256").update(bytes).digest("hex"));
     assert.deepEqual(await readFile(file), bytes);
     await assert.rejects(storage.downloadFile(path, file), /EEXIST|already exists/);
+    assert.deepEqual(await readFile(file), bytes, "an existing destination file must never be removed on EEXIST");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
