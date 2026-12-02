@@ -266,6 +266,22 @@ export function createCloudflareR2Storage({
       return { bucket: bucketName, path: objectPath, size: file.size, sha256: file.sha256, contentType };
     },
 
+    async headObject(objectPath) {
+      const path = safeObjectPath(objectPath);
+      const response = await request("HEAD", objectUrl(path), { acceptNotFound: true });
+      if (response.status === 404) return { exists: false };
+      const rawSize = response.headers?.get?.("content-length");
+      const size = rawSize === null || rawSize === undefined ? null : Number(rawSize);
+      if (size !== null && (!Number.isSafeInteger(size) || size < 0 || size > maxBytes)) {
+        throw new Error("R2 object HEAD returned an invalid size.");
+      }
+      return {
+        exists: true,
+        size,
+        contentType: String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase() || null
+      };
+    },
+
     async verifyObject(objectPath, { expectedSize, expectedSha256, contentType = null, signal = null } = {}) {
       const path = safeObjectPath(objectPath);
       if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes ||
