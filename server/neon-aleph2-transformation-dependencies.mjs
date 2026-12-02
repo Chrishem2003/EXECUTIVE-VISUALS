@@ -102,7 +102,7 @@ export function createNeonAleph2TransformationDependencies({
    const object=output.privateObjects[0];
    if(!object||object.private!==true||object.ownerId!==ownerId||object.projectId!==projectId||
       !UUID.test(String(object.assetId||""))||
-      typeof object.objectPath!=="string"||!object.objectPath.startsWith(ownerId+"/"+projectId+"/"+object.assetId+"/")||
+      typeof object.objectPath!=="string"||!object.objectPath.startsWith(projectId+"/"+object.assetId+"/")||
       !mediaType({mediaType:object.mediaType}).startsWith("video/")||
       !Number.isSafeInteger(object.byteSize)||object.byteSize<1||!HASH.test(String(object.sha256||""))){
     throw fail("Aleph 2.0 output object receipt is not private or tenant-scoped.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
