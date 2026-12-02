@@ -409,7 +409,11 @@ test("API dispatch readiness requires the explicit external worker release asser
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},
+  pool,workspaceDocuments:{async getWorkspaceDocument(){return{projectId:"123e4567-e89b-42d3-a456-426614174000",revision:0,document:{}};}},
+  storage:{async checkReadiness(){return{ready:true};},async verifyObject(){}}
+ });
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
  assert.equal(status.workflowExecution.dispatchReady,true);
