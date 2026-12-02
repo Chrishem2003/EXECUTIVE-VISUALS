@@ -136,8 +136,14 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       if(safe.estimatedCostMicros!==undefined&&safe.currency===undefined)throw new Error("Estimated usage cost requires an ISO-4217 currency.");
       if(usage.pricingRevision!==undefined&&usage.pricingRevision!==null)safe.pricingRevision=requiredText(usage.pricingRevision,"Pricing revision",120);
       const proof=usage.evidence??{};
-      if(!object(proof)||Buffer.byteLength(JSON.stringify(proof),"utf8")>4000)throw new Error("Workflow usage evidence must be a bounded JSON object.");
-      safe.evidence=proof;
+      const evidenceKeys=new Set(["evidenceType","evidenceId","evidenceReference","providerTaskId","usageId"]);
+      if(!object(proof)||Object.keys(proof).some(key=>!evidenceKeys.has(key))||Buffer.byteLength(JSON.stringify(proof),"utf8")>4000)throw new Error("Workflow usage evidence must contain only bounded, non-sensitive receipt fields.");
+      const safeEvidence={};
+      for(const [key,value] of Object.entries(proof)){
+        if(typeof value!=="string"||!value.trim()||value.length>1000)throw new Error("Workflow usage evidence fields must be non-empty bounded strings.");
+        safeEvidence[key]=value;
+      }
+      safe.evidence=safeEvidence;
       if(Buffer.byteLength(JSON.stringify(safe),"utf8")>8000)throw new Error("Workflow usage record exceeds the 8 KiB limit.");
       const result=await query("select * from executive_visuals.record_workflow_usage_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7::jsonb)",[jobId,workerId,leaseToken,runId,nodeId,idempotencyKey,JSON.stringify(safe)]);
       const row=result.rows?.[0];
