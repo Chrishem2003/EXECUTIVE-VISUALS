@@ -119,6 +119,8 @@ test("workflow history and approval routes short-circuit before any SQLite run q
  const detailSql=detailRoute.indexOf('db.prepare("SELECT * FROM workflow_runs');
  assert.ok(detailFlag>=0&&detailSql>detailFlag,"Neon detail/approval branch must execute before any local SQLite run query");
  assert.match(detailRoute,/approveNeonWorkflowRun/);
+ assert.match(detailRoute,/cancelNeonWorkflowRun/);
+ assert.match(detailRoute,/workflowRunDetail\[2\]==="cancel"/);
 });
 
 test("workflow cancellation reads the immutable owner/project scope and delegates to Neon only",async()=>{
