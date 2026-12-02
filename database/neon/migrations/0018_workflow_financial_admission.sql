@@ -102,7 +102,7 @@ CREATE TRIGGER ev_workflow_provider_cost_immutable
   FOR EACH ROW EXECUTE FUNCTION executive_visuals.reject_financial_ledger_mutation_v1();
 
 CREATE OR REPLACE FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(
-  p_owner_id uuid, p_approved_by uuid, p_project_id uuid, p_provider text, p_model text,
+  p_owner_id uuid, p_approved_by uuid, p_project_id uuid, p_provider text, p_model text, p_node_id text,
   p_request_hash text, p_currency text, p_approved_max_amount numeric,
   p_approval_note text DEFAULT '', p_ttl_minutes integer DEFAULT 30
 ) RETURNS uuid
@@ -410,7 +410,7 @@ REVOKE ALL ON executive_visuals.workflow_financial_quotes,
   executive_visuals.workflow_provider_budget_approvals,
   executive_visuals.workflow_provider_budget_reservations,
   executive_visuals.workflow_provider_cost_ledger FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,uuid,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,uuid,text,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.reserve_workflow_financials_v1(uuid,uuid,jsonb,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) TO executive_visuals_api_login;
