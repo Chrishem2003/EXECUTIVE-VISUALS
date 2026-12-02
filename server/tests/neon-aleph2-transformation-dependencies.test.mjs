@@ -24,7 +24,7 @@ const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",
  metadata:{provider:"runway",model:"aleph2",providerTaskId,outputIndex:0,validated:true}};
 function fixture({qaOutput,qaAudioCount=1}={}){
  const calls=[];
- const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;}};
+ const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;},\n  async softDelete({assetId}){calls.push(["delete",assetId]);return {id:assetId,deleted:true,storageRemoved:true,cleanupPending:false};}};
  const sourceResolver={
   async prepare(input,context){calls.push(["prepare",input,context]);return{
    sourceVideo:{buffer:sourceBytes,filename:"source.mp4",mimeType:"video/mp4"},
@@ -135,4 +135,23 @@ test("fails technical QA when Aleph 2.0 drops source audio",async()=>{
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
  assert.equal(result.metadata.checks.audioPreserved,false);
+});
+
+test("deletes only the matching unpublished Aleph 2.0 private output",async()=>{
+ const {deps,calls}=fixture();
+ const result=await deps.mediaIO.discardUnpublished({ownerId:owner,projectId:project,providerTaskId,
+  reason:"qa_failed",output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project,
+   objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",private:true}]}});
+ assert.equal(result.deleted,true);
+ assert.equal(result.storageRemoved,true);
+ assert.equal(calls.some(call=>call[0]==="delete"&&call[1]===outputId),true);
+});
+test("refuses unpublished-output cleanup for a different provider task",async()=>{
+ const {deps,calls}=fixture();
+ await assert.rejects(()=>deps.mediaIO.discardUnpublished({ownerId:owner,projectId:project,
+  providerTaskId:"88888888-8888-4888-8888-888888888888",
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project,
+   objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",private:true}]}}),
+  {code:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID"});
+ assert.equal(calls.some(call=>call[0]==="delete"),false);
 });
