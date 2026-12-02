@@ -140,3 +140,4 @@ jobs:
         run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
       - name: Verify idempotent rerun and checksum lock
         run: node scripts/apply-neon-postgres-migrations.mjs
+# Temporary CI verification branch marker; no runtime behavior change.
