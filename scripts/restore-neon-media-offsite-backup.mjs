@@ -8,7 +8,7 @@ import { readMediaBackupManifest, runMediaOffsiteRestore } from "../server/media
 const REQUIRED = [
   "NEON_STORAGE_ENDPOINT", "NEON_STORAGE_REGION", "NEON_STORAGE_ACCESS_KEY_ID",
   "NEON_STORAGE_SECRET_ACCESS_KEY", "NEON_STORAGE_BUCKET",
-  "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET",
+  "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET", "R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION",
   "MEDIA_OFFSITE_BACKUP_MANIFEST_PATH", "MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256"
 ];
 
@@ -21,6 +21,7 @@ export function validateMediaRestoreEnvironment(env = process.env) {
   }
   if (env.NEON_STORAGE_BUCKET !== "executive-visuals-media" ||
       env.R2_BACKUP_BUCKET !== "executive-visuals-backups" ||
+      env.R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION !== "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD" ||
       !/^[a-f0-9]{64}$/i.test(env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256)) {
     throw new Error("Media restore source, destination or manifest identity is invalid.");
   }
