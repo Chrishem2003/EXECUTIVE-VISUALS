@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCloudflareR2Storage } from "../server/cloudflare-r2-storage.mjs";
 import { createNeonObjectStorage } from "../server/neon-object-storage.mjs";
+import { validateApprovedNeonStagingStorageIdentity } from "../server/neon-staging-storage-identity.mjs";
 import { runMediaOffsiteBackup } from "../server/media-offsite-backup.mjs";
 
 const REQUIRED = [
@@ -23,9 +24,13 @@ export function validateMediaBackupEnvironment(env = process.env) {
       env.R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION !== "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD") {
     throw new Error("Media backup bucket identities do not match the approved staging source and dedicated backup bucket.");
   }
-  if (!/^https:\/\/[^/]+$/.test(env.NEON_STORAGE_ENDPOINT)) {
-    throw new Error("Neon media backup source endpoint must be an HTTPS origin.");
-  }
+  validateApprovedNeonStagingStorageIdentity({
+    endpoint: env.NEON_STORAGE_ENDPOINT,
+    region: env.NEON_STORAGE_REGION,
+    bucket: env.NEON_STORAGE_BUCKET,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY
+  });
   return true;
 }
 
