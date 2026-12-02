@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMediaOffsiteBackup } from "../media-offsite-backup.mjs";
 import { auditMediaOffsiteBackup } from "../media-backup-audit.mjs";
+import { validateMediaBackupAuditEnvironment } from "../../scripts/audit-media-offsite-backup.mjs";
 
 const owner = "123e4567-e89b-42d3-a456-426614174000";
 const asset = "223e4567-e89b-42d3-a456-426614174000";
@@ -169,4 +170,42 @@ test("fails closed when the backup manifest is missing or invalid from the R2 in
   destination.listObjects = async () => [{ path: "not-a-manifest", size: 10 }];
   const report = await auditMediaOffsiteBackup({ backupStorage: destination, now: () => fixedNow });
   assert.equal(report.status, "missing");
+});
+
+
+test("read-only backup audit requires the dedicated private R2 bucket and explicit confirmation", () => {
+  const env = {
+    R2_ACCOUNT_ID: "73fcbb668f329e8ee333d6df4fdb078c",
+    R2_ACCESS_KEY_ID: "0123456789abcdef",
+    R2_SECRET_ACCESS_KEY: "s".repeat(40),
+    R2_BACKUP_BUCKET: "executive-visuals-backups",
+    R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
+    MEDIA_BACKUP_AUDIT_ENABLED: "true",
+    MEDIA_BACKUP_AUDIT_CONFIRMATION: "RUN_READ_ONLY_MEDIA_BACKUP_AUDIT",
+    MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: "false"
+  };
+  assert.equal(validateMediaBackupAuditEnvironment(env), true);
+  assert.throws(() => validateMediaBackupAuditEnvironment({ ...env, MEDIA_BACKUP_AUDIT_ENABLED: "false" }), /explicit read-only audit confirmation/);
+  assert.throws(() => validateMediaBackupAuditEnvironment({ ...env, R2_BACKUP_BUCKET: "wrong-bucket" }), /approved private R2 backup bucket/);
+  assert.throws(() => validateMediaBackupAuditEnvironment({ ...env, MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: "true" }), /separate explicit confirmation/);
+  assert.equal(validateMediaBackupAuditEnvironment({
+    ...env,
+    MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: "true",
+    MEDIA_BACKUP_AUDIT_FULL_VERIFY_CONFIRMATION: "DOWNLOAD_AND_VERIFY_EVERY_BACKUP_OBJECT"
+  }), true);
+});
+
+test("audit workflow is manual, staging-protected, budget-bounded and read-only", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-backup-audit.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /confirm_read_only_media_backup_audit:/);
+  assert.match(workflow, /confirm_backup_bucket_is_private:/);
+  assert.match(workflow, /verify_all_object_checksums:/);
+  assert.match(workflow, /confirm_full_object_readback:/);
+  assert.match(workflow, /default: false/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.match(workflow, /MEDIA_BACKUP_AUDIT_MAX_BYTES: "8000000000"/);
+  assert.match(workflow, /R2_ACCOUNT_ID: 73fcbb668f329e8ee333d6df4fdb078c/);
+  assert.match(workflow, /refs\/heads\/main/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request|schedule):/m);
 });
