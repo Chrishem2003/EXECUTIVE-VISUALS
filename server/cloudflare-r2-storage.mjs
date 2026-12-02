@@ -278,6 +278,8 @@ export function createCloudflareR2Storage({
       return {
         exists: true,
         size,
+        etag: String(response.headers?.get?.("etag") || "").replace(/^"|"$/g, "") || null,
+        lastModified: response.headers?.get?.("last-modified") || null,
         contentType: String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase() || null
       };
     },
