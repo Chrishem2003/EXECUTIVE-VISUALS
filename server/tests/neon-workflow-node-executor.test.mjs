@@ -87,7 +87,7 @@ test("blocks an asset outside the claimed tenant without attempting object stora
   storage:{async verifyObject(){storageReads++;}}
  });
  await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},
-  job:{owner_id:ownerId,project_id:projectId}}),
+  job:{owner_id:ownerId,project_id:projectId},run:{ownerId,projectId}}),
   error=>error.code==="WORKFLOW_ASSET_NOT_FOUND"&&error.blocked===true);
  assert.equal(storageReads,0);
 });
@@ -99,7 +99,7 @@ test("quarantines a private asset when its verified bytes fail checksum validati
   storage:{async verifyObject(){throw Object.assign(new Error("checksum mismatch"),{code:"NEON_OBJECT_SHA256_MISMATCH"});}}
  });
  await assert.rejects(()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},
-  job:{owner_id:ownerId,project_id:projectId}}),
+  job:{owner_id:ownerId,project_id:projectId},run:{ownerId,projectId}}),
   error=>error.code==="WORKFLOW_ASSET_INTEGRITY_FAILED"&&error.blocked===true);
  assert.deepEqual(quarantine,{assetId,ownerId,projectId,reason:"NEON_OBJECT_SHA256_MISMATCH"});
 });
