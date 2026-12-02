@@ -36,6 +36,18 @@ The production service's latest deployment on 2026-12-02 was triggered by a new 
 
 This code does not and cannot silently change the Render service configuration. The connected Render tools currently provide service inspection but no service-settings update operation. Issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) explicitly prohibits auto-deploy changes while the SQLite-to-PostgreSQL staging cutover is unresolved. Therefore keep the live setting untouched and treat issue [#1039](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1039) as a deferred control item. Revisit it only after issue #953 is resolved and the owner separately approves the setting change.
 
+
+## CI reliability fixes discovered during exact-head verification
+
+The initial CI run exposed several repository-wide blockers unrelated to the Render audit. They are corrected in this batch so the release-safety checks can run against a working pipeline:
+
+- The pinned FFmpeg daily release from 2026-11-11 had aged out of upstream retention and returned HTTP 404. The setup script now pins the 2026-11-30 monthly release asset `ffmpeg-N-129410-g7deb6639f9-linux64-gpl.tar.xz`, verifies the published SHA-256 digest, and checks the exact binary version. The upstream release page documents the monthly-build retention policy.
+- The synthetic video-pricing fixture expired on 2026-12-01, making cost-estimate API tests fail from 2026-12-02 onward. Its test-only expiry is now safely in the future.
+- The assurance-summary test expected one overdue action while also including a personal action with the same 2026-12-01 deadline. The expected count is corrected to two.
+- The monthly cashflow integration test assumed its rolling +30-day and +60-day dates always fell into different calendar months. It now explicitly handles the same-month case while preserving the independent rolling-horizon assertions.
+
+A static test protects the FFmpeg release tag, asset name, SHA-256 and version pin. The live release download/checksum is still verified by the CI setup script itself.
+
 ## Safety
 
 - Read-only API call only; no Render update or deploy API is called.
