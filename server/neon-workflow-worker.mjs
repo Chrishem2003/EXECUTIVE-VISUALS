@@ -166,6 +166,14 @@ export function createNeonWorkflowWorker({
       }
       const refreshed=await repository.get({runId:execution.run.id,ownerId:job.owner_id});
       if(refreshed?.run?.id===execution.run.id)checkpoints=checkpointMap(refreshed.nodes);
+      for(const [pendingNodeId,pendingCheckpoint] of checkpoints){
+        if(!["pending","awaiting_approval","blocked"].includes(pendingCheckpoint.status))continue;
+        const skipped=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
+          nodeId:pendingNodeId,expectedStatus:pendingCheckpoint.status,status:"skipped",attempt:pendingCheckpoint.attempt||0,
+          input:pendingCheckpoint.input||null,error:{code:"WORKFLOW_CANCELLED",message:"Node was not executed because the workflow was cancelled."}});
+        if(!skipped)throw fail("Pending workflow node could not be skipped during cancellation.","WORKFLOW_LEASE_LOST");
+        checkpoints.set(pendingNodeId,{...pendingCheckpoint,status:"skipped"});
+      }
       outputs=new Map();
       for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
       // The API may already have atomically changed pending checkpoints to skipped.
