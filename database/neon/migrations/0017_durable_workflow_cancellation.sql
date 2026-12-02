@@ -19,6 +19,48 @@ CREATE INDEX ev_workflow_runs_cancel_requested
   ON executive_visuals.workflow_runs(updated_at DESC)
   WHERE cancel_key IS NOT NULL;
 
+-- Project-scoped reads let authorized collaborators inspect runs without pretending
+-- that the requesting actor is the original run owner. The application checks
+-- Supabase project membership before calling these API-only functions.
+CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_execution_identity_v1(p_run_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+  SELECT jsonb_build_object('ownerId', owner_id, 'projectId', project_id, 'status', status)
+  FROM executive_visuals.workflow_runs
+  WHERE id = p_run_id AND project_id IS NOT NULL
+$function$;
+
+CREATE OR REPLACE FUNCTION executive_visuals.list_workflow_executions_for_project_v1(
+  p_workflow_id uuid,
+  p_project_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+  SELECT coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', run.id, 'workflowId', run.workflow_id, 'ownerId', run.owner_id,
+      'projectId', run.project_id, 'revision', run.revision,
+      'snapshotHash', run.snapshot_hash, 'status', run.status, 'jobId', run.job_id,
+      'error', run.error, 'createdAt', run.created_at, 'updatedAt', run.updated_at,
+      'completedAt', run.completed_at, 'snapshot', run.snapshot
+    ) ORDER BY run.created_at DESC
+  ), '[]'::jsonb)
+  FROM (
+    SELECT id, workflow_id, owner_id, project_id, revision, snapshot_hash, status,
+      job_id, error, created_at, updated_at, completed_at, snapshot
+    FROM executive_visuals.workflow_runs
+    WHERE workflow_id = p_workflow_id AND project_id = p_project_id
+    ORDER BY created_at DESC
+    LIMIT 50
+  ) AS run
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals.cancel_workflow_execution_v1(
   p_run_id uuid,
   p_owner_id uuid,
@@ -251,6 +293,13 @@ BEGIN
 END;
 $function$;
 
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_execution_identity_v1(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_execution_identity_v1(uuid) FROM executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_execution_identity_v1(uuid) TO executive_visuals_api_login;
+REVOKE ALL ON FUNCTION executive_visuals.list_workflow_executions_for_project_v1(uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.list_workflow_executions_for_project_v1(uuid,uuid) FROM executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.list_workflow_executions_for_project_v1(uuid,uuid) TO executive_visuals_api_login;
+
 REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) FROM executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.recover_expired_jobs(integer) FROM PUBLIC;
@@ -258,6 +307,10 @@ REVOKE ALL ON FUNCTION executive_visuals.recover_expired_jobs(integer) FROM exec
 GRANT EXECUTE ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.recover_expired_jobs(integer) TO executive_visuals_worker_login;
 
+COMMENT ON FUNCTION executive_visuals.get_workflow_execution_identity_v1(uuid) IS
+  'Returns only the owner and project identity for an execution; the application must authorize project membership before reading its snapshot.';
+COMMENT ON FUNCTION executive_visuals.list_workflow_executions_for_project_v1(uuid,uuid) IS
+  'Lists at most 50 workflow executions for a project after the application authorizes the requesting actor.';
 COMMENT ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) IS
   'Owner/project-scoped idempotent cancellation request; active jobs receive cancel_requested_at, idle jobs are finalized atomically.';
 COMMENT ON FUNCTION executive_visuals.recover_expired_jobs(integer) IS
