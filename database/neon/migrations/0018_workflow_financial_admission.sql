@@ -410,7 +410,7 @@ REVOKE ALL ON executive_visuals.workflow_financial_quotes,
   executive_visuals.workflow_provider_budget_approvals,
   executive_visuals.workflow_provider_budget_reservations,
   executive_visuals.workflow_provider_cost_ledger FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,uuid,text,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,uuid,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.reserve_workflow_financials_v1(uuid,uuid,jsonb,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) TO executive_visuals_api_login;
