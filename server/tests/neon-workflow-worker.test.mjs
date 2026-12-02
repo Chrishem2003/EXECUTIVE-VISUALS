@@ -290,6 +290,7 @@ test("routes successful terminal execution through lease-fenced financial settle
  const f=fixture();
  f.calls.financialFinalizations=[];
  f.repository.finalizeFinancials=async input=>{f.calls.financialFinalizations.push(input);return {finalized:true};};
+ f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
  const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   executeNode:async({node})=>({nodeId:node.id,ok:true}),
   resolveFinancialSettlement:async({status,outputs})=>({actualCredits:50,providerEvidence:[{
@@ -308,6 +309,7 @@ test("routes successful terminal execution through lease-fenced financial settle
 test("rejects an incomplete financial settlement resolver before terminal state mutation",async()=>{
  const f=fixture();
  f.repository.finalizeFinancials=async()=>{throw new Error("must not be called");};
+ f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
  const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   executeNode:async({node})=>({nodeId:node.id}),resolveFinancialSettlement:async()=>({actualCredits:1,providerEvidence:null})
  });
