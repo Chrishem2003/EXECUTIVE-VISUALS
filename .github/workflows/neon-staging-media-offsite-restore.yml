@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   restore:
-    if: inputs.confirm_restore_to_staging == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-232-independent-media-backup' || github.ref == 'refs/heads/main')
+    if: inputs.confirm_restore_to_staging == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-232-independent-media-backup' || github.ref == 'refs/heads/feat/batch-235-transactional-media-restore' || github.ref == 'refs/heads/main')
     name: Restore verified media to isolated staging (manual approval)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -61,7 +61,7 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
     steps:
-      - name: Check out reviewed Batch 232
+      - name: Check out reviewed media restore implementation
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
