@@ -135,7 +135,7 @@ export async function runMediaOffsiteBackup({
       const item = inventory[index];
       const sourcePath = validateObjectPath(item?.path);
       if (sourcePath.split("/").length < 3 || sourcePath.split("/").length > 11) throw new Error("Source object path depth is unsupported for content-addressed backup storage.");
-      if (seen.has(sourcePath)) throw new Error("Source storage returned a duplicate object path.");
+      if (seen.has(sourcePath)) throw Object.assign(new Error("Source storage returned a duplicate object path."), { code: "MEDIA_BACKUP_DUPLICATE_SOURCE_OBJECT" });
       seen.add(sourcePath);
       if (!Number.isSafeInteger(item.size) || item.size < 1 || item.size > MAX_OBJECT_BYTES) {
         throw new Error("Source inventory contains an empty or oversized object.");
