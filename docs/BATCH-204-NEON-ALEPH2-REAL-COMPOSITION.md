@@ -35,6 +35,7 @@ The worker remains default-off. Setting only the Aleph flag does not start it. B
 - Provider output URLs are checked against the explicit host allowlist and downloaded to private storage; provider URLs are never persisted as user-facing asset URLs.
 - This first composition deliberately supports MP4 output only. Other Runway output formats have different credit surcharges and are rejected until their quote, submission, ingestion and validation paths are implemented together.
 - Publication re-reads the durable private asset metadata and verifies project scope, object path, byte count and SHA-256 against the physical Neon object before returning a private asset receipt.
+- Outputs that fail technical QA or private publication are tombstoned through the existing asset cleanup path while the worker still holds its lease; storage-removal failures enter the existing cleanup outbox. A published output is never deleted after a lease-loss settlement race.
 - Technical QA probes source and output and verifies duration, dimensions, frame rate and frame count. This is media-integrity QA, not a claim of semantic approval; visual/content review remains a separate product approval step.
 
 ## Financial controls
