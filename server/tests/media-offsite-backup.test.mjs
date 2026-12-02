@@ -111,6 +111,32 @@ test("refuses same-provider same-bucket backup targets before inventory or write
   assert.equal(listed, false);
 });
 
+
+test("deduplicates identical media across backup runs and records destination usage", async () => {
+  const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const targetObjects = new Map();
+  const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test", objects: targetObjects });
+  const first = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target, backupId: randomUUID(), now: clock });
+  const second = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target, backupId: randomUUID(), now: clock });
+  assert.equal(first.storedBytesAdded, bytes.length);
+  assert.equal(second.storedBytesAdded, 0);
+  assert.equal(second.destinationBytesBefore, first.destinationBytesAfter);
+  assert.equal(targetObjects.size, 3);
+  const manifest = await readMediaBackupManifest({ backupStorage: target, manifestPath: second.manifestPath, expectedSha256: second.manifestSha256 });
+  assert.equal(manifest.objects[0].backupPath, first.manifestPath.split("/")[0] + "/" + owner + "/" + asset + "/" + sha256 + "/master.mp4");
+});
+
+test("refuses new media when existing R2 bucket usage would exceed the configured budget", async () => {
+  const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const fillerPath = owner + "/" + asset + "/" + "a".repeat(64) + "/older.bin";
+  const targetObjects = new Map([[fillerPath, { bytes: Buffer.alloc(40, 1), contentType: "application/pdf" }]]);
+  const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test", objects: targetObjects });
+  await assert.rejects(runMediaOffsiteBackup({
+    sourceStorage: source, destinationStorage: target, maxTotalBytes: 60
+  }), error => error.code === "MEDIA_BACKUP_DESTINATION_BUDGET_EXCEEDED");
+  assert.equal(targetObjects.size, 1);
+});
+
 test("cleans partial backup objects after a failed destination verification", async () => {
   const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
   const targetObjects = new Map();
