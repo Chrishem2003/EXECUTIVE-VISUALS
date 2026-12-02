@@ -134,7 +134,7 @@ test("workflow cancellation rejects unauthorized actors, invalid keys and hidden
  assert.equal((await invalid.app.cancel({run,actorId:owner,cancellationKey:"short"})).status,400);
  assert.equal(invalid.calls.length,0);
  const missing=fixture({execution:{run:{id:run,ownerId:owner,projectId:null,status:"queued"},nodes:[]}});
- assert.equal((await missing.app.cancel({run,actorId:owner,cancellationKey:"cancel-request-01"})).status,404);
+ assert.equal((await missing.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"})).status,404);
  assert.equal(missing.calls.some(item=>item[0]==="cancel"),false);
 });
 
