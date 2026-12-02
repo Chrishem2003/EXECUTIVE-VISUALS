@@ -11,11 +11,12 @@ const run="523e4567-e89b-42d3-a456-426614174000";
 const job="623e4567-e89b-42d3-a456-426614174000";
 const snapshot={nodes:[{id:"prompt",kind:"prompt"},{id:"approval",kind:"approval"},{id:"media",kind:"image.generate"}],
  edges:[{sourceNodeId:"prompt",targetNodeId:"approval"}],
- runPlan:{includedNodeIds:["prompt","approval"],executionOrder:["prompt","approval"]}};
+ runPlan:{includedNodeIds:["prompt","approval","media"],executionOrder:["prompt","approval","media"]}};
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
-const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"}];
-function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null}={}){
+const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"},{nodeId:"media",status:"pending"}];
+const quoteWorkflow=async({snapshotHash})=>({quote:{quoteHash:"d".repeat(64),snapshotHash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"},providerReservations:[{nodeId:"media",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"e".repeat(64),approvalId:job,reservedAmount:1.25}]});
+function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow}={}){
  const calls=[];
  const repository={
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false};},
@@ -26,7 +27,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
   async cancel(input){calls.push(["cancel",input]);return cancelResult||{runId:run,jobId:job,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
  };
  const audits=[];
- const app=createNeonWorkflowExecutionApplication({repository,
+ const app=createNeonWorkflowExecutionApplication({repository,quoteWorkflow:quoteService,
   authorizeProjectWrite:async()=>write,authorizeProjectRead:async()=>read,
   authorizeProjectApproval:async()=>approve,audit:async(...args)=>audits.push(args),
   isDispatchReady:async()=>ready,clock:()=>new Date("2026-11-30T12:00:00.000Z")});
@@ -41,6 +42,14 @@ test("durable workflow creation remains closed until executor and worker readine
  assert.equal(f.calls.length,0);
 });
 
+test("refuses workflow creation when the server-side quote and approval service is absent",async()=>{
+ const f=fixture({ready:true,quoteService:null});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,
+  revision:1,snapshotHash,snapshot,nodes});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_FINANCIAL_QUOTING_NOT_READY");
+ assert.equal(f.calls.length,0);
+});
 test("creates immutable run snapshots only after project write authorization and readiness",async()=>{
  const f=fixture({ready:true});
  const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,
@@ -51,6 +60,8 @@ test("creates immutable run snapshots only after project write authorization and
  assert.equal(f.calls[0][0],"create");
  assert.equal(f.calls[0][1].ownerId,owner);
  assert.equal(f.calls[0][1].snapshotHash,snapshotHash);
+ assert.equal(f.calls[0][1].quote.snapshotHash,snapshotHash);
+ assert.equal(f.calls[0][1].providerReservations.length,1);
  assert.equal(f.audits.length,1);
 });
 
