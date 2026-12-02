@@ -144,7 +144,7 @@ export function createNeonWorkflowWorker({
           input:current.input,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
         if(!skipped)throw fail("Workflow cancellation could not checkpoint the active node under its lease.","WORKFLOW_LEASE_LOST");
       }
-      const changed=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by an authorized project member."}});
+      const changed=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."}});
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
