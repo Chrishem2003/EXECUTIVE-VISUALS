@@ -37,7 +37,7 @@ class FakePool {
         migration_ledger_exists: true,
         application_tables: 24,
         rls_tables: 21,
-        forced_rls_tables: 18
+        forced_rls_tables: 18,\n        api_owned_tables: 0,\n        api_direct_table_privileges: 0,\n        rls_policies: 34
       }] };
     }
     if (sql.includes("schema_migrations")) return { rows: [{ applied_migrations: 30 }] };
@@ -53,7 +53,7 @@ test("hosted acceptance verifies exact isolated Neon identity and read-only Post
   assert.equal(result.provider, "neon-postgres");
   assert.equal(result.projectId, approvedNeonStagingIdentity.NEON_STAGING_PROJECT_ID);
   assert.equal(result.postgresMajor, 18);
-  assert.equal(result.appliedMigrations, 30);
+  assert.equal(result.appliedMigrations, 30);\n  assert.equal(result.apiDirectTablePrivileges, 0);\n  assert.equal(result.rowLevelSecurityPolicies, 34);
   assert.equal(result.readOnly, true);
   assert.equal(pool.options.max, 1);
   assert.equal(pool.options.ssl.rejectUnauthorized, true);
