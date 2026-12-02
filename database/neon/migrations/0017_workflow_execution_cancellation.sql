@@ -68,9 +68,9 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_CANCELLATION_JOB_MISMATCH' USING ERRCODE='23514';
   END IF;
 
-  SELECT * INTO v_run
-  FROM executive_visuals.workflow_runs
-  WHERE id=p_run_id AND owner_id=p_owner_id AND project_id=p_project_id AND job_id=v_job.id
+  SELECT wr.* INTO v_run
+  FROM executive_visuals.workflow_runs AS wr
+  WHERE wr.id=p_run_id AND wr.owner_id=p_owner_id AND wr.project_id=p_project_id AND wr.job_id=v_job.id
   FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'WORKFLOW_CANCELLATION_RUN_MISMATCH' USING ERRCODE='23514';
