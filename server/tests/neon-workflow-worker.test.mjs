@@ -32,7 +32,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
  };
  const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode});
- return {worker,calls,execution,rows,job};
+ return {worker,calls,execution,rows,job,queue,repository};
 }
 
 test("executes graph nodes in dependency order and checkpoints every output",async()=>{
@@ -266,7 +266,7 @@ test("cancellation observed during a running node skips that checkpoint before f
 test("cancellation between lease check and node claim prevents the next node from starting",async()=>{
  const f=fixture();
  let cancellationChecks=0,executions=0;
- f.workerQueue.cancellationRequested=async()=>++cancellationChecks>=3;
+ f.queue.cancellationRequested=async()=>++cancellationChecks>=3;
  const original=f.repository.setNodeState;
  f.repository.setNodeState=async input=>{
   if(input.status==="running"){
@@ -277,7 +277,7 @@ test("cancellation between lease check and node claim prevents the next node fro
   return original(input);
  };
  const executeNode=async()=>{executions++;return{generated:true};};
- const worker=createNeonWorkflowWorker({queue:f.workerQueue,repository:f.repository,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:60000});
+ const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:60000});
  const result=await worker.runCycle();
  assert.equal(result.status,"cancelled");
  assert.equal(executions,0);
