@@ -97,7 +97,7 @@ test("ElevenLabs SFX v3 uses the documented text field and private settlement pa
  const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCards:{"sound_effect.generate":{version:"sfx-v3",sourceUrl:"https://elevenlabs.io/pricing"}},
   authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"sfx-v3");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"audio-1"}),
-  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
+  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
  const result=await adapter.generateSoundEffect({ownerId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000",prompt:"A cinematic whoosh",durationSeconds:2});
  assert.equal(requestBody.text,"A cinematic whoosh");assert.equal(requestBody.text_prompt,undefined);assert.equal(result.assetId,"audio-1");
 });
