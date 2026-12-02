@@ -134,7 +134,8 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness()
       ]);
       const workspaceContextReady = typeof workspaceDocuments?.getWorkspaceDocument === "function" &&
-        workflowAssetStatus.ready === true && typeof storage?.verifyObject === "function";
+        workflowAssetStatus.ready === true && storageStatus?.ready === true &&
+        typeof storage?.verifyObject === "function";
       return Object.freeze({
         backend: "neon-postgres",
         branch: stagingBranchName,
