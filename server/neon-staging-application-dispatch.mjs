@@ -209,6 +209,7 @@ export function createNeonStagingApplicationDispatch({
       authorizeProjectWrite:({actorId,projectId})=>canActorWriteProject(actorId,projectId),
       authorizeProjectRead:authorizeProjectRead||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
       authorizeProjectApproval:authorizeProjectApproval||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+      quoteWorkflow:runtime.workflowQuoteService,
       audit,
       isDispatchReady:async()=> (await runtime.checkReadiness())?.workflowExecution?.dispatchReady===true
     })
