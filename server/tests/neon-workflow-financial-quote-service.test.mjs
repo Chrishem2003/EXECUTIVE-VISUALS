@@ -47,6 +47,7 @@ test("quotes every billable provider node against a matching explicit approval a
  assert.equal(result.quote.expiresAt,"2026-12-01T12:20:00.000Z");
  assert.match(result.quote.quoteHash,/^[a-f0-9]{64}$/);
  assert.equal(result.quote.quoteSnapshot.totalProviderAmount,"1.375000");
+ assert.equal(result.quote.quoteSnapshot.providerLines[0].approvalId,approvalA);
 });
 
 test("does not invent or issue provider budget approvals",async()=>{
@@ -77,4 +78,9 @@ test("rejects invalid credit policy output and malformed provider estimates",asy
  await assert.rejects(()=>invalidCredits.service(input),error=>error.code==="WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
  const invalidProvider=fixture({quoteNode:async()=>({provider:"unknown provider",model:"x",currency:"USD",estimatedAmount:1,request:{}})});
  await assert.rejects(()=>invalidProvider.service(input),error=>error.code==="WORKFLOW_FINANCIAL_QUOTE_ADAPTER_INVALID");
+});
+
+test("rejects non-JSON and oversized provider request snapshots",async()=>{
+ const tooLarge=fixture({quoteNode:async()=>({provider:"runway",model:"seedance-2.5",currency:"USD",estimatedAmount:1,request:{prompt:"x".repeat(300_000)}})});
+ await assert.rejects(()=>tooLarge.service(input),error=>error.code==="WORKFLOW_FINANCIAL_QUOTE_ADAPTER_INVALID");
 });
