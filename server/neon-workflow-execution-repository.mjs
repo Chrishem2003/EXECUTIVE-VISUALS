@@ -52,6 +52,7 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
           approvalId:line.approvalId,reservedAmount:amount.toFixed(6)};
       });
       if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
+      if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
       const seen=new Set();
       const safeNodes=nodes.map(node=>{
         if(!object(node))throw new Error("Workflow node record must be an object.");
@@ -63,7 +64,6 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
         if(node.output!==undefined&&node.output!==null)boundedObject(node.output,"Workflow node output");
         return {nodeId,status,...(node.output?{output:node.output}:{})};
       });
-      if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
       if(safeReservations.some(line=>!seen.has(line.nodeId)))throw new Error("Every provider reservation must reference an initial workflow node.");
       const safeQuote={...quote,quoteHash:quote.quoteHash.toLowerCase(),snapshotHash:snapshotHash.toLowerCase()};
       const result=await query(
