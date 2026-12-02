@@ -20,6 +20,10 @@ on:
         description: Optional exact journal SHA-256 from the restore receipt; leave blank if the runner stopped before producing one
         required: false
         type: string
+      expected_recovery_point_id:
+        description: Optional UUID expected from the coordinated PostgreSQL/media recovery point
+        required: false
+        type: string
       manifest_sha256:
         description: SHA-256 of the original approved backup manifest
         required: true
@@ -51,6 +55,7 @@ jobs:
       MEDIA_OFFSITE_RESTORE_ID: ${{ inputs.restore_id }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: ${{ inputs.manifest_path }}
       MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: ${{ inputs.journal_sha256 }}
+      MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID: ${{ inputs.expected_recovery_point_id }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
       MEDIA_OFFSITE_RESTORE_RECOVERY_OUTPUT: reports/media-offsite-restore-recovery.json
       NEON_STORAGE_BUCKET: executive-visuals-media
