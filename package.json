@@ -180,6 +180,7 @@
     "rehearsal:neon-pitr": "node scripts/run-neon-pitr-branch-rehearsal.mjs",
     "verify:neon-pitr-rehearsal": "node --test server/tests/neon-pitr-branch-rehearsal.test.mjs",
     "verify:media-offsite-backup": "node --test server/tests/media-offsite-backup.test.mjs server/tests/neon-object-storage.test.mjs server/tests/cloudflare-r2-storage.test.mjs",
+    "verify:media-offsite-restore-transaction": "node --test server/tests/media-offsite-backup.test.mjs",
     "backup:neon-media-offsite": "node scripts/run-neon-media-offsite-backup.mjs",
     "restore:neon-media-offsite": "node scripts/restore-neon-media-offsite-backup.mjs",
     "verify:media-backup-audit": "node --test server/tests/media-backup-audit.test.mjs",
