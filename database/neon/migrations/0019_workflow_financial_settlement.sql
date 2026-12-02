@@ -5,7 +5,7 @@ BEGIN;
 ALTER TABLE executive_visuals.workflow_financial_quotes
   ADD COLUMN terminal_status text CHECK (terminal_status IS NULL OR terminal_status IN ('completed','partial','failed','cancelled')),
   ADD COLUMN actual_credits bigint CHECK (actual_credits IS NULL OR actual_credits>=0),
-  ADD COLUMN provider_cost_total numeric(14,6) CHECK (provider_cost_total IS NULL OR provider_cost_total>=0),
+  ADD COLUMN provider_cost_total numeric(20,6) CHECK (provider_cost_total IS NULL OR provider_cost_total>=0),
   ADD COLUMN settlement_evidence jsonb CHECK (settlement_evidence IS NULL OR jsonb_typeof(settlement_evidence)='array'),
   ADD COLUMN settlement_output jsonb CHECK (settlement_output IS NULL OR jsonb_typeof(settlement_output)='object'),
   ADD COLUMN settlement_error jsonb CHECK (settlement_error IS NULL OR jsonb_typeof(settlement_error)='object');
@@ -37,7 +37,9 @@ BEGIN
     OR OLD.state<>'reserved' OR NEW.state NOT IN ('settled','released')
     OR OLD.settled_at IS NOT NULL OR NEW.settled_at IS NULL
     OR NEW.terminal_status IS NULL OR NEW.actual_credits IS NULL
-    OR NEW.provider_cost_total IS NULL OR jsonb_typeof(NEW.settlement_evidence)<>'array' THEN
+    OR NEW.provider_cost_total IS NULL OR jsonb_typeof(NEW.settlement_evidence)<>'array'
+    OR (NEW.terminal_status IN ('completed','partial') AND NEW.settlement_output IS NULL)
+    OR (NEW.terminal_status IN ('failed','cancelled') AND NEW.settlement_error IS NULL) THEN
     RAISE EXCEPTION 'WORKFLOW_FINANCIAL_QUOTE_IMMUTABLE' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
@@ -132,7 +134,7 @@ DECLARE
   v_reservation executive_visuals.workflow_provider_budget_reservations%ROWTYPE;
   v_evidence jsonb;
   v_actual_amount numeric(14,6);
-  v_provider_total numeric(14,6):=0;
+  v_provider_total numeric(20,6):=0;
   v_credit_adjustment bigint;
   v_balance bigint;
   v_expected_count integer;
@@ -144,8 +146,8 @@ DECLARE
 BEGIN
   IF p_job_id IS NULL OR p_owner_id IS NULL OR p_run_id IS NULL OR p_lease_token IS NULL
     OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
-    OR p_terminal_status NOT IN ('completed','partial','failed','cancelled')
-    OR p_actual_credits IS NULL OR p_actual_credits<0
+    OR p_terminal_status IS NULL OR p_terminal_status NOT IN ('completed','partial','failed','cancelled')
+    OR p_provider_evidence IS NULL OR p_actual_credits IS NULL OR p_actual_credits<0
     OR jsonb_typeof(p_provider_evidence)<>'array'
     OR jsonb_array_length(p_provider_evidence)<1 OR jsonb_array_length(p_provider_evidence)>500
     OR (p_output IS NOT NULL AND jsonb_typeof(p_output)<>'object')
@@ -194,8 +196,11 @@ BEGIN
   END IF;
 
   IF v_quote.state IN ('settled','released') THEN
+    v_job_status:=CASE p_terminal_status WHEN 'completed' THEN 'succeeded' WHEN 'partial' THEN 'partial'
+      WHEN 'failed' THEN 'failed' ELSE 'cancelled' END;
     IF v_quote.terminal_status<>p_terminal_status OR v_quote.actual_credits<>p_actual_credits
-      OR v_quote.settlement_evidence<>p_provider_evidence
+      OR v_quote.settlement_evidence<>p_provider_evidence OR v_run.status<>p_terminal_status
+      OR v_job.status<>v_job_status OR v_credit.actual_credits<>p_actual_credits
       OR v_quote.settlement_output IS DISTINCT FROM p_output
       OR v_quote.settlement_error IS DISTINCT FROM p_error THEN
       RAISE EXCEPTION 'WORKFLOW_FINANCIAL_SETTLEMENT_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
@@ -215,7 +220,7 @@ BEGIN
     RETURN QUERY SELECT p_run_id,p_job_id,p_terminal_status,false,false,v_quote.quote_hash,0::numeric,0::bigint,0::bigint;
     RETURN;
   END IF;
-  IF v_run.status NOT IN ('running','queued') THEN
+  IF v_run.status NOT IN ('running','queued') OR (p_terminal_status<>'cancelled' AND v_run.status<>'running') THEN
     RAISE EXCEPTION 'WORKFLOW_FINANCIAL_RUN_NOT_FINALIZABLE' USING ERRCODE='23514';
   END IF;
   IF EXISTS (
@@ -299,7 +304,7 @@ BEGIN
         v_reservation.provider,v_reservation.model,v_evidence->>'providerTaskId',v_reservation.currency,
         v_reservation.reserved_amount,v_actual_amount,v_evidence->>'evidenceType',
         v_evidence->>'evidenceReference',v_evidence->>'evidenceId',
-        'workflow-provider-cost:'||p_run_id::text||':'||v_reservation.node_id
+        'workflow-provider-cost:'||p_run_id::text||':'||md5(v_reservation.node_id)
       );
       v_billed_receipt:=true;
       UPDATE executive_visuals.workflow_provider_budget_reservations
