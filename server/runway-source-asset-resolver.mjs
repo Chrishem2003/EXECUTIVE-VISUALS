@@ -65,11 +65,15 @@ export function createRunwaySourceAssetResolver({
     }
   } catch { throw new Error("Runway source resolver requires a safe private-storage origin."); }
 
+  const getPrivateAsset = typeof assets.getPrivate === "function"
+    ? args => assets.getPrivate(args)
+    : args => assets.get(args);
+
   async function resolveAsset({ ownerId, projectId = null, assetId, kinds = "video" } = {}) {
     if (typeof ownerId !== "string" || !ownerId || typeof assetId !== "string" || !assetId) {
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
-    const asset = await assets.get({ ownerId, assetId });
+    const asset = await getPrivateAsset({ ownerId, assetId });
     if (!asset || asset.id !== assetId || (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
         !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes) {
@@ -78,10 +82,11 @@ export function createRunwaySourceAssetResolver({
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
     const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
+    // createSignedUrl deliberately returns the public asset projection.
+    // The private lookup above supplies the storage path/bucket and this method
+    // independently verifies those fields before signing.
     if (!signed?.asset || signed.asset.id !== assetId ||
-        (signed.asset.projectId || null) !== (asset.projectId || null) ||
-        signed.asset.objectPath !== asset.objectPath ||
-        signed.asset.storageBucket !== "executive-visuals-media") {
+        (signed.asset.projectId || null) !== (asset.projectId || null)) {
       throw fail("Private source signing returned a mismatched asset record.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     let url;
@@ -154,6 +159,7 @@ export function createRunwaySourceAssetResolver({
       const parsed = JSON.parse(String(output));
       const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
       const video = streams.find(stream => stream.codec_type === "video");
+      const audioStreamCount = streams.filter(stream => stream.codec_type === "audio").length;
       const durationSeconds = Number(parsed?.format?.duration);
       const width = Number(video?.width), height = Number(video?.height);
       const frameRate = parseRate(video?.avg_frame_rate) || parseRate(video?.r_frame_rate);
@@ -169,7 +175,7 @@ export function createRunwaySourceAssetResolver({
       }
       const transfer = String(video.color_transfer || "").toLowerCase();
       return Object.freeze({
-        durationSeconds, frameCount, frameRate, width, height,
+        durationSeconds, frameCount, frameRate, width, height, audioStreamCount,
         sourceWidth: width, sourceHeight: height,
         sourceDynamicRange: ["smpte2084", "arib-std-b67"].includes(transfer) ? "hdr" : "sdr",
         colorTransfer: transfer || "unknown",

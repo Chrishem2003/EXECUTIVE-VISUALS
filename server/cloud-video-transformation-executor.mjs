@@ -234,15 +234,54 @@ export function createCloudVideoTransformationExecutor({
   await ensureLease(lease,signal);
   const output=await adapter.download({taskId:providerTaskId,result,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
-  const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
-  if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
-   await recordAndFail({providerResult:result,cost,code:"VIDEO_TRANSFORM_VISUAL_QA_FAILED",
-    message:"Visual QA did not pass; final provider cost was recorded and output was not published."});
+  const discardUnpublished=async reason=>{
+   if(typeof mediaIO.discardUnpublished!=="function")return {supported:false,cleanupFailed:true,cleanupErrorCode:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_UNAVAILABLE"};
+   try {
+    await ensureLease(lease,signal);
+    const receipt=await mediaIO.discardUnpublished({ownerId:job.owner_id,projectId:job.project_id,output,providerTaskId,reason});
+    return {supported:true,...receipt};
+   } catch(error) {
+    return {supported:true,cleanupFailed:true,cleanupErrorCode:String(error?.code||"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED")};
+   }
+  };
+  let qa;
+  try {
+   qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
+  } catch(error) {
+   const cleanup=await discardUnpublished("qa_error");
+   await recordAndFail({providerResult:result,cost,
+    code:cleanup.cleanupFailed?"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED":"VIDEO_TRANSFORM_VISUAL_QA_ERROR",
+    message:cleanup.cleanupFailed
+     ?"Visual QA errored and unpublished output cleanup could not be confirmed; final provider cost was recorded."
+     :"Visual QA errored; final provider cost was recorded and unpublished output cleanup was requested."});
+  }
+  if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim()){
+   const cleanup=await discardUnpublished("qa_failed");
+   await recordAndFail({providerResult:result,cost,
+    code:cleanup.cleanupFailed?"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED":"VIDEO_TRANSFORM_VISUAL_QA_FAILED",
+    message:cleanup.cleanupFailed
+     ?"Visual QA failed and unpublished output cleanup could not be confirmed; final provider cost was recorded."
+     :cleanup.cleanupPending
+      ?"Visual QA failed; final provider cost was recorded and private storage cleanup was queued."
+      :"Visual QA failed; final provider cost was recorded and unpublished output was removed."});
+  }
   await ensureLease(lease,signal);
-  const published=await mediaIO.publish({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,
-   idempotencyKey:task.id,output,metadata:{transformationPlanId:plan.id,taskId:task.id,requestHash,providerTaskId,qaEvidenceId:qa.evidenceId,costEvidenceId:cost.evidenceId}});
-  if(!published||typeof published.id!=="string"||published.ownerId!==job.owner_id||published.projectId!==job.project_id||published.private!==true)
-   throw fail("Private transformation output publication returned an invalid owner-scoped receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+  let published;
+  try {
+   published=await mediaIO.publish({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,
+    idempotencyKey:task.id,output,metadata:{transformationPlanId:plan.id,taskId:task.id,requestHash,providerTaskId,qaEvidenceId:qa.evidenceId,costEvidenceId:cost.evidenceId}});
+  } catch(error) {
+   const cleanup=await discardUnpublished("publication_failed");
+   if(cleanup.cleanupFailed)throw fail("Private publication failed and unpublished output cleanup could not be confirmed.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+   throw error;
+  }
+  if(!published||typeof published.id!=="string"||published.ownerId!==job.owner_id||published.projectId!==job.project_id||published.private!==true){
+   const cleanup=await discardUnpublished("invalid_publication_receipt");
+   throw fail(cleanup.cleanupFailed
+    ?"Private publication returned an invalid receipt and unpublished output cleanup could not be confirmed."
+    :"Private transformation output publication returned an invalid owner-scoped receipt.",
+    cleanup.cleanupFailed?"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED":"VIDEO_TRANSFORM_PUBLICATION_INVALID");
+  }
   await ensureLease(lease,signal);
   if(await tasks.markSucceeded(task.id,{providerTaskId,outputAssetId:published.id,actualCostMicros:cost.actualCostMicros,
    currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,requestHash},lease)!==true)throw fail("Private output was published but durable task settlement lost its worker lease; reconciliation is required.","CLOUD_WORKER_LEASE_LOST");
