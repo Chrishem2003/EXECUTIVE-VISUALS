@@ -121,6 +121,23 @@ test("cleans partial backup objects after a failed destination verification", as
   assert.equal(targetObjects.size, 0);
 });
 
+
+test("fails a backup if a source object version changes during streaming", async () => {
+  const sourceObjects = new Map([[path, { bytes, contentType: "video/mp4", etag: "source-version-1" }]]);
+  const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: sourceObjects });
+  const originalDownload = source.downloadFile.bind(source);
+  source.downloadFile = async (...args) => {
+    const receipt = await originalDownload(...args);
+    sourceObjects.get(path).etag = "source-version-2";
+    return receipt;
+  };
+  const targetObjects = new Map();
+  const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test", objects: targetObjects });
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), /changed while its backup bytes/);
+  assert.equal(targetObjects.size, 0);
+  assert.equal(sourceObjects.size, 1);
+});
+
 test("enforces inventory count and total byte budgets before copying all data", async () => {
   const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
   const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
