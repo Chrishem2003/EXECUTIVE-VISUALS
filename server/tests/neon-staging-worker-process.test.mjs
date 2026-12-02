@@ -315,3 +315,103 @@ test("rejects a production-capable Neon project before constructing provider ada
  }),/approved isolated project, branch, endpoint and database/);
  assert.equal(providerCalls,0);
 });
+
+
+test("worker close is idempotent and concurrent shutdown callers share one completion", async () => {
+  const proc = processStub();
+  let closed = 0;
+  const runtime = {
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "staging" }; },
+    async startVideoWorker() { return { started: true }; },
+    async close() { closed++; await Promise.resolve(); }
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: baseEnv, processRef: proc, workerId: "worker-idempotent-close",
+    createProviderAdapters() { return provider; },
+    async createRuntime() { return runtime; }
+  });
+  const first = worker.close();
+  const second = worker.close();
+  assert.equal(first, second);
+  await Promise.all([first, second]);
+  assert.equal(closed, 1);
+  assert.equal(worker.isClosed(), true);
+  assert.equal(proc.handlers.size, 0);
+});
+
+test("SIGTERM drains the worker and removes both signal listeners", async () => {
+  const proc = processStub();
+  let closed = 0;
+  const runtime = {
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "staging" }; },
+    async startVideoWorker() { return { started: true }; },
+    async close() { closed++; }
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: baseEnv, processRef: proc, workerId: "worker-sigterm",
+    createProviderAdapters() { return provider; },
+    async createRuntime() { return runtime; }
+  });
+  const handler = proc.handlers.get("SIGTERM");
+  assert.equal(typeof handler, "function");
+  await handler();
+  assert.equal(closed, 1);
+  assert.equal(worker.isClosed(), true);
+  assert.equal(proc.handlers.size, 0);
+  assert.equal(proc.exitCode, 0);
+});
+
+test("shutdown failures emit only a safe error code and never raw database errors", async () => {
+  const proc = processStub();
+  const secretMarker = "postgres://worker:DO_NOT_LOG_THIS_SECRET@db.example.test/app";
+  const runtime = {
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "staging" }; },
+    async startVideoWorker() { return { started: true }; },
+    async close() { throw new Error(secretMarker); }
+  };
+  await startNeonStagingWorkerProcess({
+    env: baseEnv, processRef: proc, workerId: "worker-redacted-shutdown",
+    createProviderAdapters() { return provider; },
+    async createRuntime() { return runtime; }
+  });
+  await proc.handlers.get("SIGTERM")();
+  assert.equal(proc.exitCode, 1);
+  assert.match(proc.stderr.last, /WORKER_SHUTDOWN_FAILED/);
+  assert.equal(proc.stderr.last.includes(secretMarker), false);
+});
+
+test("evidence cleanup lifecycle logs whitelist operational fields and discard arbitrary payloads", async () => {
+  const proc = processStub();
+  let runtimeArgs;
+  const runtime = {
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, evidenceCleanup: { workerReady: true }, branch: "staging" }; },
+    async startVideoWorker() { return { started: true }; },
+    async startEvidenceCleanupWorker() { return { started: true }; },
+    async close() {}
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: { ...baseEnv, NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED: "true" },
+    processRef: proc,
+    createProviderAdapters() { return provider; },
+    async createRuntime(args) { runtimeArgs = args; return runtime; }
+  });
+  runtimeArgs.onEvidenceCleanupEvent({
+    type: "video.worker.cycle_failed",
+    status: "dead_letter",
+    code: "NEON_STORAGE_HTTP_503",
+    claimed: true,
+    finished: false,
+    failures: 2,
+    message: "private customer data",
+    objectKey: "tenant/private/file.mp4",
+    api_token: "never-log-this-token",
+    nested: { authorization: "Bearer never-log-this" }
+  });
+  assert.match(proc.stderr.last, /NEON_STORAGE_HTTP_503/);
+  assert.match(proc.stderr.last, /dead_letter/);
+  assert.equal(proc.stderr.last.includes("private customer data"), false);
+  assert.equal(proc.stderr.last.includes("tenant/private/file.mp4"), false);
+  assert.equal(proc.stderr.last.includes("never-log-this-token"), false);
+  assert.equal(proc.stderr.last.includes("never-log-this"), false);
+  await worker.close();
+});
