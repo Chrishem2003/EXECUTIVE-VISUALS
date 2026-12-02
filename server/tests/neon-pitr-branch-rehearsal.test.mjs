@@ -25,10 +25,10 @@ const branchId = "br-pitr-drill-test-12345678";
 function response(body = {}, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return body; } };
 }
-function harness({ retention = 21600, parentReady = true, cleanupFails = false, postAmbiguous = false } = {}) {
+function harness({ retention = 21600, parentReady = true, cleanupFails = false, postAmbiguous = false, deleteDelayPolls = 0 } = {}) {
   const calls = [];
   let created = null;
-  let deleted = false;
+  let deleted = false;\n  let deleteRequested = false;\n  let deletePolls = 0;
   const fetchImpl = async (url, options = {}) => {
     const path = new URL(url).pathname.replace("/api/v2", "");
     const method = options.method || "GET";
@@ -49,6 +49,10 @@ function harness({ retention = 21600, parentReady = true, cleanupFails = false, 
       return response({ branch: created }, 201);
     }
     if (path === projectPath + "/branches" && method === "GET") {
+      if (deleteRequested && !deleted) {
+        deletePolls += 1;
+        if (deletePolls > deleteDelayPolls) deleted = true;
+      }
       return response({ branches: deleted || !created ? [] : [created] });
     }
     if (path === projectPath + "/branches/" + branchId && method === "GET") {
@@ -132,6 +136,20 @@ test("reconciles an ambiguous non-idempotent create response without retrying PO
   assert.equal(report.branchCreated, true);
   assert.equal(report.branchDeleted, true);
   assert.equal(report.status, "pitr_branch_rehearsal_passed");
+});
+
+
+test("waits for Neon asynchronous branch deletion to finish before passing", async () => {
+  const h = harness({ deleteDelayPolls: 2 });
+  let clock = fixedNow.getTime();
+  const report = await runNeonPitrBranchRehearsal({
+    env, fetchImpl: h.fetchImpl, now: () => new Date(clock += 1000), sleep: async () => {},
+    maxWaitMs: 100, pollIntervalMs: 1
+  });
+  assert.equal(report.status, "pitr_branch_rehearsal_passed");
+  assert.equal(report.branchDeleted, true);
+  assert.equal(h.deleted, true);
+  assert.ok(h.calls.filter(call => call.path === projectPath + "/branches" && call.method === "GET").length >= 3);
 });
 
 test("does not delete a branch when its name or parent identity cannot be proven", async () => {
