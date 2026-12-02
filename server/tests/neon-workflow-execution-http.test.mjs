@@ -98,7 +98,13 @@ test("requires a pending checkpoint and never calls durable approval when none e
 
 test("workflow history and approval routes short-circuit before any SQLite run query when Neon mode is enabled",async()=>{
  const source=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
+ const createStart=source.indexOf("const workflowRunMatch");
  const listStart=source.indexOf("const workflowRunsMatch");
+ const createRoute=source.slice(createStart,listStart);
+ const createGuard=createRoute.indexOf('process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&(!cloudWorkflowRepository');
+ const createLookup=createRoute.indexOf("const workflow=cloudWorkflowRepository");
+ assert.ok(createGuard>=0&&createLookup>createGuard,"durable create must require Supabase workflow and project repositories before loading a workflow");
+
  const detailStart=source.indexOf("const workflowRunDetail",listStart);
  const workflowStart=source.indexOf("const workflowMatch",detailStart);
  assert.ok(listStart>=0&&detailStart>listStart&&workflowStart>detailStart);
