@@ -98,3 +98,18 @@ export async function approveNeonWorkflowRun({durable,runId,actorId,approvalKey}
     return fail(503,"NEON_WORKFLOW_APPROVAL_FAILED","Approval resume could not be confirmed. Retry using the same approval key.");
   }
 }
+export async function cancelNeonWorkflowRun({durable,runId,actorId,cancelKey,reasonCode=null}={}){
+  if(!durable||typeof durable.get!=="function"||typeof durable.cancel!=="function"){
+    return fail(503,"NEON_WORKFLOW_CANCELLATION_UNAVAILABLE","Durable workflow cancellation is unavailable. No local fallback was attempted.");
+  }
+  try{
+    const read=await durable.get({runId,actorId});
+    if(!read||!Number.isInteger(read.status))return fail(503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No cancellation was applied.");
+    if(read.status!==200)return read;
+    const run=read.body?.run;
+    if(!run||!run.ownerId||!run.projectId)return fail(404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");
+    return await durable.cancel({runId,actorId,ownerId:run.ownerId,projectId:run.projectId,cancelKey,reasonCode});
+  }catch{
+    return fail(503,"NEON_WORKFLOW_CANCELLATION_FAILED","Workflow cancellation could not be confirmed. Retry with the same cancellation key.");
+  }
+}
