@@ -53,7 +53,7 @@ export function assertApprovedNeonMigrationTarget(connectionString, env = proces
   if (endpoint !== approved.endpointId ||
       !host.endsWith(".us-east-2.aws.neon.tech") ||
       endpoint.endsWith("-pooler") ||
-      decodeURIComponent(url.pathname.replace(/^\\/+/, "")) !== approved.databaseName ||
+      decodeURIComponent(url.pathname.replace(/^\/+/, "")) !== approved.databaseName ||
       url.searchParams.get("sslmode") !== "require" ||
       !decodeURIComponent(url.username)) {
     throw new Error("Remote Neon migration connection does not match the approved direct, TLS-required isolated staging endpoint and database.");
