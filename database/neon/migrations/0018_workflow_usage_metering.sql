@@ -103,6 +103,279 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_USAGE_EVIDENCE_INVALID' USING ERRCODE='22023';
   END IF;
   IF (v_currency IS NOT NULL AND v_currency !~ '^[A-Z]{3}
+    OR (v_pricing IS NOT NULL AND char_length(v_pricing) NOT BETWEEN 1 AND 120)
+    OR (v_prompt IS NOT NULL AND v_prompt>1000000000000)
+    OR (v_completion IS NOT NULL AND v_completion>1000000000000)
+    OR (v_total IS NOT NULL AND v_total>1000000000000)
+    OR (v_input IS NOT NULL AND v_input>1000000000000)
+    OR (v_output IS NOT NULL AND v_output>1000000000000)
+    OR (v_duration IS NOT NULL AND v_duration>86400000)
+    OR (v_cost IS NOT NULL AND v_cost>1000000000000)
+    OR (v_prompt IS NOT NULL AND v_completion IS NOT NULL AND v_total IS NOT NULL AND v_total<>v_prompt+v_completion) THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_job FROM executive_visuals.jobs
+  WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+    AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+  FOR UPDATE;
+  IF NOT FOUND OR v_job.job_type<>'workflow.execute'
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id
+    AND project_id IS NOT DISTINCT FROM v_job.project_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO v_node FROM executive_visuals.workflow_node_runs
+  WHERE run_id=p_run_id AND node_id=p_node_id AND status='running' FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  INSERT INTO executive_visuals.workflow_usage_events(
+    job_id,run_id,node_id,owner_id,project_id,provider,model,capability,
+    prompt_tokens,completion_tokens,total_tokens,input_characters,output_characters,
+    duration_ms,estimated_cost_micros,currency,pricing_revision,evidence,idempotency_key
+  ) VALUES(
+    p_job_id,p_run_id,p_node_id,v_job.owner_id,v_job.project_id,v_provider,v_model,v_capability,
+    v_prompt,v_completion,v_total,v_input,v_output,v_duration,v_cost,v_currency,v_pricing,v_evidence,p_idempotency_key
+  ) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id INTO v_event_id;
+  IF v_event_id IS NOT NULL THEN RETURN QUERY SELECT v_event_id,false; RETURN; END IF;
+
+  SELECT * INTO v_existing FROM executive_visuals.workflow_usage_events WHERE idempotency_key=p_idempotency_key;
+  IF NOT FOUND OR v_existing.job_id<>p_job_id OR v_existing.run_id<>p_run_id
+    OR v_existing.node_id<>p_node_id OR v_existing.owner_id<>v_job.owner_id
+    OR v_existing.project_id IS DISTINCT FROM v_job.project_id
+    OR v_existing.provider<>v_provider OR v_existing.model<>v_model OR v_existing.capability<>v_capability
+    OR v_existing.prompt_tokens IS DISTINCT FROM v_prompt OR v_existing.completion_tokens IS DISTINCT FROM v_completion
+    OR v_existing.total_tokens IS DISTINCT FROM v_total OR v_existing.input_characters IS DISTINCT FROM v_input
+    OR v_existing.output_characters IS DISTINCT FROM v_output OR v_existing.duration_ms IS DISTINCT FROM v_duration
+    OR v_existing.estimated_cost_micros IS DISTINCT FROM v_cost OR v_existing.currency IS DISTINCT FROM v_currency
+    OR v_existing.pricing_revision IS DISTINCT FROM v_pricing OR v_existing.evidence<>v_evidence THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
+  END IF;
+  RETURN QUERY SELECT v_existing.id,true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) TO executive_visuals_worker_login;
+REVOKE ALL ON TABLE executive_visuals.workflow_usage_events FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+
+COMMENT ON TABLE executive_visuals.workflow_usage_events IS
+  'Append-only, lease-fenced provider usage metrics for durable workflow nodes; excludes raw prompts and credentials.';
+COMMENT ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) IS
+  'Worker-only idempotent usage receipt. Requires the active non-expired workflow job lease and a running node checkpoint.';
+
+COMMIT;
+)) THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
+  END IF;
+  v_prompt:=NULLIF(p_usage->>'promptTokens','')::bigint;
+  v_completion:=NULLIF(p_usage->>'completionTokens','')::bigint;
+  v_total:=NULLIF(p_usage->>'totalTokens','')::bigint;
+  v_input:=NULLIF(p_usage->>'inputCharacters','')::bigint;
+  v_output:=NULLIF(p_usage->>'outputCharacters','')::bigint;
+  v_duration:=NULLIF(p_usage->>'durationMs','')::bigint;
+  v_cost:=NULLIF(p_usage->>'estimatedCostMicros','')::bigint;
+  v_currency:=NULLIF(p_usage->>'currency','');
+  v_pricing:=NULLIF(p_usage->>'pricingRevision','');
+  v_evidence:=coalesce(p_usage->'evidence','{}'::jsonb);
+  IF jsonb_typeof(v_evidence)<>'object' OR octet_length(v_evidence::text)>4000
+    OR (v_currency IS NOT NULL AND v_currency !~ '^[A-Z]{3}$')
+    OR (v_cost IS NOT NULL AND v_currency IS NULL)
+    OR (v_pricing IS NOT NULL AND char_length(v_pricing) NOT BETWEEN 1 AND 120)
+    OR (v_prompt IS NOT NULL AND v_prompt>1000000000000)
+    OR (v_completion IS NOT NULL AND v_completion>1000000000000)
+    OR (v_total IS NOT NULL AND v_total>1000000000000)
+    OR (v_input IS NOT NULL AND v_input>1000000000000)
+    OR (v_output IS NOT NULL AND v_output>1000000000000)
+    OR (v_duration IS NOT NULL AND v_duration>86400000)
+    OR (v_cost IS NOT NULL AND v_cost>1000000000000)
+    OR (v_prompt IS NOT NULL AND v_completion IS NOT NULL AND v_total IS NOT NULL AND v_total<>v_prompt+v_completion) THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_job FROM executive_visuals.jobs
+  WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+    AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+  FOR UPDATE;
+  IF NOT FOUND OR v_job.job_type<>'workflow.execute'
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id
+    AND project_id IS NOT DISTINCT FROM v_job.project_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO v_node FROM executive_visuals.workflow_node_runs
+  WHERE run_id=p_run_id AND node_id=p_node_id AND status='running' FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  INSERT INTO executive_visuals.workflow_usage_events(
+    job_id,run_id,node_id,owner_id,project_id,provider,model,capability,
+    prompt_tokens,completion_tokens,total_tokens,input_characters,output_characters,
+    duration_ms,estimated_cost_micros,currency,pricing_revision,evidence,idempotency_key
+  ) VALUES(
+    p_job_id,p_run_id,p_node_id,v_job.owner_id,v_job.project_id,v_provider,v_model,v_capability,
+    v_prompt,v_completion,v_total,v_input,v_output,v_duration,v_cost,v_currency,v_pricing,v_evidence,p_idempotency_key
+  ) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id INTO v_event_id;
+  IF v_event_id IS NOT NULL THEN RETURN QUERY SELECT v_event_id,false; RETURN; END IF;
+
+  SELECT * INTO v_existing FROM executive_visuals.workflow_usage_events WHERE idempotency_key=p_idempotency_key;
+  IF NOT FOUND OR v_existing.job_id<>p_job_id OR v_existing.run_id<>p_run_id
+    OR v_existing.node_id<>p_node_id OR v_existing.owner_id<>v_job.owner_id
+    OR v_existing.project_id IS DISTINCT FROM v_job.project_id
+    OR v_existing.provider<>v_provider OR v_existing.model<>v_model OR v_existing.capability<>v_capability
+    OR v_existing.prompt_tokens IS DISTINCT FROM v_prompt OR v_existing.completion_tokens IS DISTINCT FROM v_completion
+    OR v_existing.total_tokens IS DISTINCT FROM v_total OR v_existing.input_characters IS DISTINCT FROM v_input
+    OR v_existing.output_characters IS DISTINCT FROM v_output OR v_existing.duration_ms IS DISTINCT FROM v_duration
+    OR v_existing.estimated_cost_micros IS DISTINCT FROM v_cost OR v_existing.currency IS DISTINCT FROM v_currency
+    OR v_existing.pricing_revision IS DISTINCT FROM v_pricing OR v_existing.evidence<>v_evidence THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
+  END IF;
+  RETURN QUERY SELECT v_existing.id,true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) TO executive_visuals_worker_login;
+REVOKE ALL ON TABLE executive_visuals.workflow_usage_events FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+
+COMMIT;
+)
+    OR (v_cost IS NOT NULL AND v_currency IS NULL)
+    OR (v_pricing IS NOT NULL AND char_length(v_pricing) NOT BETWEEN 1 AND 120)
+    OR (v_prompt IS NOT NULL AND v_prompt>1000000000000)
+    OR (v_completion IS NOT NULL AND v_completion>1000000000000)
+    OR (v_total IS NOT NULL AND v_total>1000000000000)
+    OR (v_input IS NOT NULL AND v_input>1000000000000)
+    OR (v_output IS NOT NULL AND v_output>1000000000000)
+    OR (v_duration IS NOT NULL AND v_duration>86400000)
+    OR (v_cost IS NOT NULL AND v_cost>1000000000000)
+    OR (v_prompt IS NOT NULL AND v_completion IS NOT NULL AND v_total IS NOT NULL AND v_total<>v_prompt+v_completion) THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_job FROM executive_visuals.jobs
+  WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+    AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+  FOR UPDATE;
+  IF NOT FOUND OR v_job.job_type<>'workflow.execute'
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id
+    AND project_id IS NOT DISTINCT FROM v_job.project_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO v_node FROM executive_visuals.workflow_node_runs
+  WHERE run_id=p_run_id AND node_id=p_node_id AND status='running' FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  INSERT INTO executive_visuals.workflow_usage_events(
+    job_id,run_id,node_id,owner_id,project_id,provider,model,capability,
+    prompt_tokens,completion_tokens,total_tokens,input_characters,output_characters,
+    duration_ms,estimated_cost_micros,currency,pricing_revision,evidence,idempotency_key
+  ) VALUES(
+    p_job_id,p_run_id,p_node_id,v_job.owner_id,v_job.project_id,v_provider,v_model,v_capability,
+    v_prompt,v_completion,v_total,v_input,v_output,v_duration,v_cost,v_currency,v_pricing,v_evidence,p_idempotency_key
+  ) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id INTO v_event_id;
+  IF v_event_id IS NOT NULL THEN RETURN QUERY SELECT v_event_id,false; RETURN; END IF;
+
+  SELECT * INTO v_existing FROM executive_visuals.workflow_usage_events WHERE idempotency_key=p_idempotency_key;
+  IF NOT FOUND OR v_existing.job_id<>p_job_id OR v_existing.run_id<>p_run_id
+    OR v_existing.node_id<>p_node_id OR v_existing.owner_id<>v_job.owner_id
+    OR v_existing.project_id IS DISTINCT FROM v_job.project_id
+    OR v_existing.provider<>v_provider OR v_existing.model<>v_model OR v_existing.capability<>v_capability
+    OR v_existing.prompt_tokens IS DISTINCT FROM v_prompt OR v_existing.completion_tokens IS DISTINCT FROM v_completion
+    OR v_existing.total_tokens IS DISTINCT FROM v_total OR v_existing.input_characters IS DISTINCT FROM v_input
+    OR v_existing.output_characters IS DISTINCT FROM v_output OR v_existing.duration_ms IS DISTINCT FROM v_duration
+    OR v_existing.estimated_cost_micros IS DISTINCT FROM v_cost OR v_existing.currency IS DISTINCT FROM v_currency
+    OR v_existing.pricing_revision IS DISTINCT FROM v_pricing OR v_existing.evidence<>v_evidence THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
+  END IF;
+  RETURN QUERY SELECT v_existing.id,true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) TO executive_visuals_worker_login;
+REVOKE ALL ON TABLE executive_visuals.workflow_usage_events FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+
+COMMENT ON TABLE executive_visuals.workflow_usage_events IS
+  'Append-only, lease-fenced provider usage metrics for durable workflow nodes; excludes raw prompts and credentials.';
+COMMENT ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) IS
+  'Worker-only idempotent usage receipt. Requires the active non-expired workflow job lease and a running node checkpoint.';
+
+COMMIT;
+)) THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
+  END IF;
+  v_prompt:=NULLIF(p_usage->>'promptTokens','')::bigint;
+  v_completion:=NULLIF(p_usage->>'completionTokens','')::bigint;
+  v_total:=NULLIF(p_usage->>'totalTokens','')::bigint;
+  v_input:=NULLIF(p_usage->>'inputCharacters','')::bigint;
+  v_output:=NULLIF(p_usage->>'outputCharacters','')::bigint;
+  v_duration:=NULLIF(p_usage->>'durationMs','')::bigint;
+  v_cost:=NULLIF(p_usage->>'estimatedCostMicros','')::bigint;
+  v_currency:=NULLIF(p_usage->>'currency','');
+  v_pricing:=NULLIF(p_usage->>'pricingRevision','');
+  v_evidence:=coalesce(p_usage->'evidence','{}'::jsonb);
+  IF jsonb_typeof(v_evidence)<>'object' OR octet_length(v_evidence::text)>4000
+    OR (v_currency IS NOT NULL AND v_currency !~ '^[A-Z]{3}$')
+    OR (v_cost IS NOT NULL AND v_currency IS NULL)
+    OR (v_pricing IS NOT NULL AND char_length(v_pricing) NOT BETWEEN 1 AND 120)
+    OR (v_prompt IS NOT NULL AND v_prompt>1000000000000)
+    OR (v_completion IS NOT NULL AND v_completion>1000000000000)
+    OR (v_total IS NOT NULL AND v_total>1000000000000)
+    OR (v_input IS NOT NULL AND v_input>1000000000000)
+    OR (v_output IS NOT NULL AND v_output>1000000000000)
+    OR (v_duration IS NOT NULL AND v_duration>86400000)
+    OR (v_cost IS NOT NULL AND v_cost>1000000000000)
+    OR (v_prompt IS NOT NULL AND v_completion IS NOT NULL AND v_total IS NOT NULL AND v_total<>v_prompt+v_completion) THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_job FROM executive_visuals.jobs
+  WHERE id=p_job_id AND status='processing' AND lease_owner=p_worker_id
+    AND lease_token=p_lease_token AND lease_expires_at>clock_timestamp()
+  FOR UPDATE;
+  IF NOT FOUND OR v_job.job_type<>'workflow.execute'
+    OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id
+    AND project_id IS NOT DISTINCT FROM v_job.project_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO v_node FROM executive_visuals.workflow_node_runs
+  WHERE run_id=p_run_id AND node_id=p_node_id AND status='running' FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  INSERT INTO executive_visuals.workflow_usage_events(
+    job_id,run_id,node_id,owner_id,project_id,provider,model,capability,
+    prompt_tokens,completion_tokens,total_tokens,input_characters,output_characters,
+    duration_ms,estimated_cost_micros,currency,pricing_revision,evidence,idempotency_key
+  ) VALUES(
+    p_job_id,p_run_id,p_node_id,v_job.owner_id,v_job.project_id,v_provider,v_model,v_capability,
+    v_prompt,v_completion,v_total,v_input,v_output,v_duration,v_cost,v_currency,v_pricing,v_evidence,p_idempotency_key
+  ) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id INTO v_event_id;
+  IF v_event_id IS NOT NULL THEN RETURN QUERY SELECT v_event_id,false; RETURN; END IF;
+
+  SELECT * INTO v_existing FROM executive_visuals.workflow_usage_events WHERE idempotency_key=p_idempotency_key;
+  IF NOT FOUND OR v_existing.job_id<>p_job_id OR v_existing.run_id<>p_run_id
+    OR v_existing.node_id<>p_node_id OR v_existing.owner_id<>v_job.owner_id
+    OR v_existing.project_id IS DISTINCT FROM v_job.project_id
+    OR v_existing.provider<>v_provider OR v_existing.model<>v_model OR v_existing.capability<>v_capability
+    OR v_existing.prompt_tokens IS DISTINCT FROM v_prompt OR v_existing.completion_tokens IS DISTINCT FROM v_completion
+    OR v_existing.total_tokens IS DISTINCT FROM v_total OR v_existing.input_characters IS DISTINCT FROM v_input
+    OR v_existing.output_characters IS DISTINCT FROM v_output OR v_existing.duration_ms IS DISTINCT FROM v_duration
+    OR v_existing.estimated_cost_micros IS DISTINCT FROM v_cost OR v_existing.currency IS DISTINCT FROM v_currency
+    OR v_existing.pricing_revision IS DISTINCT FROM v_pricing OR v_existing.evidence<>v_evidence THEN
+    RAISE EXCEPTION 'WORKFLOW_USAGE_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
+  END IF;
+  RETURN QUERY SELECT v_existing.id,true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) TO executive_visuals_worker_login;
+REVOKE ALL ON TABLE executive_visuals.workflow_usage_events FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+
+COMMIT;
+)
     OR (v_cost IS NOT NULL AND v_currency IS NULL)
     OR (v_pricing IS NOT NULL AND char_length(v_pricing) NOT BETWEEN 1 AND 120)
     OR (v_prompt IS NOT NULL AND v_prompt>1000000000000)
