@@ -10,12 +10,15 @@ const REQUIRED = [
   "NEON_STORAGE_ENDPOINT", "NEON_STORAGE_REGION", "NEON_STORAGE_ACCESS_KEY_ID",
   "NEON_STORAGE_SECRET_ACCESS_KEY", "NEON_STORAGE_BUCKET",
   "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET", "R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION",
-  "MEDIA_OFFSITE_BACKUP_MANIFEST_PATH", "MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256"
+  "MEDIA_OFFSITE_BACKUP_MANIFEST_PATH", "MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256", "MEDIA_OFFSITE_RESTORE_ID"
 ];
 
 export function validateMediaRestoreEnvironment(env = process.env) {
   const missing = REQUIRED.filter(name => !String(env[name] || "").trim());
   if (missing.length) throw new Error("Missing required media restore settings: " + missing.join(", "));
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(env.MEDIA_OFFSITE_RESTORE_ID)) {
+    throw new Error("Media restore requires a caller-pinned UUID restore ID.");
+  }
   if (env.MEDIA_OFFSITE_RESTORE_ENABLED !== "true" ||
       env.MEDIA_OFFSITE_RESTORE_CONFIRMATION !== "RESTORE_VERIFIED_MEDIA_TO_ISOLATED_STAGING_BUCKET") {
     throw new Error("Media restore requires explicit isolated staging restore confirmation.");
@@ -52,12 +55,17 @@ async function main() {
     backupStorage: backup,
     destinationStorage: destination,
     manifest,
-    allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true"
+    allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true",
+    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256,
+    restoreId: process.env.MEDIA_OFFSITE_RESTORE_ID
   });
   const receipt = {
     ...restoreReceipt,
     manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH,
-    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
+    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256,
+    restoreId: restoreReceipt.restoreId || null,
+    journalPath: restoreReceipt.journalPath || null,
+    journalSha256: restoreReceipt.journalSha256 || null
   };
   const outputPath = process.env.MEDIA_OFFSITE_RESTORE_OUTPUT || "reports/media-offsite-restore.json";
   const absolute = resolve(outputPath);

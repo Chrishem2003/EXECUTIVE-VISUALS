@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateMediaBackupEnvironment } from "../../scripts/run-neon-media-offsite-backup.mjs";
 import { validateMediaRestoreEnvironment } from "../../scripts/restore-neon-media-offsite-backup.mjs";
+import { validateMediaRestoreRecoveryEnvironment } from "../../scripts/recover-neon-media-offsite-restore.mjs";
 import {
   readMediaBackupManifest,
   runMediaOffsiteBackup,
-  runMediaOffsiteRestore
+  runMediaOffsiteRestore,
+  recoverInterruptedMediaOffsiteRestore
 } from "../media-offsite-backup.mjs";
 
 const owner = "123e4567-e89b-42d3-a456-426614174000";
@@ -196,9 +198,16 @@ test("refuses to overwrite a conflicting staging object unless explicit overwrit
   const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
   await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest }), error => error.code === "MEDIA_RESTORE_TARGET_CONFLICT");
   assert.deepEqual(sourceObjects.get(path).bytes, Buffer.from("newer staging content"));
-  const overwritten = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest, allowOverwrite: true });
+  const restoreId = randomUUID();
+  const originalBytes = Buffer.from("newer staging content");
+  const originalSha = createHash("sha256").update(originalBytes).digest("hex");
+  const overwritten = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest,
+    allowOverwrite: true, restoreId, now: clock });
   assert.equal(overwritten.restoredObjectCount, 1);
   assert.deepEqual(sourceObjects.get(path).bytes, bytes);
+  const snapshotPath = restoreId + "/" + manifest.backupId + "/original-00000000-" + originalSha + ".blob";
+  assert.deepEqual(backup.objects.get(snapshotPath).bytes, originalBytes);
+  assert.match(overwritten.journalSha256, /^[a-f0-9]{64}$/);
 });
 
 test("does not turn destination verification transport errors into overwrite permission", async () => {
@@ -442,6 +451,112 @@ test("backup workflow is manual, protected, bounded and scoped to the dedicated 
   assert.match(workflow, /refs\/heads\/main/);
 });
 
+
+test("persists a verified write-ahead journal offsite before the first destination mutation", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const backupReceipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: backupReceipt.manifestPath, expectedSha256: backupReceipt.manifestSha256 });
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
+  const restoreId = randomUUID();
+  const expectedJournalPath = restoreId + "/" + manifest.backupId + "/restore-journal.json";
+  const upload = destination.uploadFile.bind(destination);
+  let journalObservedBeforeWrite = false;
+  destination.uploadFile = async (...args) => {
+    const stored = backup.objects.get(expectedJournalPath);
+    assert.ok(stored, "durable journal must exist before destination upload");
+    const journal = JSON.parse(stored.bytes.toString("utf8"));
+    assert.equal(journal.status, "publishing");
+    assert.equal(journal.entries[0].state, "write_intent");
+    journalObservedBeforeWrite = true;
+    return upload(...args);
+  };
+  const receipt = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest, restoreId, now: clock,
+    manifestSha256: backupReceipt.manifestSha256 });
+  assert.equal(journalObservedBeforeWrite, true);
+  assert.equal(receipt.journalPath, expectedJournalPath);
+  assert.match(receipt.journalSha256, /^[a-f0-9]{64}$/);
+  assert.equal(backup.objects.has(expectedJournalPath), true);
+  assert.equal(receipt.status, "verified");
+});
+
+test("recovers an interrupted new-object restore by removing only the exact attempted bytes", async () => {
+  const restoreId = randomUUID();
+  const backupId = randomUUID();
+  const journalPath = restoreId + "/" + backupId + "/restore-journal.json";
+  const manifestSha256 = "a".repeat(64);
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const journal = { schemaVersion: 1, type: "executive-visuals-media-restore-journal", restoreId, backupId,
+    manifestSha256, backup: { provider: "cloudflare-r2", bucket: "executive-visuals-backups" },
+    destination: { provider: "neon-object-storage", bucket: "executive-visuals-media" },
+    status: "publishing", createdAt: clock().toISOString(), updatedAt: clock().toISOString(),
+    entries: [{ index: 0, sourcePath: path, backupPath: "backup", size: bytes.length, sha256,
+      contentType: "video/mp4", originalExists: false, state: "write_intent" }] };
+  const journalBytes = Buffer.from(JSON.stringify(journal));
+  const journalSha256 = createHash("sha256").update(journalBytes).digest("hex");
+  await backup.upload(journalPath, journalBytes, "application/json");
+  const receipt = await recoverInterruptedMediaOffsiteRestore({ journalStorage: backup, destinationStorage: destination,
+    journalPath, expectedManifestSha256: manifestSha256, now: clock });
+  assert.equal(receipt.status, "recovered_rollback");
+  assert.equal(receipt.recoveredEntryCount, 1);
+  assert.equal(destination.objects.has(path), false);
+});
+
+test("recovers an interrupted approved overwrite from the independently stored original snapshot", async () => {
+  const restoreId = randomUUID();
+  const backupId = randomUUID();
+  const journalPath = restoreId + "/" + backupId + "/restore-journal.json";
+  const snapshotPath = restoreId + "/" + backupId + "/original-00000000-" + sha256 + ".blob";
+  const manifestSha256 = "b".repeat(64);
+  const original = Buffer.from("original staging bytes");
+  const originalSha256 = createHash("sha256").update(original).digest("hex");
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  await backup.upload(snapshotPath, original, "video/mp4");
+  const journal = { schemaVersion: 1, type: "executive-visuals-media-restore-journal", restoreId, backupId,
+    manifestSha256, backup: { provider: "cloudflare-r2", bucket: "executive-visuals-backups" },
+    destination: { provider: "neon-object-storage", bucket: "executive-visuals-media" },
+    status: "publishing", createdAt: clock().toISOString(), updatedAt: clock().toISOString(),
+    entries: [{ index: 0, sourcePath: path, backupPath: "backup", size: bytes.length, sha256,
+      contentType: "video/mp4", originalExists: true, originalSnapshotPath: snapshotPath,
+      originalSize: original.length, originalSha256, originalContentType: "video/mp4",
+      originalEtag: "original-etag", state: "write_intent" }] };
+  const journalBytes = Buffer.from(JSON.stringify(journal));
+  const journalSha256 = createHash("sha256").update(journalBytes).digest("hex");
+  await backup.upload(journalPath, journalBytes, "application/json");
+  const receipt = await recoverInterruptedMediaOffsiteRestore({ journalStorage: backup, destinationStorage: destination,
+    journalPath, expectedJournalSha256: journalSha256, expectedManifestSha256: manifestSha256, now: clock });
+  assert.equal(receipt.status, "recovered_rollback");
+  assert.deepEqual(destination.objects.get(path).bytes, original);
+});
+
+test("refuses interrupted-restore recovery when destination bytes match neither attempted nor original content", async () => {
+  const restoreId = randomUUID();
+  const backupId = randomUUID();
+  const journalPath = restoreId + "/" + backupId + "/restore-journal.json";
+  const manifestSha256 = "c".repeat(64);
+  const unexpected = Buffer.from("concurrent operator update");
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes: unexpected, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const journal = { schemaVersion: 1, type: "executive-visuals-media-restore-journal", restoreId, backupId,
+    manifestSha256, backup: { provider: "cloudflare-r2", bucket: "executive-visuals-backups" },
+    destination: { provider: "neon-object-storage", bucket: "executive-visuals-media" },
+    status: "publishing", createdAt: clock().toISOString(), updatedAt: clock().toISOString(),
+    entries: [{ index: 0, sourcePath: path, backupPath: "backup", size: bytes.length, sha256,
+      contentType: "video/mp4", originalExists: false, state: "write_intent" }] };
+  const journalBytes = Buffer.from(JSON.stringify(journal));
+  const journalSha256 = createHash("sha256").update(journalBytes).digest("hex");
+  await backup.upload(journalPath, journalBytes, "application/json");
+  await assert.rejects(recoverInterruptedMediaOffsiteRestore({ journalStorage: backup, destinationStorage: destination,
+    journalPath, expectedJournalSha256: journalSha256, expectedManifestSha256: manifestSha256, now: clock }),
+    error => error.code === "MEDIA_RESTORE_RECOVERY_TARGET_CONFLICT");
+  assert.deepEqual(destination.objects.get(path).bytes, unexpected);
+});
+
 test("restore workflow requires explicit confirmation and defaults to no overwrites", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-offsite-restore.yml", import.meta.url), "utf8");
   assert.match(workflow, /confirm_restore_to_staging:/);
@@ -488,6 +603,49 @@ test("restore runner writes a sanitized failure receipt when the restore fails",
   assert.match(script, /flag: "wx"/);
 });
 
+
+
+test("blocks restore writes when offsite journal reserve exceeds the configured storage ceiling", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  source.objects.clear();
+  let writes = 0;
+  const upload = source.uploadFile.bind(source);
+  source.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest,
+    maxJournalBucketBytes: 64 * 1024 * 1024, now: clock }),
+    error => error.code === "MEDIA_RESTORE_JOURNAL_BUDGET_EXCEEDED");
+  assert.equal(writes, 0);
+  assert.equal(source.objects.size, 0);
+});
+
+test("interrupted restore recovery requires the exact private staging and offsite journal receipts", () => {
+  const env = {
+    NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.hidden-boat-85273783.us-east-2.aws.neon.tech", NEON_STORAGE_REGION: "us-east-2",
+    NEON_STORAGE_ACCESS_KEY_ID: "nak_live_abcdefgh", NEON_STORAGE_SECRET_ACCESS_KEY: "nsk_live_abcdefgh",
+    NEON_STORAGE_BUCKET: "executive-visuals-media", R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "r".repeat(20), R2_SECRET_ACCESS_KEY: "r".repeat(40),
+    R2_BACKUP_BUCKET: "executive-visuals-backups",
+    R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
+    MEDIA_OFFSITE_RESTORE_ID: randomUUID(),
+    MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: (() => { const id = randomUUID(); return id + "/" + id + "/manifest.json"; })(),
+    MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "a".repeat(64),
+    MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: "b".repeat(64),
+    MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "true",
+    MEDIA_OFFSITE_RESTORE_RECOVERY_CONFIRMATION: "RECOVER_INTERRUPTED_RESTORE_IN_ISOLATED_STAGING"
+  };
+  assert.equal(validateMediaRestoreRecoveryEnvironment(env), true);
+  assert.equal(validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "" }), true);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "false" }),
+    /explicit isolated staging confirmation/);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "bad" }),
+    /backup identity or integrity receipt is invalid/);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, R2_BACKUP_BUCKET: "another-bucket" }),
+    /backup identity or integrity receipt is invalid/);
+});
 test("live restore runner requires a pinned manifest and independent overwrite confirmation", () => {
   const env = {
     NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
@@ -500,8 +658,9 @@ test("live restore runner requires a pinned manifest and independent overwrite c
     R2_SECRET_ACCESS_KEY: "s".repeat(40),
     R2_BACKUP_BUCKET: "executive-visuals-backups",
     R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
-    MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: randomUUID() + "/" + randomUUID() + "/manifest.json",
+    MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: (() => { const id = randomUUID(); return id + "/" + id + "/manifest.json"; })(),
     MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: "a".repeat(64),
+    MEDIA_OFFSITE_RESTORE_ID: randomUUID(),
     MEDIA_OFFSITE_RESTORE_ENABLED: "true",
     MEDIA_OFFSITE_RESTORE_CONFIRMATION: "RESTORE_VERIFIED_MEDIA_TO_ISOLATED_STAGING_BUCKET",
     MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "false"
