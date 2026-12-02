@@ -231,8 +231,13 @@ export async function runNeonPitrBranchRehearsal({
             report.branchDeleted = true;
             break;
           }
-          if (deleteResponseError) throw deleteResponseError;
+          const deleteCode = deleteResponseError?.code;
+          const ambiguousDelete = deleteResponseError &&
+            (String(deleteCode || "").includes("NETWORK_ERROR") ||
+             ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "UND_ERR_CONNECT_TIMEOUT"].includes(deleteCode));
+          if (deleteResponseError && !ambiguousDelete) throw deleteResponseError;
           if (Date.now() >= cleanupDeadline) {
+            if (deleteResponseError) throw deleteResponseError;
             throw new Error("PITR disposable branch deletion remains pending after the cleanup timeout.");
           }
           await sleep(Math.min(pollIntervalMs, Math.max(1, cleanupDeadline - Date.now())));
