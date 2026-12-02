@@ -8,7 +8,7 @@ test("live Neon storage acceptance is manual-only and explicitly confirmed", asy
   assert.match(workflow, /confirm_isolated_staging_storage_acceptance:/);
   assert.match(workflow, /type: boolean/);
   assert.match(workflow, /default: false/);
-  assert.match(workflow, /inputs\.confirm_isolated_staging_storage_acceptance == true/);
+  assert.match(workflow, /inputs\.confirm_isolated_staging_storage_acceptance == true && github\.ref == 'refs\/heads\/main'/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.doesNotMatch(workflow, /branches:\s*\[main\]/);
 });
@@ -24,7 +24,9 @@ test("live storage workflow is pinned to the approved isolated Neon staging iden
   assert.match(workflow, /NEON_STORAGE_ENDPOINT: \$\{\{ secrets\.NEON_STORAGE_ENDPOINT \}\}/);
   assert.match(workflow, /NEON_STORAGE_ACCESS_KEY_ID: \$\{\{ secrets\.NEON_STORAGE_ACCESS_KEY_ID \}\}/);
   assert.match(workflow, /NEON_STORAGE_SECRET_ACCESS_KEY: \$\{\{ secrets\.NEON_STORAGE_SECRET_ACCESS_KEY \}\}/);
+  assert.match(workflow, /ref: main/);
   assert.match(workflow, /run: npm run verify:neon-storage-live/);
+  assert.doesNotMatch(workflow, /Check out selected staging acceptance branch/);
   assert.doesNotMatch(workflow, /run: npm run accept:neon-storage-roundtrip/);
 });
 
