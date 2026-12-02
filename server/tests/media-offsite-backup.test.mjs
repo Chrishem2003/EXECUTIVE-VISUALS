@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateMediaBackupEnvironment } from "../../scripts/run-neon-media-offsite-backup.mjs";
 import { validateMediaRestoreEnvironment } from "../../scripts/restore-neon-media-offsite-backup.mjs";
+import { validateMediaRestoreRecoveryEnvironment } from "../../scripts/recover-neon-media-offsite-restore.mjs";
 import {
   readMediaBackupManifest,
   runMediaOffsiteBackup,
@@ -595,6 +596,29 @@ test("restore runner writes a sanitized failure receipt when the restore fails",
   assert.match(script, /flag: "wx"/);
 });
 
+
+test("interrupted restore recovery requires the exact private staging and offsite journal receipts", () => {
+  const env = {
+    NEON_STORAGE_ENDPOINT: "https://storage.example.test", NEON_STORAGE_REGION: "aws-us-east-2",
+    NEON_STORAGE_ACCESS_KEY_ID: "neon-access-key", NEON_STORAGE_SECRET_ACCESS_KEY: "n".repeat(32),
+    NEON_STORAGE_BUCKET: "executive-visuals-media", R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "r".repeat(20), R2_SECRET_ACCESS_KEY: "r".repeat(40),
+    R2_BACKUP_BUCKET: "executive-visuals-backups",
+    R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
+    MEDIA_OFFSITE_RESTORE_JOURNAL_PATH: randomUUID() + "/" + randomUUID() + "/restore-journal.json",
+    MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "a".repeat(64),
+    MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: "b".repeat(64),
+    MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "true",
+    MEDIA_OFFSITE_RESTORE_RECOVERY_CONFIRMATION: "RECOVER_INTERRUPTED_RESTORE_IN_ISOLATED_STAGING"
+  };
+  assert.equal(validateMediaRestoreRecoveryEnvironment(env), true);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "false" }),
+    /explicit isolated staging confirmation/);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "bad" }),
+    /backup identity or integrity receipt is invalid/);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, R2_BACKUP_BUCKET: "another-bucket" }),
+    /backup identity or integrity receipt is invalid/);
+});
 test("live restore runner requires a pinned manifest and independent overwrite confirmation", () => {
   const env = {
     NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
