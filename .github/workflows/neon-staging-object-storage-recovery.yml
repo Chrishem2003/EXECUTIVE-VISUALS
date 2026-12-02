@@ -1,0 +1,59 @@
+name: Neon staging branchable Object Storage recovery drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_create_and_delete_two_disposable_branches:
+        description: Approve creating and deleting exactly two disposable child branches and synthetic private objects in staging
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-staging-object-storage-recovery-drill
+  cancel-in-progress: false
+
+jobs:
+  object-storage-recovery:
+    if: inputs.confirm_create_and_delete_two_disposable_branches == true && github.ref == 'refs/heads/feat/batch-234-neon-object-storage-recovery-drill'
+    name: Verify branchable private Object Storage recovery (staging)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: staging
+    env:
+      NEON_OBJECT_RECOVERY_DRILL_ENABLED: "true"
+      NEON_OBJECT_RECOVERY_DRILL_CONFIRMATION: CREATE_AND_DELETE_TWO_DISPOSABLE_OBJECT_STORAGE_BRANCHES
+      NEON_PROJECT_ID: hidden-boat-85273783
+      NEON_PARENT_BRANCH_ID: br-rapid-cherry-bemy096c
+      NEON_STORAGE_REGION: us-east-2
+      NEON_STORAGE_BUCKET: executive-visuals-media
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_STORAGE_ACCESS_KEY_ID: ${{ secrets.NEON_STORAGE_ACCESS_KEY_ID }}
+      NEON_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
+      NEON_OBJECT_RECOVERY_OUTPUT: reports/neon-object-storage-recovery.json
+    steps:
+      - name: Check out the reviewed recovery branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run explicitly approved no-compute recovery drill
+        run: npm run drill:neon-object-recovery
+      - name: Upload sanitized recovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-staging-object-storage-recovery
+          path: reports/neon-object-storage-recovery.json
+          if-no-files-found: warn
+          retention-days: 30
