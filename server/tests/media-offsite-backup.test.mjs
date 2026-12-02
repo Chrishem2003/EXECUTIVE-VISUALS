@@ -188,6 +188,8 @@ test("backup workflow is manual, protected, bounded and scoped to the dedicated 
   const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-offsite-backup.yml", import.meta.url), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /confirm_copy_staging_media_to_r2:/);
+  assert.match(workflow, /confirm_backup_bucket_is_private:/);
+  assert.match(workflow, /R2_ACCOUNT_ID: 73fcbb668f329e8ee333d6df4fdb078c/);
   assert.match(workflow, /type: boolean/);
   assert.match(workflow, /default: false/);
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
@@ -203,6 +205,7 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-offsite-restore.yml", import.meta.url), "utf8");
   assert.match(workflow, /confirm_restore_to_staging:/);
   assert.match(workflow, /allow_overwrite_existing_staging_media:/);
+  assert.match(workflow, /confirm_backup_bucket_is_private:/);
   assert.match(workflow, /default: false/);
   assert.match(workflow, /MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE:/);
   assert.match(workflow, /MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION:/);
