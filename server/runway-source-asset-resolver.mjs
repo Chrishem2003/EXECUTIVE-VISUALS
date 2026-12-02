@@ -65,11 +65,15 @@ export function createRunwaySourceAssetResolver({
     }
   } catch { throw new Error("Runway source resolver requires a safe private-storage origin."); }
 
+  const getPrivateAsset = typeof assets.getPrivate === "function"
+    ? args => assets.getPrivate(args)
+    : args => assets.get(args);
+
   async function resolveAsset({ ownerId, projectId = null, assetId, kinds = "video" } = {}) {
     if (typeof ownerId !== "string" || !ownerId || typeof assetId !== "string" || !assetId) {
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
-    const asset = await assets.get({ ownerId, assetId });
+    const asset = await getPrivateAsset({ ownerId, assetId });
     if (!asset || asset.id !== assetId || (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
         !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes) {
