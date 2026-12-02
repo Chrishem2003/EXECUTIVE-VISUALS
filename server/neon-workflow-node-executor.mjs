@@ -159,7 +159,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       Object.assign(output,{document:result,records:result.records,sources:result.records.flatMap(record=>record.evidence),text:formatKnowledgeForWorkflow(result),workspaceRevision:workspace.revision});
     }else if(node.kind==="shot.continuity"||node.kind==="shot.continuity.prompt"){
       const {ownerId,projectId}=workflowScope(job,run);
-      const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId);
+      const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId,run?.snapshot?.workspaceContext?.revision??null);
       const shotId=requiredText(config.shotId??values.shotId,"Shot ID",80);
       const prompt=requiredText(config.prompt??values.prompt??values.text??values.input,"Generation prompt",20000);
       const identityScope=String(config.identityScope||"likeness");
@@ -204,7 +204,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       const estimate=requiredEstimate(config.estimate);
       const identityProfileId=config.identityProfileId??values.identityProfileId;
       if(identityProfileId!==undefined&&identityProfileId!==null&&String(identityProfileId).trim()){
-        const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId);
+        const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId,run?.snapshot?.workspaceContext?.revision??null);
         authorizeWorkspaceIdentity(workspace.document,String(identityProfileId), "voice");
       }
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
