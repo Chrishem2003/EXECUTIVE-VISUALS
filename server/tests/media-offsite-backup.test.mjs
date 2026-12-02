@@ -105,7 +105,9 @@ test("refuses same-provider same-bucket backup targets before inventory or write
   const source = storage({ provider: "neon", bucket: "same", endpoint: "https://one.test" });
   source.listObjects = async () => { listed = true; return []; };
   const target = storage({ provider: "neon", bucket: "same", endpoint: "https://one.test" });
-  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), /independent storage/);
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), /different storage providers/);
+  const sameProviderDifferentBucket = storage({ provider: "neon", bucket: "different-bucket", endpoint: "https://two.test" });
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: sameProviderDifferentBucket }), /different storage providers/);
   assert.equal(listed, false);
 });
 
