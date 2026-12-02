@@ -131,6 +131,21 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(collected.length>1000)throw blocked("Merge/batch node exceeds the 1,000-value limit.","WORKFLOW_BATCH_TOO_LARGE");
       output=outputFor(node,collected);
       output.items=collected;
+    }else if(node.kind==="branch"){
+      const left=values[config.field||"input"]??values.input??config.value??false;
+      const right=config.compareTo;
+      const operator=String(config.operator||"truthy");
+      let condition=false;
+      if(operator==="equals")condition=String(left)===String(right);
+      else if(operator==="not-equals")condition=String(left)!==String(right);
+      else if(operator==="contains")condition=String(left??"").includes(String(right??""));
+      else if(operator==="greater-than")condition=Number(left)>Number(right);
+      else if(operator==="less-than")condition=Number(left)<Number(right);
+      else if(operator==="falsy")condition=!Boolean(left);
+      else if(operator==="truthy")condition=Boolean(left);
+      else throw blocked("Branch operator is not supported.","WORKFLOW_BRANCH_OPERATOR_INVALID");
+      const payload=values.input??left;
+      output=condition?{true:payload}:{false:payload};
     }else if(node.kind==="knowledge.search"){
       const {ownerId,projectId}=workflowScope(job,run);
       const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId);
