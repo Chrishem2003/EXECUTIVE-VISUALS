@@ -16,6 +16,11 @@ on:
         description: SHA-256 from the successful backup receipt
         required: true
         type: string
+      allow_overwrite_existing_staging_media:
+        description: Allow replacing staging objects that differ from the backup (normally leave false)
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +40,8 @@ jobs:
     env:
       MEDIA_OFFSITE_RESTORE_ENABLED: "true"
       MEDIA_OFFSITE_RESTORE_CONFIRMATION: RESTORE_VERIFIED_MEDIA_TO_ISOLATED_STAGING_BUCKET
+      MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: ${{ inputs.allow_overwrite_existing_staging_media }}
+      MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION: ${{ inputs.allow_overwrite_existing_staging_media && 'OVERWRITE_EXISTING_STAGING_MEDIA_WITH_VERIFIED_BACKUP' || '' }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: ${{ inputs.manifest_path }}
       MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
       MEDIA_OFFSITE_RESTORE_OUTPUT: reports/media-offsite-restore.json
