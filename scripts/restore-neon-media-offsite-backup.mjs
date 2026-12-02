@@ -89,7 +89,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       completedAt: new Date().toISOString(),
       errorCode: code,
       manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH || null,
-      manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null
+      manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null,
+      recoveryPointId: process.env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID || null
     };
     try {
       await mkdir(dirname(outputPath), { recursive: true });
