@@ -167,7 +167,7 @@ test("workflow cancellation migration is idempotent, lease-aware and API-only",a
  const sql=await readFile(new URL("../../database/neon/migrations/0017_workflow_execution_cancellation.sql",import.meta.url),"utf8");
  assert.match(sql,/cancel_workflow_execution_v1/);
  assert.match(sql,/cancel_requested_at=coalesce\(cancel_requested_at/);
- assert.match(sql,/status='processing' AND v_run.status='running'/);
+ assert.match(sql,/status='processing' AND v_run.status IN \('queued','running'\)/);
  assert.match(sql,/status IN \('pending','awaiting_approval'\)/);
  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals.cancel_workflow_execution_v1/);
  assert.match(sql,/FROM PUBLIC/);
