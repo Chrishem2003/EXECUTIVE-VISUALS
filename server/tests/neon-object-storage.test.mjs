@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -206,6 +206,7 @@ test("rejects unsafe keys and oversized object inventories", async () => {
 test("streams Neon object downloads to a new file with a verified SHA-256 receipt", async () => {
   const root = await mkdtemp(join(tmpdir(), "ev-neon-download-"));
   const file = join(root, "download.mp4");
+  const bytes = Buffer.from("neon-object-backup-download");
   try {
     const storage = createNeonObjectStorage({
       ...config,
