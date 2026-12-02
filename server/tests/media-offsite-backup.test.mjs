@@ -639,6 +639,8 @@ test("live backup runner requires exact staging source, dedicated private R2 buc
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET: "executive-visuals-media" }), /bucket identities/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup settings/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, NEON_STORAGE_ENDPOINT: "https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech" }), /exact approved isolated staging branch/);
+  assert.throws(() => validateMediaBackupEnvironment({ ...env, MEDIA_OFFSITE_RECOVERY_POINT_ID: "not-a-uuid" }), /recovery point ID must be a UUID/);
+  assert.equal(validateMediaBackupEnvironment({ ...env, MEDIA_OFFSITE_RECOVERY_POINT_ID: randomUUID() }), true);
 });
 
 test("restore runner writes a sanitized failure receipt when the restore fails", async () => {
@@ -716,6 +718,8 @@ test("live restore runner requires a pinned manifest and independent overwrite c
   assert.throws(() => validateMediaRestoreEnvironment({
     ...env, MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "true"
   }), /separate explicit confirmation/);
+  assert.throws(() => validateMediaRestoreEnvironment({ ...env, MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID: "not-a-uuid" }), /Expected coordinated recovery point ID must be a UUID/);
+  assert.equal(validateMediaRestoreEnvironment({ ...env, MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID: randomUUID() }), true);
   assert.equal(validateMediaRestoreEnvironment({
     ...env,
     MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "true",
