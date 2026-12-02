@@ -7,6 +7,7 @@ on:
       - feat/neon-durable-workflow-worker-2026-11-30
       - feat/governed-neon-audio-workflow-batch-181
       - feat/neon-workflow-cancellation-batch-182
+      - feat/neon-workflow-financial-ledger-batch-245
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
@@ -22,6 +23,7 @@ on:
       - "server/tests/neon-workflow-execution-http.test.mjs"
       - "server/tests/neon-workflow-execution-repository.test.mjs"
       - "server/tests/neon-workflow-execution-application.test.mjs"
+      - "server/tests/neon-workflow-financial-ledger.test.mjs"
       - "server/neon-staging-application-dispatch.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/tests/neon-staging-application-dispatch.test.mjs"
@@ -47,6 +49,7 @@ on:
       - feat/neon-durable-workflow-execution-2026-11-30
       - feat/neon-durable-workflow-worker-2026-11-30
       - feat/governed-neon-audio-workflow-batch-181
+      - feat/neon-workflow-financial-gating-batch-244
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
@@ -62,6 +65,7 @@ on:
       - "server/tests/neon-workflow-execution-http.test.mjs"
       - "server/tests/neon-workflow-execution-repository.test.mjs"
       - "server/tests/neon-workflow-execution-application.test.mjs"
+      - "server/tests/neon-workflow-financial-ledger.test.mjs"
       - "server/neon-staging-application-dispatch.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/tests/neon-staging-application-dispatch.test.mjs"
@@ -119,7 +123,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Test migration runner and runtime role grant contracts
-        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs server/tests/neon-workflow-financial-ledger.test.mjs
       - name: Wait for disposable PostgreSQL
         run: |
           for attempt in $(seq 1 30); do

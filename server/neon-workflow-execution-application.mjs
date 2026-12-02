@@ -32,7 +32,7 @@ function validateSnapshot({snapshot,snapshotHash,nodes}={}){
 }
 
 export function createNeonWorkflowExecutionApplication({
-  repository,authorizeProjectWrite,authorizeProjectRead=authorizeProjectWrite,
+  repository,quoteWorkflow=null,authorizeProjectWrite,authorizeProjectRead=authorizeProjectWrite,
   authorizeProjectApproval=authorizeProjectWrite,audit=async()=>{},isDispatchReady=()=>false,clock=()=>new Date()
 }={}){
   for(const [name,fn] of [["repository",repository],["authorizeProjectWrite",authorizeProjectWrite],
@@ -41,6 +41,7 @@ export function createNeonWorkflowExecutionApplication({
   }
   if(typeof repository.create!=="function"||typeof repository.get!=="function"||
      typeof repository.resumeAfterApproval!=="function"||typeof repository.list!=="function"||typeof repository.cancel!=="function")throw new Error("Neon workflow repository is incomplete.");
+  if(quoteWorkflow!==null&&typeof quoteWorkflow!=="function")throw new Error("Workflow quote service must be a function.");
 
   async function allowed(fn,args){
     try{return await fn(args)===true;}catch{return false;}
@@ -55,17 +56,28 @@ export function createNeonWorkflowExecutionApplication({
     if(await isDispatchReady()!==true){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
     }
+    if(typeof quoteWorkflow!=="function"){
+      return {status:503,body:{error:{code:"WORKFLOW_FINANCIAL_QUOTING_NOT_READY",message:"Workflow creation is disabled until the server-side financial quote and provider budget approval service is configured. No job was queued."}}};
+    }
     try{validateSnapshot({snapshot,snapshotHash,nodes});}
     catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
     if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
     try{
-      const receipt=await repository.create({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts});
+      const financial=await quoteWorkflow({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes});
+      if(!financial||!financial.quote||!Array.isArray(financial.providerReservations)){
+        return {status:503,body:{error:{code:"WORKFLOW_FINANCIAL_QUOTE_INVALID",message:"The server could not produce a complete immutable workflow quote and provider budget reservations. No job was queued."}}};
+      }
+      const receipt=await repository.create({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes,
+        quote:financial.quote,providerReservations:financial.providerReservations,maxAttempts});
       await audit(actorId,"workflow.neon_execution_created","workflow_run",runId,
-        {workflowId,revision,snapshotHash,jobId:receipt.jobId,replayed:receipt.replayed},projectId);
+        {workflowId,revision,snapshotHash,jobId:receipt.jobId,replayed:receipt.replayed,
+          quoteHash:receipt.quoteHash,providerReservationCount:receipt.providerReservationCount,
+          creditReservationId:receipt.creditReservationId},projectId);
       return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
-        snapshotHash,idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
+        snapshotHash,quoteHash:receipt.quoteHash,providerReservationCount:receipt.providerReservationCount,
+        availableCredits:receipt.availableCredits,idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
     }catch(error){
-      return {status:503,body:{error:{code:"NEON_WORKFLOW_CREATE_FAILED",message:"Durable workflow creation could not be confirmed. Retry with the same run ID."}}};
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_CREATE_FAILED",message:"Durable workflow creation and financial admission could not be confirmed. Retry with the same run ID."}}};
     }
   }
 
