@@ -409,10 +409,32 @@ test("API dispatch readiness requires the explicit external worker release asser
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},
+  pool,workspaceDocuments:{async getWorkspaceDocument(){return{projectId:"123e4567-e89b-42d3-a456-426614174000",revision:0,document:{}};}},
+  storage:{async checkReadiness(){return{ready:true};},async verifyObject(){}}
+ });
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
  assert.equal(status.workflowExecution.dispatchReady,true);
  assert.equal(status.workflowExecution.blocker,null);
+ await runtime.close();
+});
+
+test("clears the workspace-context dispatch blocker only with durable documents and private asset verification",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,usage_table_ready:true,usage_record_ready:true,worker_usage_allowed:true,api_usage_allowed:false,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const workspaceDocuments={async getWorkspaceDocument(){return{projectId:"123e4567-e89b-42d3-a456-426614174000",revision:0,document:{}};}};
+ const storage={async checkReadiness(){return{ready:true};},async verifyObject(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,storage,workspaceDocuments});
+ const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.workspaceContextReady,true);
+ assert.ok(!status.workflowExecution.blockers.includes("SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED"));
  await runtime.close();
 });

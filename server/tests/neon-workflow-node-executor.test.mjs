@@ -148,3 +148,91 @@ test("dubbing nodes require a durably journaled provider task handle",async()=>{
  assert.deepEqual(output,{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId});
  assert.equal(calls,1);
 });
+
+const workspaceDocument={
+ shots:[{id:"shot-1",scene:"Arrival",action:"Walks into frame",characterIds:["char-1"],referenceAssetIds:[assetId],location:"Studio",visualPrompt:"Warm close-up"}],
+ characters:[{id:"char-1",name:"Amina",appearance:"Short natural hair",wardrobe:"Blue jacket",consent:{kind:"fictional"}}],
+ researchSources:[{id:"source-1",title:"Production research",url:"https://example.org/research",sourceType:"Report"}],
+ knowledgeRecords:[{id:"knowledge-1",title:"Studio lighting",content:"Use a soft key light for the studio interview.",tags:["lighting"],sourceIds:["source-1"]}]
+};
+const workspaceDocuments={async getWorkspaceDocument({ownerId:requestedOwner,projectId:requestedProject}){
+ assert.equal(requestedOwner,ownerId);assert.equal(requestedProject,projectId);
+ return{projectId,revision:7,document:workspaceDocument};
+}};
+
+test("searches knowledge from the authorized durable project workspace",async()=>{
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments});
+ const output=await execute({node:{id:"knowledge-1",kind:"knowledge.search",config:{query:"studio lighting"},outputs:[{id:"document"}]},job,run});
+ assert.equal(output.workspaceRevision,7);
+ assert.equal(output.records[0].id,"knowledge-1");
+ assert.equal(output.sources[0].url,"https://example.org/research");
+ assert.match(output.text,/UNTRUSTED_RESEARCH_DATA_JSON/);
+});
+
+test("fails closed when durable workspace context is missing or crosses project scope",async()=>{
+ const node={id:"knowledge-1",kind:"knowledge.search",config:{query:"studio"},outputs:[{id:"document"}]};
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node,job,run}),error=>error.code==="WORKFLOW_WORKSPACE_ADAPTER_NOT_READY"&&error.blocked===true);
+ const wrong=createNeonWorkflowNodeExecutor({workspaceDocuments:{async getWorkspaceDocument(){return{projectId:"423e4567-e89b-42d3-a456-426614174000",revision:1,document:{}};}}});
+ await assert.rejects(()=>wrong({node,job,run}),error=>error.code==="WORKFLOW_WORKSPACE_SCOPE_INVALID"&&error.blocked===true);
+});
+
+test("builds shot continuity from durable workspace and verifies the selected private reference",async()=>{
+ let lookup,verified;
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments,assets:{async get(input){lookup=input;return asset;}},
+  storage:{async verifyObject(path,options){verified={path,options};}}});
+ const output=await execute({node:{id:"continuity-1",kind:"shot.continuity.prompt",
+  config:{shotId:"shot-1",prompt:"Create the opening frame."},outputs:[{id:"prompt"}]},job,run});
+ assert.match(output.prompt,/Create the opening frame/);
+ assert.match(output.prompt,/Amina/);
+ assert.equal(output.workspaceRevision,7);
+ assert.equal(output.referenceAssetId,assetId);
+ assert.deepEqual(lookup,{assetId,ownerId,projectId});
+ assert.equal(verified.path,asset.objectPath);
+ assert.equal(verified.options.expectedSha256,asset.sha256);
+});
+
+test("rejects ambiguous shot references instead of silently selecting one",async()=>{
+ const document={...workspaceDocument,shots:[{...workspaceDocument.shots[0],referenceAssetIds:[assetId,"423e4567-e89b-42d3-a456-426614174000"]}]};
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments:{async getWorkspaceDocument(){return{projectId,revision:1,document};}}});
+ await assert.rejects(()=>execute({node:{id:"continuity-1",kind:"shot.continuity",config:{shotId:"shot-1",prompt:"Frame"},outputs:[{id:"prompt"}]},job,run}),
+  error=>error.code==="SHOT_REFERENCE_AMBIGUOUS"&&error.blocked===true);
+});
+
+test("checks documented voice consent before any governed audio provider call",async()=>{
+ let calls=0;
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;return{provider:"elevenlabs",assetId,settlement:{settled:true}};},
+  async generateSoundEffect(){},async createDubbing(){}};
+ const document={...workspaceDocument,characters:[{id:"char-real",name:"Person",consent:{kind:"not-authorized"}}]};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter,workspaceDocuments:{async getWorkspaceDocument(){return{projectId,revision:2,document};}}});
+ await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{
+  text:"Hello",voiceId:"voice-1",identityProfileId:"char-real",estimate:{maximumUsd:0.02}}},job,run}),
+  error=>error.code==="IDENTITY_PERMISSION_REQUIRED");
+ assert.equal(calls,0);
+});
+
+test("quarantines shot continuity references that fail private object integrity",async()=>{
+ let quarantine;
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments,assets:{
+  async get(){return asset;},async quarantine(input){quarantine=input;}
+ },storage:{async verifyObject(){throw Object.assign(new Error("hash mismatch"),{code:"NEON_OBJECT_SHA256_MISMATCH"});}}});
+ await assert.rejects(()=>execute({node:{id:"continuity-1",kind:"shot.continuity",config:{shotId:"shot-1",prompt:"Frame"},outputs:[{id:"prompt"}]},job,run}),
+  error=>error.code==="SHOT_REFERENCE_INTEGRITY_FAILED"&&error.blocked===true);
+ assert.deepEqual(quarantine,{assetId,ownerId,projectId,reason:"NEON_OBJECT_SHA256_MISMATCH"});
+});
+
+test("evaluates deterministic branch operators without remote side effects",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ const node={id:"branch-1",kind:"branch",config:{operator:"greater-than",compareTo:10},outputs:[{id:"true"},{id:"false"}]};
+ assert.deepEqual(await execute({node,dependencies:[{edge:{sourcePortId:"value",targetPortId:"input"},output:{value:12}}]}),{true:12});
+ assert.deepEqual(await execute({node:{...node,config:{operator:"equals",compareTo:"approved"}},dependencies:[{edge:{sourcePortId:"value",targetPortId:"input"},output:{value:"pending"}}]}),{false:"pending"});
+ await assert.rejects(()=>execute({node:{...node,config:{operator:"execute-code"}},dependencies:[]}),
+  error=>error.code==="WORKFLOW_BRANCH_OPERATOR_INVALID"&&error.blocked===true);
+});
+
+test("fails closed when the saved workspace revision differs from the immutable workflow run",async()=>{
+ const execute=createNeonWorkflowNodeExecutor({workspaceDocuments});
+ await assert.rejects(()=>execute({node:{id:"knowledge-1",kind:"knowledge.search",config:{query:"studio"},outputs:[{id:"document"}]},
+  job,run:{...run,snapshot:{workspaceContext:{revision:6}}}}),
+  error=>error.code==="WORKFLOW_WORKSPACE_REVISION_MISMATCH"&&error.blocked===true);
+});

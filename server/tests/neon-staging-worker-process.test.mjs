@@ -162,3 +162,21 @@ test("starts the workflow worker only after its dedicated runtime confirms durab
  assert.equal(workflowStarted,1);
  await worker.close();
 });
+
+test("injects the authorized Supabase workspace repository into the dedicated Neon workflow executor",async()=>{
+ let received,factoryContext;
+ const runtime={async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async startVideoWorker(){return{started:true};},async startWorkflowWorker(){return{started:true};},async close(){}};
+ const env={...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true",CLOUD_PROJECTS_POSTGRES_ENABLED:"true",
+  SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"supabase-server-secret"};
+ const worker=await startNeonStagingWorkerProcess({env,processRef:null,fetchImpl:async()=>({ok:true,status:200,async text(){return"[]";}}),
+  createProviderAdapters(){return provider;},
+  createWorkflowNodeExecutor:async context=>{factoryContext=context;return async()=>({ok:true});},
+  async createRuntime(args){received=args;return runtime;}});
+ assert.equal(typeof received.workspaceDocuments.getWorkspaceDocument,"function");
+ assert.equal(received.workspaceDocuments.saveWorkspaceDocument,undefined,"the worker receives a read-only workspace context contract");
+ const execute=await received.createWorkflowNodeExecutor({queue:{},repository:{},storage:provider.storage,workspaceDocuments:received.workspaceDocuments});
+ assert.equal(typeof execute,"function");
+ assert.equal(factoryContext.workspaceDocuments,received.workspaceDocuments);
+ await worker.close();
+});
