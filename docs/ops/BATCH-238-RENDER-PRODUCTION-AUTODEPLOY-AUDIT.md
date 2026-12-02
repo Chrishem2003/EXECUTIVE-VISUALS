@@ -48,6 +48,18 @@ The initial CI run exposed several repository-wide blockers unrelated to the Ren
 
 A static test protects the FFmpeg release tag, asset name, SHA-256 and version pin. The live release download/checksum is still verified by the CI setup script itself.
 
+
+## Unified disaster-recovery readiness
+
+- Add a pure aggregator that combines the approved isolated Neon recovery-readiness evidence with the dedicated offsite media-backup audit.
+- Validate the exact isolated Neon project/branch and the approved source/destination bucket identities; reject production or mismatched targets.
+- Report PostgreSQL history retention, latest snapshot age, media RPO age, integrity counts and storage budget without exposing credentials or object URLs.
+- Never claim launch readiness from configuration checks alone. The unified report always keeps `launchReady=false` and records `RECOVERY_TIME_OBJECTIVE_NOT_MEASURED` until a full restore drill establishes measured RTO.
+- Missing, corrupt or over-budget media backups block readiness; stale media evidence requires a new verified staging backup; manifest-only checks explicitly warn that full object read-back was not performed.
+- Add a manual-only, staging-protected workflow with separate confirmations for the audit, private bucket, lifting issue #953's safety hold, and optional full-object read-back.
+
+The unified runner depends on the read-only Neon and media audit adapters in Batch 237. It fails closed with an explicit dependency message until those adapters are merged. The workflow must not be run while issue #953 remains open; no secrets, environment variables, bucket or database were created or changed in this batch.
+
 ## Safety
 
 - Read-only API call only; no Render update or deploy API is called.
