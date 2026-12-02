@@ -55,3 +55,5 @@ Migration `0016_durable_workflow_asset_registry.sql` adds a Neon metadata regist
 The workflow node adapter now supports `upload` and `reference` nodes when the asset repository and private object storage are composed. It resolves the asset using the claimed job's owner/project IDs, verifies the private object bytes against stored size, media type and SHA-256, and returns only the internal asset ID and safe metadata (never a public URL). An integrity mismatch attempts to quarantine the metadata record and blocks the run.
 
 The migration is additive and has **not** been applied to staging or production by this code change. The migration runner will include it in sequence after 0015 when an operator explicitly runs the approved staging migration process. Worker and dispatch gates remain disabled by default.
+
+The upload/reference adapter now requires both the claimed queue job and immutable execution record to carry the same valid owner and project UUIDs before it queries the asset registry. Missing, personal-workflow, or mismatched scope context fails closed before asset lookup or object storage access.
