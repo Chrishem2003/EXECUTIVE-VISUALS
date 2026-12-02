@@ -239,6 +239,7 @@ export async function runMediaOffsiteBackup({
     return Object.freeze({
       status: "verified",
       backupId,
+      recoveryPointId,
       manifestPath,
       manifestSha256,
       objectCount: receipts.length,
