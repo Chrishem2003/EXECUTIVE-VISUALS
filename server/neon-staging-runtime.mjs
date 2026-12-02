@@ -35,6 +35,8 @@ export async function createNeonStagingRuntime({
   workerProcessOptions = {},
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
+  workflowQuoteService = null,
+  workflowSettlementResolver = null,
   workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
@@ -113,6 +115,7 @@ export async function createNeonStagingRuntime({
     const workflowWorker = workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({ workerId, queue, repository: workflowExecutions,
           authorizeJob: workerAuthorizeJob, executeNode: resolvedWorkflowNodeExecutor,
+          resolveFinancialSettlement: workflowSettlementResolver,
           leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
           heartbeatIntervalMs: workflowWorkerProcessOptions.heartbeatIntervalMs || 15000 })
       : null;
@@ -140,10 +143,12 @@ export async function createNeonStagingRuntime({
             ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
             ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
             "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED",
-            "WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED",
-            "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
-            "WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED",
-            "WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED",
+            ...(typeof workflowQuoteService === "function" ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
+            ...(typeof workflowSettlementResolver === "function" ? [] : [
+              "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
+              "WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED",
+              "WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"
+            ]),
             ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" ? [] : ["NEON_WORKFLOW_DISPATCH_DISABLED"])
           ]);
       const workflowDispatchReady = env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
@@ -197,6 +202,8 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
+      workflowQuoteService,
+      workflowSettlementResolver,
       workflowWorker,
       videoApprovals,
       batch178Repositories,
