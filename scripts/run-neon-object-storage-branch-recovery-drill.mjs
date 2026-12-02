@@ -258,8 +258,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
       catch (error) { deleteError = error; }
       const deadline = Date.now() + maxWaitMs;
       while (true) {
-        failureStage = "branch_inventory_preflight";
-    const inventory = await listBranches();
+        const inventory = await listBranches();
         if (!inventory.some(item => item?.id === record.id)) {
           report.cleanup.push({ branchId: record.id, branchName: record.name, deleted: true, confirmed: true });
           return;
@@ -299,6 +298,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     const parentBucketsPayload = await request("GET", parentPath + "/buckets", null, "parent bucket preflight");
     assertPrivateBucket(parentBucketsPayload, target.bucket);
 
+    failureStage = "branch_inventory_preflight";
     const inventory = await listBranches();
     report.branchCountBefore = inventory.length;
     if (inventory.some(item => item?.name === seedName || item?.name === childName)) throw new Error("A unique disposable branch name unexpectedly already exists.");
