@@ -204,7 +204,7 @@ export function createNeonStagingProviderAdapters({
       }
     });
     const composed = createNeonAleph2TransformationDependencies({
-      assets: privateAssets.assets, sourceResolver, adapter: transformationAdapter, authorizeJob
+      assets: privateAssets.assets, sourceResolver, storage: neonStorage, adapter: transformationAdapter, authorizeJob
     });
     transformationDependencies = Object.freeze({
       ...composed,
