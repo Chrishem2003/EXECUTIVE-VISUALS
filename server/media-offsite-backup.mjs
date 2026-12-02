@@ -227,8 +227,10 @@ export async function runMediaOffsiteBackup({
       signal
     });
     if (verifiedManifest.sha256 !== manifestSha256) throw new Error("Offsite backup manifest verification failed.");
+    await persistJournal("verified");
     return Object.freeze({
       status: "verified",
+      restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
       backupId,
       manifestPath,
       manifestSha256,
@@ -263,16 +265,60 @@ export async function runMediaOffsiteBackup({
   throw failure;
 }
 
+
+function restoreJournalPath(restoreId, backupId) {
+  if (!UUID.test(String(restoreId || "")) || !UUID.test(String(backupId || ""))) {
+    throw Object.assign(new Error("Restore journal identity must use UUIDs."), { code: "MEDIA_RESTORE_JOURNAL_ID_INVALID" });
+  }
+  return restoreId + "/" + backupId + "/restore-journal.json";
+}
+
+function restoreJournalSnapshotPath(restoreId, backupId, index, sha256) {
+  if (!Number.isInteger(index) || index < 0 || !SHA256.test(String(sha256 || ""))) {
+    throw Object.assign(new Error("Restore rollback snapshot identity is invalid."), { code: "MEDIA_RESTORE_JOURNAL_SNAPSHOT_INVALID" });
+  }
+  return restoreId + "/" + backupId + "/original-" + String(index).padStart(8, "0") + "-" + sha256 + ".blob";
+}
+
+function restoreJournalAdapter(adapter) {
+  validateAdapter(adapter, ["upload", "downloadFile", "verifyObject", "headObject", "remove"], "Restore journal");
+}
+
+async function persistRestoreJournal(storage, path, journal) {
+  const bytes = Buffer.from(JSON.stringify(journal), "utf8");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  await storage.upload(path, bytes, "application/json");
+  const verified = await storage.verifyObject(path, {
+    expectedSize: bytes.length, expectedSha256: sha256, contentType: "application/json"
+  });
+  if (verified?.size !== bytes.length || verified?.sha256 !== sha256 ||
+      verified?.contentType !== "application/json") {
+    throw Object.assign(new Error("Durable restore journal read-back verification failed."), { code: "MEDIA_RESTORE_JOURNAL_VERIFY_FAILED" });
+  }
+  return { path, sha256, size: bytes.length };
+}
+
 export async function runMediaOffsiteRestore({
   backupStorage,
   destinationStorage,
   manifest,
   allowOverwrite = false,
   signal = null,
-  now = () => new Date()
+  now = () => new Date(),
+  journalStorage = backupStorage,
+  restoreId = randomUUID(),
+  manifestSha256 = null
 } = {}) {
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
   validateAdapter(destinationStorage, ["headObject", "downloadFile", "uploadFile", "verifyObject", "remove"], "Restore destination");
+  restoreJournalAdapter(journalStorage);
+  if (journalStorage.bucket !== backupStorage.bucket || journalStorage.endpoint !== backupStorage.endpoint ||
+      journalStorage.provider !== backupStorage.provider ||
+      (journalStorage.bucket === destinationStorage.bucket && journalStorage.endpoint === destinationStorage.endpoint)) {
+    throw Object.assign(new Error("Restore journal must remain in the exact independent private backup store."), { code: "MEDIA_RESTORE_JOURNAL_IDENTITY_MISMATCH" });
+  }
+  if (manifestSha256 !== null && !SHA256.test(String(manifestSha256))) throw new Error("Restore manifest SHA-256 is invalid.");
+  const journalPath = restoreJournalPath(restoreId, manifest.backupId);
   if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
   validateMediaBackupManifest(manifest);
   if (backupStorage.bucket === destinationStorage.bucket &&
@@ -285,6 +331,17 @@ export async function runMediaOffsiteRestore({
   const staged = [];
   const committed = [];
   const rollback = [];
+  const journal = { schemaVersion: 1, type: "executive-visuals-media-restore-journal", restoreId, backupId: manifest.backupId,
+    manifestSha256: manifestSha256 ? String(manifestSha256).toLowerCase() : null,
+    backup: { provider: manifest.destination.provider, bucket: manifest.destination.bucket },
+    destination: { provider: manifest.source.provider, bucket: manifest.source.bucket },
+    status: "preflighting", createdAt: startedAt.toISOString(), updatedAt: startedAt.toISOString(), entries: [] };
+  let journalReceipt = null;
+  const persistJournal = async status => {
+    journal.status = status;
+    journal.updatedAt = now().toISOString();
+    journalReceipt = await persistRestoreJournal(journalStorage, journalPath, journal);
+  };
   let skippedExisting = 0;
   let overwrittenExisting = 0;
   let primaryError = null;
@@ -318,7 +375,7 @@ export async function runMediaOffsiteRestore({
       }
       const existing = await destinationStorage.headObject(item.sourcePath);
       const record = {
-        sourcePath: item.sourcePath,
+        index, sourcePath: item.sourcePath,
         backupPath,
         size: item.size,
         sha256: item.sha256,
@@ -329,7 +386,8 @@ export async function runMediaOffsiteRestore({
         originalSha256: null,
         originalContentType: null,
         originalEtag: null,
-        action: "write"
+        originalSnapshotPath: null,
+        action: "write", state: "planned"
       };
       if (record.originalExists) {
         try {
@@ -371,9 +429,25 @@ export async function runMediaOffsiteRestore({
         record.originalSha256 = originalSha256;
         record.originalContentType = originalDownload.contentType;
         record.originalEtag = existing.etag;
+        record.originalSnapshotPath = restoreJournalSnapshotPath(restoreId, manifest.backupId, index, originalSha256);
+        await journalStorage.upload(record.originalSnapshotPath, originalBytes, originalDownload.contentType);
+        const snapshotReceipt = await journalStorage.verifyObject(record.originalSnapshotPath, {
+          expectedSize: originalBytes.length, expectedSha256: originalSha256, contentType: originalDownload.contentType
+        });
+        if (snapshotReceipt?.size !== originalBytes.length || snapshotReceipt?.sha256 !== originalSha256 ||
+            snapshotReceipt?.contentType !== originalDownload.contentType) {
+          throw Object.assign(new Error("Durable original-object rollback snapshot failed verification."), { code: "MEDIA_RESTORE_JOURNAL_SNAPSHOT_VERIFY_FAILED" });
+        }
       }
       staged.push(record);
+      journal.entries.push({ index, sourcePath: record.sourcePath, backupPath: record.backupPath,
+        size: record.size, sha256: record.sha256, contentType: record.contentType,
+        originalExists: record.originalExists, originalSnapshotPath: record.originalSnapshotPath,
+        originalSize: record.originalSize, originalSha256: record.originalSha256,
+        originalContentType: record.originalContentType, originalEtag: record.originalEtag,
+        state: record.state, action: record.action });
     }
+    await persistJournal("prepared");
 
     // Phase 2: apply the fully preflighted plan. Every attempted write is journaled
     // before the network call so ambiguous upload outcomes are included in rollback.
@@ -388,6 +462,10 @@ export async function runMediaOffsiteRestore({
       } else if (currentTarget?.exists === true) {
         throw Object.assign(new Error("Destination object appeared after restore preflight; publication was stopped."), { code: "MEDIA_RESTORE_TARGET_CONFLICT" });
       }
+      record.state = "write_intent";
+      const journalEntry = journal.entries.find(entry => entry.index === record.index);
+      if (journalEntry) journalEntry.state = "write_intent";
+      await persistJournal("publishing");
       committed.push(record);
       await destinationStorage.uploadFile(record.sourcePath, record.backupPath, record.contentType, { signal });
       const verified = await destinationStorage.verifyObject(record.sourcePath, {
@@ -400,6 +478,9 @@ export async function runMediaOffsiteRestore({
           verified.contentType !== record.contentType) {
         throw Object.assign(new Error("Restored media object failed destination verification."), { code: "MEDIA_RESTORE_DESTINATION_VERIFY_FAILED" });
       }
+      record.state = "write_verified";
+      if (journalEntry) journalEntry.state = "write_verified";
+      await persistJournal("publishing");
       if (record.originalExists) overwrittenExisting += 1;
     }
 
@@ -423,6 +504,7 @@ export async function runMediaOffsiteRestore({
     });
   } catch (error) {
     primaryError = error;
+    try { await persistJournal("rolling_back"); } catch { rollbackFailed = true; }
     // Reverse the applied prefix. Restore overwritten objects from their verified
     // snapshots; remove newly created objects and confirm absence.
     for (const record of [...committed].reverse()) {
@@ -443,9 +525,16 @@ export async function runMediaOffsiteRestore({
           const afterRemoval = await destinationStorage.headObject(record.sourcePath);
           if (afterRemoval?.exists === true) throw new Error("New destination object remains after rollback removal.");
         }
+        record.state = "rolled_back";
+        const journalEntry = journal.entries.find(entry => entry.index === record.index);
+        if (journalEntry) journalEntry.state = "rolled_back";
+        await persistJournal("rolling_back");
         rollback.push({ restored: true });
       } catch (rollbackError) {
         rollbackFailed = true;
+        const journalEntry = journal.entries.find(entry => entry.index === record.index);
+        if (journalEntry) journalEntry.state = "rollback_unconfirmed";
+        try { await persistJournal("rollback_unconfirmed"); } catch {}
         rollback.push({ restored: false, errorCode: safeCode(rollbackError) });
       }
     }
@@ -464,7 +553,9 @@ export async function runMediaOffsiteRestore({
     );
     error.code = rollbackFailed ? "MEDIA_RESTORE_ROLLBACK_UNCONFIRMED" :
       committed.length ? "MEDIA_RESTORE_FAILED_ROLLED_BACK" : code;
+    try { await persistJournal(rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes"); } catch { rollbackFailed = true; }
     error.restoreReport = Object.freeze({
+      restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
       status: rollbackFailed ? "rollback_unconfirmed" : committed.length ? "failed_rolled_back" : "preflight_failed_no_writes",
       backupId: manifest.backupId,
       attemptedWriteCount: committed.length,
