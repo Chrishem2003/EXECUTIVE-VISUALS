@@ -2346,6 +2346,9 @@ export function createAppServer() {
           }
           fail(res,405,"WORKFLOW_RUN_METHOD_NOT_ALLOWED","This durable workflow run endpoint does not support the requested method.");return;
         }
+        if(req.method==="POST"&&workflowRunDetail[2]==="cancel"){
+          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","Durable workflow cancellation is not enabled. No local SQLite fallback was attempted.");return;
+        }
         const run=db.prepare("SELECT * FROM workflow_runs WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
           .get(workflowRunDetail[1],user.id,user.id,user.id);
         if(!run){
