@@ -31,6 +31,38 @@ SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
 ) \gset
 RESET ROLE;
 
+DO $financial_immutability$
+DECLARE v_blocked boolean;
+BEGIN
+  v_blocked:=false;
+  BEGIN
+    UPDATE executive_visuals.workflow_financial_quotes
+      SET quote_hash=repeat('0',64)
+      WHERE run_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  EXCEPTION WHEN SQLSTATE '23514' THEN v_blocked:=true;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Workflow quote snapshot mutation was not blocked'; END IF;
+
+  v_blocked:=false;
+  BEGIN
+    UPDATE executive_visuals.workflow_provider_budget_approvals
+      SET approval_note='tampered'
+      WHERE id=:'workflow_approval_id'::uuid;
+  EXCEPTION WHEN SQLSTATE '23514' THEN v_blocked:=true;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Provider budget approval mutation was not blocked'; END IF;
+
+  v_blocked:=false;
+  BEGIN
+    UPDATE executive_visuals.workflow_provider_budget_reservations
+      SET reserved_amount=2.0
+      WHERE run_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' AND node_id='prompt';
+  EXCEPTION WHEN SQLSTATE '23514' THEN v_blocked:=true;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Provider reservation mutation was not blocked'; END IF;
+END;
+$financial_immutability$;
+
 SELECT job_id AS workflow_job_id FROM executive_visuals.workflow_runs
 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' \gset
 
