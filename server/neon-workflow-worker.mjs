@@ -236,7 +236,7 @@ export function createNeonWorkflowWorker({
           if(Object.hasOwn(nodeOutput,"usage")){
             const usage=nodeOutput.usage;
             delete nodeOutput.usage;
-            if(typeof repository.recordUsage!=="function")throw fail("Provider usage cannot be checkpointed because the durable Neon usage ledger is unavailable.","WORKFLOW_USAGE_LEDGER_NOT_READY");
+            if(typeof repository.recordUsage!=="function")throw Object.assign(fail("Provider usage cannot be checkpointed because the durable Neon usage ledger is unavailable.","WORKFLOW_USAGE_LEDGER_NOT_READY"),{blocked:true});
             const usageReceipt=await repository.recordUsage({jobId,workerId,leaseToken,runId:execution.run.id,
               nodeId:node.id,idempotencyKey,usage});
             if(!usageReceipt||!UUID.test(String(usageReceipt.eventId||"")))throw fail("Provider usage ledger did not return a durable event receipt.","WORKFLOW_USAGE_LEDGER_RECEIPT_INVALID");
