@@ -229,10 +229,8 @@ export async function runMediaOffsiteBackup({
       signal
     });
     if (verifiedManifest.sha256 !== manifestSha256) throw new Error("Offsite backup manifest verification failed.");
-    await persistJournal("verified");
     return Object.freeze({
       status: "verified",
-      restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
       backupId,
       manifestPath,
       manifestSha256,
