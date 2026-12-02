@@ -4,6 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const mediaType=asset=>String(asset?.mediaType||asset?.media_type||"").toLowerCase();
+const getPrivateAsset=(assets,args)=>typeof assets.getPrivate==="function"?assets.getPrivate(args):assets.get(args);
 
 function requireScope(ownerId,projectId){
  if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Aleph 2.0 media scope requires owner and project UUIDs.","VIDEO_TRANSFORM_SOURCE_INVALID");
@@ -51,7 +52,7 @@ export function createNeonAleph2TransformationDependencies({
     throw fail("Aleph 2.0 source and keyframe identifiers are invalid.","VIDEO_TRANSFORM_SOURCE_INVALID");
    if(await authorizeJob({ownerId,projectId,operation:"prepare_private_input"})!==true)
     throw fail("Aleph 2.0 source authorization was denied.","VIDEO_TENANT_AUTHORIZATION_DENIED");
-   const sourceAsset=await assets.get({ownerId,assetId:sourceAssetId});
+   const sourceAsset=await getPrivateAsset(assets,{ownerId,assetId:sourceAssetId});
    if(!sourceAsset||sourceAsset.id!==sourceAssetId||sourceAsset.ownerId!==ownerId||
       (sourceAsset.projectId||null)!==projectId||sourceAsset.storageBucket!=="executive-visuals-media"||
       !mediaType(sourceAsset).startsWith("video/")||!Number.isSafeInteger(sourceAsset.size)||sourceAsset.size<1||
@@ -81,7 +82,7 @@ export function createNeonAleph2TransformationDependencies({
    const frames=[];
    for(let index=0;index<normalizedFrames.length;index++){
     const requested=normalizedFrames[index],resolved=prepared.keyframes?.[index];
-    const asset=await assets.get({ownerId,assetId:requested.assetId});
+    const asset=await getPrivateAsset(assets,{ownerId,assetId:requested.assetId});
     if(!asset||asset.id!==requested.assetId||asset.ownerId!==ownerId||
        (asset.projectId||null)!==projectId||asset.storageBucket!=="executive-visuals-media"||
        !mediaType(asset).startsWith("image/")||!resolved?.buffer||!(resolved.buffer instanceof Uint8Array)||
@@ -111,7 +112,7 @@ export function createNeonAleph2TransformationDependencies({
       !Number.isSafeInteger(object.byteSize)||object.byteSize<1||!HASH.test(String(object.sha256||""))){
     throw fail("Aleph 2.0 output object receipt is not private or tenant-scoped.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    }
-   const stored=await assets.get({ownerId,assetId:object.assetId});
+   const stored=await getPrivateAsset(assets,{ownerId,assetId:object.assetId});
    if(!stored||stored.id!==object.assetId||stored.ownerId!==ownerId||stored.projectId!==projectId||
       stored.storageBucket!=="executive-visuals-media"||stored.objectPath!==object.objectPath||
       stored.size!==object.byteSize||stored.sha256!==object.sha256||mediaType(stored)!==mediaType({mediaType:object.mediaType})){
