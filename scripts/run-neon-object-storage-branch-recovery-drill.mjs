@@ -105,6 +105,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
   const projectPath = "/projects/" + encodeURIComponent(target.projectId);
   const parentPath = projectPath + "/branches/" + encodeURIComponent(target.parentBranchId);
   const branches = [];
+  const pendingBranchSpecs = [];
   const cleanupErrors = [];
   let operationErrorCode = null;
   const report = {
@@ -122,6 +123,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     parentObjectPreserved: false,
     parentBranchUnchanged: false,
     cleanup: [],
+    unresolvedBranchNames: [],
     errors: [],
     status: "started"
   };
@@ -169,6 +171,8 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     }
   }
   async function createBranch(name, parentId) {
+    const pending = { name, parentId };
+    pendingBranchSpecs.push(pending);
     let payload = null;
     let creationError = null;
     try {
@@ -184,9 +188,13 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
       // Reconcile a non-idempotent POST by its unique name; never retry creation.
       const matches = (await listBranches()).filter(candidate => candidate?.name === name && candidate?.parent_id === parentId);
       if (matches.length === 1) item = matches[0];
-      else if (creationError) throw creationError;
-      else throw new Error("Neon did not confirm the exact disposable branch identity.");
+      else {
+        pendingBranchSpecs.splice(pendingBranchSpecs.indexOf(pending), 1);
+        if (creationError) throw creationError;
+        throw new Error("Neon did not confirm the exact disposable branch identity.");
+      }
     }
+    pendingBranchSpecs.splice(pendingBranchSpecs.indexOf(pending), 1);
     const record = { id: item.id, name, parentId };
     branches.push(record);
     await waitForBranch(record.id, record.name, record.parentId);
@@ -332,6 +340,25 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     operationErrorCode = safeCode(error);
     report.errors.push(operationErrorCode);
   } finally {
+    if (pendingBranchSpecs.length) {
+      try {
+        const inventory = await listBranches();
+        for (const pending of [...pendingBranchSpecs]) {
+          const matches = inventory.filter(item => item?.name === pending.name && item?.parent_id === pending.parentId);
+          if (matches.length === 1) {
+            branches.push({ id: matches[0].id, name: pending.name, parentId: pending.parentId });
+            pendingBranchSpecs.splice(pendingBranchSpecs.indexOf(pending), 1);
+          } else if (matches.length === 0) {
+            pendingBranchSpecs.splice(pendingBranchSpecs.indexOf(pending), 1);
+          } else {
+            cleanupErrors.push("NEON_OBJECT_RECOVERY_BRANCH_NAME_AMBIGUOUS");
+          }
+        }
+      } catch {
+        cleanupErrors.push("NEON_OBJECT_RECOVERY_BRANCH_RECONCILIATION_FAILED");
+      }
+      report.unresolvedBranchNames = pendingBranchSpecs.map(item => item.name);
+    }
     for (const record of [...branches].reverse()) await cleanupBranch(record);
     if (branches.length === 0) {
       report.branchCountAfterCleanup = report.branchCountBefore;
@@ -351,9 +378,9 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
   const completedAt = now();
   report.completedAt = completedAt.toISOString();
   report.elapsedSeconds = Math.max(0, Number(((completedAt.getTime() - startedAt.getTime()) / 1000).toFixed(3)));
-  report.cleanupConfirmed = cleanupErrors.length === 0 && branches.every(record => report.cleanup.some(item => item.branchId === record.id && item.confirmed === true));
-  if (operationErrorCode || cleanupErrors.length || report.orphanedBranches?.length || report.status !== "branchable_object_storage_recovery_passed") {
-    report.status = cleanupErrors.length || report.orphanedBranches?.length ? "failed_cleanup_unconfirmed" : "failed";
+  report.cleanupConfirmed = cleanupErrors.length === 0 && pendingBranchSpecs.length === 0 && branches.every(record => report.cleanup.some(item => item.branchId === record.id && item.confirmed === true));
+  if (operationErrorCode || cleanupErrors.length || pendingBranchSpecs.length || report.orphanedBranches?.length || report.status !== "branchable_object_storage_recovery_passed") {
+    report.status = cleanupErrors.length || pendingBranchSpecs.length || report.orphanedBranches?.length ? "failed_cleanup_unconfirmed" : "failed";
     const error = new Error("Neon branchable Object Storage recovery drill did not pass all isolation and cleanup checks.");
     error.code = cleanupErrors[0] || operationErrorCode || "NEON_OBJECT_RECOVERY_DRILL_INCOMPLETE";
     error.report = report;
