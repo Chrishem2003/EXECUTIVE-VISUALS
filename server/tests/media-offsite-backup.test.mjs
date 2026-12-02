@@ -198,9 +198,16 @@ test("refuses to overwrite a conflicting staging object unless explicit overwrit
   const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
   await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest }), error => error.code === "MEDIA_RESTORE_TARGET_CONFLICT");
   assert.deepEqual(sourceObjects.get(path).bytes, Buffer.from("newer staging content"));
-  const overwritten = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest, allowOverwrite: true });
+  const restoreId = randomUUID();
+  const originalBytes = Buffer.from("newer staging content");
+  const originalSha = createHash("sha256").update(originalBytes).digest("hex");
+  const overwritten = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest,
+    allowOverwrite: true, restoreId, now: clock });
   assert.equal(overwritten.restoredObjectCount, 1);
   assert.deepEqual(sourceObjects.get(path).bytes, bytes);
+  const snapshotPath = restoreId + "/" + manifest.backupId + "/original-00000000-" + originalSha + ".blob";
+  assert.deepEqual(backup.objects.get(snapshotPath).bytes, originalBytes);
+  assert.match(overwritten.journalSha256, /^[a-f0-9]{64}$/);
 });
 
 test("does not turn destination verification transport errors into overwrite permission", async () => {
@@ -596,6 +603,24 @@ test("restore runner writes a sanitized failure receipt when the restore fails",
   assert.match(script, /flag: "wx"/);
 });
 
+
+
+test("blocks restore writes when offsite journal reserve exceeds the configured storage ceiling", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  source.objects.clear();
+  let writes = 0;
+  const upload = source.uploadFile.bind(source);
+  source.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest,
+    maxJournalBucketBytes: 64 * 1024 * 1024, now: clock }),
+    error => error.code === "MEDIA_RESTORE_JOURNAL_BUDGET_EXCEEDED");
+  assert.equal(writes, 0);
+  assert.equal(source.objects.size, 0);
+});
 
 test("interrupted restore recovery requires the exact private staging and offsite journal receipts", () => {
   const env = {
