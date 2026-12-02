@@ -46,6 +46,7 @@ function validateManifest(manifest) {
     if (seenSource.has(item.sourcePath) || seenDestination.has(item.backupPath) ||
         !Number.isSafeInteger(item.size) || item.size < 1 || item.size > MAX_OBJECT_BYTES ||
         !SHA256.test(String(item.sha256 || "")) ||
+        typeof item.sourceEtag !== "string" || item.sourceEtag.length < 1 || item.sourceEtag.length > 256 ||
         typeof item.contentType !== "string" || item.contentType.length > 128) {
       throw new Error("Media backup manifest contains an invalid or duplicate object receipt.");
     }
@@ -85,7 +86,7 @@ export async function runMediaOffsiteBackup({
       !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1 || maxTotalBytes > MAX_TOTAL_BYTES) {
     throw new Error("Media backup safety limits are invalid.");
   }
-  validateAdapter(sourceStorage, ["listObjects", "downloadFile"], "Source");
+  validateAdapter(sourceStorage, ["listObjects", "headObject", "downloadFile"], "Source");
   validateAdapter(destinationStorage, ["uploadFile", "upload", "verifyObject", "remove"], "Destination");
   const startedAt = now();
   if (!(startedAt instanceof Date) || !Number.isFinite(startedAt.getTime())) throw new Error("Media backup clock is invalid.");
@@ -125,8 +126,17 @@ export async function runMediaOffsiteBackup({
       if (!Number.isSafeInteger(totalBytes) || totalBytes > maxTotalBytes) {
         throw Object.assign(new Error("Media backup exceeded its configured total byte limit."), { code: "MEDIA_BACKUP_SIZE_LIMIT" });
       }
+      if (typeof item.etag !== "string" || !item.etag) throw new Error("Source inventory omitted the object ETag required for a consistent backup snapshot.");
+      const before = await sourceStorage.headObject(sourcePath);
+      if (before?.exists !== true || before.size !== item.size || before.etag !== item.etag) {
+        throw new Error("Source object changed after inventory or its current version could not be verified.");
+      }
       const localPath = join(tempDir, String(index).padStart(8, "0") + ".blob");
       const downloaded = await sourceStorage.downloadFile(sourcePath, localPath, { signal });
+      const after = await sourceStorage.headObject(sourcePath);
+      if (after?.exists !== true || after.size !== item.size || after.etag !== before.etag) {
+        throw new Error("Source object changed while its backup bytes were being read.");
+      }
       if (downloaded.size !== item.size || !SHA256.test(String(downloaded.sha256 || "")) ||
           typeof downloaded.contentType !== "string" || downloaded.contentType.length > 128) {
         throw new Error("Source download receipt does not match the inventory.");
@@ -147,7 +157,7 @@ export async function runMediaOffsiteBackup({
         throw new Error("Offsite backup read-back verification failed.");
       }
       receipts.push({
-        sourcePath, backupPath, size: downloaded.size,
+        sourcePath, backupPath, sourceEtag: item.etag, size: downloaded.size,
         sha256: downloaded.sha256, contentType: downloaded.contentType
       });
     }
