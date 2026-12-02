@@ -65,7 +65,7 @@ export async function buildMediaBackupRetentionPlan({
   if (!Number.isInteger(keepLatestCount) || keepLatestCount < 1 || keepLatestCount > 100 ||
       !Number.isSafeInteger(minimumAgeSeconds) || minimumAgeSeconds < 7 * 24 * 60 * 60 ||
       minimumAgeSeconds > 3650 * 24 * 60 * 60 ||
-      !Number.isSafeInteger(maxBucketBytes) || maxBucketBytes < 1) {
+      !Number.isSafeInteger(maxBucketBytes) || maxBucketBytes < 1 || maxBucketBytes > 10 * 1024 * 1024 * 1024) {
     throw new Error("Media backup retention limits are invalid.");
   }
   const createdAt = now();
@@ -89,6 +89,21 @@ export async function buildMediaBackupRetentionPlan({
   }
   const manifestItems = inventory.filter(item => MANIFEST_PATH.test(item.path));
   if (manifestItems.length > MAX_MANIFESTS) throw new Error("R2 retention manifest inventory exceeds the supported limit.");
+  if (manifestItems.length === 0) {
+    const planBody = {
+      schemaVersion: 1, planType: "executive-visuals-media-backup-retention",
+      createdAt: createdAt.toISOString(),
+      source: { provider: "neon-object-storage", bucket: "executive-visuals-media" },
+      destination: { provider: ready.provider, bucket: ready.bucket },
+      policy: { keepLatestCount, minimumAgeSeconds, maxBucketBytes },
+      bucketBefore: { objectCount: inventory.length, totalBytes: bucketBytes },
+      retained: { manifestCount: 0, manifestIds: [], uniqueContentObjectCount: 0 },
+      candidates: { objectCount: 0, totalBytes: 0, projectedBucketBytesAfter: bucketBytes, withinBudgetAfterPrune: bucketBytes <= maxBucketBytes, items: [] },
+      inventoryFingerprint: inventoryFingerprint(inventory), status: "no_manifests"
+    };
+    const planSha256 = createHash("sha256").update(JSON.stringify(planBody)).digest("hex");
+    return Object.freeze({ ...planBody, planSha256 });
+  }
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-retention-"));
   try {
     const manifests = [];
@@ -100,7 +115,9 @@ export async function buildMediaBackupRetentionPlan({
       const entry = manifests[index];
       const ageSeconds = Math.floor((createdAt.getTime() - Date.parse(entry.manifest.completedAt)) / 1000);
       if (ageSeconds < 0) throw new Error("A backup manifest has a future completion timestamp; retention is blocked.");
-      if (index < keepLatestCount || ageSeconds < minimumAgeSeconds) retained.push(entry);
+      const modifiedAt = Date.parse(entry.lastModified || "");
+      const objectAgeSeconds = Number.isFinite(modifiedAt) ? Math.floor((createdAt.getTime() - modifiedAt) / 1000) : -1;
+      if (index < keepLatestCount || ageSeconds < minimumAgeSeconds || objectAgeSeconds < minimumAgeSeconds) retained.push(entry);
       else expired.push(entry);
     }
     const retainedObjectPaths = new Set();
@@ -120,7 +137,7 @@ export async function buildMediaBackupRetentionPlan({
     const deleteItems = [];
     for (const entry of expired) {
       deleteItems.push({
-        path: entry.path, size: entry.size, kind: "manifest",
+        path: entry.path, size: entry.size, etag: byPath.get(entry.path)?.etag || null, kind: "manifest",
         reason: "outside_keep_latest_count_and_minimum_age"
       });
     }
@@ -131,7 +148,7 @@ export async function buildMediaBackupRetentionPlan({
       const ageSeconds = Math.floor((createdAt.getTime() - lastModified) / 1000);
       if (ageSeconds >= minimumAgeSeconds) {
         deleteItems.push({
-          path: item.path, size: item.size, kind: "content_object",
+          path: item.path, size: item.size, etag: item.etag || null, kind: "content_object",
           reason: "unreferenced_by_all_retained_manifests_and_older_than_minimum_age"
         });
       }
@@ -178,15 +195,18 @@ export async function pruneMediaOffsiteBackups({
   maxBucketBytes = 8_000_000_000
 } = {}) {
   if (typeof apply !== "boolean") throw new Error("Retention apply mode must be an explicit boolean.");
+  const planTime = now();
+  if (!(planTime instanceof Date) || !Number.isFinite(planTime.getTime())) throw new Error("Media backup retention clock is invalid.");
+  const fixedNow = () => planTime;
   const plan = await buildMediaBackupRetentionPlan({
-    backupStorage, now, keepLatestCount, minimumAgeSeconds, maxBucketBytes
+    backupStorage, now: fixedNow, keepLatestCount, minimumAgeSeconds, maxBucketBytes
   });
   if (!apply) return Object.freeze({ ...plan, applied: false, status: plan.status });
   if (confirmation !== APPROVAL) {
     throw Object.assign(new Error("Retention deletion requires the exact explicit approval token."), { code: "MEDIA_BACKUP_RETENTION_CONFIRMATION_REQUIRED" });
   }
   const revalidated = await buildMediaBackupRetentionPlan({
-    backupStorage, now, keepLatestCount, minimumAgeSeconds, maxBucketBytes
+    backupStorage, now: fixedNow, keepLatestCount, minimumAgeSeconds, maxBucketBytes
   });
   if (revalidated.planSha256 !== plan.planSha256) {
     throw Object.assign(new Error("Retention inventory changed after planning; no objects were deleted."), { code: "MEDIA_BACKUP_RETENTION_PLAN_STALE" });
@@ -196,7 +216,7 @@ export async function pruneMediaOffsiteBackups({
   for (const item of plan.candidates.items) {
     try {
       const head = await backupStorage.headObject(item.path);
-      if (head?.exists !== true || head.size !== item.size) {
+      if (head?.exists !== true || head.size !== item.size || (item.etag && head.etag !== item.etag)) {
         if (head?.exists === false) {
           deleted.push({ path: item.path, size: item.size, kind: item.kind, alreadyAbsent: true });
           continue;
