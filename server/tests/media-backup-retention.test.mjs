@@ -112,7 +112,9 @@ test("builds a dry-run plan that retains the newest backup and deletes only old 
   assert.deepEqual(plan.retained.manifestIds, [backups[2].backupId]);
   assert.equal(plan.candidates.items.filter(item => item.kind === "manifest").length, 2);
   assert.equal(plan.candidates.items.filter(item => item.kind === "content_object").length, 2);
-  assert.ok(plan.candidates.items.every(item => !item.path.includes(backups[2].backupId)));
+  const latestHash = createHash("sha256").update(Buffer.from("latest version three")).digest("hex");
+  const latestObjectPath = owner + "/" + asset + "/" + latestHash + "/master.mp4";
+  assert.ok(!plan.candidates.items.some(item => item.path === latestObjectPath));
   const dryRun = await pruneMediaOffsiteBackups({
     backupStorage: target, apply: false, now: () => new Date("2026-12-02T09:00:00.000Z"),
     keepLatestCount: 1, minimumAgeSeconds: 30 * day
@@ -173,12 +175,11 @@ test("fails closed if inventory changes between planning and approved deletion",
   let calls = 0;
   target.listObjects = async (...args) => {
     calls += 1;
-    const result = await originalList(...args);
     if (calls === 2) {
       const path = owner + "/" + asset + "/" + "f".repeat(64) + "/concurrent.bin";
       targetObjects.set(path, { bytes: Buffer.from("concurrent"), contentType: "video/mp4", lastModified: "2026-12-02T09:00:00.000Z" });
     }
-    return result;
+    return originalList(...args);
   };
   const before = targetObjects.size;
   await assert.rejects(pruneMediaOffsiteBackups({
