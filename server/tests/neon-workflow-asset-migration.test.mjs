@@ -33,11 +33,11 @@ test("grants only the required asset RPCs and no direct table access",()=>{
 
 test("clean Neon migration acceptance covers the durable workflow worker PR stack",async()=>{
  const workflow=await readFile(new URL("../../.github/workflows/neon-clean-staging-migrations.yml",import.meta.url),"utf8");
- assert.match(workflow,/feat\\/neon-durable-workflow-execution-2026-11-30/);
- assert.match(workflow,/feat\\/neon-durable-workflow-worker-2026-11-30/);
- assert.match(workflow,/database\\/neon\\/migrations\\/\*\*/);
- assert.match(workflow,/server\\/neon-workflow-node-executor\\.mjs/);
- assert.match(workflow,/server\\/tests\\/neon-workflow-node-executor\\.test\\.mjs/);
- assert.match(workflow,/Apply all numbered migrations from an empty database/);
- assert.match(workflow,/Verify workflow execution creation, fencing, checkpoints and role grants/);
+  assert.ok(workflow.includes("feat/neon-durable-workflow-execution-2026-11-30"));
+  assert.ok(workflow.includes("feat/neon-durable-workflow-worker-2026-11-30"));
+  assert.ok(workflow.includes('"database/neon/migrations/**"'));
+  assert.ok(workflow.includes('"server/neon-workflow-node-executor.mjs"'));
+  assert.ok(workflow.includes('"server/tests/neon-workflow-node-executor.test.mjs"'));
+  assert.ok(workflow.includes("Apply all numbered migrations from an empty database"));
+  assert.ok(workflow.includes("Verify workflow execution creation, fencing, checkpoints and role grants"));
 });
