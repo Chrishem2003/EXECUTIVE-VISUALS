@@ -113,6 +113,45 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(
+  p_run_id uuid,p_owner_id uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+DECLARE v_quote executive_visuals.workflow_financial_quotes%ROWTYPE; v_reservations jsonb;
+BEGIN
+  IF p_run_id IS NULL OR p_owner_id IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_FINANCIAL_CONTEXT_ARGUMENTS_INVALID' USING ERRCODE='22023';
+  END IF;
+  SELECT q.* INTO v_quote FROM executive_visuals.workflow_financial_quotes q
+  JOIN executive_visuals.workflow_runs r ON r.id=q.run_id AND r.owner_id=q.owner_id
+  WHERE q.run_id=p_run_id AND q.owner_id=p_owner_id FOR SHARE OF q;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'nodeId',b.node_id,'provider',b.provider,'model',b.model,'currency',b.currency,
+    'reservedAmount',b.reserved_amount,'actualAmount',b.actual_amount,'state',b.state,
+    'policyId',b.policy_id,'approvalId',b.approval_id
+  ) ORDER BY b.policy_id,b.node_id),'[]'::jsonb)
+  INTO v_reservations FROM executive_visuals.workflow_provider_budget_reservations b
+  WHERE b.run_id=p_run_id AND b.owner_id=p_owner_id;
+  RETURN jsonb_build_object(
+    'runId',v_quote.run_id,'admissionJobId',v_quote.job_id,'ownerId',v_quote.owner_id,
+    'projectId',v_quote.project_id,'workflowId',v_quote.workflow_id,'snapshotHash',v_quote.snapshot_hash,
+    'quoteHash',v_quote.quote_hash,'currency',v_quote.currency,'reservedCredits',v_quote.reserved_credits,
+    'expiresAt',v_quote.expires_at,'quoteSnapshot',v_quote.quote_snapshot,
+    'providerReservations',v_quote.provider_reservations,'providerBudgetReservations',v_reservations,
+    'state',v_quote.state,'terminalStatus',v_quote.terminal_status,
+    'actualCredits',v_quote.actual_credits,'providerCostTotal',v_quote.provider_cost_total
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid)
+  FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid)
+  TO executive_visuals_worker_login;
+
 CREATE OR REPLACE FUNCTION executive_visuals.finalize_workflow_execution_financials_v1(
   p_job_id uuid,p_owner_id uuid,p_worker_id text,p_lease_token uuid,p_run_id uuid,
   p_terminal_status text,p_actual_credits bigint,p_provider_evidence jsonb,
