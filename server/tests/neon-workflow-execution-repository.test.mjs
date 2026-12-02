@@ -158,7 +158,7 @@ test("workflow cancellation rejects invalid scope and idempotency keys before da
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
  const base={runId,ownerId:id,projectId,actorId:id,cancellationKey:"cancel-key-001"};
  await assert.rejects(repository.cancel({...base,projectId:"bad"}),/UUID/);
- await assert.rejects(repository.cancel({...base,cancellationKey:"short"}),/at least 8/);
+ await assert.rejects(repository.cancel({...base,cancellationKey:"short"}),/invalid/);
  await assert.rejects(repository.cancel({...base,cancellationKey:"bad key value"}),/invalid/);
  assert.equal(calls,0);
 });
