@@ -1,6 +1,8 @@
 import { createHash, createHmac } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { stat, rm } from "node:fs/promises";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const DEFAULT_BUCKET = "executive-visuals-media";
 const EMPTY_SHA256 = createHash("sha256").update("").digest("hex");
@@ -26,6 +28,24 @@ function safeObjectPath(value) {
     throw new Error("Neon object path must begin with a user or project UUID and contain safe path segments.");
   }
   return parts.map(awsEncode).join("/");
+}
+
+
+function decodeXml(value) {
+  return String(value || "").replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, number) => String.fromCodePoint(Number(number)))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+function xmlTag(block, name) {
+  const match = block.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">"));
+  return match ? decodeXml(match[1]) : null;
+}
+
+function decodeObjectKey(value) {
+  try { return decodeURIComponent(value); }
+  catch { throw new Error("Neon Object Storage returned an invalid encoded object key."); }
 }
 
 function safeBucket(value) {
@@ -137,15 +157,16 @@ export function createNeonObjectStorage({
 
   async function request(method, path, {
     payloadHash = EMPTY_SHA256, contentType = null, body = null, contentLength = null,
-    signal = null, acceptNotFound = false
+    signal = null, acceptNotFound = false, query = new Map()
   } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const combinedSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
     try {
-      const signed = signedHeaders({ method, path, payloadHash, contentType });
+      const signed = signedHeaders({ method, path, query, payloadHash, contentType });
       if (contentLength !== null) signed.headers["content-length"] = String(contentLength);
-      const response = await fetchImpl(base + path, {
+      const url = base + path + (query.size ? "?" + canonicalQuery(query) : "");
+      const response = await fetchImpl(url, {
         method,
         headers: signed.headers,
         ...(body === null ? {} : { body }),
@@ -234,6 +255,102 @@ export function createNeonObjectStorage({
         throw new Error("Neon media file changed while it was uploaded.");
       }
       return { bucket: bucketName, path, size: file.size, sha256: file.sha256, contentType };
+    },
+
+    async headObject(path) {
+      const response = await request("HEAD", objectPath(path), { acceptNotFound: true });
+      if (response.status === 404) return { exists: false };
+      const rawSize = response.headers?.get?.("content-length");
+      const size = rawSize === null || rawSize === undefined ? null : Number(rawSize);
+      if (size !== null && (!Number.isSafeInteger(size) || size < 0 || size > maxBytes)) {
+        throw new Error("Neon object HEAD returned an invalid size.");
+      }
+      return {
+        exists: true,
+        size,
+        contentType: String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase() || null
+      };
+    },
+
+    async listObjects({ maxObjects = 10000, signal = null } = {}) {
+      if (!Number.isInteger(maxObjects) || maxObjects < 1 || maxObjects > 10000) {
+        throw new Error("Neon object inventory limit must be between 1 and 10000.");
+      }
+      const objects = [];
+      let continuationToken = null;
+      do {
+        const query = new Map([
+          ["list-type", "2"],
+          ["max-keys", "1000"],
+          ["encoding-type", "url"]
+        ]);
+        if (continuationToken) query.set("continuation-token", continuationToken);
+        const response = await request("GET", bucketPath, { query, signal });
+        const xml = await response.text();
+        if (typeof xml !== "string" || !xml.includes("<ListBucketResult")) {
+          throw new Error("Neon Object Storage returned an invalid ListObjectsV2 response.");
+        }
+        const blocks = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(match => match[1]);
+        for (const block of blocks) {
+          const encodedKey = xmlTag(block, "Key");
+          const size = Number(xmlTag(block, "Size"));
+          if (!encodedKey || !Number.isSafeInteger(size) || size < 1 || size > maxBytes) {
+            throw new Error("Neon Object Storage inventory contains an invalid or unsupported object.");
+          }
+          const key = decodeObjectKey(encodedKey);
+          safeObjectPath(key);
+          objects.push({
+            path: key,
+            size,
+            etag: String(xmlTag(block, "ETag") || "").replace(/^"|"$/g, ""),
+            lastModified: xmlTag(block, "LastModified")
+          });
+          if (objects.length > maxObjects) {
+            throw Object.assign(new Error("Neon Object Storage inventory exceeds the configured object limit."), { code: "NEON_STORAGE_INVENTORY_LIMIT" });
+          }
+        }
+        const truncated = xmlTag(xml, "IsTruncated") === "true";
+        continuationToken = truncated ? xmlTag(xml, "NextContinuationToken") : null;
+        if (truncated && !continuationToken) throw new Error("Neon Object Storage omitted its continuation token.");
+      } while (continuationToken);
+      return objects;
+    },
+
+    async downloadFile(path, filePath, { signal = null } = {}) {
+      const safePath = objectPath(path);
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+      const response = await request("GET", safePath, { signal: combinedSignal });
+      const rawLength = response.headers?.get?.("content-length");
+      if (rawLength !== null && rawLength !== undefined &&
+          (!/^\d+$/.test(String(rawLength)) || Number(rawLength) < 1 || Number(rawLength) > maxBytes)) {
+        throw new Error("Neon object download length is invalid or exceeds the configured limit.");
+      }
+      const contentType = String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (!MIME_TYPES.has(contentType)) throw new Error("Neon object download media type is unsupported.");
+      if (!response.body) throw new Error("Neon object download response has no body.");
+      const digest = createHash("sha256");
+      let size = 0;
+      const meter = new Transform({
+        transform(chunk, encoding, callback) {
+          size += chunk.length;
+          if (size > maxBytes) return callback(Object.assign(new Error("Neon object download exceeds the configured size limit."), { code: "NEON_STORAGE_TOO_LARGE" }));
+          digest.update(chunk);
+          callback(null, chunk);
+        }
+      });
+      try {
+        await pipeline(response.body, meter, createWriteStream(filePath, { flags: "wx" }), { signal: combinedSignal });
+      } catch (error) {
+        await rm(filePath, { force: true }).catch(() => {});
+        if (signal?.aborted) throw Object.assign(new Error("Neon object download was cancelled."), { code: "NEON_STORAGE_ABORTED" });
+        throw error;
+      }
+      if (size < 1 || rawLength && size !== Number(rawLength)) {
+        await rm(filePath, { force: true });
+        throw new Error("Neon object download size does not match its response metadata.");
+      }
+      return { path, size, sha256: digest.digest("hex"), contentType };
     },
 
     async createSignedUrl(path, expiresIn = 300) {
