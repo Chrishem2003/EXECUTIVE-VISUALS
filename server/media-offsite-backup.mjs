@@ -40,8 +40,10 @@ function validateManifest(manifest) {
   for (const item of manifest.objects) {
     validateObjectPath(item.sourcePath);
     validateObjectPath(item.backupPath);
-    if (item.backupPath !== manifest.backupId + "/" + item.sourcePath) {
-      throw new Error("Media backup manifest contains an object outside its immutable backup run prefix.");
+    const sourceParts = item.sourcePath.split("/");
+    const expectedBackupPath = sourceParts[0] + "/" + sourceParts[1] + "/" + item.sha256 + "/" + sourceParts.slice(2).join("/");
+    if (sourceParts.length < 3 || item.backupPath !== expectedBackupPath) {
+      throw new Error("Media backup manifest contains an invalid content-addressed object path.");
     }
     if (seenSource.has(item.sourcePath) || seenDestination.has(item.backupPath) ||
         !Number.isSafeInteger(item.size) || item.size < 1 || item.size > MAX_OBJECT_BYTES ||
@@ -60,6 +62,11 @@ function validateManifest(manifest) {
   if (!Number.isFinite(Date.parse(manifest.createdAt)) || !Number.isFinite(Date.parse(manifest.completedAt)) ||
       Date.parse(manifest.completedAt) < Date.parse(manifest.createdAt)) {
     throw new Error("Media backup manifest timestamps are invalid.");
+  }
+  if (!Number.isSafeInteger(manifest.destinationBytesBefore) || manifest.destinationBytesBefore < 0 ||
+      !Number.isSafeInteger(manifest.storedBytesAdded) || manifest.storedBytesAdded < 0 ||
+      manifest.storedBytesAdded > totalBytes) {
+    throw new Error("Media backup manifest storage budget totals are invalid.");
   }
   if (manifest.objectCount !== manifest.objects.length || manifest.totalBytes !== totalBytes) {
     throw new Error("Media backup manifest totals do not match its object receipts.");
@@ -87,7 +94,7 @@ export async function runMediaOffsiteBackup({
     throw new Error("Media backup safety limits are invalid.");
   }
   validateAdapter(sourceStorage, ["listObjects", "headObject", "downloadFile"], "Source");
-  validateAdapter(destinationStorage, ["uploadFile", "upload", "verifyObject", "remove"], "Destination");
+  validateAdapter(destinationStorage, ["listObjects", "headObject", "uploadFile", "upload", "verifyObject", "remove"], "Destination");
   const startedAt = now();
   if (!(startedAt instanceof Date) || !Number.isFinite(startedAt.getTime())) throw new Error("Media backup clock is invalid.");
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-backup-"));
@@ -107,16 +114,27 @@ export async function runMediaOffsiteBackup({
     if (sourceReady.provider === destinationReady.provider) {
       throw new Error("Offsite backup source and destination must be different storage providers.");
     }
+    const destinationInventory = await destinationStorage.listObjects({ maxObjects: 100000, signal });
+    if (!Array.isArray(destinationInventory) || destinationInventory.length > 100000) throw new Error("Destination storage inventory is invalid or exceeds the object limit.");
+    let destinationBytesBefore = 0;
+    for (const existing of destinationInventory) {
+      if (!Number.isSafeInteger(existing?.size) || existing.size < 1) throw new Error("Destination inventory contains an invalid object size.");
+      destinationBytesBefore += existing.size;
+      if (!Number.isSafeInteger(destinationBytesBefore) || destinationBytesBefore > maxTotalBytes) {
+        throw Object.assign(new Error("Existing backup bucket usage already exceeds the configured storage budget."), { code: "MEDIA_BACKUP_DESTINATION_BUDGET_EXCEEDED" });
+      }
+    }
     const inventory = await sourceStorage.listObjects({ maxObjects, signal });
     if (!Array.isArray(inventory) || inventory.length > maxObjects) throw new Error("Source storage inventory is invalid or exceeds the object limit.");
     const seen = new Set();
     let totalBytes = 0;
+    let storedBytesAdded = 0;
     const receipts = [];
     for (let index = 0; index < inventory.length; index += 1) {
       if (signal?.aborted) throw Object.assign(new Error("Media backup was cancelled."), { code: "MEDIA_BACKUP_ABORTED" });
       const item = inventory[index];
       const sourcePath = validateObjectPath(item?.path);
-      if (sourcePath.split("/").length > 11) throw new Error("Source object path is too deep for an immutable offsite backup prefix.");
+      if (sourcePath.split("/").length < 3 || sourcePath.split("/").length > 11) throw new Error("Source object path depth is unsupported for content-addressed backup storage.");
       if (seen.has(sourcePath)) throw new Error("Source storage returned a duplicate object path.");
       seen.add(sourcePath);
       if (!Number.isSafeInteger(item.size) || item.size < 1 || item.size > MAX_OBJECT_BYTES) {
@@ -141,20 +159,36 @@ export async function runMediaOffsiteBackup({
           typeof downloaded.contentType !== "string" || downloaded.contentType.length > 128) {
         throw new Error("Source download receipt does not match the inventory.");
       }
-      const backupPath = backupId + "/" + sourcePath;
-      uploaded.push(backupPath);
-      const uploadedReceipt = await destinationStorage.uploadFile(backupPath, localPath, downloaded.contentType, { signal });
-      if (uploadedReceipt.size !== downloaded.size || uploadedReceipt.sha256 !== downloaded.sha256) {
-        throw new Error("Offsite backup upload receipt does not match the source checksum.");
-      }
-      const verified = await destinationStorage.verifyObject(backupPath, {
-        expectedSize: downloaded.size,
-        expectedSha256: downloaded.sha256,
-        contentType: downloaded.contentType,
-        signal
-      });
-      if (verified.size !== downloaded.size || verified.sha256 !== downloaded.sha256) {
-        throw new Error("Offsite backup read-back verification failed.");
+      const sourceParts = sourcePath.split("/");
+      const backupPath = sourceParts[0] + "/" + sourceParts[1] + "/" + downloaded.sha256 + "/" + sourceParts.slice(2).join("/");
+      const existingBackup = await destinationStorage.headObject(backupPath);
+      if (existingBackup?.exists === true) {
+        const verified = await destinationStorage.verifyObject(backupPath, {
+          expectedSize: downloaded.size, expectedSha256: downloaded.sha256,
+          contentType: downloaded.contentType, signal
+        });
+        if (verified.size !== downloaded.size || verified.sha256 !== downloaded.sha256) {
+          throw new Error("Existing content-addressed backup object failed checksum verification.");
+        }
+      } else if (existingBackup?.exists === false) {
+        if (destinationBytesBefore + storedBytesAdded + downloaded.size > maxTotalBytes) {
+          throw Object.assign(new Error("New media backup data would exceed the dedicated R2 bucket storage budget."), { code: "MEDIA_BACKUP_DESTINATION_BUDGET_EXCEEDED" });
+        }
+        uploaded.push(backupPath);
+        const uploadedReceipt = await destinationStorage.uploadFile(backupPath, localPath, downloaded.contentType, { signal });
+        if (uploadedReceipt.size !== downloaded.size || uploadedReceipt.sha256 !== downloaded.sha256) {
+          throw new Error("Offsite backup upload receipt does not match the source checksum.");
+        }
+        const verified = await destinationStorage.verifyObject(backupPath, {
+          expectedSize: downloaded.size, expectedSha256: downloaded.sha256,
+          contentType: downloaded.contentType, signal
+        });
+        if (verified.size !== downloaded.size || verified.sha256 !== downloaded.sha256) {
+          throw new Error("Offsite backup read-back verification failed.");
+        }
+        storedBytesAdded += downloaded.size;
+      } else {
+        throw new Error("Destination object existence could not be determined safely.");
       }
       receipts.push({
         sourcePath, backupPath, sourceEtag: item.etag, size: downloaded.size,
@@ -172,6 +206,8 @@ export async function runMediaOffsiteBackup({
       destination: { provider: destinationReady.provider, bucket: destinationReady.bucket },
       objectCount: receipts.length,
       totalBytes,
+      destinationBytesBefore,
+      storedBytesAdded,
       checksumAlgorithm: "SHA-256",
       verification: "destination-readback",
       objects: receipts
@@ -179,6 +215,9 @@ export async function runMediaOffsiteBackup({
     const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n");
     const manifestSha256 = createHash("sha256").update(bytes).digest("hex");
     manifestPath = backupId + "/" + backupId + "/manifest.json";
+    if (destinationBytesBefore + storedBytesAdded + bytes.byteLength > maxTotalBytes) {
+      throw Object.assign(new Error("Backup manifest would exceed the dedicated R2 bucket storage budget."), { code: "MEDIA_BACKUP_DESTINATION_BUDGET_EXCEEDED" });
+    }
     uploaded.push(manifestPath);
     await destinationStorage.upload(manifestPath, bytes, "application/json");
     const verifiedManifest = await destinationStorage.verifyObject(manifestPath, {
@@ -195,6 +234,9 @@ export async function runMediaOffsiteBackup({
       manifestSha256,
       objectCount: receipts.length,
       totalBytes,
+      storedBytesAdded,
+      destinationBytesBefore,
+      destinationBytesAfter: destinationBytesBefore + storedBytesAdded + bytes.byteLength,
       source: manifest.source,
       destination: manifest.destination,
       createdAt: manifest.createdAt,
