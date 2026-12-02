@@ -209,3 +209,14 @@ test("rejects invalid, duplicate or unsupported workflow settlement evidence bef
  await assert.rejects(repository.finalizeFinancials({...base,status:"completed",output:null}),/requires an output/);
  assert.equal(calls,0);
 });
+
+test("reads immutable financial quote context only through the active worker lease",async()=>{
+ let call;
+ const context={runId,jobId,ownerId:id,quoteHash:"f".repeat(64),snapshotHash:"a".repeat(64),state:"reserved",
+  providerReservations:[{nodeId:"prompt"}],providerBudgetReservations:[{nodeId:"prompt",reservedAmount:1.5}]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{context}]};}}});
+ const result=await repository.getFinancialSettlementContext({jobId,ownerId:id,workerId:"worker-1",leaseToken:lease,runId});
+ assert.equal(result.quoteHash,context.quoteHash);
+ assert.match(call.sql,/get_workflow_financial_settlement_context_v1/);
+ assert.deepEqual(call.values,[jobId,id,"worker-1",lease,runId]);
+});
