@@ -88,6 +88,52 @@ test("backs up every listed object to an independent private provider and verifi
   assert.equal(manifest.objects[0].backupPath, owner + "/" + asset + "/" + sha256 + "/master.mp4");
 });
 
+test("binds media backup and restore to an exact coordinated recovery-point UUID", async () => {
+  const recoveryPointId = randomUUID();
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const backupReceipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup,
+    recoveryPointId, now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: backupReceipt.manifestPath,
+    expectedSha256: backupReceipt.manifestSha256 });
+  assert.equal(manifest.recoveryPointId, recoveryPointId);
+  source.objects.clear();
+  const restored = await runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest,
+    expectedRecoveryPointId: recoveryPointId, now: clock });
+  assert.equal(restored.recoveryPointId, recoveryPointId);
+  assert.equal(restored.status, "verified");
+  assert.deepEqual(source.objects.get(path).bytes, bytes);
+});
+
+test("rejects a mismatched coordinated recovery point before destination mutation", async () => {
+  const recoveryPointId = randomUUID();
+  const wrongRecoveryPointId = randomUUID();
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup,
+    recoveryPointId, now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath,
+    expectedSha256: receipt.manifestSha256 });
+  source.objects.clear();
+  let writes = 0;
+  const upload = source.uploadFile.bind(source);
+  source.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: source, manifest,
+    expectedRecoveryPointId: wrongRecoveryPointId, now: clock }),
+    error => error.code === "MEDIA_RECOVERY_POINT_ID_MISMATCH");
+  assert.equal(writes, 0);
+  assert.equal(source.objects.size, 0);
+});
+
+test("rejects malformed coordinated recovery-point IDs before starting a backup", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup,
+    recoveryPointId: "not-a-uuid", now: clock }), error => error.code === "MEDIA_RECOVERY_POINT_ID_INVALID");
+});
+
 test("restores only to the exact source provider and bucket in the verified manifest", async () => {
   const sourceObjects = new Map([[path, { bytes, contentType: "video/mp4" }]]);
   const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: sourceObjects });
