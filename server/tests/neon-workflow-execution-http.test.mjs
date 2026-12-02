@@ -55,7 +55,7 @@ test("preserves durable not-found and unavailable responses without local lookup
  const unavailable=await getNeonWorkflowRun({durable:{async get(){throw new Error("database detail");}},runId,actorId:ownerId});
  assert.equal(unavailable.status,503);
  assert.equal(unavailable.body.error.code,"NEON_WORKFLOW_READ_FAILED");
- assert.doesNotMatch(JSON.stringify(unavailable),"database detail");
+ assert.doesNotMatch(JSON.stringify(unavailable),/database detail/);
 });
 
 test("approves the exact pending non-video node through the durable application only",async()=>{
