@@ -33,6 +33,9 @@ export function validateMediaRestoreRecoveryEnvironment(env = process.env) {
       env.MEDIA_OFFSITE_RESTORE_RECOVERY_CONFIRMATION !== "RECOVER_INTERRUPTED_RESTORE_IN_ISOLATED_STAGING") {
     throw new Error("Interrupted restore recovery requires explicit isolated staging confirmation.");
   }
+  if (env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID && !UUID.test(String(env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID))) {
+    throw new Error("Expected coordinated recovery point ID must be a UUID.");
+  }
   if (env.R2_BACKUP_BUCKET !== "executive-visuals-backups" ||
       env.R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION !== "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD" ||
       !/^[a-f0-9]{64}$/i.test(env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256) ||
@@ -58,7 +61,8 @@ async function main() {
   const expectedJournalSha256 = process.env.MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256 || null;
   const receipt = await recoverInterruptedMediaOffsiteRestore({
     journalStorage, destinationStorage, journalPath, expectedJournalSha256,
-    expectedManifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
+    expectedManifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256,
+    expectedRecoveryPointId: process.env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID || null
   });
   const outputPath = resolve(process.env.MEDIA_OFFSITE_RESTORE_RECOVERY_OUTPUT || "reports/media-offsite-restore-recovery.json");
   await mkdir(dirname(outputPath), { recursive: true });
