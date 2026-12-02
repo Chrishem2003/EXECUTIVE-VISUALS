@@ -41,7 +41,8 @@ function fixture(overrides={}){
   plans:{get:async()=>plan},tasks,
   mediaIO:{
    prepareInput:async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",sha256:"b".repeat(64)}}),
-   publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};}
+   publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};},
+   discardUnpublished:async()=>{calls.push("discard");return {deleted:true,storageRemoved:true,cleanupPending:false};}
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
   resolveActualCost:async()=>({actualCostMicros:125,currency:"USD",evidenceId:"cost-evidence-1"}),
