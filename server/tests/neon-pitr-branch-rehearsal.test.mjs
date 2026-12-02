@@ -108,7 +108,7 @@ test("creates a compute-free historical child, waits for ready and confirms exac
 });
 
 test("rejects an expired history point or non-ready parent before branch creation", async () => {
-  const expired = harness({ retention: 3600 });
+  const expired = harness({ retention: 1800 });
   await assert.rejects(runNeonPitrBranchRehearsal({
     env, fetchImpl: expired.fetchImpl, now: () => fixedNow, sleep: async () => {}
   }), /outside the currently observed/);
