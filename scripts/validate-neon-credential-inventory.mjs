@@ -33,7 +33,7 @@ function rejectSecrets(value, path = "inventory") {
 export function validateNeonCredentialInventory(inventory) {
   if (!isObject(inventory) || inventory.schemaVersion !== 1) fail("schemaVersion 1 object is required.");
   rejectSecrets(inventory);
-  if (!nonEmpty(inventory.capturedAt) || Number.isNaN(Date.parse(inventory.capturedAt))) fail("capturedAt must be a valid timestamp.");
+  if (!validDate(inventory.capturedAt)) fail("capturedAt must be a valid ISO timestamp.");
   if (!Array.isArray(inventory.branches) || inventory.branches.length !== 2) fail("exact staging and production branch inventories are required.");
   const seenBranches = new Set();
   const findings = [];
@@ -49,7 +49,8 @@ export function validateNeonCredentialInventory(inventory) {
   for (const branch of inventory.branches) {
     if (!isObject(branch)) fail("each branch inventory must be an object.");
     const expected = Object.values(APPROVED).find((item) => item.projectId === branch.projectId && item.branchId === branch.branchId);
-    if (!expected) fail("only the exact approved staging and production identities may be inventoried.");\n    if (branch.name !== (branch.branchId === APPROVED.staging.branchId ? "staging" : "production")) fail("branch label does not match its approved identity.");
+    if (!expected) fail("only the exact approved staging and production identities may be inventoried.");
+    if (branch.name !== (branch.branchId === APPROVED.staging.branchId ? "staging" : "production")) fail("branch label does not match its approved identity.");
     const identity = `${branch.projectId}/${branch.branchId}`;
     if (seenBranches.has(identity)) fail("duplicate branch inventory.");
     seenBranches.add(identity);
