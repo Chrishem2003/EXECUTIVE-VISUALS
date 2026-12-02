@@ -266,6 +266,7 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.match(workflow, /feat\/batch-232-independent-media-backup/);
+  assert.match(workflow, /refs\/heads\/main/);
 });
 
 
