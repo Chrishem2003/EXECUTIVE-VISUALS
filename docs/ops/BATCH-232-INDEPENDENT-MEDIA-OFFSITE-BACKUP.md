@@ -60,6 +60,7 @@ Dedicated R2 backup bucket:
 - `R2_ACCOUNT_ID`
 - `R2_ACCESS_KEY_ID`
 - `R2_SECRET_ACCESS_KEY`
+- `R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION` — exact value `PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD`, set only after checking that no public `r2.dev` domain or custom domain is enabled for the backup bucket
 
 Bucket names are fixed by the workflow:
 - Source: `executive-visuals-media`
