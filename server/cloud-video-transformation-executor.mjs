@@ -237,6 +237,7 @@ export function createCloudVideoTransformationExecutor({
   const discardUnpublished=async reason=>{
    if(typeof mediaIO.discardUnpublished!=="function")return {supported:false};
    try {
+    await ensureLease(lease,signal);
     const receipt=await mediaIO.discardUnpublished({ownerId:job.owner_id,projectId:job.project_id,output,providerTaskId,reason});
     return {supported:true,...receipt};
    } catch(error) {
