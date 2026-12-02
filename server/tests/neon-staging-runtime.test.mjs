@@ -404,3 +404,29 @@ test("API dispatch readiness requires the explicit external worker release asser
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"));
  await runtime.close();
 });
+
+
+test("composes the workflow application with separate read, write, approval and audit boundaries",async()=>{
+ const calls=[];
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},
+  pool,
+  workflowQuoteService:async()=>({quote:{},providerReservations:[]}),
+  workflowAuthorizeProjectWrite:async input=>{calls.push(["write",input]);return false;},
+  workflowAuthorizeProjectRead:async input=>{calls.push(["read",input]);return true;},
+  workflowAuthorizeProjectApproval:async input=>{calls.push(["approval",input]);return true;},
+  workflowAudit:async(...args)=>calls.push(["audit",...args])
+ });
+ assert.equal(typeof runtime.workflowExecutionApplication.create,"function");
+ const result=await runtime.workflowExecutionApplication.create({
+  runId:"523e4567-e89b-42d3-a456-426614174000",
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",
+  revision:1,snapshotHash:"a".repeat(64),snapshot:{nodes:[],edges:[]},nodes:[]
+ });
+ assert.equal(result.status,404);
+ assert.deepEqual(calls,[["write",{actorId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"}]]);
+ await runtime.close();
+});
