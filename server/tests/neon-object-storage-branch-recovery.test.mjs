@@ -26,7 +26,7 @@ const parentEndpoint = "https://" + parentId + ".storage.c-9.us-east-2.aws.neon.
 function json(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return body; } };
 }
-function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = false, deleteChildFails = false, storageDoesNotInherit = false } = {}) {
+function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = false, deleteChildFails = false, storageDoesNotInherit = false, storageNotReadyFirst = false } = {}) {
   const branches = new Map([[parentId, {
     id: parentId, name: "staging", parent_id: null, default: true, current_state: "ready"
   }], ["br-legacy-test-000001", {
@@ -35,7 +35,7 @@ function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = 
   }]]);
   const objects = new Map([[parentId, new Map()]]);
   const calls = [];
-  const branchIds = [];
+  const branchIds = [];\n  let storageReads = 0;
   const fetchImpl = async (url, options = {}) => {
     const parsed = new URL(url);
     const path = parsed.pathname.replace("/api/v2", "");
@@ -60,7 +60,7 @@ function fixture({ publicBucket = false, computeOnSeed = false, postAmbiguous = 
       const id = decodeURIComponent(branchMatch[1]);
       const sub = branchMatch[2] || "";
       if (method === "GET" && !sub) return branches.has(id) ? json({ branch: branches.get(id) }) : json({}, 404);
-      if (method === "GET" && sub === "storage") return json({
+      if (method === "GET" && sub === "storage") {\n        storageReads += 1;\n        if (storageNotReadyFirst && id !== parentId && storageReads === 2) return json({}, 404);\n        return json({
         enabled: true,
         s3_endpoint: "https://" + id + ".storage.c-9.us-east-2.aws.neon.tech",
         region: "us-east-2",
@@ -146,6 +146,15 @@ test("creates two no-compute branches and proves inherited objects, child tombst
   assert.equal(h.calls.filter(call => call.method === "DELETE" && call.path.includes("/branches/")).length, 2);
 });
 
+
+test("waits for branchable Object Storage registration after the branch becomes ready", async () => {
+  const h = fixture({ storageNotReadyFirst: true });
+  const report = await run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory });
+  assert.equal(report.status, "branchable_object_storage_recovery_passed");
+  assert.equal(report.cleanupConfirmed, true);
+  assert.ok(h.calls.some(call => call.path.endsWith("/storage")));
+});
+
 test("reconciles an ambiguous non-idempotent branch-create response without retrying POST", async () => {
   const h = fixture({ postAmbiguous: true });
   const report = await run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory });
@@ -199,10 +208,10 @@ test("reports an unconfirmed cleanup failure instead of claiming a successful dr
   await assert.rejects(run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory }), error => {
     assert.equal(error.report.status, "failed_cleanup_unconfirmed");
     assert.equal(error.report.cleanupConfirmed, false);
-    assert.equal(error.report.orphanedBranches.length, 1);
+    assert.equal(error.report.orphanedBranches.length, 2);
     return true;
   });
-  assert.equal(h.branches.size, 3);
+  assert.equal(h.branches.size, 4);
 });
 
 test("workflow is manual, branch-restricted, protected and requires two-branch confirmation", async () => {
