@@ -151,6 +151,11 @@ REVOKE ALL ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid
 GRANT EXECUTE ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) TO executive_visuals_worker_login;
 REVOKE ALL ON TABLE executive_visuals.workflow_usage_events FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 
+COMMENT ON TABLE executive_visuals.workflow_usage_events IS
+  'Append-only, lease-fenced provider usage metrics for durable workflow nodes; excludes raw prompts and credentials.';
+COMMENT ON FUNCTION executive_visuals.record_workflow_usage_v1(uuid,text,uuid,uuid,text,text,jsonb) IS
+  'Worker-only idempotent usage receipt. Requires the active non-expired workflow job lease and a running node checkpoint.';
+
 COMMIT;
 )) THEN
     RAISE EXCEPTION 'WORKFLOW_USAGE_METRIC_INVALID' USING ERRCODE='22023';
