@@ -299,7 +299,7 @@ BEGIN
     IF v_evidence->>'evidenceType' IN ('verified_no_submission','verified_no_charge_cancellation','verified_no_charge_failure') THEN
       IF v_actual_amount<>0 THEN RAISE EXCEPTION 'WORKFLOW_NO_CHARGE_EVIDENCE_HAS_COST' USING ERRCODE='23514'; END IF;
       UPDATE executive_visuals.workflow_provider_budget_reservations
-        SET actual_amount=0,state='released',updated_at=clock_timestamp()
+        SET actual_amount=0,state='released',updated_at=greatest(clock_timestamp(),v_reservation.updated_at+interval '1 microsecond')
         WHERE id=v_reservation.id;
     ELSE
       IF coalesce(v_evidence->>'providerTaskId','')='' THEN
@@ -317,7 +317,7 @@ BEGIN
       );
       v_billed_receipt:=true;
       UPDATE executive_visuals.workflow_provider_budget_reservations
-        SET actual_amount=v_actual_amount,state='settled',updated_at=clock_timestamp()
+        SET actual_amount=v_actual_amount,state='settled',updated_at=greatest(clock_timestamp(),v_reservation.updated_at+interval '1 microsecond')
         WHERE id=v_reservation.id;
     END IF;
     v_provider_total:=v_provider_total+v_actual_amount;
