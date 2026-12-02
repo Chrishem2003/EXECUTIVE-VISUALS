@@ -21,6 +21,12 @@ test("workflow finance migration creates immutable quote, multi-provider reserva
   assert.match(sql,/reserved_credits bigint NOT NULL CHECK/);
   assert.match(sql,/evidence_type text NOT NULL CHECK/);
   assert.match(sql,/reject_financial_ledger_mutation_v1/);
+  assert.match(sql,/guard_workflow_financial_quote_mutation_v1/);
+  assert.match(sql,/guard_workflow_budget_approval_mutation_v1/);
+  assert.match(sql,/guard_workflow_budget_reservation_mutation_v1/);
+  assert.match(sql,/BEFORE UPDATE OR DELETE ON executive_visuals\.workflow_financial_quotes/);
+  assert.match(sql,/BEFORE UPDATE OR DELETE ON executive_visuals\.workflow_provider_budget_approvals/);
+  assert.match(sql,/BEFORE UPDATE OR DELETE ON executive_visuals\.workflow_provider_budget_reservations/);
 });
 
 test("workflow financial admission binds quote to immutable owner, project, run and snapshot",async()=>{
@@ -72,4 +78,5 @@ test("financial RPCs stay private and legacy queue-only workflow creation is rev
   assert.match(sql,/REVOKE ALL ON FUNCTION executive_visuals\.create_workflow_execution_v1[\s\S]*?FROM executive_visuals_api_login/);
   assert.doesNotMatch(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.(reserve_workflow_financials_v1|issue_workflow_provider_budget_approval_v1)/);
   assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM|auth\.users/i);
+  assert.match(sql,/FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login/);
 });
