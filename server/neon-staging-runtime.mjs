@@ -38,6 +38,9 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowQuoteService = null,
   workflowAuthorizeProjectWrite = null,
+  workflowAuthorizeProjectRead = null,
+  workflowAuthorizeProjectApproval = null,
+  workflowAudit = null,
   workflowSettlementResolver = null,
   workflowWorkerProcessOptions = {}
 } = {}) {
@@ -53,6 +56,9 @@ export async function createNeonStagingRuntime({
   }
   if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
   if (workflowAuthorizeProjectWrite !== null && typeof workflowAuthorizeProjectWrite !== "function") throw new Error("Workflow project authorization must be a function.");
+  if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
+  if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
+  if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
   if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
 
   const pool = suppliedPool || await createNeonPostgresPool({
@@ -76,6 +82,9 @@ export async function createNeonStagingRuntime({
     const workflowExecutionApplication = typeof workflowQuoteService === "function" && typeof workflowAuthorizeProjectWrite === "function"
       ? createNeonWorkflowExecutionApplication({repository:workflowExecutions,quoteWorkflow:workflowQuoteService,
           authorizeProjectWrite:workflowAuthorizeProjectWrite,
+          authorizeProjectRead:workflowAuthorizeProjectRead||workflowAuthorizeProjectWrite,
+          authorizeProjectApproval:workflowAuthorizeProjectApproval||workflowAuthorizeProjectWrite,
+          audit:workflowAudit||undefined,
           isDispatchReady:async()=> (await checkReadiness()).workflowExecution?.dispatchReady===true})
       : null;
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
