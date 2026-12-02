@@ -218,5 +218,5 @@ test("reads immutable financial quote context only through the active worker lea
  const result=await repository.getFinancialSettlementContext({jobId,ownerId:id,workerId:"worker-1",leaseToken:lease,runId});
  assert.equal(result.quoteHash,context.quoteHash);
  assert.match(call.sql,/get_workflow_financial_settlement_context_v1/);
- assert.deepEqual(call.values,[jobId,id,"worker-1",lease,runId]);
+ assert.deepEqual(call.values,[id,"worker-1",lease,runId]);
 });
