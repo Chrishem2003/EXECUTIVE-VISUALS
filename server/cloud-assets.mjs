@@ -399,7 +399,7 @@ export function createCloudAssetRepository({
       await allowed(ownerId,row.project_id||null,"read");
       const expectedPrefix=(row.project_id||row.owner_id)+"/"+row.id+"/";
       if(row.storage_bucket!=="executive-visuals-media"||!validCleanupPath(row.object_path)||!row.object_path.startsWith(expectedPrefix)) throw new Error("Cloud asset storage reference is invalid.");
-      return {asset:privateAsset(row),url:await storage.createSignedUrl(row.object_path,expiresIn)};
+      return {asset:publicAsset(row),url:await storage.createSignedUrl(row.object_path,expiresIn)};
     },
     async findVideoGenerationOutput({ownerId,projectId=null,providerTaskId,outputIndex}={}) {
       ownerId=validUuid(ownerId,"owner ID");
