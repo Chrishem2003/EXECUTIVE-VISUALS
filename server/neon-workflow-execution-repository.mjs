@@ -83,6 +83,25 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       }
       return Object.freeze({jobId:row.job_id,status:row.status,replayed:row.replayed});
     },
+    async cancel({runId,ownerId,projectId,actorId,cancelKey,reasonCode=null}={}){
+      requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");requiredId(projectId,"Project ID");requiredId(actorId,"Cancellation actor ID");
+      requiredText(cancelKey,"Workflow cancellation idempotency key",180);
+      if(cancelKey.length<8)throw new Error("Workflow cancellation idempotency key must contain at least 8 characters.");
+      if(reasonCode!==null&&!["user_requested","operator_requested","cost_limit","project_archived"].includes(reasonCode)){
+        throw new Error("Workflow cancellation reason code is invalid.");
+      }
+      const result=await query("select executive_visuals.cancel_workflow_execution_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6) as receipt",
+        [runId,ownerId,projectId,actorId,cancelKey,reasonCode]);
+      const receipt=result.rows?.[0]?.receipt??null;
+      if(receipt===null)return null;
+      if(!object(receipt)||!["cancelled","cancellation_requested","terminal"].includes(receipt.status)||
+        !UUID.test(String(receipt.jobId||""))||typeof receipt.runStatus!=="string"||
+        typeof receipt.jobStatus!=="string"||typeof receipt.cancelRequested!=="boolean"||
+        typeof receipt.replayed!=="boolean"){
+        throw fail("Neon workflow cancellation returned an invalid durable receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze(receipt);
+    },
     async setRunState({jobId,workerId,leaseToken,runId,status,error=null}={}){
       requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);
       if(!["running","awaiting_approval","completed","partial","failed","blocked","cancelled"].includes(status))throw new Error("Workflow run status is invalid.");
@@ -102,13 +121,13 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       return result.rows?.[0]?.changed===true;
     },
     async checkReadiness(){
-      const result=await query("select current_user::text as role_name,to_regclass('executive_visuals.workflow_runs') is not null as runs_ready,to_regclass('executive_visuals.workflow_node_runs') is not null as nodes_ready,to_regprocedure('executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)') is not null as create_ready,to_regprocedure('executive_visuals.get_workflow_execution_v1(uuid,uuid)') is not null as read_ready,to_regprocedure('executive_visuals.list_workflow_executions_v1(uuid,uuid)') is not null as list_ready,to_regprocedure('executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)') is not null as resume_ready,to_regprocedure('executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)') is not null as run_state_ready,to_regprocedure('executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)') is not null as node_state_ready,has_function_privilege(current_user,'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') as api_create_allowed,has_function_privilege(current_user,'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE') as api_read_allowed,has_function_privilege(current_user,'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE') as api_list_allowed,has_function_privilege(current_user,'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE') as api_resume_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') as worker_run_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') as worker_node_allowed");
+      const result=await query("select current_user::text as role_name,to_regclass('executive_visuals.workflow_runs') is not null as runs_ready,to_regclass('executive_visuals.workflow_node_runs') is not null as nodes_ready,to_regprocedure('executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)') is not null as create_ready,to_regprocedure('executive_visuals.get_workflow_execution_v1(uuid,uuid)') is not null as read_ready,to_regprocedure('executive_visuals.list_workflow_executions_v1(uuid,uuid)') is not null as list_ready,to_regprocedure('executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)') is not null as resume_ready,to_regprocedure('executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)') is not null as run_state_ready,to_regprocedure('executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)') is not null as node_state_ready,to_regprocedure('executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text)') is not null as cancel_ready,has_function_privilege(current_user,'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text)','EXECUTE') as api_cancel_allowed,has_function_privilege(current_user,'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text)','EXECUTE') as worker_cancel_allowed,has_function_privilege(current_user,'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') as api_create_allowed,has_function_privilege(current_user,'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE') as api_read_allowed,has_function_privilege(current_user,'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE') as api_list_allowed,has_function_privilege(current_user,'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE') as api_resume_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') as worker_run_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') as worker_node_allowed");
       const row=result.rows?.[0];
-      const schemaReady=row?.runs_ready===true&&row?.nodes_ready===true&&row?.create_ready===true&&row?.read_ready===true&&row?.list_ready===true&&row?.resume_ready===true&&row?.run_state_ready===true&&row?.node_state_ready===true;
+      const schemaReady=row?.runs_ready===true&&row?.nodes_ready===true&&row?.create_ready===true&&row?.read_ready===true&&row?.list_ready===true&&row?.resume_ready===true&&row?.run_state_ready===true&&row?.node_state_ready===true&&row?.cancel_ready===true;
       const roleName=String(row?.role_name||"");
-      const apiRoleReady=roleName==="executive_visuals_api_login"&&row?.api_create_allowed===true&&row?.api_read_allowed===true&&row?.api_list_allowed===true&&row?.api_resume_allowed===true&&row?.worker_run_allowed===false&&row?.worker_node_allowed===false;
-      const workerRoleReady=roleName==="executive_visuals_worker_login"&&row?.worker_run_allowed===true&&row?.worker_node_allowed===true&&row?.api_create_allowed===false&&row?.api_read_allowed===false&&row?.api_list_allowed===false&&row?.api_resume_allowed===false;
-      return Object.freeze({backend:"neon-postgres",configured:true,ready:schemaReady&&(apiRoleReady||workerRoleReady),schemaReady,roleName,roleKind:apiRoleReady?"api":workerRoleReady?"worker":"unrecognized",apiRoleReady,workerRoleReady,durableAcrossDeploys:true});
+      const apiRoleReady=roleName==="executive_visuals_api_login"&&row?.api_create_allowed===true&&row?.api_read_allowed===true&&row?.api_list_allowed===true&&row?.api_resume_allowed===true&&row?.api_cancel_allowed===true&&row?.worker_cancel_allowed===false&&row?.worker_run_allowed===false&&row?.worker_node_allowed===false;
+      const workerRoleReady=roleName==="executive_visuals_worker_login"&&row?.worker_run_allowed===true&&row?.worker_node_allowed===true&&row?.api_create_allowed===false&&row?.api_read_allowed===false&&row?.api_list_allowed===false&&row?.api_resume_allowed===false&&row?.api_cancel_allowed===false&&row?.worker_cancel_allowed===false;
+      return Object.freeze({backend:"neon-postgres",configured:true,ready:schemaReady&&(apiRoleReady||workerRoleReady),schemaReady,roleName,roleKind:apiRoleReady?"api":workerRoleReady?"worker":"unrecognized",apiRoleReady,workerRoleReady,cancellationReady:row?.cancel_ready===true,apiCancellationAllowed:row?.api_cancel_allowed===true,workerCancellationAllowed:row?.worker_cancel_allowed===true,durableAcrossDeploys:true});
     }
   });
 }
