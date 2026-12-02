@@ -277,7 +277,7 @@ test("cancellation between lease check and node claim prevents the next node fro
   return original(input);
  };
  const executeNode=async()=>{executions++;return{generated:true};};
- const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:60000});
+ const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:60000});
  const result=await worker.runCycle();
  assert.equal(result.status,"cancelled");
  assert.equal(executions,0);
