@@ -49,16 +49,17 @@ function harness({ sharedObjectMaps = false, postFailureAfterCreate = false, del
     if (parsed.pathname === prefix && method === "GET") {
       return response(200, { branches: [...branches.values()] });
     }
-    const detail = parsed.pathname.match(new RegExp("^" + prefix.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&") + "/([^/]+)$"));
-    if (detail && method === "GET") {
-      const branch = branches.get(decodeURIComponent(detail[1]));
+    const detailPrefix = prefix + "/";
+    const detailId = parsed.pathname.startsWith(detailPrefix) ? decodeURIComponent(parsed.pathname.slice(detailPrefix.length)) : "";
+    if (detailId && !detailId.includes("/") && method === "GET") {
+      const branch = branches.get(detailId);
       return branch ? response(200, { branch }) : response(404);
     }
-    if (detail && method === "DELETE") {
+    if (detailId && !detailId.includes("/") && method === "DELETE") {
       if (deleteFailure) return response(503);
-      branches.delete(decodeURIComponent(detail[1]));
-      objectMaps.delete(decodeURIComponent(detail[1]));
-      return response(200, { branch: { id: decodeURIComponent(detail[1]) } });
+      branches.delete(detailId);
+      objectMaps.delete(detailId);
+      return response(200, { branch: { id: detailId } });
     }
     return response(404);
   };
