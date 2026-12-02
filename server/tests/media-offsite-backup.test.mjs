@@ -214,10 +214,10 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
 
 test("live backup runner requires exact staging source, dedicated private R2 bucket and explicit confirmation", () => {
   const env = {
-    NEON_STORAGE_ENDPOINT: "https://staging.storage.example.test",
+    NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
     NEON_STORAGE_REGION: "us-east-2",
-    NEON_STORAGE_ACCESS_KEY_ID: "neon-access-key",
-    NEON_STORAGE_SECRET_ACCESS_KEY: "neon-secret-key",
+    NEON_STORAGE_ACCESS_KEY_ID: "nak_live_123456789",
+    NEON_STORAGE_SECRET_ACCESS_KEY: "nsk_live_123456789",
     NEON_STORAGE_BUCKET: "executive-visuals-media",
     R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
     R2_ACCESS_KEY_ID: "0123456789abcdef",
@@ -231,14 +231,15 @@ test("live backup runner requires exact staging source, dedicated private R2 buc
   assert.throws(() => validateMediaBackupEnvironment({ ...env, MEDIA_OFFSITE_BACKUP_ENABLED: "false" }), /explicit staging copy confirmation/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET: "executive-visuals-media" }), /bucket identities/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /bucket identities/);
+  assert.throws(() => validateMediaBackupEnvironment({ ...env, NEON_STORAGE_ENDPOINT: "https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech" }), /exact approved isolated staging branch/);
 });
 
 test("live restore runner requires a pinned manifest and independent overwrite confirmation", () => {
   const env = {
-    NEON_STORAGE_ENDPOINT: "https://staging.storage.example.test",
+    NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
     NEON_STORAGE_REGION: "us-east-2",
-    NEON_STORAGE_ACCESS_KEY_ID: "neon-access-key",
-    NEON_STORAGE_SECRET_ACCESS_KEY: "neon-secret-key",
+    NEON_STORAGE_ACCESS_KEY_ID: "nak_live_123456789",
+    NEON_STORAGE_SECRET_ACCESS_KEY: "nsk_live_123456789",
     NEON_STORAGE_BUCKET: "executive-visuals-media",
     R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
     R2_ACCESS_KEY_ID: "0123456789abcdef",
