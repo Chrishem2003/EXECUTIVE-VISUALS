@@ -152,7 +152,7 @@ export async function runNeonPitrBranchRehearsal({
     const parent = parentPayload?.branch;
     if (!parent || parent.id !== target.branchId || parent.name !== target.branchName ||
         parent.default !== true || parent.current_state !== "ready") {
-      throw new Error("PITR rehearsal parent is not the exact ready default staging branch.");
+      throw Object.assign(new Error("PITR rehearsal parent is not the exact ready default staging branch."), { code: "NEON_PITR_PARENT_NOT_READY" });
     }
     const retentionSeconds = Number(project.history_retention_seconds);
     const ageSeconds = Math.floor((startedAt.getTime() - Date.parse(target.timestamp)) / 1000);
