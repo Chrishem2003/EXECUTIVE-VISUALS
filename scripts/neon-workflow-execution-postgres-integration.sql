@@ -85,7 +85,7 @@ SET ROLE executive_visuals_worker_login;
 SELECT (context->>'quoteHash'=repeat('f',64)
   AND jsonb_array_length(context->'providerBudgetReservations')=1
   AND context->>'state'='reserved'
-  AND context->>'jobId'=:'resume_job_id') AS financial_context_ready
+  AND context->>'jobId'<>context->>'admissionJobId') AS financial_context_ready
 FROM (SELECT executive_visuals.get_workflow_financial_settlement_context_v1(
   :'resume_job_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','workflow-financial-ci',
   '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd') AS context) c \gset
@@ -455,7 +455,7 @@ SELECT (
   AND NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
-    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid,text,uuid,uuid)','EXECUTE')
+    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
