@@ -31,7 +31,7 @@ The worker remains default-off. Setting only the Aleph flag does not start it. B
 
 - Source video and keyframes are loaded only by owner/project-scoped private asset IDs through an authorization-checked internal asset lookup; the public asset projection continues to omit storage paths and bucket details.
 - The resolver probes source media before ephemeral upload. Aleph 2.0 inputs must be 2–30 seconds, no more than 30 FPS and no larger than 1080p.
-- At most five timestamped keyframes are accepted; their timestamps are converted from normalized plan positions to source-video seconds by the existing transformation executor.
+- At most five timestamped keyframes are accepted; their timestamps are converted from normalized plan positions to source-video seconds by the existing transformation executor. Generic reference-asset collections are rejected rather than silently ignored by this model adapter.
 - Provider output URLs are checked against the explicit host allowlist and downloaded to private storage; provider URLs are never persisted as user-facing asset URLs.
 - Publication re-reads the durable private asset metadata and verifies project scope, object path, byte count and SHA-256 against the physical Neon object before returning a private asset receipt.
 - Technical QA probes source and output and verifies duration, dimensions, frame rate and frame count. This is media-integrity QA, not a claim of semantic approval; visual/content review remains a separate product approval step.
