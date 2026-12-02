@@ -300,7 +300,7 @@ export async function runMediaOffsiteRestore({
     }
     if (backupReady.provider !== manifest.destination.provider || backupReady.bucket !== manifest.destination.bucket ||
         destinationReady.provider !== manifest.source.provider || destinationReady.bucket !== manifest.source.bucket) {
-      throw new Error("Restore provider and bucket identities do not match the signed-off backup manifest.");
+      throw Object.assign(new Error("Restore provider and bucket identities do not match the signed-off backup manifest."), { code: "MEDIA_RESTORE_IDENTITY_MISMATCH" });
     }
 
     // Phase 1: download and verify every backup object before making any destination change.
