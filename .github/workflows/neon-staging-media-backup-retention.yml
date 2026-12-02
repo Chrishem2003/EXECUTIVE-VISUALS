@@ -1,0 +1,81 @@
+name: Plan and prune expired media backups
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_run_retention_plan:
+        description: Approve a read-only retention plan for the dedicated private R2 backup bucket
+        required: true
+        type: boolean
+        default: false
+      confirm_backup_bucket_is_private:
+        description: Confirm the dedicated R2 bucket has no public r2.dev or custom-domain access
+        required: true
+        type: boolean
+        default: false
+      confirm_delete_expired_backup_objects:
+        description: Actually delete only unreferenced content objects and expired manifests (leave false for dry run)
+        required: true
+        type: boolean
+        default: false
+      minimum_age_days:
+        description: Minimum age before an unreferenced object or old manifest can be deleted
+        required: true
+        type: string
+        default: "30"
+      keep_latest_count:
+        description: Always retain at least this many most recent backup manifests
+        required: true
+        type: string
+        default: "7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-staging-media-offsite-backup
+  cancel-in-progress: false
+
+jobs:
+  retention:
+    if: inputs.confirm_run_retention_plan == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-234-media-backup-retention-pruning' || github.ref == 'refs/heads/main')
+    name: Plan or prune expired offsite media backups
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: staging
+    env:
+      MEDIA_BACKUP_RETENTION_ENABLED: "true"
+      MEDIA_BACKUP_RETENTION_CONFIRMATION: CREATE_READ_ONLY_RETENTION_PLAN
+      MEDIA_BACKUP_RETENTION_APPLY: \${{ inputs.confirm_delete_expired_backup_objects }}
+      MEDIA_BACKUP_RETENTION_DELETE_CONFIRMATION: \${{ inputs.confirm_delete_expired_backup_objects && 'DELETE_ONLY_UNREFERENCED_BACKUP_OBJECTS_AND_EXPIRED_MANIFESTS' || '' }}
+      MEDIA_BACKUP_RETENTION_MINIMUM_AGE_DAYS: \${{ inputs.minimum_age_days }}
+      MEDIA_BACKUP_RETENTION_KEEP_LATEST_COUNT: \${{ inputs.keep_latest_count }}
+      MEDIA_BACKUP_RETENTION_OUTPUT: reports/media-backup-retention.json
+      R2_ACCOUNT_ID: 73fcbb668f329e8ee333d6df4fdb078c
+      R2_BACKUP_BUCKET: executive-visuals-backups
+      R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: \${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
+      R2_ACCESS_KEY_ID: \${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - name: Check out reviewed Batch 234
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build retention plan or apply explicitly approved pruning
+        run: npm run prune:media-offsite-backups
+      - name: Upload retention plan and deletion evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-backup-retention-plan
+          path: reports/media-backup-retention.json
+          if-no-files-found: warn
+          retention-days: 30
