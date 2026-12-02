@@ -147,7 +147,7 @@ test("creates two no-compute branches and proves inherited objects, tombstones a
   assert.equal(report.status, "branchable_object_storage_recovery_passed");
   assert.equal(report.branchCountBefore, 2);
   assert.equal(report.branchCountAfterCleanup, 2);
-  assert.equal(report.computeEndpointsCreated, false);
+  assert.equal(report.unexpectedComputeEndpointsDetected, false);
   assert.equal(report.inheritedBucketVerified, true);
   assert.equal(report.inheritedObjectVerified, true);
   assert.equal(report.childTombstoneIsolated, true);
@@ -213,7 +213,7 @@ test("refuses to exceed the conservative ten-branch ceiling before creation", as
 test("fails closed if Neon unexpectedly creates a compute endpoint and cleans its branch", async () => {
   const h = fixture({ computeOnSeed: true });
   await assert.rejects(run({ fetchImpl: h.fetchImpl, storageFactory: h.storageFactory }), error => {
-    assert.equal(error.report.computeEndpointsCreated, true);
+    assert.equal(error.report.unexpectedComputeEndpointsDetected, true);
     assert.equal(error.report.cleanupConfirmed, true);
     return true;
   });
