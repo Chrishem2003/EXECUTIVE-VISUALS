@@ -44,3 +44,7 @@ The current sound-effects API exposes a `character-cost` response header. Batch 
 ## Validation required
 
 Run the focused Node tests for the workflow node executor and ElevenLabs adapter, the full server verification shard, and the repository CI suite. This PR is a stacked draft on the current durable-worker head and must be reviewed after PR #957 and its base chain.
+
+### Tenant identity hardening
+
+Private asset and provider operations now require valid owner and project UUIDs on both the claimed Neon queue job and immutable workflow run. The two pairs must match exactly. Missing context or any owner/project mismatch fails before asset lookup, provider reservation or object-storage access.
