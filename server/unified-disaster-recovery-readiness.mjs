@@ -40,6 +40,9 @@ export function buildUnifiedDisasterRecoveryReadinessReport({
   const gates = postgresReport.gates
     .filter(gate => gate?.code !== "OBJECT_STORAGE_OFF_PLATFORM_BACKUP_NOT_ASSESSED")
     .map(gate => ({ code: gate.code, severity: gate.severity }));
+  if (postgresReport.status === "blocked" && !gates.some(gate => gate.severity === "critical")) {
+    gates.push({ code: "POSTGRES_RECOVERY_READINESS_BLOCKED", severity: "critical" });
+  }
   if (mediaReport.status === "missing") {
     gates.push({ code: "OFFSITE_MEDIA_BACKUP_NOT_FOUND", severity: "critical" });
   } else if (mediaReport.status === "integrity_failure") {
