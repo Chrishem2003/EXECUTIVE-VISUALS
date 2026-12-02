@@ -519,8 +519,10 @@ export async function runMediaOffsiteRestore({
     if (!(completedAt instanceof Date) || !Number.isFinite(completedAt.getTime()) || completedAt.getTime() < startedAt.getTime()) {
       throw new Error("Media restore completion clock is invalid.");
     }
+    await persistJournal("verified");
     return Object.freeze({
       status: "verified",
+      restoreId, journalPath, journalSha256: journalReceipt?.sha256 || null,
       backupId: manifest.backupId,
       restoredObjectCount: committed.length,
       skippedExistingObjectCount: skippedExisting,
@@ -612,7 +614,7 @@ export async function recoverInterruptedMediaOffsiteRestore({
   journalStorage,
   destinationStorage,
   journalPath,
-  expectedJournalSha256,
+  expectedJournalSha256 = null,
   expectedManifestSha256 = null,
   now = () => new Date()
 } = {}) {
