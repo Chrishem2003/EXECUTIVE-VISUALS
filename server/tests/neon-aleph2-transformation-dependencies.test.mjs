@@ -24,7 +24,8 @@ const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",
  metadata:{provider:"runway",model:"aleph2",providerTaskId,outputIndex:0,validated:true}};
 function fixture({qaOutput,qaAudioCount=1}={}){
  const calls=[];
- const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;},\n  async softDelete({assetId}){calls.push(["delete",assetId]);return {id:assetId,deleted:true,storageRemoved:true,cleanupPending:false};}};
+ const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;},
+  async softDelete({assetId}){calls.push(["delete",assetId]);return {id:assetId,deleted:true,storageRemoved:true,cleanupPending:false};}};
  const sourceResolver={
   async prepare(input,context){calls.push(["prepare",input,context]);return{
    sourceVideo:{buffer:sourceBytes,filename:"source.mp4",mimeType:"video/mp4"},
