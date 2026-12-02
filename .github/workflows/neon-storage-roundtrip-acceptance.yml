@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   neon-storage-roundtrip:
-    if: inputs.confirm_isolated_staging_storage_acceptance == true
+    if: inputs.confirm_isolated_staging_storage_acceptance == true && github.ref == 'refs/heads/main'
     name: Verify exact isolated Neon private storage
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,8 +35,10 @@ jobs:
       NEON_STORAGE_INTEGRATION_ENABLED: "true"
       NEON_STORAGE_CONFIRMATION: RUN_ISOLATED_STAGING_STORAGE_ACCEPTANCE
     steps:
-      - name: Check out selected staging acceptance branch
+      - name: Check out reviewed default-branch acceptance code
         uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
