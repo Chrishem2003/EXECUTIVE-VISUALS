@@ -73,8 +73,8 @@ BEGIN
     OR v_capability IS NULL OR char_length(btrim(v_capability)) NOT BETWEEN 1 AND 120 THEN
     RAISE EXCEPTION 'WORKFLOW_USAGE_IDENTITY_INVALID' USING ERRCODE='22023';
   END IF;
-  IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_usage) k
-    WHERE k NOT IN ('provider','model','capability','promptTokens','completionTokens','totalTokens',
+  IF EXISTS(SELECT 1 FROM jsonb_object_keys(p_usage) AS usage_keys(key)
+    WHERE usage_keys.key NOT IN ('provider','model','capability','promptTokens','completionTokens','totalTokens',
       'inputCharacters','outputCharacters','durationMs','estimatedCostMicros','currency','pricingRevision','evidence')) THEN
     RAISE EXCEPTION 'WORKFLOW_USAGE_FIELD_NOT_ALLOWED' USING ERRCODE='22023';
   END IF;
