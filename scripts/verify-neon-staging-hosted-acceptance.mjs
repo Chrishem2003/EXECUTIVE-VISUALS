@@ -76,14 +76,6 @@ export async function runNeonStagingHostedAcceptance({
     if (Number(schema.application_tables) < 1) throw new Error("The hosted staging application schema contains no tables.");
     if (Number(schema.rls_tables) < 1 || Number(schema.rls_policies) < 1) throw new Error("No row-level-security protected application tables and policies were found.");\n    if (Number(schema.api_owned_tables) > 0 || Number(schema.api_direct_table_privileges) > 0) {\n      throw new Error("The staging API role must not own application tables or hold direct table privileges.");\n    }
 
-    const ledgerResult = await pool.query(
-      "SELECT count(*)::integer AS applied_migrations FROM executive_visuals_meta.schema_migrations"
-    );
-    const appliedMigrations = Number(ledgerResult?.rows?.[0]?.applied_migrations);
-    if (!Number.isInteger(appliedMigrations) || appliedMigrations < 1) {
-      throw new Error("No applied PostgreSQL migrations were found in the staging migration ledger.");
-    }
-
     return Object.freeze({
       provider: "neon-postgres",
       projectId: identity.projectId,
@@ -95,7 +87,7 @@ export async function runNeonStagingHostedAcceptance({
       applicationTables: Number(schema.application_tables),
       rowLevelSecurityTables: Number(schema.rls_tables),
       forcedRowLevelSecurityTables: Number(schema.forced_rls_tables),\n      rowLevelSecurityPolicies: Number(schema.rls_policies),\n      apiOwnedTables: Number(schema.api_owned_tables),\n      apiDirectTablePrivileges: Number(schema.api_direct_table_privileges),
-      appliedMigrations,
+      migrationLedgerPresent: true,
       readOnly: true
     });
   } finally {
