@@ -4,6 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { validateMediaBackupEnvironment } from "../../scripts/run-neon-media-offsite-backup.mjs";
+import { validateMediaRestoreEnvironment } from "../../scripts/restore-neon-media-offsite-backup.mjs";
 import {
   readMediaBackupManifest,
   runMediaOffsiteBackup,
@@ -207,4 +209,56 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.match(workflow, /feat\/batch-232-independent-media-backup/);
+});
+
+
+test("live backup runner requires exact staging source, dedicated private R2 bucket and explicit confirmation", () => {
+  const env = {
+    NEON_STORAGE_ENDPOINT: "https://staging.storage.example.test",
+    NEON_STORAGE_REGION: "us-east-2",
+    NEON_STORAGE_ACCESS_KEY_ID: "neon-access-key",
+    NEON_STORAGE_SECRET_ACCESS_KEY: "neon-secret-key",
+    NEON_STORAGE_BUCKET: "executive-visuals-media",
+    R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+    R2_ACCESS_KEY_ID: "0123456789abcdef",
+    R2_SECRET_ACCESS_KEY: "s".repeat(40),
+    R2_BACKUP_BUCKET: "executive-visuals-backups",
+    R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
+    MEDIA_OFFSITE_BACKUP_ENABLED: "true",
+    MEDIA_OFFSITE_BACKUP_CONFIRMATION: "COPY_STAGING_MEDIA_TO_INDEPENDENT_PRIVATE_R2_BUCKET"
+  };
+  assert.equal(validateMediaBackupEnvironment(env), true);
+  assert.throws(() => validateMediaBackupEnvironment({ ...env, MEDIA_OFFSITE_BACKUP_ENABLED: "false" }), /explicit staging copy confirmation/);
+  assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET: "executive-visuals-media" }), /bucket identities/);
+  assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /bucket identities/);
+});
+
+test("live restore runner requires a pinned manifest and independent overwrite confirmation", () => {
+  const env = {
+    NEON_STORAGE_ENDPOINT: "https://staging.storage.example.test",
+    NEON_STORAGE_REGION: "us-east-2",
+    NEON_STORAGE_ACCESS_KEY_ID: "neon-access-key",
+    NEON_STORAGE_SECRET_ACCESS_KEY: "neon-secret-key",
+    NEON_STORAGE_BUCKET: "executive-visuals-media",
+    R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+    R2_ACCESS_KEY_ID: "0123456789abcdef",
+    R2_SECRET_ACCESS_KEY: "s".repeat(40),
+    R2_BACKUP_BUCKET: "executive-visuals-backups",
+    R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
+    MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: randomUUID() + "/" + randomUUID() + "/manifest.json",
+    MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: "a".repeat(64),
+    MEDIA_OFFSITE_RESTORE_ENABLED: "true",
+    MEDIA_OFFSITE_RESTORE_CONFIRMATION: "RESTORE_VERIFIED_MEDIA_TO_ISOLATED_STAGING_BUCKET",
+    MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "false"
+  };
+  assert.equal(validateMediaRestoreEnvironment(env), true);
+  assert.throws(() => validateMediaRestoreEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_ENABLED: "false" }), /explicit isolated staging restore confirmation/);
+  assert.throws(() => validateMediaRestoreEnvironment({
+    ...env, MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "true"
+  }), /separate explicit confirmation/);
+  assert.equal(validateMediaRestoreEnvironment({
+    ...env,
+    MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "true",
+    MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION: "OVERWRITE_EXISTING_STAGING_MEDIA_WITH_VERIFIED_BACKUP"
+  }), true);
 });
