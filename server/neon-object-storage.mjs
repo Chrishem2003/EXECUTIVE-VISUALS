@@ -257,6 +257,21 @@ export function createNeonObjectStorage({
       return { bucket: bucketName, path, size: file.size, sha256: file.sha256, contentType };
     },
 
+    async headObject(path) {
+      const response = await request("HEAD", objectPath(path), { acceptNotFound: true });
+      if (response.status === 404) return { exists: false };
+      const rawSize = response.headers?.get?.("content-length");
+      const size = rawSize === null || rawSize === undefined ? null : Number(rawSize);
+      if (size !== null && (!Number.isSafeInteger(size) || size < 0 || size > maxBytes)) {
+        throw new Error("Neon object HEAD returned an invalid size.");
+      }
+      return {
+        exists: true,
+        size,
+        contentType: String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase() || null
+      };
+    },
+
     async listObjects({ maxObjects = 10000, signal = null } = {}) {
       if (!Number.isInteger(maxObjects) || maxObjects < 1 || maxObjects > 10000) {
         throw new Error("Neon object inventory limit must be between 1 and 10000.");
