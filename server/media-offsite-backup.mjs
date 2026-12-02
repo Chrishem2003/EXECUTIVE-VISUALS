@@ -328,13 +328,17 @@ export async function runMediaOffsiteRestore({
         originalSize: null,
         originalSha256: null,
         originalContentType: null,
+        originalEtag: null,
         action: "write"
       };
       if (record.originalExists) {
         try {
-          await destinationStorage.verifyObject(item.sourcePath, {
+          const existingVerified = await destinationStorage.verifyObject(item.sourcePath, {
             expectedSize: item.size, expectedSha256: item.sha256, contentType: item.contentType, signal
           });
+          if (existingVerified.size !== item.size) throw Object.assign(new Error("Existing destination size differs from the backup."), { code: "MEDIA_RESTORE_TARGET_SIZE_MISMATCH" });
+          if (existingVerified.sha256 !== item.sha256) throw Object.assign(new Error("Existing destination checksum differs from the backup."), { code: "MEDIA_RESTORE_TARGET_SHA256_MISMATCH" });
+          if (existingVerified.contentType !== item.contentType) throw Object.assign(new Error("Existing destination media type differs from the backup."), { code: "MEDIA_RESTORE_TARGET_MEDIA_TYPE_MISMATCH" });
           record.action = "skip";
           skippedExisting += 1;
           staged.push(record);
@@ -366,6 +370,7 @@ export async function runMediaOffsiteRestore({
         record.originalSize = originalBytes.length;
         record.originalSha256 = originalSha256;
         record.originalContentType = originalDownload.contentType;
+        record.originalEtag = existing.etag;
       }
       staged.push(record);
     }
@@ -375,6 +380,14 @@ export async function runMediaOffsiteRestore({
     for (const record of staged) {
       if (record.action === "skip") continue;
       if (signal?.aborted) throw Object.assign(new Error("Media restore was cancelled during publication."), { code: "MEDIA_RESTORE_ABORTED" });
+      const currentTarget = await destinationStorage.headObject(record.sourcePath);
+      if (record.originalExists) {
+        if (currentTarget?.exists !== true || currentTarget.size !== record.originalSize || currentTarget.etag !== record.originalEtag) {
+          throw Object.assign(new Error("Destination object changed after restore preflight; publication was stopped."), { code: "MEDIA_RESTORE_TARGET_CHANGED_BEFORE_WRITE" });
+        }
+      } else if (currentTarget?.exists === true) {
+        throw Object.assign(new Error("Destination object appeared after restore preflight; publication was stopped."), { code: "MEDIA_RESTORE_TARGET_CONFLICT" });
+      }
       committed.push(record);
       await destinationStorage.uploadFile(record.sourcePath, record.backupPath, record.contentType, { signal });
       const verified = await destinationStorage.verifyObject(record.sourcePath, {
