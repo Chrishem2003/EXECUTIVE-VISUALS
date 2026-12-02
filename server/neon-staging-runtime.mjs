@@ -35,6 +35,7 @@ export async function createNeonStagingRuntime({
   workerProcessOptions = {},
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
+  workspaceDocuments = null,
   workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
@@ -98,11 +99,11 @@ export async function createNeonStagingRuntime({
       : null;
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
-      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage, workspaceDocuments });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
+        env, queue, repository: workflowExecutions, storage, workspaceDocuments, workerAdapters, workerId, quoteCustomerCredits,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, batch178Repositories, workflowAssets
       });
@@ -132,6 +133,8 @@ export async function createNeonStagingRuntime({
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness()
       ]);
+      const workspaceContextReady = typeof workspaceDocuments?.getWorkspaceDocument === "function" &&
+        workflowAssetStatus.ready === true && typeof storage?.verifyObject === "function";
       return Object.freeze({
         backend: "neon-postgres",
         branch: stagingBranchName,
@@ -155,10 +158,11 @@ export async function createNeonStagingRuntime({
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           usageLedgerReady: workflowExecutionStatus.usageLedgerReady === true,
+          workspaceContextReady,
           runtimeReady: workflowExecutionStatus.usageLedgerReady === true &&
             Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
           dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
-            workflowExecutionStatus.usageLedgerReady === true &&
+            workflowExecutionStatus.usageLedgerReady === true && workspaceContextReady &&
             Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
           roleKind: workflowExecutionStatus.roleKind,
           blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
@@ -172,7 +176,8 @@ export async function createNeonStagingRuntime({
               ...(workflowExecutionStatus.usageLedgerReady === true ? [] : ["WORKFLOW_USAGE_LEDGER_NOT_READY"]),
               ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
               ...((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true" ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
-              "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
+              ...(workspaceContextReady ? [] : ["SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED"]),
+              "WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
               ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?[]:["NEON_WORKFLOW_DISPATCH_DISABLED"])]),
           repository: workflowExecutionStatus,
           assets: workflowAssetStatus
