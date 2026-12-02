@@ -177,10 +177,10 @@ test("rejects unsupported R2 download metadata and unsafe download paths", async
 test("lists existing R2 backup objects through signed paginated inventory requests", async () => {
   const calls = [];
   const first = '<ListBucketResult><IsTruncated>true</IsTruncated>' +
-    '<Contents><Key>' + owner + '%2F' + asset + '%2F' + 'a'.repeat(64) + '%2Fmaster.mp4</Key><Size>5</Size><ETag>"etag-1"</ETag></Contents>' +
+    '<Contents><Key>' + owner + '/' + asset + '/' + 'a'.repeat(64) + '%2Fmaster.mp4</Key><Size>5</Size><ETag>"etag-1"</ETag></Contents>' +
     '<NextContinuationToken>next-page</NextContinuationToken></ListBucketResult>';
   const second = '<ListBucketResult><IsTruncated>false</IsTruncated>' +
-    '<Contents><Key>' + owner + '%2F' + asset + '%2F' + 'b'.repeat(64) + '%2Fthumb.jpg</Key><Size>7</Size></Contents></ListBucketResult>';
+    '<Contents><Key>' + owner + '/' + asset + '/' + 'b'.repeat(64) + '%2Fthumb.jpg</Key><Size>7</Size></Contents></ListBucketResult>';
   const storage = createCloudflareR2Storage({
     ...config,
     fetchImpl: async (url, options) => {
