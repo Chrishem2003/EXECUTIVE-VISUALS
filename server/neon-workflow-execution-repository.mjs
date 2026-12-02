@@ -119,6 +119,19 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       }
       return Object.freeze({jobId:row.job_id,status:row.status,replayed:row.replayed});
     },
+    async getFinancialQuote({runId,ownerId}={}){
+      requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");
+      const result=await query("select executive_visuals.get_workflow_financial_quote_v1($1::uuid,$2::uuid) as quote",[runId,ownerId]);
+      const quote=result.rows?.[0]?.quote;
+      if(quote===null||quote===undefined)return null;
+      if(!object(quote)||quote.runId!==runId||quote.ownerId!==ownerId||!HASH.test(String(quote.quoteHash||""))||
+        !HASH.test(String(quote.snapshotHash||""))||!object(quote.quoteSnapshot)||
+        !Number.isSafeInteger(Number(quote.reservedCredits))||!Number.isSafeInteger(Number(quote.providerReservationCount))||
+        !Number.isFinite(Number(quote.availableCredits))||!['reserved','settled','released'].includes(quote.state)){
+        throw fail("Neon workflow financial quote lookup returned an invalid receipt.","NEON_WORKFLOW_INVALID_FINANCIAL_QUOTE");
+      }
+      return Object.freeze(quote);
+    },
     async getFinancialSettlementContext({jobId,ownerId,workerId,leaseToken,runId}={}){
       requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);
       const result=await query("select executive_visuals.get_workflow_financial_settlement_context_v1($1::uuid,$2,$3::uuid,$4::uuid) as context",[ownerId,workerId,leaseToken,runId]);
