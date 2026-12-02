@@ -97,7 +97,7 @@ export function createNeonWorkflowWorker({
   ])for(const method of methods)if(typeof service?.[method]!=="function")throw new Error("Neon workflow worker requires "+name+"."+method+".");
   if(typeof authorizeJob!=="function"||typeof executeNode!=="function")throw new Error("Neon workflow worker requires project authorization and a registered node executor.");
   if(resolveFinancialSettlement!==null&&typeof resolveFinancialSettlement!=="function")throw new Error("Workflow financial settlement resolver must be a function.");
-  if(resolveFinancialSettlement!==null&&typeof repository.finalizeFinancials!=="function")throw new Error("Workflow financial settlement repository is required when a settlement resolver is configured.");
+  if(resolveFinancialSettlement!==null&&(typeof repository.finalizeFinancials!=="function"||typeof repository.getFinancialSettlementContext!=="function"))throw new Error("Workflow financial settlement repository is required when a settlement resolver is configured.");
   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow worker lease duration is outside supported bounds.");
   if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)throw new Error("Workflow worker heartbeat interval must be shorter than its lease.");
 
@@ -142,8 +142,10 @@ export function createNeonWorkflowWorker({
       if(typeof resolveFinancialSettlement!=="function"){
         return repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status,error});
       }
+      const financialContext=await repository.getFinancialSettlementContext({runId:execution.run.id,ownerId:job.owner_id});
+      if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow financial reservation context is unavailable or no longer active.","WORKFLOW_FINANCIAL_CONTEXT_UNAVAILABLE");
       const financial=await resolveFinancialSettlement({
-        run:execution.run,job,outputs:Object.freeze(Object.fromEntries(outputs)),
+        run:execution.run,job,financialContext,outputs:Object.freeze(Object.fromEntries(outputs)),
         checkpoints:Object.freeze([...checkpoints.values()]),status,output,error
       });
       if(!object(financial)||!Number.isSafeInteger(financial.actualCredits)||!Array.isArray(financial.providerEvidence)){
