@@ -54,7 +54,7 @@ function requiredEstimate(value){
   if(!object(value))throw blocked("Audio provider nodes require an approved, versioned cost estimate.","WORKFLOW_AUDIO_ESTIMATE_REQUIRED");
   return value;
 }
-async function readWorkspaceDocument(workspaceDocuments,ownerId,projectId){
+async function readWorkspaceDocument(workspaceDocuments,ownerId,projectId,expectedRevision=null){
   if(typeof workspaceDocuments?.getWorkspaceDocument!=="function"){
     throw blocked("Durable Supabase workspace context is not configured for this Neon worker.","WORKFLOW_WORKSPACE_ADAPTER_NOT_READY");
   }
@@ -64,6 +64,10 @@ async function readWorkspaceDocument(workspaceDocuments,ownerId,projectId){
   if(!result||result.projectId!==projectId||!object(result.document)||
      !Number.isInteger(result.revision)||result.revision<0){
     throw blocked("Workspace context is missing, malformed or outside the claimed project scope.","WORKFLOW_WORKSPACE_SCOPE_INVALID");
+  }
+  if(expectedRevision!==null&&expectedRevision!==undefined&&
+     (!Number.isInteger(expectedRevision)||expectedRevision<0||result.revision!==expectedRevision)){
+    throw blocked("Project workspace changed after this immutable workflow run was created. Start a new run to use the current workspace revision.","WORKFLOW_WORKSPACE_REVISION_MISMATCH");
   }
   return result;
 }
@@ -148,7 +152,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       output=condition?{true:payload}:{false:payload};
     }else if(node.kind==="knowledge.search"){
       const {ownerId,projectId}=workflowScope(job,run);
-      const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId);
+      const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId,run?.snapshot?.workspaceContext?.revision??null);
       const query=String(values.query??values.text??values.input??config.query??"");
       const result=searchProjectKnowledge(workspace.document,query,{limit:config.limit??10});
       output=outputFor(node,result);
