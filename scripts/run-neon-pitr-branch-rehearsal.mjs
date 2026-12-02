@@ -216,7 +216,12 @@ export async function runNeonPitrBranchRehearsal({
         if (!item || item.id !== createdBranch.id || item.name !== branchName || item.parent_id !== target.branchId) {
           throw new Error("PITR cleanup refused because the branch identity or parent could not be verified.");
         }
-        await request("DELETE", projectPath + "/branches/" + encodeURIComponent(createdBranch.id), null, "disposable branch cleanup");
+        let deleteResponseError = null;
+        try {
+          await request("DELETE", projectPath + "/branches/" + encodeURIComponent(createdBranch.id), null, "disposable branch cleanup");
+        } catch (error) {
+          deleteResponseError = error;
+        }
         const cleanupDeadline = Date.now() + maxWaitMs;
         while (true) {
           const list = await request("GET", projectPath + "/branches", null, "cleanup confirmation");
@@ -226,6 +231,7 @@ export async function runNeonPitrBranchRehearsal({
             report.branchDeleted = true;
             break;
           }
+          if (deleteResponseError) throw deleteResponseError;
           if (Date.now() >= cleanupDeadline) {
             throw new Error("PITR disposable branch deletion remains pending after the cleanup timeout.");
           }
