@@ -570,6 +570,144 @@ export async function runMediaOffsiteRestore({
   }
 }
 
+
+export async function recoverInterruptedMediaOffsiteRestore({
+  journalStorage,
+  destinationStorage,
+  journalPath,
+  expectedJournalSha256,
+  expectedManifestSha256 = null,
+  now = () => new Date()
+} = {}) {
+  restoreJournalAdapter(journalStorage);
+  validateAdapter(destinationStorage, ["headObject", "uploadFile", "downloadFile", "verifyObject", "remove"], "Restore destination");
+  if (typeof journalPath !== "string" || !SHA256.test(String(expectedJournalSha256 || ""))) {
+    throw Object.assign(new Error("Recovery requires the exact journal path and SHA-256 receipt."), { code: "MEDIA_RESTORE_JOURNAL_RECEIPT_REQUIRED" });
+  }
+  const tempDir = await mkdtemp(join(tmpdir(), "ev-media-restore-recovery-"));
+  const localJournal = join(tempDir, "journal.json");
+  const startedAt = now();
+  try {
+    const downloaded = await journalStorage.downloadFile(journalPath, localJournal);
+    const bytes = await readFile(localJournal);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    if (downloaded?.size !== bytes.length || downloaded?.sha256 !== digest || digest !== expectedJournalSha256.toLowerCase()) {
+      throw Object.assign(new Error("Restore recovery journal failed exact SHA-256 verification."), { code: "MEDIA_RESTORE_JOURNAL_CHECKSUM_INVALID" });
+    }
+    const journal = JSON.parse(bytes.toString("utf8"));
+    if (!journal || journal.schemaVersion !== 1 || journal.type !== "executive-visuals-media-restore-journal" ||
+        !UUID.test(String(journal.restoreId || "")) || !UUID.test(String(journal.backupId || "")) ||
+        restoreJournalPath(journal.restoreId, journal.backupId) !== journalPath ||
+        !Array.isArray(journal.entries) || journal.entries.length > MAX_OBJECTS ||
+        !journal.backup?.provider || !journal.backup?.bucket || !journal.destination?.provider || !journal.destination?.bucket ||
+        (expectedManifestSha256 !== null && journal.manifestSha256 !== String(expectedManifestSha256).toLowerCase())) {
+      throw Object.assign(new Error("Restore recovery journal schema, identity or manifest binding is invalid."), { code: "MEDIA_RESTORE_JOURNAL_INVALID" });
+    }
+    if (journalStorage.bucket !== journal.backup.bucket || journalStorage.provider !== journal.backup.provider ||
+        destinationStorage.bucket !== journal.destination.bucket || destinationStorage.provider !== journal.destination.provider) {
+      throw Object.assign(new Error("Recovery storage identities do not match the durable restore journal."), { code: "MEDIA_RESTORE_JOURNAL_IDENTITY_MISMATCH" });
+    }
+    if (["verified", "failed_rolled_back", "recovered_rollback"].includes(journal.status)) {
+      return Object.freeze({ status: "already_terminal", restoreId: journal.restoreId, journalPath, journalSha256: digest,
+        recoveredEntryCount: 0, elapsedSeconds: 0 });
+    }
+    if (!["prepared", "publishing", "rolling_back", "rollback_unconfirmed"].includes(journal.status)) {
+      throw Object.assign(new Error("Restore journal is not in a recoverable interrupted state."), { code: "MEDIA_RESTORE_JOURNAL_STATE_INVALID" });
+    }
+    const ready = await destinationStorage.checkReadiness();
+    if (ready?.ready !== true || ready.storage !== "private" || ready.provider !== journal.destination.provider ||
+        ready.bucket !== journal.destination.bucket) {
+      throw Object.assign(new Error("Recovery destination is not the exact private destination recorded in the journal."), { code: "MEDIA_RESTORE_JOURNAL_DESTINATION_NOT_READY" });
+    }
+    const persist = async status => {
+      journal.status = status;
+      journal.updatedAt = now().toISOString();
+      return persistRestoreJournal(journalStorage, journalPath, journal);
+    };
+    await persist("rolling_back");
+    let recoveredEntryCount = 0;
+    for (const entry of [...journal.entries].reverse()) {
+      if (!["write_intent", "write_verified", "rollback_unconfirmed"].includes(entry.state)) continue;
+      if (typeof entry.sourcePath !== "string" || typeof entry.backupPath !== "string" ||
+          !Number.isSafeInteger(entry.size) || entry.size < 1 || !SHA256.test(String(entry.sha256 || "")) ||
+          typeof entry.contentType !== "string") {
+        throw Object.assign(new Error("Restore recovery entry is invalid."), { code: "MEDIA_RESTORE_JOURNAL_ENTRY_INVALID" });
+      }
+      const current = await destinationStorage.headObject(entry.sourcePath);
+      const currentMatches = async (size, sha256, contentType) => {
+        if (current?.exists !== true) return false;
+        try {
+          const receipt = await destinationStorage.verifyObject(entry.sourcePath, {
+            expectedSize: size, expectedSha256: sha256, contentType
+          });
+          return receipt?.size === size && receipt?.sha256 === sha256 && receipt?.contentType === contentType;
+        } catch (error) {
+          const mismatch = /(?:_SIZE_MISMATCH|_SHA256_MISMATCH|_MEDIA_TYPE_MISMATCH|^TEST_CHECKSUM_MISMATCH$)/.test(String(error?.code || ""));
+          if (mismatch) return false;
+          throw error;
+        }
+      };
+      const targetIsNew = await currentMatches(entry.size, entry.sha256, entry.contentType);
+      if (entry.originalExists === true) {
+        const originalMatches = await currentMatches(entry.originalSize, entry.originalSha256, entry.originalContentType);
+        if (!originalMatches) {
+          if (current?.exists === true && !targetIsNew) {
+            throw Object.assign(new Error("Recovery found a destination object matching neither the original snapshot nor the attempted restore; refusing to overwrite it."), { code: "MEDIA_RESTORE_RECOVERY_TARGET_CONFLICT" });
+          }
+          if (!entry.originalSnapshotPath || !Number.isSafeInteger(entry.originalSize) ||
+              !SHA256.test(String(entry.originalSha256 || "")) || typeof entry.originalContentType !== "string") {
+            throw Object.assign(new Error("Recovery is missing a verified original-object snapshot."), { code: "MEDIA_RESTORE_RECOVERY_SNAPSHOT_MISSING" });
+          }
+          const snapshotPath = join(tempDir, "original-" + String(entry.index).padStart(8, "0") + ".blob");
+          const snapshot = await journalStorage.downloadFile(entry.originalSnapshotPath, snapshotPath);
+          const snapshotBytes = await readFile(snapshotPath);
+          const snapshotSha = createHash("sha256").update(snapshotBytes).digest("hex");
+          if (snapshot?.size !== entry.originalSize || snapshot?.sha256 !== entry.originalSha256 ||
+              snapshotBytes.length !== entry.originalSize || snapshotSha !== entry.originalSha256 ||
+              snapshot?.contentType !== entry.originalContentType) {
+            throw Object.assign(new Error("Durable original-object snapshot failed recovery verification."), { code: "MEDIA_RESTORE_RECOVERY_SNAPSHOT_INVALID" });
+          }
+          await destinationStorage.uploadFile(entry.sourcePath, snapshotPath, entry.originalContentType);
+          const restored = await destinationStorage.verifyObject(entry.sourcePath, {
+            expectedSize: entry.originalSize, expectedSha256: entry.originalSha256, contentType: entry.originalContentType
+          });
+          if (restored?.size !== entry.originalSize || restored?.sha256 !== entry.originalSha256 ||
+              restored?.contentType !== entry.originalContentType) {
+            throw Object.assign(new Error("Original destination object could not be re-established and verified."), { code: "MEDIA_RESTORE_RECOVERY_ROLLBACK_FAILED" });
+          }
+        }
+      } else if (entry.originalExists === false) {
+        if (current?.exists === true) {
+          if (!targetIsNew) {
+            throw Object.assign(new Error("Recovery found an unexpected destination object; refusing to delete it."), { code: "MEDIA_RESTORE_RECOVERY_TARGET_CONFLICT" });
+          }
+          await destinationStorage.remove(entry.sourcePath);
+          const afterRemoval = await destinationStorage.headObject(entry.sourcePath);
+          if (afterRemoval?.exists === true) {
+            throw Object.assign(new Error("Recovery could not confirm removal of a newly created restore object."), { code: "MEDIA_RESTORE_RECOVERY_REMOVE_UNCONFIRMED" });
+          }
+        }
+      } else {
+        throw Object.assign(new Error("Restore journal omitted the original destination state."), { code: "MEDIA_RESTORE_JOURNAL_ENTRY_INVALID" });
+      }
+      entry.state = "rolled_back";
+      await persist("rolling_back");
+      recoveredEntryCount += 1;
+    }
+    const finished = now();
+    if (!(finished instanceof Date) || !Number.isFinite(finished.getTime()) || finished.getTime() < startedAt.getTime()) {
+      throw new Error("Restore recovery completion clock is invalid.");
+    }
+    const receipt = await persist("recovered_rollback");
+    return Object.freeze({ status: "recovered_rollback", restoreId: journal.restoreId, journalPath,
+      journalSha256: receipt.sha256, recoveredEntryCount, elapsedSeconds: Number(((finished.getTime() - startedAt.getTime()) / 1000).toFixed(3)) });
+  } catch (error) {
+    throw error;
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
 export async function readMediaBackupManifest({ backupStorage, manifestPath, expectedSha256 } = {}) {
   validateAdapter(backupStorage, ["downloadFile"], "Backup");
   if (typeof manifestPath !== "string" || !SHA256.test(String(expectedSha256 || ""))) {
