@@ -75,12 +75,12 @@ Use a Cloudflare S3 token scoped to Object Read & Write on the dedicated backup 
 Backup:
 1. Confirm the dedicated private R2 bucket exists and the protected staging secrets are configured.
 2. Review the connected R2 usage and the size of the Neon staging media inventory.
-3. Dispatch `Neon staging media offsite backup` from the reviewed Batch 232 branch.
+3. Dispatch `Neon staging media offsite backup` from the reviewed Batch 232 branch while this PR is under review, or from `main` after the PR has been merged.
 4. Leave the confirmation unchecked until the owner approves the staging media copy.
 5. Review the receipt and retain its `manifestPath` and `manifestSha256`.
 
 Restore:
-1. Dispatch `Restore verified R2 media backup to Neon staging` from the reviewed Batch 232 branch.
+1. Dispatch `Restore verified R2 media backup to Neon staging` from the reviewed Batch 232 branch while this PR is under review, or from `main` after the PR has been merged.
 2. Supply the exact manifest path and SHA-256 from a successful backup receipt.
 3. Confirm the staging restore.
 4. Leave `allow_overwrite_existing_staging_media` false for normal recovery. Existing matching objects are skipped; conflicting objects cause a safe failure.
