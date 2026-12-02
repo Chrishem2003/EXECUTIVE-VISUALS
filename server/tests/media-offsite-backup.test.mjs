@@ -712,6 +712,14 @@ test("blocks restore writes when offsite journal reserve exceeds the configured 
   assert.equal(source.objects.size, 0);
 });
 
+test("interrupted recovery workflow carries an optional coordinated recovery-point UUID", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/recover-neon-staging-media-offsite-restore.yml", import.meta.url), "utf8");
+  assert.match(workflow, /expected_recovery_point_id:/);
+  assert.match(workflow, /MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID:/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
+});
+
 test("interrupted restore recovery requires the exact private staging and offsite journal receipts", () => {
   const env = {
     NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.hidden-boat-85273783.us-east-2.aws.neon.tech", NEON_STORAGE_REGION: "us-east-2",
@@ -729,6 +737,8 @@ test("interrupted restore recovery requires the exact private staging and offsit
   };
   assert.equal(validateMediaRestoreRecoveryEnvironment(env), true);
   assert.equal(validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "" }), true);
+  assert.equal(validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID: randomUUID() }), true);
+  assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID: "bad" }), /Expected coordinated recovery point ID must be a UUID/);
   assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_RECOVERY_ENABLED: "false" }),
     /explicit isolated staging confirmation/);
   assert.throws(() => validateMediaRestoreRecoveryEnvironment({ ...env, MEDIA_OFFSITE_RESTORE_JOURNAL_SHA256: "bad" }),
