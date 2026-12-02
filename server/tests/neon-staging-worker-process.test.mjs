@@ -174,6 +174,7 @@ test("injects the authorized Supabase workspace repository into the dedicated Ne
   createWorkflowNodeExecutor:async context=>{factoryContext=context;return async()=>({ok:true});},
   async createRuntime(args){received=args;return runtime;}});
  assert.equal(typeof received.workspaceDocuments.getWorkspaceDocument,"function");
+ assert.equal(received.workspaceDocuments.saveWorkspaceDocument,undefined,"the worker receives a read-only workspace context contract");
  const execute=await received.createWorkflowNodeExecutor({queue:{},repository:{},storage:provider.storage,workspaceDocuments:received.workspaceDocuments});
  assert.equal(typeof execute,"function");
  assert.equal(factoryContext.workspaceDocuments,received.workspaceDocuments);
