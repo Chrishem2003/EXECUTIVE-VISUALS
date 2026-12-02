@@ -74,7 +74,10 @@ export async function runNeonStagingHostedAcceptance({
     if (!schema?.application_schema_exists) throw new Error("The executive_visuals application schema is missing.");
     if (!schema?.migration_ledger_exists) throw new Error("The durable PostgreSQL migration ledger is missing.");
     if (Number(schema.application_tables) < 1) throw new Error("The hosted staging application schema contains no tables.");
-    if (Number(schema.rls_tables) < 1 || Number(schema.rls_policies) < 1) throw new Error("No row-level-security protected application tables and policies were found.");\n    if (Number(schema.api_owned_tables) > 0 || Number(schema.api_direct_table_privileges) > 0) {\n      throw new Error("The staging API role must not own application tables or hold direct table privileges.");\n    }
+    if (Number(schema.rls_tables) < 1 || Number(schema.rls_policies) < 1) throw new Error("No row-level-security protected application tables and policies were found.");
+    if (Number(schema.api_owned_tables) > 0 || Number(schema.api_direct_table_privileges) > 0) {
+      throw new Error("The staging API role must not own application tables or hold direct table privileges.");
+    }
 
     return Object.freeze({
       provider: "neon-postgres",
@@ -86,7 +89,10 @@ export async function runNeonStagingHostedAcceptance({
       postgresMajor: Math.floor(Number(actual.server_version_num) / 10000),
       applicationTables: Number(schema.application_tables),
       rowLevelSecurityTables: Number(schema.rls_tables),
-      forcedRowLevelSecurityTables: Number(schema.forced_rls_tables),\n      rowLevelSecurityPolicies: Number(schema.rls_policies),\n      apiOwnedTables: Number(schema.api_owned_tables),\n      apiDirectTablePrivileges: Number(schema.api_direct_table_privileges),
+      forcedRowLevelSecurityTables: Number(schema.forced_rls_tables),
+      rowLevelSecurityPolicies: Number(schema.rls_policies),
+      apiOwnedTables: Number(schema.api_owned_tables),
+      apiDirectTablePrivileges: Number(schema.api_direct_table_privileges),
       migrationLedgerPresent: true,
       readOnly: true
     });
