@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,registerError=null,jobs=null,branch="executive-visuals-staging",cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,workflowExecutionApplication=null,registerError=null,jobs=null,branch="executive-visuals-staging",cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -26,7 +26,7 @@ function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,re
     {jobId:job,shotIndex:0,status:"queued"},
     {jobId:"523e4567-e89b-42d3-a456-426614174000",shotIndex:1,status:"queued"}
   ];
-  const runtime={backend:"neon-postgres",branch,
+  const runtime={backend:"neon-postgres",branch,workflowExecutionApplication,
    queue:{
     async getOwnedJob(id,ownerId){calls.push(["getOwnedJob",id,ownerId]);return id===job&&ownerId===owner?{id,ownerId,projectId:project,jobType:"video.generate",status:jobStatus}:null;},
     async cancelQueuedVideoJob(id,ownerId){calls.push(["cancelQueuedVideoJob",id,ownerId]);return cancelReceipt;}
@@ -191,4 +191,10 @@ test("awaits canonical asynchronous project membership before queued cancellatio
  assert.equal(result.status,200);
  assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
  assert.ok(f.calls.some(x=>x[0]==="cancelQueuedVideoJob"));
+});
+
+test("reuses the single workflow application composed by the isolated runtime",async()=>{
+ const workflowExecutionApplication=Object.freeze({create:async()=>({status:202,body:{runId:"workflow-run"}})});
+ const f=fixture({workflowExecutionApplication});
+ assert.equal(f.dispatch.workflowExecutions,workflowExecutionApplication);
 });
