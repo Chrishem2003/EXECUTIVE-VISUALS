@@ -1,12 +1,34 @@
 \set ON_ERROR_STOP on
 
-SELECT * FROM executive_visuals.create_workflow_execution_v1(
+SELECT executive_visuals.grant_generation_credits_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10000,'workflow-ci-credit-seed',
+  '{"source":"disposable-postgres-integration"}'::jsonb
+);
+SELECT executive_visuals.configure_video_budget_policy_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  'runway','model-router','USD',100,10,100,true
+) AS workflow_policy_id \gset
+SELECT executive_visuals.issue_workflow_provider_budget_approval_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','runway','model-router','prompt',
+  repeat('c',64),'USD',2.5,'workflow-ci-provider-approval',300
+) AS workflow_approval_id \gset
+
+SET ROLE executive_visuals_api_login;
+SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
   'dddddddd-dddd-4ddd-8ddd-dddddddddddd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   3,repeat('a',64),
   '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
-  '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,3
+  '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,
+  jsonb_build_object('quoteHash',repeat('f',64),'snapshotHash',repeat('a',64),
+    'currency','USD','reservedCredits',1000,'expiresAt',clock_timestamp()+interval '1 hour'),
+  jsonb_build_array(jsonb_build_object('nodeId','prompt','provider','runway','model','model-router',
+    'currency','USD','requestHash',repeat('c',64),'approvalId',:'workflow_approval_id'::uuid,
+    'reservedAmount',1.5)),
+  3
 ) \gset
+RESET ROLE;
 
 SELECT job_id AS workflow_job_id FROM executive_visuals.workflow_runs
 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' \gset
@@ -90,13 +112,21 @@ SELECT (
   \quit 1
 \endif
 
-SELECT * FROM executive_visuals.create_workflow_execution_v1(
+SET ROLE executive_visuals_api_login;
+SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
   'dddddddd-dddd-4ddd-8ddd-dddddddddddd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   3,repeat('a',64),
   '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
-  '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,3
+  '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,
+  jsonb_build_object('quoteHash',repeat('f',64),'snapshotHash',repeat('a',64),
+    'currency','USD','reservedCredits',1000,'expiresAt',clock_timestamp()+interval '1 hour'),
+  jsonb_build_array(jsonb_build_object('nodeId','prompt','provider','runway','model','model-router',
+    'currency','USD','requestHash',repeat('c',64),'approvalId',:'workflow_approval_id'::uuid,
+    'reservedAmount',1.5)),
+  3
 ) \gset
+RESET ROLE;
 \if :replayed
 \else
   \echo 'Workflow execution replay was not idempotent'
@@ -156,7 +186,6 @@ SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive
 \endif
 
 -- Queued cancellation finalizes the run, queue job and pending checkpoints atomically.
-SET ROLE executive_visuals_api_login;
 SELECT * FROM executive_visuals.create_workflow_execution_v1(
  '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -164,6 +193,7 @@ SELECT * FROM executive_visuals.create_workflow_execution_v1(
  '{"nodes":[{"id":"queued-node","kind":"prompt"},{"id":"queued-approval","kind":"approval"}],"edges":[]}'::jsonb,
  '[{"nodeId":"queued-node"},{"nodeId":"queued-approval"}]'::jsonb,3
 ) \gset queued_
+SET ROLE executive_visuals_api_login;
 SELECT status AS status,cancellation_requested AS requested,replayed AS replayed,reason AS reason
 FROM executive_visuals.cancel_workflow_execution_v1(
  :'queued_run_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -200,7 +230,6 @@ WHERE r.id='11111111-1111-4111-8111-111111111111' \gset
 
 -- Processing cancellation requests a stop; the active worker must acknowledge
 -- its current lease before the run and queue job can become terminal.
-SET ROLE executive_visuals_api_login;
 SELECT * FROM executive_visuals.create_workflow_execution_v1(
  '33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444',
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -289,6 +318,8 @@ WHERE r.id='33333333-3333-4333-8333-333333333333' \gset
 
 SELECT (
   has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE')
