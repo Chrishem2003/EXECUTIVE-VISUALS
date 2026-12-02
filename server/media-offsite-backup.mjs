@@ -207,10 +207,12 @@ export async function runMediaOffsiteRestore({
   backupStorage,
   destinationStorage,
   manifest,
+  allowOverwrite = false,
   signal = null
 } = {}) {
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
-  validateAdapter(destinationStorage, ["uploadFile", "verifyObject"], "Restore destination");
+  validateAdapter(destinationStorage, ["headObject", "uploadFile", "verifyObject"], "Restore destination");
+  if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
   validateManifest(manifest);
   if (backupStorage.bucket === destinationStorage.bucket &&
       backupStorage.endpoint === destinationStorage.endpoint) {
@@ -218,6 +220,7 @@ export async function runMediaOffsiteRestore({
   }
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-restore-"));
   const restored = [];
+  let skippedExisting = 0;
   try {
     const backupReady = await backupStorage.checkReadiness();
     const destinationReady = await destinationStorage.checkReadiness();
@@ -238,6 +241,22 @@ export async function runMediaOffsiteRestore({
           downloaded.contentType !== item.contentType) {
         throw new Error("Offsite backup object failed checksum or metadata verification.");
       }
+      const existing = await destinationStorage.headObject(item.sourcePath);
+      if (existing?.exists === true) {
+        try {
+          await destinationStorage.verifyObject(item.sourcePath, {
+            expectedSize: item.size, expectedSha256: item.sha256, contentType: item.contentType, signal
+          });
+          skippedExisting += 1;
+          continue;
+        } catch (error) {
+          if (!allowOverwrite) {
+            const conflict = new Error("Restore refused to overwrite an existing staging object that differs from the backup.");
+            conflict.code = "MEDIA_RESTORE_TARGET_CONFLICT";
+            throw conflict;
+          }
+        }
+      }
       await destinationStorage.uploadFile(item.sourcePath, localPath, item.contentType, { signal });
       const verified = await destinationStorage.verifyObject(item.sourcePath, {
         expectedSize: item.size,
@@ -254,6 +273,7 @@ export async function runMediaOffsiteRestore({
       status: "verified",
       backupId: manifest.backupId,
       restoredObjectCount: restored.length,
+      skippedExistingObjectCount: skippedExisting,
       totalBytes: manifest.totalBytes,
       destination: { provider: destinationReady.provider, bucket: destinationReady.bucket },
       verification: "source-and-destination-sha256"
