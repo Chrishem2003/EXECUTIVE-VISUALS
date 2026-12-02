@@ -94,7 +94,7 @@ BEGIN
   END IF;
 
   IF v_run.status='cancelled' AND v_job.status='cancelled' THEN
-    RETURN QUERY SELECT p_run_id,v_job.id,'cancelled'::text,false,true,'already_cancelled'::text;
+    RETURN QUERY SELECT p_run_id,v_job.id,'cancelled'::text,false,v_replayed,'already_cancelled'::text;
     RETURN;
   END IF;
 
