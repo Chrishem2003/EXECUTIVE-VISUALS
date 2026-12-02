@@ -49,10 +49,11 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_CANCELLATION_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
 
+  -- Match the worker transition RPC lock order (job, then run, then nodes)
+  -- to avoid a cancellation/worker deadlock at a state-transition boundary.
   SELECT * INTO v_run
   FROM executive_visuals.workflow_runs
-  WHERE id=p_run_id AND owner_id=p_owner_id AND project_id=p_project_id
-  FOR UPDATE;
+  WHERE id=p_run_id AND owner_id=p_owner_id AND project_id=p_project_id;
   IF NOT FOUND THEN
     RETURN QUERY SELECT p_run_id,NULL::uuid,'not_found'::text,false,false,'not_found'::text;
     RETURN;
@@ -65,6 +66,14 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'WORKFLOW_CANCELLATION_JOB_MISMATCH' USING ERRCODE='23514';
+  END IF;
+
+  SELECT * INTO v_run
+  FROM executive_visuals.workflow_runs
+  WHERE id=p_run_id AND owner_id=p_owner_id AND project_id=p_project_id AND job_id=v_job.id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'WORKFLOW_CANCELLATION_RUN_MISMATCH' USING ERRCODE='23514';
   END IF;
 
   INSERT INTO executive_visuals.workflow_cancellation_requests(
