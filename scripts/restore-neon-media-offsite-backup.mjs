@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCloudflareR2Storage } from "../server/cloudflare-r2-storage.mjs";
 import { createNeonObjectStorage } from "../server/neon-object-storage.mjs";
+import { validateApprovedNeonStagingStorageIdentity } from "../server/neon-staging-storage-identity.mjs";
 import { readMediaBackupManifest, runMediaOffsiteRestore } from "../server/media-offsite-backup.mjs";
 
 const REQUIRED = [
@@ -19,12 +20,18 @@ export function validateMediaRestoreEnvironment(env = process.env) {
       env.MEDIA_OFFSITE_RESTORE_CONFIRMATION !== "RESTORE_VERIFIED_MEDIA_TO_ISOLATED_STAGING_BUCKET") {
     throw new Error("Media restore requires explicit isolated staging restore confirmation.");
   }
-  if (env.NEON_STORAGE_BUCKET !== "executive-visuals-media" ||
-      env.R2_BACKUP_BUCKET !== "executive-visuals-backups" ||
+  if (env.R2_BACKUP_BUCKET !== "executive-visuals-backups" ||
       env.R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION !== "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD" ||
       !/^[a-f0-9]{64}$/i.test(env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256)) {
     throw new Error("Media restore source, destination or manifest identity is invalid.");
   }
+  validateApprovedNeonStagingStorageIdentity({
+    endpoint: env.NEON_STORAGE_ENDPOINT,
+    region: env.NEON_STORAGE_REGION,
+    bucket: env.NEON_STORAGE_BUCKET,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY
+  });
   if (env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true" &&
       env.MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION !== "OVERWRITE_EXISTING_STAGING_MEDIA_WITH_VERIFIED_BACKUP") {
     throw new Error("Overwriting existing staging media requires a separate explicit confirmation.");
