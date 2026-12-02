@@ -734,8 +734,12 @@ function evidencePersistenceGuard(res,cors) {
   return false;
 }
 async function processNextJob() {
-  recoverExpiredJobs(db);
-  const current=claimNextJob(db,WORKER_ID);
+  // Once durable Neon execution is enabled, the local SQLite worker must not
+  // claim or recover legacy workflow.execute jobs. Media jobs remain eligible.
+  const queueOptions=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"
+    ?{excludeJobTypes:["workflow.execute"]}:undefined;
+  recoverExpiredJobs(db,undefined,queueOptions);
+  const current=claimNextJob(db,WORKER_ID,90000,undefined,queueOptions);
   if(!current)return;
   const job=current;
   addJobEvent(db,job.id,job.owner_id,"job.started",{attempt:current.attempt_count,workerLease:true});
