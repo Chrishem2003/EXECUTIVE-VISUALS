@@ -226,7 +226,7 @@ test("rejects duplicate source object paths and invalid manifest paths", async (
   source.objects.set(path, { bytes, contentType: "video/mp4" });
   source.listObjects = async () => [{ path, size: bytes.length, etag: sha256 }, { path, size: bytes.length, etag: sha256 }];
   const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
-  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), /duplicate object path/);
+  await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), error => error.code === "MEDIA_BACKUP_DUPLICATE_SOURCE_OBJECT");
   const malformed = {
     schemaVersion: 1, backupType: "executive-visuals-media-offsite", backupId: randomUUID(),
     source: { provider: "neon", bucket: "source" }, destination: { provider: "r2", bucket: "backup" },
