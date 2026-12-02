@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { createCloudflareR2Storage } from "../server/cloudflare-r2-storage.mjs";
 import { auditMediaOffsiteBackup } from "../server/media-backup-audit.mjs";
 
-const REQUIRED = ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET", "R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION"];
+const REQUIRED = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET", "R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION"];
 
 export function validateMediaBackupAuditEnvironment(env = process.env) {
   const missing = REQUIRED.filter(name => !String(env[name] || "").trim());
