@@ -172,3 +172,27 @@ test("rejects unsupported R2 download metadata and unsafe download paths", async
   await assert.rejects(storage.downloadFile(path, "/tmp/never"), /media type/);
   assert.equal(called, true);
 });
+
+
+test("lists existing R2 backup objects through signed paginated inventory requests", async () => {
+  const calls = [];
+  const first = '<ListBucketResult><IsTruncated>true</IsTruncated>' +
+    '<Contents><Key>' + owner + '%2F' + asset + '%2F' + 'a'.repeat(64) + '%2Fmaster.mp4</Key><Size>5</Size><ETag>"etag-1"</ETag></Contents>' +
+    '<NextContinuationToken>next-page</NextContinuationToken></ListBucketResult>';
+  const second = '<ListBucketResult><IsTruncated>false</IsTruncated>' +
+    '<Contents><Key>' + owner + '%2F' + asset + '%2F' + 'b'.repeat(64) + '%2Fthumb.jpg</Key><Size>7</Size></Contents></ListBucketResult>';
+  const storage = createCloudflareR2Storage({
+    ...config,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return { ...response(200), async text() { return calls.length === 1 ? first : second; } };
+    }
+  });
+  const objects = await storage.listObjects({ maxObjects: 10 });
+  assert.equal(objects.length, 2);
+  assert.equal(objects[0].size, 5);
+  assert.equal(objects[0].etag, "etag-1");
+  assert.match(calls[0].url, /list-type=2/);
+  assert.match(calls[1].url, /continuation-token=next-page/);
+  assert.match(calls[0].options.headers.authorization, /^AWS4-HMAC-SHA256 Credential=/);
+});
