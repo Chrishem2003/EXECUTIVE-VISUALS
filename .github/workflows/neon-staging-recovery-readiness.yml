@@ -1,0 +1,56 @@
+name: Neon staging recovery readiness audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_recovery_audit:
+        description: Confirm a read-only inventory of the isolated staging project's PostgreSQL history, branches and snapshots
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-staging-recovery-readiness-audit
+  cancel-in-progress: false
+
+jobs:
+  recovery-readiness:
+    if: inputs.confirm_read_only_recovery_audit == true && github.ref == 'refs/heads/main'
+    name: Audit isolated staging recovery posture (read-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: staging
+    env:
+      NEON_RECOVERY_AUDIT_ENABLED: "true"
+      NEON_RECOVERY_AUDIT_CONFIRMATION: RUN_READ_ONLY_NEON_RECOVERY_AUDIT
+      NEON_RECOVERY_PROJECT_ID: hidden-boat-85273783
+      NEON_RECOVERY_BRANCH_ID: br-rapid-cherry-bemy096c
+      NEON_RECOVERY_REGION: aws-us-east-2
+      NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
+      NEON_RECOVERY_AUDIT_OUTPUT: reports/neon-recovery-readiness.json
+    steps:
+      - name: Check out reviewed default-branch audit code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run read-only Neon recovery readiness audit
+        run: npm run audit:neon-recovery-readiness
+      - name: Upload sanitized recovery readiness evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-staging-recovery-readiness
+          path: reports/neon-recovery-readiness.json
+          if-no-files-found: warn
+          retention-days: 30
