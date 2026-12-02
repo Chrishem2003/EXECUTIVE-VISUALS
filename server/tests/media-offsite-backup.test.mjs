@@ -632,8 +632,9 @@ test("live restore runner requires a pinned manifest and independent overwrite c
     R2_SECRET_ACCESS_KEY: "s".repeat(40),
     R2_BACKUP_BUCKET: "executive-visuals-backups",
     R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD",
-    MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: randomUUID() + "/" + randomUUID() + "/manifest.json",
+    MEDIA_OFFSITE_BACKUP_MANIFEST_PATH: (() => { const id = randomUUID(); return id + "/" + id + "/manifest.json"; })(),
     MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256: "a".repeat(64),
+    MEDIA_OFFSITE_RESTORE_ID: randomUUID(),
     MEDIA_OFFSITE_RESTORE_ENABLED: "true",
     MEDIA_OFFSITE_RESTORE_CONFIRMATION: "RESTORE_VERIFIED_MEDIA_TO_ISOLATED_STAGING_BUCKET",
     MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE: "false"
