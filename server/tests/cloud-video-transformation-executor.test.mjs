@@ -122,3 +122,30 @@ test("converts normalized keyframe positions to probed source timestamps before 
   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:8}
  ]);
 });
+
+test("cleans up unpublished private output after QA failure while the worker lease is held",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.mediaIO.discardUnpublished=async args=>{
+  calls.push(["discard",args.reason,args.providerTaskId]);
+  return {deleted:true,storageRemoved:true,cleanupPending:false};
+ };
+ dependencies.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_VISUAL_QA_FAILED"});
+ const discardIndex=calls.findIndex(call=>Array.isArray(call)&&call[0]==="discard");
+ const failedIndex=calls.findIndex(call=>Array.isArray(call)&&call[0]==="failed");
+ assert.equal(discardIndex>=0,true);
+ assert.equal(discardIndex<failedIndex,true);
+ assert.equal(calls[discardIndex][1],"qa_failed");
+});
+test("cleans up an unpublished output after private publication fails",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.mediaIO.discardUnpublished=async args=>{
+  calls.push(["discard",args.reason]);
+  return {deleted:true,storageRemoved:true,cleanupPending:false};
+ };
+ dependencies.mediaIO.publish=async()=>{calls.push("publish");throw Object.assign(new Error("publish failed"),{code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
+ const discardIndex=calls.findIndex(call=>Array.isArray(call)&&call[0]==="discard");
+ assert.equal(discardIndex>=0,true);
+ assert.equal(calls[discardIndex][1],"publication_failed");
+});
