@@ -25,7 +25,7 @@ const branchId = "br-pitr-drill-test-12345678";
 function response(body = {}, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return body; } };
 }
-function harness({ retention = 21600, parentReady = true, cleanupFails = false, postAmbiguous = false, deleteDelayPolls = 0 } = {}) {
+function harness({ retention = 21600, parentReady = true, cleanupFails = false, postAmbiguous = false, deleteDelayPolls = 0, deleteAmbiguous = false } = {}) {
   const calls = [];
   let created = null;
   let deleted = false;
@@ -65,6 +65,7 @@ function harness({ retention = 21600, parentReady = true, cleanupFails = false, 
       if (cleanupFails) return response({}, 500);
       deleteRequested = true;
       if (deleteDelayPolls === 0) deleted = true;
+      if (deleteAmbiguous) throw Object.assign(new Error("socket reset after DELETE"), { code: "ECONNRESET" });
       return response({}, 200);
     }
     return response({}, 404);
@@ -168,6 +169,19 @@ test("does not delete a branch when its name or parent identity cannot be proven
     env, fetchImpl: wrappedFetch, now: () => fixedNow, sleep: async () => {}, maxWaitMs: 10, pollIntervalMs: 1
   }));
   assert.equal(h.calls.some(call => call.method === "DELETE"), false);
+});
+
+
+test("reconciles an ambiguous delete response by observing absence without retrying DELETE", async () => {
+  const h = harness({ deleteAmbiguous: true });
+  let clock = fixedNow.getTime();
+  const report = await runNeonPitrBranchRehearsal({
+    env, fetchImpl: h.fetchImpl, now: () => new Date(clock += 1000), sleep: async () => {},
+    maxWaitMs: 100, pollIntervalMs: 1
+  });
+  assert.equal(report.status, "pitr_branch_rehearsal_passed");
+  assert.equal(report.branchDeleted, true);
+  assert.equal(h.calls.filter(call => call.method === "DELETE").length, 1);
 });
 
 test("reports cleanup failure and never claims a passed rehearsal", async () => {
