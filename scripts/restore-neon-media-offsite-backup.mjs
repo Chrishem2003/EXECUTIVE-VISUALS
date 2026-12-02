@@ -52,12 +52,16 @@ async function main() {
     backupStorage: backup,
     destinationStorage: destination,
     manifest,
-    allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true"
+    allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true",
+    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
   });
   const receipt = {
     ...restoreReceipt,
     manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH,
-    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
+    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256,
+    restoreId: restoreReceipt.restoreId || null,
+    journalPath: restoreReceipt.journalPath || null,
+    journalSha256: restoreReceipt.journalSha256 || null
   };
   const outputPath = process.env.MEDIA_OFFSITE_RESTORE_OUTPUT || "reports/media-offsite-restore.json";
   const absolute = resolve(outputPath);
