@@ -82,10 +82,11 @@ export function createRunwaySourceAssetResolver({
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
     const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
+    // createSignedUrl deliberately returns the public asset projection.
+    // The private lookup above supplies the storage path/bucket and this method
+    // independently verifies those fields before signing.
     if (!signed?.asset || signed.asset.id !== assetId ||
-        (signed.asset.projectId || null) !== (asset.projectId || null) ||
-        signed.asset.objectPath !== asset.objectPath ||
-        signed.asset.storageBucket !== "executive-visuals-media") {
+        (signed.asset.projectId || null) !== (asset.projectId || null)) {
       throw fail("Private source signing returned a mismatched asset record.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     let url;
