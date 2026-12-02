@@ -56,6 +56,30 @@ test("resolves a private reference only inside the claimed owner and project and
  assert.deepEqual(output,{image:assetId,asset:assetId,assetId,media:assetId,mediaType:"image/png",sha256:asset.sha256,byteSize:12});
 });
 
+test("fails closed before asset lookup when claimed job and immutable run identities disagree or are incomplete",async()=>{
+ let lookups=0;
+ const execute=createNeonWorkflowNodeExecutor({
+  assets:{async get(){lookups++;return asset;}},
+  storage:{async verifyObject(){return{size:12,sha256:asset.sha256};}}
+ });
+ const otherOwner="423e4567-e89b-42d3-a456-426614174000";
+ const otherProject="523e4567-e89b-42d3-a456-426614174000";
+ const contexts=[
+  {job:{owner_id:ownerId,project_id:projectId},run:{ownerId:otherOwner,projectId}},
+  {job:{owner_id:ownerId,project_id:projectId},run:{ownerId,projectId:otherProject}},
+  {job:{owner_id:ownerId,project_id:null},run:{ownerId,projectId:null}},
+  {job:{owner_id:ownerId,project_id:projectId},run:null},
+  {job:null,run:{ownerId,projectId}}
+ ];
+ for(const context of contexts){
+  await assert.rejects(
+   ()=>execute({node:{id:"reference-1",kind:"reference",config:{assetId}},...context}),
+   error=>error.code==="WORKFLOW_ASSET_SCOPE_INVALID"&&error.blocked===true
+  );
+ }
+ assert.equal(lookups,0);
+});
+
 test("blocks an asset outside the claimed tenant without attempting object storage",async()=>{
  let storageReads=0;
  const execute=createNeonWorkflowNodeExecutor({
