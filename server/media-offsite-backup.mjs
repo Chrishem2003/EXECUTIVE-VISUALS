@@ -620,8 +620,8 @@ export async function recoverInterruptedMediaOffsiteRestore({
 } = {}) {
   restoreJournalAdapter(journalStorage);
   validateAdapter(destinationStorage, ["headObject", "uploadFile", "downloadFile", "verifyObject", "remove"], "Restore destination");
-  if (typeof journalPath !== "string" || !SHA256.test(String(expectedJournalSha256 || ""))) {
-    throw Object.assign(new Error("Recovery requires the exact journal path and SHA-256 receipt."), { code: "MEDIA_RESTORE_JOURNAL_RECEIPT_REQUIRED" });
+  if (typeof journalPath !== "string" || (expectedJournalSha256 !== null && !SHA256.test(String(expectedJournalSha256 || "")))) {
+    throw Object.assign(new Error("Recovery requires the exact journal path and an optional valid SHA-256 receipt."), { code: "MEDIA_RESTORE_JOURNAL_RECEIPT_REQUIRED" });
   }
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-restore-recovery-"));
   const localJournal = join(tempDir, "journal.json");
@@ -631,7 +631,8 @@ export async function recoverInterruptedMediaOffsiteRestore({
     const downloaded = await journalStorage.downloadFile(journalPath, localJournal);
     const bytes = await readFile(localJournal);
     const digest = createHash("sha256").update(bytes).digest("hex");
-    if (downloaded?.size !== bytes.length || downloaded?.sha256 !== digest || digest !== expectedJournalSha256.toLowerCase()) {
+    if (downloaded?.size !== bytes.length || downloaded?.sha256 !== digest ||
+        (expectedJournalSha256 !== null && digest !== expectedJournalSha256.toLowerCase())) {
       throw Object.assign(new Error("Restore recovery journal failed exact SHA-256 verification."), { code: "MEDIA_RESTORE_JOURNAL_CHECKSUM_INVALID" });
     }
     const journal = JSON.parse(bytes.toString("utf8"));
