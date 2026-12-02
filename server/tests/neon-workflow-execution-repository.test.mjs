@@ -220,3 +220,15 @@ test("reads immutable financial quote context only through the active worker lea
  assert.match(call.sql,/get_workflow_financial_settlement_context_v1/);
  assert.deepEqual(call.values,[id,"worker-1",lease,runId]);
 });
+
+test("reads an existing owner-scoped financial quote for durable create retries",async()=>{
+ let call;
+ const quote={runId,jobId,ownerId:id,projectId,workflowId,snapshotHash:"a".repeat(64),quoteHash:"f".repeat(64),
+  currency:"USD",reservedCredits:300,expiresAt:"2027-01-01T00:30:00.000Z",state:"reserved",
+  quoteSnapshot:{revision:3},providerReservationCount:2,availableCredits:700};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{quote}]};}}});
+ const result=await repository.getFinancialQuote({runId,ownerId:id});
+ assert.equal(result.quoteHash,quote.quoteHash);
+ assert.match(call.sql,/get_workflow_financial_quote_v1/);
+ assert.deepEqual(call.values,[runId,id]);
+});
