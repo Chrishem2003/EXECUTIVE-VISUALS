@@ -1,5 +1,6 @@
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const blocked=(message,code="WORKFLOW_NODE_ADAPTER_NOT_READY")=>Object.assign(new Error(message),{code,blocked:true});
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TEXT=30000;
 const MAX_OUTPUT_BYTES=256*1024;
 
@@ -37,7 +38,7 @@ function connectedValues(node,dependencies){
  * are registered. This adapter never calls a provider or touches SQLite.
  */
 export function createNeonWorkflowNodeExecutor({assets=null,storage=null}={}){
-  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease}={}){
+  return async function executeNeonWorkflowNode({node,job=null,run=null,dependencies=[],signal,assertLease}={}){
     if(signal?.aborted)throw blocked("Workflow execution was aborted before node evaluation.","WORKFLOW_CANCELLED");
     if(typeof assertLease==="function")await assertLease();
     if(!object(node)||typeof node.id!=="string"||!node.id.trim())throw blocked("Workflow node identity is invalid.","WORKFLOW_NODE_INVALID");
@@ -62,7 +63,11 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null}={}){
       if(typeof candidate!=="string"||!candidate.trim()){
         throw blocked("Upload/reference nodes require one explicit saved asset ID.","WORKFLOW_ASSET_ID_REQUIRED");
       }
-      const ownerId=String(job?.owner_id||run?.ownerId||""),projectId=String(job?.project_id||run?.projectId||"");
+      const ownerId=String(job?.owner_id||""),runOwnerId=String(run?.ownerId||"");
+      const projectId=String(job?.project_id||""),runProjectId=String(run?.projectId||"");
+      if(!UUID.test(ownerId)||ownerId!==runOwnerId||!UUID.test(projectId)||projectId!==runProjectId){
+        throw blocked("Private workflow asset access requires matching, valid owner and project identities from the claimed job and immutable run.","WORKFLOW_ASSET_SCOPE_INVALID");
+      }
       const asset=await assets.get({assetId:candidate,ownerId,projectId});
       if(!asset)throw blocked("The referenced private asset is not available in this owner and project scope.","WORKFLOW_ASSET_NOT_FOUND");
       try{
