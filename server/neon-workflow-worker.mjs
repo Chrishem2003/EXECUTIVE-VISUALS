@@ -232,7 +232,10 @@ export function createNeonWorkflowWorker({
             await finalizeCancellation();
           }
         }catch(error){
-          if(error?.code==="WORKFLOW_CANCELLED"||cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
+          if(error?.code==="WORKFLOW_CANCELLED"){
+            return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
+          }
+          if(cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
             await finalizeCancellation();
           }
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
