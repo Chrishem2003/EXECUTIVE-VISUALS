@@ -103,7 +103,7 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
 });
 
 test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
- const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
