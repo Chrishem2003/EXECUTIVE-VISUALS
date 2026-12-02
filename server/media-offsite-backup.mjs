@@ -350,6 +350,7 @@ export async function runMediaOffsiteRestore({
   const committed = [];
   const rollback = [];
   const journal = { schemaVersion: 1, type: "executive-visuals-media-restore-journal", restoreId, backupId: manifest.backupId,
+    recoveryPointId: manifest.recoveryPointId || null,
     manifestSha256: manifestSha256 ? String(manifestSha256).toLowerCase() : null,
     backup: { provider: manifest.destination.provider, bucket: manifest.destination.bucket },
     destination: { provider: manifest.source.provider, bucket: manifest.source.bucket },
@@ -632,12 +633,16 @@ export async function recoverInterruptedMediaOffsiteRestore({
   journalPath,
   expectedJournalSha256 = null,
   expectedManifestSha256 = null,
+  expectedRecoveryPointId = null,
   now = () => new Date()
 } = {}) {
   restoreJournalAdapter(journalStorage);
   validateAdapter(destinationStorage, ["headObject", "uploadFile", "downloadFile", "verifyObject", "remove"], "Restore destination");
   if (typeof journalPath !== "string" || (expectedJournalSha256 !== null && !SHA256.test(String(expectedJournalSha256 || "")))) {
     throw Object.assign(new Error("Recovery requires the exact journal path and an optional valid SHA-256 receipt."), { code: "MEDIA_RESTORE_JOURNAL_RECEIPT_REQUIRED" });
+  }
+  if (expectedRecoveryPointId !== null && !UUID.test(String(expectedRecoveryPointId))) {
+    throw Object.assign(new Error("Expected recovery point ID must be a UUID."), { code: "MEDIA_RECOVERY_POINT_ID_INVALID" });
   }
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-restore-recovery-"));
   const localJournal = join(tempDir, "journal.json");
@@ -657,7 +662,9 @@ export async function recoverInterruptedMediaOffsiteRestore({
         restoreJournalPath(journal.restoreId, journal.backupId) !== journalPath ||
         !Array.isArray(journal.entries) || journal.entries.length > MAX_OBJECTS ||
         !journal.backup?.provider || !journal.backup?.bucket || !journal.destination?.provider || !journal.destination?.bucket ||
-        (expectedManifestSha256 !== null && journal.manifestSha256 !== String(expectedManifestSha256).toLowerCase())) {
+        (journal.recoveryPointId !== undefined && journal.recoveryPointId !== null && !UUID.test(String(journal.recoveryPointId))) ||
+        (expectedManifestSha256 !== null && journal.manifestSha256 !== String(expectedManifestSha256).toLowerCase()) ||
+        (expectedRecoveryPointId !== null && journal.recoveryPointId !== expectedRecoveryPointId)) {
       throw Object.assign(new Error("Restore recovery journal schema, identity or manifest binding is invalid."), { code: "MEDIA_RESTORE_JOURNAL_INVALID" });
     }
     const [journalReady, destinationReady] = await Promise.all([journalStorage.checkReadiness(), destinationStorage.checkReadiness()]);
