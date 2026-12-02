@@ -47,7 +47,7 @@ jobs:
     env:
       MEDIA_BACKUP_AUDIT_ENABLED: "true"
       MEDIA_BACKUP_AUDIT_CONFIRMATION: RUN_READ_ONLY_MEDIA_BACKUP_AUDIT
-      MEDIA_BACKUP_AUDIT_MAX_AGE_SECONDS: ${{ inputs.max_backup_age_hours * 3600 }}
+      MEDIA_BACKUP_AUDIT_MAX_AGE_HOURS: ${{ inputs.max_backup_age_hours }}
       MEDIA_BACKUP_AUDIT_MAX_BYTES: "8000000000"
       MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: ${{ inputs.verify_all_object_checksums }}
       MEDIA_BACKUP_AUDIT_FULL_VERIFY_CONFIRMATION: ${{ inputs.confirm_full_object_readback && 'DOWNLOAD_AND_VERIFY_EVERY_BACKUP_OBJECT' || '' }}
