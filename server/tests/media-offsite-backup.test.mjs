@@ -180,3 +180,31 @@ test("rejects duplicate source object paths and invalid manifest paths", async (
   };
   await assert.rejects(runMediaOffsiteRestore({ backupStorage: target, destinationStorage: source, manifest: malformed }), /object path/);
 });
+
+
+test("backup workflow is manual, protected, bounded and scoped to the dedicated staging branch", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-offsite-backup.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /confirm_copy_staging_media_to_r2:/);
+  assert.match(workflow, /type: boolean/);
+  assert.match(workflow, /default: false/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.match(workflow, /NEON_STORAGE_BUCKET: executive-visuals-media/);
+  assert.match(workflow, /R2_BACKUP_BUCKET: executive-visuals-backups/);
+  assert.match(workflow, /R2_SECRET_ACCESS_KEY: \$\{\{ secrets\.R2_SECRET_ACCESS_KEY \}\}/);
+  assert.match(workflow, /MEDIA_OFFSITE_BACKUP_MAX_BYTES: "8000000000"/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
+  assert.match(workflow, /feat\/batch-232-independent-media-backup/);
+});
+
+test("restore workflow requires explicit confirmation and defaults to no overwrites", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-staging-media-offsite-restore.yml", import.meta.url), "utf8");
+  assert.match(workflow, /confirm_restore_to_staging:/);
+  assert.match(workflow, /allow_overwrite_existing_staging_media:/);
+  assert.match(workflow, /default: false/);
+  assert.match(workflow, /MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE:/);
+  assert.match(workflow, /MEDIA_OFFSITE_RESTORE_OVERWRITE_CONFIRMATION:/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
+  assert.match(workflow, /feat\/batch-232-independent-media-backup/);
+});
