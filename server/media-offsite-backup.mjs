@@ -339,7 +339,9 @@ export async function runMediaOffsiteRestore({
           skippedExisting += 1;
           staged.push(record);
           continue;
-        } catch {
+        } catch (verificationError) {
+          const mismatchCode = /(?:_SIZE_MISMATCH|_SHA256_MISMATCH|_MEDIA_TYPE_MISMATCH|^TEST_CHECKSUM_MISMATCH$)/.test(String(verificationError?.code || ""));
+          if (!mismatchCode) throw verificationError;
           if (!allowOverwrite) {
             const conflict = new Error("Restore refused to overwrite an existing staging object that differs from the backup.");
             conflict.code = "MEDIA_RESTORE_TARGET_CONFLICT";
