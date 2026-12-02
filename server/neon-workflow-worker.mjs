@@ -139,7 +139,7 @@ export function createNeonWorkflowWorker({
     const finalizeCancellation=async()=>{
       if(activeNode){
         const current=activeNode;activeNode=null;
-        const skipped=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
+        await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
           nodeId:current.nodeId,expectedStatus:"running",status:"skipped",attempt:current.attempt,
           input:current.input,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
         // The API may already have atomically changed this active checkpoint to skipped.
