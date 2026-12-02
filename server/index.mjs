@@ -452,6 +452,9 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  },
  runtimeOptions:{
   includeStorage:true,
+  workspaceDocuments:cloudProjectsPostgresEnabled&&cloudProjectRepository
+   ?Object.freeze({getWorkspaceDocument:input=>cloudProjectRepository.getWorkspaceDocument(input)})
+   :null,
   storageOptions:{
    endpoint:process.env.NEON_STORAGE_ENDPOINT,
    region:process.env.NEON_STORAGE_REGION,
