@@ -313,7 +313,6 @@ export async function runMediaOffsiteRestore({
   validateAdapter(destinationStorage, ["headObject", "downloadFile", "uploadFile", "verifyObject", "remove"], "Restore destination");
   restoreJournalAdapter(journalStorage);
   if (journalStorage.bucket !== backupStorage.bucket || journalStorage.endpoint !== backupStorage.endpoint ||
-      journalStorage.provider !== backupStorage.provider ||
       (journalStorage.bucket === destinationStorage.bucket && journalStorage.endpoint === destinationStorage.endpoint)) {
     throw Object.assign(new Error("Restore journal must remain in the exact independent private backup store."), { code: "MEDIA_RESTORE_JOURNAL_IDENTITY_MISMATCH" });
   }
@@ -603,8 +602,10 @@ export async function recoverInterruptedMediaOffsiteRestore({
         (expectedManifestSha256 !== null && journal.manifestSha256 !== String(expectedManifestSha256).toLowerCase())) {
       throw Object.assign(new Error("Restore recovery journal schema, identity or manifest binding is invalid."), { code: "MEDIA_RESTORE_JOURNAL_INVALID" });
     }
-    if (journalStorage.bucket !== journal.backup.bucket || journalStorage.provider !== journal.backup.provider ||
-        destinationStorage.bucket !== journal.destination.bucket || destinationStorage.provider !== journal.destination.provider) {
+    const [journalReady, destinationReady] = await Promise.all([journalStorage.checkReadiness(), destinationStorage.checkReadiness()]);
+    if (journalReady?.ready !== true || journalReady.storage !== "private" ||
+        journalReady.bucket !== journal.backup.bucket || journalReady.provider !== journal.backup.provider ||
+        destinationStorage.bucket !== journal.destination.bucket || destinationReady?.provider !== journal.destination.provider) {
       throw Object.assign(new Error("Recovery storage identities do not match the durable restore journal."), { code: "MEDIA_RESTORE_JOURNAL_IDENTITY_MISMATCH" });
     }
     if (["verified", "failed_rolled_back", "recovered_rollback"].includes(journal.status)) {
@@ -614,7 +615,7 @@ export async function recoverInterruptedMediaOffsiteRestore({
     if (!["prepared", "publishing", "rolling_back", "rollback_unconfirmed"].includes(journal.status)) {
       throw Object.assign(new Error("Restore journal is not in a recoverable interrupted state."), { code: "MEDIA_RESTORE_JOURNAL_STATE_INVALID" });
     }
-    const ready = await destinationStorage.checkReadiness();
+    const ready = destinationReady;
     if (ready?.ready !== true || ready.storage !== "private" || ready.provider !== journal.destination.provider ||
         ready.bucket !== journal.destination.bucket) {
       throw Object.assign(new Error("Recovery destination is not the exact private destination recorded in the journal."), { code: "MEDIA_RESTORE_JOURNAL_DESTINATION_NOT_READY" });
@@ -628,7 +629,7 @@ export async function recoverInterruptedMediaOffsiteRestore({
     let recoveredEntryCount = 0;
     for (const entry of [...journal.entries].reverse()) {
       if (!["write_intent", "write_verified", "rollback_unconfirmed"].includes(entry.state)) continue;
-      if (typeof entry.sourcePath !== "string" || typeof entry.backupPath !== "string" ||
+      if (!Number.isSafeInteger(entry.index) || entry.index < 0 || typeof entry.sourcePath !== "string" || typeof entry.backupPath !== "string" ||
           !Number.isSafeInteger(entry.size) || entry.size < 1 || !SHA256.test(String(entry.sha256 || "")) ||
           typeof entry.contentType !== "string") {
         throw Object.assign(new Error("Restore recovery entry is invalid."), { code: "MEDIA_RESTORE_JOURNAL_ENTRY_INVALID" });
