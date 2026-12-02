@@ -382,6 +382,9 @@ export async function runMediaOffsiteRestore({
     if ((await journalStorage.headObject(journalPath))?.exists === true) {
       throw Object.assign(new Error("Restore journal path already exists; use a new restore ID."), { code: "MEDIA_RESTORE_JOURNAL_ALREADY_EXISTS" });
     }
+    if (journalBucketBytes + RESTORE_JOURNAL_RESERVE_BYTES > maxJournalBucketBytes) {
+      throw Object.assign(new Error("Restore journal reserve would exceed the approved offsite storage budget."), { code: "MEDIA_RESTORE_JOURNAL_BUDGET_EXCEEDED" });
+    }
     let journalSnapshotBytes = 0;
 
     // Phase 1: download and verify every backup object before making any destination change.
@@ -468,7 +471,7 @@ export async function runMediaOffsiteRestore({
         }
       }
       staged.push(record);
-      journal.entries.push({ index, sourcePath: record.sourcePath, backupPath: record.backupPath,
+      journal.entries.push({ index, sourcePath: record.sourcePath, backupPath: item.backupPath,
         size: record.size, sha256: record.sha256, contentType: record.contentType,
         originalExists: record.originalExists, originalSnapshotPath: record.originalSnapshotPath,
         originalSize: record.originalSize, originalSha256: record.originalSha256,
@@ -615,6 +618,7 @@ export async function recoverInterruptedMediaOffsiteRestore({
   const tempDir = await mkdtemp(join(tmpdir(), "ev-media-restore-recovery-"));
   const localJournal = join(tempDir, "journal.json");
   const startedAt = now();
+  let activeJournal = null;
   try {
     const downloaded = await journalStorage.downloadFile(journalPath, localJournal);
     const bytes = await readFile(localJournal);
@@ -623,6 +627,7 @@ export async function recoverInterruptedMediaOffsiteRestore({
       throw Object.assign(new Error("Restore recovery journal failed exact SHA-256 verification."), { code: "MEDIA_RESTORE_JOURNAL_CHECKSUM_INVALID" });
     }
     const journal = JSON.parse(bytes.toString("utf8"));
+    activeJournal = journal;
     if (!journal || journal.schemaVersion !== 1 || journal.type !== "executive-visuals-media-restore-journal" ||
         !UUID.test(String(journal.restoreId || "")) || !UUID.test(String(journal.backupId || "")) ||
         restoreJournalPath(journal.restoreId, journal.backupId) !== journalPath ||
@@ -732,6 +737,13 @@ export async function recoverInterruptedMediaOffsiteRestore({
     return Object.freeze({ status: "recovered_rollback", restoreId: journal.restoreId, journalPath,
       journalSha256: receipt.sha256, recoveredEntryCount, elapsedSeconds: Number(((finished.getTime() - startedAt.getTime()) / 1000).toFixed(3)) });
   } catch (error) {
+    if (activeJournal && !["verified", "failed_rolled_back", "recovered_rollback"].includes(activeJournal.status)) {
+      try {
+        activeJournal.status = "rollback_unconfirmed";
+        activeJournal.updatedAt = now().toISOString();
+        await persistRestoreJournal(journalStorage, journalPath, activeJournal);
+      } catch {}
+    }
     throw error;
   } finally {
     await rm(tempDir, { recursive: true, force: true });
