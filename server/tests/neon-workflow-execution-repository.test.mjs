@@ -107,7 +107,7 @@ test("readiness verifies complete schema and mutually exclusive API/worker grant
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
- const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true,worker_financial_finalize_allowed:true};
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true,worker_financial_finalize_allowed:true,worker_financial_context_allowed:true};
  const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
  assert.equal((await workerRepository.checkReadiness()).ready,true);
  assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
