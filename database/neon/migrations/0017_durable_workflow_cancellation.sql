@@ -13,7 +13,7 @@ ALTER TABLE executive_visuals.workflow_runs
     CHECK (cancel_reason IS NULL OR char_length(cancel_reason) <= 500),
   ADD CONSTRAINT ev_workflow_runs_cancel_identity_check
     CHECK ((cancel_key IS NULL AND cancel_requested_by IS NULL AND cancel_reason IS NULL)
-      OR (cancel_key IS NOT NULL AND cancel_requested_by IS NOT NULL);
+      OR (cancel_key IS NOT NULL AND cancel_requested_by IS NOT NULL));
 
 CREATE INDEX ev_workflow_runs_cancel_requested
   ON executive_visuals.workflow_runs(updated_at DESC)
@@ -252,7 +252,9 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) FROM executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.recover_expired_jobs(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.recover_expired_jobs(integer) FROM executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text,text) TO executive_visuals_api_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.recover_expired_jobs(integer) TO executive_visuals_worker_login;
 
@@ -262,3 +264,7 @@ COMMENT ON FUNCTION executive_visuals.recover_expired_jobs(integer) IS
   'Recovers expired worker leases; cancellation-requested jobs are finalized cancelled rather than requeued.';
 
 COMMIT;
+
+COMMENT ON COLUMN executive_visuals.workflow_runs.cancel_key IS 'Stable idempotency key for the first cancellation request on this run.';
+COMMENT ON COLUMN executive_visuals.workflow_runs.cancel_requested_by IS 'Project-authorized actor who requested cancellation.';
+COMMENT ON COLUMN executive_visuals.workflow_runs.cancel_reason IS 'Optional bounded operator reason; never stores credentials or provider payloads.';
