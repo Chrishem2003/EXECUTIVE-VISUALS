@@ -1,5 +1,5 @@
 import test from "node:test";
-import assert from "node:assert/strict";
+import assert from "node:assert/strict";\nimport {createHash} from "node:crypto";
 import {createNeonAleph2TransformationDependencies} from "../neon-aleph2-transformation-dependencies.mjs";
 
 const owner="11111111-1111-4111-8111-111111111111";
@@ -7,11 +7,11 @@ const project="22222222-2222-4222-8222-222222222222";
 const sourceId="33333333-3333-4333-8333-333333333333";
 const frameId="44444444-4444-4444-8444-444444444444";
 const outputId="55555555-5555-4555-8555-555555555555";
-const digest="a".repeat(64);
+const digest="a".repeat(64);\nconst sourceBytes=Buffer.from("source-video");\nconst frameBytes=Buffer.from("frame");\nconst sourceDigest=createHash("sha256").update(sourceBytes).digest("hex");\nconst frameDigest=createHash("sha256").update(frameBytes).digest("hex");
 const job={owner_id:owner,project_id:project};
 const source={id:sourceId,ownerId:owner,projectId:project,mediaType:"video/mp4",media_type:"video/mp4",
- storageBucket:"executive-visuals-media",size:1000,sha256:digest,durationSeconds:8};
-const frame={id:frameId,ownerId:owner,projectId:project,mediaType:"image/png",storageBucket:"executive-visuals-media",size:100,sha256:digest};
+ storageBucket:"executive-visuals-media",size:sourceBytes.length,sha256:sourceDigest,durationSeconds:8};
+const frame={id:frameId,ownerId:owner,projectId:project,mediaType:"image/png",storageBucket:"executive-visuals-media",size:frameBytes.length,sha256:frameDigest};
 const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",media_type:"video/mp4",
  storageBucket:"executive-visuals-media",objectPath:project+"/"+outputId+"/original.mp4",size:1100,sha256:digest};
 function fixture({qaOutput,qaAudioCount=1}={}){
@@ -19,9 +19,9 @@ function fixture({qaOutput,qaAudioCount=1}={}){
  const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;}};
  const sourceResolver={
   async prepare(input,context){calls.push(["prepare",input,context]);return{
-   sourceVideo:{buffer:Buffer.from("source-video"),filename:"source.mp4",mimeType:"video/mp4"},
+   sourceVideo:{buffer:sourceBytes,filename:"source.mp4",mimeType:"video/mp4"},
    sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192},
-   keyframes:[{buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:2}]
+   keyframes:[{buffer:frameBytes,filename:"frame.png",mimeType:"image/png",at:2}]
   };},
   async resolveMetadata({assetId}){calls.push(["probe",assetId]);return assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}
@@ -31,7 +31,7 @@ function fixture({qaOutput,qaAudioCount=1}={}){
   async submit(){},async poll(){},async download(){},async preflight(){return{};},async resolveActualCost(){return{};}};
  const authorized=[];
  const authorizeJob=async args=>{authorized.push(args);return true;};
- const deps=createNeonAleph2TransformationDependencies({assets,sourceResolver,adapter,authorizeJob});
+ const storage={async verifyObject(path,expected){return {bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};}};\n const deps=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage,adapter,authorizeJob});
  return {deps,calls,authorized};
 }
 test("prepares Aleph 2.0 source and keyframes through the tenant-scoped private resolver",async()=>{
@@ -52,7 +52,7 @@ test("rejects cross-project source and keyframe assets before any provider reque
  const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame};
  const sourceResolver={prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
- const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,adapter,authorizeJob:async()=>true});
+ const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true});
  await assert.rejects(()=>composed.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});
 });
 test("publishes only a verified private object under the project-scoped asset path",async()=>{
@@ -93,7 +93,7 @@ test("fails technical QA when the output no longer preserves the source dimensio
  };
  const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
- const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,adapter,authorizeJob:async()=>true}).visualQa;
+ const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true}).visualQa;
  const result=await qa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
