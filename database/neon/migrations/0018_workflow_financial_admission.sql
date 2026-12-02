@@ -198,6 +198,7 @@ BEGIN
       OR coalesce(item.value->>'approvalId','') !~ '^[0-9a-fA-F-]{36}$'
       OR coalesce(item.value->>'reservedAmount','') !~ '^[0-9]+(\.[0-9]{1,6})?$'
       OR (item.value->>'reservedAmount')::numeric<=0
+      OR (item.value->>'reservedAmount')::numeric>1000000
   ) THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_RESERVATION_LINES_INVALID' USING ERRCODE='22023';
   END IF;
