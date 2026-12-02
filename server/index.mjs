@@ -2287,7 +2287,22 @@ export function createAppServer() {
           }
         }
         const runId=randomUUID(),jobId=randomUUID();
-        const snapshot={...graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
+        let workspaceContext=null;
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          if(!cloudProjectRepository||!workflow.project_id){
+            fail(res,503,"DURABLE_WORKFLOW_WORKSPACE_CONTEXT_REQUIRED","Neon workflow runs require the authorized Supabase workspace repository. No SQLite workspace fallback was attempted.");return;
+          }
+          try{
+            const workspace=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId:workflow.project_id});
+            if(!workspace||workspace.projectId!==workflow.project_id||!Number.isInteger(workspace.revision)||workspace.revision<0){
+              fail(res,503,"DURABLE_WORKFLOW_WORKSPACE_CONTEXT_INVALID","The authorized project workspace revision could not be verified. No workflow was queued.");return;
+            }
+            workspaceContext={revision:workspace.revision};
+          }catch{
+            fail(res,503,"DURABLE_WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE","The authorized project workspace could not be read. No workflow was queued.");return;
+          }
+        }
+        const snapshot={...graph,...(workspaceContext?{workspaceContext}:{}),runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
         const snapshotJson=json(snapshot),snapshotHash=hash(stableJson(snapshot));
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
           if(!cloudWorkflowRepository){fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition repository. No SQLite definition was dispatched.");return;}
