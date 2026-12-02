@@ -81,7 +81,7 @@ export function validateNeonRecoveryEvidence(evidence) {
     fail("at least three non-URL evidence artifact names are required; do not include signed URLs or credentials.");
   }
   const serialized = JSON.stringify(evidence);
-  if (/(?:postgres(?:ql)?:\/\/|(?:secret|access)[_-]?key\s*[:=]|(?:authorization|bearer)\s*[:=]|nak_live_|nsk_live_)/i.test(serialized)) {
+  if (/(?:postgres(?:ql)?:\/\/|(?:secret|access)[_-]?key\s*[:=]|(?:authorization|bearer)\s*[:=]|nak_live_|nsk_live_|x-amz-(?:signature|credential)|signature=)/i.test(serialized)) {
     fail("evidence contains a credential, connection string, signed URL, or authorization value.");
   }
   return Object.freeze({
