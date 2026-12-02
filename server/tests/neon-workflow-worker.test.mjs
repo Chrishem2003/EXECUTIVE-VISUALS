@@ -15,7 +15,7 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 const hash=createHash("sha256").update(stableJson(graph)).digest("hex");
 
 function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
- const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
+ const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[],usageRecords:[]};
  const rows=(checkpoints||graph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
  const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash:hash,snapshot:graph,status:"queued",...(run||{})},nodes:rows};
  const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,workflowId:owner,snapshotHash:hash}};
@@ -29,7 +29,8 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  const repository={
   async get(){return execution;},
   async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
-  async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
+  async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;},
+  async recordUsage(input){calls.usageRecords.push(input);if(!leaseValid)return null;return{eventId:"623e4567-e89b-42d3-a456-426614174000",replayed:false};}
  };
  const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode});
  return {worker,calls,execution,rows,job,queue,repository};
@@ -46,6 +47,29 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.deepEqual(f.rows.map(x=>x.status),["completed","completed"]);
  assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
  assert.equal(f.calls.runStates.at(-1).status,"completed");
+});
+
+test("records provider usage under the active lease before checkpointing node output",async()=>{
+ const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",
+  promptTokens:12,completionTokens:0,totalTokens:12,durationMs:850,estimatedCostMicros:240,currency:"USD",pricingRevision:"2026-12-01"};
+ const f=fixture({executeNode:async()=>({audioAssetId:"623e4567-e89b-42d3-a456-426614174000",usage})});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(f.calls.usageRecords.length,1);
+ assert.equal(f.calls.usageRecords[0].idempotencyKey,"workflow:"+runId+":a");
+ assert.deepEqual(f.calls.usageRecords[0].usage,usage);
+ assert.equal(Object.hasOwn(f.rows[0].output,"usage"),false);
+ assert.equal(f.rows[0].output.audioAssetId,"623e4567-e89b-42d3-a456-426614174000");
+});
+
+test("blocks a usage-bearing node when the durable usage ledger is unavailable",async()=>{
+ const f=fixture({executeNode:async()=>({result:"provider completed",usage:{provider:"test",model:"test-model",capability:"test.call"}})});
+ delete f.repository.recordUsage;
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(f.rows[0].status,"blocked");
+ assert.equal(f.rows[0].error.code,"WORKFLOW_USAGE_LEDGER_NOT_READY");
+ assert.equal(f.calls.nodeStates.some(row=>row.status==="completed"),false);
 });
 
 test("quarantines unauthorized tenant jobs before reading workflow state",async()=>{
