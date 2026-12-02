@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 import { createNeonObjectStorage } from "../neon-object-storage.mjs";
 
 const config = {
@@ -150,4 +151,77 @@ test("rejects unsafe object paths before making a request", async () => {
   await assert.rejects(() => storage.upload("../escape/master.mp4", new Uint8Array([1]), "video/mp4"), /object path/);
   await assert.rejects(() => storage.upload(path, new Uint8Array([1]), "application/x-msdownload"), /Unsupported/);
   assert.equal(calls, 0);
+});
+
+
+test("lists all private objects through signed ListObjectsV2 pagination", async () => {
+  const calls = [];
+  const xml = [
+    '<ListBucketResult><EncodingType>url</EncodingType><IsTruncated>true</IsTruncated>',
+    '<Contents><Key>' + owner + '/' + asset + '%2Fmaster.mp4</Key><Size>12</Size><ETag>"etag-one"</ETag><LastModified>2026-12-02T09:00:00.000Z</LastModified></Contents>',
+    '<NextContinuationToken>page-token-2</NextContinuationToken></ListBucketResult>'
+  ].join("");
+  const xml2 = '<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>' +
+    owner + '/' + asset + '%2Fthumb.jpg</Key><Size>7</Size></Contents></ListBucketResult>';
+  const storage = createNeonObjectStorage({
+    ...config,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return { ...response(200), async text() { return calls.length === 1 ? xml : xml2; } };
+    }
+  });
+  const objects = await storage.listObjects({ maxObjects: 10 });
+  assert.equal(objects.length, 2);
+  assert.equal(objects[0].path, path);
+  assert.equal(objects[0].size, 12);
+  assert.equal(objects[0].etag, "etag-one");
+  assert.equal(objects[1].path, owner + "/" + asset + "/thumb.jpg");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /list-type=2/);
+  assert.match(calls[1].url, /continuation-token=page-token-2/);
+  assert.match(calls[0].options.headers.authorization, /^AWS4-HMAC-SHA256 Credential=/);
+});
+
+test("rejects unsafe keys and oversized object inventories", async () => {
+  const unsafe = createNeonObjectStorage({
+    ...config,
+    fetchImpl: async () => ({
+      ...response(200),
+      async text() { return '<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>../secret</Key><Size>2</Size></Contents></ListBucketResult>'; }
+    })
+  });
+  await assert.rejects(unsafe.listObjects(), /object path/);
+  const limited = createNeonObjectStorage({
+    ...config,
+    fetchImpl: async () => ({
+      ...response(200),
+      async text() { return '<ListBucketResult><IsTruncated>false</IsTruncated>' +
+        '<Contents><Key>' + owner + '/' + asset + '%2Fa.mp4</Key><Size>2</Size></Contents>' +
+        '<Contents><Key>' + owner + '/' + asset + '%2Fb.mp4</Key><Size>2</Size></Contents></ListBucketResult>'; }
+    })
+  });
+  await assert.rejects(limited.listObjects({ maxObjects: 1 }), error => error.code === "NEON_STORAGE_INVENTORY_LIMIT");
+});
+
+test("streams Neon object downloads to a new file with a verified SHA-256 receipt", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ev-neon-download-"));
+  const file = join(root, "download.mp4");
+  const bytes = Buffer.from("neon-object-backup-download");
+  try {
+    const storage = createNeonObjectStorage({
+      ...config,
+      fetchImpl: async () => ({
+        ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4" }),
+        body: Readable.from([bytes.subarray(0, 4), bytes.subarray(4)])
+      })
+    });
+    const receipt = await storage.downloadFile(path, file);
+    assert.equal(receipt.size, bytes.length);
+    assert.equal(receipt.sha256, createHash("sha256").update(bytes).digest("hex"));
+    assert.deepEqual(await readFile(file), bytes);
+    await assert.rejects(storage.downloadFile(path, file), /EEXIST|already exists/);
+    assert.deepEqual(await readFile(file), bytes, "an existing destination file must never be removed on EEXIST");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
