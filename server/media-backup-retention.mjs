@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { validateMediaBackupManifest } from "./media-offsite-backup.mjs";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
-const MANIFEST_PATH = new RegExp("^(" + UUID + ")\\\\/\\\\1\\\\/manifest\\\\.json$", "i");
+const MANIFEST_PATH = new RegExp("^(" + UUID + ")/\\1/manifest\\.json$", "i");
 const MAX_BUCKET_OBJECTS = 100000;
 const MAX_MANIFESTS = 1000;
 const APPROVAL = "DELETE_ONLY_UNREFERENCED_BACKUP_OBJECTS_AND_EXPIRED_MANIFESTS";
