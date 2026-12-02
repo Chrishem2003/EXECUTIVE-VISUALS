@@ -20,6 +20,7 @@ Before a live run, the owner must explicitly create a dedicated private bucket n
   - bounded inventory, per-object and total-byte caps;
   - UUID-scoped immutable backup paths;
   - streamed source download to temporary files;
+  - source ETag checks before and after streaming to detect changes during backup;
   - SHA-256 source digest and destination read-back verification;
   - versioned per-run JSON manifest;
   - cleanup of partial destination writes on failed backup;
@@ -46,7 +47,7 @@ Each run receives a random UUID. Source object `<owner-or-project-uuid>/<asset-u
 
 The manifest records provider/bucket identities, timestamps, object count, total bytes, source and destination object keys, content types, byte lengths and SHA-256 digests. It does not include credentials, signed URLs, or user-facing metadata. The workflow artifact stores only a sanitized receipt containing the manifest locator and digest.
 
-The backup engine verifies each destination object by downloading it again and calculating SHA-256. A manifest is written only after all objects pass read-back verification, and the manifest itself is then read back and verified.
+The backup engine checks the source object ETag against the inventory before and after download, refusing objects that change during the run. It verifies each destination object by downloading it again and calculating SHA-256. A manifest is written only after all objects pass read-back verification, and the manifest itself is then read back and verified.
 
 ## Required protected GitHub `staging` environment secrets
 
