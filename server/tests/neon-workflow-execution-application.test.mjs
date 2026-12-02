@@ -19,7 +19,7 @@ const quoteWorkflow=async({snapshotHash})=>({quote:{quoteHash:"d".repeat(64),sna
 function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow}={}){
  const calls=[];
  const repository={
-  async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false};},
+  async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false,quoteHash:"d".repeat(64),creditReservationId:job,providerReservationCount:1,availableCredits:900};},
   async list(input){calls.push(["list",input]);return[];},
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
@@ -56,6 +56,9 @@ test("creates immutable run snapshots only after project write authorization and
   revision:1,snapshotHash,snapshot,nodes});
  assert.equal(result.status,202);
  assert.equal(result.body.backend,"neon-postgres");
+ assert.equal(result.body.quoteHash,"d".repeat(64));
+ assert.equal(result.body.providerReservationCount,1);
+ assert.equal(result.body.availableCredits,900);
  assert.equal((await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:null,revision:1,snapshotHash,snapshot,nodes})).status,422);
  assert.equal(f.calls[0][0],"create");
  assert.equal(f.calls[0][1].ownerId,owner);
