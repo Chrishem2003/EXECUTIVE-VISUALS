@@ -306,7 +306,11 @@ export async function readMediaBackupManifest({ backupStorage, manifestPath, exp
     if (receipt.sha256 !== digest || digest !== expectedSha256.toLowerCase()) {
       throw new Error("Media backup manifest SHA-256 verification failed.");
     }
-    return validateManifest(JSON.parse(bytes.toString("utf8")));
+    const manifest = validateManifest(JSON.parse(bytes.toString("utf8")));
+    if (manifestPath !== manifest.backupId + "/" + manifest.backupId + "/manifest.json") {
+      throw new Error("Media backup manifest path does not match its immutable backup ID.");
+    }
+    return manifest;
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
