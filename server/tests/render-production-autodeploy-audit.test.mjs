@@ -101,6 +101,7 @@ test("manual audit workflow cannot deploy and is restricted to the protected pro
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /environment:\s*\n\s+name: production/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /inputs\.confirm_read_only_audit == true/);
   assert.match(workflow, /RENDER_API_KEY:\s*\$\{\{\s*secrets\.RENDER_API_KEY\s*\}\}/);
   assert.match(workflow, /audit-render-production-autodeploy\.mjs/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request|schedule):/m);
