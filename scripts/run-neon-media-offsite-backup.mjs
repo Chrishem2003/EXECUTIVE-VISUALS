@@ -8,7 +8,7 @@ import { runMediaOffsiteBackup } from "../server/media-offsite-backup.mjs";
 const REQUIRED = [
   "NEON_STORAGE_ENDPOINT", "NEON_STORAGE_REGION", "NEON_STORAGE_ACCESS_KEY_ID",
   "NEON_STORAGE_SECRET_ACCESS_KEY", "NEON_STORAGE_BUCKET",
-  "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET"
+  "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BACKUP_BUCKET", "R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION"
 ];
 
 export function validateMediaBackupEnvironment(env = process.env) {
@@ -19,7 +19,8 @@ export function validateMediaBackupEnvironment(env = process.env) {
     throw new Error("Media offsite backup requires explicit staging copy confirmation.");
   }
   if (env.NEON_STORAGE_BUCKET !== "executive-visuals-media" ||
-      env.R2_BACKUP_BUCKET !== "executive-visuals-backups") {
+      env.R2_BACKUP_BUCKET !== "executive-visuals-backups" ||
+      env.R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION !== "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD") {
     throw new Error("Media backup bucket identities do not match the approved staging source and dedicated backup bucket.");
   }
   if (!/^https:\/\/[^/]+$/.test(env.NEON_STORAGE_ENDPOINT)) {
