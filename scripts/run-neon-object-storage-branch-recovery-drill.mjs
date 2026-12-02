@@ -182,8 +182,9 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     let creationError = null;
     try {
       // Omitting endpoints prevents PostgreSQL compute provisioning.
+      const expiresAt = new Date(startedAt.getTime() + 60 * 60 * 1000).toISOString();
       payload = await request("POST", projectPath + "/branches", {
-        branch: { name, parent_id: parentId, init_source: "parent-data" }
+        branch: { name, parent_id: parentId, init_source: "parent-data", expires_at: expiresAt }
       }, "disposable branch creation");
     } catch (error) {
       creationError = error;
