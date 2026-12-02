@@ -158,11 +158,11 @@ test("lists all private objects through signed ListObjectsV2 pagination", async 
   const calls = [];
   const xml = [
     '<ListBucketResult><EncodingType>url</EncodingType><IsTruncated>true</IsTruncated>',
-    '<Contents><Key>' + owner + '%2F' + asset + '%2Fmaster.mp4</Key><Size>12</Size><ETag>"etag-one"</ETag><LastModified>2026-12-02T09:00:00.000Z</LastModified></Contents>',
+    '<Contents><Key>' + owner + '/' + asset + '%2Fmaster.mp4</Key><Size>12</Size><ETag>"etag-one"</ETag><LastModified>2026-12-02T09:00:00.000Z</LastModified></Contents>',
     '<NextContinuationToken>page-token-2</NextContinuationToken></ListBucketResult>'
   ].join("");
   const xml2 = '<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>' +
-    owner + '%2F' + asset + '%2Fthumb.jpg</Key><Size>7</Size></Contents></ListBucketResult>';
+    owner + '/' + asset + '%2Fthumb.jpg</Key><Size>7</Size></Contents></ListBucketResult>';
   const storage = createNeonObjectStorage({
     ...config,
     fetchImpl: async (url, options) => {
@@ -196,8 +196,8 @@ test("rejects unsafe keys and oversized object inventories", async () => {
     fetchImpl: async () => ({
       ...response(200),
       async text() { return '<ListBucketResult><IsTruncated>false</IsTruncated>' +
-        '<Contents><Key>' + owner + '%2F' + asset + '%2Fa.mp4</Key><Size>2</Size></Contents>' +
-        '<Contents><Key>' + owner + '%2F' + asset + '%2Fb.mp4</Key><Size>2</Size></Contents></ListBucketResult>'; }
+        '<Contents><Key>' + owner + '/' + asset + '%2Fa.mp4</Key><Size>2</Size></Contents>' +
+        '<Contents><Key>' + owner + '/' + asset + '%2Fb.mp4</Key><Size>2</Size></Contents></ListBucketResult>'; }
     })
   });
   await assert.rejects(limited.listObjects({ maxObjects: 1 }), error => error.code === "NEON_STORAGE_INVENTORY_LIMIT");
