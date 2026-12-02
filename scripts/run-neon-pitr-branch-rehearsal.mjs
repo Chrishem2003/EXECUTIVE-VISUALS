@@ -258,9 +258,21 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(error => {
-    process.stderr.write("NEON_PITR_REHEARSAL_FAILED " + safeErrorCode(error) + "\n");
-    if (error.report) process.stderr.write(JSON.stringify(error.report) + "\n");
+  main().catch(async error => {
+    process.stderr.write("NEON_PITR_REHEARSAL_FAILED " + safeErrorCode(error) + "\\n");
+    if (error.report) {
+      process.stderr.write(JSON.stringify(error.report) + "\\n");
+      const outputPath = process.env.NEON_PITR_REHEARSAL_OUTPUT;
+      if (outputPath) {
+        try {
+          const absolute = resolve(outputPath);
+          await mkdir(dirname(absolute), { recursive: true });
+          await writeFile(absolute, JSON.stringify(error.report, null, 2) + "\\n", { encoding: "utf8", flag: "wx" });
+        } catch (writeError) {
+          process.stderr.write("NEON_PITR_EVIDENCE_WRITE_FAILED " + safeErrorCode(writeError) + "\\n");
+        }
+      }
+    }
     process.exitCode = 1;
   });
 }
