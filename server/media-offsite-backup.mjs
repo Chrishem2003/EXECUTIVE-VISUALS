@@ -636,7 +636,6 @@ export async function recoverInterruptedMediaOffsiteRestore({
       throw Object.assign(new Error("Restore recovery journal failed exact SHA-256 verification."), { code: "MEDIA_RESTORE_JOURNAL_CHECKSUM_INVALID" });
     }
     const journal = JSON.parse(bytes.toString("utf8"));
-    activeJournal = journal;
     if (!journal || journal.schemaVersion !== 1 || journal.type !== "executive-visuals-media-restore-journal" ||
         !UUID.test(String(journal.restoreId || "")) || !UUID.test(String(journal.backupId || "")) ||
         restoreJournalPath(journal.restoreId, journal.backupId) !== journalPath ||
@@ -651,6 +650,7 @@ export async function recoverInterruptedMediaOffsiteRestore({
         destinationStorage.bucket !== journal.destination.bucket || destinationReady?.provider !== journal.destination.provider) {
       throw Object.assign(new Error("Recovery storage identities do not match the durable restore journal."), { code: "MEDIA_RESTORE_JOURNAL_IDENTITY_MISMATCH" });
     }
+    activeJournal = journal;
     if (["verified", "failed_rolled_back", "recovered_rollback"].includes(journal.status)) {
       return Object.freeze({ status: "already_terminal", restoreId: journal.restoreId, journalPath, journalSha256: digest,
         recoveredEntryCount: 0, elapsedSeconds: 0 });
