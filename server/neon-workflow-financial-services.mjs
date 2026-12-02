@@ -120,7 +120,7 @@ export function createNeonWorkflowSettlementResolver({resolveProviderActual,veri
     if(!object(run)||!object(job)||!object(financialContext)||financialContext.state!=="reserved"||
       !object(financialContext.quoteSnapshot)||!Array.isArray(financialContext.providerBudgetReservations)||
       !Array.isArray(financialContext.quoteSnapshot.lines)||!object(outputs)||!Array.isArray(checkpoints)||
-      !["completed","failed","cancelled"].includes(status)){
+      !["completed","partial","failed","cancelled"].includes(status)){
       throw fail("Workflow settlement context or terminal execution evidence is incomplete.","WORKFLOW_FINANCIAL_SETTLEMENT_CONTEXT_INVALID");
     }
     const quote=financialContext.quoteSnapshot;
@@ -139,7 +139,7 @@ export function createNeonWorkflowSettlementResolver({resolveProviderActual,veri
       seen.add(reservation.nodeId);
       const checkpoint=checkpointById.get(reservation.nodeId);
       const quoteLine=quoteByNode.get(reservation.nodeId);
-      if(!checkpoint||!quoteLine||quoteLine.requestHash!==quoteLine.requestHash||
+      if(!checkpoint||!quoteLine||reservation.requestHash!==quoteLine.requestHash||
         reservation.provider!==quoteLine.provider||reservation.model!==quoteLine.model||
         reservation.currency!==quoteLine.currency||Number(reservation.reservedAmount)!==Number(quoteLine.reservedAmount)){
         throw fail("Provider reservation does not match the immutable quote line and node checkpoint.","WORKFLOW_PROVIDER_RESERVATION_SCOPE_MISMATCH");
@@ -154,18 +154,18 @@ export function createNeonWorkflowSettlementResolver({resolveProviderActual,veri
         throw fail("A provider node has no verifiable receipt or no-submission evidence.","WORKFLOW_PROVIDER_SETTLEMENT_EVIDENCE_MISSING");
       }
       if(!object(evidence)||!validAmount(evidence.actualAmount)||evidence.currency!==reservation.currency||
-        !["provider_task_receipt","provider_invoice","verified_no_submission","verified_no_charge"].includes(evidence.evidenceType)||
+        !["provider_task_receipt","provider_invoice","provider_usage_reconciliation","verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)||
         typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim()||evidence.evidenceReference.length>1000||
         typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||evidence.evidenceId.length>256||
         !Number.isSafeInteger(evidence.actualCredits)||evidence.actualCredits<0||
         evidence.actualAmount>Number(reservation.reservedAmount)){
         throw fail("Provider settlement evidence is invalid or exceeds the reserved provider budget.","WORKFLOW_PROVIDER_SETTLEMENT_EVIDENCE_INVALID");
       }
-      if(evidence.actualAmount>0&&(!["provider_task_receipt","provider_invoice"].includes(evidence.evidenceType)||
-        typeof evidence.providerTaskId!=="string"||!evidence.providerTaskId.trim())){
+      if(!["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)&&
+        typeof evidence.providerTaskId!=="string"||(!["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)&&!evidence.providerTaskId.trim())){
         throw fail("A billed provider operation requires a verified provider task receipt.","WORKFLOW_PROVIDER_TASK_RECEIPT_REQUIRED");
       }
-      if(["verified_no_submission","verified_no_charge"].includes(evidence.evidenceType)&&
+      if(["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)&&
         (evidence.actualAmount!==0||evidence.actualCredits!==0)){
         throw fail("No-submission evidence cannot carry provider cost or customer credits.","WORKFLOW_NO_CHARGE_EVIDENCE_INVALID");
       }
