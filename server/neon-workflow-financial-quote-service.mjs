@@ -55,6 +55,13 @@ export function createNeonWorkflowFinancialQuoteService({
    const estimate=await quoteNode({node,nodeId,runId,workflowId,ownerId,projectId,revision,snapshotHash,snapshot});
    if(estimate===null||estimate===undefined)continue;
    if(!object(estimate)||!object(estimate.request))throw fail("Provider quote adapter must return a JSON request object.","WORKFLOW_FINANCIAL_QUOTE_ADAPTER_INVALID");
+   let requestSnapshot;
+   try{
+    const encoded=JSON.stringify(estimate.request);
+    if(typeof encoded!=="string"||Buffer.byteLength(encoded,"utf8")>256*1024)throw new Error();
+    requestSnapshot=JSON.parse(encoded);
+    if(!object(requestSnapshot))throw new Error();
+   }catch{throw fail("Provider quote request must be a bounded JSON object no larger than 256 KiB.","WORKFLOW_FINANCIAL_QUOTE_ADAPTER_INVALID");}
    const provider=String(estimate.provider||"").trim().toLowerCase();
    const model=String(estimate.model||"").trim();
    if(!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(provider)||!model||model.length>160||estimate.currency!=="USD"){
@@ -63,7 +70,7 @@ export function createNeonWorkflowFinancialQuoteService({
    const lineMicros=amountMicros(estimate.estimatedAmount,"Provider estimated amount");
    totalMicros+=lineMicros;
    if(!Number.isSafeInteger(totalMicros)||totalMicros>1_000_000_000_000)throw fail("Workflow provider quote total exceeds the supported range.","WORKFLOW_FINANCIAL_AMOUNT_INVALID");
-   const requestHash=digest({provider,model,nodeId,request:estimate.request});
+   const requestHash=digest({provider,model,nodeId,request:requestSnapshot});
    const approval=await resolveApprovedBudget({ownerId,projectId,provider,model,nodeId,requestHash,currency:"USD",estimatedAmount:decimalAmount(lineMicros)});
    if(!object(approval)||!UUID.test(String(approval.approvalId||"")))throw fail("A matching, pre-existing provider budget approval is required for every billable workflow node.","WORKFLOW_PROVIDER_BUDGET_APPROVAL_REQUIRED");
    const approvedMicros=amountMicros(approval.approvedMaxAmount,"Approved provider budget");
@@ -84,7 +91,7 @@ export function createNeonWorkflowFinancialQuoteService({
   const quoteSnapshot={
    version:1,runId,workflowId,ownerId,projectId,revision,snapshotHash:snapshotHash.toLowerCase(),
    currency:"USD",totalProviderAmount:decimalAmount(totalMicros),totalProviderAmountMicros:totalMicros,
-   reservedCredits,expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,reservedAmount})=>({nodeId,provider,model,currency,requestHash,reservedAmount}))
+   reservedCredits,expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount})=>({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount}))
   };
   const quoteBase={snapshotHash:snapshotHash.toLowerCase(),currency:"USD",reservedCredits,expiresAt,quoteSnapshot};
   const quote=Object.freeze({...quoteBase,quoteHash:digest(quoteBase)});
