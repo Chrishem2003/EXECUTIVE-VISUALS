@@ -243,7 +243,7 @@ export async function pruneMediaOffsiteBackups({
   return Object.freeze({
     ...plan,
     applied: true,
-    status: failed.length ? "partial_failure" : "pruned",
+    status: failed.length ? "partial_failure" : plan.candidates.objectCount === 0 ? plan.status : "pruned",
     deletion: { deletedObjectCount: deleted.length, deletedBytes, failedObjectCount: failed.length, deleted, failed }
   });
 }
