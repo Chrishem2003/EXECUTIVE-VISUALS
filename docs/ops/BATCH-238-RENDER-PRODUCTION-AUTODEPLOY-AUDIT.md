@@ -28,7 +28,7 @@ The production service's latest deployment on 2026-12-02 was triggered by a new 
 ## Required operator configuration
 
 1. In GitHub, configure the repository Environment named `production` with required reviewers and prevent self-review where supported.
-2. Add a least-privilege Render API credential as the environment secret `RENDER_API_KEY`. Do not place it in the application service's runtime environment or commit it to the repository.
+2. Add a dedicated Render API credential as the environment secret `RENDER_API_KEY`. Do not place it in the application service's runtime environment or commit it to the repository.
 3. Run **Render production auto-deploy safety audit** manually from the `main` branch and set `confirm_read_only_audit=true`.
 4. The audit must pass only after the Render Dashboard setting for the exact production service has been changed to **Auto-Deploy: Off**.
 5. Re-read the service in Render and confirm no deployment was triggered by the configuration-only change.
