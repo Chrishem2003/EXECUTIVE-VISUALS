@@ -415,8 +415,8 @@ REVOKE ALL ON FUNCTION executive_visuals.reserve_workflow_financials_v1(uuid,uui
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) TO executive_visuals_api_login;
 
--- Until the atomic create+reserve wrapper is installed, the API must not call the
--- legacy queue-only create RPC. This keeps the incomplete financial path fail-closed.
+-- The API may use only the atomic create+reserve wrapper. The legacy queue-only
+-- RPC remains revoked from the API so no workflow can be admitted without funds.
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)
   FROM executive_visuals_api_login;
 
