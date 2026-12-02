@@ -505,7 +505,6 @@ test("persists a verified write-ahead journal offsite before the first destinati
   const backupReceipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), recoveryPointId, now: clock });
   const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: backupReceipt.manifestPath, expectedSha256: backupReceipt.manifestSha256 });
   const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
-  const recoveryPointId = randomUUID();
   const restoreId = randomUUID();
   const expectedJournalPath = restoreId + "/" + manifest.backupId + "/restore-journal.json";
   const upload = destination.uploadFile.bind(destination);
