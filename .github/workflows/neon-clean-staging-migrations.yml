@@ -7,6 +7,7 @@ on:
       - feat/neon-durable-workflow-worker-2026-11-30
       - feat/governed-neon-audio-workflow-batch-181
       - feat/neon-workflow-cancellation-batch-182
+      - feat/neon-workflow-financial-ledger-batch-245
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
@@ -47,6 +48,7 @@ on:
       - feat/neon-durable-workflow-execution-2026-11-30
       - feat/neon-durable-workflow-worker-2026-11-30
       - feat/governed-neon-audio-workflow-batch-181
+      - feat/neon-workflow-financial-gating-batch-244
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
