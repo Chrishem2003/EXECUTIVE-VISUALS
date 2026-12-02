@@ -142,7 +142,7 @@ export function createNeonWorkflowWorker({
       if(typeof resolveFinancialSettlement!=="function"){
         return repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status,error});
       }
-      const financialContext=await repository.getFinancialSettlementContext({runId:execution.run.id,ownerId:job.owner_id});
+      const financialContext=await repository.getFinancialSettlementContext({jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id});
       if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow financial reservation context is unavailable or no longer active.","WORKFLOW_FINANCIAL_CONTEXT_UNAVAILABLE");
       const financial=await resolveFinancialSettlement({
         run:execution.run,job,financialContext,outputs:Object.freeze(Object.fromEntries(outputs)),
