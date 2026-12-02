@@ -26,6 +26,35 @@ CREATE TABLE executive_visuals.workflow_financial_quotes (
 CREATE INDEX ev_workflow_financial_quotes_owner_created
   ON executive_visuals.workflow_financial_quotes(owner_id, created_at DESC);
 
+CREATE OR REPLACE FUNCTION executive_visuals.guard_workflow_financial_quote_mutation_v1()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+BEGIN
+  IF TG_OP='DELETE' THEN
+    RAISE EXCEPTION 'WORKFLOW_FINANCIAL_QUOTE_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  IF ROW(NEW.run_id,NEW.job_id,NEW.owner_id,NEW.project_id,NEW.workflow_id,
+      NEW.snapshot_hash,NEW.quote_hash,NEW.currency,NEW.reserved_credits,
+      NEW.provider_reservations,NEW.quote_snapshot,NEW.expires_at,NEW.created_at)
+     IS DISTINCT FROM
+     ROW(OLD.run_id,OLD.job_id,OLD.owner_id,OLD.project_id,OLD.workflow_id,
+      OLD.snapshot_hash,OLD.quote_hash,OLD.currency,OLD.reserved_credits,
+      OLD.provider_reservations,OLD.quote_snapshot,OLD.expires_at,OLD.created_at)
+    OR OLD.state<>'reserved' OR NEW.state NOT IN ('settled','released')
+    OR OLD.settled_at IS NOT NULL OR NEW.settled_at IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_FINANCIAL_QUOTE_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS ev_workflow_financial_quote_immutable ON executive_visuals.workflow_financial_quotes;
+CREATE TRIGGER ev_workflow_financial_quote_immutable
+  BEFORE UPDATE OR DELETE ON executive_visuals.workflow_financial_quotes
+  FOR EACH ROW EXECUTE FUNCTION executive_visuals.guard_workflow_financial_quote_mutation_v1();
+
+
 CREATE TABLE executive_visuals.workflow_provider_budget_approvals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL,
@@ -45,6 +74,34 @@ CREATE TABLE executive_visuals.workflow_provider_budget_approvals (
 );
 CREATE INDEX ev_workflow_budget_approvals_scope
   ON executive_visuals.workflow_provider_budget_approvals(owner_id, project_id, provider, model, node_id, expires_at);
+
+CREATE OR REPLACE FUNCTION executive_visuals.guard_workflow_budget_approval_mutation_v1()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+BEGIN
+  IF TG_OP='DELETE' THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_APPROVAL_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  IF ROW(NEW.id,NEW.owner_id,NEW.approved_by,NEW.project_id,NEW.provider,NEW.model,
+      NEW.node_id,NEW.request_hash,NEW.currency,NEW.approved_max_amount,
+      NEW.approval_note,NEW.expires_at,NEW.created_at)
+     IS DISTINCT FROM
+     ROW(OLD.id,OLD.owner_id,OLD.approved_by,OLD.project_id,OLD.provider,OLD.model,
+      OLD.node_id,OLD.request_hash,OLD.currency,OLD.approved_max_amount,
+      OLD.approval_note,OLD.expires_at,OLD.created_at)
+    OR OLD.consumed_at IS NOT NULL OR NEW.consumed_at IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_APPROVAL_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS ev_workflow_budget_approval_immutable ON executive_visuals.workflow_provider_budget_approvals;
+CREATE TRIGGER ev_workflow_budget_approval_immutable
+  BEFORE UPDATE OR DELETE ON executive_visuals.workflow_provider_budget_approvals
+  FOR EACH ROW EXECUTE FUNCTION executive_visuals.guard_workflow_budget_approval_mutation_v1();
+
 
 CREATE TABLE executive_visuals.workflow_provider_budget_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -70,6 +127,36 @@ CREATE INDEX ev_workflow_provider_budget_reservations_owner
   ON executive_visuals.workflow_provider_budget_reservations(owner_id, created_at DESC);
 CREATE INDEX ev_workflow_provider_budget_reservations_policy
   ON executive_visuals.workflow_provider_budget_reservations(policy_id, state);
+
+CREATE OR REPLACE FUNCTION executive_visuals.guard_workflow_budget_reservation_mutation_v1()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+BEGIN
+  IF TG_OP='DELETE' THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_RESERVATION_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  IF ROW(NEW.id,NEW.run_id,NEW.job_id,NEW.node_id,NEW.owner_id,NEW.project_id,
+      NEW.provider,NEW.model,NEW.currency,NEW.policy_id,NEW.approval_id,
+      NEW.reserved_amount,NEW.created_at)
+     IS DISTINCT FROM
+     ROW(OLD.id,OLD.run_id,OLD.job_id,OLD.node_id,OLD.owner_id,OLD.project_id,
+      OLD.provider,OLD.model,OLD.currency,OLD.policy_id,OLD.approval_id,
+      OLD.reserved_amount,OLD.created_at)
+    OR OLD.state<>'reserved' OR NEW.state NOT IN ('settled','released')
+    OR OLD.actual_amount IS NOT NULL OR NEW.actual_amount IS NULL
+    OR NEW.updated_at<=OLD.updated_at THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_RESERVATION_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS ev_workflow_provider_budget_reservation_immutable ON executive_visuals.workflow_provider_budget_reservations;
+CREATE TRIGGER ev_workflow_provider_budget_reservation_immutable
+  BEFORE UPDATE OR DELETE ON executive_visuals.workflow_provider_budget_reservations
+  FOR EACH ROW EXECUTE FUNCTION executive_visuals.guard_workflow_budget_reservation_mutation_v1();
+
 
 CREATE TABLE executive_visuals.workflow_provider_cost_ledger (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
