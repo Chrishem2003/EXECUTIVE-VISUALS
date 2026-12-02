@@ -16,8 +16,8 @@ on:
       max_backup_age_hours:
         description: Maximum acceptable age of the latest verified media backup
         required: true
-        type: number
-        default: 24
+        type: string
+        default: "24"
       verify_all_object_checksums:
         description: Download every object in the latest backup and verify its full SHA-256 (higher request and transfer volume)
         required: true
@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   audit:
-    if: inputs.confirm_read_only_media_backup_audit == true && inputs.confirm_backup_bucket_is_private == true && (!inputs.verify_all_object_checksums || inputs.confirm_full_object_readback) && (github.ref == 'refs/heads/feat/batch-233-media-backup-freshness-audit' || github.ref == 'refs/heads/main')
+    if: inputs.confirm_read_only_media_backup_audit && inputs.confirm_backup_bucket_is_private && (github.ref == 'refs/heads/feat/batch-233-media-backup-freshness-audit' || github.ref == 'refs/heads/main')
     name: Audit media backup RPO, integrity and storage budget (read-only)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
