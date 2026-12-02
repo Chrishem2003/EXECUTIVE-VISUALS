@@ -160,8 +160,26 @@ export function createNeonStagingProviderAdapters({
       enabled: env.VIDEO_GATEWAY_ENABLED === "true",
       allowRemote: env.RUNWAY_VIDEO_ALLOW_REMOTE === "true",
       fetchImpl,
-      prepareInput: async (input, context = {}) =>
-        context?.prepared?.providerPrepared || sourceResolver.prepare(input, context),
+      prepareInput: async (input, context = {}) => {
+        const cached = context?.prepared?.providerPrepared;
+        if (!cached) return sourceResolver.prepare(input, context);
+        // The transformation executor converts normalized keyframe positions
+        // into source-video seconds after mediaIO preparation. Rebind the
+        // already-resolved private image bytes to those authoritative seconds.
+        const requested = Array.isArray(input?.keyframes) ? input.keyframes : [];
+        const preparedFrames = Array.isArray(cached.keyframes) ? cached.keyframes : [];
+        if (requested.length !== preparedFrames.length ||
+            requested.some((frame, index) => !Number.isFinite(frame?.at) ||
+              preparedFrames[index]?.buffer == null || !(preparedFrames[index].buffer instanceof Uint8Array))) {
+          throw Object.assign(new Error("Aleph 2.0 cached keyframe bytes do not match the normalized request."), {
+            code: "VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED"
+          });
+        }
+        return {
+          ...cached,
+          keyframes: preparedFrames.map((frame, index) => ({ ...frame, at: requested[index].at }))
+        };
+      },
       ingestOutputs,
       resolveActualCost: taskCostResolver,
       assertActualCostReady: taskCostResolver.assertAvailable,
