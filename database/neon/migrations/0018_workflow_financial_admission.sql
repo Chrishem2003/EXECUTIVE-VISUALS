@@ -165,6 +165,8 @@ DECLARE
   v_replayed boolean := false;
   v_expected_policy_count integer;
   v_locked_policy_count integer;
+  v_requested_amount numeric;
+  v_requested_count integer;
 BEGIN
   IF p_run_id IS NULL OR p_owner_id IS NULL OR jsonb_typeof(p_quote)<>'object'
     OR jsonb_typeof(p_provider_reservations)<>'array'
@@ -210,6 +212,13 @@ BEGIN
   IF v_job.id IS NULL THEN RAISE EXCEPTION 'WORKFLOW_FINANCIAL_JOB_OWNER_MISMATCH' USING ERRCODE='42501'; END IF;
   IF v_run.snapshot_hash<>p_quote->>'snapshotHash' THEN
     RAISE EXCEPTION 'WORKFLOW_FINANCIAL_SNAPSHOT_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_provider_reservations) item(value)
+    WHERE NOT EXISTS (SELECT 1 FROM executive_visuals.workflow_node_runs n
+      WHERE n.run_id=p_run_id AND n.node_id=item.value->>'nodeId')
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_RESERVATION_NODE_NOT_IN_RUN' USING ERRCODE='23514';
   END IF;
 
   SELECT * INTO v_quote FROM executive_visuals.workflow_financial_quotes WHERE run_id=p_run_id FOR UPDATE;
@@ -269,8 +278,22 @@ BEGIN
     IF NOT v_policy.enabled OR v_policy.currency<>v_currency THEN
       RAISE EXCEPTION 'WORKFLOW_PROVIDER_POLICY_DISABLED_OR_CURRENCY_MISMATCH' USING ERRCODE='23514';
     END IF;
-    IF v_policy.reserved_amount+v_policy.spent_amount>v_policy.spend_limit_amount THEN
+    SELECT coalesce(sum((item.value->>'reservedAmount')::numeric),0),count(*)
+      INTO v_requested_amount,v_requested_count
+    FROM jsonb_array_elements(p_provider_reservations) item(value)
+    WHERE lower(item.value->>'provider')=v_policy.provider AND item.value->>'model'=v_policy.model;
+    IF v_requested_amount>v_policy.max_per_job_amount
+      OR v_policy.reserved_amount+v_policy.spent_amount+v_requested_amount>v_policy.spend_limit_amount THEN
       RAISE EXCEPTION 'WORKFLOW_PROVIDER_BUDGET_LIMIT_EXCEEDED' USING ERRCODE='23514';
+    END IF;
+    IF v_policy.rolling_24h_request_limit>0 AND
+      ((SELECT count(*) FROM executive_visuals.video_generation_usage_reservations u
+        WHERE u.owner_id=p_owner_id AND u.provider=v_policy.provider AND u.model=v_policy.model
+          AND u.created_at>clock_timestamp()-interval '24 hours')
+       +(SELECT count(*) FROM executive_visuals.workflow_provider_budget_reservations w
+        WHERE w.owner_id=p_owner_id AND w.provider=v_policy.provider AND w.model=v_policy.model
+          AND w.created_at>clock_timestamp()-interval '24 hours'))+v_requested_count>v_policy.rolling_24h_request_limit THEN
+      RAISE EXCEPTION 'WORKFLOW_PROVIDER_ROLLING_REQUEST_LIMIT' USING ERRCODE='23514';
     END IF;
   END LOOP;
 
