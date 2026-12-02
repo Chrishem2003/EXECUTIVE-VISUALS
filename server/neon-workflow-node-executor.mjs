@@ -90,7 +90,11 @@ async function resolveContinuityReference({assets,storage,document,shotId,explic
   }
   try{
     await storage.verifyObject(asset.objectPath,{expectedSize:Number(asset.byteSize),expectedSha256:asset.sha256,contentType:asset.mediaType});
-  }catch{
+  }catch(error){
+    const integrityCodes=new Set(["NEON_OBJECT_SIZE_MISMATCH","NEON_OBJECT_SHA256_MISMATCH","NEON_OBJECT_MEDIA_TYPE_MISMATCH"]);
+    if(integrityCodes.has(error?.code)&&typeof assets.quarantine==="function"){
+      await assets.quarantine({assetId:asset.id,ownerId,projectId,reason:error.code});
+    }
     throw blocked("The saved shot reference failed private object integrity verification.","SHOT_REFERENCE_INTEGRITY_FAILED");
   }
   return asset;
