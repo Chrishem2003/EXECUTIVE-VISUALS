@@ -24,8 +24,8 @@ function fixture({qaOutput,qaAudioCount=1}={}){
    keyframes:[{buffer:Buffer.from("frame"),filename:"frame.png",mimeType:"image/png",at:2}]
   };},
   async resolveMetadata({assetId}){calls.push(["probe",assetId]);return assetId===sourceId
-   ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192}
-   :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192};}
+   ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}
+   :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};}
  };
  const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{},
   async submit(){},async poll(){},async download(){},async preflight(){return{};},async resolveActualCost(){return{};}};
