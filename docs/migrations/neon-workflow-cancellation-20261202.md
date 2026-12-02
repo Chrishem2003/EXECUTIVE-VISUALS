@@ -12,7 +12,7 @@ Move workflow cancellation onto the same Neon execution ledger as the immutable 
 - For processing jobs, persist `cancel_requested_at`, record the request on the run, skip pending checkpoints and preserve the active lease. The worker acknowledges cancellation under its current lease before finalizing the job/run.
 - Handle the queue-claimed/pre-start race: a processing job whose run is still queued can receive a cancellation request before the worker enters running state.
 - Abort in-flight node adapters through their AbortSignal when the heartbeat observes cancellation. The worker lease-fences the active-node skipped checkpoint and run finalization.
-- Add an owner/project-authorized application method, no-fallback HTTP adapter and rate-limited `POST /api/workflow-runs/:runId/cancel` route.
+- Add an run-owner-authorized application method, no-fallback HTTP adapter and rate-limited `POST /api/workflow-runs/:runId/cancel` route.
 - Extend repository readiness so cancellation RPC presence and API/worker role separation are required before the durable workflow runtime is considered ready.
 - Add repository/application/HTTP/worker regression tests and clean PostgreSQL integration coverage for queued cancellation, active-worker acknowledgement, idempotent replay, pending checkpoint skipping and API-only RPC grants.
 
