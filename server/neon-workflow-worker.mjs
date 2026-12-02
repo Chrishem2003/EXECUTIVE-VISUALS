@@ -170,7 +170,6 @@ export function createNeonWorkflowWorker({
       for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
       // The API may already have atomically changed pending checkpoints to skipped.
       // The terminal financial RPC remains the authoritative lease fence.
-      }
       const changed=await finalizeRun({status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."}});
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
