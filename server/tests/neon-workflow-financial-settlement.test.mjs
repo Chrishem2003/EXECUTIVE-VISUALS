@@ -46,4 +46,6 @@ test("only the worker role can invoke financial finalization",async()=>{
   assert.match(sql,/REVOKE ALL ON FUNCTION executive_visuals\.finalize_workflow_execution_financials_v1[\s\S]*?FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login/);
   assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.finalize_workflow_execution_financials_v1[\s\S]*?TO executive_visuals_worker_login/);
   assert.doesNotMatch(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.finalize_workflow_execution_financials_v1[\s\S]*?TO executive_visuals_api_login/);
+  assert.match(sql,/get_workflow_financial_settlement_context_v1/);
+  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.get_workflow_financial_settlement_context_v1[\s\S]*?TO executive_visuals_worker_login/);
 });
