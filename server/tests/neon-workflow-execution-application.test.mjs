@@ -15,7 +15,7 @@ const snapshot={nodes:[{id:"prompt",kind:"prompt"},{id:"approval",kind:"approval
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
 const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"}];
-function fixture({ready=false,write=true,read=true,approve=true,execution=null}={}){
+function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null}={}){
  const calls=[];
  const repository={
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false};},
@@ -23,7 +23,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null}=
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
   async resumeAfterApproval(input){calls.push(["resume",input]);return{jobId:job,status:"queued",replayed:false};},
-  async cancel(input){calls.push(["cancel",input]);return{runId,jobId,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
+  async cancel(input){calls.push(["cancel",input]);return cancelResult||{runId,jobId,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
  };
  const audits=[];
  const app=createNeonWorkflowExecutionApplication({repository,
@@ -139,9 +139,9 @@ test("workflow cancellation rejects unauthorized actors, invalid keys and hidden
 });
 
 test("workflow cancellation reports terminal runs without changing their durable state",async()=>{
- const f=fixture({execution:{run:{id:run,ownerId:owner,projectId,status:"completed"},nodes:[]}});
- f.app.cancel; // application receives terminal state from the durable cancellation receipt
- f.calls.length=0;
+ const f=fixture({execution:{run:{id:run,ownerId:owner,projectId,status:"completed"},nodes:[]},
+  cancelResult:{runId,jobId,status:"completed",cancellationRequested:false,replayed:false,reason:"terminal_run"}});
  const result=await f.app.cancel({runId,actorId:owner,cancellationKey:"cancel-request-01"});
- assert.equal(result.status,202);
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"WORKFLOW_CANCELLATION_NOT_AVAILABLE");
 });
