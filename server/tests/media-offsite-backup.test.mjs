@@ -275,9 +275,11 @@ test("restores original bytes and metadata when an approved overwrite batch fail
     ])
   });
   const upload = destination.uploadFile.bind(destination);
+  let injectFailure = true;
   destination.uploadFile = async (key, ...args) => {
     const result = await upload(key, ...args);
-    if (key === secondPath && args[1] === "video/mp4") {
+    if (injectFailure && key === secondPath && args[1] === "video/mp4") {
+      injectFailure = false;
       throw Object.assign(new Error("connection reset after overwrite"), { code: "TEST_AMBIGUOUS_OVERWRITE" });
     }
     return result;
