@@ -344,6 +344,7 @@ test("dedicated worker runtime accepts only the separate worker login URL", asyn
 test("composes the fenced workflow worker only with an explicit worker role, executor and authorization callback",async()=>{
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_DATABASE_URL:"postgresql://executive_visuals_worker_login:worker-password@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"};
  const workflowQuoteService=async()=>({quoteHash:"a".repeat(64)});
+ const workflowAuthorizeProjectWrite=async()=>true;
  const workflowSettlementResolver=async()=>({actualCredits:0,providerEvidence:[]});
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_worker_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_create_allowed:false,api_legacy_create_allowed:false,worker_financial_finalize_allowed:true,worker_financial_context_allowed:true,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true}]};
