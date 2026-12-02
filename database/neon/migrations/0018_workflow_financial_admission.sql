@@ -29,6 +29,7 @@ CREATE INDEX ev_workflow_financial_quotes_owner_created
 CREATE TABLE executive_visuals.workflow_provider_budget_approvals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL,
+  approved_by uuid NOT NULL,
   project_id uuid NOT NULL,
   provider text NOT NULL CHECK (char_length(provider) BETWEEN 1 AND 100),
   model text NOT NULL CHECK (char_length(model) BETWEEN 1 AND 160),
@@ -101,7 +102,7 @@ CREATE TRIGGER ev_workflow_provider_cost_immutable
   FOR EACH ROW EXECUTE FUNCTION executive_visuals.reject_financial_ledger_mutation_v1();
 
 CREATE OR REPLACE FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(
-  p_owner_id uuid, p_project_id uuid, p_provider text, p_model text, p_node_id text,
+  p_owner_id uuid, p_approved_by uuid, p_project_id uuid, p_provider text, p_model text,
   p_request_hash text, p_currency text, p_approved_max_amount numeric,
   p_approval_note text DEFAULT '', p_ttl_minutes integer DEFAULT 30
 ) RETURNS uuid
@@ -110,7 +111,7 @@ SET search_path = pg_catalog, executive_visuals, pg_temp
 AS $function$
 DECLARE v_policy executive_visuals.video_generation_budget_policies%ROWTYPE; v_id uuid;
 BEGIN
-  IF p_owner_id IS NULL OR p_project_id IS NULL
+  IF p_owner_id IS NULL OR p_approved_by IS NULL OR p_project_id IS NULL
     OR p_provider IS NULL OR char_length(btrim(p_provider)) NOT BETWEEN 1 AND 100
     OR p_model IS NULL OR char_length(btrim(p_model)) NOT BETWEEN 1 AND 160
     OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
@@ -130,10 +131,10 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_BUDGET_POLICY_NOT_APPROVABLE' USING ERRCODE='23514';
   END IF;
   INSERT INTO executive_visuals.workflow_provider_budget_approvals(
-    owner_id,project_id,provider,model,node_id,request_hash,currency,
+    owner_id,approved_by,project_id,provider,model,node_id,request_hash,currency,
     approved_max_amount,approval_note,expires_at
   ) VALUES (
-    p_owner_id,p_project_id,lower(p_provider),p_model,p_node_id,p_request_hash,p_currency,
+    p_owner_id,p_approved_by,p_project_id,lower(p_provider),p_model,p_node_id,p_request_hash,p_currency,
     p_approved_max_amount,coalesce(p_approval_note,''),clock_timestamp()+make_interval(mins=>p_ttl_minutes)
   ) RETURNING id INTO v_id;
   RETURN v_id;
@@ -409,7 +410,7 @@ REVOKE ALL ON executive_visuals.workflow_financial_quotes,
   executive_visuals.workflow_provider_budget_approvals,
   executive_visuals.workflow_provider_budget_reservations,
   executive_visuals.workflow_provider_cost_ledger FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.issue_workflow_provider_budget_approval_v1(uuid,uuid,uuid,text,text,text,text,text,numeric,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.reserve_workflow_financials_v1(uuid,uuid,jsonb,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer) TO executive_visuals_api_login;
