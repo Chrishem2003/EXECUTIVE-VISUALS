@@ -10,7 +10,7 @@ const APPROVED = Object.freeze({
 const fail = (message) => { throw new Error(`Credential inventory rejected: ${message}`); };
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonEmpty = (value) => typeof value === "string" && value.trim().length > 0;
-const validDate = (value) => value === null || (nonEmpty(value) && !Number.isNaN(Date.parse(value)));
+const validDate = (value) => value === null || (nonEmpty(value) && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value) && !Number.isNaN(Date.parse(value)));
 const allowedScopes = new Set(["storage:read", "storage:write", "ai_gateway:invoke", "functions:invoke"]);
 
 function rejectSecrets(value, path = "inventory") {
@@ -20,7 +20,7 @@ function rejectSecrets(value, path = "inventory") {
   }
   if (!isObject(value)) return;
   for (const [key, child] of Object.entries(value)) {
-    if (/(?:secret|password|api[_-]?token|access[_-]?key|secret[_-]?key|connection[_-]?string|authorization|bearer|signed[_-]?url)/i.test(key)) {
+    if (/(?:secret|password|api[_-]?token|token[_-]?id|access[_-]?key|secret[_-]?key|connection[_-]?string|authorization|bearer|signed[_-]?url)/i.test(key)) {
       fail(`sensitive field is prohibited at ${path}.`);
     }
     rejectSecrets(child, `${path}.${key}`);
@@ -46,7 +46,7 @@ export function validateNeonCredentialInventory(inventory) {
   for (const branch of inventory.branches) {
     if (!isObject(branch)) fail("each branch inventory must be an object.");
     const expected = Object.values(APPROVED).find((item) => item.projectId === branch.projectId && item.branchId === branch.branchId);
-    if (!expected) fail("only the exact approved staging and production identities may be inventoried.");
+    if (!expected) fail("only the exact approved staging and production identities may be inventoried.");\n    if (branch.name !== (branch.branchId === APPROVED.staging.branchId ? "staging" : "production")) fail("branch label does not match its approved identity.");
     const identity = `${branch.projectId}/${branch.branchId}`;
     if (seenBranches.has(identity)) fail("duplicate branch inventory.");
     seenBranches.add(identity);
