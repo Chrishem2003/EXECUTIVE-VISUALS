@@ -28,7 +28,7 @@ function allowedCapabilities(capabilities){
 
 /**
  * Compose the real Aleph 2.0 adapter with owner-scoped private source reads,
- * durable private output registration and objective ffprobe QA evidence.
+ * durable private output verification and objective ffprobe QA evidence.
  * Provider calls remain disabled until the caller supplies an explicitly
  * enabled Runway adapter; construction itself performs no network requests.
  */
