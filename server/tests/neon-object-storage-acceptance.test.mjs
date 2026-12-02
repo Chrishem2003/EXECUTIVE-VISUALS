@@ -130,7 +130,7 @@ test("requires explicit live staging acceptance confirmation before storage adap
 test("rejects the production-capable Neon project or branch before any storage request",()=>{
  assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_PROJECT_ID:"dawn-credit-96457353"}),/exact approved isolated staging/);
  assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_BRANCH_ID:"br-mute-thunder-befc5kjf"}),/exact approved isolated staging/);
- assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_ENDPOINT:"https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech"}),/exact approved isolated staging branch endpoint/);
+ assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_ENDPOINT:"https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech"}),/exact isolated staging branch endpoint/);
 });
 
 test("rejects a different bucket, region, malformed endpoint and credentials without leaking values",()=>{
