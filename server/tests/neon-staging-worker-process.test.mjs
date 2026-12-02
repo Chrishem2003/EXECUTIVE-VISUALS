@@ -111,3 +111,54 @@ test("validates worker polling and recovery limits before starting", async () =>
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
 });
+
+test("uses the built-in fail-closed Neon node adapter when no custom provider adapter is registered",async()=>{
+ let received,workflowStarted=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async startVideoWorker(){return{started:true};},
+  async startWorkflowWorker(){workflowStarted++;return{started:true};},
+  async close(){}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
+  createProviderAdapters(){return provider;},
+  async createRuntime(args){received=args;return runtime;}
+ });
+ assert.equal(typeof received.createWorkflowNodeExecutor,"function");
+ const execute=await received.createWorkflowNodeExecutor({env:baseEnv,provider});
+ assert.equal(typeof execute,"function");
+ const output=await execute({node:{id:"prompt-1",kind:"prompt",config:{prompt:"staging-safe"},outputs:[{id:"text"}]}});
+ assert.deepEqual(output,{text:"staging-safe"});
+ await assert.rejects(()=>execute({node:{id:"video-1",kind:"video.generate"}}),
+  error=>error.code==="WORKFLOW_NODE_ADAPTER_NOT_READY"&&error.blocked===true);
+ assert.equal(workflowStarted,1);
+ await worker.close();
+});
+
+test("starts the workflow worker only after its dedicated runtime confirms durable executor readiness",async()=>{
+ let received,factoryContext,videoStarted=0,workflowStarted=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true}};},
+  async startVideoWorker(){videoStarted++;return{started:true};},
+  async startWorkflowWorker(){workflowStarted++;return{started:true};},
+  async close(){}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
+  createProviderAdapters(){return provider;},
+  createWorkflowNodeExecutor:async context=>{factoryContext=context;return async()=>({ok:true});},
+  async createRuntime(args){received=args;return runtime;}
+ });
+ assert.equal(typeof received.createWorkflowNodeExecutor,"function");
+ const queueContext={name:"durable-queue"},repositoryContext={name:"workflow-repository"};
+ const executor=await received.createWorkflowNodeExecutor({queue:queueContext,repository:repositoryContext,storage:provider.storage});
+ assert.equal(typeof executor,"function");
+ assert.equal(factoryContext.queue,queueContext);
+ assert.equal(factoryContext.repository,repositoryContext);
+ assert.equal(factoryContext.provider,provider);
+ assert.equal(typeof factoryContext.quoteCustomerCredits,"function");
+ assert.equal(videoStarted,1);
+ assert.equal(workflowStarted,1);
+ await worker.close();
+});

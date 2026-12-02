@@ -12,7 +12,8 @@ const job="623e4567-e89b-42d3-a456-426614174000";
 const snapshot={nodes:[{id:"prompt",kind:"prompt"},{id:"approval",kind:"approval"},{id:"media",kind:"image.generate"}],
  edges:[{sourceNodeId:"prompt",targetNodeId:"approval"}],
  runPlan:{includedNodeIds:["prompt","approval"],executionOrder:["prompt","approval"]}};
-const snapshotHash=createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
 const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"}];
 function fixture({ready=false,write=true,read=true,approve=true,execution=null}={}){
  const calls=[];
