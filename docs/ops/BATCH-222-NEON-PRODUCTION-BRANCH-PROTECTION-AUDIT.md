@@ -21,6 +21,14 @@ The isolated staging project is a separate resource:
 
 The staging branch being unprotected is not a reason to use the production-capable project for staging work. The Batch 220 identity allowlist remains unchanged.
 
+## Owner-approved protection attempt (2026-12-02)
+
+The owner explicitly approved enabling protection on the exact production branch above. Immediately before the update, the branch was re-read and confirmed to be the expected default, primary, ready production branch with `protected=false`. The Neon API rejected `protected=true` with HTTP 422 and the message that the account had reached its maximum number of protected branches and must upgrade its plan or reduce the number of existing protected branches.
+
+A read-only inventory then checked every branch in both connected Neon projects. No existing branch in either project was reported as protected, so there is no safe existing protection to remove. The production branch remains **unprotected**. No production data, schema, credentials, branch settings or deployments were changed.
+
+Neon's current plan documentation lists protected branches as a paid-plan feature (Launch and Scale). Those plans are usage-based with no monthly minimum, but compute and storage are billable. This repository change does not upgrade the account or authorize paid usage. Any upgrade requires a separate cost review and explicit owner approval.
+
 ## Implemented
 
 - Adds a read-only Neon API audit for the exact production project and branch.
@@ -53,6 +61,6 @@ The workflow requires no paid infrastructure, database connection string, SQL ro
 
 ## Owner action remains separate
 
-The live production branch is currently unprotected. This batch intentionally does not change that setting. Enabling Neon branch protection on the production branch is a production infrastructure change and requires an explicit owner decision after reviewing the operational effects. Until it is protected and the read-only audit passes, production database launch readiness remains blocked.
+The live production branch is currently unprotected because Neon rejected the owner-approved protection request under the account's current protected-branch allowance. Do not retry by unprotecting an unrelated branch: the complete inventory found no protected branches in either connected project. The remaining Neon-native path is a plan upgrade that includes protected branches; this must not be performed until exact usage-cost implications are reviewed and separately approved. Until Neon protection is enabled and the read-only audit passes, production database launch readiness remains blocked. In the meantime, retain the application-side safeguards, restrict production credentials, require reviewed/approved production migrations, and maintain verified backups.
 
 No production rows, schema, branch data, credentials, storage objects, branch settings or deployments were modified by this batch.
