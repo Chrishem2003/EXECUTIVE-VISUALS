@@ -157,7 +157,7 @@ export async function runNeonPitrBranchRehearsal({
     const retentionSeconds = Number(project.history_retention_seconds);
     const ageSeconds = Math.floor((startedAt.getTime() - Date.parse(target.timestamp)) / 1000);
     if (!Number.isInteger(retentionSeconds) || retentionSeconds <= 0 || ageSeconds < 1 || ageSeconds > retentionSeconds) {
-      throw new Error("Requested PITR timestamp is outside the currently observed PostgreSQL history window.");
+      throw Object.assign(new Error("Requested PITR timestamp is outside the currently observed PostgreSQL history window."), { code: "NEON_PITR_HISTORY_OUT_OF_RANGE" });
     }
     report.historyRetentionSeconds = retentionSeconds;
     report.restorePointAgeSeconds = ageSeconds;
@@ -253,7 +253,7 @@ export async function runNeonPitrBranchRehearsal({
   report.completedAt = finishedAt.toISOString();
   report.recoveryTimeSeconds = Math.max(0, Number(((finishedAt.getTime() - startedAt.getTime()) / 1000).toFixed(3)));
   report.cleanupConfirmed = cleanupConfirmed;
-  report.status = operationErrorCode ? (cleanupErrorCode ? "failed_cleanup_unconfirmed" : "failed") :
+  report.status = cleanupErrorCode ? "failed_cleanup_unconfirmed" : operationErrorCode ? "failed" :
     cleanupConfirmed && report.branchReachedReady ? "pitr_branch_rehearsal_passed" : "cleanup_unconfirmed";
   if (report.status !== "pitr_branch_rehearsal_passed") {
     const error = new Error("Neon PITR branch rehearsal did not pass all branch creation, readiness and cleanup checks.");
