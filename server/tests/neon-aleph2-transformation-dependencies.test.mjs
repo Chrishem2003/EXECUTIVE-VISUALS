@@ -63,7 +63,7 @@ test("rejects generic reference assets instead of silently dropping them",async(
 test("rejects cross-project source and keyframe assets before any provider request",async()=>{
  const {deps}=fixture();
  const crossProject={...source,projectId:"99999999-9999-4999-8999-999999999999"};
- const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame};
+ const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame,softDelete:async()=>({deleted:true})};
  const sourceResolver={prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
  const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true});
@@ -109,7 +109,7 @@ test("fails technical QA when the output no longer preserves the source dimensio
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192}
    :{durationSeconds:8,frameRate:24,width:1920,height:1080,frameCount:192}
  };
- const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null};
+ const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null,softDelete:async()=>({deleted:true})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
  const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true}).visualQa;
  const result=await qa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
@@ -120,7 +120,7 @@ test("fails technical QA when the output no longer preserves the source dimensio
 test("fails closed when the authorization callback denies source preparation",async()=>{
  const {deps}=fixture();
  const denied=createNeonAleph2TransformationDependencies({
-  assets:{get:async()=>source},
+  assets:{get:async()=>source,softDelete:async()=>({deleted:true})},
   sourceResolver:{prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})},
   storage:{verifyObject:async()=>({})},
   adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
