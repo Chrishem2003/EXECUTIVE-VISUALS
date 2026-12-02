@@ -144,13 +144,15 @@ export function createNeonAleph2TransformationDependencies({
       Math.max(outputMetadata.width,outputMetadata.height)<=1920&&outputMetadata.width*outputMetadata.height<=1920*1080,
     frameRateSupported:Number.isFinite(outputMetadata.frameRate)&&outputMetadata.frameRate>0&&outputMetadata.frameRate<=30,
     sourceFrameRateSupported:Number.isFinite(sourceMetadata.frameRate)&&sourceMetadata.frameRate>0&&sourceMetadata.frameRate<=30,
-    frameCountValid:Number.isSafeInteger(outputMetadata.frameCount)&&outputMetadata.frameCount>0
+    frameCountValid:Number.isSafeInteger(outputMetadata.frameCount)&&outputMetadata.frameCount>0,
+    audioPreserved:!Number.isSafeInteger(sourceMetadata.audioStreamCount)||sourceMetadata.audioStreamCount===0||
+      Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0
    };
    const evidence={provider:"runway",model:"aleph2",sourceAssetId:source.id,outputAssetId:outputId,
     requestId:request?.requestId||null,checks,source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
-     height:sourceMetadata.height,frameRate:sourceMetadata.frameRate},
+     height:sourceMetadata.height,frameRate:sourceMetadata.frameRate,audioStreamCount:sourceMetadata.audioStreamCount??null},
     output:{durationSeconds:outputDuration,width:outputMetadata.width,height:outputMetadata.height,
-     frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount}};
+     frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount,audioStreamCount:outputMetadata.audioStreamCount??null}};
    const evidenceId="sha256:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
    return Object.freeze({passed:Object.values(checks).every(value=>value===true),evidenceId,
     metadata:Object.freeze(evidence),qaType:"technical-media-integrity"});
