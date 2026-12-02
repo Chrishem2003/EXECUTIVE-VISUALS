@@ -24,11 +24,18 @@ function storage({ provider, bucket, endpoint, objects = new Map(), failVerify =
     provider, bucket, endpoint,
     async checkReadiness() { return { ready: true, storage: "private", provider, bucket }; },
     async listObjects() {
-      return [...objects].map(([key, value]) => ({ path: key, size: value.bytes.length }));
+      return [...objects].map(([key, value]) => ({
+        path: key, size: value.bytes.length,
+        etag: value.etag || createHash("sha256").update(value.bytes).digest("hex")
+      }));
     },
     async headObject(key) {
       const value = objects.get(key);
-      return value ? { exists: true, size: value.bytes.length, contentType: value.contentType } : { exists: false };
+      return value ? {
+        exists: true, size: value.bytes.length,
+        etag: value.etag || createHash("sha256").update(value.bytes).digest("hex"),
+        contentType: value.contentType
+      } : { exists: false };
     },
     async downloadFile(key, filePath) {
       const value = objects.get(key);
@@ -171,7 +178,8 @@ test("does not modify source objects when cancellation is requested before copyi
 
 test("rejects duplicate source object paths and invalid manifest paths", async () => {
   const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test" });
-  source.listObjects = async () => [{ path, size: bytes.length }, { path, size: bytes.length }];
+  source.objects.set(path, { bytes, contentType: "video/mp4" });
+  source.listObjects = async () => [{ path, size: bytes.length, etag: sha256 }, { path, size: bytes.length, etag: sha256 }];
   const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
   await assert.rejects(runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target }), /duplicate object path/);
   const malformed = {
