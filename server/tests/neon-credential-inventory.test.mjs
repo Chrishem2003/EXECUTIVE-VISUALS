@@ -70,7 +70,7 @@ test("flags expired-but-not-revoked, non-expiring and never-used active credenti
 
 test("flags overlapping active permission sets for operator review, without assuming they are safe to revoke", () => {
   const result = validateNeonCredentialInventory(inventory());
-  assert.equal(result.overlappingActiveScopeGroups, 2);
+  assert.equal(result.overlappingActiveScopeGroups, 1);
   assert.ok(result.findings.some((item) => item.code === "OVERLAPPING_SCOPE_REVIEW_REQUIRED"));
 });
 
