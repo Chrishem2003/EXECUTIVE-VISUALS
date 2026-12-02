@@ -87,7 +87,7 @@ function checkpointMap(nodes){
  * reservation. This coordinator owns only fenced claims and PostgreSQL state.
  */
 export function createNeonWorkflowWorker({
-  workerId,queue,repository,authorizeJob,executeNode,
+  workerId,queue,repository,authorizeJob,executeNode,resolveFinancialSettlement=null,
   leaseSeconds=90,heartbeatIntervalMs=15000
 }={}){
   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Neon workflow worker requires a bounded worker identity.");
@@ -96,6 +96,8 @@ export function createNeonWorkflowWorker({
     ["repository",repository,["get","setRunState","setNodeState"]]
   ])for(const method of methods)if(typeof service?.[method]!=="function")throw new Error("Neon workflow worker requires "+name+"."+method+".");
   if(typeof authorizeJob!=="function"||typeof executeNode!=="function")throw new Error("Neon workflow worker requires project authorization and a registered node executor.");
+  if(resolveFinancialSettlement!==null&&typeof resolveFinancialSettlement!=="function")throw new Error("Workflow financial settlement resolver must be a function.");
+  if(resolveFinancialSettlement!==null&&typeof repository.finalizeFinancials!=="function")throw new Error("Workflow financial settlement repository is required when a settlement resolver is configured.");
   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow worker lease duration is outside supported bounds.");
   if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)throw new Error("Workflow worker heartbeat interval must be shorter than its lease.");
 
@@ -136,6 +138,24 @@ export function createNeonWorkflowWorker({
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
+    const finalizeRun=async({status,output=null,error=null}={})=>{
+      if(typeof resolveFinancialSettlement!=="function"){
+        return repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status,error});
+      }
+      const financial=await resolveFinancialSettlement({
+        run:execution.run,job,outputs:Object.freeze(Object.fromEntries(outputs)),
+        checkpoints:Object.freeze([...checkpoints.values()]),status,output,error
+      });
+      if(!object(financial)||!Number.isSafeInteger(financial.actualCredits)||!Array.isArray(financial.providerEvidence)){
+        throw fail("Workflow financial settlement resolver returned an incomplete receipt.","WORKFLOW_FINANCIAL_SETTLEMENT_INVALID");
+      }
+      const receipt=await repository.finalizeFinancials({
+        jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id,status,
+        actualCredits:financial.actualCredits,providerEvidence:financial.providerEvidence,output,error
+      });
+      if(receipt.finalized!==true)throw fail("Workflow financial settlement lost its worker lease fence.","WORKFLOW_LEASE_LOST");
+      return true;
+    };
     const finalizeCancellation=async()=>{
       if(activeNode){
         const current=activeNode;activeNode=null;
@@ -145,7 +165,7 @@ export function createNeonWorkflowWorker({
         // The API may already have atomically changed this active checkpoint to skipped.
         // The terminal run-state RPC below remains the authoritative lease fence.
       }
-      const changed=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."}});
+      const changed=await finalizeRun({status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."}});
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
@@ -257,13 +277,24 @@ export function createNeonWorkflowWorker({
           await requireMutation(saved,"Workflow node failure could not be checkpointed under the current lease.");
            activeNode=null;
           const finalStatus=status==="blocked"?"blocked":"failed";
-          const finalized=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:finalStatus,error:detail});
+          if(finalStatus==="failed"){
+            for(const [pendingNodeId,pendingCheckpoint] of checkpoints){
+              if(pendingCheckpoint.status!=="pending")continue;
+              const skipped=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
+                nodeId:pendingNodeId,expectedStatus:"pending",status:"skipped",attempt:pendingCheckpoint.attempt||0,
+                input:pendingCheckpoint.input||null,error:{code:"WORKFLOW_UPSTREAM_FAILED",message:"Node was not executed because an upstream node failed."}});
+              await requireMutation(skipped,"Pending workflow node could not be skipped after upstream failure.");
+            }
+          }
+          const finalized=finalStatus==="failed"
+            ?await finalizeRun({status:finalStatus,error:detail})
+            :await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:finalStatus,error:detail});
           await requireMutation(finalized,"Workflow failure could not be finalized under the current lease.");
           return Object.freeze({claimed:true,finished:true,status:finalStatus,runId:execution.run.id,nodeId:node.id,code:detail.code});
         }
       }
       await assertLease();
-      const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"completed"});
+      const finished=await finalizeRun({status:"completed",output:Object.fromEntries(outputs)});
       await requireMutation(finished,"Workflow completion could not be committed under the current lease.");
       return Object.freeze({claimed:true,finished:true,status:"completed",runId:execution.run.id});
     }catch(error){
