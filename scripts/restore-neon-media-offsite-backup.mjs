@@ -74,11 +74,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     };
     try {
       await mkdir(dirname(outputPath), { recursive: true });
-      await writeFile(outputPath, JSON.stringify(failureReceipt, null, 2) + "\\n", { encoding: "utf8", flag: "wx" });
+      await writeFile(outputPath, JSON.stringify(failureReceipt, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
     } catch {
       process.stderr.write("MEDIA_OFFSITE_RESTORE_RECEIPT_WRITE_FAILED\\n");
     }
-    process.stderr.write("MEDIA_OFFSITE_RESTORE_FAILED " + code + "\\n");
+    process.stderr.write("MEDIA_OFFSITE_RESTORE_FAILED " + code + "\n");
     process.exitCode = 1;
   });
 }
