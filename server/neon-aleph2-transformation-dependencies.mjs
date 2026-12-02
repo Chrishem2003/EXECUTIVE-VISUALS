@@ -46,10 +46,10 @@ export function createNeonAleph2TransformationDependencies({
  const declared=allowedCapabilities(capabilities);
 
  const mediaIO=Object.freeze({
-  async prepareInput({ownerId,projectId,sourceAssetId,keyframes=[]}={}){
+  async prepareInput({ownerId,projectId,sourceAssetId,referenceAssetIds=[],keyframes=[]}={}){
    requireScope(ownerId,projectId);
-   if(!UUID.test(String(sourceAssetId||""))||!Array.isArray(keyframes)||keyframes.length>5)
-    throw fail("Aleph 2.0 source and keyframe identifiers are invalid.","VIDEO_TRANSFORM_SOURCE_INVALID");
+   if(!UUID.test(String(sourceAssetId||""))||!Array.isArray(referenceAssetIds)||referenceAssetIds.length>0||!Array.isArray(keyframes)||keyframes.length>5)
+    throw fail("Aleph 2.0 requires one source video and at most five timestamped keyframes; generic reference assets are unsupported.","VIDEO_TRANSFORM_SOURCE_INVALID");
    if(await authorizeJob({ownerId,projectId,operation:"prepare_private_input"})!==true)
     throw fail("Aleph 2.0 source authorization was denied.","VIDEO_TENANT_AUTHORIZATION_DENIED");
    const sourceAsset=await getPrivateAsset(assets,{ownerId,assetId:sourceAssetId});
@@ -99,8 +99,12 @@ export function createNeonAleph2TransformationDependencies({
   },
   async publish({ownerId,projectId,output,idempotencyKey,metadata={}}={}){
    requireScope(ownerId,projectId);
-   if(typeof idempotencyKey!=="string"||!idempotencyKey.trim()||!output||
-      !Array.isArray(output.privateObjects)||output.privateObjects.length!==1)
+   if(typeof idempotencyKey!=="string"||!UUID.test(idempotencyKey)||!output||
+      !Array.isArray(output.privateObjects)||output.privateObjects.length!==1||
+      !metadata||metadata.taskId!==idempotencyKey||!UUID.test(String(metadata.transformationPlanId||""))||
+      !UUID.test(String(metadata.providerTaskId||""))||!HASH.test(String(metadata.requestHash||""))||
+      typeof metadata.qaEvidenceId!=="string"||!metadata.qaEvidenceId.startsWith("sha256:")||
+      typeof metadata.costEvidenceId!=="string"||!metadata.costEvidenceId.startsWith("runway-task-cost:"))
     throw fail("Aleph 2.0 publication requires one verified private output object and a durable idempotency key.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    if(await authorizeJob({ownerId,projectId,operation:"publish_private_output"})!==true)
     throw fail("Aleph 2.0 output publication authorization was denied.","VIDEO_TENANT_AUTHORIZATION_DENIED");
@@ -115,7 +119,9 @@ export function createNeonAleph2TransformationDependencies({
    const stored=await getPrivateAsset(assets,{ownerId,assetId:object.assetId});
    if(!stored||stored.id!==object.assetId||stored.ownerId!==ownerId||stored.projectId!==projectId||
       stored.storageBucket!=="executive-visuals-media"||stored.objectPath!==object.objectPath||
-      stored.size!==object.byteSize||stored.sha256!==object.sha256||mediaType(stored)!==mediaType({mediaType:object.mediaType})){
+      stored.size!==object.byteSize||stored.sha256!==object.sha256||mediaType(stored)!==mediaType({mediaType:object.mediaType})||
+      stored.metadata?.provider!=="runway"||stored.metadata?.model!=="aleph2"||
+      stored.metadata?.providerTaskId!==metadata.providerTaskId||stored.metadata?.validated!==true||stored.metadata?.outputIndex!==0){
     throw fail("Aleph 2.0 private output could not be verified against durable asset metadata.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    }
    const storageReceipt=await storage.verifyObject(object.objectPath,{expectedSize:object.byteSize,expectedSha256:object.sha256,contentType:object.mediaType});
@@ -123,7 +129,9 @@ export function createNeonAleph2TransformationDependencies({
       storageReceipt.size!==object.byteSize||storageReceipt.sha256!==object.sha256||storageReceipt.contentType!==object.mediaType)
     throw fail("Aleph 2.0 private output object failed physical storage verification.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    return Object.freeze({id:stored.id,ownerId,projectId,private:true,
-    idempotencyKey,sha256:stored.sha256,byteSize:stored.size,mediaType:mediaType(stored)});
+    idempotencyKey,sha256:stored.sha256,byteSize:stored.size,mediaType:mediaType(stored),
+    transformationPlanId:metadata.transformationPlanId,providerTaskId:metadata.providerTaskId,
+    requestHash:metadata.requestHash,qaEvidenceId:metadata.qaEvidenceId,costEvidenceId:metadata.costEvidenceId});
   }
  });
 
