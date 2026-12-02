@@ -34,7 +34,7 @@ function allowedCapabilities(capabilities){
 export function createNeonAleph2TransformationDependencies({
  assets,sourceResolver,storage,adapter,authorizeJob,capabilities=null
 }={}){
- if(!assets||typeof assets.get!=="function"||
+ if(!assets||typeof assets.get!=="function"||typeof storage?.verifyObject!=="function"||
     typeof sourceResolver?.prepare!=="function"||typeof sourceResolver?.resolveMetadata!=="function"){
   throw new Error("Aleph 2.0 composition requires the authorized private asset repository and probed source resolver.");
  }
