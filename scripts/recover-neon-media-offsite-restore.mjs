@@ -80,7 +80,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       await writeFile(outputPath, JSON.stringify({ status: "recovery_failed", completedAt: new Date().toISOString(), errorCode: code,
         restoreId: process.env.MEDIA_OFFSITE_RESTORE_ID || null,
         manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH || null,
-        manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null }, null, 2) + "\n",
+        manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null,
+        recoveryPointId: process.env.MEDIA_OFFSITE_EXPECTED_RECOVERY_POINT_ID || null }, null, 2) + "\n",
       { encoding: "utf8", flag: "wx" });
     } catch {}
     process.stderr.write("MEDIA_OFFSITE_RESTORE_RECOVERY_FAILED " + code + "\n");
