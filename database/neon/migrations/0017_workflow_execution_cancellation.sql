@@ -110,7 +110,7 @@ BEGIN
     'actorId',p_actor_id
   );
 
-  IF v_job.status='processing' AND v_run.status='running' THEN
+  IF v_job.status='processing' AND v_run.status IN ('queued','running') THEN
     UPDATE executive_visuals.jobs
     SET cancel_requested_at=coalesce(cancel_requested_at,v_now),updated_at=v_now
     WHERE id=v_job.id AND status='processing';
@@ -120,7 +120,7 @@ BEGIN
       'message','Cancellation was requested; the active worker must acknowledge its lease-fenced stop.',
       'actorId',p_actor_id
     ),updated_at=v_now
-    WHERE id=p_run_id AND status='running';
+    WHERE id=p_run_id AND status IN ('queued','running');
     UPDATE executive_visuals.workflow_node_runs
     SET status='skipped',error=v_error,completed_at=v_now
     WHERE run_id=p_run_id AND status IN ('pending','awaiting_approval');
