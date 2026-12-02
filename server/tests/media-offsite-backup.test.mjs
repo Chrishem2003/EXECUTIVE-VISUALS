@@ -550,6 +550,36 @@ test("recovers an interrupted new-object restore by removing only the exact atte
   assert.equal(destination.objects.has(path), false);
 });
 
+test("refuses interrupted recovery when the journal belongs to a different coordinated recovery point", async () => {
+  const restoreId = randomUUID();
+  const backupId = randomUUID();
+  const recoveryPointId = randomUUID();
+  const wrongRecoveryPointId = randomUUID();
+  const journalPath = restoreId + "/" + backupId + "/restore-journal.json";
+  const manifestSha256 = "d".repeat(64);
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const journal = { schemaVersion: 1, type: "executive-visuals-media-restore-journal", restoreId, backupId,
+    recoveryPointId, manifestSha256, backup: { provider: "cloudflare-r2", bucket: "executive-visuals-backups" },
+    destination: { provider: "neon-object-storage", bucket: "executive-visuals-media" },
+    status: "publishing", createdAt: clock().toISOString(), updatedAt: clock().toISOString(),
+    entries: [{ index: 0, sourcePath: path, backupPath: "backup", size: bytes.length, sha256,
+      contentType: "video/mp4", originalExists: false, state: "write_intent" }] };
+  const journalBytes = Buffer.from(JSON.stringify(journal));
+  const journalSha256 = createHash("sha256").update(journalBytes).digest("hex");
+  await backup.upload(journalPath, journalBytes, "application/json");
+  let writes = 0;
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(recoverInterruptedMediaOffsiteRestore({ journalStorage: backup, destinationStorage: destination,
+    journalPath, expectedJournalSha256: journalSha256, expectedManifestSha256: manifestSha256,
+    expectedRecoveryPointId: wrongRecoveryPointId, now: clock }),
+    error => error.code === "MEDIA_RECOVERY_POINT_ID_MISMATCH");
+  assert.equal(writes, 0);
+  assert.deepEqual(destination.objects.get(path).bytes, bytes);
+});
+
 test("recovers an interrupted approved overwrite from the independently stored original snapshot", async () => {
   const restoreId = randomUUID();
   const backupId = randomUUID();
