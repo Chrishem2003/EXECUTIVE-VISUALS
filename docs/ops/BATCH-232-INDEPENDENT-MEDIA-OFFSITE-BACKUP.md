@@ -43,11 +43,11 @@ Before a live run, the owner must explicitly create a dedicated private bucket n
 
 ## Backup layout and evidence
 
-Each run receives a random UUID. Source object `<owner-or-project-uuid>/<asset-uuid>/<filename>` is copied to `<backup-run-uuid>/<source-object-path>`. The manifest is stored at `<backup-run-uuid>/<backup-run-uuid>/manifest.json`.
+Each run receives a random UUID. Media bytes are stored under deterministic content-addressed keys `<owner-or-project-uuid>/<asset-uuid>/<sha256>/<remaining-source-path>`, so repeated backups reuse already verified identical objects and changed content receives a new immutable key. Each run gets a separate manifest at `<backup-run-uuid>/<backup-run-uuid>/manifest.json`.
 
 The manifest records provider/bucket identities, timestamps, object count, total bytes, source and destination object keys, content types, byte lengths and SHA-256 digests. It does not include credentials, signed URLs, or user-facing metadata. The workflow artifact stores only a sanitized receipt containing the manifest locator and digest.
 
-The backup engine checks the source object ETag against the inventory before and after download, refusing objects that change during the run. It verifies each destination object by downloading it again and calculating SHA-256. A manifest is written only after all objects pass read-back verification, and the manifest itself is then read back and verified.
+The backup engine checks the source object ETag against the inventory before and after download, refusing objects that change during the run. It inventories the dedicated R2 bucket before copying and enforces the 8,000,000,000-byte cap against existing usage plus new objects and the new manifest. It reuses a content-addressed object only after a full destination SHA-256 read-back succeeds. It verifies every newly uploaded destination object by downloading it again and calculating SHA-256. A manifest is written only after all objects pass read-back verification, and the manifest itself is then read back and verified.
 
 ## Required protected GitHub `staging` environment secrets
 
@@ -90,6 +90,7 @@ Both workflows are manual-only, require the protected `staging` environment, are
 
 - Current adapter maximum object size is 250 MiB by default; current workflow total backup cap is 8,000,000,000 bytes and 10,000 objects.
 - This is a one-way independent copy, not continuous replication or immutable/WORM retention.
+- Content-addressed objects are retained across backup runs so older manifests remain restorable. The workflow does not automatically delete old backups; when the dedicated bucket approaches its cap, new runs fail closed until an owner-approved retention/pruning policy is implemented.
 - The R2 bucket is not yet present in the connected account; no live offsite copy has been performed.
 - Neon Object Storage listing and read credentials must be scoped to the isolated staging branch.
 - A complete restore drill must be performed against a disposable staging copy before paid launch.
