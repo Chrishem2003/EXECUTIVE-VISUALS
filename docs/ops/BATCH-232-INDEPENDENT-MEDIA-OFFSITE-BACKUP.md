@@ -83,10 +83,11 @@ Restore:
 1. Dispatch `Restore verified R2 media backup to Neon staging` from the reviewed Batch 232 branch while this PR is under review, or from `main` after the PR has been merged.
 2. Supply the exact manifest path and SHA-256 from a successful backup receipt.
 3. Confirm the staging restore.
-4. Leave `allow_overwrite_existing_staging_media` false for normal recovery. Existing matching objects are skipped; conflicting objects cause a safe failure.
-5. Only enable overwrite after reviewing the conflict and separately approving replacement of existing staging media.
+4. The restore runner preflights and checksum-verifies every backup object before its first destination write. Conflicts are detected before publication; if a later write or verification fails, attempted writes are rolled back in reverse order and verified. A sanitized success or failure receipt is uploaded even when rollback is needed.
+5. Leave `allow_overwrite_existing_staging_media` false for normal recovery. Existing matching objects are skipped; conflicting objects cause a safe failure.
+6. Only enable overwrite after reviewing the conflict and separately approving replacement of existing staging media.
 
-Both workflows are manual-only, require the protected `staging` environment, are restricted to the Batch 232 branch, and never target production. They do not provision compute, buckets, credentials, billing plans or application deployments.
+Both workflows are manual-only, require the protected `staging` environment, are restricted to the reviewed Batch 232 or Batch 235 branches (or `main` after merge), and never target production. They do not provision compute, buckets, credentials, billing plans or application deployments.
 
 ## Limits and recovery caveats
 
@@ -95,7 +96,7 @@ Both workflows are manual-only, require the protected `staging` environment, are
 - Content-addressed objects are retained across backup runs so older manifests remain restorable. The workflow does not automatically delete old backups; when the dedicated bucket approaches its cap, new runs fail closed until an owner-approved retention/pruning policy is implemented.
 - The R2 bucket is not yet present in the connected account; no live offsite copy has been performed.
 - Neon Object Storage listing and read credentials must be scoped to the isolated staging branch.
-- A complete restore drill must be performed against a disposable staging copy before paid launch.
+- A complete restore drill must be performed against a disposable staging copy before paid launch. The Batch 235 transaction guard protects object-level restore execution but does not by itself prove a complete database-and-media recovery or measured RTO.
 - A backup is not proven until the live workflow succeeds and a separate restore/read-back drill passes.
 - R2 Standard free allowances are monthly and shared at account level; media backups may exceed them. No spending limit or billing lock is assumed.
 - PostgreSQL records and media objects are separate. This workflow backs up objects only; database metadata, user permissions, billing state and audit ledgers remain covered by their own database backup/recovery controls.
