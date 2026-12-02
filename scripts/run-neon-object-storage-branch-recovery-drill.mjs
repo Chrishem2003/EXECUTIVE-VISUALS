@@ -115,7 +115,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     target: { projectId: target.projectId, parentBranchId: target.parentBranchId, parentBranchName: target.parentBranchName, bucket: target.bucket, region: target.storageRegion },
     branchCountBefore: null,
     branchCountAfterCleanup: null,
-    computeEndpointsCreated: false,
+    unexpectedComputeEndpointsDetected: false,
     inheritedBucketVerified: false,
     inheritedObjectVerified: false,
     childTombstoneIsolated: false,
@@ -201,7 +201,7 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     const endpointPayload = await request("GET", projectPath + "/branches/" + encodeURIComponent(record.id) + "/endpoints", null, "compute endpoint inspection");
     const endpoints = parseCollection(endpointPayload, "endpoints", "compute endpoint inventory");
     if (endpoints.length !== 0) {
-      report.computeEndpointsCreated = true;
+      report.unexpectedComputeEndpointsDetected = true;
       throw new Error("Neon unexpectedly created compute for a no-compute Object Storage rehearsal branch.");
     }
     const storageDeadline = Date.now() + maxWaitMs;
@@ -279,6 +279,10 @@ export async function runNeonObjectStorageBranchRecoveryDrill({
     const parentStoragePayload = await request("GET", parentPath + "/storage", null, "parent storage preflight");
     if (parentStoragePayload?.enabled !== true || parentStoragePayload.region !== target.storageRegion || typeof parentStoragePayload.s3_endpoint !== "string") {
       throw new Error("Neon Object Storage is not enabled on the approved staging parent.");
+    }
+    const parentEndpoint = new URL(parentStoragePayload.s3_endpoint);
+    if (parentEndpoint.protocol !== "https:" || !parentEndpoint.hostname.startsWith(target.parentBranchId + ".storage.")) {
+      throw new Error("Neon returned an unexpected parent-scoped Object Storage endpoint.");
     }
     const parentBucketsPayload = await request("GET", parentPath + "/buckets", null, "parent bucket preflight");
     assertPrivateBucket(parentBucketsPayload, target.bucket);
