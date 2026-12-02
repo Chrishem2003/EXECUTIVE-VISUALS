@@ -33,6 +33,9 @@ test("workflow financial admission binds quote to immutable owner, project, run 
   assert.match(sql,/WORKFLOW_FINANCIAL_RESERVATION_IDEMPOTENCY_CONFLICT/);
   assert.match(sql,/WORKFLOW_FINANCIAL_SNAPSHOT_MISMATCH/);
   assert.match(sql,/WORKFLOW_PROVIDER_RESERVATION_NODE_DUPLICATE/);
+  assert.match(sql,/WORKFLOW_PROVIDER_RESERVATION_NODE_NOT_IN_RUN/);
+  assert.match(sql,/create_workflow_execution_financial_v1/);
+  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\\.create_workflow_execution_financial_v1/);
 });
 
 test("provider budget reservations require exact approval, policy, node and model scope",async()=>{
