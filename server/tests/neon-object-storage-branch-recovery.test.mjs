@@ -35,7 +35,8 @@ function fixture(options = {}) {
   const objects = new Map([[parentId, new Map()]]);
   const calls = [];
   const branchIds = [];
-  const storageReads = new Map();\n  let listFailureUsed = false;
+  const storageReads = new Map();
+  let listFailureUsed = false;
   const fetchImpl = async (url, requestOptions = {}) => {
     const parsed = new URL(url);
     const path = parsed.pathname.replace("/api/v2", "");
@@ -43,7 +44,10 @@ function fixture(options = {}) {
     calls.push({ method, path, body: requestOptions.body ? JSON.parse(requestOptions.body) : null });
     if (requestOptions.headers?.authorization !== "Bearer " + env.NEON_API_KEY) return json({}, 401);
     if (path === projectPath && method === "GET") return json({ project: { id: projectId, region_id: "aws-us-east-2" } });
-    if (path === projectPath + "/branches" && method === "GET") {\n      if (postAmbiguousListFailsOnce && branchIds.length > 0 && !listFailureUsed) { listFailureUsed = true; return json({}, 503); }\n      return json({ branches: [...branches.values()] });\n    }
+    if (path === projectPath + "/branches" && method === "GET") {
+      if (postAmbiguousListFailsOnce && branchIds.length > 0 && !listFailureUsed) { listFailureUsed = true; return json({}, 503); }
+      return json({ branches: [...branches.values()] });
+    }
     if (path === projectPath + "/branches" && method === "POST") {
       const body = JSON.parse(requestOptions.body).branch;
       const id = body.parent_id === parentId ? "br-seed-test-000001" : "br-child-test-000001";
@@ -244,7 +248,8 @@ test("workflow is manual, branch-restricted, protected and requires two-branch c
   assert.match(workflow, /confirm_create_and_delete_two_disposable_branches:/);
   assert.match(workflow, /type: boolean/);
   assert.match(workflow, /default: false/);
-  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.match(workflow, /environment:\s*
+\s+name: staging/);
   assert.match(workflow, /NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}/);
   assert.match(workflow, /NEON_STORAGE_ACCESS_KEY_ID: \$\{\{ secrets\.NEON_STORAGE_ACCESS_KEY_ID \}\}/);
   assert.match(workflow, /NEON_STORAGE_SECRET_ACCESS_KEY: \$\{\{ secrets\.NEON_STORAGE_SECRET_ACCESS_KEY \}\}/);
