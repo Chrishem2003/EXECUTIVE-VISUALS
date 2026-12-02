@@ -19,7 +19,7 @@ test("recovery docs distinguish PITR from Reset from parent for Object Storage",
 
 test("live storage acceptance remains manual, staging-scoped and credential-backed",()=>{
  assert.match(workflow,/workflow_dispatch:/);
- assert.match(workflow,/environment:\\s*\\n\\s*name: staging/);
+ assert.match(workflow,/environment:\s*\n\s*name: staging/);
  assert.match(workflow,/NEON_STORAGE_INTEGRATION_ENABLED: "true"/);
  assert.doesNotMatch(workflow,/production/i);
 });
