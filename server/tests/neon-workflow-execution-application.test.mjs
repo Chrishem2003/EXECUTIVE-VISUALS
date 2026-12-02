@@ -128,7 +128,7 @@ test("workflow cancellation remains available as a safety path and requests a le
 
 test("workflow cancellation rejects unauthorized actors, invalid keys and hidden runs before mutation",async()=>{
  const denied=fixture({write:false});
- assert.equal((await denied.app.cancel({run:run,actorId:owner,cancellationKey:"cancel-request-01"})).status,404);
+ assert.equal((await denied.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"})).status,404);
  assert.equal(denied.calls.some(item=>item[0]==="cancel"),false);
  const invalid=fixture();
  assert.equal((await invalid.app.cancel({run,actorId:owner,cancellationKey:"short"})).status,400);
