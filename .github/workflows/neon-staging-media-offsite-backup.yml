@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   backup:
-    if: inputs.confirm_copy_staging_media_to_r2 == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-232-independent-media-backup' || github.ref == 'refs/heads/main')
+    if: inputs.confirm_copy_staging_media_to_r2 == true && inputs.confirm_backup_bucket_is_private == true && (github.ref == 'refs/heads/feat/batch-232-independent-media-backup' || github.ref == 'refs/heads/feat/batch-237-coordinated-recovery-point-identity' || github.ref == 'refs/heads/main')
     name: Copy and verify staging media offsite (manual approval)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
