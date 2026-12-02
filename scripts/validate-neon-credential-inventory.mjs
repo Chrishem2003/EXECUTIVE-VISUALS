@@ -23,7 +23,10 @@ function rejectSecrets(value, path = "inventory") {
     if (/(?:secret|password|api[_-]?token|token[_-]?id|access[_-]?key|secret[_-]?key|connection[_-]?string|authorization|bearer|signed[_-]?url)/i.test(key)) {
       fail(`sensitive field is prohibited at ${path}.`);
     }
-    if (typeof child === "string" && /(?:nak_live_|nsk_live_|postgres(?:ql)?:\\/\\/|x-amz-signature=|x-amz-credential=|bearer\\s+[a-z0-9._-]{12,})/i.test(child)) {\n      fail(`secret-like value is prohibited at ${path}.${key}.`);\n    }\n    rejectSecrets(child, `${path}.${key}`);
+    if (typeof child === "string" && /(?:nak_live_|nsk_live_|postgres(?:ql)?:\/\/|x-amz-signature=|x-amz-credential=|bearer\s+[a-z0-9._-]{12,})/i.test(child)) {
+      fail("secret-like value is prohibited at " + path + "." + key + ".");
+    }
+    rejectSecrets(child, `${path}.${key}`);
   }
 }
 
