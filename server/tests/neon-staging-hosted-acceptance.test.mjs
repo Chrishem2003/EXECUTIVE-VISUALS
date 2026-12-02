@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runNeonStagingHostedAcceptance } from "../../scripts/verify-neon-staging-hosted-acceptance.mjs";
+import { approvedNeonStagingIdentity } from "./fixtures/neon-staging-identity.mjs";
+
+const env = {
+  ...approvedNeonStagingIdentity,
+  NEON_STAGING_HOSTED_ACCEPTANCE_ENABLED: "true"
+};
+
+class FakePool {
+  static instances = [];
+  constructor(options) {
+    this.options = options;
+    this.calls = [];
+    this.ended = false;
+    FakePool.instances.push(this);
+  }
+  async query(sql) {
+    this.calls.push(sql);
+    if (sql.includes("current_database()")) {
+      return { rows: [{
+        database_name: "executive_visuals",
+        role_name: "executive_visuals_api_login",
+        server_version_num: 180000,
+        in_recovery: false,
+        is_superuser: false,
+        can_create_database: false,
+        can_create_role: false,
+        can_replicate: false,
+        bypasses_rls: false
+      }] };
+    }
+    if (sql.includes("to_regnamespace")) {
+      return { rows: [{
+        application_schema_exists: true,
+        migration_ledger_exists: true,
+        application_tables: 24,
+        rls_tables: 21,
+        forced_rls_tables: 18
+      }] };
+    }
+    if (sql.includes("schema_migrations")) return { rows: [{ applied_migrations: 30 }] };
+    throw new Error("Unexpected SQL in hosted acceptance test.");
+  }
+  async end() { this.ended = true; }
+}
+
+test("hosted acceptance verifies exact isolated Neon identity and read-only PostgreSQL posture", async () => {
+  FakePool.instances = [];
+  const result = await runNeonStagingHostedAcceptance({ env, PoolClass: FakePool });
+  const pool = FakePool.instances[0];
+  assert.equal(result.provider, "neon-postgres");
+  assert.equal(result.projectId, approvedNeonStagingIdentity.NEON_STAGING_PROJECT_ID);
+  assert.equal(result.postgresMajor, 18);
+  assert.equal(result.appliedMigrations, 30);
+  assert.equal(result.readOnly, true);
+  assert.equal(pool.options.max, 1);
+  assert.equal(pool.options.ssl.rejectUnauthorized, true);
+  assert.equal(pool.ended, true);
+});
+
+test("disabled hosted acceptance fails before opening a database connection", async () => {
+  FakePool.instances = [];
+  await assert.rejects(
+    runNeonStagingHostedAcceptance({ env: { ...env, NEON_STAGING_HOSTED_ACCEPTANCE_ENABLED: "false" }, PoolClass: FakePool }),
+    /explicitly enable/
+  );
+  assert.equal(FakePool.instances.length, 0);
+});
+
+test("wrong project identity is rejected before opening a database connection", async () => {
+  FakePool.instances = [];
+  await assert.rejects(
+    runNeonStagingHostedAcceptance({ env: { ...env, NEON_STAGING_PROJECT_ID: "dawn-credit-96457353" }, PoolClass: FakePool }),
+    /approved isolated project/
+  );
+  assert.equal(FakePool.instances.length, 0);
+});
+
+test("non-production-safe database role is rejected and the pool is closed", async () => {
+  class PrivilegedPool extends FakePool {
+    async query(sql) {
+      if (sql.includes("current_database()")) return { rows: [{
+        database_name: "executive_visuals",
+        role_name: "executive_visuals_api_login",
+        server_version_num: 180000,
+        in_recovery: false,
+        is_superuser: true,
+        can_create_database: false,
+        can_create_role: false,
+        can_replicate: false,
+        bypasses_rls: false
+      }] };
+      return super.query(sql);
+    }
+  }
+  const poolCount = PrivilegedPool.instances.length;
+  await assert.rejects(
+    runNeonStagingHostedAcceptance({ env, PoolClass: PrivilegedPool }),
+    /excessive PostgreSQL privileges/
+  );
+  assert.equal(PrivilegedPool.instances.length, poolCount + 1);
+  assert.equal(PrivilegedPool.instances.at(-1).ended, true);
+});
+
+test("missing migration ledger fails closed and closes the pool", async () => {
+  class MissingLedgerPool extends FakePool {
+    async query(sql) {
+      if (sql.includes("to_regnamespace")) return { rows: [{
+        application_schema_exists: true,
+        migration_ledger_exists: false,
+        application_tables: 24,
+        rls_tables: 21,
+        forced_rls_tables: 18
+      }] };
+      return super.query(sql);
+    }
+  }
+  await assert.rejects(
+    runNeonStagingHostedAcceptance({ env, PoolClass: MissingLedgerPool }),
+    /migration ledger is missing/
+  );
+  assert.equal(MissingLedgerPool.instances.at(-1).ended, true);
+});
