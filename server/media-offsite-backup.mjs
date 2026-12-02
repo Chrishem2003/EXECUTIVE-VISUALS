@@ -40,6 +40,9 @@ function validateManifest(manifest) {
   for (const item of manifest.objects) {
     validateObjectPath(item.sourcePath);
     validateObjectPath(item.backupPath);
+    if (item.backupPath !== manifest.backupId + "/" + item.sourcePath) {
+      throw new Error("Media backup manifest contains an object outside its immutable backup run prefix.");
+    }
     if (seenSource.has(item.sourcePath) || seenDestination.has(item.backupPath) ||
         !Number.isSafeInteger(item.size) || item.size < 1 || item.size > MAX_OBJECT_BYTES ||
         !SHA256.test(String(item.sha256 || "")) ||
@@ -52,6 +55,10 @@ function validateManifest(manifest) {
     if (!Number.isSafeInteger(totalBytes) || totalBytes > MAX_TOTAL_BYTES) {
       throw new Error("Media backup manifest exceeds the supported total size.");
     }
+  }
+  if (!Number.isFinite(Date.parse(manifest.createdAt)) || !Number.isFinite(Date.parse(manifest.completedAt)) ||
+      Date.parse(manifest.completedAt) < Date.parse(manifest.createdAt)) {
+    throw new Error("Media backup manifest timestamps are invalid.");
   }
   if (manifest.objectCount !== manifest.objects.length || manifest.totalBytes !== totalBytes) {
     throw new Error("Media backup manifest totals do not match its object receipts.");
