@@ -13,7 +13,9 @@ export function buildUnifiedDisasterRecoveryReadinessReport({
   auditedAt = new Date()
 } = {}) {
   if (!postgresReport || postgresReport.auditType !== "read-only-neon-recovery-readiness" ||
-      !postgresReport.target || !postgresReport.postgres || !Array.isArray(postgresReport.gates)) {
+      !postgresReport.target || !postgresReport.postgres || !Array.isArray(postgresReport.gates) ||
+      postgresReport.gates.some(gate => !gate || typeof gate.code !== "string" || !["critical", "warning", "info"].includes(gate.severity)) ||
+      !Number.isSafeInteger(postgresReport.postgres.historyRetentionSeconds) || postgresReport.postgres.historyRetentionSeconds < 0) {
     throw new Error("Unified disaster recovery audit requires a valid Neon PostgreSQL readiness report.");
   }
   if (!mediaReport || mediaReport.auditType !== "executive-visuals-media-backup-freshness" ||
