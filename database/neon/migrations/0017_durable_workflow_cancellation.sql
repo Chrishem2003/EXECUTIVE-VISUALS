@@ -43,7 +43,7 @@ DECLARE
 BEGIN
   IF p_run_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL OR p_actor_id IS NULL
     OR p_cancel_key IS NULL OR char_length(btrim(p_cancel_key)) NOT BETWEEN 8 AND 180
-    OR (p_reason IS NOT NULL AND char_length(p_reason) > 500) THEN
+    OR (p_reason IS NOT NULL AND p_reason NOT IN ('user_requested','operator_requested','cost_limit','project_archived')) THEN
     RAISE EXCEPTION 'WORKFLOW_CANCELLATION_INPUT_INVALID' USING ERRCODE = '22023';
   END IF;
 
@@ -262,6 +262,11 @@ COMMENT ON FUNCTION executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uui
   'Owner/project-scoped idempotent cancellation request; active jobs receive cancel_requested_at, idle jobs are finalized atomically.';
 COMMENT ON FUNCTION executive_visuals.recover_expired_jobs(integer) IS
   'Recovers expired worker leases; cancellation-requested jobs are finalized cancelled rather than requeued.';
+
+
+COMMENT ON COLUMN executive_visuals.workflow_runs.cancel_key IS 'Stable idempotency key for the first cancellation request on this run.';
+COMMENT ON COLUMN executive_visuals.workflow_runs.cancel_requested_by IS 'Project-authorized actor who requested cancellation.';
+COMMENT ON COLUMN executive_visuals.workflow_runs.cancel_reason IS 'Controlled cancellation reason code; no free-form user text or secrets.';
 
 COMMIT;
 
