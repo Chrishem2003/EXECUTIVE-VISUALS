@@ -48,12 +48,17 @@ async function main() {
     manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH,
     expectedSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
   });
-  const receipt = await runMediaOffsiteRestore({
+  const restoreReceipt = await runMediaOffsiteRestore({
     backupStorage: backup,
     destinationStorage: destination,
     manifest,
     allowOverwrite: process.env.MEDIA_OFFSITE_RESTORE_ALLOW_OVERWRITE === "true"
   });
+  const receipt = {
+    ...restoreReceipt,
+    manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH,
+    manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256
+  };
   const outputPath = process.env.MEDIA_OFFSITE_RESTORE_OUTPUT || "reports/media-offsite-restore.json";
   const absolute = resolve(outputPath);
   await mkdir(dirname(absolute), { recursive: true });
@@ -70,13 +75,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ...(error?.restoreReport || {}),
       status: error?.restoreReport?.status || "failed_before_restore",
       completedAt: new Date().toISOString(),
-      errorCode: code
+      errorCode: code,
+      manifestPath: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_PATH || null,
+      manifestSha256: process.env.MEDIA_OFFSITE_BACKUP_MANIFEST_SHA256 || null
     };
     try {
       await mkdir(dirname(outputPath), { recursive: true });
       await writeFile(outputPath, JSON.stringify(failureReceipt, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
     } catch {
-      process.stderr.write("MEDIA_OFFSITE_RESTORE_RECEIPT_WRITE_FAILED\\n");
+      process.stderr.write("MEDIA_OFFSITE_RESTORE_RECEIPT_WRITE_FAILED\n");
     }
     process.stderr.write("MEDIA_OFFSITE_RESTORE_FAILED " + code + "\n");
     process.exitCode = 1;
