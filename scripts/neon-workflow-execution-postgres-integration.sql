@@ -452,6 +452,10 @@ SELECT (
     'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
@@ -462,6 +466,10 @@ SELECT (
     'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
   AND has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
+  AND has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE')
+  AND has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,uuid)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
