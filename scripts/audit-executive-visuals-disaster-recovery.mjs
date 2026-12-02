@@ -14,7 +14,7 @@ export function validateUnifiedDisasterRecoveryEnvironment(env=process.env){
     throw new Error("Unified recovery audit requires explicit read-only staging confirmation.");
   }
   if(env.EXECUTIVE_VISUALS_RECOVERY_AUDIT_HOLD_LIFTED!=="true"){
-    throw new Error("Issue #953 recovery safety hold must be explicitly lifted before the unified audit can run.");
+    throw new Error("issue #953 recovery safety hold must be explicitly lifted before the unified audit can run.");
   }
   if(env.NEON_RECOVERY_PROJECT_ID!=="hidden-boat-85273783"||
      env.NEON_RECOVERY_BRANCH_ID!=="br-rapid-cherry-bemy096c"||
