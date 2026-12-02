@@ -51,18 +51,18 @@ BEGIN
 
   -- Match the worker transition RPC lock order (job, then run, then nodes)
   -- to avoid a cancellation/worker deadlock at a state-transition boundary.
-  SELECT * INTO v_run
-  FROM executive_visuals.workflow_runs
-  WHERE id=p_run_id AND owner_id=p_owner_id AND project_id=p_project_id;
+  SELECT wr.* INTO v_run
+  FROM executive_visuals.workflow_runs AS wr
+  WHERE wr.id=p_run_id AND wr.owner_id=p_owner_id AND wr.project_id=p_project_id;
   IF NOT FOUND THEN
     RETURN QUERY SELECT p_run_id,NULL::uuid,'not_found'::text,false,false,'not_found'::text;
     RETURN;
   END IF;
 
-  SELECT * INTO v_job
-  FROM executive_visuals.jobs
-  WHERE id=v_run.job_id AND owner_id=p_owner_id AND project_id=p_project_id
-    AND job_type='workflow.execute'
+  SELECT j.* INTO v_job
+  FROM executive_visuals.jobs AS j
+  WHERE j.id=v_run.job_id AND j.owner_id=p_owner_id AND j.project_id=p_project_id
+    AND j.job_type='workflow.execute'
   FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'WORKFLOW_CANCELLATION_JOB_MISMATCH' USING ERRCODE='23514';
@@ -79,14 +79,14 @@ BEGIN
   INSERT INTO executive_visuals.workflow_cancellation_requests(
     run_id,owner_id,project_id,actor_id,idempotency_key
   ) VALUES (p_run_id,p_owner_id,p_project_id,p_actor_id,p_idempotency_key)
-  ON CONFLICT(run_id,idempotency_key) DO NOTHING;
+  ON CONFLICT ON CONSTRAINT workflow_cancellation_requests_pkey DO NOTHING;
   GET DIAGNOSTICS v_inserted = ROW_COUNT;
   v_replayed := (v_inserted=0);
 
   IF v_replayed THEN
-    SELECT * INTO v_existing
-    FROM executive_visuals.workflow_cancellation_requests
-    WHERE run_id=p_run_id AND idempotency_key=p_idempotency_key;
+    SELECT wcr.* INTO v_existing
+    FROM executive_visuals.workflow_cancellation_requests AS wcr
+    WHERE wcr.run_id=p_run_id AND wcr.idempotency_key=p_idempotency_key;
     IF NOT FOUND OR v_existing.owner_id<>p_owner_id OR v_existing.project_id<>p_project_id
       OR v_existing.actor_id<>p_actor_id THEN
       RAISE EXCEPTION 'WORKFLOW_CANCELLATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
@@ -111,19 +111,19 @@ BEGIN
   );
 
   IF v_job.status='processing' AND v_run.status IN ('queued','running') THEN
-    UPDATE executive_visuals.jobs
-    SET cancel_requested_at=coalesce(cancel_requested_at,v_now),updated_at=v_now
-    WHERE id=v_job.id AND status='processing';
-    UPDATE executive_visuals.workflow_runs
+    UPDATE executive_visuals.jobs AS j
+    SET cancel_requested_at=coalesce(j.cancel_requested_at,v_now),updated_at=v_now
+    WHERE j.id=v_job.id AND j.status='processing';
+    UPDATE executive_visuals.workflow_runs AS wr
     SET error=jsonb_build_object(
       'code','WORKFLOW_CANCELLATION_REQUESTED',
       'message','Cancellation was requested; the active worker must acknowledge its lease-fenced stop.',
       'actorId',p_actor_id
     ),updated_at=v_now
-    WHERE id=p_run_id AND status IN ('queued','running');
-    UPDATE executive_visuals.workflow_node_runs
+    WHERE wr.id=p_run_id AND wr.status IN ('queued','running');
+    UPDATE executive_visuals.workflow_node_runs AS wnr
     SET status='skipped',error=v_error,completed_at=v_now
-    WHERE run_id=p_run_id AND status IN ('pending','awaiting_approval');
+    WHERE wnr.run_id=p_run_id AND wnr.status IN ('pending','awaiting_approval');
     IF NOT v_replayed AND v_job.cancel_requested_at IS NULL THEN
       INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
       VALUES(v_job.id,p_owner_id,'workflow.cancellation.requested',
@@ -135,21 +135,21 @@ BEGIN
 
   IF (v_job.status='queued' AND v_run.status='queued')
     OR (v_job.status='blocked' AND v_run.status='awaiting_approval') THEN
-    UPDATE executive_visuals.jobs
-    SET status='cancelled',cancel_requested_at=coalesce(cancel_requested_at,v_now),
+    UPDATE executive_visuals.jobs AS j
+    SET status='cancelled',cancel_requested_at=coalesce(j.cancel_requested_at,v_now),
       error=v_error,completed_at=v_now,updated_at=v_now,available_at=NULL,
       lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL
-    WHERE id=v_job.id AND status=v_job.status;
+    WHERE j.id=v_job.id AND j.status=v_job.status;
     IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_CANCELLATION_RACE' USING ERRCODE='40001'; END IF;
 
-    UPDATE executive_visuals.workflow_runs
+    UPDATE executive_visuals.workflow_runs AS wr
     SET status='cancelled',error=v_error,updated_at=v_now,completed_at=v_now
-    WHERE id=p_run_id AND status=v_run.status;
+    WHERE wr.id=p_run_id AND wr.status=v_run.status;
     IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_CANCELLATION_RUN_RACE' USING ERRCODE='40001'; END IF;
 
-    UPDATE executive_visuals.workflow_node_runs
+    UPDATE executive_visuals.workflow_node_runs AS wnr
     SET status='skipped',error=v_error,completed_at=v_now
-    WHERE run_id=p_run_id AND status IN ('pending','awaiting_approval');
+    WHERE wnr.run_id=p_run_id AND wnr.status IN ('pending','awaiting_approval');
 
     INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
     VALUES(v_job.id,p_owner_id,'workflow.cancelled',
