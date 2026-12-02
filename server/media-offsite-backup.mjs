@@ -124,8 +124,8 @@ export async function runMediaOffsiteBackup({
         throw new Error("Source download receipt does not match the inventory.");
       }
       const backupPath = backupId + "/" + sourcePath;
-      const uploadedReceipt = await destinationStorage.uploadFile(backupPath, localPath, downloaded.contentType, { signal });
       uploaded.push(backupPath);
+      const uploadedReceipt = await destinationStorage.uploadFile(backupPath, localPath, downloaded.contentType, { signal });
       if (uploadedReceipt.size !== downloaded.size || uploadedReceipt.sha256 !== downloaded.sha256) {
         throw new Error("Offsite backup upload receipt does not match the source checksum.");
       }
@@ -224,6 +224,10 @@ export async function runMediaOffsiteRestore({
     if (backupReady?.ready !== true || backupReady?.storage !== "private" ||
         destinationReady?.ready !== true || destinationReady?.storage !== "private") {
       throw new Error("Backup and restore destination must confirm private storage readiness.");
+    }
+    if (backupReady.provider !== manifest.destination.provider || backupReady.bucket !== manifest.destination.bucket ||
+        destinationReady.provider !== manifest.source.provider || destinationReady.bucket !== manifest.source.bucket) {
+      throw new Error("Restore provider and bucket identities do not match the signed-off backup manifest.");
     }
     for (let index = 0; index < manifest.objects.length; index += 1) {
       if (signal?.aborted) throw Object.assign(new Error("Media restore was cancelled."), { code: "MEDIA_RESTORE_ABORTED" });
