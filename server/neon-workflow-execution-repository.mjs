@@ -17,13 +17,41 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
     catch(error){const safe=fail(String(error?.message||"Neon workflow execution request failed.").slice(0,300),"NEON_WORKFLOW_DATABASE_ERROR");safe.sqlState=typeof error?.code==="string"?error.code:null;throw safe;}
   }
   return Object.freeze({
-    async create({runId,workflowId,ownerId,projectId=null,revision,snapshotHash,snapshot,nodes,maxAttempts=3}={}){
+    async create({runId,workflowId,ownerId,projectId=null,revision,snapshotHash,snapshot,nodes,quote,providerReservations,maxAttempts=3}={}){
       requiredId(runId,"Workflow run ID");requiredId(workflowId,"Workflow ID");requiredId(ownerId,"Owner ID");
       if(projectId!==null)requiredId(projectId,"Project ID");
       if(!Number.isSafeInteger(revision)||revision<1)throw new Error("Workflow revision must be a positive integer.");
       if(!HASH.test(String(snapshotHash||"")))throw new Error("Workflow snapshot hash must be SHA-256.");
       boundedObject(snapshot,"Workflow snapshot");
-      if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
+      boundedObject(quote,"Workflow financial quote",256*1024);
+      if(!HASH.test(String(quote.quoteHash||""))||quote.snapshotHash!==snapshotHash||
+         !/^[A-Z]{3}$/.test(String(quote.currency||""))||
+         !Number.isSafeInteger(quote.reservedCredits)||quote.reservedCredits<1||quote.reservedCredits>100000000||
+         typeof quote.expiresAt!=="string"||!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=Date.now()){
+        throw new Error("Workflow financial quote is invalid, expired, or does not match the immutable snapshot.");
+      }
+      if(!Array.isArray(providerReservations)||providerReservations.length<1||providerReservations.length>500){
+        throw new Error("Workflow requires 1–500 provider budget reservations.");
+      }
+      const reservedNodes=new Set();
+      const safeReservations=providerReservations.map(line=>{
+        if(!object(line))throw new Error("Workflow provider reservation must be an object.");
+        const nodeId=requiredText(line.nodeId,"Workflow provider node ID");
+        if(reservedNodes.has(nodeId))throw new Error("Workflow provider reservation node IDs must be unique.");
+        reservedNodes.add(nodeId);
+        const provider=requiredText(line.provider,"Workflow provider",100).toLowerCase();
+        const model=requiredText(line.model,"Workflow model",160);
+        requiredId(line.approvalId,"Workflow provider budget approval ID");
+        if(!HASH.test(String(line.requestHash||"")))throw new Error("Workflow provider request hash must be SHA-256.");
+        const amount=Number(line.reservedAmount);
+        if(!Number.isFinite(amount)||amount<=0||amount>1000000||Math.round(amount*1000000)!==amount*1000000){
+          throw new Error("Workflow provider reservation amount must be positive and have at most six decimal places.");
+        }
+        if(line.currency!==quote.currency)throw new Error("Workflow provider reservation currency must match the quote.");
+        return {nodeId,provider,model,currency:line.currency,requestHash:line.requestHash.toLowerCase(),
+          approvalId:line.approvalId,reservedAmount:amount.toFixed(6)};
+      });
+      if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
       const seen=new Set();
       const safeNodes=nodes.map(node=>{
         if(!object(node))throw new Error("Workflow node record must be an object.");
@@ -35,16 +63,24 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
         if(node.output!==undefined&&node.output!==null)boundedObject(node.output,"Workflow node output");
         return {nodeId,status,...(node.output?{output:node.output}:{})};
       });
-      if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
+      if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
+      if(safeReservations.some(line=>!seen.has(line.nodeId)))throw new Error("Every provider reservation must reference an initial workflow node.");
+      const safeQuote={...quote,quoteHash:quote.quoteHash.toLowerCase(),snapshotHash:snapshotHash.toLowerCase()};
       const result=await query(
-        "select * from executive_visuals.create_workflow_execution_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7::jsonb,$8::jsonb,$9)",
-        [runId,workflowId,ownerId,projectId,revision,snapshotHash.toLowerCase(),JSON.stringify(snapshot),JSON.stringify(safeNodes),maxAttempts]
+        "select * from executive_visuals.create_workflow_execution_financial_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11)",
+        [runId,workflowId,ownerId,projectId,revision,snapshotHash.toLowerCase(),JSON.stringify(snapshot),
+          JSON.stringify(safeNodes),JSON.stringify(safeQuote),JSON.stringify(safeReservations),maxAttempts]
       );
       const row=result.rows?.[0];
-      if(!row||row.run_id!==runId||!UUID.test(String(row.job_id||""))||typeof row.status!=="string"||typeof row.replayed!=="boolean"){
-        throw fail("Neon workflow creation returned an invalid durable receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
+      if(!row||row.run_id!==runId||!UUID.test(String(row.job_id||""))||typeof row.status!=="string"||
+         typeof row.replayed!=="boolean"||row.quote_hash!==safeQuote.quoteHash||
+         !UUID.test(String(row.credit_reservation_id||""))||
+         Number(row.provider_reservation_count)!==safeReservations.length||!Number.isSafeInteger(Number(row.available_credits))){
+        throw fail("Neon workflow financial admission returned an invalid durable receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
       }
-      return Object.freeze({runId:row.run_id,jobId:row.job_id,status:row.status,replayed:row.replayed});
+      return Object.freeze({runId:row.run_id,jobId:row.job_id,status:row.status,replayed:row.replayed,
+        quoteHash:row.quote_hash,creditReservationId:row.credit_reservation_id,
+        providerReservationCount:Number(row.provider_reservation_count),availableCredits:Number(row.available_credits)});
     },
     async get({runId,ownerId}={}){
       requiredId(runId,"Workflow run ID");requiredId(ownerId,"Owner ID");
