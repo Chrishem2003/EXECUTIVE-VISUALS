@@ -47,21 +47,21 @@ jobs:
     env:
       MEDIA_BACKUP_RETENTION_ENABLED: "true"
       MEDIA_BACKUP_RETENTION_CONFIRMATION: CREATE_READ_ONLY_RETENTION_PLAN
-      MEDIA_BACKUP_RETENTION_APPLY: \${{ inputs.confirm_delete_expired_backup_objects }}
-      MEDIA_BACKUP_RETENTION_DELETE_CONFIRMATION: \${{ inputs.confirm_delete_expired_backup_objects && 'DELETE_ONLY_UNREFERENCED_BACKUP_OBJECTS_AND_EXPIRED_MANIFESTS' || '' }}
-      MEDIA_BACKUP_RETENTION_MINIMUM_AGE_DAYS: \${{ inputs.minimum_age_days }}
-      MEDIA_BACKUP_RETENTION_KEEP_LATEST_COUNT: \${{ inputs.keep_latest_count }}
+      MEDIA_BACKUP_RETENTION_APPLY: ${{ inputs.confirm_delete_expired_backup_objects }}
+      MEDIA_BACKUP_RETENTION_DELETE_CONFIRMATION: ${{ inputs.confirm_delete_expired_backup_objects && 'DELETE_ONLY_UNREFERENCED_BACKUP_OBJECTS_AND_EXPIRED_MANIFESTS' || '' }}
+      MEDIA_BACKUP_RETENTION_MINIMUM_AGE_DAYS: ${{ inputs.minimum_age_days }}
+      MEDIA_BACKUP_RETENTION_KEEP_LATEST_COUNT: ${{ inputs.keep_latest_count }}
       MEDIA_BACKUP_RETENTION_OUTPUT: reports/media-backup-retention.json
       R2_ACCOUNT_ID: 73fcbb668f329e8ee333d6df4fdb078c
       R2_BACKUP_BUCKET: executive-visuals-backups
-      R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: \${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
-      R2_ACCESS_KEY_ID: \${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: ${{ inputs.confirm_backup_bucket_is_private && 'PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD' || '' }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
     steps:
       - name: Check out reviewed Batch 234
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref }}
+          ref: ${{ github.ref }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
