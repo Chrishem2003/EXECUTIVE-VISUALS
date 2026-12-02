@@ -5,8 +5,13 @@ const HASH=/^[a-f0-9]{64}$/i;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROVIDER_KINDS=new Set(["voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"]);
 const fail=(message,code)=>Object.assign(new Error(message),{code});
-const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":object(value)
-  ?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const stableJson=value=>{
+  if(value===null||typeof value==="string"||typeof value==="boolean")return JSON.stringify(value);
+  if(typeof value==="number"&&Number.isFinite(value))return JSON.stringify(value);
+  if(Array.isArray(value))return "["+value.map(stableJson).join(",")+"]";
+  if(object(value))return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}";
+  throw fail("Workflow quote contains a non-JSON value.","WORKFLOW_QUOTE_NON_JSON_VALUE");
+};
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const round6=value=>Number(value.toFixed(6));
 const validAmount=value=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1000000&&Math.round(value*1000000)===value*1000000;
@@ -51,7 +56,7 @@ export function createNeonWorkflowQuoteService({
       if(!validAmount(estimate.estimatedUsd)||estimate.estimatedUsd<=0||
         !validAmount(estimate.maximumProviderCostUsd)||estimate.maximumProviderCostUsd<=0||
         estimate.estimatedUsd>estimate.maximumProviderCostUsd||
-        !Number.isSafeInteger(estimate.estimatedCustomerCredits)||estimate.estimatedCustomerCredits<0||
+        !Number.isSafeInteger(estimate.estimatedCustomerCredits)||estimate.estimatedCustomerCredits<1||
         !Number.isSafeInteger(estimate.maximumCustomerCredits)||estimate.maximumCustomerCredits<1||
         estimate.estimatedCustomerCredits>estimate.maximumCustomerCredits||
         typeof estimate.pricingVersion!=="string"||!estimate.pricingVersion.trim()||
@@ -161,14 +166,15 @@ export function createNeonWorkflowSettlementResolver({resolveProviderActual,veri
         evidence.actualAmount>Number(reservation.reservedAmount)){
         throw fail("Provider settlement evidence is invalid or exceeds the reserved provider budget.","WORKFLOW_PROVIDER_SETTLEMENT_EVIDENCE_INVALID");
       }
-      if(!["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)&&
-        typeof evidence.providerTaskId!=="string"||(!["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)&&!evidence.providerTaskId.trim())){
+      const noChargeEvidence=["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType);
+      if(!noChargeEvidence&&(typeof evidence.providerTaskId!=="string"||!evidence.providerTaskId.trim())){
         throw fail("A billed provider operation requires a verified provider task receipt.","WORKFLOW_PROVIDER_TASK_RECEIPT_REQUIRED");
       }
-      if(["verified_no_submission","verified_no_charge_cancellation","verified_no_charge_failure"].includes(evidence.evidenceType)&&
+      if(noChargeEvidence&&
         (evidence.actualAmount!==0||evidence.actualCredits!==0)){
         throw fail("No-submission evidence cannot carry provider cost or customer credits.","WORKFLOW_NO_CHARGE_EVIDENCE_INVALID");
       }
+      if(evidence.actualAmount>0&&evidence.actualCredits<1)throw fail("A billed provider operation must charge at least one customer credit.","WORKFLOW_BILLED_PROVIDER_CREDITS_REQUIRED");
       actualCredits+=evidence.actualCredits;
       if(!Number.isSafeInteger(actualCredits)||actualCredits>financialContext.reservedCredits){
         throw fail("Verified customer charges exceed the reserved workflow credits.","WORKFLOW_ACTUAL_CREDITS_EXCEED_RESERVATION");
