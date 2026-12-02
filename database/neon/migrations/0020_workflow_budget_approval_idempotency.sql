@@ -129,4 +129,38 @@ GRANT EXECUTE ON FUNCTION executive_visuals.issue_workflow_provider_budget_appro
   uuid,uuid,uuid,text,text,text,text,text,numeric,text,text,integer
 ) TO executive_visuals_finance_login;
 
+CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_financial_quote_v1(p_run_id uuid,p_owner_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals, pg_temp
+AS $function$
+DECLARE v_quote executive_visuals.workflow_financial_quotes%ROWTYPE; v_run executive_visuals.workflow_runs%ROWTYPE;
+BEGIN
+  IF p_run_id IS NULL OR p_owner_id IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_FINANCIAL_QUOTE_LOOKUP_ARGUMENTS_INVALID' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_quote FROM executive_visuals.workflow_financial_quotes
+    WHERE run_id=p_run_id AND owner_id=p_owner_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT * INTO v_run FROM executive_visuals.workflow_runs
+    WHERE id=p_run_id AND owner_id=p_owner_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object(
+    'runId',v_quote.run_id,'jobId',v_run.job_id,'ownerId',v_quote.owner_id,
+    'projectId',v_quote.project_id,'workflowId',v_quote.workflow_id,
+    'snapshotHash',v_quote.snapshot_hash,'quoteHash',v_quote.quote_hash,
+    'currency',v_quote.currency,'reservedCredits',v_quote.reserved_credits,
+    'expiresAt',v_quote.expires_at,'state',v_quote.state,
+    'quoteSnapshot',v_quote.quote_snapshot,'actualCredits',v_quote.actual_credits,
+    'providerCostTotal',v_quote.provider_cost_total,
+    'providerReservationCount',(SELECT count(*) FROM executive_visuals.workflow_provider_budget_reservations b WHERE b.run_id=p_run_id AND b.owner_id=p_owner_id),
+    'availableCredits',(SELECT coalesce(sum(l.amount),0) FROM executive_visuals.billing_credit_ledger l WHERE l.owner_id=p_owner_id)
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_financial_quote_v1(uuid,uuid)
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login,executive_visuals_finance_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_financial_quote_v1(uuid,uuid)
+  TO executive_visuals_api_login;
+
 COMMIT;
