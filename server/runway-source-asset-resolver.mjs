@@ -154,6 +154,7 @@ export function createRunwaySourceAssetResolver({
       const parsed = JSON.parse(String(output));
       const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
       const video = streams.find(stream => stream.codec_type === "video");
+      const audioStreamCount = streams.filter(stream => stream.codec_type === "audio").length;
       const durationSeconds = Number(parsed?.format?.duration);
       const width = Number(video?.width), height = Number(video?.height);
       const frameRate = parseRate(video?.avg_frame_rate) || parseRate(video?.r_frame_rate);
@@ -169,7 +170,7 @@ export function createRunwaySourceAssetResolver({
       }
       const transfer = String(video.color_transfer || "").toLowerCase();
       return Object.freeze({
-        durationSeconds, frameCount, frameRate, width, height,
+        durationSeconds, frameCount, frameRate, width, height, audioStreamCount,
         sourceWidth: width, sourceHeight: height,
         sourceDynamicRange: ["smpte2084", "arib-std-b67"].includes(transfer) ? "hdr" : "sdr",
         colorTransfer: transfer || "unknown",
