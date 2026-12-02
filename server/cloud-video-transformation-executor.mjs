@@ -235,7 +235,7 @@ export function createCloudVideoTransformationExecutor({
   const output=await adapter.download({taskId:providerTaskId,result,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
   const discardUnpublished=async reason=>{
-   if(typeof mediaIO.discardUnpublished!=="function")return {supported:false};
+   if(typeof mediaIO.discardUnpublished!=="function")return {supported:false,cleanupFailed:true,cleanupErrorCode:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_UNAVAILABLE"};
    try {
     await ensureLease(lease,signal);
     const receipt=await mediaIO.discardUnpublished({ownerId:job.owner_id,projectId:job.project_id,output,providerTaskId,reason});
