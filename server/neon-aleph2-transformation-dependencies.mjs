@@ -85,7 +85,8 @@ export function createNeonAleph2TransformationDependencies({
     if(!asset||asset.id!==requested.assetId||asset.ownerId!==ownerId||
        (asset.projectId||null)!==projectId||asset.storageBucket!=="executive-visuals-media"||
        !mediaType(asset).startsWith("image/")||!resolved?.buffer||!(resolved.buffer instanceof Uint8Array)||
-       resolved.at!==requested.at||resolved.buffer.byteLength!==asset.size||\n       createHash("sha256").update(Buffer.from(resolved.buffer)).digest("hex")!==String(asset.sha256||"").toLowerCase()){
+       resolved.at!==requested.at||resolved.buffer.byteLength!==asset.size||
+       createHash("sha256").update(Buffer.from(resolved.buffer)).digest("hex")!==String(asset.sha256||"").toLowerCase()){
      throw fail("Aleph 2.0 keyframe bytes failed owner/project identity validation.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
     }
     frames.push(Object.freeze({assetId:requested.assetId,ownerId,projectId,mediaType:mediaType(asset),
