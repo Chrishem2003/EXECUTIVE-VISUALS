@@ -170,5 +170,7 @@ test("workflow cancellation migration is lease-aware and API-only",async()=>{
  assert.match(sql,/status='processing' AND v_run.status IN \('queued','running'\)/);
  assert.match(sql,/status IN \('pending','awaiting_approval'\)/);
  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals.cancel_workflow_execution_v1/);
+ assert.ok(sql.includes("v_job.cancel_requested_at IS NOT NULL AND p_status<>'cancelled'"));
+ assert.ok(sql.includes("p_expected_status='running' AND p_status IN ('completed','skipped')"));
  assert.match(sql,/FROM PUBLIC/);
 });
