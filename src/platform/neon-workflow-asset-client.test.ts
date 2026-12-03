@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {putSignedNeonObject,uploadNeonWorkflowFile,validateNeonSignedUploadUrl} from "./neon-workflow-asset-client.ts";
+import {putSignedNeonObject,uploadNeonWorkflowFile,validateNeonSignedUploadUrl,validateNeonSignedDownloadUrl,getNeonWorkflowAssetDownload} from "./neon-workflow-asset-client.ts";
 
 const ownerId="123e4567-e89b-42d3-a456-426614174000";
 const projectId="223e4567-e89b-42d3-a456-426614174000";
@@ -21,6 +21,19 @@ function makeSignedUploadUrl({host="br-test-branch.storage.c-2.us-east-2.aws.neo
  if(duplicateDate)query.append("X-Amz-Date",date);
  return "https://"+host+"/executive-visuals-media/"+ownerId+"/"+projectId+"/"+pathAssetId+"/clip.txt?"+query.toString();
 }
+function makeSignedDownloadUrl({host="br-test-branch.storage.c-2.us-east-2.aws.neon.tech",issuedAt=Date.now(),expires=300,signed="host",pathProjectId=projectId,pathAssetId=assetId,duplicateSignature=false}={}){
+ const date=new Date(issuedAt).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+ const scopeDate=date.slice(0,8);
+ const query=new URLSearchParams({
+  "X-Amz-Algorithm":"AWS4-HMAC-SHA256",
+  "X-Amz-Credential":"nak_testkey123/"+scopeDate+"/us-east-2/s3/aws4_request",
+  "X-Amz-Date":date,"X-Amz-Expires":String(expires),
+  "X-Amz-SignedHeaders":signed,"X-Amz-Signature":"b".repeat(64)
+ });
+ if(duplicateSignature)query.append("X-Amz-Signature","c".repeat(64));
+ return "https://"+host+"/executive-visuals-media/"+ownerId+"/"+pathProjectId+"/"+pathAssetId+"/clip.txt?"+query.toString();
+}
+
 const intent={assetId,uploadUrl:makeSignedUploadUrl(),expiresAt:new Date(Date.now()+240000).toISOString(),
  headers:{"content-type":"text/plain","if-none-match":"*","x-amz-meta-owner-id":ownerId,"x-amz-meta-project-id":projectId,"x-amz-meta-asset-id":assetId,"x-amz-meta-expected-size":String(file.size)}};
 
@@ -149,4 +162,48 @@ test("rejects expired or excessively long signed capabilities and stale reservat
   error=>(error as {code?:string}).code==="WORKFLOW_ASSET_UPLOAD_INTENT_INVALID");
  assert.throws(()=>validateNeonSignedUploadUrl(intent.uploadUrl,intent.headers,{projectId,assetId,now,expiresAt:new Date(now-1000).toISOString()}),
   error=>(error as {code?:string}).code==="WORKFLOW_ASSET_UPLOAD_INTENT_INVALID");
+});
+
+
+test("validates short-lived private Neon download URLs against project and asset identity",()=>{
+ const now=Date.now();
+ const expiresAt=validateNeonSignedDownloadUrl(makeSignedDownloadUrl(),{projectId,assetId,now,expectedExpiresInSeconds:300});
+ assert.ok(expiresAt>now);
+});
+
+test("rejects external, cross-project, cross-asset, duplicate and expired private download URLs",()=>{
+ const now=Date.now();
+ for(const url of [
+  makeSignedDownloadUrl({host:"files.attacker.example"}),
+  makeSignedDownloadUrl({pathProjectId:"423e4567-e89b-42d3-a456-426614174000"}),
+  makeSignedDownloadUrl({pathAssetId:"423e4567-e89b-42d3-a456-426614174000"}),
+  makeSignedDownloadUrl({signed:"content-type;host"}),
+  makeSignedDownloadUrl({duplicateSignature:true}),
+  makeSignedDownloadUrl({issuedAt:now-60*60*1000})
+ ]){
+  assert.throws(()=>validateNeonSignedDownloadUrl(url,{projectId,assetId,now}),
+   error=>(error as {code?:string}).code==="WORKFLOW_ASSET_DOWNLOAD_INTENT_INVALID");
+ }
+});
+
+test("requests a tenant-authorized private download capability and validates its metadata",async()=>{
+ const calls:Array<{path:string;init?:RequestInit}>=[];
+ const request=async<T>(path:string,init?:RequestInit):Promise<T>=>{
+  calls.push({path,init});
+  return {assetId,downloadUrl:makeSignedDownloadUrl(),expiresInSeconds:300,mediaType:"video/mp4",byteSize:4096} as T;
+ };
+ const result=await getNeonWorkflowAssetDownload({projectId,assetId,request});
+ assert.equal(result.assetId,assetId);
+ assert.equal(result.mediaType,"video/mp4");
+ assert.equal(result.byteSize,4096);
+ assert.equal(calls[0].path,"/api/cloud/workflow-assets/"+assetId+"/download-url");
+ assert.equal(calls[0].init?.method,"POST");
+ assert.deepEqual(JSON.parse(String(calls[0].init?.body)),{projectId});
+});
+
+test("rejects a download capability that targets an untrusted host before returning it",async()=>{
+ await assert.rejects(getNeonWorkflowAssetDownload({
+  projectId,assetId,
+  request:async<T>()=>({assetId,downloadUrl:makeSignedDownloadUrl({host:"attacker.example"}),expiresInSeconds:300,mediaType:"video/mp4",byteSize:4096} as T)
+ }),error=>(error as {code?:string}).code==="WORKFLOW_ASSET_DOWNLOAD_INTENT_INVALID");
 });
