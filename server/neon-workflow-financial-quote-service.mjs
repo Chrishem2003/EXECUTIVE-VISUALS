@@ -4,6 +4,12 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
+function deepFreeze(value,seen=new WeakSet()){
+ if(value===null||typeof value!=="object"||seen.has(value))return value;
+ seen.add(value);
+ for(const child of Object.values(value))deepFreeze(child,seen);
+ return Object.freeze(value);
+}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 
@@ -94,7 +100,7 @@ export function createNeonWorkflowFinancialQuoteService({
    reservedCredits,expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount})=>({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount}))
   };
   const quoteBase={snapshotHash:snapshotHash.toLowerCase(),currency:"USD",reservedCredits,expiresAt,quoteSnapshot};
-  const quote=Object.freeze({...quoteBase,quoteHash:digest(quoteBase)});
+  const quote=deepFreeze({...quoteBase,quoteHash:digest(quoteBase)});
   return Object.freeze({quote,providerReservations:Object.freeze(lines.map(line=>Object.freeze(line)))});
  };
 }
