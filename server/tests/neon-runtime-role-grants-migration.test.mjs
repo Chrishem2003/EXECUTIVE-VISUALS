@@ -28,7 +28,7 @@ test("Neon worker login receives fenced queue, submission and settlement RPCs",(
 test("Neon worker can read approved shot snapshots only through the owner/project-scoped RPC",()=>{
  assert.match(approvalWorkerRead,/grant execute on function executive_visuals\\.get_video_generation_approval_v1\\(uuid,uuid,uuid\\)\\s+to executive_visuals_worker_login/i);
  assert.match(approvalWorkerRead,/revoke all on function executive_visuals\\.get_video_generation_approval_v1\\(uuid,uuid,uuid\\) from public/i);
- assert.doesNotMatch(approvalWorkerRead,/grant\\s+(?:select|insert|update|delete|all)\\s+on\\s+executive_visuals\\.(?:video_generation_approvals|video_generation_approval_shots)/i);
+ assert.doesNotMatch(approvalWorkerRead,/grant\s+(?:select|insert|update|delete|all)\s+on\s+executive_visuals\.(?:video_generation_approvals|video_generation_approval_shots)/i);
 });
 test("runtime RPC grants do not grant direct queue or financial table access",()=>{
  assert.doesNotMatch(migration,/grant\s+(?:select|insert|update|delete|all)\s+on\s+executive_visuals\.(?:jobs|job_events|billing_credit_ledger|billing_credit_reservations|video_generation_cost_ledger)/i);
