@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../../database/neon/migrations/0026_harden_security_definer_search_paths.sql", import.meta.url), "utf8");
-const integration = await readFile(new URL("./neon-security-definer-search-path-postgres-integration.sql", import.meta.url), "utf8");
+const integration = await readFile(new URL("../../scripts/neon-security-definer-search-path-postgres-integration.sql", import.meta.url), "utf8");
 
 test("migration appends pg_temp last only to SECURITY DEFINER routines using the affected trusted path", () => {
   assert.match(migration, /p\.prosecdef/);
