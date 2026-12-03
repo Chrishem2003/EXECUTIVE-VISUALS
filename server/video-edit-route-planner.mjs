@@ -13,7 +13,8 @@ const round=value=>Math.round((value+Number.EPSILON)*1e6)/1e6;
 export function planVideoEditRoutes({
  sourceDurationSeconds,resolution="720p",operation="localized-edit",
  referenceImageCount=0,referenceVideoSeconds=0,includeAudio=false,
- maxEstimatedUsd=100,providers=listVideoProviders(),pricingDate
+ maxEstimatedUsd=100,allowedRoutes=null,deniedRoutes=[],optimizeFor="cost",
+ providers=listVideoProviders(),pricingDate
 }={}){
  if(!finite(sourceDurationSeconds,0.1,30))throw fail("Source duration must be between 0.1 and 30 seconds.");
  if(typeof resolution!=="string"||!resolution.trim())throw fail("A target resolution is required.");
@@ -21,11 +22,31 @@ export function planVideoEditRoutes({
  if(!Number.isSafeInteger(referenceImageCount)||referenceImageCount<0||referenceImageCount>30)throw fail("Reference image count must be an integer from 0 to 30.");
  if(!finite(referenceVideoSeconds,0,30))throw fail("Reference video duration must be between zero and the source duration.");
  if(typeof includeAudio!=="boolean"||!finite(maxEstimatedUsd,0.01,100000))throw fail("Audio and budget settings are invalid.");
+ if(optimizeFor!=="cost")throw fail("Quality and latency routing require a verified internal benchmark registry; only cost optimization is currently supported.","VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
+ const normalizeRouteList=(value,field,optional=false)=>{
+  if(optional&&value===null)return null;
+  if(!Array.isArray(value)||value.length>100)throw fail(field+" must be an array of at most 100 provider/model identifiers.");
+  const normalized=value.map(item=>typeof item==="string"?item.trim():"");
+  if(normalized.some(item=>!/^[-a-z0-9_.]+\/[-a-z0-9_.]+$/i.test(item))||new Set(normalized).size!==normalized.length)
+   throw fail(field+" contains an invalid or duplicate provider/model identifier.");
+  return normalized;
+ };
+ const allow=normalizeRouteList(allowedRoutes,"allowedRoutes",true);
+ const deny=normalizeRouteList(deniedRoutes,"deniedRoutes");
  const routes=[],excluded=[];
  for(const provider of Array.isArray(providers)?providers:[]){
   if(!provider||!Array.isArray(provider.models))continue;
   for(const model of provider.models){
    const caps=model?.capabilities||{},adapter=String(model?.executionAdapter||"");
+   const routeId=String(provider.id||"")+"/"+String(model?.id||"");
+   if(deny.includes(routeId)){
+    excluded.push({provider:provider.id,model:model.id,reason:"Route is explicitly denied by the routing policy.",reasonCode:"route_denied"});
+    continue;
+   }
+   if(allow&&!allow.includes(routeId)){
+    excluded.push({provider:provider.id,model:model.id,reason:"Route is not included in the routing policy allowlist.",reasonCode:"not_allowlisted"});
+    continue;
+   }
    if(caps.videoEdit!==true||caps.videoToVideo!==true)continue;
    if(!adapter||adapter==="not_implemented"){
     excluded.push({provider:provider.id,model:model.id,reason:"No implemented video-edit execution adapter is registered."});
@@ -89,15 +110,37 @@ export function planVideoEditRoutes({
  routes.sort((a,b)=>a.estimatedProviderCostUsd-b.estimatedProviderCostUsd||a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model));
  const withinBudget=routes.filter(route=>route.estimatedProviderCostUsd<=maxEstimatedUsd);
  const selected=withinBudget[0]||null;
+ const routeDecision=Object.freeze({
+  status:selected?(selected.providerReady?"candidate-selected":"candidate-selected-provider-disabled"):"no-eligible-route",
+  reasonCode:selected?(selected.providerReady?"lowest_cost_within_policy":"lowest_cost_but_provider_disabled"):
+   routes.length?"price_cap_exceeded":allow&&excluded.length?"no_allowlisted_eligible_route":
+   deny.length&&excluded.length?"all_candidates_filtered_by_policy":"no_priced_implemented_route",
+  explanation:selected?
+   "Selected the lowest locally priced, registry-backed edit route that satisfies the request, allow/deny policy and hard cost ceiling. This is a recommendation only.":
+   routes.length?
+    "No priced route satisfies the hard cost ceiling; the planner will not silently exceed the customer's maximum.":
+    "No route survived adapter, capability, pricing and routing-policy checks.",
+  selectedRouteId:selected?selected.provider+"/"+selected.model:null,
+  optimizeFor:"cost",maxEstimatedUsd,
+  eligibleRouteCount:withinBudget.length,
+  pricedRouteCount:routes.length,
+  excludedRouteCount:excluded.length,
+  dryRun:true,
+  providerRequestsSubmitted:false,
+  creditsReserved:false,
+  executionAllowed:false
+ });
  return Object.freeze({
   version:1,planningOnly:true,generatedAt:new Date().toISOString(),
-  request:Object.freeze({sourceDurationSeconds,resolution,operation,referenceImageCount,referenceVideoSeconds,includeAudio,maxEstimatedUsd}),
+  request:Object.freeze({sourceDurationSeconds,resolution,operation,referenceImageCount,referenceVideoSeconds,includeAudio,maxEstimatedUsd,optimizeFor:"cost",allowedRoutes:allow?Object.freeze(allow):null,deniedRoutes:Object.freeze(deny)}),
+  routeDecision,
   selectedRoute:selected,
   routes:Object.freeze(routes),
   excluded:Object.freeze(excluded),
   summary:Object.freeze({
    pricedRoutes:routes.length,withinBudget:withinBudget.length,excludedCandidates:excluded.length,
    lowestEstimatedProviderCostUsd:routes[0]?.estimatedProviderCostUsd??null,
+   decisionReasonCode:routeDecision.reasonCode,
    executionAllowed:false,providerRequestsSubmitted:false,creditsReserved:false
   }),
   disclaimer:"Planning estimate only. No provider request was submitted and no credits were reserved. Provider availability, live quote, user approval, budget reservation, worker readiness and private output ingestion must all be revalidated before execution."
