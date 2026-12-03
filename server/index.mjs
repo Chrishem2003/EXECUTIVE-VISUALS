@@ -34,6 +34,7 @@ import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPri
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { adviseVideoModels } from "./video-model-advisor.mjs";
 import { planVideoEditRoutes } from "./video-edit-route-planner.mjs";
+import { initializeProductionRoutingPolicyRegistry,createProductionRoutingPolicy,publishProductionRoutingPolicy,retireProductionRoutingPolicy,listProductionRoutingPolicies,planVideoEditWithProductionPolicy,listProductionRoutingDecisions,listProductionRoutingPolicyEvents } from "./production-routing-policy-registry.mjs";
 import { planVideoEditSession } from "./video-edit-session-planner.mjs";
 import { planVideoFinishingWorkflow } from "./video-finishing-workflow-planner.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
@@ -1645,6 +1646,52 @@ export function createAppServer() {
         }catch(error){
           fail(res,400,error.code||"VIDEO_EDIT_ROUTE_INPUT_INVALID",error.message||"Video edit routes could not be planned.");return;
         }
+      }
+      if(path==="/api/production-routing/policies"&&req.method==="GET"){
+        try{
+          const items=listProductionRoutingPolicies(db,{ownerId:user.id,status:url.searchParams.get("status")||null,limit:Number(url.searchParams.get("limit")||100)});
+          send(res,200,{policies:items},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_LIST_FAILED",error.message||"Routing policies could not be listed.");return;}
+      }
+      if(path==="/api/production-routing/policies"&&req.method==="POST"){
+        if(!rateAllowed("production-routing-policy-create:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many routing policy changes. Try again shortly.");return;}
+        const body=await readJson(req,32*1024);
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          const policy=createProductionRoutingPolicy(db,{...body,ownerId:user.id,actorId:user.id});
+          send(res,201,{policy},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_CREATE_FAILED",error.message||"Routing policy could not be created.");return;}
+      }
+      const productionPolicyAction=path.match(/^\/api\/production-routing\/policies\/([A-Za-z0-9._:-]{1,160})\/([A-Za-z0-9._:-]{1,160})\/(publish|retire)$/);
+      if(productionPolicyAction&&req.method==="POST"){
+        if(!rateAllowed("production-routing-policy-lifecycle:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many routing policy changes. Try again shortly.");return;}
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          const input={ownerId:user.id,actorId:user.id,policyId:productionPolicyAction[1],version:productionPolicyAction[2]};
+          const policy=productionPolicyAction[3]==="publish"?publishProductionRoutingPolicy(db,input):retireProductionRoutingPolicy(db,input);
+          send(res,200,{policy},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_LIFECYCLE_FAILED",error.message||"Routing policy lifecycle action failed.");return;}
+      }
+      if(path==="/api/production-routing/video-edit-plan"&&req.method==="POST"){
+        if(!rateAllowed("production-routing-video-plan:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many production route planning requests. Try again shortly.");return;}
+        const body=await readJson(req,128*1024);
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          const result=planVideoEditWithProductionPolicy(db,{ownerId:user.id,actorId:user.id,policyId:body.policyId,version:body.version,request:body.request||{}});
+          send(res,200,result,cors);return;
+        }catch(error){fail(res,400,error.code||"PRODUCTION_ROUTING_PLAN_FAILED",error.message||"Production routes could not be planned.");return;}
+      }
+      if(path==="/api/production-routing/decisions"&&req.method==="GET"){
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          send(res,200,{decisions:listProductionRoutingDecisions(db,{ownerId:user.id,limit:Number(url.searchParams.get("limit")||100)})},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_DECISIONS_LIST_FAILED",error.message||"Routing decisions could not be listed.");return;}
+      }
+      if(path==="/api/production-routing/events"&&req.method==="GET"){
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          send(res,200,{events:listProductionRoutingPolicyEvents(db,{ownerId:user.id,limit:Number(url.searchParams.get("limit")||100)})},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_EVENTS_LIST_FAILED",error.message||"Routing policy events could not be listed.");return;}
       }
       if(path==="/api/video-finishing-plan"&&req.method==="POST"){
         if(!rateAllowed("video-finishing-plan:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many video finishing plan requests. Try again shortly.");return;}

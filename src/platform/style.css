@@ -1586,3 +1586,30 @@ body{
 .wf-private-asset-picker select,.wf-private-asset-picker input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line,#d8dce5);border-radius:7px;background:var(--panel,#fff);color:inherit;font:inherit}
 .wf-private-asset-picker select:focus-visible,.wf-private-asset-picker input:focus-visible{outline:2px solid var(--accent,#7655d8);outline-offset:2px}
 .wf-private-asset-picker p,.wf-asset-library-empty{margin:0;color:var(--muted,#727782);font-size:.82rem;line-height:1.45}
+
+
+/* Intelligent Production Control Centre — policy lifecycle, modality budgets and safe dry-run decisions. */
+.routing-policy-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:12px 0 24px}
+.routing-policy-card{min-width:0}
+.routing-policy-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.routing-policy-top h3,.routing-policy-top h2{margin:5px 0}
+.routing-status{display:inline-flex;align-items:center;padding:4px 9px;border:1px solid var(--line);border-radius:999px;font-size:11px;text-transform:capitalize;color:var(--muted)}
+.routing-published{color:var(--success,#6fc99a);border-color:color-mix(in srgb,var(--success,#6fc99a) 45%,transparent)}
+.routing-draft{color:var(--gold2,#e5bd74)}
+.routing-retired{opacity:.7}
+.routing-budget-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.routing-budget-grid>div,.routing-budget-grid fieldset{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel-muted,rgba(127,127,127,.04))}
+.routing-budget-grid small{font-size:10px;letter-spacing:.08em;color:var(--muted)}
+.routing-budget-grid b{font-size:13px}
+.routing-budget-grid span{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.routing-budget-grid fieldset{margin:0}
+.routing-budget-grid legend{padding:0 5px;font-size:10px;letter-spacing:.08em;color:var(--muted)}
+.routing-budget-grid fieldset label{display:grid;gap:5px;font-size:11px}
+.routing-budget-grid fieldset input:not([type=checkbox]){width:100%;min-width:0}
+.routing-toggle{display:flex!important;align-items:center;gap:8px}
+.routing-toggle input{width:auto!important;min-width:0}
+.routing-benchmark-fields{margin:14px 0;padding:12px;border:1px dashed var(--line);border-radius:9px}
+.routing-plan-result{margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--panel-muted,rgba(127,127,127,.04))}
+.routing-plan-result h3{margin:10px 0 5px}
+.routing-plan-result p{color:var(--muted);font-size:12px;line-height:1.5}
+@media(max-width:760px){.routing-policy-list{grid-template-columns:1fr}.routing-budget-grid{grid-template-columns:1fr 1fr}}
