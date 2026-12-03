@@ -108,6 +108,8 @@ export async function createNeonStagingRuntime({
           assets:workflowAssets,storage,
           authorizeProjectWrite:workflowAuthorizeProjectWrite,
           authorizeProjectRead:workflowAuthorizeProjectRead||workflowAuthorizeProjectWrite,
+          assertUploadReady:async()=> (await checkReadiness()).workflowExecution?.assetUploadReady===true,
+          assertDownloadReady:async()=> (await checkReadiness()).workflowExecution?.assetDownloadReady===true,
           uploadUrlTtlSeconds:workflowAssetUploadUrlTtlSeconds,
           downloadUrlTtlSeconds:workflowAssetDownloadUrlTtlSeconds
         })
@@ -250,6 +252,11 @@ export async function createNeonStagingRuntime({
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
+          assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
+          assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
+            : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"
+            : workflowAssetStatus.ready !== true ? "WORKFLOW_ASSET_REGISTRY_NOT_READY"
+            : workflowAssetBrowserCorsVerified !== true ? "WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED" : null,
           assetUploadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true && workflowAssetConditionalPutVerified === true),
           assetUploadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
             : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"
