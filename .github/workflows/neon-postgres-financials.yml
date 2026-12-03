@@ -119,6 +119,8 @@ on:
       - "scripts/verify-neon-financials-postgres.sql"
       - "scripts/verify-neon-video-enqueue-postgres.sql"
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
+      - "scripts/verify-neon-video-approval-rpcs-postgres.sql"
+      - "server/tests/neon-video-approval-shot-lifecycle-migration.test.mjs"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
       - "scripts/apply-neon-postgres-migrations.mjs"
