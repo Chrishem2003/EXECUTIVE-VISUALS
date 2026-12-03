@@ -1,4 +1,5 @@
-import { CAMPAIGN_FORMATS, compileCampaignFormatVariants, type CampaignFormatId, type CampaignFormatVariant, type EditorialTimeline } from "./campaign-format-compiler.ts";
+import { CAMPAIGN_FORMATS, compileCampaignFormatVariants, type CampaignFormatId } from "./campaign-format-compiler.ts";
+import type { EditorialTimeline } from "./timeline.ts";
 import { readCampaignVariantPlan } from "./campaign-variant-planner.ts";
 type Metadata=Record<string,unknown>;
 export interface CampaignProductionManifestVariant {
@@ -31,6 +32,7 @@ export function compileCampaignProductionSet(sourceTimeline:EditorialTimeline,me
  const createdAt=options.createdAt??new Date().toISOString();
  if(!Number.isFinite(Date.parse(createdAt)))throw new Error("Campaign production handoff time must be valid.");
  const existing=readCampaignProductionSet(metadata);
+ if(metadata.campaignProductionSet!==undefined&&!existing)throw new Error("The saved campaign production manifest is invalid; reconcile it before creating more timelines.");
  let manifest:CampaignProductionManifest;
  if(existing){
   if(existing.sourceTimelineId!==sourceTimeline.id||existing.sourceRevision!==sourceTimeline.revision)throw new Error("The source timeline changed after the production handoff was prepared. Review the updated source and prepare a new production set.");
@@ -70,6 +72,7 @@ export function markCampaignProductionVariantCreated(metadata:Metadata,timelineI
  if(!manifest)throw new Error("No campaign production handoff exists.");
  if(!Number.isFinite(Date.parse(createdAt)))throw new Error("Production timeline creation time must be valid.");
  if(!manifest.variants.some(item=>item.timelineId===timelineId))throw new Error("The saved timeline does not belong to this campaign production set.");
+ if(manifest.variants.find(item=>item.timelineId===timelineId)?.status==="created")throw new Error("This production timeline has already been recorded.");
  const variants=manifest.variants.map(item=>item.timelineId===timelineId?{...item,status:"created" as const,createdAt:new Date(createdAt).toISOString()}:item);
  return {...metadata,campaignProductionSet:{...manifest,variants,status:variants.every(item=>item.status==="created")?"complete" as const:"partial" as const}};
 }
