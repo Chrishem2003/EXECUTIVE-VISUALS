@@ -31,7 +31,7 @@ Run `npm run verify:neon-postgres`. The suite covers source repository mapping, 
 
 ## Workflow editor integration
 
-The workflow editor merges the Neon workflow asset list into the Runway Model Router source-video and first-frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models and Luma are intentionally left on their existing cloud-media asset contract until their own provider adapters are wired to the Neon workflow repository. This avoids presenting an asset choice that the selected provider path cannot resolve.
+The workflow editor merges the Neon workflow asset list into the Runway Model Router source-video and first-frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models remain on their existing cloud-media asset contract. Luma's worker-side source resolver now uses the Neon workflow asset repository and private storage adapter, but the editor's Luma-specific asset selectors must remain hidden until their workflow node schemas and end-to-end tests expose the supported frame/source fields.
 
 
 ## Integrity binding
@@ -48,6 +48,13 @@ FAL staging rejects multiple image references, source-video references, referenc
 
 ## Luma Ray 3.2 on Neon staging
 
-When both `LUMA_VIDEO_ENABLED=true` and `LUMA_VIDEO_ALLOW_REMOTE=true` are set, the staging provider registry can register the exact `ray-3.2` adapter. The Luma Files service resolves source assets with the authenticated owner and project, requires the matching signed receipt (including object path, bucket, media type, size and SHA-256), downloads from the configured private Neon endpoint, verifies the bytes, and uploads them through Luma's Files API. Provider-file IDs and upload recovery attempts are durably mapped in the existing Supabase `executive_visuals` metadata schema; source bytes remain in the private Neon bucket.
+When both `LUMA_VIDEO_ENABLED=true` and `LUMA_VIDEO_ALLOW_REMOTE=true` are set, the dedicated staging worker can register the exact `ray-3.2` adapter. The worker opens its own pooled Neon database connection with the `executive_visuals_worker_login` role and injects the worker-only Neon provider-file repository into the Luma Files service. The service resolves source assets with the authenticated owner and project, requires a matching signed receipt (object path, bucket, media type, size and SHA-256), downloads from the configured private Neon endpoint, verifies the bytes, and uploads them through Luma's Files API. Provider-file IDs and upload recovery attempts are durably mapped in Neon schema `executive_visuals`; no Luma provider-file metadata is written to Supabase.
 
 Luma source media requires explicit `rightsConfirmed: true`. Staging registration also requires `LUMA_AGENTS_API_KEY`, a positive account/contract `LUMA_USD_PER_CREDIT` rate, and a bounded `LUMA_OUTPUT_HOSTS` allowlist. Settled `credits_charged` are converted using that configured rate; list pricing is never substituted. The provider adapter remains disabled unless both remote-execution gates are true.
+
+
+### Neon provider-file integrity hardening
+
+Luma provider-file lookups include the exact owner, project, asset and purpose. The durable upsert will not silently replace an existing Luma provider file ID for the same source checksum; a different provider ID is treated as a mapping conflict so a duplicate remote upload cannot orphan or silently supersede the original file. The Neon repository readiness probe requires the dedicated worker role, both tables, required privileges, forced RLS and both worker-only policies.
+
+The source file service carries project scope through completed-attempt recovery and provider-file deletion lookups. The Neon repository tests assert project-scoped SQL predicates, compare-and-swap upload transitions, bounded recovery listing, and rejection of provider-file ID substitution.
