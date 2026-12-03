@@ -20,12 +20,11 @@ export async function executeCloudVideoGenerationJob({
   resolveAdapter,
   ingestOutputs,
   resolveActualCost,
-  resolveJobInput,
   customerCredits,
   signal,
   assertLease = async () => true
 } = {}) {
-  if (!job?.id || !job?.owner_id || !["video.generate","video.generate.shot"].includes(job.job_type) ||
+  if (!job?.id || !job?.owner_id || job.job_type !== "video.generate" ||
       typeof workerId !== "string" || !workerId.trim() || workerId.length > 128) {
     throw fail("Cloud video executor requires an owned leased video.generate job.", "VIDEO_JOB_INVALID");
   }
@@ -43,14 +42,7 @@ export async function executeCloudVideoGenerationJob({
   const ensureLease = async () => {
     if (signal?.aborted || await assertLease() !== true) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   };
-  await ensureLease();
-  let input = jobInput(job);
-  if (typeof resolveJobInput === "function") {
-    input = await resolveJobInput({ job, input });
-    if (!input || typeof input !== "object" || Array.isArray(input)) {
-      throw fail("Resolved cloud video job input must be a JSON object.", "VIDEO_JOB_INPUT_INVALID");
-    }
-  }
+  const input = jobInput(job);
   let selectedAdapter = adapter;
   if (typeof resolveAdapter === "function") {
     try { selectedAdapter = await resolveAdapter({ provider: input.provider, model: input.model, job }); }
