@@ -99,7 +99,20 @@ function fetchFor(storage, { anonymousStatus = 403, allowOrigin = "https://stagi
 test("Neon acceptance verifies signed browser upload, anonymous denial, authenticated read, signed download and cleanup", async () => {
   const storage = fakeStorage();
   const result = await runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage), corsOrigin: "https://staging.example.test" });
-  assert.deepEqual(result, {
+  assert.deepEqual({
+    ready: result.ready,
+    provider: result.provider,
+    privacy: result.privacy,
+    corsPreflightVerified: result.corsPreflightVerified,
+    signedUploadVerified: result.signedUploadVerified,
+    conditionalPutVerified: result.conditionalPutVerified,
+    anonymousReadDenied: result.anonymousReadDenied,
+    authenticatedReadVerified: result.authenticatedReadVerified,
+    presignedDownloadVerified: result.presignedDownloadVerified,
+    checksumVerified: result.checksumVerified,
+    cleanupPending: result.cleanupPending,
+    cleanupVerified: result.cleanupVerified
+  }, {
     ready: true,
     provider: "neon-object-storage",
     privacy: "private",
@@ -113,6 +126,11 @@ test("Neon acceptance verifies signed browser upload, anonymous denial, authenti
     cleanupPending: false,
     cleanupVerified: true
   });
+  assert.equal(result.schemaVersion, 1);
+  assert.equal(result.endpoint, storage.endpoint);
+  assert.equal(result.bucket, storage.bucket);
+  assert.equal(result.corsOrigin, "https://staging.example.test");
+  assert.ok(Number.isFinite(Date.parse(result.verifiedAt)));
   assert.deepEqual(storage.calls, [
     "readiness", "cors-preflight", "sign-upload", "presigned-put", "presigned-put", "anonymous-get",
     "verify", "sign-download", "presigned-get", "remove"
