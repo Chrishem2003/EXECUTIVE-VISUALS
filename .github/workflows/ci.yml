@@ -76,6 +76,8 @@ jobs:
         run: npm run verify:video-edit-session-planner
       - name: Verify source-bound, project-scoped video finishing plans and pricing
         run: npm run verify:video-finishing-workflow-planner
+      - name: Verify finishing derivative integrity, quality and lineage acceptance
+        run: npm run verify:video-finishing-output-acceptance
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
