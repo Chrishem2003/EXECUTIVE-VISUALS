@@ -262,5 +262,5 @@ export function createNeonStagingApplicationDispatch({
       })
       :null);
 
-  return Object.freeze({submit,submitWorkflowNode,cancelJob,workflowExecutions});
+  return Object.freeze({submit,submitWorkflowNode,getApprovalStatus,cancelJob,workflowExecutions});
 }
