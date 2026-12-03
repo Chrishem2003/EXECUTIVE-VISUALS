@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { planVideoEditSession } from "../video-edit-session-planner.mjs";
+
+const edit=(overrides={})=>({id:"edit-1",shotId:"shot-1",tool:"prompt-edit",startSeconds:0,endSeconds:8,prompt:"Change the jacket to red. Preserve the person, camera and background.",...overrides});
+
+test("plans a multi-shot edit session with deterministic stack order and cost estimates",()=>{
+ const result=planVideoEditSession({sourceDurationSeconds:60,resolution:"720p",pricingDate:"2026-12-03",maxEstimatedUsd:20,edits:[
+  edit(),
+  edit({id:"edit-2",shotId:"shot-1",tool:"relight",startSeconds:0,endSeconds:8,afterEditId:"edit-1",prompt:"Warm the key light; preserve all other details."}),
+  edit({id:"edit-3",shotId:"shot-2",startSeconds:24,endSeconds:32,prompt:"Remove the distracting sign; preserve the street."})
+ ]});
+ assert.deepEqual(result.edits.map(x=>x.id),["edit-1","edit-2","edit-3"]);
+ assert.equal(result.summary.editCount,3);
+ assert.equal(result.summary.shotCount,2);
+ assert.equal(result.summary.providerRequestsSubmitted,false);
+ assert.equal(result.summary.creditsReserved,false);
+ assert.equal(result.summary.sourceMutationPerformed,false);
+ assert.equal(result.summary.executionAllowed,false);
+ assert.ok(result.edits.every(x=>x.sourceImmutable&&x.preserveOutsideSelectedRange));
+ assert.ok(result.summary.estimatedProviderCostTotal>0);
+});
+
+test("rejects overlapping same-shot edits unless they are explicitly stacked",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit(),edit({id:"edit-2",startSeconds:4,endSeconds:10})]}),e=>e.code==="VIDEO_EDIT_STACK_ORDER_REQUIRED");
+ const result=planVideoEditSession({sourceDurationSeconds:30,edits:[edit(),edit({id:"edit-2",startSeconds:4,endSeconds:10,afterEditId:"edit-1"})]});
+ assert.equal(result.summary.editCount,2);
+});
+
+test("supports keyframe-guided edits with one consistent time range",()=>{
+ const result=planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
+  keyframes:[
+   {seconds:1,assetId:"asset-frame-1",range:{startSeconds:0,endSeconds:6}},
+   {seconds:5,assetId:"asset-frame-2",range:{startSeconds:0,endSeconds:6}}
+  ]
+ })]});
+ assert.equal(result.edits[0].keyframes.length,2);
+ assert.deepEqual(result.edits[0].editRange,{startSeconds:0,endSeconds:6});
+});
+
+test("rejects keyframes outside the selected segment or inconsistent range declarations",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({keyframes:[{seconds:9,assetId:"frame"}]})]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({keyframes:[
+  {seconds:1,assetId:"frame-1",range:{startSeconds:0,endSeconds:6}},
+  {seconds:5,assetId:"frame-2"}
+ ]})]}));
+});
+
+test("rejects missing dependencies, dependency cycles, and duplicate IDs",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({afterEditId:"missing"})]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({afterEditId:"edit-2"}),edit({id:"edit-2",afterEditId:"edit-1"})]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit(),edit()]}));
+});
+
+test("blocks over-budget sessions and never silently allows execution",()=>{
+ const result=planVideoEditSession({sourceDurationSeconds:30,maxEstimatedUsd:0.01,edits:[edit()]});
+ assert.equal(result.summary.withinBudget,false);
+ assert.equal(result.summary.executionAllowed,false);
+ assert.equal(result.edits[0].executionAllowed,false);
+});
+
+test("validates session, prompt and selected source segment bounds",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:1,edits:[edit()]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({startSeconds:0,endSeconds:31})]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({startSeconds:0,endSeconds:1})]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({prompt:" "})]}));
+});
