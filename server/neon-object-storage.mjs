@@ -244,7 +244,7 @@ export function createNeonObjectStorage({
       }
       const { amzDate, date } = timestamp();
       const scope = date + "/" + signingRegion + "/s3/aws4_request";
-      const signedHeaderNames = "content-type;host";
+      const signedHeaderNames = "content-type;host;if-none-match";
       const query = new Map([
         ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
         ["X-Amz-Credential", keyId + "/" + scope],
@@ -252,7 +252,7 @@ export function createNeonObjectStorage({
         ["X-Amz-Expires", String(expiresIn)],
         ["X-Amz-SignedHeaders", signedHeaderNames]
       ]);
-      const canonicalHeaders = "content-type:" + contentType.trim() + "\n" + "host:" + host + "\n";
+      const canonicalHeaders = "content-type:" + contentType.trim() + "\n" + "host:" + host + "\n" + "if-none-match:*\n";
       const canonicalRequest = [
         "PUT", safePath, canonicalQuery(query), canonicalHeaders, signedHeaderNames, "UNSIGNED-PAYLOAD"
       ].join("\n");
