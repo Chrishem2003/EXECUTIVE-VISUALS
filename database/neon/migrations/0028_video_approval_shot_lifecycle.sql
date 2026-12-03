@@ -35,7 +35,7 @@ set status=case
     storyboard_shot_id=coalesce(nullif(j.input->>'storyboardShotId',''),s.storyboard_shot_id),
     provider_task_id=nullif(j.output->>'providerTaskId',''),
     output_asset_ids=case when jsonb_typeof(j.output->'assetIds')='array' then j.output->'assetIds' else '[]'::jsonb end,
-    actual_amount_micros=case when coalesce(j.output->>'actualAmount','') ~ '^[0-9]+(\\.[0-9]+)?
+    actual_amount_micros=case when coalesce(j.output->>'actualAmount','') ~ '^[0-9]+(\.[0-9]+)?
 returns trigger
 language plpgsql
 security definer
@@ -377,7 +377,7 @@ commit;
     updated_at=clock_timestamp()
 from executive_visuals.jobs j
 join executive_visuals.video_generation_approvals a
-  on a.id=j.input->>'approvalId'::uuid
+  on a.id=(j.input->>'approvalId')::uuid
 where s.job_id=j.id and s.approval_id=a.id
   and s.owner_id=j.owner_id and s.project_id=j.project_id
   and a.owner_id=j.owner_id and a.project_id=j.project_id
