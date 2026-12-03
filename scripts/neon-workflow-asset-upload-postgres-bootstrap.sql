@@ -6,8 +6,16 @@ BEGIN
 END
 $role$;
 
+DO $worker_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login') THEN
+    CREATE ROLE executive_visuals_worker_login NOLOGIN;
+  END IF;
+END
+$worker_role$;
+
 CREATE SCHEMA IF NOT EXISTS executive_visuals;
-GRANT USAGE ON SCHEMA executive_visuals TO executive_visuals_api_login;
+GRANT USAGE ON SCHEMA executive_visuals TO executive_visuals_api_login,executive_visuals_worker_login;
 
 CREATE TABLE IF NOT EXISTS executive_visuals.workflow_assets (
   id uuid PRIMARY KEY,
