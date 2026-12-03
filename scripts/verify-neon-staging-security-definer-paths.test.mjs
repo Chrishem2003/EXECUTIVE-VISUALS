@@ -9,6 +9,11 @@ function fakePool(overrides = {}) {
     unsafe_search_path_count: 0,
     public_execute_count: 0,
     unexpected_owner_count: 0,
+    owner_schema_usage: true,
+    owner_schema_create: true,
+    runtime_schema_usage_count: 2,
+    runtime_schema_create_count: 0,
+    public_schema_create: false,
     migration_26_count: 1,
     latest_migration: 26,
     ...overrides
@@ -21,6 +26,7 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /prosecdef/);
           assert.match(String(sql), /pg_temp/);
           assert.match(String(sql), /has_function_privilege/);
+          assert.match(String(sql), /has_schema_privilege/);
           return { rows: [row] };
         },
         release() { state.released = true; }
@@ -56,4 +62,23 @@ test("requires the expected owner and migration 0026 as the final ledger entry",
   await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
     pool: fakePool({ migration_26_count: 0, latest_migration: 25 })
   }), /migration26Applied, latestMigration/);
+});
+
+
+test("fails closed when runtime roles can create objects in the trusted SECURITY DEFINER schema", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_schema_create_count: 1 })
+  }), /runtimeSchemaCreateDenied/);
+});
+
+test("requires runtime schema usage, owner schema ownership capabilities, and no PUBLIC CREATE", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_schema_usage_count: 1 })
+  }), /runtimeSchemaUsage/);
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ owner_schema_create: false })
+  }), /ownerSchemaAccess/);
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ public_schema_create: true })
+  }), /publicSchemaCreateDenied/);
 });
