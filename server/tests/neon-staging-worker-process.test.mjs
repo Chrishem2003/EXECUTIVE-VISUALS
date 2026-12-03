@@ -135,7 +135,7 @@ test("Luma staging shares the dedicated Neon worker pool with its private provid
   });
   assert.equal(typeof createdPoolOptions.connectionString, "string");
   assert.equal(createdPoolOptions.connectionString.includes("executive_visuals_worker_login"), true);
-  assert.equal(createdPoolOptions.max, 2);
+  assert.equal(createdPoolOptions.max, 3);
   assert.equal(typeof providerDependenciesReceived.lumaFileRepository.createAttempt, "function");
   assert.equal(typeof providerDependenciesReceived.lumaFileRepository.checkReadiness, "function");
   assert.equal(runtimeArgs.pool, createdPool);
