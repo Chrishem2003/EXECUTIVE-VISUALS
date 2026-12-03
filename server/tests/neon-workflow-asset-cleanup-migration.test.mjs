@@ -53,3 +53,15 @@ test("only the dedicated worker login receives destructive cleanup RPCs",()=>{
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.complete_workflow_asset_upload_cleanup_v1"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.retry_workflow_asset_upload_cleanup_v1"));
 });
+
+
+test("follow-up migration revokes direct upload-intent reads from the cleanup worker",async()=>{
+ const sql=await readFile(new URL("../../database/neon/migrations/0024_revoke_cleanup_worker_upload_intent_read.sql",import.meta.url),"utf8");
+ assert.ok(sql.includes("REVOKE SELECT ON TABLE executive_visuals.workflow_asset_upload_intents"));
+ assert.ok(sql.includes("FROM executive_visuals_worker_login"));
+ assert.ok(sql.includes("has_table_privilege("));
+ assert.ok(sql.includes("'SELECT'"));
+ assert.ok(sql.includes("'DELETE'"));
+ assert.ok(sql.includes("WORKFLOW_ASSET_CLEANUP_WORKER_TABLE_ACCESS_NOT_REVOKED"));
+ assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM/i);
+});
