@@ -23,10 +23,23 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"))'));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"))'));
  assert.ok(source.includes('assetSourceLabel(asset)'));
- assert.ok(source.includes("direct Runway models and Luma retain their existing cloud-media source contract"));
+ assert.ok(source.includes("Runway Model Router and Luma Ray 3.2 can use verified Neon workflow assets; direct Runway models retain their existing cloud-media source contract"));
 });
 
 
+test("Luma source, first-frame and keyframe pickers include only the current project's verified Neon assets",()=>{
+ assert.ok(source.includes("const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets]"));
+ assert.ok(source.includes('const videoAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"))'));
+ assert.ok(source.includes('const imageAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"))'));
+ assert.ok(source.includes('const neonAssetIds=new Set(state.workflowAssets.map(asset=>asset.id))'));
+ assert.ok(source.includes('const sourceVideoEnabled=luma&&operation!=="generate"'));
+ assert.ok(source.includes('const startFrameEnabled=luma&&operation==="generate"'));
+ assert.ok(source.includes('name="keyframeAssetPicker"'));
+ assert.ok(source.includes('name="endFrameAssetId"'));
+ assert.ok(source.includes('const selectedAsset=state.workflowAssets.find(asset=>asset.id===sourceAssetId)'));
+ assert.ok(source.includes("asset.projectId===projectId&&(!asset.state||asset.state===\"ready\")"));
+});
+ 
 test("workflow asset inspector provides a real project-scoped Neon upload flow with progress and cancellation",()=>{
  assert.ok(source.includes('import { uploadNeonWorkflowFile } from "./neon-workflow-asset-client"'));
  assert.ok(source.includes('name="workflowAssetFile"'));
