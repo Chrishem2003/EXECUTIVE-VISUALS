@@ -12,6 +12,10 @@ begin
  trigger_fn:=to_regprocedure('executive_visuals.sync_video_approval_shot_job_state_v1()');
  if trigger_fn is null then raise exception 'NEON_APPROVAL_SHOT_STATE_TRIGGER_MISSING'; end if;
  if not has_function_privilege('executive_visuals_api_login',fn,'execute') then raise exception 'NEON_API_CANNOT_REGISTER_APPROVAL'; end if;
+ if not has_function_privilege('executive_visuals_api_login',
+   'executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)','execute') then
+   raise exception 'NEON_API_CANNOT_READ_SCOPED_APPROVAL';
+ end if;
  if has_function_privilege('public',fn,'execute') then raise exception 'NEON_APPROVAL_REGISTER_PUBLIC_EXECUTE'; end if;
  if not has_function_privilege('executive_visuals_api_login',
    'executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)','execute') then
