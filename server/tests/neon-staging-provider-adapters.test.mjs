@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createNeonStagingProviderAdapters } from "../neon-staging-provider-adapters.mjs";
 import { createNeonObjectStorage } from "../neon-object-storage.mjs";
 
@@ -44,6 +45,95 @@ test("composes an exact FAL model, private Neon storage and Supabase authorizati
   assert.equal(result.readiness.billing, "fal-task-usage");
   assert.equal(await result.authorizeJob({ ownerId: "123e4567-e89b-42d3-a456-426614174000", projectId: null }), false);
   assert.equal(networkCalls, 0);
+});
+
+test("FAL resolves a private Neon image asset into its configured image input without public asset URLs", async () => {
+  const ownerId = "123e4567-e89b-42d3-a456-426614174000";
+  const projectId = "223e4567-e89b-42d3-a456-426614174000";
+  const assetId = "323e4567-e89b-42d3-a456-426614174000";
+  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const objectPath = ownerId + "/" + projectId + "/" + assetId + "/original.png";
+  const signedUrl = env.NEON_STORAGE_ENDPOINT + "/" + env.NEON_STORAGE_BUCKET + "/" + objectPath;
+  let storageReads = 0;
+  const storage = {
+    bucket: env.NEON_STORAGE_BUCKET,
+    async upload() { throw new Error("upload must not run during source preparation"); },
+    async remove() { throw new Error("delete must not run during source preparation"); },
+    async createSignedUrl(path) {
+      assert.equal(path, objectPath);
+      return signedUrl;
+    }
+  };
+  const workflowAssets = {
+    async get({ ownerId: requestedOwner, projectId: requestedProject, assetId: requestedAsset }) {
+      assert.equal(requestedOwner, ownerId);
+      assert.equal(requestedProject, projectId);
+      assert.equal(requestedAsset, assetId);
+      return {
+        id: assetId, ownerId, projectId, originalName: "approved-frame.png",
+        mediaType: "image/png", byteSize: bytes.length, sha256,
+        objectPath, state: "ready"
+      };
+    }
+  };
+  const fetchImpl = async url => {
+    storageReads += 1;
+    assert.equal(String(url), signedUrl);
+    return new Response(bytes, {
+      status: 200,
+      headers: { "content-type": "image/png", "content-length": String(bytes.length) }
+    });
+  };
+  const result = createNeonStagingProviderAdapters({
+    env: { ...env, FAL_VIDEO_IMAGE_INPUT_FIELD: "image_url" },
+    fetchImpl, storage, workflowAssets
+  });
+  const prepared = await result.adapters[0].prepareInput({
+    provider: "fal", model: env.FAL_VIDEO_MODEL, projectId,
+    operation: "image-to-video", prompt: "Animate the approved product frame",
+    referenceAssetIds: [assetId]
+  }, { job: { owner_id: ownerId, project_id: projectId } });
+  assert.match(prepared.referenceImageDataUrl, /^data:image\/png;base64,/);
+  assert.equal(prepared.referenceImageDataUrl, "data:image/png;base64," + bytes.toString("base64"));
+  assert.equal(storageReads, 1);
+});
+
+test("FAL Neon source preparation rejects cross-project workflow assets", async () => {
+  const ownerId = "123e4567-e89b-42d3-a456-426614174000";
+  const projectId = "223e4567-e89b-42d3-a456-426614174000";
+  const assetId = "323e4567-e89b-42d3-a456-426614174000";
+  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const objectPath = ownerId + "/" + projectId + "/" + assetId + "/original.png";
+  const storage = {
+    bucket: env.NEON_STORAGE_BUCKET,
+    async upload() {}, async remove() {},
+    async createSignedUrl(path) {
+      return env.NEON_STORAGE_ENDPOINT + "/" + env.NEON_STORAGE_BUCKET + "/" + path;
+    }
+  };
+  const workflowAssets = {
+    async get() {
+      return {
+        id: assetId, ownerId, projectId: "another-project", originalName: "foreign.png",
+        mediaType: "image/png", byteSize: bytes.length, sha256,
+        objectPath, state: "ready"
+      };
+    }
+  };
+  const result = createNeonStagingProviderAdapters({
+    env: { ...env, FAL_VIDEO_IMAGE_INPUT_FIELD: "image_url" },
+    fetchImpl: async () => { throw new Error("foreign asset must fail before storage fetch"); },
+    storage, workflowAssets
+  });
+  await assert.rejects(
+    () => result.adapters[0].prepareInput({
+      provider: "fal", model: env.FAL_VIDEO_MODEL, projectId,
+      operation: "image-to-video", referenceAssetIds: [assetId]
+    }, { job: { owner_id: ownerId, project_id: projectId } }),
+    error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
+  );
 });
 
 test("Neon provider registry refuses incomplete remote execution and storage gates", () => {
