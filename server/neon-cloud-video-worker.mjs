@@ -1,57 +1,8 @@
-import { createHash } from "node:crypto";
 import { createProviderAwareCloudVideoWorker } from "./cloud-video-provider-worker.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (message, code) => Object.assign(new Error(message), { code });
-const canonical = value => Array.isArray(value) ? value.map(canonical)
-  : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-const digest = value => createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
-
-/** Resolve a queued shot only from its immutable, owner/project-scoped approval snapshot. */
-export function createNeonApprovedShotInputResolver({ approvals } = {}) {
-  requireFunction(approvals?.get, "the owner/project-scoped video approval repository");
-  return async ({ job, input } = {}) => {
-    if (job?.job_type === "video.generate") return input;
-    if (job?.job_type !== "video.generate.shot") {
-      throw fail("Neon video worker received an unsupported job type.", "VIDEO_JOB_TYPE_UNSUPPORTED");
-    }
-    const approvalId = input?.approvalId;
-    const shotIndex = input?.shotIndex;
-    if (!UUID.test(String(approvalId || "")) || !Number.isSafeInteger(shotIndex) || shotIndex < 0 || shotIndex > 11) {
-      throw fail("Approved shot job is missing a valid approval ID or shot index.", "VIDEO_JOB_INPUT_INVALID");
-    }
-    const approval = await approvals.get(approvalId, { ownerId: job.owner_id, projectId: job.project_id });
-    if (!approval || approval.id !== approvalId || approval.ownerId !== job.owner_id ||
-        approval.projectId !== job.project_id || approval.status !== "processing" ||
-        !Array.isArray(approval.shots) || shotIndex >= approval.shots.length) {
-      throw fail("Approved shot snapshot is unavailable or outside the authenticated project scope.", "VIDEO_APPROVAL_SCOPE_INVALID");
-    }
-    const shot = approval.shots[shotIndex];
-    const estimatedCostMicros = shot?.estimatedCostMicros;
-    const approvedMaxAmountMicros = shot?.approvedMaxAmountMicros === undefined
-      ? estimatedCostMicros : shot.approvedMaxAmountMicros;
-    if (!shot || typeof shot.provider !== "string" || !shot.provider.trim() ||
-        typeof shot.model !== "string" || !shot.model.trim() ||
-        typeof shot.prompt !== "string" || !shot.prompt.trim() ||
-        !Number.isSafeInteger(estimatedCostMicros) || estimatedCostMicros < 1 ||
-        !Number.isSafeInteger(approvedMaxAmountMicros) || approvedMaxAmountMicros < estimatedCostMicros ||
-        approvedMaxAmountMicros > approval.budgetCeilingMicros ||
-        typeof approval.currency !== "string" || !/^[A-Z]{3}$/.test(approval.currency)) {
-      throw fail("Immutable approved shot is missing a valid provider, prompt or bounded cost reservation.", "VIDEO_APPROVAL_SNAPSHOT_INVALID");
-    }
-    const requestHash = digest({ approvalId, shotIndex, shot });
-    return Object.freeze({
-      ...shot,
-      approvalId,
-      shotIndex,
-      requestHash,
-      estimated_cost: Object.freeze({ amount: approvedMaxAmountMicros / 1000000, currency: approval.currency })
-    });
-  };
-}
-
-
 function requireFunction(value, name) {
   if (typeof value !== "function") throw new Error("Neon video worker requires " + name + ".");
 }
@@ -225,7 +176,7 @@ export function createNeonCloudVideoWorker({
     }
     const authorize = async (context, operation) => {
       const job = context?.job;
-      if (!job?.id || !job.owner_id || !job.job_type || !["video.generate", "video.generate.shot"].includes(job.job_type)) {
+      if (!job?.id || !job.owner_id || !job.job_type || job.job_type !== "video.generate") {
         throw fail("Neon worker operation is missing its owned video job context.", "VIDEO_JOB_SCOPE_INVALID");
       }
       let allowed = false;
@@ -252,11 +203,8 @@ export function createNeonCloudVideoWorker({
     });
   });
 
-  const shotJobsEnabled = typeof runtime.approvals?.get === "function";
   const worker = createProviderAwareCloudVideoWorker({
-    workerId, ...contracts, adapters: guardedAdapters, deferSeconds,
-    jobTypes: shotJobsEnabled ? ["video.generate", "video.generate.shot"] : ["video.generate"],
-    resolveJobInput: shotJobsEnabled ? createNeonApprovedShotInputResolver({ approvals: runtime.approvals }) : undefined
+    workerId, ...contracts, adapters: guardedAdapters, deferSeconds
   });
   return Object.freeze({
     runCycle: worker.runCycle,
