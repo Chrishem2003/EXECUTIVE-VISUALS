@@ -10,7 +10,7 @@ Batch 254 adds a bounded, lease-fenced cleanup loop for cancelled uploads and up
 - PostgreSQL claims use `FOR UPDATE SKIP LOCKED`, a fresh random lease token, a bounded lease expiry, and a monotonically increasing attempt count.
 - Expired leases are reclaimed by the next atomic claim. Every completion or retry is fenced by the exact worker ID and lease token.
 - A registered asset ID is excluded from cleanup both at claim time and again when cleanup completion is committed.
-- Object deletion is idempotent. Storage failures are recorded as retryable state; an object is never marked cleaned before storage acknowledges deletion.
+- Object deletion is idempotent. Storage failures are recorded as retryable state; an object is never marked cleaned before storage acknowledges deletion. Retries are capped at 100 attempts; exhausted intents remain visible in a terminal `exhausted` state.
 - The worker logs asset IDs and bounded error codes, not signed URLs, credentials, or object paths.
 
 ## Required migration order
