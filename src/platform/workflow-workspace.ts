@@ -90,7 +90,7 @@ function renderUploadAssetField(selected:WorkflowNode){
  const selectedId=String(selected.config.assetId||"");
  const picker=allowed.length
   ?'<label>Choose from this project\'s verified Neon library<select name="workflowAssetPicker"><option value="">Select a private asset…</option>'+allowed.map(asset=>'<option value="'+esc(asset.id)+'" '+(asset.id===selectedId?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+(asset.size/1024/1024).toFixed(2)+' MiB</option>').join("")+'</select></label>'
-  :'<p class="wf-asset-library-empty">'+(state.workflowAssetError?esc(state.workflowAssetError):"No compatible verified Neon assets are available in this project yet. Upload one in Asset Library first.")+'</p>';
+  :'<p class="wf-asset-library-empty">'+(state.workflowAssetError?esc(state.workflowAssetError):"No compatible verified Neon assets are available yet. Upload a file below to add it to this project's private library.")+'</p>';
  const placeholder=isVideoSource?"Private video asset ID":isAudioSource?"Private audio asset ID":"Private workflow asset ID";
  const guidance=isVideoSource?"The video is verified in the private Neon registry before audio extraction.":isAudioSource?"The audio is verified in the private Neon registry before transcription.":"The server rechecks owner, project, ready state, object integrity and media type before using this reference.";
  const uploadPanel=state.graph?.projectId
