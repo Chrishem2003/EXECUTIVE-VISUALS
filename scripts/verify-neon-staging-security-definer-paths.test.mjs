@@ -40,6 +40,7 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /inherit_option/);
           assert.match(String(sql), /set_option/);
           assert.match(String(sql), /memberships\.can_admin OR memberships\.can_inherit OR memberships\.can_set/);
+          assert.match(String(sql), /WHERE memberships\.can_set/);
           assert.match(String(sql), /WHERE memberships\.can_admin/);
           assert.match(String(sql), /runtime_owner_membership_count/);
           assert.match(String(sql), /runtime_elevated_attribute_membership_count/);
