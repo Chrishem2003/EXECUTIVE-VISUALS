@@ -1,8 +1,8 @@
 DO $test$
 DECLARE
-  v_owner uuid := '123e4567-e89b-42d3-a456-426614174000';
-  v_project uuid := '223e4567-e89b-42d3-a456-426614174000';
-  v_other_project uuid := 'c23e4567-e89b-42d3-a456-426614174000';
+  v_owner uuid := 'f33e4567-e89b-42d3-a456-426614174000';
+  v_project uuid := 'a43e4567-e89b-42d3-a456-426614174000';
+  v_other_project uuid := 'b43e4567-e89b-42d3-a456-426614174000';
   v_ready_one uuid := 'd23e4567-e89b-42d3-a456-426614174000';
   v_ready_two uuid := 'e23e4567-e89b-42d3-a456-426614174000';
   v_other uuid := 'f23e4567-e89b-42d3-a456-426614174000';
