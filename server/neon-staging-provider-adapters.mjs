@@ -214,18 +214,27 @@ export function createNeonStagingProviderAdapters({
         typeof lumaClient.submit !== "function" || typeof lumaClient.getStatus !== "function") {
       throw new Error("Luma registration requires a compatible Ray 3.2 client.");
     }
-    const lumaFileRepository = providerDependencies.lumaFileRepository || createLumaProviderFileRepository({
-      url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
-      timeoutMs: Math.min(timeoutMs, 30000)
-    });
-    const lumaFileService = providerDependencies.lumaFileService || createLumaProviderFileService({
-      assets: sourceAssets, adapter: lumaClient, repository: lumaFileRepository,
-      fetchImpl, timeoutMs: Math.min(timeoutMs, 30000), maxBytes: maxBytesPerOutput,
-      storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT, neonBucket: bucket
-    });
-    const lumaPrepareInput = providerDependencies.lumaPrepareInput || lumaFileService.resolveInput;
+    let lumaPrepareInput = providerDependencies.lumaPrepareInput;
+    if (!lumaPrepareInput) {
+      const lumaFileRepository = providerDependencies.lumaFileRepository || createLumaProviderFileRepository({
+        url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      });
+      const lumaFileService = providerDependencies.lumaFileService || createLumaProviderFileService({
+        assets: sourceAssets, adapter: lumaClient, repository: lumaFileRepository,
+        fetchImpl, timeoutMs: Math.min(timeoutMs, 30000), maxBytes: maxBytesPerOutput,
+        storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT, neonBucket: bucket
+      });
+      lumaPrepareInput = lumaFileService?.resolveInput;
+    }
+    if (typeof lumaPrepareInput !== "function") {
+      throw new Error("Luma registration requires its durable owner/project-scoped private-file resolver.");
+    }
     const resolveLumaActualCost = providerDependencies.resolveLumaActualCost ||
       createLumaActualCostResolver({ usdPerCredit: env.LUMA_USD_PER_CREDIT });
+    if (typeof resolveLumaActualCost !== "function") {
+      throw new Error("Luma registration requires its settled account-credit cost resolver.");
+    }
     const lumaModel = "ray-3.2";
     const assertLumaEnabled = () => {
       if (env.VIDEO_GATEWAY_ENABLED !== "true" || env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" ||
