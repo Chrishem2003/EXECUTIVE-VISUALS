@@ -78,21 +78,21 @@ export function createNeonWorkflowAssetMediaIO({repository,storage,fetchImpl=glo
    if(!objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||
       !/^attempt-[0-9a-f-]{36}\.[A-Za-z0-9]{1,8}$/i.test(objectPath.slice((ownerId+"/"+projectId+"/"+assetId+"/").length)))
     throw fail("NEON_WORKFLOW_ASSET_MEDIA_OBJECT_PATH_INVALID","Derivative reservation returned an unsafe object path.");
-   let uploaded=false;
+   let uploadAttempted=false;
    try{
     await verifyLease();
     if(signal?.aborted)throw fail("JOB_CANCELLED","Media publication was cancelled.");
+    uploadAttempted=true;
     const receipt=await storage.uploadFile(objectPath,filePath,mediaType,{signal});
     if(receipt?.bucket!==storage.bucket||receipt?.path!==objectPath||receipt?.size!==file.size||receipt?.sha256!==file.sha256)
      throw fail("NEON_WORKFLOW_ASSET_MEDIA_UPLOAD_RECEIPT_INVALID","Private storage returned an unexpected derivative upload receipt.");
-    uploaded=true;
     await storage.verifyObject(objectPath,{expectedSize:file.size,expectedSha256:file.sha256,contentType:mediaType});
     await verifyLease();
     const asset=await repository.finalizePublication({jobId,workerId,leaseToken,publicationKey,
      assetId,objectPath,sha256:file.sha256});
     return publicAsset(asset);
    }catch(error){
-    if(uploaded){
+    if(uploadAttempted){
      try{await storage.remove(objectPath);}
      catch{await repository.enqueueObjectCleanup({ownerId,projectId,objectPath,reasonCode:"MEDIA_PUBLICATION_ORPHAN"}).catch(()=>{});}
     }
