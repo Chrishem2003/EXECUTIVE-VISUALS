@@ -171,7 +171,8 @@ export function createLumaProviderFileService({
   const resolved={...input};
   const operation=String(input.operation??"generate");
   const hasPrivateSource=Boolean(input.sourceVideoAssetId||input.startFrameAssetId||input.endFrameAssetId||
-   (Array.isArray(input.keyframeAssetIds)&&input.keyframeAssetIds.length));
+   (Array.isArray(input.keyframeAssetIds)&&input.keyframeAssetIds.length)||
+   (Array.isArray(input.editKeyframeAssetIds)&&input.editKeyframeAssetIds.length));
   if(hasPrivateSource&&input.rightsConfirmed!==true)
    throw fail("Explicit media-rights confirmation is required before private source uploads.","LUMA_FILE_RIGHTS_REQUIRED",403);
   if(!["generate","edit","reframe"].includes(operation))
@@ -182,12 +183,28 @@ export function createLumaProviderFileService({
    if(typeof input.sourceVideoAssetId!=="string"||!UUID.test(input.sourceVideoAssetId)||
       input.startFrameAssetId||input.endFrameAssetId||input.keyframeAssetIds!==undefined||input.keyframeIndexes!==undefined||
       input.loop===true||input.sourcePosition!==undefined&&operation!=="reframe"||
-      input.editStrength!==undefined&&operation!=="edit")
+      input.editStrength!==undefined&&operation!=="edit"||
+      (input.editKeyframeAssetIds!==undefined||input.editKeyframeIndexes!==undefined)&&operation!=="edit")
     throw fail("Luma edit/reframe requires one private source-video asset and cannot include generation-only frame controls.","LUMA_FILE_INPUT_INVALID",400);
    if(operation==="edit"&&![5,10].includes(Number(input.durationSeconds)))
     throw fail("Luma edit source duration must be 5 or 10 seconds.","LUMA_FILE_INPUT_INVALID",400);
    if(operation==="reframe"&&(!Number.isSafeInteger(input.durationSeconds)||input.durationSeconds<2||input.durationSeconds>10||input.resolution==="1080p"))
     throw fail("Luma reframe requires a 2–10 second source and an enabled resolution tier.","LUMA_FILE_INPUT_INVALID",400);
+  }
+  const editKeyframeAssetIds=input.editKeyframeAssetIds;
+  if(editKeyframeAssetIds!==undefined||input.editKeyframeIndexes!==undefined){
+   if(operation!=="edit"||!Array.isArray(editKeyframeAssetIds)||editKeyframeAssetIds.length<1||editKeyframeAssetIds.length>64||
+      !Array.isArray(input.editKeyframeIndexes)||input.editKeyframeIndexes.length!==editKeyframeAssetIds.length||
+      editKeyframeAssetIds.some(assetId=>typeof assetId!=="string"||!UUID.test(assetId))||
+      new Set(editKeyframeAssetIds).size!==editKeyframeAssetIds.length||
+      ![5,10].includes(Number(input.durationSeconds)))
+    throw fail("Luma edit keyframe assets and indexes must contain 1–64 unique, matching entries for a supported edit duration.","LUMA_FILE_INPUT_INVALID",400);
+   let previous=-1;
+   for(const index of input.editKeyframeIndexes){
+    if(!Number.isSafeInteger(index)||index<0||index>Number(input.durationSeconds)*24||index<=previous)
+     throw fail("Luma edit keyframe indexes must be unique, strictly increasing source-frame positions within the selected duration.","LUMA_FILE_INPUT_INVALID",400);
+    previous=index;
+   }
   }
   const keyframeAssetIds=input.keyframeAssetIds;
   if(keyframeAssetIds!==undefined){
@@ -236,10 +253,16 @@ export function createLumaProviderFileService({
    resolved.keyframes=files.map(file=>({file_id:file.fileId}));
    resolved.keyframeIndexes=[...input.keyframeIndexes];
   }
+  if(editKeyframeAssetIds!==undefined){
+   const files=await Promise.all(editKeyframeAssetIds.map(assetId=>prepareAsset({ownerId,projectId,assetId,purpose:"reference"})));
+   resolved.editKeyframes=files.map(file=>({file_id:file.fileId}));
+   resolved.editKeyframeIndexes=[...input.editKeyframeIndexes];
+  }
   for(const field of ["startFrame","endFrame"]){
    if(plain(input[field])&&input[field].file_id)throw fail("Caller-supplied Luma file IDs are not accepted; use an owner-scoped private asset ID.","LUMA_FILE_UNSCOPED_REFERENCE",403);
   }
   if(Array.isArray(input.keyframes)&&input.keyframes.some(frame=>plain(frame)&&frame.file_id))throw fail("Caller-supplied Luma file IDs are not accepted; use owner-scoped private asset IDs.","LUMA_FILE_UNSCOPED_REFERENCE",403);
+  if(Array.isArray(input.editKeyframes)&&input.editKeyframes.some(frame=>plain(frame)&&frame.file_id))throw fail("Caller-supplied Luma edit keyframe file IDs are not accepted; use owner-scoped private asset IDs.","LUMA_FILE_UNSCOPED_REFERENCE",403);
   return resolved;
  }
 
