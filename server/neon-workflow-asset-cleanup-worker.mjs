@@ -27,7 +27,8 @@ export function createNeonWorkflowAssetCleanupWorker({
       !UUID.test(String(row.projectId||""))||!UUID.test(String(row.leaseToken||""))||
       !["cancelled","expired"].includes(row.uploadState)||
       typeof row.objectPath!=="string"||
-      !row.objectPath.startsWith(row.ownerId+"/"+row.projectId+"/"+row.assetId+"/")){
+      !row.objectPath.startsWith(row.ownerId+"/"+row.projectId+"/"+row.assetId+"/")||
+      !/^[A-Za-z0-9._-]{1,180}$/.test(row.objectPath.slice((row.ownerId+"/"+row.projectId+"/"+row.assetId+"/").length))){
     throw fail("NEON_WORKFLOW_ASSET_CLEANUP_INVALID_CLAIM","Cleanup claim identity is invalid; no object was removed.");
    }
    try{
