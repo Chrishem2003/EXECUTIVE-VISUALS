@@ -27,7 +27,8 @@ export function normalizeCampaignPerformanceInput(input:unknown):CampaignPerform
  const periodStart=clean(raw.periodStart,10),periodEnd=clean(raw.periodEnd,10);
  if(!creativeName||!channel)throw new Error("Add a creative name and channel.");
  const datePattern=/^\d{4}-\d{2}-\d{2}$/;
- if(!datePattern.test(periodStart)||!datePattern.test(periodEnd)||!Number.isFinite(Date.parse(periodStart+"T00:00:00Z"))||!Number.isFinite(Date.parse(periodEnd+"T00:00:00Z"))||periodStart>periodEnd)throw new Error("Enter a valid reporting date range with the end on or after the start.");
+ const validDate=(value:string)=>{if(!datePattern.test(value))return false;const parsed=new Date(value+"T00:00:00Z");return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;};
+ if(!validDate(periodStart)||!validDate(periodEnd)||periodStart>periodEnd)throw new Error("Enter a valid reporting date range with the end on or after the start.");
  const source=raw.source==="platform_export"?"platform_export":raw.source==="manual"?"manual":null;
  if(!source)throw new Error("Choose a supported performance data source.");
  const impressions=count(raw.impressions,"Impressions"),clicks=count(raw.clicks,"Clicks"),conversions=count(raw.conversions,"Conversions");
@@ -48,11 +49,17 @@ export function buildCampaignPerformanceRecord(input:unknown,options:{id:string;
 }
 export function readCampaignPerformanceReport(metadata:unknown):CampaignPerformanceReport{
  const raw=metadata&&typeof metadata==="object"&&!Array.isArray(metadata)?(metadata as Metadata).campaignPerformance:null;
- const records=raw&&typeof raw==="object"&&!Array.isArray(raw)&&Array.isArray((raw as Record<string,unknown>).records)?(raw as {records:unknown[]}).records:[];
- const valid=records.filter((r):r is CampaignPerformanceRecord=>!!r&&typeof r==="object"&&typeof (r as CampaignPerformanceRecord).id==="string"&&typeof (r as CampaignPerformanceRecord).creativeName==="string"&&!!(r as CampaignPerformanceRecord).metrics).slice(-50);
- const totalSpendUsd=round(valid.reduce((sum,r)=>sum+r.spendUsd,0)),totalRevenueUsd=round(valid.reduce((sum,r)=>sum+r.revenueUsd,0));
- const totalImpressions=valid.reduce((sum,r)=>sum+r.impressions,0),totalClicks=valid.reduce((sum,r)=>sum+r.clicks,0),totalConversions=valid.reduce((sum,r)=>sum+r.conversions,0);
- return {schemaVersion:1,records:valid,summary:{totalSpendUsd,totalRevenueUsd,blendedRoas:totalSpendUsd?round(totalRevenueUsd/totalSpendUsd):null,totalImpressions,totalClicks,totalConversions}};
+ const entries=raw&&typeof raw==="object"&&!Array.isArray(raw)&&Array.isArray((raw as Record<string,unknown>).records)?(raw as {records:unknown[]}).records:[];
+ const seen=new Set<string>(),valid:CampaignPerformanceRecord[]=[];
+ for(const entry of entries.slice(-100)){
+  if(!entry||typeof entry!=="object"||Array.isArray(entry))continue;
+  const item=entry as Record<string,unknown>,id=clean(item.id,120);
+  if(!id||seen.has(id))continue;
+  try{const record=buildCampaignPerformanceRecord(item,{id,recordedAt:typeof item.recordedAt==="string"?item.recordedAt:undefined});valid.push(record);seen.add(id);}catch{/* Ignore malformed persisted entries rather than poisoning aggregates. */}
+ }
+ const records=valid.slice(-50),totalSpendUsd=round(records.reduce((sum,r)=>sum+r.spendUsd,0)),totalRevenueUsd=round(records.reduce((sum,r)=>sum+r.revenueUsd,0));
+ const totalImpressions=records.reduce((sum,r)=>sum+r.impressions,0),totalClicks=records.reduce((sum,r)=>sum+r.clicks,0),totalConversions=records.reduce((sum,r)=>sum+r.conversions,0);
+ return {schemaVersion:1,records,summary:{totalSpendUsd,totalRevenueUsd,blendedRoas:totalSpendUsd?round(totalRevenueUsd/totalSpendUsd):null,totalImpressions,totalClicks,totalConversions}};
 }
 export function saveCampaignPerformanceRecord(metadata:Metadata,input:unknown,options:{id:string;recordedAt?:string}):Metadata{
  if(!metadata||typeof metadata!=="object"||Array.isArray(metadata))throw new Error("Timeline metadata must be an object.");
