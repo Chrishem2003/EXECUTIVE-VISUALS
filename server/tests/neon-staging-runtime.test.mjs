@@ -127,6 +127,33 @@ test("composes provider-node quoting from a source-backed rate-card resolver",as
  await runtime.close();
 });
  
+test("composes verified provider actual-cost settlement with the shared customer-credit policy",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ let creditInput;
+ const runtime=await createNeonStagingRuntime({env,pool,
+  quoteCustomerCredits:async input=>{creditInput=input;return Math.ceil(input.amountMicros/10000);},
+  workflowProviderEvidenceResolver:async({reservation})=>({
+   actualAmount:"0.750000",evidenceType:"provider_task_receipt",
+   evidenceReference:"provider://runway/tasks/task-252",evidenceId:"task-receipt-252",providerTaskId:"task-252"
+  })
+ });
+ assert.equal(typeof runtime.workflowSettlementResolver,"function");
+ const reservation={nodeId:"video",provider:"runway",model:"seedance2_5",currency:"USD",
+  requestHash:"a".repeat(64),approvalId:"523e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+ const result=await runtime.workflowSettlementResolver({
+  run:{id:"323e4567-e89b-42d3-a456-426614174000",ownerId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"},
+  job:{id:"423e4567-e89b-42d3-a456-426614174000",owner_id:"123e4567-e89b-42d3-a456-426614174000"},
+  financialContext:{state:"reserved",currency:"USD",reservedCredits:100,quoteHash:"b".repeat(64),projectId:"223e4567-e89b-42d3-a456-426614174000",
+   quoteSnapshot:{providerLines:[{...reservation}]},providerReservations:[reservation]},
+  outputs:{video:{providerTaskId:"task-252"}},checkpoints:[],status:"completed",output:{video:{ok:true}}
+ });
+ assert.equal(result.actualCredits,75);
+ assert.equal(result.providerEvidence[0].providerTaskId,"task-252");
+ assert.equal(creditInput.amountMicros,750000);
+ assert.equal(creditInput.currency,"USD");
+ await runtime.close();
+});
+ 
 test("Neon runtime is opt-in and refuses an unapproved branch name", async () => {
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_RUNTIME_ENABLED: "false" }, pool: { query() {} } }), /disabled/);
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_BRANCH_NAME: "production" }, pool: { query() {} } }), /explicitly named/);
