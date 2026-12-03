@@ -54,7 +54,7 @@ test("FAL async client sends the verified private image through the configured m
  });
  const task=await client.submit({
   prompt:"Animate the approved image",duration:5,aspectRatio:"16:9",
-  referenceImageDataUrl:dataUrl,imageInputField:"image_url"
+  referenceImageDataUrl:dataUrl
  });
  assert.equal(submittedPayload.image_url,dataUrl);
  assert.equal(submittedPayload.prompt,"Animate the approved image");
