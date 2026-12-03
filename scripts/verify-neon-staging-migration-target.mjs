@@ -41,9 +41,9 @@ export async function verifyNeonStagingMigrationTarget({
   const files = (await readdir(migrationsDir))
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
-  if (files.length !== expectedTargetVersion) throw new Error("Repository contains migrations outside the approved target version.");
   const targetFiles = files.filter(name => Number(name.slice(0, 4)) <= expectedTargetVersion);
   if (targetFiles.length !== expectedTargetVersion) throw new Error("Repository migration sequence does not contain every version through the approved target.");
+  if (files.length !== expectedTargetVersion) throw new Error("Repository contains migrations outside the approved target version.");
   for (let version = 1; version <= expectedTargetVersion; version++) {
     if (Number(targetFiles[version - 1].slice(0, 4)) !== version) throw new Error("Repository migration sequence contains a gap at version " + version + ".");
   }
