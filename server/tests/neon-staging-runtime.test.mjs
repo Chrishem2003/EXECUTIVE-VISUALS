@@ -40,7 +40,7 @@ test("composes private workflow asset upload, verification, registration and dow
  assert.equal(intent.method,"PUT");
  assert.match(intent.uploadUrl,/^https:\/\/private/);
  const completed=await runtime.workflowAssetUploads.completeUpload({actorId,projectId,assetId:intent.assetId,originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12,sha256:"a".repeat(64)});
- assert.deepEqual(completed,{assetId,replayed:false,state:"ready"});
+ assert.deepEqual(completed,{assetId:intent.assetId,replayed:false,state:"ready"});
  const download=await runtime.workflowAssetUploads.getDownloadUrl({actorId,projectId,assetId:intent.assetId});
  assert.match(download.downloadUrl,/^https:\/\/private/);
  assert.ok(calls.some(x=>x[0]==="verify"));
