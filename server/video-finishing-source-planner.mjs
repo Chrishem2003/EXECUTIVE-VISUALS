@@ -44,8 +44,9 @@ export function planVideoFinishingForCloudAsset({asset,ownerId,projectId,steps,r
  if(!plain(stream))throw fail("The source probe did not find a video stream.","VIDEO_FINISHING_SOURCE_INVALID");
  const duration=Number(probe.format.duration);
  const width=Number(stream.width),height=Number(stream.height);
- if(!Number.isFinite(duration)||duration<=0||duration>30||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<16||height<16||width>4096||height>4096)
-  throw fail("The probed source must be 0.1–30 seconds and have valid video dimensions no greater than 4096 pixels per side.","VIDEO_FINISHING_SOURCE_UNSUPPORTED");
+ const maxDuration=Array.isArray(steps)&&steps.some(step=>step==="upscale"||step==="hdr")?30:300;
+ if(!Number.isFinite(duration)||duration<=0||duration>maxDuration||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<16||height<16||width>4096||height>4096)
+  throw fail("The probed source must be 0.1–"+maxDuration+" seconds and have valid video dimensions no greater than 4096 pixels per side.","VIDEO_FINISHING_SOURCE_UNSUPPORTED");
  const frameRate=parseRate(stream.avg_frame_rate)||parseRate(stream.r_frame_rate);
  if(frameRate===null)throw fail("The source frame rate is missing or outside supported delivery rates.","VIDEO_FINISHING_SOURCE_UNSUPPORTED");
  const range=dynamicRange(stream);
