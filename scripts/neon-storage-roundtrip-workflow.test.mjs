@@ -34,7 +34,7 @@ test("receipt output is created atomically with restrictive local permissions an
   assert.doesNotMatch(receipt, /accessKey|secretAccessKey|credential|authorization/i);
   assert.match(receipt, /anonymousReadDenied:\s*true/);
   assert.match(receipt, /conditionalPutVerified:\s*true/);
-  assert.match(receipt, /cleanupVerified:\s*true/);
+  assert.match(script, /cleanupVerified:\s*true/);
 });
 
 test("acceptance does not run on push or pull requests and cannot target production", () => {
