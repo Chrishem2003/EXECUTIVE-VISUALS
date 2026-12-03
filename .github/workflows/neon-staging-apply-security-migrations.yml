@@ -29,10 +29,10 @@ jobs:
     timeout-minutes: 15
     environment: staging
     env:
-      NEON_STAGING_DATABASE_URL_UNPOOLED: \${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
-      NEON_STAGING_DATABASE_HOST: \${{ vars.NEON_STAGING_DATABASE_HOST }}
-      NEON_STAGING_DATABASE_NAME: \${{ vars.NEON_STAGING_DATABASE_NAME }}
-      DATABASE_URL_UNPOOLED: \${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
+      NEON_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
+      NEON_STAGING_DATABASE_HOST: ${{ vars.NEON_STAGING_DATABASE_HOST }}
+      NEON_STAGING_DATABASE_NAME: ${{ vars.NEON_STAGING_DATABASE_NAME }}
+      DATABASE_URL_UNPOOLED: ${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
     steps:
       - name: Check out the approved integration branch
         uses: actions/checkout@v7
