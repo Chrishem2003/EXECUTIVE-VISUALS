@@ -32,3 +32,15 @@ Run `npm run verify:neon-postgres`. The suite covers source repository mapping, 
 ## Workflow editor integration
 
 The workflow editor merges the Neon workflow asset list into the Runway Model Router source-video and first-frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models and Luma are intentionally left on their existing cloud-media asset contract until their own provider adapters are wired to the Neon workflow repository. This avoids presenting an asset choice that the selected provider path cannot resolve.
+
+
+## Runway Model Router reference roles
+
+The workflow editor now exposes these project-private inputs for the Runway Model Router:
+
+- Image-to-video: a first-frame image, up to four reference images without a first frame, or up to three additional reference images alongside a first frame.
+- Video-to-video: one source video, up to four reference images, and at most one additional reference video.
+- Reference audio: at most one private audio asset, and only when `audioMode=reference`. The owner must confirm rights for every connected source/reference asset.
+- Text-to-video: may use one reference-audio asset; image and video references change the derived operation and are not accepted in this mode.
+
+The editor rejects duplicate asset roles and unsupported combinations before saving. The server contract independently derives the operation and repeats role, count, ownership, project, media-type, size and checksum validation. Neon workflow asset options are disabled for direct Runway model profiles and Luma until those provider paths receive their own verified Neon source adapter.
