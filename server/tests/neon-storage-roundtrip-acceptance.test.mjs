@@ -49,7 +49,8 @@ function fakeStorage({ failVerify = false } = {}) {
   };
 }
 
-function fetchFor(storage, { anonymousStatus = 403, allowOrigin = "https://staging.example.test" } = {}) {
+function fetchFor(storage, { anonymousStatus = 403, allowOrigin = "https://staging.example.test", duplicatePutStatus = 412 } = {}) {
+  let putCount = 0;
   return async (url, options = {}) => {
     const parsed = new URL(url);
     if (options.method === "OPTIONS") {
@@ -74,6 +75,13 @@ function fetchFor(storage, { anonymousStatus = 403, allowOrigin = "https://stagi
       assert.equal(options.headers["if-none-match"], "*");
       assert.equal(options.headers["content-type"], "text/plain");
       const path = parsed.pathname.split("/").slice(2).join("/");
+      putCount += 1;
+      if (putCount > 1) {
+        if (duplicatePutStatus >= 200 && duplicatePutStatus < 300) {
+          storage.objects.set(path, Buffer.from(options.body));
+        }
+        return { ok: duplicatePutStatus >= 200 && duplicatePutStatus < 300, status: duplicatePutStatus };
+      }
       storage.objects.set(path, Buffer.from(options.body));
       return { ok: true, status: 200 };
     }
@@ -97,6 +105,7 @@ test("Neon acceptance verifies signed browser upload, anonymous denial, authenti
     privacy: "private",
     corsPreflightVerified: true,
     signedUploadVerified: true,
+    conditionalPutVerified: true,
     anonymousReadDenied: true,
     authenticatedReadVerified: true,
     presignedDownloadVerified: true,
@@ -105,7 +114,7 @@ test("Neon acceptance verifies signed browser upload, anonymous denial, authenti
     cleanupVerified: true
   });
   assert.deepEqual(storage.calls, [
-    "readiness", "cors-preflight", "sign-upload", "presigned-put", "anonymous-get",
+    "readiness", "cors-preflight", "sign-upload", "presigned-put", "presigned-put", "anonymous-get",
     "verify", "sign-download", "presigned-get", "remove"
   ]);
   assert.equal(storage.objects.size, 0);
@@ -236,4 +245,35 @@ test("Neon acceptance requires an HTTPS origin rather than an arbitrary URL", as
     /valid HTTPS staging application origin/
   );
   assert.deepEqual(storage.calls, []);
+});
+
+
+test("Neon acceptance rejects a second PUT that overwrites the first object", async () => {
+  const storage = fakeStorage();
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({
+      storage,
+      fetchImpl: fetchFor(storage, { duplicatePutStatus: 200 }),
+      corsOrigin: "https://staging.example.test"
+    }),
+    /did not enforce create-only If-None-Match/
+  );
+  assert.equal(storage.calls.filter(call => call === "presigned-put").length, 2);
+  assert.equal(storage.calls.at(-1), "remove");
+  assert.equal(storage.objects.size, 0);
+});
+
+test("Neon acceptance requires HTTP 412 rather than treating arbitrary duplicate-write failures as proof", async () => {
+  const storage = fakeStorage();
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({
+      storage,
+      fetchImpl: fetchFor(storage, { duplicatePutStatus: 403 }),
+      corsOrigin: "https://staging.example.test"
+    }),
+    /expected HTTP 412, received 403/
+  );
+  assert.equal(storage.calls.filter(call => call === "presigned-put").length, 2);
+  assert.equal(storage.calls.at(-1), "remove");
+  assert.equal(storage.objects.size, 0);
 });
