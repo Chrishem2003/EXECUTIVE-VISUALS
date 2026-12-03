@@ -10,6 +10,7 @@ DECLARE
   v_worker2 uuid := '923e4567-e89b-42d3-a456-426614174000';
   v_path text;
   v_receipt record;
+  v_count integer;
   v_old_token uuid;
   v_new_token uuid;
   v_result boolean;
