@@ -106,13 +106,15 @@ export function createNeonLumaProviderFileRepository({ pool } = {}) {
     throw fail("Neon Luma upload attempt changed concurrently; refusing to overwrite recovery state.", "LUMA_FILE_ATTEMPT_CONFLICT");
   }
 
-  async function getFileByAsset({ assetId, ownerId, purpose = "input" } = {}) {
-    if (!UUID.test(assetId || "") || !UUID.test(ownerId || "") || !PURPOSES.has(purpose)) {
+  async function getFileByAsset({ assetId, ownerId, projectId = null, purpose = "input" } = {}) {
+    if (!UUID.test(assetId || "") || !UUID.test(ownerId || "") ||
+        (projectId !== null && projectId !== undefined && !UUID.test(projectId)) ||
+        !PURPOSES.has(purpose)) {
       throw fail("Neon Luma provider-file lookup scope is invalid.", "LUMA_FILE_LOOKUP_INVALID", 400);
     }
     const result = await pool.query(
-      "SELECT " + fileSelect + " FROM executive_visuals.luma_provider_files WHERE provider='luma-ray32' AND asset_id=$1 AND owner_id=$2 AND purpose=$3 LIMIT 1",
-      [assetId, ownerId, purpose]
+      "SELECT " + fileSelect + " FROM executive_visuals.luma_provider_files WHERE provider='luma-ray32' AND asset_id=$1 AND owner_id=$2 AND purpose=$3 AND project_id IS NOT DISTINCT FROM $4::uuid LIMIT 1",
+      [assetId, ownerId, purpose, projectId || null]
     );
     return result.rows?.[0] || null;
   }
@@ -146,6 +148,7 @@ export function createNeonLumaProviderFileRepository({ pool } = {}) {
         deleted_at=EXCLUDED.deleted_at,
         updated_at=clock_timestamp()
        WHERE executive_visuals.luma_provider_files.sha256=EXCLUDED.sha256
+         AND executive_visuals.luma_provider_files.provider_file_id=EXCLUDED.provider_file_id
        RETURNING ${fileSelect}`,
       values
     );
