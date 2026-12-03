@@ -35,6 +35,6 @@ test("does not combine different source, currency or attribution windows",()=>{
 });
 
 test("warns when the experiment reporting window is shorter than a full week",()=>{
- const analysis=analyzeCampaignExperiment([row("control",10000,500,40),row("treatment",10000,900,70)],config);
+ const analysis=analyzeCampaignExperiment([],{...config,periodEnd:"2026-11-03"});
  assert.ok(analysis.warnings.some(item=>item.includes("shorter than seven days")));
 });
