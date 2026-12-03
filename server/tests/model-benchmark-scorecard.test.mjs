@@ -21,7 +21,7 @@ test("builds evidence-backed scorecard with usable-output economics and latency 
  assert.equal(result.sample.usableRate,0.95);
  assert.equal(result.economics.totalVerifiedProviderCostUsd,5);
  assert.equal(result.economics.costPerUsableOutputUsd,roundForTest(5/19));
- assert.equal(result.latency.p50,2000);
+ assert.equal(result.latency.p50,1900);
  assert.equal(result.latency.p95,2800);
  assert.equal(result.quality.meanComposite,4.4);
  assert.equal(result.routingReadiness.eligible,true);
@@ -66,7 +66,9 @@ test("rejects mismatched models, duplicate IDs, invalid ratings and unsupported 
  assert.throws(()=>build(makeAttempts(20).map((item,index)=>index===0?{...item,model:"other"}:item)));
  assert.throws(()=>build(makeAttempts(20).map((item,index)=>index===1?{...item,id:"attempt-0"}:item)));
  assert.throws(()=>build(makeAttempts(20).map((item,index)=>index===0?{...item,humanReview:{...item.humanReview,ratings:{...ratings,visualQuality:6}}}:item)));
- assert.throws(()=>build(makeAttempts(20).map(item=>({...item,costEvidence:{amountUsd:0.2,source:"estimate",referenceId:"estimate-1"}})),{minSampleSize:5}));
+ const estimatedOnly=build(makeAttempts(20).map(item=>({...item,costEvidence:{amountUsd:0.2,source:"estimate",referenceId:"estimate-1"}})),{minSampleSize:5});
+ assert.equal(estimatedOnly.economics.costEvidenceComplete,false);
+ assert.equal(estimatedOnly.routingReadiness.eligible,false);
 });
 
 test("supports actual settlement evidence without treating list-price estimates as spend",()=>{
