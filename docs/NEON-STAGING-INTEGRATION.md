@@ -597,3 +597,8 @@ The check starts from each API/worker login and follows only membership chains t
 A dedicated regression test covers this delegated-administration path. References: PostgreSQL 18 pg_auth_members catalog and GRANT role-membership documentation: https://www.postgresql.org/docs/18/catalog-pg-auth-members.html and https://www.postgresql.org/docs/18/sql-grant.html.
 
 This is a read-only verification enhancement; it does not mutate role memberships or grants.
+
+
+### Batch 283 — bind trusted schema ownership to the dedicated SECURITY DEFINER owner
+
+The trusted-schema verifier now requires the `executive_visuals` schema itself to be owned by `executive_visuals_owner`. Checking only that the dedicated owner has USAGE and CREATE would not prove that the schema's ownership authority and the SECURITY DEFINER routine ownership are aligned. The verifier now checks the schema catalog owner identity directly and fails closed if another role owns the trusted schema. Regression coverage includes an unexpected schema-owner result. This is a read-only check; it does not change live schema ownership or grants.
