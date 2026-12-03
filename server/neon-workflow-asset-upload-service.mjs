@@ -51,7 +51,7 @@ export function createNeonWorkflowAssetUploadService({
    const path=objectPath(actorId,projectId,assetId,name);
    const uploadUrl=await storage.createSignedUploadUrl(path,mediaType,uploadUrlTtlSeconds);
    if(typeof uploadUrl!=="string"||!uploadUrl.startsWith("https://"))fail("WORKFLOW_ASSET_UPLOAD_URL_INVALID","Private storage did not return a valid HTTPS upload URL.");
-   return Object.freeze({assetId,method:"PUT",uploadUrl,objectPath:path,headers:Object.freeze({"content-type":mediaType}),
+   return Object.freeze({assetId,method:"PUT",uploadUrl,objectPath:path,headers:Object.freeze({"content-type":mediaType,"if-none-match":"*"}),
     expiresInSeconds:uploadUrlTtlSeconds,expectedByteSize:byteSize,mediaType,originalName:originalName.trim(),metadata:details});
   },
   async completeUpload({actorId,projectId,assetId,originalName,mediaType,byteSize,sha256,metadata}={}){
@@ -80,6 +80,8 @@ export function createNeonWorkflowAssetUploadService({
    requiredId(assetId,"Asset ID");
    const name=safeName(originalName);
    const path=objectPath(actorId,projectId,assetId,name);
+   const registered=await assets.get({assetId,ownerId:actorId,projectId});
+   if(registered)fail("WORKFLOW_ASSET_ALREADY_PUBLISHED","A registered workflow asset cannot be removed through upload cancellation.");
    await storage.remove(path);
    return Object.freeze({assetId,removed:true});
   }
