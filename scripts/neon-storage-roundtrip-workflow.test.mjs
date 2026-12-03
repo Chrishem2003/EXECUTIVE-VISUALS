@@ -11,7 +11,7 @@ test("live private-storage acceptance requires the exact typed confirmation and 
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE/);
   assert.match(workflow, /inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
-  assert.match(workflow, /refs\/heads\/test\/batch-278-secdef-schema-privilege-gates/);
+  assert.match(workflow, /refs\/heads\/fix\/neon-security-migration-integration-base/);
   assert.match(workflow, /environment:\s*staging/);
   assert.match(workflow, /cancel-in-progress:\s*false/);
 });
