@@ -162,6 +162,7 @@ export function createNeonStagingProviderAdapters({
   const ingestOutputs = args => outputIngestor.ingest(args);
   const adapters = [];
   let lumaFileRepository = null;
+  let runwayTaskActualCostResolver = null;
   const sourceResolver = (runwayRouterRequested || runwayDirectRequested)
     ? createRunwaySourceAssetResolver({
         assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
@@ -233,6 +234,41 @@ export function createNeonStagingProviderAdapters({
       prepareInput: sourceResolver.prepare,
       ingestOutputs, timeoutMs: Math.min(timeoutMs, 30000)
     }));
+  }
+  if (runwayDirectRequested) {
+    runwayTaskActualCostResolver = providerDependencies.runwayTaskActualCostResolver ||
+      createRunwayTaskActualCostResolver({
+        apiKey: env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET,
+        enabled: true,
+        fetchImpl,
+        timeoutMs: Math.min(timeoutMs, 30000),
+        usdPerCredit: env.RUNWAY_USD_PER_CREDIT,
+        toolByModel: runwayToolByModel
+      });
+    if (typeof runwayTaskActualCostResolver !== "function" ||
+        typeof runwayTaskActualCostResolver.assertAvailable !== "function") {
+      throw new Error("Direct Runway registration requires an authoritative linked-workspace task billing resolver with a live readiness probe.");
+    }
+    const supportedModels = Array.isArray(runwayTaskActualCostResolver.supportedModels)
+      ? runwayTaskActualCostResolver.supportedModels
+      : Object.keys(runwayToolByModel);
+    if (runwayModels.some(model => !supportedModels.includes(model))) {
+      throw new Error("Every direct Runway model requires an exact configured per-generation workspace usage tool mapping.");
+    }
+    for (const model of runwayModels) {
+      adapters.push(createRunwayCloudVideoAdapter({
+        model,
+        apiKey: env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET,
+        enabled: true,
+        allowRemote: true,
+        fetchImpl,
+        prepareInput: sourceResolver.prepare,
+        ingestOutputs,
+        resolveActualCost: runwayTaskActualCostResolver,
+        assertActualCostReady: runwayTaskActualCostResolver.assertAvailable,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      }));
+    }
   }
   if (lumaRequested) {
     const lumaClient = providerDependencies.lumaClient || createLumaRay32Adapter({
@@ -349,17 +385,29 @@ export function createNeonStagingProviderAdapters({
   };
 
   const checkReadiness = async () => {
-    if (!lumaRequested) return Object.freeze({ ready: true, lumaProviderFiles: null });
-    if (typeof lumaFileRepository?.checkReadiness === "function") {
-      const lumaProviderFiles = await lumaFileRepository.checkReadiness();
-      return Object.freeze({ ready: lumaProviderFiles?.ready === true, lumaProviderFiles });
+    let ready = true;
+    let lumaProviderFiles = null;
+    if (lumaRequested) {
+      if (typeof lumaFileRepository?.checkReadiness === "function") {
+        lumaProviderFiles = await lumaFileRepository.checkReadiness();
+        ready = ready && lumaProviderFiles?.ready === true;
+      } else {
+        const injectedResolver = typeof providerDependencies.lumaPrepareInput === "function" ||
+          typeof providerDependencies.lumaFileService?.resolveInput === "function";
+        lumaProviderFiles = Object.freeze({
+          ready: injectedResolver,
+          source: injectedResolver ? "injected-test-adapter" : "missing-neon-repository"
+        });
+        ready = ready && injectedResolver;
+      }
     }
-    const injectedResolver = typeof providerDependencies.lumaPrepareInput === "function" ||
-      typeof providerDependencies.lumaFileService?.resolveInput === "function";
-    return Object.freeze({
-      ready: injectedResolver,
-      lumaProviderFiles: Object.freeze({ ready: injectedResolver, source: injectedResolver ? "injected-test-adapter" : "missing-neon-repository" })
-    });
+    let runwayBilling = null;
+    if (runwayTaskActualCostResolver) {
+      const available = await runwayTaskActualCostResolver.assertAvailable();
+      runwayBilling = Object.freeze({ ready: available === true, usdPerCredit: runwayTaskActualCostResolver.usdPerCredit || null });
+      ready = ready && runwayBilling.ready;
+    }
+    return Object.freeze({ ready, lumaProviderFiles, runwayBilling });
   };
 
   return Object.freeze({
@@ -375,7 +423,8 @@ export function createNeonStagingProviderAdapters({
         provider: adapter.provider, model: adapter.model,
         billing: adapter.provider === "fal" ? "fal-task-usage" :
           adapter.provider === "luma" ? "luma-settled-credits-at-configured-usd-rate" :
-          "runway-model-router-task-cost"
+          adapter.model === "model-router" ? "runway-model-router-task-cost" :
+          "runway-linked-workspace-per-generation-credits"
       }))),
       storage: "neon-private",
       metadata: "supabase",
@@ -383,7 +432,8 @@ export function createNeonStagingProviderAdapters({
       billing: adapters.length === 1
         ? (adapters[0].provider === "fal" ? "fal-task-usage" :
           adapters[0].provider === "luma" ? "luma-settled-credits-at-configured-usd-rate" :
-          "runway-model-router-task-cost")
+          adapters[0].model === "model-router" ? "runway-model-router-task-cost" :
+          "runway-linked-workspace-per-generation-credits")
         : "provider-specific-task-cost"
     })
   });
