@@ -8,7 +8,7 @@ The Neon workflow asset library and the legacy cloud-media asset registry remain
 2. It looks up the workflow asset with all three identifiers through the durable Neon workflow asset repository.
 3. Only a ready record in the exact owner/project scope is mapped to the provider source contract.
 4. The adapter signs the existing private object path for a short-lived GET. It never returns a public bucket URL or changes object ACLs.
-5. The source resolver checks the signed URL origin, bucket path, stored media type and byte length, streams under a hard byte ceiling, and verifies SHA-256 before any provider upload.
+5. The source resolver checks the signed URL origin and bucket path, requires a valid stored SHA-256 for Neon-backed assets, and requires the signed lookup to preserve the original asset's owner (when present), media type, byte size and checksum. It then streams under a hard byte ceiling and verifies the downloaded bytes against SHA-256 before any provider upload.
 6. The media probe and provider adapter receive verified bytes. Existing cloud-media assets remain supported as a fallback when no Neon workflow asset matches.
 
 ## Worker lifecycle
@@ -32,3 +32,8 @@ Run `npm run verify:neon-postgres`. The suite covers source repository mapping, 
 ## Workflow editor integration
 
 The workflow editor merges the Neon workflow asset list into the Runway Model Router source-video and first-frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models and Luma are intentionally left on their existing cloud-media asset contract until their own provider adapters are wired to the Neon workflow repository. This avoids presenting an asset choice that the selected provider path cannot resolve.
+
+
+## Integrity binding
+
+Neon-backed source assets are not eligible for provider delivery when their stored SHA-256 is absent or malformed. The signed lookup must describe the same object metadata as the initial authorized lookup (object path, bucket, media type, byte size and checksum); a changed receipt fails before the storage URL is fetched. The downloaded bytes are hashed again and must match the stored digest. This closes the gap where a Neon asset with missing checksum metadata could previously skip the final digest comparison.
