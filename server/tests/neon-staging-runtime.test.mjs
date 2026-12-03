@@ -36,8 +36,8 @@ test("composes private workflow asset upload, verification, registration and dow
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.assetUploadConfigured,true);
  assert.equal(status.workflowExecution.assetUploadReady,true);
- assert.equal(status.workflowExecution.assetCleanupReady,true);
- assert.equal(typeof runtime.workflowAssetCleanupWorker.runCycle,"function");
+ assert.equal(status.workflowExecution.assetCleanupReady,false);
+ assert.equal(runtime.workflowAssetCleanupWorker,null);
  assert.equal(typeof runtime.startWorkflowAssetCleanupWorker,"function");
  const intent=await runtime.workflowAssetUploads.beginUpload({actorId,projectId,originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12});
  assert.equal(intent.method,"PUT");
@@ -525,7 +525,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,includeStorage:true,
-  storage:{async checkReadiness(){return{ready:true};}},
+  storage:{async checkReadiness(){return{ready:true};},async remove(){return true;}},
   workerId:"workflow-worker-runtime-test",workerAuthorizeJob:async()=>true,
   createWorkflowNodeExecutor:async context=>{
    assert.equal(typeof context.queue.claim,"function");
@@ -538,6 +538,8 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
   },enableBatch178Persistence:false});
  const status=await runtime.checkReadiness();
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
+ assert.equal(typeof runtime.workflowAssetCleanupWorker.runCycle,"function");
+ assert.equal(status.workflowExecution.assetCleanupReady,true);
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,true);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
