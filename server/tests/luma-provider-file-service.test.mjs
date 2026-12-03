@@ -338,3 +338,13 @@ test("Luma source resolver rejects signed Neon URLs outside the configured branc
  assert.equal(fetched,false);
  assert.equal(f.calls.create,0);
 });
+
+test("probes private Luma edit source metadata for pricing without creating provider files",async()=>{
+ const f=fixture({sourceDurationSeconds:8,sourceFrameCount:192});
+ const metadata=await f.service.probeSourceAsset({ownerId,projectId,assetId});
+ assert.equal(metadata.sourceDurationSeconds,8);
+ assert.equal(metadata.sourceFrameCount,192);
+ assert.equal(metadata.mimeType,"video/mp4");
+ assert.equal(f.calls.create,0);
+ assert.equal(f.calls.upload,0);
+});
