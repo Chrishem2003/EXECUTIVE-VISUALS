@@ -83,6 +83,8 @@ test("Neon migration enforces shared modality-wide monthly spend and concurrent 
  assert.match(sql,/configure_video_budget_policy_v2/);
  assert.match(sql,/PRODUCTION_MODALITY_CONCURRENCY_LIMIT/);
  assert.match(sql,/PRODUCTION_MODALITY_MONTHLY_SPEND_LIMIT/);
+ assert.match(sql,/PRODUCTION_MODALITY_MONTHLY_LIMIT_BELOW_COMMITTED/);
+ assert.match(sql,/guard_production_modality_policy_update_v1/);
  assert.match(sql,/workflow_provider_cost_ledger/);
  assert.match(sql,/video_generation_cost_ledger/);
  assert.match(sql,/video_generation_budget_reservations/);
