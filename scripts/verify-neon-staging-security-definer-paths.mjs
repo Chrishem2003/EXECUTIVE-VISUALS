@@ -83,6 +83,7 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         (SELECT count(*)::integer FROM privileged p
           WHERE pg_get_userbyid(p.proowner) <> 'executive_visuals_owner'
         ) AS unexpected_owner_count,
+        (SELECT n.nspowner = r.oid FROM pg_namespace n CROSS JOIN pg_roles r WHERE n.nspname = 'executive_visuals' AND r.rolname = 'executive_visuals_owner') AS expected_schema_owner,
         has_schema_privilege('executive_visuals_owner', 'executive_visuals', 'USAGE') AS owner_schema_usage,
         has_schema_privilege('executive_visuals_owner', 'executive_visuals', 'CREATE') AS owner_schema_create,
         (SELECT count(*)::integer FROM (VALUES
@@ -111,6 +112,7 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
       safeSearchPaths: Number(row.unsafe_search_path_count) === 0,
       noPublicExecute: Number(row.public_execute_count) === 0,
       expectedOwner: Number(row.unexpected_owner_count) === 0,
+      trustedSchemaOwner: row.expected_schema_owner === true,
       ownerSchemaAccess: row.owner_schema_usage === true && row.owner_schema_create === true,
       runtimeSchemaUsage: Number(row.runtime_schema_usage_count) === 2,
       runtimeSchemaCreateDenied: Number(row.runtime_schema_create_count) === 0,
