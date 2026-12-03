@@ -43,7 +43,7 @@ test("authorizes project write and issues a short-lived content-type-bound priva
  assert.equal(result.headers["x-amz-meta-project-id"],projectId);
  assert.equal(result.headers["x-amz-meta-asset-id"],assetId);
  assert.equal(result.headers["x-amz-meta-expected-size"],"12");
- assert.deepEqual(f.calls[1][4],{ownerId:actorId,projectId,assetId,expectedSize:12});
+ assert.deepEqual(f.calls[2][4],{ownerId:actorId,projectId,assetId,expectedSize:12});
  assert.equal(result.expiresInSeconds,300);
  assert.equal(result.expiresAt,"2026-12-03T22:00:00.000Z");
  assert.match(result.uploadUrl,/^https:\/\/private-storage/);
