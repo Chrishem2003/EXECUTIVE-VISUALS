@@ -7,6 +7,10 @@ import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonWorkflowVideoSourceAssets } from "./neon-workflow-video-source-assets.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
+import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
+import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
+import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
+import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
 
 const MAX_FAL_PRIVATE_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -24,6 +28,7 @@ export function createNeonStagingProviderAdapters({
   fetchImpl = globalThis.fetch,
   storage = null,
   workflowAssets = null,
+  providerDependencies = {},
   ffprobePath = env.FFPROBE_PATH || "ffprobe",
   allowedOutputHosts = ["fal.media", "*.fal.media"],
   maxBytesPerOutput = 250 * 1024 * 1024,
