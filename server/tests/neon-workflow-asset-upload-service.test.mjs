@@ -106,7 +106,7 @@ test("fails closed when signed upload URL or download URL is not HTTPS",async()=
  const f=fixture();
  f.service;
  const broken=createNeonWorkflowAssetUploadService({
-  assets:{register:async()=>({assetId,replayed:false}),get:async()=>({objectPath:"x",mediaType:"video/mp4",byteSize:12}),quarantine:async()=>true},
+  assets:{reserveUpload:async input=>({assetId:input.assetId,objectPath:input.objectPath,expiresAt:"2026-12-03T22:00:00.000Z",replayed:false}),completeUpload:async()=>({assetId,replayed:false}),cancelUpload:async()=>({assetId,cancelled:true,objectPath:"x",state:"cancelled"}),get:async()=>({objectPath:"x",mediaType:"video/mp4",byteSize:12})},
   storage:{createSignedUploadUrl:async()=>"http://unsafe",createSignedUrl:async()=>"http://unsafe",verifyObject:async()=>{},remove:async()=>{}},
   authorizeProjectWrite:async()=>true,authorizeProjectRead:async()=>true,uuid:()=>assetId
  });
