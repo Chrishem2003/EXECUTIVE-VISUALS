@@ -37,6 +37,15 @@ test("published routing policy is applied to exact provider/model quote and sync
  assert.deepEqual(calls[0],{ownerId,projectId,provider:"runway",model:"gen4.5",currency:"USD",modality:"video",
   maxPerJob:8,monthlySpendLimit:250,maxConcurrentJobs:3,rolling24hLimit:0,enabled:true});
 });
+test("voice generation and image upscaling use their modality-specific budgets",async()=>{
+ const {guard,calls}=setup({quoteNode:async({node})=>({...estimate,estimatedAmount:node.kind==="voice.generate"?"0.5":"1.5"})});
+ const voice=await guard({...context,node:{id:"voice-1",kind:"voice.generate"}});
+ const upscale=await guard({...context,node:{id:"upscale-1",kind:"media.upscale"}});
+ assert.equal(voice.modality,"audio");
+ assert.equal(upscale.modality,"image");
+ assert.deepEqual(calls.map(call=>call.modality),["audio","image"]);
+ assert.deepEqual(calls.map(call=>call.maxPerJob),[1,2]);
+});
 test("denied routes fail before Neon budget configuration",async()=>{
  const {guard,calls}=setup({resolvePublishedPolicy:async()=>({...policy(),deniedRoutes:["runway/gen4.5"]})});
  await assert.rejects(()=>guard(context),error=>error.code==="WORKFLOW_PRODUCTION_POLICY_ROUTE_DENIED");
