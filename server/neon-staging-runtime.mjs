@@ -12,6 +12,7 @@ import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs"
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
 import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financial-quote-service.mjs";
+import { createNeonWorkflowProductionPolicyQuoteGuard } from "./neon-workflow-production-policy-guard.mjs";
 import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
 import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
@@ -44,6 +45,8 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowQuoteService = null,
   workflowQuoteNode = null,
+  workflowProductionPolicyResolver = null,
+  workflowRequireProductionPolicy = env.NEON_WORKFLOW_REQUIRE_PRODUCTION_POLICY === "true",
   workflowProviderRateCardResolver = null,
   workflowDescribeProviderNode = null,
   workflowProviderRateCardMaxAgeDays = 30,
@@ -71,6 +74,11 @@ export async function createNeonStagingRuntime({
     throw new Error("Neon staging database URL must not reuse the Supabase API URL.");
   }
   if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
+  if (workflowProductionPolicyResolver !== null && typeof workflowProductionPolicyResolver !== "function") throw new Error("Workflow production-policy resolver must be a function.");
+  if (typeof workflowRequireProductionPolicy !== "boolean") throw new Error("Workflow production-policy requirement flag must be boolean.");
+  if (workflowRequireProductionPolicy && workflowProductionPolicyResolver === null) throw new Error("NEON_WORKFLOW_REQUIRE_PRODUCTION_POLICY=true requires an exact published-policy resolver.");
+  if (workflowProductionPolicyResolver !== null && workflowQuoteService !== null) throw new Error("Production policy enforcement must wrap the trusted quote-node adapter; custom quote services cannot bypass the policy guard.");
+
   if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
   if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
   if (workflowDescribeProviderNode !== null && typeof workflowDescribeProviderNode !== "function") throw new Error("Workflow provider-node descriptor must be a function.");
@@ -143,7 +151,17 @@ export async function createNeonStagingRuntime({
           maxSourceAgeDays:workflowProviderRateCardMaxAgeDays
         })
       : null;
-    const resolvedWorkflowQuoteNode = workflowQuoteNode || workflowProviderCostEstimator;
+    const rawWorkflowQuoteNode = workflowQuoteNode || workflowProviderCostEstimator;
+    if (workflowProductionPolicyResolver !== null && typeof rawWorkflowQuoteNode !== "function") {
+      throw new Error("Production policy enforcement requires a trusted workflow quote-node estimator.");
+    }
+    const resolvedWorkflowQuoteNode = workflowProductionPolicyResolver !== null
+      ? createNeonWorkflowProductionPolicyQuoteGuard({
+          quoteNode:rawWorkflowQuoteNode,
+          resolvePublishedPolicy:workflowProductionPolicyResolver,
+          financials
+        })
+      : rawWorkflowQuoteNode;
     const resolvedWorkflowQuoteService = workflowQuoteService || (typeof resolvedWorkflowQuoteNode === "function"
       ? createNeonWorkflowFinancialQuoteService({
           quoteNode:resolvedWorkflowQuoteNode,

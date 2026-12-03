@@ -95,7 +95,7 @@ function normalizeBudgets(input){
   const value=input[modality];
   if(!plain(value)||typeof value.enabled!=="boolean"||
    typeof value.maxPerGenerationUsd!=="number"||!Number.isFinite(value.maxPerGenerationUsd)||value.maxPerGenerationUsd<0.01||value.maxPerGenerationUsd>100000||
-   typeof value.monthlySpendLimitUsd!=="number"||!Number.isFinite(value.monthlySpendLimitUsd)||value.monthlySpendLimitUsd<0.01||value.monthlySpendLimitUsd>10000000||
+   typeof value.monthlySpendLimitUsd!=="number"||!Number.isFinite(value.monthlySpendLimitUsd)||value.monthlySpendLimitUsd<0.01||value.monthlySpendLimitUsd>1000000||value.maxPerGenerationUsd>value.monthlySpendLimitUsd||
    !Number.isSafeInteger(value.maxConcurrentJobs)||value.maxConcurrentJobs<1||value.maxConcurrentJobs>100)
    fail("ROUTING_POLICY_BUDGETS_INVALID",modality+" budget requires enabled, per-generation and monthly USD ceilings, and a 1–100 concurrent-job limit.");
   result[modality]={enabled:value.enabled,maxPerGenerationUsd:Math.round(value.maxPerGenerationUsd*1e6)/1e6,
