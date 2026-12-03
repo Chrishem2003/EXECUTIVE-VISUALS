@@ -8,7 +8,7 @@ const RATE=/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,9})?$/;
  * contract locally and estimates published credits at the account's configured
  * USD-per-credit rate. It never uploads files or calls Luma's network API.
  */
-export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new Date()}={}){
+export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,sourceMetadataResolver=null,now=()=>new Date()}={}){
  if(!client||typeof client.prepareInput!=="function")throw new TypeError("Luma workflow quote adapter requires a Ray 3.2 request validator.");
  const rateText=String(usdPerCredit??"").trim();
  if(!RATE.test(rateText)||Number(rateText)<=0||Number(rateText)>1000)throw fail("LUMA_USD_PER_CREDIT must be an explicit positive account/contract rate.","LUMA_BILLING_RATE_REQUIRED");
@@ -50,10 +50,16 @@ export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new 
    });
    prepared.keyframeIndexes=[...input.keyframeIndexes];
   }
+  let sourceMetadata=null;
+  if(input.operation==="edit"&&typeof sourceMetadataResolver==="function"){
+   sourceMetadata=await sourceMetadataResolver({
+    ownerId:job?.owner_id,projectId:job?.project_id||null,assetId:input.sourceVideoAssetId
+   });
+  }
   const payload=await client.prepareInput(prepared);
-  return {...payload,workflowDurationSeconds:input.durationSeconds};
+  return {...payload,workflowDurationSeconds:input.durationSeconds,...(sourceMetadata?{sourceMetadata}:{})};
  }
- async function preflight(prepared,{sourceMetadata=null}={}){
+ async function preflight(prepared,{sourceMetadata=prepared?.sourceMetadata||null}={}){
   if(!prepared||prepared.model!=="ray-3.2"||!["video","video_edit","video_reframe"].includes(prepared.type)||!prepared.video)
    throw fail("Luma quote input did not normalize to a supported Ray 3.2 video operation.","VIDEO_WORKFLOW_QUOTE_INVALID");
   const operation=prepared.type;
