@@ -21,9 +21,12 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
     to_regprocedure('executive_visuals.quarantine_workflow_asset_v1(uuid,uuid,uuid,text)') is not null as quarantine_ready,
     to_regprocedure('executive_visuals.reserve_workflow_asset_upload_v1(uuid,uuid,uuid,text,text,bigint,text,jsonb,integer)') is not null as reserve_upload_ready,
     to_regprocedure('executive_visuals.complete_workflow_asset_upload_v1(uuid,uuid,uuid,text,text,bigint,text,text)') is not null as complete_upload_ready,
-    to_regprocedure('executive_visuals.cancel_workflow_asset_upload_v1(uuid,uuid,uuid)') is not null as cancel_upload_ready`);
+    to_regprocedure('executive_visuals.cancel_workflow_asset_upload_v1(uuid,uuid,uuid)') is not null as cancel_upload_ready,
+    to_regprocedure('executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)') is not null as claim_cleanup_ready,
+    to_regprocedure('executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)') is not null as complete_cleanup_ready,
+    to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)') is not null as retry_cleanup_ready`);
    const row=result.rows?.[0]||{};
-   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true;
+   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true&&row.claim_cleanup_ready===true&&row.complete_cleanup_ready===true&&row.retry_cleanup_ready===true;
    return Object.freeze({configured:true,ready:schemaReady,schemaReady,roleKind:"rpc"});
   },
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
@@ -86,6 +89,39 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
      typeof row.object_path!=="string"||!row.object_path.startsWith(ownerId+"/"+projectId+"/"+assetId+"/"))
     throw fail("Neon workflow asset upload cancellation returned an invalid receipt.","NEON_WORKFLOW_ASSET_INVALID_RECEIPT");
    return Object.freeze({assetId,cancelled:row.cancelled,objectPath:row.object_path,state:row.state});
+  },
+  async claimCleanup({workerId,leaseSeconds=90,limit=25}={}){
+   id(workerId,"Cleanup worker ID");
+   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow asset cleanup lease is outside supported bounds.");
+   if(!Number.isInteger(limit)||limit<1||limit>100)throw new Error("Workflow asset cleanup claim limit is outside supported bounds.");
+   const result=await query("select * from executive_visuals.claim_workflow_asset_upload_cleanup_v1($1::uuid,$2::integer,$3::integer)",[workerId,leaseSeconds,limit]);
+   if(!Array.isArray(result.rows))throw fail("Workflow asset cleanup claim returned an invalid list.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return Object.freeze(result.rows.map(row=>{
+    if(!row||!UUID.test(String(row.asset_id||""))||!UUID.test(String(row.owner_id||""))||
+       !UUID.test(String(row.project_id||""))||!UUID.test(String(row.lease_token||""))||
+       typeof row.object_path!=="string"||!["cancelled","expired"].includes(row.upload_state)||
+       !Number.isInteger(Number(row.attempt))||Number(row.attempt)<1)
+     throw fail("Workflow asset cleanup claim returned an invalid or cross-tenant record.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+    const prefix=row.owner_id+"/"+row.project_id+"/"+row.asset_id+"/";
+    if(!row.object_path.startsWith(prefix)||row.object_path.slice(prefix.length).length<1||
+       row.object_path.slice(prefix.length).split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part)))
+     throw fail("Workflow asset cleanup claim returned an unsafe object path.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_PATH");
+    return Object.freeze({assetId:row.asset_id,ownerId:row.owner_id,projectId:row.project_id,
+     objectPath:row.object_path,uploadState:row.upload_state,leaseToken:row.lease_token,attempt:Number(row.attempt)});
+   }));
+  },
+  async completeCleanup({assetId,workerId,leaseToken}={}){
+   id(assetId,"Asset ID");id(workerId,"Cleanup worker ID");id(leaseToken,"Cleanup lease token");
+   const result=await query("select executive_visuals.complete_workflow_asset_upload_cleanup_v1($1::uuid,$2::uuid,$3::uuid) as completed",[assetId,workerId,leaseToken]);
+   if(typeof result.rows?.[0]?.completed!=="boolean")throw fail("Workflow asset cleanup completion returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return result.rows[0].completed;
+  },
+  async retryCleanup({assetId,workerId,leaseToken,errorCode="STORAGE_DELETE_FAILED"}={}){
+   id(assetId,"Asset ID");id(workerId,"Cleanup worker ID");id(leaseToken,"Cleanup lease token");
+   const safeCode=String(errorCode||"STORAGE_DELETE_FAILED").replace(/[^A-Z0-9_]/g,"").slice(0,100)||"STORAGE_DELETE_FAILED";
+   const result=await query("select executive_visuals.retry_workflow_asset_upload_cleanup_v1($1::uuid,$2::uuid,$3::uuid,$4) as retried",[assetId,workerId,leaseToken,safeCode]);
+   if(typeof result.rows?.[0]?.retried!=="boolean")throw fail("Workflow asset cleanup retry returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return result.rows[0].retried;
   },
   async get({assetId,ownerId,projectId}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
