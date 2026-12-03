@@ -236,4 +236,6 @@ REVOKE ALL ON FUNCTION executive_visuals.configure_video_budget_policy_v2(
 ) FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.enforce_production_modality_budget_v1()
   FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.guard_production_modality_policy_update_v1()
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 COMMIT;
