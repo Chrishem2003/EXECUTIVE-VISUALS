@@ -26,7 +26,7 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150}={}){
     reserved_credits:null,budget_approval_id:null,job_id:null}));
    return{rows:[parent()]};
   }
-  if(sql.includes("get_video_generation_approval_v1")){
+  if(sql.startsWith("select * from executive_visuals.get_video_generation_approval_v1")){
    const p=parent();
    return{rows:p.id===values[0]&&p.owner_id===values[1]&&p.project_id===values[2]?[p]:[]};
   }
