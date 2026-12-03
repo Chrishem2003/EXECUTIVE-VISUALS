@@ -12,6 +12,7 @@ import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs"
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
 import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financial-quote-service.mjs";
+import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
@@ -39,6 +40,9 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowQuoteService = null,
   workflowQuoteNode = null,
+  workflowProviderRateCardResolver = null,
+  workflowDescribeProviderNode = null,
+  workflowProviderRateCardMaxAgeDays = 30,
   workflowQuoteTtlMinutes = 30,
   workflowAuthorizeProjectWrite = null,
   workflowAuthorizeProjectRead = null,
@@ -59,8 +63,12 @@ export async function createNeonStagingRuntime({
   }
   if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
   if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
-  if (workflowQuoteService !== null && workflowQuoteNode !== null) throw new Error("Configure either a complete workflow quote service or a workflow node estimator, not both.");
-  if (workflowQuoteNode !== null && typeof quoteCustomerCredits !== "function") throw new Error("Workflow quote node estimators require the server-side customer-credit policy.");
+  if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
+  if (workflowDescribeProviderNode !== null && typeof workflowDescribeProviderNode !== "function") throw new Error("Workflow provider-node descriptor must be a function.");
+  if ((workflowProviderRateCardResolver === null) !== (workflowDescribeProviderNode === null)) throw new Error("Workflow provider rate-card resolution requires both a rate-card resolver and a provider-node descriptor.");
+  if (workflowQuoteService !== null && (workflowQuoteNode !== null || workflowProviderRateCardResolver !== null)) throw new Error("Configure either a complete workflow quote service or a quote-node estimator integration, not both.");
+  if (workflowQuoteNode !== null && workflowProviderRateCardResolver !== null) throw new Error("Configure either a custom workflow quote-node estimator or the verified provider rate-card integration, not both.");
+  if ((workflowQuoteNode !== null || workflowProviderRateCardResolver !== null) && typeof quoteCustomerCredits !== "function") throw new Error("Workflow quote-node estimators require the server-side customer-credit policy.");
   if (workflowAuthorizeProjectWrite !== null && typeof workflowAuthorizeProjectWrite !== "function") throw new Error("Workflow project authorization must be a function.");
   if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
   if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
@@ -85,9 +93,17 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
-    const resolvedWorkflowQuoteService = workflowQuoteService || (typeof workflowQuoteNode === "function"
+    const workflowProviderCostEstimator = workflowProviderRateCardResolver
+      ? createNeonWorkflowProviderCostEstimator({
+          describeNode:workflowDescribeProviderNode,
+          resolveRateCard:workflowProviderRateCardResolver,
+          maxSourceAgeDays:workflowProviderRateCardMaxAgeDays
+        })
+      : null;
+    const resolvedWorkflowQuoteNode = workflowQuoteNode || workflowProviderCostEstimator;
+    const resolvedWorkflowQuoteService = workflowQuoteService || (typeof resolvedWorkflowQuoteNode === "function"
       ? createNeonWorkflowFinancialQuoteService({
-          quoteNode:workflowQuoteNode,
+          quoteNode:resolvedWorkflowQuoteNode,
           resolveApprovedBudget:workflowExecutions.resolveApprovedBudget,
           creditsForUsd:({currency,amountMicros})=>quoteCustomerCredits({currency,amountMicros}),
           quoteTtlMinutes:workflowQuoteTtlMinutes
@@ -236,6 +252,7 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowQuoteService:resolvedWorkflowQuoteService,
+      workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
       workflowExecutionApplication,
       workflowSettlementResolver,
