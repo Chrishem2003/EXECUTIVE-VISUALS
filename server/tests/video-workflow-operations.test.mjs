@@ -133,5 +133,5 @@ test("Runway Router editor exposes project-scoped image, video and audio referen
   assert.match(ui,/data-neon-asset="true"/);
   assert.match(ui,/referenceVideoAssetIds/);
   assert.match(ui,/referenceAudioAssetIds/);
-  assert.match(ui,/if\(!routerRunway\)\{\s*delete config\.referenceImageAssetIds/);
+  assert.match(ui,/delete config\.referenceImageAssetIds;delete config\.referenceVideoAssetIds;delete config\.referenceAudioAssetIds;delete config\.audioMode;/);
 });
