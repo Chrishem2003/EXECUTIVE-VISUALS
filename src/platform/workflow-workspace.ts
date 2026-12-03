@@ -642,16 +642,18 @@ document.addEventListener("change",event=>{
    if(!routerRunway&&referenceAudio)referenceAudio.value="";
    if(!routerRunway&&routerAudioModeSelect)routerAudioModeSelect.value="provider_default";
    if(form){
-    for(const option of Array.from(form.querySelectorAll<HTMLOptionElement>('option[data-neon-asset="true"]'))){
-     option.disabled=!routerRunway;
-     if(!routerRunway&&option.selected)option.selected=false;
-    }
     if(!routerRunway){
      for(const [pickerName,manualName] of [["sourceVideoAssetPicker","sourceVideoAssetId"],["startFrameAssetPicker","startFrameAssetId"]] as const){
       const picker=form.querySelector<HTMLSelectElement>('[name="'+pickerName+'"]');
       const manual=form.querySelector<HTMLInputElement>('[name="'+manualName+'"]');
-      if(picker&&manual&&!picker.value)manual.value="";
+      const selectedNeon=Boolean(picker&&Array.from(picker.selectedOptions).some(option=>option.dataset.neonAsset==="true"));
+      const manualNeon=Boolean(manual&&state.workflowAssets.some(asset=>asset.id===manual.value.trim()));
+      if(selectedNeon||manualNeon){if(picker)picker.value="";if(manual)manual.value="";}
      }
+    }
+    for(const option of Array.from(form.querySelectorAll<HTMLOptionElement>('option[data-neon-asset="true"]'))){
+     option.disabled=!routerRunway;
+     if(!routerRunway&&option.selected)option.selected=false;
     }
    }
 
