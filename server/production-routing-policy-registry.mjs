@@ -250,7 +250,9 @@ export function verifyProductionRoutingDecisionChain(db,{ownerId,expectedHead=nu
  const rows=db.prepare("SELECT * FROM production_routing_decisions WHERE owner_id=? ORDER BY sequence ASC").all(ownerId);
  let previous=GENESIS,sequence=1,firstBroken=null;
  for(const row of rows){
-  const record=JSON.parse(row.plan_json),envelope={decisionId:row.decision_id,ownerId:row.owner_id,actorId:row.actor_id,
+  const record=JSON.parse(row.plan_json);
+  if(hash(canonical(record.request))!==row.request_sha256){firstBroken={sequence,reason:"request_hash_mismatch"};break;}
+  const envelope={decisionId:row.decision_id,ownerId:row.owner_id,actorId:row.actor_id,
    policyId:row.policy_id,policyVersion:row.policy_version,requestSha256:row.request_sha256,
    plan:{routeDecision:record.plan.routeDecision,selectedRoute:record.plan.selectedRoute,summary:record.plan.summary},
    occurredAt:row.occurred_at,previousHash:row.previous_hash,sequence:row.sequence};
