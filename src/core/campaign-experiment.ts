@@ -41,9 +41,23 @@ export function createCampaignExperiment(metadata:unknown,input:unknown,createdA
 }
 export function readCampaignExperiment(metadata:unknown):CampaignExperiment|null {
  if(!record(metadata)||!record(metadata.campaignExperiment))return null;
- const x=metadata.campaignExperiment;
- if(x.schemaVersion!==1||!["draft","running","paused","completed"].includes(String(x.status))||!Array.isArray(x.variants)||x.variants.length!==3)return null;
- return x as unknown as CampaignExperiment;
+ try{
+  const x=metadata.campaignExperiment;
+  if(x.schemaVersion!==1||!["draft","running","paused","completed"].includes(String(x.status))||!Array.isArray(x.variants)||x.variants.length!==3||!METRICS.includes(x.primaryMetric as ExperimentMetric)||!EXPERIMENT_CURRENCIES.includes(x.currency as ExperimentCurrency))return null;
+  const budgetCap=number(x.budgetCap,"Campaign budget cap",1,100_000_000);
+  if(typeof x.hypothesis!=="string"||!x.hypothesis.trim()||!Number.isFinite(Date.parse(String(x.createdAt)))||!Number.isFinite(x.minimumImpressions)||!Number.isFinite(x.minimumConversions))return null;
+  const variants=x.variants.map(item=>{
+   if(!record(item)||typeof item.conceptId!=="string"||!item.conceptId||typeof item.name!=="string"||!item.name||!record(item.results))throw new Error("Malformed campaign experiment variant.");
+   const variantBudget=number(item.budget,"Variant budget",0,budgetCap),r=item.results;
+   if(r.source!=="manual"&&r.source!=="not_recorded")throw new Error("Malformed result provenance.");
+   const updatedAt=r.updatedAt===null?null:String(r.updatedAt);
+   if(updatedAt!==null&&!Number.isFinite(Date.parse(updatedAt)))throw new Error("Malformed metrics timestamp.");
+   const spend=number(r.spend,"Spend",0,variantBudget),impressions=number(r.impressions,"Impressions",0,100_000_000),clicks=number(r.clicks,"Clicks",0,impressions),conversions=number(r.conversions,"Conversions",0,clicks),revenue=number(r.revenue,"Revenue",0,1_000_000_000);
+   return {conceptId:item.conceptId,name:item.name,budget:variantBudget,results:{spend,impressions,clicks,conversions,revenue,updatedAt,source:r.source}};
+  });
+  if(variants.reduce((sum,item)=>sum+item.budget,0)>budgetCap+0.000001)return null;
+  return {...x,budgetCap,variants} as unknown as CampaignExperiment;
+ }catch{return null;}
 }
 export function saveCampaignExperiment(metadata:Record<string,unknown>,input:unknown,createdAt?:string):Record<string,unknown> {
  const experiment=createCampaignExperiment(metadata,input,createdAt);
