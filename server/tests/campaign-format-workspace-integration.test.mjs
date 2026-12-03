@@ -97,3 +97,25 @@ test("timeline workspace exposes bounded atomic CSV performance import", () => {
   assert.ok(source.includes("linked.channelId!==row.channel"));
   assert.ok(source.includes("CAMPAIGN_PERFORMANCE_CSV_MAX_BYTES"));
 });
+
+test("campaign production handoff requires human review and exposes a resumable timeline creation action", () => {
+  assert.ok(source.includes('import { compileCampaignProductionSet, markCampaignProductionVariantCreated, readCampaignProductionSet }'));
+  assert.ok(source.includes('data-tl-action="create-campaign-production-set"'));
+  assert.ok(source.includes("async function createCampaignProductionSet()"));
+  assert.ok(source.includes("compileCampaignProductionSet(structuredClone(currentTimeline)"));
+  assert.ok(source.includes("markCampaignProductionVariantCreated"));
+  assert.ok(source.includes("readCampaignProductionSet"));
+  assert.ok(source.includes('"/api/cloud/timelines"'));
+  assert.ok(source.includes('"/api/timelines"'));
+  assert.ok(source.includes("You can resume the handoff without recreating timelines already recorded."));
+});
+test("campaign production handoff keeps each channel draft attached to an independently editable format master", () => {
+  const handoff = readFile(new URL("../../src/core/campaign-production-handoff.ts", import.meta.url), "utf8");
+  return handoff.then(content => {
+    assert.ok(content.includes("campaignChannelProduction"));
+    assert.ok(content.includes("requiredDisclosures"));
+    assert.ok(content.includes("prohibitedClaimsToCheck"));
+    assert.ok(content.includes("renderReady:false"));
+    assert.ok(content.includes("sourceFingerprint"));
+  });
+});
