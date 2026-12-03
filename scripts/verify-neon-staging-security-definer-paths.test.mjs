@@ -10,6 +10,7 @@ function fakePool(overrides = {}) {
     runtime_elevated_role_count: 0,
     runtime_owner_membership_count: 0,
     runtime_elevated_attribute_membership_count: 0,
+    runtime_admin_option_membership_count: 0,
     unsafe_search_path_count: 0,
     public_execute_count: 0,
     unexpected_owner_count: 0,
@@ -40,6 +41,8 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /WHERE memberships\.can_set/);
           assert.match(String(sql), /runtime_owner_membership_count/);
           assert.match(String(sql), /runtime_elevated_attribute_membership_count/);
+          assert.match(String(sql), /runtime_admin_option_membership_count/);
+          assert.match(String(sql), /grants\.admin_option/);
           return { rows: [row] };
         },
         release() { state.released = true; }
@@ -119,4 +122,11 @@ test("rejects SET ROLE access to elevated PostgreSQL role attributes", async () 
   await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
     pool: fakePool({ runtime_elevated_attribute_membership_count: 1 })
   }), /noSettableElevatedRoleMembership/);
+});
+
+
+test("rejects SET ROLE paths that carry ADMIN OPTION over the owner or an elevated role", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_admin_option_membership_count: 1 })
+  }), /noDelegatedPrivilegedRoleAdministration/);
 });
