@@ -55,6 +55,21 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
               OR inherited.rolcreaterole
             )
         ) AS runtime_elevated_attribute_membership_count,
+        (SELECT count(DISTINCT memberships.runtime_role_oid)::integer
+          FROM role_memberships memberships
+          JOIN pg_auth_members grants
+            ON grants.member = memberships.member_role_oid
+           AND grants.admin_option
+          JOIN pg_roles target ON target.oid = grants.roleid
+          WHERE memberships.can_set
+            AND (
+              target.rolname = 'executive_visuals_owner'
+              OR target.rolsuper
+              OR target.rolbypassrls
+              OR target.rolcreatedb
+              OR target.rolcreaterole
+            )
+        ) AS runtime_admin_option_membership_count,
         (SELECT count(*)::integer FROM privileged p
           WHERE NOT EXISTS (
             SELECT 1
