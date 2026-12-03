@@ -3,6 +3,7 @@ import { sha256Blob } from "../core/streaming-sha256.ts";
 
 export type NeonWorkflowUploadIntent={
  assetId:string;
+ method:"PUT";
  uploadUrl:string;
  headers:Record<string,string>;
  expiresAt?:string;
@@ -68,7 +69,7 @@ export async function uploadNeonWorkflowFile({
   if(!intent||!UUID.test(String(intent.assetId||"")))
    throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid receipt.");
   assetId=intent.assetId;
-  if(typeof intent.uploadUrl!=="string"||!/^https:\/\//i.test(intent.uploadUrl)||!intent.headers||typeof intent.headers!=="object"||
+  if(intent.method!=="PUT"||typeof intent.uploadUrl!=="string"||!/^https:\/\//i.test(intent.uploadUrl)||!intent.headers||typeof intent.headers!=="object"||
      Object.keys(intent.headers).length!==SIGNED_UPLOAD_HEADERS.length||
      SIGNED_UPLOAD_HEADERS.some(name=>typeof intent.headers[name]!=="string"||intent.headers[name].length>2048)||
      Object.keys(intent.headers).some(name=>!SIGNED_UPLOAD_HEADERS.includes(name as typeof SIGNED_UPLOAD_HEADERS[number]))||
