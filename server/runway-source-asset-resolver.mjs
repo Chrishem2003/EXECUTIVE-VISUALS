@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -133,6 +134,12 @@ export function createRunwaySourceAssetResolver({
     const bytes = Buffer.concat(chunks, totalBytes);
     if (bytes.length !== asset.size || bytes.length > maxBytes) {
       throw fail("Private source asset size does not match its stored record.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
+    }
+    if (typeof asset.sha256 === "string" && /^[a-f0-9]{64}$/i.test(asset.sha256)) {
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      if (digest !== asset.sha256.toLowerCase()) {
+        throw fail("Private source asset SHA-256 does not match its stored record.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
+      }
     }
     return { asset, bytes, url: url.toString() };
   }
