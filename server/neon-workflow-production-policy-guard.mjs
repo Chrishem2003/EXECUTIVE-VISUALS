@@ -14,7 +14,8 @@ function modalityFor(node,estimate){
  const kind=String(node?.kind||node?.type||node?.nodeType||node?.capability||"").toLowerCase();
  if(/(^|[._-])video([._-]|$)/.test(kind))return "video";
  if(/(^|[._-])image([._-]|$)/.test(kind))return "image";
- if(/(^|[._-])audio([._-]|$)/.test(kind))return "audio";
+ if(/(^|[._-])audio([._-]|$)/.test(kind)||/(^|[._-])voice([._-]|$)/.test(kind))return "audio";
+ if(kind==="media.upscale")return "image";
  return null;
 }
 
