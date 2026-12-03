@@ -57,7 +57,7 @@ test("quotes every billable provider node against a matching explicit approval a
 });
 
 test("persists verified rate-card source and cost evidence inside the immutable quote hash",async()=>{
- const evidence={rateCardVersion:"2026-12-02.1",sourceType:"provider_pricing",verificationStatus:"source_linked",
+ const evidence={rateCardVersion:"2026-12-02.1",billingUnit:"video_second",sourceType:"provider_pricing",verificationStatus:"source_linked",
   sourceReference:"Official provider pricing",sourceUrl:"https://dev.runway.com/pricing",
   sourceCheckedAt:"2026-12-02T10:00:00.000Z",sourceFingerprint:"a".repeat(64),
   effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,currency:"USD",
