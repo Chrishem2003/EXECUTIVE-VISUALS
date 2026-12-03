@@ -70,6 +70,7 @@ const KINDS = new Set<RevisionArtifactKind>([
   "render", "delivery", "review", "approval", "other"
 ]);
 const cleanId = (value: unknown): string => typeof value === "string" ? value.trim() : "";
+const validId = (value: string): boolean => Boolean(value) && value.length <= 160 && !/[\\u0000-\\u001f\\u007f]/.test(value);
 const cleanText = (value: unknown): string => typeof value === "string"
   ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
   : "";
@@ -108,7 +109,7 @@ export function buildRevisionImpactGraph(input: {
   }
   if (!request || typeof request !== "object") throw new TypeError("A revision request is required.");
   const requestId = cleanId(request.requestId);
-  if (!requestId || requestId.length > 160) throw new Error("A bounded stable revision request ID is required.");
+  if (!validId(requestId)) throw new Error("A bounded stable revision request ID is required.");
   if (!Number.isSafeInteger(request.sourceRevision) || request.sourceRevision < 1) {
     throw new Error("A positive source revision is required.");
   }
@@ -128,7 +129,7 @@ export function buildRevisionImpactGraph(input: {
   for (const artifact of artifacts) {
     if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) throw new TypeError("Every revision artifact must be an object.");
     const id = cleanId(artifact.id);
-    if (!id || id.length > 160) throw new Error("Every revision artifact needs a bounded stable ID.");
+    if (!validId(id)) throw new Error("Every revision artifact needs a bounded stable ID.");
     if (byId.has(id)) throw new Error("Revision artifact IDs must be unique.");
     if (!KINDS.has(artifact.kind)) throw new Error("Unsupported revision artifact kind: " + String(artifact.kind));
     const dependencies = artifact.dependsOn ?? [];
@@ -136,7 +137,7 @@ export function buildRevisionImpactGraph(input: {
       throw new RangeError("Each artifact may have at most 100 dependencies.");
     }
     const normalizedDependencies = dependencies.map(cleanId);
-    if (normalizedDependencies.some(value => !value || value.length > 160)) throw new Error("Dependency IDs must be non-empty and bounded.");
+    if (normalizedDependencies.some(value => !validId(value))) throw new Error("Dependency IDs must be non-empty and bounded.");
     if (new Set(normalizedDependencies).size !== normalizedDependencies.length) throw new Error("Artifact dependencies must be unique.");
     edgeCount += normalizedDependencies.length;
     byId.set(id, { ...artifact, id, dependsOn: normalizedDependencies });
@@ -150,7 +151,7 @@ export function buildRevisionImpactGraph(input: {
   assertAcyclic(byId);
 
   const changedIds = [...new Set(request.changedArtifactIds.map(cleanId))].sort();
-  if (changedIds.some(id => !id || id.length > 160 || !byId.has(id))) {
+  if (changedIds.some(id => !validId(id) || !byId.has(id))) {
     throw Object.assign(new Error("Every changed artifact must resolve in the source revision."), { code: "REVISION_CHANGED_ARTIFACT_NOT_FOUND" });
   }
 
@@ -183,7 +184,7 @@ export function buildRevisionImpactGraph(input: {
     }
   }
 
-  const nodes: RevisionImpactNode[] = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id)).map(artifact => {
+  const nodes: RevisionImpactNode[] = [...byId.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(artifact => {
     const path = impactPaths.get(artifact.id);
     const impact: RevisionImpact = !path ? "unaffected" : changedIds.includes(artifact.id) ? "directly_changed" : "dependent";
     let strategy: RevisionStrategy = "preserve";
