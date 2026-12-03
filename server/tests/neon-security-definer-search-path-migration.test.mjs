@@ -8,14 +8,16 @@ const integration = await readFile(new URL("./neon-security-definer-search-path-
 test("migration appends pg_temp last only to SECURITY DEFINER routines using the affected trusted path", () => {
   assert.match(migration, /p\.prosecdef/);
   assert.match(migration, /search_path=pg_catalog, executive_visuals/);
-  assert.match(migration, /ALTER FUNCTION %s SET search_path TO pg_catalog, executive_visuals, pg_temp/i);
+  assert.match(migration, /search_path=""/);
+  assert.match(migration, /pg_catalog, pg_temp/);
+  assert.match(migration, /ALTER FUNCTION %s SET search_path TO %s/i);
   assert.match(migration, /SECURITY_DEFINER_SEARCH_PATH_MIGRATION_MATCHED_NO_FUNCTIONS/);
 });
 
 test("migration fails atomically if any SECURITY DEFINER routine remains without a safe explicit path", () => {
   assert.match(migration, /SECURITY_DEFINER_SEARCH_PATH_REMAINS_UNSAFE/);
   assert.match(migration, /right\(cfg, 7\) = 'pg_temp'/);
-  assert.match(migration, /cfg = 'search_path='/);
+  assert.doesNotMatch(migration, /cfg = 'search_path='/);
 });
 
 test("PostgreSQL integration verifies every privileged routine, PUBLIC execute, and owner identity", () => {
