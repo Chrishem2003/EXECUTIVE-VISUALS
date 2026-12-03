@@ -101,8 +101,10 @@ export function createNeonWorkflowAssetUploadService({
    requiredId(assetId,"Asset ID");
    const cancellation=await assets.cancelUpload({assetId,ownerId:actorId,projectId});
    if(!cancellation.cancelled)return Object.freeze({assetId,removed:false,state:cancellation.state});
-   await storage.remove(cancellation.objectPath);
-   return Object.freeze({assetId,removed:true,cleanupPending:true,state:"cancelled"});
+   // Cancellation only creates a durable cleanup intent. The lease-fenced
+   // worker owns object deletion and completion acknowledgement so API and
+   // worker processes can never race to delete the same object.
+   return Object.freeze({assetId,removed:false,cleanupPending:true,state:"cancelled"});
   }
  });
 }
