@@ -45,3 +45,10 @@ test("validates explicit source metadata, frame rates, dates and operation-speci
  assert.throws(()=>planVideoFinishingWorkflow({...base,steps:["hdr","hdr"]}),e=>e.code==="VIDEO_FINISHING_PLAN_INVALID");
  assert.throws(()=>planVideoFinishingWorkflow({...base,steps:["upscale"]}),e=>e.code==="VIDEO_FINISHING_PLAN_INVALID");
 });
+
+test("supports five-minute frame-rate-only plans without widening upscale or HDR limits",()=>{
+ const result=planVideoFinishingWorkflow({...base,sourceDurationSeconds:120,steps:["frame_rate"],targetFrameRate:60});
+ assert.equal(result.steps.length,1);
+ assert.equal(result.steps[0].providerEstimate.model,"enhance_frame_rate");
+ assert.throws(()=>planVideoFinishingWorkflow({...base,sourceDurationSeconds:31,steps:["upscale"],resolution:"4k"}),e=>e.code==="VIDEO_FINISHING_PLAN_INVALID");
+});
