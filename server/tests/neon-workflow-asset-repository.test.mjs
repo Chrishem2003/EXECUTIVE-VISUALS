@@ -145,3 +145,17 @@ test("lists ready workflow assets only within the requested owner and project",a
  assert.match(call.sql,/list_workflow_assets_v1/);
  assert.deepEqual(call.values,[ownerId,projectId,20]);
 });
+
+
+test("keeps the asset registry ready but disables cleanup worker readiness while direct upload-intent reads remain granted",async()=>{
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{
+  table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,
+  complete_upload_ready:true,cancel_upload_ready:true,claim_cleanup_ready:true,complete_cleanup_ready:true,
+  retry_cleanup_ready:true,list_assets_ready:true,cleanup_worker_privileges_ready:true,
+  cleanup_worker_table_access:true
+ }]};}}});
+ const readiness=await repository.checkReadiness();
+ assert.equal(readiness.ready,true);
+ assert.equal(readiness.schemaReady,true);
+ assert.equal(readiness.cleanupWorkerReady,false);
+});
