@@ -100,6 +100,33 @@ test("composes the workflow financial quote service from an explicit estimator a
  await runtime.close();
 });
  
+test("composes provider-node quoting from a source-backed rate-card resolver",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,approval_resolver_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,
+  quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
+  workflowDescribeProviderNode:async()=>({provider:"runway",model:"seedance2_5",currency:"USD",
+   request:{model:"seedance2_5",duration:5},usage:{outputVideoSeconds:5}}),
+  workflowProviderRateCardResolver:async()=>({provider:"runway",model:"seedance2_5",currency:"USD",
+   rateCardVersion:"2026-12-03.1",videoSecondMinor:68,effectiveFrom:"2026-12-01T00:00:00.000Z",
+   sourceType:"provider_pricing",sourceReference:"Official pricing",sourceUrl:"https://dev.runway.com/pricing",
+   sourceCheckedAt:new Date().toISOString(),sourceFingerprint:"a".repeat(64),verificationStatus:"source_linked",
+   pricingDimensions:{minGenerationMinor:80}})
+ });
+ assert.equal(typeof runtime.workflowProviderCostEstimator,"function");
+ assert.equal(typeof runtime.workflowQuoteService,"function");
+ const estimate=await runtime.workflowProviderCostEstimator({nodeId:"video"});
+ assert.equal(estimate.estimatedAmount,"3.400000");
+ assert.equal(estimate.pricingEvidence.rateCardVersion,"2026-12-03.1");
+ await runtime.close();
+});
+ 
 test("Neon runtime is opt-in and refuses an unapproved branch name", async () => {
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_RUNTIME_ENABLED: "false" }, pool: { query() {} } }), /disabled/);
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_BRANCH_NAME: "production" }, pool: { query() {} } }), /explicitly named/);
