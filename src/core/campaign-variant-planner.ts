@@ -86,3 +86,9 @@ export function readCampaignVariantPlan(metadata: unknown): CampaignVariantPlan|
     return compileCampaignVariantPlan(plan.brief,{createdAt:plan.createdAt,idFactory:(channel,index)=>plan.variants?.[index]?.id||"campaign-"+channel+"-"+index,requiredDisclosures:plan.variants?.[0]?.requiredDisclosures||[],prohibitedClaims:plan.variants?.[0]?.prohibitedClaimsToCheck||[]});
   } catch { return null; }
 }
+
+export function markCampaignVariantPlanReviewed(metadata: CampaignMetadata, reviewedAt = new Date().toISOString()): CampaignMetadata {
+  if (!isRecord(metadata) || !readCampaignVariantPlan(metadata)) throw new Error("Create a valid campaign variant plan before recording its review.");
+  if (!Number.isFinite(Date.parse(reviewedAt))) throw new Error("Campaign review time must be a valid timestamp.");
+  return { ...metadata, campaignVariantReview: { status: "reviewed", reviewedAt: new Date(reviewedAt).toISOString() } };
+}
