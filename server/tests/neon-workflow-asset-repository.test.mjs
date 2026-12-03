@@ -131,3 +131,17 @@ test("completes and retries cleanup only through lease-token RPCs",async()=>{
  assert.match(calls[1].sql,/retry_workflow_asset_upload_cleanup_v1/);
  assert.deepEqual(calls[1].values,[assetId,workerId,leaseToken,"STORAGETIMEOUT"]);
 });
+
+test("lists ready workflow assets only within the requested owner and project",async()=>{
+ let call;
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  call={sql,values};return{rows:[{asset_id:assetId,media_type:"image/png",byte_size:12,sha256,original_name:"source.png",
+   metadata:{source:"editor"},state:"ready",created_at:"2026-12-03T12:00:00Z",updated_at:"2026-12-03T12:00:00Z"}]};
+ }}});
+ const rows=await repository.list({ownerId,projectId,limit:20});
+ assert.deepEqual(rows,[{id:assetId,ownerId,projectId,mediaType:"image/png",byteSize:12,sha256,
+  originalName:"source.png",metadata:{source:"editor"},state:"ready",
+  createdAt:"2026-12-03T12:00:00Z",updatedAt:"2026-12-03T12:00:00Z"}]);
+ assert.match(call.sql,/list_workflow_assets_v1/);
+ assert.deepEqual(call.values,[ownerId,projectId,20]);
+});
