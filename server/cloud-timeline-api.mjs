@@ -18,6 +18,7 @@ import { createCloudReviewRepository } from "./cloud-reviews.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { buildRevisionImpactGraph } from "../src/core/revision-impact-graph.ts";
+import { planVideoFinishingForCloudAsset } from "./video-finishing-source-planner.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
@@ -286,6 +287,18 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
      usedBytes:snapshot.ownerBytes,assetCount:snapshot.ownerAssetCount,
      limitBytes:snapshot.maxOwnerBytes,remainingBytes:snapshot.remainingOwnerBytes
     }});
+   }
+   const finishingPlanMatch=path.match(/^\\/api\\/cloud\\/assets\\/([0-9a-f-]+)\\/finishing-plan$/i);
+   if(finishingPlanMatch&&method==="POST"){
+    const assetId=finishingPlanMatch[1],projectId=String(body.projectId||"");
+    if(!safeId(assetId)||!safeId(projectId))return response(400,{error:{code:"VIDEO_FINISHING_SOURCE_SCOPE_INVALID",message:"A valid project and source asset are required."}});
+    const asset=await service.assets.get({ownerId,assetId});
+    if(!asset||asset.projectId!==projectId)return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Source video not found in this project."}});
+    const plan=planVideoFinishingForCloudAsset({
+     asset,ownerId,projectId,steps:body.steps,resolution:body.resolution,
+     targetFrameRate:body.targetFrameRate,maxEstimatedUsd:body.maxEstimatedUsd??100
+    });
+    return response(200,{plan});
    }
    if(path==="/api/cloud/assets"&&method==="GET"){
     const assets=await service.assets.list({ownerId,projectId:query.projectId||null,limit:Number(query.limit)||50,offset:Number(query.offset)||0});
@@ -903,6 +916,8 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    if(error.code==="CLOUD_PROJECT_REVISION_CONFLICT")return response(409,{error:{code:"REVISION_CONFLICT",message:"Project changed since it was loaded. Refresh and retry."}});
    if(error.code==="CLOUD_ASSET_STORAGE_QUOTA_CONFIG_MISSING"||error.code==="CLOUD_ASSET_STORAGE_USAGE_INVALID")return response(503,{error:{code:"CLOUD_ASSET_QUOTA_UNAVAILABLE",message:"Private media storage quota is not ready."}});
    if(error.code==="CLOUD_ASSET_NOT_FOUND")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Asset not found."}});
+   if(error.code==="VIDEO_FINISHING_SOURCE_SCOPE_INVALID"||error.code==="VIDEO_FINISHING_SOURCE_INVALID"||error.code==="VIDEO_FINISHING_SOURCE_NOT_PROBED")return response(422,{error:{code:error.code,message:String(error.message||"Source asset is not ready for finishing.").slice(0,300)}});
+   if(error.code==="VIDEO_FINISHING_SOURCE_UNSUPPORTED"||error.code==="VIDEO_FINISHING_SOURCE_DYNAMIC_RANGE_UNKNOWN"||error.code==="VIDEO_FINISHING_PLAN_INVALID")return response(422,{error:{code:error.code,message:String(error.message||"Finishing plan is not supported for this source.").slice(0,300)}});
    if(error.code==="CLOUD_TIMELINE_NOT_FOUND")return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
    if(error.code==="CLOUD_ASSET_ACCESS_DENIED")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Asset not found."}});
    if(error.code==="CLOUD_TIMELINE_ACCESS_DENIED")return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
