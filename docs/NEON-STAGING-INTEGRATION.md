@@ -19,6 +19,14 @@ The connected isolated Neon project was rechecked against the live branch and da
 
 **Still not proven by this migration batch:** a real private-storage browser upload/download round-trip, tenant-isolation acceptance against actual storage, and live cleanup worker operation. Schema presence and unit/integration CI are not substitutes for those acceptance tests.
 
+**Render staging deployment discovery (read-only, 3 December 2026):**
+
+- The existing `executive-visuals-cloud-staging` resource is a Free **web service**, not a background worker. It is configured to follow `feat/batch-178-179-staging-integration-2026-11-30`, has auto-deploy disabled, and its latest live deployment is commit `240459efea2e78a006f6332402ba5d322d593dd1` from 30 November.
+- The Render workspace contains no dedicated Executive Visuals background-worker service and no Render Postgres instance. The current Free staging API process starts with `node server/index.mjs`; recent logs show the SQLite experimental warning and periodic SIGTERM after Free-service idle periods. The current health-response code on that deployed branch reports `database: sqlite` and `storage: local-disk`.
+- No worker startup log was found for the staging service. The optional embedded Neon worker exists in code but remains disabled by default and requires the explicit in-process/runtime/dispatch gates plus separate worker database and private-storage credentials.
+- The production `EXECUTIVE-VISUALS` service remains on `main` with auto-deploy enabled. No production service settings, environment variables or deployments were changed during this work.
+
+Do not enable the Neon runtime or worker release gates merely because migrations are present. First complete migration 0024 after approval, pass the private-storage acceptance workflow, align the Render staging branch with the verified staging integration commit, and configure the staging API and worker identities through Render's Environment page. Keep the release-ready flag false until worker startup, lease recovery and a controlled private-output round-trip have been observed.
 **Safety record:** only the approved isolated `staging` branch was changed by migrations `0014`–`0023`. No production database, Render deployment, production secrets, paid resource, bucket, or storage credential was changed. The backup branch was created before the migrations and has no compute endpoint.
 
 **Migration runner compatibility:** the runner previously used `executive_visuals_meta.schema_migrations`, while this branch had only the legacy `executive_visuals.schema_migrations` table. Batch 268 adds guarded adoption that requires a contiguous prefix, exact Git blob hashes, valid timestamps and no canonical-ledger conflicts. The verified legacy history was adopted before migrations 0014–0023 were executed.
