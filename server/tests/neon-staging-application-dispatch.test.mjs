@@ -125,6 +125,7 @@ test("returns owner-authorized shot completion and private asset receipts withou
  assert.equal(result.body.shots[0].providerTaskId,"provider-task-0");
  assert.equal(result.body.shots[0].costEvidenceReference,"receipt-0");
  assert.equal(result.body.readOnly,true);
+ assert.equal("providerRequestsSubmitted" in result.body,false);
  assert.ok(f.calls.some(x=>x[0]==="getApproval"));
 });
 test("denies shot receipt reads without project read access",async()=>{
