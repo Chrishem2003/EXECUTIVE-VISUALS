@@ -29,8 +29,8 @@ function parseCsvGrid(csv:string):string[][] {
     }
     if(afterQuote){
       if(char===","){row.push(field);field="";afterQuote=false;continue;}
-      if(char==="\\n"||char==="\\r"){row.push(field);field="";if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];afterQuote=false;if(char==="\\r"&&csv[index+1]==="\\n")index++;if(rows.length>CAMPAIGN_PERFORMANCE_CSV_MAX_ROWS+1)throw new Error("CSV contains more than 500 performance rows.");continue;}
-      if(char===" "||char==="\\t")continue;
+      if(char==="\n"||char==="\r"){row.push(field);field="";if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];afterQuote=false;if(char==="\r"&&csv[index+1]==="\n")index++;if(rows.length>CAMPAIGN_PERFORMANCE_CSV_MAX_ROWS+1)throw new Error("CSV contains more than 500 performance rows.");continue;}
+      if(char===" "||char==="\t")continue;
       throw new Error("CSV contains characters after a closing quote.");
     }
     if(char==='"'){
