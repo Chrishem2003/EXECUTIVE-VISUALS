@@ -947,6 +947,7 @@ async function saveCampaignVariantPlanFromForm(form:HTMLFormElement){
  const data=new FormData(form),channels=data.getAll("channels").map(value=>String(value) as CampaignVariantChannelId);
  const brief={campaignName:String(data.get("campaignName")||""),product:String(data.get("product")||""),audience:String(data.get("audience")||""),objective:String(data.get("objective")||"consideration") as "awareness"|"consideration"|"conversion"|"retention",keyBenefit:String(data.get("keyBenefit")||""),offer:String(data.get("offer")||""),callToAction:String(data.get("callToAction")||""),approvedClaim:String(data.get("approvedClaim")||""),evidenceNote:String(data.get("evidenceNote")||""),channels};
  const kit=readCampaignBrandKit(state.timeline.metadata);
+ if(brief.approvedClaim&&kit&&!kit.approvedClaims.some(item=>item.claim.toLowerCase()===brief.approvedClaim.trim().toLowerCase()))throw new Error("This claim is not in the saved brand kit approved-claims register. Add its evidence to the brand kit or choose an approved claim.");
  const plan=compileCampaignVariantPlan(brief,{requiredDisclosures:kit?.requiredDisclosures||[],prohibitedClaims:kit?.prohibitedClaims||[]});
  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory;
  try{
