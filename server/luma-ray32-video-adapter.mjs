@@ -101,19 +101,20 @@ function validateInput(input) {
               !Array.isArray(input.editKeyframeIndexes) || input.editKeyframeIndexes.length !== input.editKeyframes.length) {
             throw fail("Ray 3.2 edit keyframes require 1–64 images and an equal number of source-frame indexes.", "LUMA_VIDEO_INPUT_INVALID");
           }
-          const maxFrame = durationSeconds * 24;
           const indexes = new Set();
+          const sourceFrameCount = input.sourceFrameCount;
+          if (sourceFrameCount !== undefined && (!Number.isSafeInteger(sourceFrameCount) || sourceFrameCount < 1)) {
+            throw fail("Ray 3.2 edit source frame count must be a verified positive integer.", "LUMA_VIDEO_INPUT_INVALID");
+          }
           const keyframes = input.editKeyframes.map((frame, index) => safeImageRef(frame, "edit keyframe " + (index + 1)));
           const keyframeIndexes = input.editKeyframeIndexes.map(value => {
-            if (!Number.isSafeInteger(value) || value < 0 || value > maxFrame || indexes.has(value)) {
-              throw fail("Ray 3.2 edit keyframe indexes must be unique source-frame positions within the source duration.", "LUMA_VIDEO_INPUT_INVALID");
+            if (!Number.isSafeInteger(value) || value < 0 || indexes.has(value) ||
+                (sourceFrameCount !== undefined && value >= sourceFrameCount)) {
+              throw fail("Ray 3.2 edit keyframe indexes must be unique, non-negative source-frame positions within the verified source video.", "LUMA_VIDEO_INPUT_INVALID");
             }
             indexes.add(value);
             return value;
           });
-          if (keyframeIndexes.some((value, index) => index > 0 && value <= keyframeIndexes[index - 1])) {
-            throw fail("Ray 3.2 edit keyframe indexes must be strictly increasing.", "LUMA_VIDEO_INPUT_INVALID");
-          }
           payload.video.edit = { strength, keyframes, keyframe_indexes: keyframeIndexes };
         } else {
           if (input.editKeyframes !== undefined || input.editKeyframeIndexes !== undefined) {
