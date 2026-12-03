@@ -261,15 +261,29 @@ export function createNeonObjectStorage({
       return { bucket: bucketName, path, size: file.size, sha256: file.sha256, contentType };
     },
 
-    async createSignedUploadUrl(path, contentType, expiresIn = 300) {
+    async createSignedUploadUrl(path, contentType, expiresIn = 300, metadata = {}) {
       const safePath = objectPath(path);
       if (!MIME_TYPES.has(contentType)) throw new Error("Unsupported Neon media content type.");
       if (!Number.isInteger(expiresIn) || expiresIn < 30 || expiresIn > 900) {
         throw new Error("Neon upload URL expiry must be between 30 and 900 seconds.");
       }
+      if (!metadata || !UUID.test(String(metadata.ownerId || "")) || !UUID.test(String(metadata.projectId || "")) ||
+          !UUID.test(String(metadata.assetId || "")) || !Number.isSafeInteger(metadata.expectedSize) ||
+          metadata.expectedSize < 1 || metadata.expectedSize > maxBytes) {
+        throw new Error("Neon upload metadata must bind owner, project, asset and expected size.");
+      }
+      const signedHeadersMap = new Map([
+        ["content-type", contentType.trim()],
+        ["host", host],
+        ["if-none-match", "*"],
+        ["x-amz-meta-asset-id", metadata.assetId],
+        ["x-amz-meta-expected-size", String(metadata.expectedSize)],
+        ["x-amz-meta-owner-id", metadata.ownerId],
+        ["x-amz-meta-project-id", metadata.projectId]
+      ]);
+      const signedHeaderNames = [...signedHeadersMap.keys()].sort().join(";");
       const { amzDate, date } = timestamp();
       const scope = date + "/" + signingRegion + "/s3/aws4_request";
-      const signedHeaderNames = "content-type;host;if-none-match";
       const query = new Map([
         ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
         ["X-Amz-Credential", keyId + "/" + scope],
@@ -277,7 +291,7 @@ export function createNeonObjectStorage({
         ["X-Amz-Expires", String(expiresIn)],
         ["X-Amz-SignedHeaders", signedHeaderNames]
       ]);
-      const canonicalHeaders = "content-type:" + contentType.trim() + "\n" + "host:" + host + "\n" + "if-none-match:*\n";
+      const canonicalHeaders = [...signedHeadersMap.keys()].sort().map(name => name + ":" + signedHeadersMap.get(name) + "\n").join("");
       const canonicalRequest = [
         "PUT", safePath, canonicalQuery(query), canonicalHeaders, signedHeaderNames, "UNSIGNED-PAYLOAD"
       ].join("\n");
@@ -314,7 +328,7 @@ export function createNeonObjectStorage({
       return base + safePath + "?" + canonicalQuery(query);
     },
 
-    async verifyObject(path, { expectedSize, expectedSha256, contentType } = {}) {
+    async verifyObject(path, { expectedSize, expectedSha256, contentType, expectedMetadata = {} } = {}) {
       const safePath = objectPath(path);
       if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes) {
         throw new Error("Neon object verification size is invalid.");
@@ -332,6 +346,13 @@ export function createNeonObjectStorage({
       }
       if (contentType && actualType !== contentType) {
         throw Object.assign(new Error("Neon object media type does not match the upload reservation."), { code: "NEON_OBJECT_MEDIA_TYPE_MISMATCH" });
+      }
+      if (expectedMetadata && typeof expectedMetadata === "object") {
+        for (const [name, value] of Object.entries(expectedMetadata)) {
+          if (!["ownerId","projectId","assetId","expectedSize"].includes(name) || response.headers?.get?.("x-amz-meta-" + name.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase())) !== String(value)) {
+            throw Object.assign(new Error("Neon object upload metadata does not match its authorized reservation."), { code: "NEON_OBJECT_METADATA_MISMATCH" });
+          }
+        }
       }
       const digest = createHash("sha256");
       const prefix = [];
