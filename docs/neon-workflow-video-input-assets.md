@@ -27,3 +27,8 @@ The provider registry is constructed before the Neon staging runtime, so the wor
 ## Verification
 
 Run `npm run verify:neon-postgres`. The suite covers source repository mapping, private URL signing, fallback behavior, lazy worker binding, project-scope propagation and checksum mismatch rejection.
+
+
+## Workflow editor integration
+
+The workflow editor merges the Neon workflow asset list into the Runway Model Router source-video and first-frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models and Luma are intentionally left on their existing cloud-media asset contract until their own provider adapters are wired to the Neon workflow repository. This avoids presenting an asset choice that the selected provider path cannot resolve.
