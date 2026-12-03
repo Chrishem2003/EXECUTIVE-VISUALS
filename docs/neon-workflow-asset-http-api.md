@@ -32,6 +32,6 @@ The list RPC is a narrow SECURITY DEFINER function. It filters by owner and proj
 
 - Cancellation leaves a durable cleanup intent. The lease-fenced worker performs idempotent private-object deletion and records completion/retry state.
 - Signed upload/download URLs are bearer capabilities; do not log or persist them in audit events.
-- Audit events record the asset ID, project ID, media type, byte size and cancellation cleanup status, never the signed URL.
+- Audit events record upload reservation, verified completion, cancellation and private download-URL issuance. They include the asset ID, project ID, media type, byte size, cleanup status and download-link TTL where applicable, never the signed URL.
 - The route adapter fails closed with 503 when the Neon workflow asset service is unavailable.
 - Migrations 0021, 0022 and 0023 must be applied in order to the isolated staging database before the complete feature can become ready.
