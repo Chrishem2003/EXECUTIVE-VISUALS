@@ -73,14 +73,14 @@ test("issues a short-lived download URL only after project read authorization an
 
 test("aborts an abandoned upload only within the authorized owner/project namespace",async()=>{
  const f=fixture();
- assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId,originalName:name}),{assetId,removed:true});
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:true});
  assert.deepEqual(f.calls[1],["cancel",{assetId,ownerId:actorId,projectId}]);
  assert.deepEqual(f.calls[2],["remove",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"]);
 });
 
 test("refuses to remove a completed asset during upload cancellation",async()=>{
  const f=fixture({registered:true});
- assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId,originalName:name}),{assetId,removed:false,state:"completed"});
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:false,state:"completed"});
  assert.equal(f.calls.some(x=>x[0]==="remove"),false);
 });
 
