@@ -56,6 +56,38 @@ test("plans frame-anchored normalized edit regions only for explicitly requested
  assert.equal(result.summary.executionAllowed,false);
 });
 
+test("plans temporal region tracks with ordered keyframe samples and explicit interpolation",()=>{
+ const result=planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
+  changeTargets:["wardrobe"],preserveElements:["identity","face","outside-selected-range"],
+  keyframes:[{seconds:1,assetId:"frame-1"},{seconds:3,assetId:"frame-2"},{seconds:6,assetId:"frame-3"}],
+  editRegions:[{id:"moving-jacket",target:"wardrobe",trackKeyframes:[
+   {seconds:1,bounds:{x:0.2,y:0.2,width:0.25,height:0.6}},
+   {seconds:3,bounds:{x:0.3,y:0.2,width:0.25,height:0.6}},
+   {seconds:6,bounds:{x:0.45,y:0.2,width:0.25,height:0.6}}
+  ]}]
+ })]});
+ const track=result.edits[0].editRegions[0];
+ assert.equal(track.trackingMode,"keyframe-track");
+ assert.equal(track.interpolation,"linear-normalized");
+ assert.deepEqual(track.trackKeyframes.map(frame=>frame.seconds),[1,3,6]);
+ assert.equal(track.outsideRegionPolicy,"preserve");
+});
+
+test("rejects incomplete, unordered, unanchored and mixed static/temporal region tracks",()=>{
+ const base={changeTargets:["wardrobe"],preserveElements:["identity"],keyframes:[{seconds:1,assetId:"frame-1"},{seconds:3,assetId:"frame-2"}]};
+ const sampleA={seconds:1,bounds:{x:0.1,y:0.1,width:0.4,height:0.5}};
+ const sampleB={seconds:3,bounds:{x:0.2,y:0.1,width:0.4,height:0.5}};
+ const plan=trackKeyframes=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({...base,editRegions:[{id:"track",target:"wardrobe",trackKeyframes}]})]});
+ assert.throws(()=>plan([]),e=>e.code==="VIDEO_EDIT_REGION_TRACK_INVALID");
+ assert.throws(()=>plan([sampleA]),e=>e.code==="VIDEO_EDIT_REGION_TRACK_INVALID");
+ assert.throws(()=>plan([sampleB,sampleA]),e=>e.code==="VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
+ assert.throws(()=>plan([sampleA,{...sampleB,seconds:2}]),e=>e.code==="VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
+ assert.throws(()=>plan([sampleA,sampleB].map(sample=>({...sample,bounds:{...sample.bounds,x:0.9,width:0.3}})),e=>e.code==="VIDEO_EDIT_REGION_BOUNDS_INVALID");
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({...base,editRegions:[{
+  id:"mixed",target:"wardrobe",keyframeSeconds:1,bounds:sampleA.bounds,trackKeyframes:[sampleA,sampleB]
+ }]})]}),e=>e.code==="VIDEO_EDIT_REGION_INVALID");
+});
+
 test("rejects edit regions that are not anchored to a supplied keyframe",()=>{
  assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
   changeTargets:["wardrobe"],preserveElements:["identity"],
