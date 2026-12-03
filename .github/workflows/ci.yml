@@ -66,6 +66,8 @@ jobs:
         run: npm run test:campaign-performance-ledger
       - name: Verify campaign performance CSV import
         run: npm run test:campaign-performance-csv
+      - name: Verify reviewed campaign channel-to-production handoff
+        run: npm run test:campaign-production-handoff
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
