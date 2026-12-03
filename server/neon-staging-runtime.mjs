@@ -11,6 +11,7 @@ import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
 import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
+import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financial-quote-service.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
@@ -37,7 +38,12 @@ export async function createNeonStagingRuntime({
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
   workflowQuoteService = null,
+  workflowQuoteNode = null,
+  workflowQuoteTtlMinutes = 30,
   workflowAuthorizeProjectWrite = null,
+  workflowAuthorizeProjectRead = null,
+  workflowAuthorizeProjectApproval = null,
+  workflowAudit = null,
   workflowSettlementResolver = null,
   workflowWorkerProcessOptions = {}
 } = {}) {
@@ -52,7 +58,13 @@ export async function createNeonStagingRuntime({
     throw new Error("Neon staging database URL must not reuse the Supabase API URL.");
   }
   if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
+  if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
+  if (workflowQuoteService !== null && workflowQuoteNode !== null) throw new Error("Configure either a complete workflow quote service or a workflow node estimator, not both.");
+  if (workflowQuoteNode !== null && typeof quoteCustomerCredits !== "function") throw new Error("Workflow quote node estimators require the server-side customer-credit policy.");
   if (workflowAuthorizeProjectWrite !== null && typeof workflowAuthorizeProjectWrite !== "function") throw new Error("Workflow project authorization must be a function.");
+  if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
+  if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
+  if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
   if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
 
   const pool = suppliedPool || await createNeonPostgresPool({
@@ -73,9 +85,20 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
-    const workflowExecutionApplication = typeof workflowQuoteService === "function" && typeof workflowAuthorizeProjectWrite === "function"
-      ? createNeonWorkflowExecutionApplication({repository:workflowExecutions,quoteWorkflow:workflowQuoteService,
+    const resolvedWorkflowQuoteService = workflowQuoteService || (typeof workflowQuoteNode === "function"
+      ? createNeonWorkflowFinancialQuoteService({
+          quoteNode:workflowQuoteNode,
+          resolveApprovedBudget:workflowExecutions.resolveApprovedBudget,
+          creditsForUsd:({currency,amountMicros})=>quoteCustomerCredits({currency,amountMicros}),
+          quoteTtlMinutes:workflowQuoteTtlMinutes
+        })
+      : null);
+    const workflowExecutionApplication = typeof resolvedWorkflowQuoteService === "function" && typeof workflowAuthorizeProjectWrite === "function"
+      ? createNeonWorkflowExecutionApplication({repository:workflowExecutions,quoteWorkflow:resolvedWorkflowQuoteService,
           authorizeProjectWrite:workflowAuthorizeProjectWrite,
+          authorizeProjectRead:workflowAuthorizeProjectRead||workflowAuthorizeProjectWrite,
+          authorizeProjectApproval:workflowAuthorizeProjectApproval||workflowAuthorizeProjectWrite,
+          audit:workflowAudit||undefined,
           isDispatchReady:async()=> (await checkReadiness()).workflowExecution?.dispatchReady===true})
       : null;
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
@@ -116,7 +139,7 @@ export async function createNeonStagingRuntime({
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
         env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, batch178Repositories, workflowAssets, workflowQuoteService, workflowAuthorizeProjectWrite, workflowSettlementResolver, workflowExecutionApplication
+        videoApprovals, batch178Repositories, workflowAssets, workflowQuoteService:resolvedWorkflowQuoteService, workflowAuthorizeProjectWrite, workflowSettlementResolver, workflowExecutionApplication
       });
     }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
@@ -212,7 +235,7 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
-      workflowQuoteService,
+      workflowQuoteService:resolvedWorkflowQuoteService,
       workflowAuthorizeProjectWrite,
       workflowExecutionApplication,
       workflowSettlementResolver,

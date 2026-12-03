@@ -203,17 +203,18 @@ export function createNeonStagingApplicationDispatch({
     }
   }
 
-  const workflowExecutions=runtime.workflowExecutions
-    ?createNeonWorkflowExecutionApplication({
-      repository:runtime.workflowExecutions,
-      authorizeProjectWrite:({actorId,projectId})=>canActorWriteProject(actorId,projectId),
-      authorizeProjectRead:authorizeProjectRead||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
-      authorizeProjectApproval:authorizeProjectApproval||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
-      quoteWorkflow:runtime.workflowQuoteService,
-      audit,
-      isDispatchReady:async()=> (await runtime.checkReadiness())?.workflowExecution?.dispatchReady===true
-    })
-    :null;
+  const workflowExecutions=runtime.workflowExecutionApplication||
+    (runtime.workflowExecutions&&typeof runtime.workflowQuoteService==="function"
+      ?createNeonWorkflowExecutionApplication({
+        repository:runtime.workflowExecutions,
+        authorizeProjectWrite:({actorId,projectId})=>canActorWriteProject(actorId,projectId),
+        authorizeProjectRead:authorizeProjectRead||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+        authorizeProjectApproval:authorizeProjectApproval||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+        quoteWorkflow:runtime.workflowQuoteService,
+        audit,
+        isDispatchReady:async()=> (await runtime.checkReadiness())?.workflowExecution?.dispatchReady===true
+      })
+      :null);
 
   return Object.freeze({submit,submitWorkflowNode,cancelJob,workflowExecutions});
 }

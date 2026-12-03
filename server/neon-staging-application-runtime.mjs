@@ -34,10 +34,22 @@ export async function createNeonStagingApprovalDispatch({
       ...runtimeOptions,
       env,
       quoteCustomerCredits,
-      workflowAuthorizeProjectWrite:async({ownerId,projectId})=>{
-        if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId,projectId})===true;
-        return await canWriteProject(ownerId,projectId)===true;
+      workflowAuthorizeProjectWrite:async({actorId,ownerId,projectId})=>{
+        const subjectId=actorId||ownerId;
+        if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId:subjectId,projectId})===true;
+        return await canWriteProject(subjectId,projectId)===true;
       },
+      workflowAuthorizeProjectRead:async({actorId,projectId})=>{
+        if(typeof authorizeProjectRead==="function")return await authorizeProjectRead({actorId,projectId})===true;
+        if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId:actorId,projectId})===true;
+        return await canWriteProject(actorId,projectId)===true;
+      },
+      workflowAuthorizeProjectApproval:async({actorId,projectId})=>{
+        if(typeof authorizeProjectApproval==="function")return await authorizeProjectApproval({actorId,projectId})===true;
+        if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId:actorId,projectId})===true;
+        return await canWriteProject(actorId,projectId)===true;
+      },
+      workflowAudit:typeof audit==="function"?audit:null,
       enableVideoApprovals: true
     });
     if(runtime?.backend!=="neon-postgres"||runtime?.branch!==stagingIdentity.branchName){
