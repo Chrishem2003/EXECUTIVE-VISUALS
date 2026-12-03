@@ -15,6 +15,8 @@ Connect the published Production Control Centre policy to the isolated Neon work
 - Database triggers serialize reservations across provider/model routes within the same owner/project/modality and enforce caps for both legacy video jobs and durable workflow reservations.
 - Monthly accounting includes settled provider costs from both cost ledgers plus outstanding reserved amounts; active reservations count toward concurrency until settlement or verified release.
 - Adds an explicit `NEON_WORKFLOW_REQUIRE_PRODUCTION_POLICY=true` runtime gate. The flag requires a trusted exact-policy resolver; custom quote services cannot bypass the guard.
+- The workflow workspace now lists published Production Control Centre policies and pins an exact policy ID/version into the saved workflow graph, which becomes part of the immutable execution snapshot.
+- The authenticated Neon staging application wrapper resolves that selection against the existing SQLite policy registry when the mandatory gate is enabled; it does not accept policy content from the browser.
 - Adds tests for route restrictions, modality disablement, per-generation caps, owner/version scope, runtime fail-closed behavior, and migration contracts.
 
 ## Enforcement details
