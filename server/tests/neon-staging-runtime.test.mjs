@@ -101,12 +101,14 @@ test("keeps asset upload readiness blocked until hosted conditional PUT semantic
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
+ const storage={endpoint:"https://private.example",bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
   async createSignedUploadUrl(){return"https://private.example/upload";},async createSignedUrl(){return"https://private.example/download";},
   async verifyObject(){return{};},async remove(){return true;}};
  const runtime=await createNeonStagingRuntime({env:{...env,NEON_STORAGE_CORS_ORIGIN:stagingOrigin,
   NEON_WORKFLOW_ASSET_ACCEPTANCE_RECEIPT:acceptanceReceipt({conditionalPutVerified:false})},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
  const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.assetAcceptance.valid,true);
+ assert.equal(status.workflowExecution.assetDownloadReady,true);
  assert.equal(status.workflowExecution.assetUploadReady,false);
  assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_CONDITIONAL_PUT_NOT_VERIFIED");
  await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
