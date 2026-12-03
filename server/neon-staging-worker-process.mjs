@@ -146,7 +146,6 @@ export async function startNeonStagingWorkerProcess({
     }
     runtime = await createRuntime({
       env: workerEnv, Pool, pool: providerDatabasePool || undefined, storage: provider.storage, includeStorage: true,
-      enableVideoApprovals: true,
       createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
         ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
         : null,
