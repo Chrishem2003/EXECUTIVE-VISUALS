@@ -134,6 +134,7 @@ export function createNeonStagingProviderAdapters({
   });
   const ingestOutputs = args => outputIngestor.ingest(args);
   const adapters = [];
+  let lumaFileRepository = null;
   const sourceResolver = runwayRouterRequested
     ? createRunwaySourceAssetResolver({
         assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
@@ -217,7 +218,7 @@ export function createNeonStagingProviderAdapters({
       throw new Error("Luma registration requires a compatible Ray 3.2 client.");
     }
     let lumaPrepareInput = providerDependencies.lumaPrepareInput;
-    let lumaFileRepository = providerDependencies.lumaFileRepository || null;
+    lumaFileRepository = providerDependencies.lumaFileRepository || null;
     if (!lumaPrepareInput) {
       if (providerDependencies.lumaFileService) {
         lumaPrepareInput = providerDependencies.lumaFileService.resolveInput;
