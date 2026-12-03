@@ -31,6 +31,10 @@ test("frame-rate stage requires the exact planned output rate",()=>{
  assert.ok(rejected.failures.some(item=>item.code==="target_frame_rate_mismatch"));
 });
 
+test("fractional frame-rate aliases match their rational FFprobe representation",()=>{
+ assert.equal(validate("frame_rate",{targetFrameRate:"59_94",model:"enhance_frame_rate"},{fps:"60000/1001"}).accepted,true);
+});
+
 test("HDR stage requires an HDR transfer characteristic and preserves geometry",()=>{
  assert.equal(validate("hdr",{model:"ruby"},{transfer:"smpte2084"}).accepted,true);
  const rejected=validate("hdr",{model:"ruby"},{transfer:"bt709"}); 
