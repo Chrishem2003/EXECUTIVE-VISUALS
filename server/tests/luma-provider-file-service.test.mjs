@@ -144,6 +144,25 @@ test("Luma source-video edit and reframe resolve private project assets before p
  assert.deepEqual(reframed.sourceVideo,{file_id:fileId});
  assert.equal(reframeFixture.calls.create,1);
 });
+test("Luma edit keyframe assets resolve to worker-owned provider file references",async()=>{
+ const f=fixture();
+ const resolved=await f.service.resolveInput({
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
+  sourceVideoAssetId:assetId,editStrength:"flex_2",rightsConfirmed:true,
+  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[0]
+ },{job:{owner_id:ownerId,project_id:projectId}});
+ assert.deepEqual(resolved.editKeyframes,[{file_id:fileId}]);
+ assert.deepEqual(resolved.editKeyframeIndexes,[0]);
+});
+test("Luma edit keyframe indexes are rejected before provider uploads when missing or unordered",async()=>{
+ const f=fixture();
+ await assert.rejects(f.service.resolveInput({
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
+  sourceVideoAssetId:assetId,rightsConfirmed:true,
+  editKeyframeAssetIds:[assetId,"623e4567-e89b-42d3-a456-426614174000"],editKeyframeIndexes:[24,0]
+ },{job:{owner_id:ownerId,project_id:projectId}}),error=>error.code==="LUMA_FILE_INPUT_INVALID");
+ assert.equal(f.calls.create,0);
+});
 test("Luma source-video assets above the provider 200 MB limit are rejected before upload",async()=>{
  const f=fixture({assetSize:200*1024*1024+1});
  await assert.rejects(f.service.resolveInput({
