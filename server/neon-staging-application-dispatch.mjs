@@ -126,6 +126,52 @@ export function createNeonStagingApplicationDispatch({
     }
   }
 
+  async function getApprovalStatus({approvalId,ownerId}={}){
+    if(!UUID.test(String(approvalId||""))||!UUID.test(String(ownerId||""))){
+      return {status:400,body:{error:{code:"VIDEO_APPROVAL_ID_INVALID",message:"A valid approval and authenticated account are required."}}};
+    }
+    const local=db.prepare("SELECT project_id FROM video_generation_approvals WHERE id=? AND owner_id=?").get(approvalId,ownerId);
+    if(!local)return {status:404,body:{error:{code:"VIDEO_APPROVAL_NOT_FOUND",message:"Production approval not found."}}};
+    if(!local.project_id)return {status:422,body:{error:{code:"VIDEO_APPROVAL_PROJECT_REQUIRED",message:"This production approval is not attached to a project."}}};
+    let allowed=false;
+    try{
+      if(typeof authorizeProjectRead==="function")allowed=await authorizeProjectRead({actorId:ownerId,projectId:local.project_id})===true;
+      else if(typeof authorizeProjectWrite==="function")allowed=await authorizeProjectWrite({ownerId,projectId:local.project_id})===true;
+      else allowed=await canWriteProject(ownerId,local.project_id)===true;
+    }catch{}
+    if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or read access required."}}};
+    if(typeof runtime.videoApprovals.approvals.get!=="function"){
+      return {status:503,body:{error:{code:"VIDEO_APPROVAL_STATUS_UNAVAILABLE",message:"Per-shot approval status is not available in this Neon runtime."}}};
+    }
+    try{
+      const approval=await runtime.videoApprovals.approvals.get(approvalId,{ownerId,projectId:local.project_id});
+      if(!approval||approval.id!==approvalId||approval.ownerId!==ownerId||approval.projectId!==local.project_id||
+         !Array.isArray(approval.shots)){
+        throw fail("The scoped Neon approval receipt could not be verified.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
+      }
+      return {status:200,body:{
+        backend:"neon-postgres",
+        approval:{id:approval.id,projectId:approval.projectId,status:approval.status,requestHash:approval.requestHash,
+          currency:approval.currency,quotedAmountMicros:approval.quotedAmountMicros,budgetCeilingMicros:approval.budgetCeilingMicros,
+          shotCount:approval.shots.length},
+        shots:approval.shots.map((shot,index)=>({
+          shotIndex:index,shotId:typeof shot.id==="string"?shot.id:null,
+          storyboardShotId:shot.storyboardShotId||null,provider:shot.provider,model:shot.model,
+          jobId:shot.jobId||null,status:shot.status,providerTaskId:shot.providerTaskId||null,
+          outputAssetIds:Array.isArray(shot.outputAssetIds)?shot.outputAssetIds:[],
+          actualAmountMicros:shot.actualAmountMicros??null,actualCredits:shot.actualCredits??null,
+          currency:shot.currency||null,costEvidenceReference:shot.costEvidenceReference||null,
+          errorCode:typeof shot.error?.code==="string"?shot.error.code:null,
+          startedAt:shot.startedAt||null,completedAt:shot.completedAt||null
+        })),
+        providerRequestsSubmitted:false
+      }};
+    }catch(error){
+      const detail=safeError(error);
+      return {status:detail.code==="VIDEO_REPOSITORY_TIMEOUT"?503:502,body:{error:detail,providerRequestsSubmitted:false,backend:"neon-postgres"}};
+    }
+  }
+
   async function cancelJob({jobId,ownerId}={}){
     if(!UUID.test(String(jobId||""))||!UUID.test(String(ownerId||""))){
       return {status:400,body:{error:{code:"VIDEO_JOB_ID_INVALID",message:"A valid job and authenticated account are required."}}};
