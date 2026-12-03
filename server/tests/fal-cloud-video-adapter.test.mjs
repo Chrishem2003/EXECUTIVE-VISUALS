@@ -96,7 +96,7 @@ test("FAL rejects multiple private images and unsupported video/audio references
 
 test("FAL private image input fails before resolution when its model field is not configured", async () => {
   const adapter = createFalCloudVideoAdapter({
-    ...gates, model: imageModel, client: client(), imageInputField: "image_url",
+    ...gates, model: imageModel, client: client(),
     prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
   });
   await assert.rejects(
