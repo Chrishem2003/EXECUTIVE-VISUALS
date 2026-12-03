@@ -25,6 +25,7 @@ on:
       - "scripts/verify-neon-staging-security-definer-paths.test.mjs"
       - "scripts/verify-neon-staging-secdef-workflow.test.mjs"
       - "scripts/neon-security-definer-search-path-postgres-integration.sql"
+      - "scripts/neon-runtime-role-rls-postgres-integration.sql"
       - "server/tests/neon-security-definer-search-path-migration.test.mjs"
       - "package.json"
       - "server/tests/neon-runtime-role-grants-migration.test.mjs"
@@ -94,6 +95,7 @@ on:
       - "scripts/verify-neon-staging-security-definer-paths.test.mjs"
       - "scripts/verify-neon-staging-secdef-workflow.test.mjs"
       - "scripts/neon-security-definer-search-path-postgres-integration.sql"
+      - "scripts/neon-runtime-role-rls-postgres-integration.sql"
       - "server/tests/neon-security-definer-search-path-migration.test.mjs"
       - "package.json"
       - "server/tests/neon-runtime-role-grants-migration.test.mjs"
@@ -197,5 +199,6 @@ jobs:
       - name: Verify real workflow asset tenant isolation and runtime ACLs
         run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-security-definer-search-path-postgres-integration.sql
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-runtime-role-rls-postgres-integration.sql
       - name: Verify idempotent rerun and checksum lock
         run: node scripts/apply-neon-postgres-migrations.mjs
