@@ -539,3 +539,75 @@ This migration is source-controlled only and has not been applied. It requires s
 
 
 The separate `workflow_asset_upload_intents` table is handled by migration `0024_revoke_cleanup_worker_upload_intent_read.sql`; that migration remains unapplied as well.
+
+
+## Batch 278 — trusted-schema CREATE privilege boundary
+
+A fresh read-only audit of the live staging catalog confirmed the executive_visuals schema is usable by both runtime login roles but cannot be modified by either. Only executive_visuals_owner has schema CREATE; neither runtime login nor PUBLIC has CREATE. This is an important companion control to migration 0026: placing pg_temp last protects against temporary-object shadowing, while denying runtime schema CREATE prevents untrusted application and worker sessions from installing objects in the trusted schema itself.
+
+The post-migration verifier scripts/verify-neon-staging-security-definer-paths.mjs now also requires:
+- The owner role retains schema USAGE and CREATE.
+- Both API and worker login roles retain schema USAGE.
+- Neither runtime login role can CREATE objects in executive_visuals.
+- PUBLIC cannot CREATE objects in the trusted schema.
+
+Regression tests fail closed for every missing or excessive privilege. The existing PostgreSQL migration acceptance workflow already runs this verifier's test suite; no new production or staging workflow was enabled.
+
+**Batch 278 live snapshot:** the staging database remains at migration 0023; 34 of 57 SECURITY DEFINER routines still need the migration-0026 path correction; nine protected-table direct SELECT grants and two default SELECT grants remain until migrations 0024–0025 are applied. The canonical storage bucket remains private and empty after prior acceptance cleanup. The read-only CORS inspection workflow has not been dispatched, so live CORS correctness remains unverified. No migrations, bucket policies, objects, credentials, worker services or production resources were changed.
+
+**Render worker deployment audit — Batch 278:** Read-only inspection of the existing Render workspace found only the existing Executive Visuals web staging service and production web service; no dedicated background-worker service exists. The staging web service remains on branch feat/batch-178-179-staging-integration-2026-11-30, with auto-deploy disabled, Free plan, and last live deploy commit 240459efea2e78a006f6332402ba5d322d593dd1 from 30 November. Production remains on main and was not changed. The worker process implementation is present in source, but no worker service was created or started. A dedicated worker deployment still requires a separately reviewed infrastructure/cost plan and explicit approval.
+
+
+
+## Batch 279 — runtime role privilege and membership verification
+
+The SECURITY DEFINER post-migration verifier now checks the API and worker login roles themselves, not only their object grants. It requires both named runtime roles to exist as login-capable roles, rejects direct SUPERUSER, BYPASSRLS, CREATEDB and CREATEROLE attributes, and recursively inspects inherited PostgreSQL role memberships. Membership in the schema owner role or any role carrying one of those elevated attributes fails verification, including indirect membership chains.
+
+These checks complement the Batch 278 schema CREATE boundary: runtime roles must have schema USAGE, must not have schema CREATE, must not inherit owner/admin capabilities, and PUBLIC must not have CREATE. Regression tests cover absent/non-login runtime roles, direct privilege escalation, inherited elevated membership, and the existing schema-grant invariants.
+
+This is repository-side verifier and test work only. It does not alter live role memberships, database grants, migrations, credentials, storage, Render services, or production resources. Exact-head GitHub Actions checks are pending for commit 4efe653a8a46af44c09b133bd32e257a2636c32b.
+
+
+### Batch 280 — PostgreSQL effective role-membership semantics
+
+The runtime privilege gate now follows PostgreSQL 16+ per-membership `inherit_option` and `set_option` semantics instead of treating every catalog membership edge as automatically effective. The recursive walk carries two independent reachability flags: a path is privilege-inheriting only when every edge allows inheritance, and it is SET ROLE-reachable only when every edge allows role switching. The walk stops when neither capability remains. An effective path to the trusted schema owner or any elevated role fails closed.
+
+This avoids both false negatives (an indirectly reachable elevated role) and false positives (a catalog membership that grants neither inherited privileges nor SET ROLE access). The PostgreSQL role-membership documentation explicitly distinguishes inherited privileges from the separate SET ROLE capability: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/catalog-pg-auth-members.html.
+
+The verifier remains read-only. No live role memberships or database grants were changed.
+
+
+### Batch 281 — distinguish inherited object ownership from SET ROLE-only attributes
+
+A review against PostgreSQL's role documentation identified an important distinction in the prior verifier: attributes such as SUPERUSER, CREATEDB, CREATEROLE and BYPASSRLS are not inherited as ordinary object privileges. They require the session to SET ROLE to the role carrying the attribute. The verifier now checks those elevated attributes only along a complete SET-enabled membership chain.
+
+The trusted schema owner is checked separately: any effective inherited-privilege or SET ROLE path to `executive_visuals_owner` is rejected because that role owns trusted-schema objects. This prevents the verifier from incorrectly treating an INHERIT-only path to a role attribute as an elevation, while still rejecting effective access to the schema owner.
+
+Regression coverage now separately exercises effective owner membership and SET ROLE access to elevated role attributes. References: PostgreSQL 18 role membership and role attributes documentation: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/role-attributes.html.
+
+The verifier remains read-only; no live grants, memberships, migrations, secrets, storage or deployments were changed.
+
+
+### Batch 282 — delegated ADMIN OPTION privilege paths
+
+The runtime-role verifier now also rejects effective SET ROLE paths to a membership that carries ADMIN OPTION over the trusted schema owner or any role with SUPERUSER, BYPASSRLS, CREATEDB or CREATEROLE. ADMIN OPTION permits a member to grant or revoke membership in the target role; it is distinct from ordinary INHERIT and SET access and must not be overlooked when reviewing runtime database identities.
+
+The check starts from each API/worker login and follows only membership chains that permit SET ROLE to the member role holding ADMIN OPTION. It then checks the target role being administered. The verifier does not flag unrelated administrative membership on ordinary, non-privileged roles.
+
+A dedicated regression test covers this delegated-administration path. References: PostgreSQL 18 pg_auth_members catalog and GRANT role-membership documentation: https://www.postgresql.org/docs/18/catalog-pg-auth-members.html and https://www.postgresql.org/docs/18/sql-grant.html.
+
+This is a read-only verification enhancement; it does not mutate role memberships or grants.
+
+
+### Batch 283 — bind trusted schema ownership to the dedicated SECURITY DEFINER owner
+
+The trusted-schema verifier now requires the `executive_visuals` schema itself to be owned by `executive_visuals_owner`. Checking only that the dedicated owner has USAGE and CREATE would not prove that the schema's ownership authority and the SECURITY DEFINER routine ownership are aligned. The verifier now checks the schema catalog owner identity directly and fails closed if another role owns the trusted schema. Regression coverage includes an unexpected schema-owner result. This is a read-only check; it does not change live schema ownership or grants.
+
+
+### Batch 284 — account for PostgreSQL ADMIN OPTION membership reachability
+
+A deeper review of PostgreSQL's own role-membership implementation found that ADMIN OPTION checks are not limited to SET ROLE paths. PostgreSQL's `is_admin_of_role` traverses membership relationships unconditionally, while `has_admin_privs_of_role` traverses inheritable memberships. The previous verifier only followed SET-enabled paths for ADMIN OPTION, which could miss an API/worker login that reaches an intermediate role through an INHERIT-only or otherwise non-SET membership path.
+
+The verifier now tracks ADMIN OPTION reachability independently from INHERIT and SET ROLE reachability and checks every direct or indirect membership path to a role carrying ADMIN OPTION over the trusted schema owner or an elevated role. Existing independent checks for ordinary inherited privileges and SET ROLE access remain unchanged. The regression contract asserts that the ADMIN OPTION check uses the separate reachability path. References: PostgreSQL 18 role membership and the PostgreSQL ACL implementation's `is_admin_of_role` / `has_admin_privs_of_role` logic: https://www.postgresql.org/docs/18/role-membership.html and https://coverage.postgresql.org/src/backend/utils/adt/acl.c.gcov.html.
+
+This remains a read-only verifier/test/documentation change; no live grants or memberships were modified.

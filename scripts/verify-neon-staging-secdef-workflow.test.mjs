@@ -17,6 +17,7 @@ test("workflow requires the staging ledger at 0025 and caps execution at 0026", 
   assert.match(workflow, /NEON_STAGING_EXPECTED_CURRENT_VERSION:\s*"25"/);
   assert.match(workflow, /NEON_STAGING_EXPECTED_TARGET_VERSION:\s*"26"/);
   assert.match(workflow, /NEON_MIGRATION_MAX_VERSION:\s*"26"/);
+  assert.match(workflow, /NEON_STAGING_EXPECTED_LATEST_MIGRATION:\s*"26"/);
   assert.match(workflow, /NEON_MIGRATION_SET_ROLE:\s*executive_visuals_owner/);
   assert.match(workflow, /verify-neon-staging-migration-target\.mjs/);
   assert.match(workflow, /apply-neon-postgres-migrations\.mjs/);
