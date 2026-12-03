@@ -165,6 +165,15 @@ test("Luma edit keyframes use the probed source frame grid, including sources lo
  assert.equal(resolved.sourceFrameCount,432);
  assert.deepEqual(resolved.editKeyframeIndexes,[300]);
 });
+test("Luma edit sources longer than the provider's 18-second limit are rejected before provider uploads",async()=>{
+ const f=fixture({sourceDurationSeconds:18.01,sourceFrameCount:433});
+ await assert.rejects(f.service.resolveInput({
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
+  sourceVideoAssetId:assetId,rightsConfirmed:true
+ },{job:{owner_id:ownerId,project_id:projectId}}),error=>error.code==="LUMA_SOURCE_VIDEO_INVALID");
+ assert.equal(f.calls.create,0);
+ assert.equal(f.calls.upload,0);
+});
 test("Luma edit keyframe indexes outside the probed source frame count are rejected before provider uploads",async()=>{
  const f=fixture({sourceDurationSeconds:18,sourceFrameCount:432});
  await assert.rejects(f.service.resolveInput({
