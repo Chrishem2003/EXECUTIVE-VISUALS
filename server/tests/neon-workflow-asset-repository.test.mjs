@@ -32,6 +32,44 @@ test("rejects an invalid object identity before reaching PostgreSQL",async()=>{
  assert.equal(called,false);
 });
 
+test("persists an idempotent upload reservation before issuing a storage URL",async()=>{
+ let call;
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  call={sql,values};return{rows:[{asset_id:assetId,object_path:asset.objectPath,expires_at:"2026-12-03T22:00:00.000Z",replayed:false}]};
+ }}});
+ const result=await repository.reserveUpload({assetId,ownerId,projectId,objectPath:asset.objectPath,mediaType:"image/png",
+  byteSize:12,originalName:"source.png",metadata:{source:"editor"},ttlSeconds:300});
+ assert.deepEqual(result,{assetId,objectPath:asset.objectPath,expiresAt:"2026-12-03T22:00:00.000Z",replayed:false});
+ assert.match(call.sql,/reserve_workflow_asset_upload_v1/);
+ assert.deepEqual(call.values,[assetId,ownerId,projectId,asset.objectPath,"image/png",12,"source.png",'{"source":"editor"}',300]);
+});
+
+test("verifies signed tenant metadata and byte integrity before completing a durable upload intent",async()=>{
+ let verified,call;
+ const repository=createNeonWorkflowAssetRepository({
+  storage:{async verifyObject(path,options){verified={path,options};}},
+  pool:{async query(sql,values){call={sql,values};return{rows:[{asset_id:assetId,replayed:false}]};}}
+ });
+ const result=await repository.completeUpload({assetId,ownerId,projectId,objectPath:asset.objectPath,mediaType:"image/png",
+  byteSize:12,sha256,originalName:"source.png"});
+ assert.deepEqual(result,{assetId,replayed:false,state:"ready"});
+ assert.deepEqual(verified,{path:asset.objectPath,options:{expectedSize:12,expectedSha256:sha256,contentType:"image/png",
+  expectedMetadata:{ownerId,projectId,assetId,expectedSize:12}}});
+ assert.match(call.sql,/complete_workflow_asset_upload_v1/);
+ assert.deepEqual(call.values,[assetId,ownerId,projectId,asset.objectPath,"image/png",12,sha256,"source.png"]);
+});
+
+test("cancels only a pending upload intent and returns its exact cleanup path",async()=>{
+ let call;
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  call={sql,values};return{rows:[{object_path:asset.objectPath,cancelled:true,state:"cancelled"}]};
+ }}});
+ const result=await repository.cancelUpload({assetId,ownerId,projectId});
+ assert.deepEqual(result,{assetId,cancelled:true,objectPath:asset.objectPath,state:"cancelled"});
+ assert.match(call.sql,/cancel_workflow_asset_upload_v1/);
+ assert.deepEqual(call.values,[assetId,ownerId,projectId]);
+});
+
 test("returns only the exact owner and project scoped asset record",async()=>{
  let values;
  const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,args){values=args;return{rows:[{asset}]};}}});
