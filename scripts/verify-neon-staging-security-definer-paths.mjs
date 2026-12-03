@@ -20,12 +20,15 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         FROM pg_roles
         WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login')
       ),
-      role_memberships(runtime_role_oid, member_role_oid) AS (
-        SELECT oid, oid FROM runtime_roles
+      role_memberships(runtime_role_oid, member_role_oid, can_inherit, can_set) AS (
+        SELECT oid, oid, true, true FROM runtime_roles
         UNION
-        SELECT memberships.runtime_role_oid, grants.roleid
+        SELECT memberships.runtime_role_oid, grants.roleid,
+          memberships.can_inherit AND grants.inherit_option,
+          memberships.can_set AND grants.set_option
         FROM role_memberships memberships
         JOIN pg_auth_members grants ON grants.member = memberships.member_role_oid
+        WHERE memberships.can_inherit OR memberships.can_set
       )
       SELECT
         (SELECT count(*)::integer FROM privileged) AS routine_count,
@@ -36,11 +39,14 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         (SELECT count(DISTINCT memberships.runtime_role_oid)::integer
           FROM role_memberships memberships
           JOIN pg_roles inherited ON inherited.oid = memberships.member_role_oid
-          WHERE inherited.rolname = 'executive_visuals_owner'
-             OR inherited.rolsuper
-             OR inherited.rolbypassrls
-             OR inherited.rolcreatedb
-             OR inherited.rolcreaterole
+          WHERE (memberships.can_inherit OR memberships.can_set)
+            AND (
+              inherited.rolname = 'executive_visuals_owner'
+              OR inherited.rolsuper
+              OR inherited.rolbypassrls
+              OR inherited.rolcreatedb
+              OR inherited.rolcreaterole
+            )
         ) AS runtime_elevated_membership_count,
         (SELECT count(*)::integer FROM privileged p
           WHERE NOT EXISTS (
