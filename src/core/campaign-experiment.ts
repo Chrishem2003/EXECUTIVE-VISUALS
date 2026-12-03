@@ -34,9 +34,10 @@ export function createCampaignExperiment(metadata:unknown,input:unknown,createdA
  const hypothesis=text(input.hypothesis,500);
  if(!hypothesis)throw new Error("Write a testable campaign hypothesis before starting an experiment.");
  const concepts=plan.concepts;
- const perVariant=Number((budgetCap/concepts.length).toFixed(2));
- const variants=concepts.map((concept,index)=>({conceptId:concept.id,name:concept.title,budget:index===concepts.length-1?Number((budgetCap-perVariant*(concepts.length-1)).toFixed(2)):perVariant,results:{spend:0,impressions:0,clicks:0,conversions:0,revenue:0,updatedAt:null,source:"not_recorded" as const}}));
- return {schemaVersion:1,status:"draft",createdAt:new Date(createdAt).toISOString(),objective:plan.brief.objective,hypothesis,currency:currency as ExperimentCurrency,budgetCap,primaryMetric:input.primaryMetric as ExperimentMetric,minimumImpressions,minimumConversions,variants};
+ const budgetCents=Math.floor(budgetCap*100),perVariantCents=Math.floor(budgetCents/concepts.length);
+ const normalizedBudgetCap=budgetCents/100;
+ const variants=concepts.map((concept,index)=>({conceptId:concept.id,name:concept.title,budget:(index===concepts.length-1?budgetCents-perVariantCents*(concepts.length-1):perVariantCents)/100,results:{spend:0,impressions:0,clicks:0,conversions:0,revenue:0,updatedAt:null,source:"not_recorded" as const}}));
+ return {schemaVersion:1,status:"draft",createdAt:new Date(createdAt).toISOString(),objective:plan.brief.objective,hypothesis,currency:currency as ExperimentCurrency,budgetCap:normalizedBudgetCap,primaryMetric:input.primaryMetric as ExperimentMetric,minimumImpressions,minimumConversions,variants};
 }
 export function readCampaignExperiment(metadata:unknown):CampaignExperiment|null {
  if(!record(metadata)||!record(metadata.campaignExperiment))return null;
