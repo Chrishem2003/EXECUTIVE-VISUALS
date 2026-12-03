@@ -24,7 +24,7 @@ function fakePool({ database = "executive_visuals", rows = [], ledger = true } =
   const client = {
     async query(sql) {
       state.queries.push(String(sql));
-      if (String(sql).includes("current_database()")) return { rows: [{ database_name: database, database_user: "neondb_owner", server_address: "10.0.0.1", server_version_num: 180001 }] };
+      if (String(sql).includes("current_database()")) return { rows: [{ database_name: database, database_user: "neondb_owner", server_address: "10.0.0.1", server_version_num: 180001, can_assume_owner: true }] };
       if (String(sql).includes("to_regclass")) return { rows: [{ ledger: ledger ? "executive_visuals_meta.schema_migrations" : null }] };
       if (String(sql).includes("select version, filename, checksum_sha256")) return { rows };
       throw new Error("Unexpected query: " + sql);
@@ -117,4 +117,32 @@ test("requires the exact approved HTTPS Neon host and rejects pooled URLs", () =
     "postgresql://user:pass@ep-staging.us-east-2.aws.neon.tech/executive_visuals",
     "ep-staging.us-east-2.aws.neon.tech"
   ), /TLS/);
+});
+
+
+test("refuses repositories that contain migrations beyond the explicitly approved target", async t => {
+  const { dir } = await migrations(t, 26);
+  await assert.rejects(() => verifyNeonStagingMigrationTarget({
+    pool: fakePool(), databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
+    migrationsDir: dir
+  }), /outside the approved target/);
+});
+
+test("refuses migration connections that cannot assume the schema owner role", async t => {
+  const { dir, files } = await migrations(t);
+  const pool = fakePool({ rows: files.slice(0, 23) });
+  const client = await pool.connect();
+  const original = client.query;
+  client.query = async sql => {
+    if (String(sql).includes("current_database()")) return { rows: [{
+      database_name: "executive_visuals", database_user: "limited_login",
+      server_address: "10.0.0.1", server_version_num: 180001, can_assume_owner: false
+    }] };
+    return original(sql);
+  };
+  const restrictedPool = { connect: async () => client };
+  await assert.rejects(() => verifyNeonStagingMigrationTarget({
+    pool: restrictedPool, databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
+    migrationsDir: dir
+  }), /not a member of executive_visuals_owner/);
 });
