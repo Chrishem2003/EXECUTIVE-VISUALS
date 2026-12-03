@@ -3,7 +3,29 @@ import { pathToFileURL } from "node:url";
 import { createNeonObjectStorage } from "../server/neon-object-storage.mjs";
 
 const MIME = "text/plain";
-const FIXTURE = Buffer.from("Executive Visuals isolated Neon storage acceptance fixture v1\n");
+const FIXTURE = Buffer.from("Executive Visuals isolated Neon storage acceptance fixture v2\n");
+const UPLOAD_SIGNED_HEADERS = [
+  "content-type", "host", "if-none-match", "x-amz-meta-asset-id",
+  "x-amz-meta-expected-size", "x-amz-meta-owner-id", "x-amz-meta-project-id"
+].sort().join(";");
+
+function assertPrivateSignedUrl(value, { endpoint, bucket, objectPath, expiresIn, signedHeaders }) {
+  const parsed = new URL(value);
+  const expectedEndpoint = new URL(endpoint);
+  const expectedPath = "/" + encodeURIComponent(bucket) + "/" + objectPath;
+  const signature = parsed.searchParams.get("X-Amz-Signature") || "";
+  if (expectedEndpoint.protocol !== "https:" || parsed.protocol !== "https:" ||
+      parsed.origin !== expectedEndpoint.origin || parsed.pathname !== expectedPath ||
+      parsed.username || parsed.password || parsed.hash ||
+      parsed.searchParams.get("X-Amz-Algorithm") !== "AWS4-HMAC-SHA256" ||
+      parsed.searchParams.get("X-Amz-Expires") !== String(expiresIn) ||
+      parsed.searchParams.get("X-Amz-SignedHeaders") !== signedHeaders ||
+      !parsed.searchParams.get("X-Amz-Credential") ||
+      !parsed.searchParams.get("X-Amz-Date") || !/^[a-f0-9]{64}$/i.test(signature)) {
+    throw new Error("Neon returned a signed URL outside the configured private endpoint, bucket, object path or signed-header contract.");
+  }
+  return parsed;
+}
 
 export async function runNeonStorageRoundtrip({
   storage,
@@ -11,7 +33,8 @@ export async function runNeonStorageRoundtrip({
   fixture = FIXTURE
 } = {}) {
   if (!storage || typeof storage.checkReadiness !== "function" ||
-      typeof storage.upload !== "function" || typeof storage.verifyObject !== "function" ||
+      typeof storage.verifyObject !== "function" ||
+      typeof storage.createSignedUploadUrl !== "function" ||
       typeof storage.createSignedUrl !== "function" || typeof storage.remove !== "function" ||
       typeof storage.endpoint !== "string" || typeof storage.bucket !== "string") {
     throw new Error("A complete Neon Object Storage adapter is required.");
@@ -21,10 +44,13 @@ export async function runNeonStorageRoundtrip({
     throw new Error("The storage acceptance fixture must contain bytes.");
   }
 
-  const ownerScope = randomUUID();
-  const objectPath = ownerScope + "/acceptance-" + randomUUID() + "/roundtrip.txt";
+  const ownerId = randomUUID();
+  const projectId = randomUUID();
+  const assetId = randomUUID();
+  const objectPath = ownerId + "/" + projectId + "/" + assetId + "/roundtrip.txt";
   const sha256 = createHash("sha256").update(fixture).digest("hex");
-  let uploaded = false;
+  const metadata = { ownerId, projectId, assetId, expectedSize: fixture.byteLength };
+  let uploadAttempted = false;
   let primaryError = null;
   let receipt = null;
 
@@ -33,48 +59,64 @@ export async function runNeonStorageRoundtrip({
     if (readiness?.ready !== true || readiness?.storage !== "private") {
       throw new Error("Neon storage readiness did not confirm a private bucket.");
     }
-    const upload = await storage.upload(objectPath, fixture, MIME);
-    uploaded = true;
-    if (upload.path !== objectPath || upload.size !== fixture.byteLength) {
-      throw new Error("Neon upload receipt does not match the acceptance fixture.");
+
+    const signedUploadUrl = await storage.createSignedUploadUrl(objectPath, MIME, 120, metadata);
+    assertPrivateSignedUrl(signedUploadUrl, {
+      endpoint: storage.endpoint, bucket: storage.bucket, objectPath,
+      expiresIn: 120, signedHeaders: UPLOAD_SIGNED_HEADERS
+    });
+
+    const uploadHeaders = {
+      "content-type": MIME,
+      "if-none-match": "*",
+      "x-amz-meta-asset-id": assetId,
+      "x-amz-meta-expected-size": String(fixture.byteLength),
+      "x-amz-meta-owner-id": ownerId,
+      "x-amz-meta-project-id": projectId
+    };
+    // Set before sending: a network failure can occur after the object was accepted.
+    // Cleanup is idempotent and must still run for an ambiguous upload outcome.
+    uploadAttempted = true;
+    const uploadResponse = await fetchImpl(signedUploadUrl, {
+      method: "PUT", headers: uploadHeaders, body: fixture, redirect: "error"
+    });
+    if (!uploadResponse.ok) {
+      throw new Error("Presigned upload failed (HTTP " + uploadResponse.status + ").");
+    }
+
+    const anonymousUrl = storage.endpoint + "/" + encodeURIComponent(storage.bucket) + "/" + objectPath;
+    const anonymousResponse = await fetchImpl(anonymousUrl, { method: "GET", redirect: "error" });
+    if (![401, 403].includes(anonymousResponse.status)) {
+      throw new Error("Private Neon object was readable without authorization (HTTP " + anonymousResponse.status + ").");
     }
 
     const verified = await storage.verifyObject(objectPath, {
-      expectedSize: fixture.byteLength,
-      expectedSha256: sha256,
-      contentType: MIME
+      ...metadata, expectedSha256: sha256, contentType: MIME,
+      expectedMetadata: { ownerId, projectId, assetId, expectedSize: fixture.byteLength }
     });
     if (verified.sha256 !== sha256 || verified.size !== fixture.byteLength) {
       throw new Error("Authenticated read-back did not match the uploaded fixture.");
     }
 
     const signedUrl = await storage.createSignedUrl(objectPath, 120);
-    const parsed = new URL(signedUrl);
-    const expectedEndpoint = new URL(storage.endpoint);
-    const expectedPath = "/" + encodeURIComponent(storage.bucket) + "/" + objectPath;
-    const signature = parsed.searchParams.get("X-Amz-Signature") || "";
-    if (expectedEndpoint.protocol !== "https:" || parsed.protocol !== "https:" ||
-        parsed.origin !== expectedEndpoint.origin || parsed.pathname !== expectedPath ||
-        parsed.username || parsed.password || parsed.hash ||
-        parsed.searchParams.get("X-Amz-Algorithm") !== "AWS4-HMAC-SHA256" ||
-        parsed.searchParams.get("X-Amz-Expires") !== "120" ||
-        parsed.searchParams.get("X-Amz-SignedHeaders") !== "host" ||
-        !parsed.searchParams.get("X-Amz-Credential") ||
-        !parsed.searchParams.get("X-Amz-Date") || !/^[a-f0-9]{64}$/i.test(signature)) {
-      throw new Error("Neon returned a signed download URL outside the configured private endpoint, bucket or object path.");
-    }
-    const response = await fetchImpl(signedUrl, { method: "GET", redirect: "error" });
-    if (!response.ok) throw new Error("Presigned download failed (HTTP " + response.status + ").");
-    const downloaded = new Uint8Array(await response.arrayBuffer());
+    assertPrivateSignedUrl(signedUrl, {
+      endpoint: storage.endpoint, bucket: storage.bucket, objectPath,
+      expiresIn: 120, signedHeaders: "host"
+    });
+    const downloadResponse = await fetchImpl(signedUrl, { method: "GET", redirect: "error" });
+    if (!downloadResponse.ok) throw new Error("Presigned download failed (HTTP " + downloadResponse.status + ").");
+    const downloaded = new Uint8Array(await downloadResponse.arrayBuffer());
     const downloadHash = createHash("sha256").update(downloaded).digest("hex");
     if (downloaded.byteLength !== fixture.byteLength || downloadHash !== sha256) {
       throw new Error("Presigned download bytes do not match the uploaded fixture.");
     }
+
     receipt = Object.freeze({
       ready: true,
       provider: "neon-object-storage",
       privacy: "private",
-      uploadVerified: true,
+      signedUploadVerified: true,
+      anonymousReadDenied: true,
       authenticatedReadVerified: true,
       presignedDownloadVerified: true,
       checksumVerified: true,
@@ -85,7 +127,7 @@ export async function runNeonStorageRoundtrip({
   }
 
   let cleanupError = null;
-  if (uploaded) {
+  if (uploadAttempted) {
     try {
       const removed = await storage.remove(objectPath);
       if (removed !== true) throw new Error("Neon storage did not confirm deletion of the temporary acceptance object.");
