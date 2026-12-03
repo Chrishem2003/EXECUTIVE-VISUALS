@@ -72,7 +72,6 @@ reset role;
 
 -- Simulate the trusted enqueue/link transaction, then exercise the same job-status transitions
 -- used by the Neon worker. The trigger must persist private asset IDs and aggregate the parent.
-set local role executive_visuals_owner;
 update executive_visuals.video_generation_approvals
  set status='processing'
  where id='a1111111-1111-4111-8111-111111111111'::uuid;
@@ -98,7 +97,6 @@ update executive_visuals.jobs
      output='{"provider":"runway","model":"gen4.5","providerTaskId":"ci-provider-task-001","assetIds":["asset-private-test-001"],"actualAmount":0.001,"actualCredits":1,"currency":"USD","costEvidenceReference":"ci-cost-receipt-001"}'::jsonb,
      completed_at=clock_timestamp()
  where id='a5555555-5555-4555-8555-555555555555'::uuid;
-reset role;
 
 -- The API read RPC now returns shot state and private asset references without direct table access.
 set local role executive_visuals_api_login;
