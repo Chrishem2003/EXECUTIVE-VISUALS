@@ -185,7 +185,16 @@ export async function runNeonStorageRoundtrip({
   }
   if (primaryError) throw primaryError;
   if (cleanupError) throw new Error("Neon storage acceptance passed but its temporary object could not be deleted.");
-  return Object.freeze({ ...receipt, cleanupPending: false, cleanupVerified: true });
+  return Object.freeze({
+    ...receipt,
+    schemaVersion: 1,
+    endpoint: storage.endpoint,
+    bucket: storage.bucket,
+    corsOrigin: origin,
+    verifiedAt: new Date().toISOString(),
+    cleanupPending: false,
+    cleanupVerified: true
+  });
 }
 
 async function main() {
