@@ -985,6 +985,8 @@ async function importCampaignPerformanceCsvFromForm(form:HTMLFormElement){
  if(file.size>CAMPAIGN_PERFORMANCE_CSV_MAX_BYTES)throw new Error("Campaign performance CSV files must be 2 MB or smaller.");
  const defaults={source:String(data.get("defaultSource")||"manual") as CampaignPerformanceSource};
  const rows=parseCampaignPerformanceCsv(await file.text(),defaults);
+ const plan=readCampaignVariantPlan(state.timeline.metadata);
+ if(plan){for(const row of rows){const linked=plan.variants.find(item=>item.id===row.variantId);if(!linked)throw new Error("CSV row references a variant that is not in the saved campaign plan: "+row.variantId);if(linked.channelId!==row.channel)throw new Error("CSV row channel does not match its saved creative variant: "+row.variantId);}}
  const nextMetadata=appendCampaignPerformanceSnapshots(state.timeline.metadata||{},rows);
  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory;
  try{
