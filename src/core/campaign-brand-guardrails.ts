@@ -59,7 +59,7 @@ export function saveCampaignBrandKit(metadata: RecordValue, input: unknown, upda
 }
 export function assessCampaignBrandGuardrails(metadata: unknown): CampaignBrandGuardrailReport {
   const kit = readCampaignBrandKit(metadata);
-  if (!kit) return Object.freeze({ configured: false, readyForHumanReview: false, findings: [{ code: "brand_kit_missing", severity: "error", message: "No valid campaign brand kit has been saved." }], approvedClaimCount: 0, disclosureCount: 0, prohibitedClaimCount: 0 });
+  if (!kit) return Object.freeze({ configured: false, readyForHumanReview: false, findings: [{ code: "brand_kit_missing", severity: "error" as const, message: "No valid campaign brand kit has been saved." }], approvedClaimCount: 0, disclosureCount: 0, prohibitedClaimCount: 0 });
   const findings: Array<{ code: string; severity: "error" | "warning"; message: string }> = [];
   if (!kit.typography) findings.push({ code: "brand_typography_missing", severity: "warning", message: "Typography guidance has not been documented." });
   if (!kit.voice) findings.push({ code: "brand_voice_missing", severity: "warning", message: "Brand voice guidance has not been documented." });
