@@ -13,10 +13,19 @@ begin
  if trigger_fn is null then raise exception 'NEON_APPROVAL_SHOT_STATE_TRIGGER_MISSING'; end if;
  if not has_function_privilege('executive_visuals_api_login',fn,'execute') then raise exception 'NEON_API_CANNOT_REGISTER_APPROVAL'; end if;
  if has_function_privilege('public',fn,'execute') then raise exception 'NEON_APPROVAL_REGISTER_PUBLIC_EXECUTE'; end if;
+ if not has_function_privilege('executive_visuals_api_login',
+   'executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)','execute') then
+   raise exception 'NEON_API_CANNOT_READ_SHOT_RECEIPTS';
+ end if;
+ if has_function_privilege('public',trigger_fn,'execute') then
+   raise exception 'NEON_APPROVAL_TRIGGER_PUBLIC_EXECUTE';
+ end if;
  if has_table_privilege('executive_visuals_worker_login','executive_visuals.video_generation_approvals','select')
     or has_table_privilege('executive_visuals_worker_login','executive_visuals.video_generation_approval_shots','select')
     or has_table_privilege('executive_visuals_api_login','executive_visuals.video_generation_approvals','select')
+    or has_table_privilege('executive_visuals_api_login','executive_visuals.video_generation_approvals','insert')
     or has_table_privilege('executive_visuals_api_login','executive_visuals.video_generation_approval_shots','select')
+    or has_table_privilege('executive_visuals_api_login','executive_visuals.video_generation_approval_shots','insert')
     or has_table_privilege('executive_visuals_api_login','executive_visuals.jobs','select') then
    raise exception 'NEON_RUNTIME_HAS_DIRECT_APPROVAL_OR_QUEUE_TABLE_ACCESS';
  end if;
