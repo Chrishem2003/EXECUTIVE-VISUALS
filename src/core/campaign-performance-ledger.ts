@@ -84,7 +84,6 @@ function normalizeSnapshot(input:CampaignPerformanceInput,createdAt:string,idFac
   for(const key of ["impressions","clicks","conversions"] as const)if(!safeCount(input[key]))throw new Error(key+" must be a non-negative safe integer.");
   for(const key of ["adSpendMinor","productionCostMinor","grossRevenueMinor","refundsMinor"] as const)if(!safeCount(input[key]))throw new Error(key+" must be a non-negative integer in the currency's minor unit.");
   if(input.clicks>input.impressions)throw new Error("Clicks cannot exceed impressions in this snapshot.");
-  if(input.refundsMinor>input.grossRevenueMinor)throw new Error("Refunds cannot exceed gross attributed revenue in a single snapshot.");
   const id=clean(input.id,160)||idFactory();
   if(!id||id.length>160)throw new Error("Performance snapshot requires a bounded unique ID.");
   if(!Number.isFinite(Date.parse(createdAt)))throw new Error("Performance snapshot time must be valid.");
