@@ -44,10 +44,10 @@ export function createNeonWorkflowAssetCleanupWorker({
     const retriedLease=await repository.retryCleanup({assetId:row.assetId,workerId,leaseToken:row.leaseToken,errorCode});
     if(retriedLease!==true)throw fail("NEON_WORKFLOW_ASSET_CLEANUP_LEASE_LOST","Cleanup lease was lost while scheduling a retry.");
     retried++;
-    emit("workflow.asset.cleanup.retry_scheduled",{assetId:row.assetId,attempt:row.attempt,errorCode});
+    emit("workflow.asset.cleanup.retry_recorded",{assetId:row.assetId,attempt:row.attempt,errorCode});
    }
   }
-  return Object.freeze({claimed:true,finished:true,status:retried?"retry_scheduled":"completed",completed,retried});
+  return Object.freeze({claimed:true,finished:true,status:retried?"retry_recorded":"completed",completed,retried});
  }
  return Object.freeze({
   workerId,runCycle,
