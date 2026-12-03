@@ -211,6 +211,24 @@ test("composes Luma Ray 3.2 with Neon private-input resolution and settled-credi
   ]);
 });
 
+test("Luma staging refuses Supabase-backed provider-file metadata when no Neon repository is supplied", () => {
+  const lumaEnv = {
+    ...env,
+    LUMA_VIDEO_ENABLED: "true",
+    LUMA_VIDEO_ALLOW_REMOTE: "true",
+    LUMA_AGENTS_API_KEY: "luma-test-key",
+    LUMA_USD_PER_CREDIT: "0.003",
+    LUMA_OUTPUT_HOSTS: "cdn.lumalabs.ai"
+  };
+  delete lumaEnv.FAL_VIDEO_MODEL;
+  delete lumaEnv.FAL_KEY;
+  delete lumaEnv.FAL_BILLING_KEY;
+  assert.throws(
+    () => createNeonStagingProviderAdapters({ env: lumaEnv }),
+    /worker-pool-backed Neon provider-file repository/
+  );
+});
+
 test("Luma Neon registration requires its explicit output-host allowlist", () => {
   const lumaEnv = {
     ...env,
