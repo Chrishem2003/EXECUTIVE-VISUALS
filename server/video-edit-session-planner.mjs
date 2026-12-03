@@ -94,20 +94,43 @@ export function planVideoEditSession({
    if(!regionId||regionIds.has(regionId))throw fail("Edit region IDs must be present and unique.","VIDEO_EDIT_REGION_INVALID");
    regionIds.add(regionId);
    if(!editIntent.changeTargets.includes(target))throw fail("Every edit region must target an explicitly declared change target.","VIDEO_EDIT_REGION_TARGET_MISMATCH");
+   const normalizeBounds=bounds=>{
+    if(!bounds||typeof bounds!=="object"||Array.isArray(bounds)||
+       !finite(bounds.x,0,1)||!finite(bounds.y,0,1)||
+       !finite(bounds.width,0,1)||!finite(bounds.height,0,1)||
+       bounds.width<=0||bounds.height<=0||
+       bounds.x+bounds.width>1||bounds.y+bounds.height>1)
+     throw fail("Edit region bounds must be a positive normalized rectangle fully inside the frame.","VIDEO_EDIT_REGION_BOUNDS_INVALID");
+    return Object.freeze({x:bounds.x,y:bounds.y,width:bounds.width,height:bounds.height});
+   };
+   const tracked=Object.hasOwn(region,"trackKeyframes");
+   if(tracked&&(Object.hasOwn(region,"keyframeSeconds")||Object.hasOwn(region,"bounds")))
+    throw fail("A region must use either one static keyframe or a temporal track, not both.","VIDEO_EDIT_REGION_INVALID");
+   if(tracked){
+    if(!Array.isArray(region.trackKeyframes)||region.trackKeyframes.length<2||region.trackKeyframes.length>5)
+     throw fail("A temporal region track requires two to five keyframe samples.","VIDEO_EDIT_REGION_TRACK_INVALID");
+    let previous=-1;
+    const trackKeyframes=region.trackKeyframes.map(sample=>{
+     if(!sample||typeof sample!=="object"||Array.isArray(sample)||
+        !finite(sample.seconds,0,segmentDuration)||sample.seconds<=previous||
+        !keyframes.some(frame=>frame.seconds===sample.seconds))
+      throw fail("Temporal region samples must use strictly increasing timestamps from supplied keyframes.","VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
+     previous=sample.seconds;
+     return Object.freeze({seconds:sample.seconds,bounds:normalizeBounds(sample.bounds)});
+    });
+    return Object.freeze({
+     id:regionId,target,coordinateSpace:"normalized-frame",
+     trackingMode:"keyframe-track",interpolation:"linear-normalized",
+     trackKeyframes:Object.freeze(trackKeyframes),
+     outsideRegionPolicy:"preserve"
+    });
+   }
    if(!finite(region.keyframeSeconds,0,segmentDuration)||!keyframes.some(frame=>frame.seconds===region.keyframeSeconds))
     throw fail("Every edit region must be anchored to an existing keyframe timestamp inside the selected segment.","VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
-   const bounds=region.bounds;
-   if(!bounds||typeof bounds!=="object"||Array.isArray(bounds)||
-      !finite(bounds.x,0,1)||!finite(bounds.y,0,1)||
-      !finite(bounds.width,0,1)||!finite(bounds.height,0,1)||
-      bounds.width<=0||bounds.height<=0||
-      bounds.x+bounds.width>1||bounds.y+bounds.height>1)
-    throw fail("Edit region bounds must be a positive normalized rectangle fully inside the frame.","VIDEO_EDIT_REGION_BOUNDS_INVALID");
    return Object.freeze({
     id:regionId,target,keyframeSeconds:region.keyframeSeconds,
-    coordinateSpace:"normalized-frame",
-    bounds:Object.freeze({x:bounds.x,y:bounds.y,width:bounds.width,height:bounds.height}),
-    outsideRegionPolicy:"preserve"
+    coordinateSpace:"normalized-frame",trackingMode:"static",
+    bounds:normalizeBounds(region.bounds),outsideRegionPolicy:"preserve"
    });
   });
   const ranged=keyframes.map(frame=>frame.range!==null);
