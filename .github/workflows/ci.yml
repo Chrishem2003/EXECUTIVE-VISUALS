@@ -190,6 +190,12 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261120100000_timeline_revision_history.sql
       - name: Verify timeline revision capture, immutability and RLS
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/timeline-revision-history-postgres-integration.sql
+      - name: Bootstrap isolated Neon workflow asset upload schema
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-upload-postgres-bootstrap.sql
+      - name: Apply Neon workflow asset upload intent migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_asset_upload_intents.sql
+      - name: Verify Neon upload reservation, completion, cancellation and role privileges
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-upload-postgres-integration.sql
 
   cloud-video-postgres:
     runs-on: ubuntu-latest
