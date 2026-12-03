@@ -231,7 +231,9 @@ test("Neon adapter signs and persists a single-origin restrictive bucket CORS ru
   assert.equal(calls[0].options.method, "PUT");
   assert.match(calls[0].url, /\?cors=$/);
   assert.equal(calls[0].options.headers["content-type"], "application/xml");
+  assert.equal(calls[0].options.headers["content-md5"], createHash("md5").update(calls[0].options.body).digest("base64"));
   assert.match(calls[0].options.headers.authorization, /Credential=neon_test_key_123/);
+  assert.match(calls[0].options.headers.authorization, /SignedHeaders=content-md5;content-type;host;x-amz-content-sha256;x-amz-date/);
   assert.equal(calls[0].options.headers["x-amz-content-sha256"], createHash("sha256").update(calls[0].options.body).digest("hex"));
   assert.match(calls[0].options.body, /<AllowedMethod>PUT<\/AllowedMethod>/);
   assert.match(calls[0].options.body, /<AllowedHeader>if-none-match<\/AllowedHeader>/);
