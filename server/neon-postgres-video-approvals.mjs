@@ -86,9 +86,9 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
     return approvalRow(result.rows?.[0]||null);
    },
    async checkReadiness(){
-    const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready");
+    const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready,to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)') is not null as approval_read_rpc_ready,case when to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)') is null then false else has_function_privilege(current_user,to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)'),'EXECUTE') end as approval_read_allowed");
     const row=result.rows?.[0];
-    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true});
+    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true&&row?.approval_read_rpc_ready===true&&row?.approval_read_allowed===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true,approvalReadRpcReady:row?.approval_read_rpc_ready===true,approvalReadAllowed:row?.approval_read_allowed===true});
    },
    async enqueue(id,ownerId){
     if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||"")))throw fail("Neon approval enqueue requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
