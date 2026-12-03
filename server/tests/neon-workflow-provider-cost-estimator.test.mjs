@@ -48,12 +48,12 @@ test("applies a per-generation minimum when measured usage is below it",async()=
 
 test("supports integer token and image rates without floating-point undercharging",async()=>{
  const card={...runwayCard,provider:"google",model:"image-model",videoSecondMinor:null,
-  inputPerMillionMinor:125,outputPerMillionMinor:250,imageUnitMinor:7,
+  inputPerMillionMinor:1,outputPerMillionMinor:2,imageUnitMinor:7,
   pricingDimensions:{minGenerationMinor:0}};
  const f=fixture({card,description:{provider:"google",model:"image-model",request:{model:"image-model"},usage:{inputTokens:1000001,outputTokens:1000001,imageCount:2}}});
  const result=await f.estimator();
- assert.equal(result.estimatedAmount,"0.140000");
- assert.equal(result.pricingEvidence.totalMinor,14);
+ assert.equal(result.estimatedAmount,"0.190000");
+ assert.equal(result.pricingEvidence.totalMinor,19);
 });
 
 test("fails closed when rate card is missing, stale, not effective or scope-mismatched",async()=>{
