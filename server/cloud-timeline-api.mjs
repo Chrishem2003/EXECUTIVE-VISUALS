@@ -99,7 +99,7 @@ async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
   if(!clipId||clipId.length>120||clipIds.has(clipId))throw Object.assign(new Error("Timeline clip IDs must be unique and bounded before revision planning."),{code:"REVISION_TIMELINE_INVALID"});
   clipIds.add(clipId);
   const assetId=typeof clip.assetId==="string"?clip.assetId.trim():"";
-  if(!assetId)throw Object.assign(new Error("Every revision target clip must reference a source asset."),{code:"REVISION_TIMELINE_INVALID"});
+  if(!assetId||assetId.length>150||/[\\u0000-\\u001f\\u007f]/.test(assetId))throw Object.assign(new Error("Every revision target clip must reference a bounded source asset ID."),{code:"REVISION_TIMELINE_INVALID"});
   const assetNodeId="asset:"+assetId;
   if(!assetIds.has(assetId)){
    const asset=await assets.get({ownerId,assetId});
@@ -107,8 +107,8 @@ async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
    assetIds.add(assetId);
    nodes.push({id:assetNodeId,kind:"asset"});
   }
-  const kind=track.kind==="audio"?"audio":track.kind==="caption"?"caption":"shot";
-  const artifactId=(kind==="shot"?"shot:":kind==="audio"?"audio:":"caption:")+clipId;
+  const kind=track.kind==="video"?"shot":track.kind==="audio"?"audio":track.kind==="caption"?"caption":"other";
+  const artifactId=(kind==="shot"?"shot:":kind==="audio"?"audio:":kind==="caption"?"caption:":"other:")+clipId;
   nodes.push({id:artifactId,kind,dependsOn:[assetNodeId],...(kind==="shot"?{localEditCapability:"unknown"}:{})});
   const timelineClipId="timeline-clip:"+clipId;
   nodes.push({id:timelineClipId,kind:"timeline_clip",dependsOn:[artifactId]});
