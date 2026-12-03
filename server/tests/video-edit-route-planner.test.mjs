@@ -64,8 +64,9 @@ test("routing decision explains selected candidates and hard cost-cap failures w
 test("routing rejects malformed or contradictory policies and unsupported unbenchmarked objectives",()=>{
  assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,allowedRoutes:["runway"],pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_INPUT_INVALID");
  assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,deniedRoutes:["runway/aleph2","runway/aleph2"],pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_INPUT_INVALID");
- assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"quality",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
- assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"latency",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"quality",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_BENCHMARK_SCOPE_REQUIRED");
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"latency",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_BENCHMARK_SCOPE_REQUIRED");
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"magic",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_INPUT_INVALID");
 });
 
 test("registry model capability metadata remains authoritative",()=>{
@@ -148,7 +149,7 @@ test("benchmark-driven routing rejects incomplete, undersampled, duplicate and u
  const missingCost=fixture.map(item=>({...item,economics:{...item.economics,costEvidenceComplete:false}}));
  assert.throws(()=>benchmarkPlan("latency",missingCost),
   error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
- const modelMismatch=fixture.map(item=>({...item,subject:{...item.subject,model:"unknown"}}));
+ const modelMismatch=fixture.map((item,index)=>({...item,subject:{...item.subject,model:"unknown-"+index}}));
  const plan=benchmarkPlan("quality",modelMismatch);
  assert.equal(plan.selectedRoute,null);
 });
