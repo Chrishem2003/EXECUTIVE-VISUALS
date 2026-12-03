@@ -75,3 +75,88 @@ test("registry model capability metadata remains authoritative",()=>{
  const omni=getVideoProviderModel("runway","gemini_omni_flash_1.2");
  assert.equal(omni.executionAdapter,"not_implemented");
 });
+
+
+const benchmarkScope={
+ benchmarkId:"executive-visuals-core",benchmarkVersion:"2026-12-v1",
+ benchmarkTaskCategory:"product-commercial",benchmarkTaskType:"localized-edit"
+};
+const scorecardFor=(route,{quality=3.5,latency=2200,costPerUsable=0.8}={})=>({
+ schemaVersion:1,
+ benchmark:{id:benchmarkScope.benchmarkId,version:benchmarkScope.benchmarkVersion,
+  taskCategory:benchmarkScope.benchmarkTaskCategory,taskType:benchmarkScope.benchmarkTaskType},
+ subject:{provider:route.provider,model:route.model},
+ sample:{attemptCount:25,usableRate:0.8},
+ quality:{meanComposite:quality,reviewMethod:"versioned-human-review"},
+ latency:{p95:latency},
+ economics:{costEvidenceComplete:true,costPerUsableOutputUsd:costPerUsable},
+ routingReadiness:{eligible:true,qualityObjectiveReady:true,latencyObjectiveReady:true}
+});
+const benchmarkFixtures=()=>{
+ const base=planVideoEditRoutes({sourceDurationSeconds:8,pricingDate:"2026-12-03"});
+ return base.routes.map((route,index)=>scorecardFor(route,{
+  quality:index===0?3.2:4.8-index*0.1,
+  latency:index===0?900:2600+index*100,
+  costPerUsable:index===0?0.9:0.4+index*0.05
+ }));
+};
+const benchmarkPlan=(optimizeFor,benchmarkScorecards=benchmarkFixtures(),extra={})=>planVideoEditRoutes({
+ sourceDurationSeconds:8,pricingDate:"2026-12-03",optimizeFor,benchmarkScorecards,
+ ...benchmarkScope,...extra
+});
+
+test("quality routing selects the highest eligible human-reviewed benchmark score",()=>{
+ const plan=benchmarkPlan("quality");
+ assert.ok(plan.routes.length>=2);
+ assert.equal(plan.routeDecision.optimizeFor,"quality");
+ assert.equal(plan.selectedRoute.benchmarkEvidence.meanQuality,
+  Math.max(...plan.routes.map(route=>route.benchmarkEvidence.meanQuality)));
+ assert.equal(plan.routeDecision.executionAllowed,false);
+ assert.equal(plan.routeDecision.providerRequestsSubmitted,false);
+ assert.equal(plan.routeDecision.creditsReserved,false);
+ assert.match(plan.routeDecision.explanation,/human-reviewed quality score/);
+});
+
+test("latency routing selects the lowest measured P95 benchmark result with quality and unit-cost tie breakers",()=>{
+ const plan=benchmarkPlan("latency");
+ assert.ok(plan.routes.length>=2);
+ assert.equal(plan.routeDecision.optimizeFor,"latency");
+ assert.equal(plan.selectedRoute.benchmarkEvidence.p95LatencyMs,
+  Math.min(...plan.routes.map(route=>route.benchmarkEvidence.p95LatencyMs)));
+ assert.equal(plan.routeDecision.executionAllowed,false);
+ assert.match(plan.routeDecision.explanation,/P95 latency/);
+});
+
+test("benchmark-driven routing fails closed when no exact task-scope scorecard is eligible",()=>{
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"quality"}),
+  error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_SCOPE_REQUIRED");
+ const wrongScope=benchmarkFixtures().map(item=>({...item,benchmark:{...item.benchmark,taskCategory:"unrelated"}}));
+ const plan=benchmarkPlan("quality",wrongScope);
+ assert.equal(plan.selectedRoute,null);
+ assert.equal(plan.routes.length,0);
+ assert.equal(plan.routeDecision.reasonCode,"no_benchmark_eligible_route");
+ assert.ok(plan.excluded.some(item=>item.reasonCode==="benchmark_missing"));
+});
+
+test("benchmark-driven routing rejects incomplete, undersampled, duplicate and unreviewed scorecards",()=>{
+ const fixture=benchmarkFixtures();
+ assert.throws(()=>benchmarkPlan("quality",[...fixture,fixture[0]]),
+  error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_INVALID");
+ const undersampled=fixture.map(item=>({...item,sample:{...item.sample,attemptCount:19}}));
+ assert.throws(()=>benchmarkPlan("quality",undersampled),
+  error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
+ const missingCost=fixture.map(item=>({...item,economics:{...item.economics,costEvidenceComplete:false}}));
+ assert.throws(()=>benchmarkPlan("latency",missingCost),
+  error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
+ const modelMismatch=fixture.map(item=>({...item,subject:{...item.subject,model:"unknown"}}));
+ const plan=benchmarkPlan("quality",modelMismatch);
+ assert.equal(plan.selectedRoute,null);
+});
+
+test("benchmark objective and task scope are preserved in the route request and decision",()=>{
+ const plan=benchmarkPlan("quality");
+ assert.equal(plan.request.optimizeFor,"quality");
+ assert.equal(plan.request.benchmarkId,benchmarkScope.benchmarkId);
+ assert.equal(plan.routeDecision.benchmarkScope.taskType,benchmarkScope.benchmarkTaskType);
+ assert.ok(plan.routes.every(route=>route.benchmarkEvidence.attemptCount===25));
+});
