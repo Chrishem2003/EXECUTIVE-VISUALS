@@ -2,12 +2,12 @@ DO $test$
 DECLARE
   v_owner uuid := '123e4567-e89b-42d3-a456-426614174000';
   v_project uuid := '223e4567-e89b-42d3-a456-426614174000';
-  v_other_project uuid := 'a23e4567-e89b-42d3-a456-426614174000';
-  v_ready_one uuid := '323e4567-e89b-42d3-a456-426614174000';
-  v_ready_two uuid := '423e4567-e89b-42d3-a456-426614174000';
-  v_other uuid := '523e4567-e89b-42d3-a456-426614174000';
-  v_quarantined uuid := '623e4567-e89b-42d3-a456-426614174000';
-  v_deleted uuid := '723e4567-e89b-42d3-a456-426614174000';
+  v_other_project uuid := 'c23e4567-e89b-42d3-a456-426614174000';
+  v_ready_one uuid := 'd23e4567-e89b-42d3-a456-426614174000';
+  v_ready_two uuid := 'e23e4567-e89b-42d3-a456-426614174000';
+  v_other uuid := 'f23e4567-e89b-42d3-a456-426614174000';
+  v_quarantined uuid := 'a33e4567-e89b-42d3-a456-426614174000';
+  v_deleted uuid := 'b33e4567-e89b-42d3-a456-426614174000';
   v_count integer;
 BEGIN
   INSERT INTO executive_visuals.workflow_assets(id,owner_id,project_id,object_path,media_type,byte_size,sha256,original_name,metadata,state)
