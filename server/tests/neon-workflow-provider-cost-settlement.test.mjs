@@ -85,6 +85,7 @@ test("rejects inconsistent immutable quote lines and credit settlement above the
  broken.quoteSnapshot.providerLines[0].requestHash="d".repeat(64);
  await assert.rejects(fixture().resolver({...base,financialContext:broken}),e=>e.code==="WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
  await assert.rejects(fixture({creditsForUsd:async()=>301}).resolver(base),e=>e.code==="WORKFLOW_ACTUAL_CREDIT_OVER_RESERVATION");
+ await assert.rejects(fixture({creditsForUsd:async()=>0}).resolver(base),e=>e.code==="WORKFLOW_ACTUAL_CREDIT_OVER_RESERVATION");
 });
 
 test("requires the exact reserved context, terminal status and both trusted callbacks",async()=>{
