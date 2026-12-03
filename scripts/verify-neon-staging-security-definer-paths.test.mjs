@@ -14,6 +14,7 @@ function fakePool(overrides = {}) {
     unsafe_search_path_count: 0,
     public_execute_count: 0,
     unexpected_owner_count: 0,
+    expected_schema_owner: true,
     owner_schema_usage: true,
     owner_schema_create: true,
     runtime_schema_usage_count: 2,
