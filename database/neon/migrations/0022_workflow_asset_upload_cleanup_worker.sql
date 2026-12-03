@@ -66,7 +66,7 @@ BEGIN
     )
     AND NOT EXISTS (
       SELECT 1 FROM executive_visuals.workflow_assets AS a
-      WHERE a.id=i.asset_id AND a.owner_id=i.owner_id AND a.project_id=i.project_id
+      WHERE a.id=i.asset_id
     )
     ORDER BY i.expires_at ASC,i.created_at ASC,i.asset_id ASC
     FOR UPDATE SKIP LOCKED
@@ -104,7 +104,7 @@ BEGIN
     AND i.state IN ('cancelled','expired')
     AND NOT EXISTS (
       SELECT 1 FROM executive_visuals.workflow_assets AS a
-      WHERE a.id=i.asset_id AND a.owner_id=i.owner_id AND a.project_id=i.project_id
+      WHERE a.id=i.asset_id
     );
   GET DIAGNOSTICS v_count=ROW_COUNT;
   RETURN v_count=1;
