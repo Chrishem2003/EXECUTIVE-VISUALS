@@ -40,7 +40,7 @@ export function createNeonWorkflowAssetCleanupWorker({
     emit("workflow.asset.cleanup.completed",{assetId:row.assetId,attempt:row.attempt});
    }catch(error){
     if(error?.code==="NEON_WORKFLOW_ASSET_CLEANUP_LEASE_LOST")throw error;
-    const errorCode=String(error?.code||"STORAGE_DELETE_FAILED").replace(/[^A-Z0-9_]/g,"").slice(0,100)||"STORAGE_DELETE_FAILED";
+    const errorCode=String(error?.code||"STORAGE_DELETE_FAILED").toUpperCase().replace(/[^A-Z0-9_]/g,"").slice(0,100)||"STORAGE_DELETE_FAILED";
     const retriedLease=await repository.retryCleanup({assetId:row.assetId,workerId,leaseToken:row.leaseToken,errorCode});
     if(retriedLease!==true)throw fail("NEON_WORKFLOW_ASSET_CLEANUP_LEASE_LOST","Cleanup lease was lost while scheduling a retry.");
     retried++;
