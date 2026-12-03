@@ -166,7 +166,9 @@
     "test:neon-staging-migration-target": "node --test scripts/verify-neon-staging-migration-target.test.mjs scripts/verify-neon-staging-migration-workflow.test.mjs",
     "test:neon-staging-runtime-privileges": "node --test scripts/verify-neon-staging-runtime-privileges.test.mjs",
     "inspect:neon-storage-cors": "node scripts/inspect-neon-storage-cors.mjs",
-    "test:neon-storage-cors-inspection": "node --test scripts/inspect-neon-storage-cors.test.mjs"
+    "test:neon-storage-cors-inspection": "node --test scripts/inspect-neon-storage-cors.test.mjs",
+    "test:neon-staging-security-definer": "node --test scripts/verify-neon-staging-security-definer-paths.test.mjs scripts/verify-neon-staging-secdef-workflow.test.mjs server/tests/neon-security-definer-search-path-migration.test.mjs server/tests/neon-runtime-role-rls-integration.test.mjs",
+    "verify:neon-staging-security-definer": "node scripts/verify-neon-staging-security-definer-paths.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

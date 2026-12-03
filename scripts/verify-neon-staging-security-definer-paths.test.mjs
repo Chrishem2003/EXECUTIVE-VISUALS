@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyNeonStagingSecurityDefinerPaths } from "./verify-neon-staging-security-definer-paths.mjs";
+
+function fakePool(overrides = {}) {
+  const state = { released: false };
+  const row = {
+    routine_count: 50,
+    unsafe_search_path_count: 0,
+    public_execute_count: 0,
+    unexpected_owner_count: 0,
+    migration_26_count: 1,
+    latest_migration: 26,
+    ...overrides
+  };
+  return {
+    state,
+    async connect() {
+      return {
+        async query(sql) {
+          assert.match(String(sql), /prosecdef/);
+          assert.match(String(sql), /pg_temp/);
+          assert.match(String(sql), /has_function_privilege/);
+          return { rows: [row] };
+        },
+        release() { state.released = true; }
+      };
+    }
+  };
+}
+
+test("accepts staging only when every SECURITY DEFINER invariant passes", async () => {
+  const pool = fakePool();
+  const result = await verifyNeonStagingSecurityDefinerPaths({ pool });
+  assert.equal(result.verified, true);
+  assert.equal(result.routineCount, 50);
+  assert.ok(Object.values(result.checks).every(Boolean));
+  assert.equal(pool.state.released, true);
+});
+
+test("fails closed on any privileged function with an unsafe search_path", async () => {
+  const pool = fakePool({ unsafe_search_path_count: 1 });
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({ pool }), /safeSearchPaths/);
+});
+
+test("fails closed if PUBLIC can execute any SECURITY DEFINER function", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ public_execute_count: 1 })
+  }), /noPublicExecute/);
+});
+
+test("requires the expected owner and migration 0026 as the final ledger entry", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ unexpected_owner_count: 1 })
+  }), /expectedOwner/);
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ migration_26_count: 0, latest_migration: 25 })
+  }), /migration26Applied, latestMigration/);
+});

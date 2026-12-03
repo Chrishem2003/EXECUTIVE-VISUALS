@@ -41,12 +41,12 @@ export async function verifyNeonStagingMigrationTarget({
   const files = (await readdir(migrationsDir))
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
+  if (files.length < expectedTargetVersion) throw new Error("Repository migration sequence does not contain every version through the approved target.");
+  for (let version = 1; version <= files.length; version++) {
+    if (Number(files[version - 1].slice(0, 4)) !== version) throw new Error("Repository migration sequence contains a gap at version " + version + ".");
+  }
   const targetFiles = files.filter(name => Number(name.slice(0, 4)) <= expectedTargetVersion);
   if (targetFiles.length !== expectedTargetVersion) throw new Error("Repository migration sequence does not contain every version through the approved target.");
-  if (files.length !== expectedTargetVersion) throw new Error("Repository contains migrations outside the approved target version.");
-  for (let version = 1; version <= expectedTargetVersion; version++) {
-    if (Number(targetFiles[version - 1].slice(0, 4)) !== version) throw new Error("Repository migration sequence contains a gap at version " + version + ".");
-  }
   const pendingFiles = targetFiles.filter(name => Number(name.slice(0, 4)) > expectedCurrentVersion);
   if (pendingFiles.length !== expectedTargetVersion - expectedCurrentVersion ||
       pendingFiles.some((name, index) => Number(name.slice(0, 4)) !== expectedCurrentVersion + index + 1)) {
@@ -102,7 +102,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   assertDirectStagingUrl(connectionString, expectedHost);
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
   try {
-    const result = await verifyNeonStagingMigrationTarget({ pool, databaseName, expectedHost });
+    const rawCurrentVersion = process.env.NEON_STAGING_EXPECTED_CURRENT_VERSION ?? "23";
+    const rawTargetVersion = process.env.NEON_STAGING_EXPECTED_TARGET_VERSION ?? "25";
+    const expectedCurrentVersion = Number(rawCurrentVersion);
+    const expectedTargetVersion = Number(rawTargetVersion);
+    if (!Number.isInteger(expectedCurrentVersion) || !Number.isInteger(expectedTargetVersion)) {
+      throw new Error("NEON_STAGING_EXPECTED_CURRENT_VERSION and NEON_STAGING_EXPECTED_TARGET_VERSION must be integers.");
+    }
+    const result = await verifyNeonStagingMigrationTarget({
+      pool, databaseName, expectedHost, expectedCurrentVersion, expectedTargetVersion
+    });
     process.stdout.write(JSON.stringify(result) + "\n");
   } finally {
     await pool.end();
