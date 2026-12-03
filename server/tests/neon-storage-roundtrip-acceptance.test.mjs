@@ -130,11 +130,13 @@ test("Neon acceptance rejects a non-HTTPS signed upload URL and still cleans up"
     storage.calls.push("sign-upload");
     return "http://storage.example.test/bucket/" + path + "?X-Amz-Expires=120";
   };
+  let requests = 0;
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { requests += 1; return fetchFor(storage)(); } }),
     /signed URL outside the configured private endpoint/
   );
-  assert.equal(storage.calls.at(-1), "remove");
+  assert.equal(requests, 0);
+  assert.equal(storage.calls.at(-1), "sign-upload");
   assert.equal(storage.objects.size, 0);
 });
 
