@@ -60,6 +60,7 @@ export function compileCampaignVariantPlan(input: CampaignVariantBrief, options:
   const createdAt=options.createdAt??new Date().toISOString();
   const brief=validateBrief(input,createdAt);
   const idFactory=options.idFactory??((channelId,index)=>"campaign-"+channelId+"-"+index);
+  const variantsIds=new Set<string>();
   const hooks:Record<CampaignVariantBrief["objective"],string>={awareness:"Meet {product}.",consideration:"Looking for a better way to {benefit}?",conversion:"Ready to {benefit}?",retention:"Keep getting more from {product}."};
   const variants=brief.channels.map((channelId,index)=>{
     const channel=CAMPAIGN_VARIANT_CHANNELS[channelId],id=idFactory(channelId,index);
@@ -71,7 +72,6 @@ export function compileCampaignVariantPlan(input: CampaignVariantBrief, options:
   });
   return {schemaVersion:1,campaignName:brief.campaignName,brief,createdAt:new Date(createdAt).toISOString(),status:"needs_human_review",variants};
 }
-const variantsIds=new Set<string>();
 export function saveCampaignVariantPlan(metadata: CampaignMetadata, plan: CampaignVariantPlan): CampaignMetadata {
   if(!isRecord(metadata)) throw new Error("Timeline metadata must be an object.");
   const normalized=compileCampaignVariantPlan(plan.brief,{createdAt:plan.createdAt,idFactory:(channel,index)=>plan.variants[index]?.id||"campaign-"+channel+"-"+index});
