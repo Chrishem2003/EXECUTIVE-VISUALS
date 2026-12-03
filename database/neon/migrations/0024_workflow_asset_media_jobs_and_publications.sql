@@ -100,10 +100,6 @@ BEGIN
     WHERE a.id=p_source_asset_id AND a.owner_id=p_owner_id AND a.project_id=p_project_id
       AND a.state='ready' AND a.deleted_at IS NULL
   ) THEN RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_SOURCE_NOT_FOUND' USING ERRCODE='P0002'; END IF;
-  IF (SELECT count(*) FROM executive_visuals.workflow_asset_media_jobs
-      WHERE owner_id=p_owner_id AND state IN ('pending','leased'))>=10 THEN
-    RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_QUEUE_LIMIT' USING ERRCODE='54000';
-  END IF;
   INSERT INTO executive_visuals.workflow_asset_media_jobs(id,owner_id,project_id,source_asset_id,job_type,input,idempotency_key)
   VALUES(p_job_id,p_owner_id,p_project_id,p_source_asset_id,p_job_type,p_input,p_idempotency_key)
   ON CONFLICT(owner_id,idempotency_key) DO NOTHING;
@@ -113,7 +109,32 @@ BEGIN
     OR v_job.job_type<>p_job_type OR v_job.input<>p_input THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
   END IF;
+  IF v_job.id=p_job_id AND (SELECT count(*) FROM executive_visuals.workflow_asset_media_jobs
+      WHERE owner_id=p_owner_id AND state IN ('pending','leased'))>10 THEN
+    RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_QUEUE_LIMIT' USING ERRCODE='54000';
+  END IF;
   RETURN QUERY SELECT v_job.id,v_job.state,v_job.job_type,v_job.created_at,(v_job.id<>p_job_id);
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION executive_visuals.list_workflow_asset_media_jobs_v1(
+  p_owner_id uuid,p_project_id uuid,p_limit integer DEFAULT 50
+) RETURNS TABLE(
+  id uuid,source_asset_id uuid,job_type text,state text,attempts integer,
+  result jsonb,error_code text,error_message text,created_at timestamptz,updated_at timestamptz,completed_at timestamptz
+)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+BEGIN
+  IF p_owner_id IS NULL OR p_project_id IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+    RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_LIST_ARGUMENTS_INVALID' USING ERRCODE='22023';
+  END IF;
+  RETURN QUERY SELECT j.id,j.source_asset_id,j.job_type,j.state,j.attempts,j.result,j.error_code,j.error_message,j.created_at,j.updated_at,j.completed_at
+    FROM executive_visuals.workflow_asset_media_jobs j
+    WHERE j.owner_id=p_owner_id AND j.project_id=p_project_id
+    ORDER BY j.created_at DESC,j.id DESC LIMIT p_limit;
 END;
 $function$;
 
@@ -160,7 +181,7 @@ BEGIN
   UPDATE executive_visuals.workflow_asset_media_jobs
   SET lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
   WHERE id=p_job_id AND state='leased' AND lease_owner=p_worker_id AND lease_token=p_lease_token
-    AND lease_expires_at>clock_timestamp() AND cancel_requested_at IS NULL;
+    AND lease_expires_at>clock_timestamp();
   GET DIAGNOSTICS v_count=ROW_COUNT;
   RETURN v_count=1;
 END;
@@ -174,7 +195,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
   SELECT EXISTS(SELECT 1 FROM executive_visuals.workflow_asset_media_jobs
     WHERE id=p_job_id AND state='leased' AND lease_owner=p_worker_id AND lease_token=p_lease_token
-      AND lease_expires_at>clock_timestamp() AND cancel_requested_at IS NULL)
+      AND lease_expires_at>clock_timestamp())
 $function$;
 
 CREATE OR REPLACE FUNCTION executive_visuals.workflow_asset_media_job_cancellation_requested_v1(
@@ -336,14 +357,16 @@ BEGIN
   IF v_job.id IS NULL THEN RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_LEASE_LOST' USING ERRCODE='40001'; END IF;
   SELECT * INTO v_pub FROM executive_visuals.workflow_asset_media_publications
   WHERE job_id=p_job_id AND publication_key=p_publication_key FOR UPDATE;
-  IF v_pub.job_id IS NULL OR v_pub.lease_owner<>p_worker_id OR v_pub.lease_token<>p_lease_token
-    OR v_pub.asset_id<>p_asset_id OR v_pub.object_path<>p_object_path OR v_pub.sha256<>p_sha256 THEN
+  IF v_pub.job_id IS NULL OR v_pub.asset_id<>p_asset_id OR v_pub.object_path<>p_object_path OR v_pub.sha256<>p_sha256 THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_FENCE_REJECTED' USING ERRCODE='40001';
   END IF;
   IF v_pub.state='published' THEN
     SELECT * INTO v_asset FROM executive_visuals.workflow_assets WHERE id=v_pub.asset_id;
     IF v_asset.id IS NULL THEN RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_MISSING_ASSET' USING ERRCODE='P0002'; END IF;
   ELSE
+    IF v_pub.lease_owner<>p_worker_id OR v_pub.lease_token<>p_lease_token THEN
+      RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_FENCE_REJECTED' USING ERRCODE='40001';
+    END IF;
     INSERT INTO executive_visuals.workflow_assets(
       id,owner_id,project_id,object_path,media_type,byte_size,sha256,original_name,metadata,state,derivative_of
     ) VALUES(v_pub.asset_id,v_pub.owner_id,v_pub.project_id,v_pub.object_path,v_pub.media_type,
@@ -352,7 +375,8 @@ BEGIN
     SELECT * INTO v_asset FROM executive_visuals.workflow_assets WHERE id=v_pub.asset_id FOR UPDATE;
     IF v_asset.id IS NULL OR v_asset.owner_id<>v_pub.owner_id OR v_asset.project_id<>v_pub.project_id
       OR v_asset.object_path<>v_pub.object_path OR v_asset.sha256<>v_pub.sha256 OR v_asset.byte_size<>v_pub.byte_size
-      OR v_asset.derivative_of<>v_pub.source_asset_id THEN
+      OR v_asset.original_name<>v_pub.original_name OR v_asset.media_type<>v_pub.media_type
+      OR v_asset.metadata<>v_pub.metadata OR v_asset.derivative_of<>v_pub.source_asset_id THEN
       RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_ASSET_CONFLICT' USING ERRCODE='23505';
     END IF;
     UPDATE executive_visuals.workflow_asset_media_publications
@@ -368,6 +392,8 @@ REVOKE ALL ON executive_visuals.workflow_asset_media_jobs FROM PUBLIC,executive_
 REVOKE ALL ON executive_visuals.workflow_asset_media_publications FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON executive_visuals.workflow_asset_object_cleanup FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.enqueue_workflow_asset_media_job_v1(uuid,uuid,uuid,uuid,text,jsonb,text) FROM PUBLIC,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.list_workflow_asset_media_jobs_v1(uuid,uuid,integer) FROM PUBLIC,executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.list_workflow_asset_media_jobs_v1(uuid,uuid,integer) TO executive_visuals_api_login;
 REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_asset_media_job_v1(text,integer) FROM PUBLIC,executive_visuals_api_login;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_asset_media_job_lease_v1(uuid,text,uuid,integer) FROM PUBLIC,executive_visuals_api_login;
 REVOKE ALL ON FUNCTION executive_visuals.assert_workflow_asset_media_job_lease_v1(uuid,text,uuid) FROM PUBLIC,executive_visuals_api_login;
