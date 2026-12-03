@@ -26,8 +26,7 @@ BEGIN
     AND NOT EXISTS (
       SELECT 1
       FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) cfg
-      WHERE cfg = 'search_path='
-         OR (cfg LIKE 'search_path=%' AND right(cfg, 7) = 'pg_temp')
+      WHERE cfg LIKE 'search_path=%' AND right(cfg, 7) = 'pg_temp'
     );
 
   IF v_unsafe <> 0 THEN
