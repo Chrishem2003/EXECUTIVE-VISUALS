@@ -1,3 +1,5 @@
+export interface CampaignBrandGuardrailFinding { code: string; severity: "error" | "warning"; message: string; }
+export interface CampaignBrandGuardrailReport { configured: boolean; readyForHumanReview: boolean; findings: CampaignBrandGuardrailFinding[]; approvedClaimCount: number; disclosureCount: number; prohibitedClaimCount: number; }
 export interface CampaignBrandKit {
   schemaVersion: 1;
   brandName: string;
@@ -41,7 +43,7 @@ export function normalizeCampaignBrandKit(input: unknown, updatedAt = new Date()
     schemaVersion: 1, brandName, primaryColor, accentColor, typography, voice, logoAssetId,
     requiredDisclosures: cleanList(input.requiredDisclosures, 20, 320),
     prohibitedClaims: cleanList(input.prohibitedClaims, 30, 320),
-    approvedClaims: Object.freeze(approvedClaims),
+    approvedClaims,
     updatedAt: new Date(updatedAt).toISOString()
   });
 }
@@ -55,9 +57,9 @@ export function saveCampaignBrandKit(metadata: RecordValue, input: unknown, upda
   const kit = normalizeCampaignBrandKit(input, updatedAt);
   return { ...metadata, campaignBrandKit: kit, campaignBrandReview: { status: "needs_review", reviewedAt: null, reviewedBy: null } };
 }
-export function assessCampaignBrandGuardrails(metadata: unknown) {
+export function assessCampaignBrandGuardrails(metadata: unknown): CampaignBrandGuardrailReport {
   const kit = readCampaignBrandKit(metadata);
-  if (!kit) return Object.freeze({ configured: false, readyForHumanReview: false, findings: Object.freeze([{ code: "brand_kit_missing", severity: "error", message: "No valid campaign brand kit has been saved." }]), approvedClaimCount: 0, disclosureCount: 0, prohibitedClaimCount: 0 });
+  if (!kit) return Object.freeze({ configured: false, readyForHumanReview: false, findings: [{ code: "brand_kit_missing", severity: "error", message: "No valid campaign brand kit has been saved." }], approvedClaimCount: 0, disclosureCount: 0, prohibitedClaimCount: 0 });
   const findings: Array<{ code: string; severity: "error" | "warning"; message: string }> = [];
   if (!kit.typography) findings.push({ code: "brand_typography_missing", severity: "warning", message: "Typography guidance has not been documented." });
   if (!kit.voice) findings.push({ code: "brand_voice_missing", severity: "warning", message: "Brand voice guidance has not been documented." });
@@ -67,7 +69,7 @@ export function assessCampaignBrandGuardrails(metadata: unknown) {
   if (kit.prohibitedClaims.length) findings.push({ code: "brand_prohibited_claims_require_review", severity: "warning", message: kit.prohibitedClaims.length + " prohibited claim rule(s) are documented; final copy still requires human review." });
   return Object.freeze({
     configured: true, readyForHumanReview: !findings.some(item => item.severity === "error"),
-    findings: Object.freeze(findings), approvedClaimCount: kit.approvedClaims.length,
+    findings, approvedClaimCount: kit.approvedClaims.length,
     disclosureCount: kit.requiredDisclosures.length, prohibitedClaimCount: kit.prohibitedClaims.length
   });
 }
