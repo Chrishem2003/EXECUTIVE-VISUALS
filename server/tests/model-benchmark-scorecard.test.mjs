@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {buildModelBenchmarkScorecard} from "../model-benchmark-scorecard.mjs";
 const ratings={promptAdherence:4,visualQuality:5,motionQuality:4,temporalConsistency:4,controllability:5};
-const makeAttempts=(count=20,overrides={})=>Array.from({length:count},(_,i)=>({
+const makeAttempts=(count=20,overrides=()=>({}))=>Array.from({length:count},(_,i)=>({
  id:"attempt-"+i,caseId:"case-"+i,provider:"runway",model:"aleph2",status:"succeeded",
  latencyMs:1000+i*100,
  costEvidence:{amountUsd:0.25,source:"provider-usage-record",referenceId:"usage-"+i},
