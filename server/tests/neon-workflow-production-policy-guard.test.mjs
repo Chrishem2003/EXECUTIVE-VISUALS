@@ -38,7 +38,7 @@ test("published routing policy is applied to exact provider/model quote and sync
   maxPerJob:8,monthlySpendLimit:250,maxConcurrentJobs:3,rolling24hLimit:0,enabled:true});
 });
 test("voice generation and image upscaling use their modality-specific budgets",async()=>{
- const {guard,calls}=setup({quoteNode:async({node})=>({...estimate,estimatedAmount:node.kind==="voice.generate"?"0.5":"1.5"})});
+ const {guard,calls}=setup({quoteNode:async({node})=>({...estimate,estimatedAmount:node.kind==="voice.generate"?"0.5":"1.5"}),resolvePublishedPolicy:async()=>({...policy(),budgets:{...policy().budgets,image:{...policy().budgets.image,enabled:true}}})});
  const voice=await guard({...context,node:{id:"voice-1",kind:"voice.generate"}});
  const upscale=await guard({...context,node:{id:"upscale-1",kind:"media.upscale"}});
  assert.equal(voice.modality,"audio");
