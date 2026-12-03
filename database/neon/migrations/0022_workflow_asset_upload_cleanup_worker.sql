@@ -2,7 +2,7 @@ BEGIN;
 
 ALTER TABLE executive_visuals.workflow_asset_upload_intents
   ADD COLUMN cleanup_state text NOT NULL DEFAULT 'not_required'
-    CHECK (cleanup_state IN ('not_required','pending','leased','retry','completed')),
+    CHECK (cleanup_state IN ('not_required','pending','leased','retry','completed','exhausted')),
   ADD COLUMN cleanup_lease_owner uuid,
   ADD COLUMN cleanup_lease_token uuid,
   ADD COLUMN cleanup_lease_expires_at timestamptz,
@@ -50,6 +50,11 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 BEGIN
+  UPDATE executive_visuals.workflow_asset_upload_intents AS i
+    SET cleanup_state='exhausted',cleanup_lease_owner=NULL,cleanup_lease_token=NULL,
+        cleanup_lease_expires_at=NULL,cleanup_last_error_code='RETRY_LIMIT_EXCEEDED',updated_at=clock_timestamp()
+    WHERE i.cleanup_state='leased' AND i.cleanup_lease_expires_at<=clock_timestamp() AND i.cleanup_attempts>=100;
+
   IF p_worker_id IS NULL OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900
     OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_CLEANUP_ARGUMENTS_INVALID' USING ERRCODE='22023';
@@ -60,9 +65,9 @@ BEGIN
     SELECT i.asset_id
     FROM executive_visuals.workflow_asset_upload_intents AS i
     WHERE (
-      (i.state='cancelled' AND i.cleanup_state IN ('pending','retry'))
-      OR (i.state='pending' AND i.expires_at<=clock_timestamp() AND i.cleanup_state IN ('not_required','pending','retry'))
-      OR (i.cleanup_state='leased' AND i.cleanup_lease_expires_at<=clock_timestamp())
+      (i.state='cancelled' AND i.cleanup_state IN ('pending','retry') AND i.cleanup_attempts<100)
+      OR (i.state='pending' AND i.expires_at<=clock_timestamp() AND i.cleanup_state IN ('not_required','pending','retry') AND i.cleanup_attempts<100)
+      OR (i.cleanup_state='leased' AND i.cleanup_lease_expires_at<=clock_timestamp() AND i.cleanup_attempts<100)
     )
     AND NOT EXISTS (
       SELECT 1 FROM executive_visuals.workflow_assets AS a
@@ -120,7 +125,8 @@ AS $function$
 DECLARE v_count integer;
 BEGIN
   UPDATE executive_visuals.workflow_asset_upload_intents AS i
-  SET cleanup_state='retry',cleanup_lease_owner=NULL,cleanup_lease_token=NULL,
+  SET cleanup_state=CASE WHEN i.cleanup_attempts>=100 THEN 'exhausted' ELSE 'retry' END,
+      cleanup_lease_owner=NULL,cleanup_lease_token=NULL,
       cleanup_lease_expires_at=NULL,cleanup_last_error_code=left(
         regexp_replace(coalesce(p_error_code,'STORAGE_DELETE_FAILED'),'[^A-Z0-9_]','','g'),100
       ),updated_at=clock_timestamp()
