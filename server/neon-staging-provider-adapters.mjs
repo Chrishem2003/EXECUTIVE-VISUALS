@@ -64,8 +64,9 @@ export function createNeonStagingProviderAdapters({
   let lumaOutputHosts = [];
   if (lumaRequested) {
     if (env.LUMA_VIDEO_ENABLED !== "true" || env.LUMA_VIDEO_ALLOW_REMOTE !== "true" ||
+        env.VIDEO_GATEWAY_ENABLED !== "true" || env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" ||
         !String(env.LUMA_AGENTS_API_KEY || "").trim()) {
-      throw new Error("Luma requires both explicit remote-execution gates and a server-side LUMA_AGENTS_API_KEY.");
+      throw new Error("Luma requires the global and provider-specific remote-execution gates plus a server-side LUMA_AGENTS_API_KEY.");
     }
     lumaOutputHosts = String(env.LUMA_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
     if (lumaOutputHosts.length < 1 || lumaOutputHosts.length > 100 ||
