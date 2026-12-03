@@ -1,6 +1,7 @@
 import { createFalAsyncVideoClient } from "./fal-video-async.mjs";
 
 const QUEUE_ORIGIN = "https://queue.fal.run";
+const FAL_IMAGE_INPUT_FIELDS = new Set(["image_url", "start_image_url", "first_frame_image_url"]);
 const fail = (message, code) => Object.assign(new Error(message), { code });
 
 function modelName(value) {
@@ -90,7 +91,8 @@ export function createFalCloudVideoAdapter({
           input.provider !== "fal" || input.model !== selectedModel) {
         throw fail("FAL job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
       }
-      const references = input.referenceImageAssetIds ?? input.referenceAssetIds;
+      const references = Array.isArray(input.referenceImageAssetIds) && input.referenceImageAssetIds.length
+        ? input.referenceImageAssetIds : input.referenceAssetIds;
       const hasPrivateImageInput = (Array.isArray(references) && references.length > 0) ||
         Boolean(input.startFrameAssetId) || Boolean(input.referenceImageDataUrl);
       const hasUnsupportedInput = Boolean(input.sourceVideoAssetId) ||
@@ -106,7 +108,7 @@ export function createFalCloudVideoAdapter({
       if (hasPrivateImageInput && typeof prepareInput !== "function") {
         throw fail("Private FAL reference assets require an authenticated project-scoped resolver.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
       }
-      if (hasPrivateImageInput && !String(imageInputField || "").trim()) {
+      if (hasPrivateImageInput && !FAL_IMAGE_INPUT_FIELDS.has(String(imageInputField || "").trim())) {
         throw fail("Configure FAL_VIDEO_IMAGE_INPUT_FIELD for the selected image-to-video model before using private image assets.", "VIDEO_GATEWAY_IMAGE_INPUT_UNCONFIGURED");
       }
       if (typeof prepareInput !== "function") return input;
