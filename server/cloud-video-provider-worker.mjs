@@ -17,8 +17,6 @@ export function createProviderAwareCloudVideoWorker({
   ledger,
   adapters,
   customerCredits,
-  resolveJobInput,
-  jobTypes = ["video.generate"],
   deferSeconds = 30
 } = {}) {
   if (!Array.isArray(adapters) || adapters.length < 1 || adapters.length > 100) {
@@ -38,8 +36,6 @@ export function createProviderAwareCloudVideoWorker({
     enqueue,
     ledger,
     customerCredits,
-    resolveJobInput,
-    jobTypes,
     resolveAdapter: router.resolveAdapter,
     deferSeconds
   });
