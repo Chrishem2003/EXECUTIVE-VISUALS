@@ -41,7 +41,9 @@ test("Runway source preparation reads only authorized project-scoped private ass
   assert.equal(result.sourceVideo.buffer.length, bytes.length);
   assert.equal(result.sourceVideo.mimeType, "video/mp4");
   assert.equal(calls[0][1].ownerId, OWNER);
+  assert.equal(calls[0][1].projectId, PROJECT);
   assert.equal(calls[1][1].ownerId, OWNER);
+  assert.equal(calls[1][1].projectId, PROJECT);
   assert.equal(calls[1][1].expiresIn, 300);
 });
 
