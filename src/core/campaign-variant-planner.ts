@@ -56,19 +56,21 @@ function validateBrief(input: CampaignVariantBrief, createdAt: string): Campaign
   if (approvedClaim && !evidenceNote) throw new Error("An advertising claim requires a supporting evidence note.");
   return {campaignName,product,audience,objective:input.objective,keyBenefit,offer,callToAction,approvedClaim,evidenceNote,channels:[...input.channels]};
 }
-export function compileCampaignVariantPlan(input: CampaignVariantBrief, options: {createdAt?:string; idFactory?:(channelId:CampaignVariantChannelId,index:number)=>string} = {}): CampaignVariantPlan {
+export function compileCampaignVariantPlan(input: CampaignVariantBrief, options: {createdAt?:string; idFactory?:(channelId:CampaignVariantChannelId,index:number)=>string; requiredDisclosures?:string[]; prohibitedClaims?:string[]} = {}): CampaignVariantPlan {
   const createdAt=options.createdAt??new Date().toISOString();
   const brief=validateBrief(input,createdAt);
   const idFactory=options.idFactory??((channelId,index)=>"campaign-"+channelId+"-"+index);
   const variantsIds=new Set<string>();
   const hooks:Record<CampaignVariantBrief["objective"],string>={awareness:"Meet {product}.",consideration:"Looking for a better way to {benefit}?",conversion:"Ready to {benefit}?",retention:"Keep getting more from {product}."};
+  const requiredDisclosures=(options.requiredDisclosures??[]).map(item=>clean(item,320)).filter(Boolean).slice(0,20);
+  const prohibitedClaimsToCheck=(options.prohibitedClaims??[]).map(item=>clean(item,320)).filter(Boolean).slice(0,30);
   const variants=brief.channels.map((channelId,index)=>{
     const channel=CAMPAIGN_VARIANT_CHANNELS[channelId],id=idFactory(channelId,index);
     if(typeof id!=="string"||!id.trim()||id.length>160||variantsIds.has(id)) throw new Error("Campaign variant IDs must be unique, non-empty and bounded.");
     variantsIds.add(id);
     const hook=hooks[brief.objective].replace("{product}",brief.product).replace("{benefit}",brief.keyBenefit);
     const primaryCopy=[brief.product+" for "+brief.audience+".",brief.keyBenefit+".",brief.offer?brief.offer+".":""].filter(Boolean).join(" ");
-    return {id,channelId,channelLabel:channel.label,formatId:channel.formatId,placement:channel.placement,objective:channel.objectiveHint,hook,primaryCopy,callToAction:brief.callToAction,requiredDisclosures:[],prohibitedClaimsToCheck:[],evidenceNote:brief.evidenceNote,status:"draft" as const,humanReviewRequired:true as const};
+    return {id,channelId,channelLabel:channel.label,formatId:channel.formatId,placement:channel.placement,objective:channel.objectiveHint,hook,primaryCopy,callToAction:brief.callToAction,requiredDisclosures:[...requiredDisclosures],prohibitedClaimsToCheck:[...prohibitedClaimsToCheck],evidenceNote:brief.evidenceNote,status:"draft" as const,humanReviewRequired:true as const};
   });
   return {schemaVersion:1,campaignName:brief.campaignName,brief,createdAt:new Date(createdAt).toISOString(),status:"needs_human_review",variants};
 }
