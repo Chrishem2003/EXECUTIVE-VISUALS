@@ -161,8 +161,10 @@
     "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs",
     "verify:neon-workflow-asset-client": "node --experimental-strip-types --test src/platform/neon-workflow-asset-client.test.ts",
     "configure:neon-storage-cors": "node scripts/configure-neon-storage-cors.mjs",
-    "verify:neon-staging-migration-target": "node --test scripts/verify-neon-staging-migration-target.test.mjs scripts/verify-neon-staging-migration-workflow.test.mjs",
-    "verify:neon-staging-runtime-privileges": "node --test scripts/verify-neon-staging-runtime-privileges.test.mjs"
+    "verify:neon-staging-migration-target": "node scripts/verify-neon-staging-migration-target.mjs",
+    "verify:neon-staging-runtime-privileges": "node scripts/verify-neon-staging-runtime-privileges.mjs",
+    "test:neon-staging-migration-target": "node --test scripts/verify-neon-staging-migration-target.test.mjs scripts/verify-neon-staging-migration-workflow.test.mjs",
+    "test:neon-staging-runtime-privileges": "node --test scripts/verify-neon-staging-runtime-privileges.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
