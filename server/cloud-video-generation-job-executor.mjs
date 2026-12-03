@@ -43,6 +43,7 @@ export async function executeCloudVideoGenerationJob({
   const ensureLease = async () => {
     if (signal?.aborted || await assertLease() !== true) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   };
+  await ensureLease();
   let input = jobInput(job);
   if (typeof resolveJobInput === "function") {
     input = await resolveJobInput({ job, input });
