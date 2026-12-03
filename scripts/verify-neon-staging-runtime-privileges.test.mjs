@@ -58,3 +58,11 @@ test("requires both security migrations to be recorded and latest migration to e
   await assert.rejects(() => verifyNeonStagingRuntimePrivileges({ pool: fakePool({ security_migrations_applied: 1 }) }), /securityMigrations/);
   await assert.rejects(() => verifyNeonStagingRuntimePrivileges({ pool: fakePool({ latest_migration: 24 }) }), /latestMigration/);
 });
+
+
+test("supports later approved batches while preserving the original privilege invariants", async () => {
+  const pool = fakePool({ latest_migration: 26 });
+  const result = await verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration: 26 });
+  assert.equal(result.verified, true);
+  assert.equal(result.checks.latestMigration, true);
+});
