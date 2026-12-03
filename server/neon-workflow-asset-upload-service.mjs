@@ -22,13 +22,16 @@ function safeMetadata(value){
 }
 export function createNeonWorkflowAssetUploadService({
  assets,storage,authorizeProjectWrite,authorizeProjectRead=authorizeProjectWrite,
- uuid=randomUUID,uploadUrlTtlSeconds=300,downloadUrlTtlSeconds=300,maxBytes=250*1024*1024
+ uuid=randomUUID,uploadUrlTtlSeconds=300,downloadUrlTtlSeconds=300,maxBytes=250*1024*1024,
+ assertUploadReady=null,assertDownloadReady=null
 }={}){
  if(!assets||typeof assets.reserveUpload!=="function"||typeof assets.completeUpload!=="function"||typeof assets.cancelUpload!=="function"||typeof assets.get!=="function")
   throw new TypeError("Workflow asset upload service requires the durable Neon asset repository.");
  if(!storage||typeof storage.createSignedUploadUrl!=="function"||typeof storage.createSignedUrl!=="function"||
    typeof storage.verifyObject!=="function"||typeof storage.remove!=="function")
   throw new TypeError("Workflow asset upload service requires private object storage with signed upload, download, verification and removal operations.");
+ if(assertUploadReady!==null&&typeof assertUploadReady!=="function")throw new TypeError("Workflow asset upload readiness guard must be a function.");
+ if(assertDownloadReady!==null&&typeof assertDownloadReady!=="function")throw new TypeError("Workflow asset download readiness guard must be a function.");
  if(typeof authorizeProjectWrite!=="function"||typeof authorizeProjectRead!=="function")
   throw new TypeError("Workflow asset upload service requires project write and read authorization.");
  if(typeof uuid!=="function"||!Number.isInteger(uploadUrlTtlSeconds)||uploadUrlTtlSeconds<30||uploadUrlTtlSeconds>900||
@@ -44,6 +47,7 @@ export function createNeonWorkflowAssetUploadService({
  return Object.freeze({
   async beginUpload({actorId,projectId,originalName,mediaType,byteSize,metadata}={}){
    await authorize(authorizeProjectWrite,actorId,projectId);
+   if(assertUploadReady!==null&&await allowed(assertUploadReady,{actorId,projectId})!==true)fail("WORKFLOW_ASSET_UPLOAD_NOT_READY","Private workflow asset upload is blocked until hosted storage, bucket CORS and create-only PUT acceptance pass.");
    const name=safeName(originalName);
    if(!MIME_TYPES.has(mediaType))fail("WORKFLOW_ASSET_MEDIA_TYPE_INVALID","Asset media type is not supported.");
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)fail("WORKFLOW_ASSET_SIZE_INVALID","Asset size exceeds the configured upload limit.");
@@ -77,6 +81,7 @@ export function createNeonWorkflowAssetUploadService({
   },
   async getDownloadUrl({actorId,projectId,assetId}={}){
    await authorize(authorizeProjectRead,actorId,projectId);
+   if(assertDownloadReady!==null&&await allowed(assertDownloadReady,{actorId,projectId})!==true)fail("WORKFLOW_ASSET_DOWNLOAD_NOT_READY","Private workflow asset downloads are blocked until storage, registry and browser CORS acceptance pass.");
    requiredId(assetId,"Asset ID");
    const asset=await assets.get({assetId,ownerId:actorId,projectId});
    if(!asset)fail("WORKFLOW_ASSET_NOT_FOUND","Asset not found.");
