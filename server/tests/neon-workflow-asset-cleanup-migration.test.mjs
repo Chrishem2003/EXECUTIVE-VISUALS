@@ -28,6 +28,8 @@ test("cleanup claims are bounded, concurrent-safe, lease-fenced and skip registe
   "i.expires_at<=clock_timestamp()",
   "NOT EXISTS (",
   "cleanup_attempts=i.cleanup_attempts+1"
+  "cleanup_state=CASE WHEN i.cleanup_attempts>=100 THEN 'exhausted' ELSE 'retry' END",
+  "i.cleanup_attempts<100"
  ])assert.ok(sql.includes(fragment),"cleanup claim contract is missing "+fragment);
 });
 
