@@ -386,7 +386,7 @@ test("composes the built-in fail-closed Neon node executor without a custom fact
  await runtime.close();
 });
 
-test("API dispatch readiness requires the explicit external worker release assertion",async()=>{
+test("API dispatch readiness rejects a release flag without a composed worker process",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
@@ -397,8 +397,9 @@ test("API dispatch readiness requires the explicit external worker release asser
  },async end(){}};
  const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
  const status=await runtime.checkReadiness();
- assert.equal(status.workflowExecution.runtimeReady,true);
+ assert.equal(status.workflowExecution.runtimeReady,false);
  assert.equal(status.workflowExecution.dispatchReady,false);
+ assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"));
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED"));
