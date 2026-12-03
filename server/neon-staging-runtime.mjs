@@ -19,6 +19,7 @@ import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-uplo
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
 import { createNeonWorkflowAssetMediaRepository } from "./neon-workflow-asset-media-repository.mjs";
 import { createNeonWorkflowAssetMediaWorker } from "./neon-workflow-asset-media-worker.mjs";
+import { createNeonWorkflowAssetMediaService } from "./neon-workflow-asset-media-service.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
