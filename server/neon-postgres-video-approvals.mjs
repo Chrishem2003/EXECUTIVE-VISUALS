@@ -92,18 +92,23 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
     const shots=approval.shots.map((shot,index)=>{
      const row=shotRows[index];
      const outputAssetIds=typeof row?.output_asset_ids==="string"?JSON.parse(row.output_asset_ids):row?.output_asset_ids;
+     const actualAmountMicros=row?.actual_amount_micros===null?null:Number(row?.actual_amount_micros);
+     const actualCredits=row?.actual_credits===null?null:Number(row?.actual_credits);
+     const currency=row?.currency||null;
+     const validStatuses=new Set(["queued","processing","succeeded","partial","failed","cancelled","blocked","needs_input"]);
      if(!row||Number(row.shot_index)!==index||row.approval_id!==id||row.owner_id!==ownerId||row.project_id!==projectId||
         row.provider!==shot.provider||row.model!==shot.model||row.request_hash!==digest({approvalId:id,shotIndex:index,shot})||
-        typeof row.status!=="string"||!Array.isArray(outputAssetIds)||outputAssetIds.some(assetId=>typeof assetId!=="string"||!assetId.trim())||
-        (row.job_id!==null&&!UUID.test(String(row.job_id||"")))){
+        !validStatuses.has(row.status)||!Array.isArray(outputAssetIds)||outputAssetIds.some(assetId=>typeof assetId!=="string"||!UUID.test(assetId))||
+        (row.job_id!==null&&!UUID.test(String(row.job_id||"")))||
+        actualAmountMicros!==null&&!Number.isSafeInteger(actualAmountMicros)||actualCredits!==null&&!Number.isSafeInteger(actualCredits)||
+        currency!==null&&!/^[A-Z]{3}$/.test(currency)||
+        (row.error_json!==null&&(!row.error_json||typeof row.error_json!=="object"||Array.isArray(row.error_json)))){
       throw fail("Neon approval shot receipt does not match its immutable owner/project-scoped snapshot.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
      }
      return Object.freeze({...shot,shotIndex:index,jobId:row.job_id,status:row.status,
       storyboardShotId:row.storyboard_shot_id||null,providerTaskId:row.provider_task_id||null,
       outputAssetIds:Object.freeze([...outputAssetIds]),
-      actualAmountMicros:row.actual_amount_micros===null?null:Number(row.actual_amount_micros),
-      actualCredits:row.actual_credits===null?null:Number(row.actual_credits),
-      currency:row.currency||null,costEvidenceReference:row.cost_evidence_reference||null,
+      actualAmountMicros,actualCredits,currency,costEvidenceReference:row.cost_evidence_reference||null,
       error:row.error_json||null,startedAt:row.started_at||null,completedAt:row.completed_at||null});
     });
     return Object.freeze({...approval,shots:Object.freeze(shots)});
