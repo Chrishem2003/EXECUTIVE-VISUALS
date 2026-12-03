@@ -99,7 +99,7 @@ async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
   if(!clipId||clipId.length>120||clipIds.has(clipId))throw Object.assign(new Error("Timeline clip IDs must be unique and bounded before revision planning."),{code:"REVISION_TIMELINE_INVALID"});
   clipIds.add(clipId);
   const assetId=typeof clip.assetId==="string"?clip.assetId.trim():"";
-  if(!assetId||assetId.length>150||/[\\u0000-\\u001f\\u007f]/.test(assetId))throw Object.assign(new Error("Every revision target clip must reference a bounded source asset ID."),{code:"REVISION_TIMELINE_INVALID"});
+  if(!assetId||assetId.length>150||/[\u0000-\u001f\u007f]/.test(assetId))throw Object.assign(new Error("Every revision target clip must reference a bounded source asset ID."),{code:"REVISION_TIMELINE_INVALID"});
   const assetNodeId="asset:"+assetId;
   if(!assetIds.has(assetId)){
    const asset=await assets.get({ownerId,assetId});
