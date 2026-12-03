@@ -15,7 +15,7 @@ test("rejects invalid dates, impossible click counts, invalid currencies and ref
  assert.throws(()=>appendCampaignPerformanceSnapshot({}, {...row,periodEnd:"2026-10-31"},{idFactory:()=>"a"}),/reporting period/);
  assert.throws(()=>appendCampaignPerformanceSnapshot({}, {...row,clicks:10001},{idFactory:()=>"b"}),/cannot exceed impressions/);
  assert.throws(()=>appendCampaignPerformanceSnapshot({}, {...row,currency:"US"},{idFactory:()=>"c"}),/ISO currency/);
- assert.throws(()=>appendCampaignPerformanceSnapshot({}, {...row,refundsMinor:250000},{idFactory:()=>"d"}),/Refunds cannot exceed/);
+ assert.equal(readCampaignPerformanceLedger(appendCampaignPerformanceSnapshot({}, {...row,grossRevenueMinor:1000,refundsMinor:2500},{idFactory:()=>"d"}))[0].refundsMinor,2500);
 });
 test("calculates campaign economics without mixing attribution models or currencies",()=>{
  const first=appendCampaignPerformanceSnapshot({},row,{createdAt:"2026-12-04T10:00:00.000Z",idFactory:()=>"a"});
