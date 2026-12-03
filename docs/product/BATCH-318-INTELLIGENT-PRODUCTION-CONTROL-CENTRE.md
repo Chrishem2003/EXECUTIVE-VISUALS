@@ -32,6 +32,15 @@ Executive Visuals should combine those production patterns with stronger custome
 - Records every planning decision, policy version, request digest and selected route in an append-only SHA-256 hash chain.
 - Returns explicit budget guard status and never submits provider work, reserves credits or approves execution.
 
+### Connected workspace UI
+
+- Adds a dedicated Production Control Centre navigation destination.
+- Provides a policy designer for objective, provider/model restrictions and separate image/video/audio budget configuration.
+- Lists saved policy versions and supports publish/retire lifecycle actions.
+- Provides a video-edit dry-run form bound to a selected published policy.
+- Displays the selected route, estimate ceiling and explicit non-execution status.
+- Shows recent append-only decision history.
+
 ### Authenticated API
 
 - `GET /api/production-routing/policies`
