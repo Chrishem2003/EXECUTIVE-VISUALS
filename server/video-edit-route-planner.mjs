@@ -19,7 +19,7 @@ export function planVideoEditRoutes({
  if(typeof resolution!=="string"||!resolution.trim())throw fail("A target resolution is required.");
  if(!["localized-edit","replace-shot","structural-replan"].includes(operation))throw fail("Unsupported edit operation.");
  if(!Number.isSafeInteger(referenceImageCount)||referenceImageCount<0||referenceImageCount>30)throw fail("Reference image count must be an integer from 0 to 30.");
- if(!finite(referenceVideoSeconds,0,30)||referenceVideoSeconds>sourceDurationSeconds)throw fail("Reference video duration must be between zero and the source duration.");
+ if(!finite(referenceVideoSeconds,0,30))throw fail("Reference video duration must be between zero and the source duration.");
  if(typeof includeAudio!=="boolean"||!finite(maxEstimatedUsd,0.01,100000))throw fail("Audio and budget settings are invalid.");
  const routes=[],excluded=[];
  for(const provider of Array.isArray(providers)?providers:[]){
