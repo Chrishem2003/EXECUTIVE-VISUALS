@@ -7,7 +7,7 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
   const client = await pool.connect();
   try {
-    const result = await client.query(\`
+    const result = await client.query(`
       WITH privileged AS (
         SELECT p.oid, p.proconfig, p.proowner
         FROM pg_proc p
@@ -33,7 +33,7 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         ) AS unexpected_owner_count,
         (SELECT count(*)::integer FROM executive_visuals_meta.schema_migrations WHERE version = 26) AS migration_26_count,
         (SELECT max(version)::integer FROM executive_visuals_meta.schema_migrations) AS latest_migration
-    \`);
+    `);
     const row = result.rows?.[0];
     if (!row) throw new Error("Security-definer verification returned no result.");
     const checks = {
