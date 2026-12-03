@@ -1,3 +1,4 @@
+import { buildModelBenchmarkScorecard } from "./model-benchmark-scorecard.mjs";
 import { createHash,randomUUID } from "node:crypto";
 
 const GENESIS="0".repeat(64);
@@ -120,7 +121,18 @@ function validateScorecard(payload,fields,provider,model){
   !Number.isFinite(economics.costPerUsableOutputUsd)||economics.costPerUsableOutputUsd<0||
   economics.costEvidenceComplete!==true||ready.eligible!==true||ready.qualityObjectiveReady!==true||ready.latencyObjectiveReady!==true)
   fail("BENCHMARK_REGISTRY_SCORECARD_NOT_READY","A routable scorecard needs at least 20 attempts, versioned human reviews, complete verified costs and complete quality/latency evidence.");
+ let recomputed;
+ try{
+  recomputed=buildModelBenchmarkScorecard({
+   benchmarkId:b.id,benchmarkVersion:b.version,taskCategory:b.taskCategory,taskType:b.taskType,
+   provider:s.provider,model:s.model,rubricVersion:b.rubricVersion,attempts:payload.attempts,minSampleSize:20
+  });
+ }catch(error){
+  fail("BENCHMARK_REGISTRY_EVIDENCE_RECOMPUTE_FAILED","Scorecard attempts could not be independently re-aggregated: "+(error?.code||"invalid_evidence"));
+ }
  const digest=canonicalBenchmarkRegistryJson(payload);
+ if(canonicalBenchmarkRegistryJson(recomputed)!==digest)
+  fail("BENCHMARK_REGISTRY_AGGREGATE_MISMATCH","Submitted scorecard metrics do not match an independent recomputation of its attempts.");
  if(Buffer.byteLength(digest,"utf8")>2_000_000)fail("BENCHMARK_REGISTRY_SCORECARD_TOO_LARGE","A scorecard payload cannot exceed 2 MB.");
  return digest;
 }
@@ -162,6 +174,11 @@ export function submitModelBenchmarkScorecard(db,{ownerId,actorId,benchmarkId,ve
  if(!key||key.length<8||!/^[A-Za-z0-9:_-]+$/.test(key))fail("BENCHMARK_REGISTRY_IDEMPOTENCY_INVALID","A valid idempotency key is required.");
  if(!Number.isSafeInteger(freshnessDays)||freshnessDays<1||freshnessDays>90)fail("BENCHMARK_REGISTRY_FRESHNESS_INVALID","Scorecard freshness must be between 1 and 90 days.");
  const digest=validateScorecard(payload,fields,p,m),at=iso(now().toISOString(),"submittedAt"),expiresAt=new Date(Date.parse(at)+freshnessDays*86400000).toISOString(),id=randomUUID();
+ const reviewerIds=[...new Set((payload.attempts||[]).filter(item=>item.status==="succeeded").map(item=>item.humanReview?.reviewedBy).filter(Boolean))];
+ for(const reviewerId of reviewerIds){
+  if(reviewerId===actorId||!db.prepare("SELECT id FROM users WHERE id=?").get(reviewerId))
+   fail("BENCHMARK_REGISTRY_REVIEWER_IDENTITY_INVALID","Every human review must identify a registered reviewer distinct from the scorecard submitter.");
+ }
  return atomic(db,()=>{
   const definition=db.prepare("SELECT status FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
    .get(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType);
