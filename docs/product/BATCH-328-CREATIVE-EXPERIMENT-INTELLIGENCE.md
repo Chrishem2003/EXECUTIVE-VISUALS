@@ -28,3 +28,10 @@ Meta and TikTok recommend controlled split tests with non-overlapping audience g
 Imported aggregate rows are compared as supplied. The system cannot prove causality, validate conversion tracking or attribution, or automatically increase budgets. No automatic optimization or publishing occurs.
 
 No provider calls, credit usage, database migrations, new storage, paid infrastructure or production deployment.
+
+## Research references
+
+- TikTok Split Test Best Practices: https://ads.tiktok.com/resources/help/article/split-test-best-practices
+- TikTok About Split Testing: https://ads.tiktok.com/resources/help/article/split-testing?lang=en
+- Meta A/B Testing: https://business.facebook.com/business/measurement/ab-testing
+- Google Ads statistical methodology: https://support.google.com/google-ads/answer/9232676?hl=en
