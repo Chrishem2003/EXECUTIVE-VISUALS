@@ -27,9 +27,9 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
     to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)') is not null as retry_cleanup_ready,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
       THEN has_schema_privilege('executive_visuals_worker_login','executive_visuals','USAGE')
-       AND has_function_privilege('executive_visuals_worker_login','executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)'::regprocedure,'EXECUTE')
-       AND has_function_privilege('executive_visuals_worker_login','executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)'::regprocedure,'EXECUTE')
-       AND has_function_privilege('executive_visuals_worker_login','executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)'::regprocedure,'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)'),'EXECUTE')
       ELSE false END AS cleanup_worker_privileges_ready,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
       THEN has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','SELECT')
