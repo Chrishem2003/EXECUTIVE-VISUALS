@@ -103,7 +103,7 @@ test("Neon Luma repository upserts a provider file only when the immutable sourc
   const f = poolWith(async (sql, values) => {
     assert.match(sql, /ON CONFLICT \(provider,asset_id,owner_id,purpose\) DO UPDATE/);
     assert.match(sql, /WHERE executive_visuals\.luma_provider_files\.sha256=EXCLUDED\.sha256/);
-    assert.match(sql, /AND executive_visuals\.luma_provider_files\.provider_file_id=EXCLUDED\.provider_file_id/);
+    assert.ok(sql.includes("AND executive_visuals.luma_provider_files.provider_file_id=EXCLUDED.provider_file_id"));
     assert.equal(values[0], fileId);
     assert.equal(values[7], sha256);
     return { rows: [fileRow] };
