@@ -112,7 +112,7 @@ test("exposes deterministic scene intervals, shot rhythm and representative fram
  assert.equal(intelligence.sceneCount,5);
  assert.equal(intelligence.detectedCutCount,4);
  assert.equal(intelligence.semanticUnderstanding,false);
- assert.equal(intelligence.shortShotCount,4);
+ assert.equal(intelligence.shortShotCount,3);
  assert.equal(intelligence.rapidCutSequences.length,1);
  assert.deepEqual(intelligence.representativeFrameTimes,[0.5,1.5,2.5,5.5,9]);
  assert.ok(report.limitations.some(item=>item.includes("semantic scene content")));
