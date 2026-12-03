@@ -88,7 +88,16 @@ export async function startNeonStagingWorkerProcess({
   });
   resolveNeonStagingIdentity({ env: workerEnv });
 
-  const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
+  let activeWorkflowAssets = null;
+  const workflowAssetsProxy = Object.freeze({
+    async get(args = {}) {
+      if (typeof activeWorkflowAssets?.get !== "function") {
+        throw new Error("Neon workflow asset repository is not ready in this worker runtime.");
+      }
+      return activeWorkflowAssets.get(args);
+    }
+  });
+  const provider = createProviderAdapters({ env: workerEnv, fetchImpl, workflowAssets: workflowAssetsProxy });
   if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
       !provider.storage || typeof provider.authorizeJob !== "function") {
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
@@ -124,6 +133,7 @@ export async function startNeonStagingWorkerProcess({
         recoveryLimit: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT")
       }
     });
+    activeWorkflowAssets = runtime.workflowAssets || null;
     const readiness = await runtime.checkReadiness();
     if (readiness?.workerReady !== true || readiness?.storage?.ready !== true) {
       throw new Error("Neon staging worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
@@ -160,6 +170,7 @@ export async function startNeonStagingWorkerProcess({
       shutdownPromise = (async () => {
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
         await runtime.close();
+        activeWorkflowAssets = null;
       })();
       return shutdownPromise;
     };
