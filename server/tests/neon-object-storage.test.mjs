@@ -69,7 +69,7 @@ test("creates a short-lived content-type-bound presigned PUT URL",async()=>{
  assert.equal(url.pathname,"/executive-visuals-media/"+path);
  assert.equal(url.searchParams.get("X-Amz-Algorithm"),"AWS4-HMAC-SHA256");
  assert.equal(url.searchParams.get("X-Amz-Expires"),"300");
- assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-type;host");
+ assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-type;host;if-none-match");
  assert.match(url.searchParams.get("X-Amz-Signature"),/^[a-f0-9]{64}$/);
  assert.equal(url.searchParams.has("X-Amz-Credential"),true);
  await assert.rejects(()=>storage.createSignedUploadUrl(path,"application/x-msdownload"),/Unsupported/);
