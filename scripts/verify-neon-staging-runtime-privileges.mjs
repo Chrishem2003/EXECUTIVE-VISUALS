@@ -3,7 +3,7 @@ import pg from "pg";
 
 const { Pool } = pg;
 
-export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration = 25 }) {
+export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration = 28 }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
   const client = await pool.connect();
   try {
@@ -128,9 +128,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
   try {
-    const expectedLatestMigration = Number(process.env.NEON_STAGING_EXPECTED_LATEST_MIGRATION ?? "25");
-    if (!Number.isInteger(expectedLatestMigration) || expectedLatestMigration < 25) {
-      throw new Error("NEON_STAGING_EXPECTED_LATEST_MIGRATION must be an integer of at least 25.");
+    const expectedLatestMigration = Number(process.env.NEON_STAGING_EXPECTED_LATEST_MIGRATION ?? "28");
+    if (!Number.isInteger(expectedLatestMigration) || expectedLatestMigration < 28) {
+      throw new Error("NEON_STAGING_EXPECTED_LATEST_MIGRATION must be an integer of at least 28.");
     }
     const result = await verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration });
     process.stdout.write(JSON.stringify(result) + "\n");
