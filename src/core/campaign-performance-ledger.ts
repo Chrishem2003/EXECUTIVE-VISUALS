@@ -27,6 +27,8 @@ export interface CampaignPerformanceSnapshot extends CampaignPerformanceInput {
   schemaVersion: 1;
 }
 export interface CampaignPerformanceMetrics {
+  campaignName: string;
+  source: CampaignPerformanceSource;
   currency: string;
   currencyMinorUnitDigits: number;
   attributionModel: CampaignAttributionModel;
@@ -107,11 +109,11 @@ export function readCampaignPerformanceLedger(metadata:unknown):CampaignPerforma
 }
 export function summarizeCampaignPerformance(snapshots:CampaignPerformanceSnapshot[]):CampaignPerformanceMetrics[] {
   const groups=new Map<string,CampaignPerformanceSnapshot[]>();
-  for(const item of snapshots){const key=[item.currency,item.attributionModel,item.attributionWindow].join("|");groups.set(key,[...(groups.get(key)||[]),item]);}
+  for(const item of snapshots){const key=[item.campaignName,item.source,item.currency,item.attributionModel,item.attributionWindow].join("|");groups.set(key,[...(groups.get(key)||[]),item]);}
   return [...groups.values()].map(items=>{
     const first=items[0],sum=(key:"impressions"|"clicks"|"conversions"|"adSpendMinor"|"productionCostMinor"|"grossRevenueMinor"|"refundsMinor")=>items.reduce((total,item)=>total+item[key],0);
     const impressions=sum("impressions"),clicks=sum("clicks"),conversions=sum("conversions"),adSpendMinor=sum("adSpendMinor"),productionCostMinor=sum("productionCostMinor"),grossRevenueMinor=sum("grossRevenueMinor"),refundsMinor=sum("refundsMinor"),netRevenueMinor=grossRevenueMinor-refundsMinor,totalCostMinor=adSpendMinor+productionCostMinor,contributionProfitMinor=netRevenueMinor-totalCostMinor;
     const ratio=(numerator:number,denominator:number)=>denominator>0?numerator/denominator:null;
-    return {currency:first.currency,currencyMinorUnitDigits:currencyMinorUnitDigits(first.currency),attributionModel:first.attributionModel,attributionWindow:first.attributionWindow,snapshotCount:items.length,impressions,clicks,conversions,adSpendMinor,productionCostMinor,grossRevenueMinor,refundsMinor,netRevenueMinor,totalCostMinor,contributionProfitMinor,contributionMarginPercent:ratio(contributionProfitMinor,netRevenueMinor)===null?null:ratio(contributionProfitMinor,netRevenueMinor)!*100,clickThroughRatePercent:ratio(clicks,impressions)===null?null:ratio(clicks,impressions)!*100,clickToConversionRatePercent:ratio(conversions,clicks)===null?null:ratio(conversions,clicks)!*100,costPerClickMinor:ratio(adSpendMinor,clicks),costPerThousandImpressionsMinor:(impressions>0?adSpendMinor/impressions*1000:null),costPerAcquisitionMinor:ratio(adSpendMinor,conversions),returnOnAdSpend:ratio(netRevenueMinor,adSpendMinor),returnOnTotalCost:ratio(netRevenueMinor,totalCostMinor)};
+    return {campaignName:first.campaignName,source:first.source,currency:first.currency,currencyMinorUnitDigits:currencyMinorUnitDigits(first.currency),attributionModel:first.attributionModel,attributionWindow:first.attributionWindow,snapshotCount:items.length,impressions,clicks,conversions,adSpendMinor,productionCostMinor,grossRevenueMinor,refundsMinor,netRevenueMinor,totalCostMinor,contributionProfitMinor,contributionMarginPercent:ratio(contributionProfitMinor,netRevenueMinor)===null?null:ratio(contributionProfitMinor,netRevenueMinor)!*100,clickThroughRatePercent:ratio(clicks,impressions)===null?null:ratio(clicks,impressions)!*100,clickToConversionRatePercent:ratio(conversions,clicks)===null?null:ratio(conversions,clicks)!*100,costPerClickMinor:ratio(adSpendMinor,clicks),costPerThousandImpressionsMinor:(impressions>0?adSpendMinor/impressions*1000:null),costPerAcquisitionMinor:ratio(adSpendMinor,conversions),returnOnAdSpend:ratio(netRevenueMinor,adSpendMinor),returnOnTotalCost:ratio(netRevenueMinor,totalCostMinor)};
   });
 }
