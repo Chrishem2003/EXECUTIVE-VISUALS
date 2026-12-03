@@ -8,6 +8,10 @@ const UPLOAD_SIGNED_HEADERS = [
   "content-type", "host", "if-none-match", "x-amz-meta-asset-id",
   "x-amz-meta-expected-size", "x-amz-meta-owner-id", "x-amz-meta-project-id"
 ].sort().join(";");
+const CORS_REQUEST_HEADERS = [
+  "content-type", "if-none-match", "x-amz-meta-asset-id",
+  "x-amz-meta-expected-size", "x-amz-meta-owner-id", "x-amz-meta-project-id"
+].sort().join(",");
 
 function assertPrivateSignedUrl(value, { endpoint, bucket, objectPath, expiresIn, signedHeaders }) {
   const parsed = new URL(value);
@@ -30,7 +34,8 @@ function assertPrivateSignedUrl(value, { endpoint, bucket, objectPath, expiresIn
 export async function runNeonStorageRoundtrip({
   storage,
   fetchImpl = globalThis.fetch,
-  fixture = FIXTURE
+  fixture = FIXTURE,
+  corsOrigin
 } = {}) {
   if (!storage || typeof storage.checkReadiness !== "function" ||
       typeof storage.verifyObject !== "function" ||
@@ -40,6 +45,15 @@ export async function runNeonStorageRoundtrip({
     throw new Error("A complete Neon Object Storage adapter is required.");
   }
   if (typeof fetchImpl !== "function") throw new Error("A fetch implementation is required.");
+  let origin;
+  try {
+    const parsedOrigin = new URL(String(corsOrigin || ""));
+    if (parsedOrigin.protocol !== "https:" || parsedOrigin.username || parsedOrigin.password ||
+        parsedOrigin.pathname !== "/" || parsedOrigin.search || parsedOrigin.hash) throw new Error("invalid");
+    origin = parsedOrigin.origin;
+  } catch {
+    throw new Error("A valid HTTPS staging application origin is required for the Neon CORS preflight.");
+  }
   if (!(fixture instanceof Uint8Array) || fixture.byteLength < 1) {
     throw new Error("The storage acceptance fixture must contain bytes.");
   }
@@ -58,6 +72,26 @@ export async function runNeonStorageRoundtrip({
     const readiness = await storage.checkReadiness();
     if (readiness?.ready !== true || readiness?.storage !== "private") {
       throw new Error("Neon storage readiness did not confirm a private bucket.");
+    }
+
+    const preflightUrl = storage.endpoint + "/" + encodeURIComponent(storage.bucket) + "/" + objectPath;
+    const preflight = await fetchImpl(preflightUrl, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": CORS_REQUEST_HEADERS
+      },
+      redirect: "error"
+    });
+    const allowOrigin = preflight.headers?.get?.("access-control-allow-origin") || "";
+    const allowMethods = (preflight.headers?.get?.("access-control-allow-methods") || "")
+      .split(",").map(value => value.trim().toUpperCase());
+    const allowHeaders = (preflight.headers?.get?.("access-control-allow-headers") || "")
+      .split(",").map(value => value.trim().toLowerCase());
+    if (!preflight.ok || allowOrigin !== origin || !allowMethods.includes("PUT") ||
+        CORS_REQUEST_HEADERS.split(",").some(header => !allowHeaders.includes(header))) {
+      throw new Error("Neon storage CORS preflight did not explicitly allow the staging origin, PUT method and required signed upload headers.");
     }
 
     const signedUploadUrl = await storage.createSignedUploadUrl(objectPath, MIME, 120, metadata);
@@ -115,6 +149,7 @@ export async function runNeonStorageRoundtrip({
       ready: true,
       provider: "neon-object-storage",
       privacy: "private",
+      corsPreflightVerified: true,
       signedUploadVerified: true,
       anonymousReadDenied: true,
       authenticatedReadVerified: true,
@@ -146,7 +181,7 @@ async function main() {
   const required = [
     "NEON_STORAGE_ENDPOINT", "NEON_STORAGE_REGION",
     "NEON_STORAGE_ACCESS_KEY_ID", "NEON_STORAGE_SECRET_ACCESS_KEY",
-    "NEON_STORAGE_BUCKET"
+    "NEON_STORAGE_BUCKET", "NEON_STORAGE_CORS_ORIGIN"
   ];
   const missing = required.filter(name => !String(process.env[name] || "").trim());
   if (missing.length) {
@@ -160,7 +195,9 @@ async function main() {
     bucket: process.env.NEON_STORAGE_BUCKET,
     maxBytes: 1024 * 1024
   });
-  const result = await runNeonStorageRoundtrip({ storage });
+  const result = await runNeonStorageRoundtrip({
+    storage, corsOrigin: process.env.NEON_STORAGE_CORS_ORIGIN
+  });
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
 
