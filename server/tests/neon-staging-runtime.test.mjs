@@ -190,6 +190,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   };
   const storage = { async checkReadiness() { return { ready: storageReady, provider: "private-test-storage" }; } };
   const workerEnv = { ...env, NEON_STAGING_APPLICATION_DISPATCH_ENABLED: "true",
+    NEON_WORKFLOW_WORKER_RELEASE_READY: "true",
     CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
   const adapter = { provider: "runway", model: "gen4.5",
     async submit() {}, async getStatus() {}, async ingestOutputs() { return { assetIds: [] }; },
@@ -204,6 +205,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   const blocked = await runtime.checkReadiness();
   assert.equal(blocked.videoWorker.configured, true);
   assert.equal(blocked.videoWorker.running, false);
+  assert.equal(blocked.workflowExecution.runtimeReady, false, "release marker must not substitute for a composed worker process");
   assert.equal(blocked.applicationDispatchReady, false);
   assert.equal(blocked.workerReady, false);
   await assert.rejects(runtime.startVideoWorker(), /worker, financial and private-storage readiness/);
