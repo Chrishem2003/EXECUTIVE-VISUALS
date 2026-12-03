@@ -121,3 +121,17 @@ test("main Video Studio uses the shared operation policy for source-video edits"
   assert.match(app, /getVideoWorkflowOperationOptions\("runway",id\)\.some\(value=>value\.id==="video-to-video"\)/);
   assert.match(app, /if\(runwayVideoEdit&&!sourceVideoAssetId\)throw new Error\("Choose a private project source video for this edit operation\."\)/);
 });
+
+test("Runway Router editor exposes project-scoped image, video and audio reference controls",()=>{
+  const ui=readFileSync(new URL("../../src/platform/workflow-workspace.ts",import.meta.url),"utf8");
+  assert.match(ui,/name="routerReferenceImagePicker"/);
+  assert.match(ui,/name="routerReferenceVideoPicker"/);
+  assert.match(ui,/name="routerReferenceAudioPicker"/);
+  assert.match(ui,/name="routerAudioMode"/);
+  assert.match(ui,/validateRunwayRouterImageSourceInput\(/);
+  assert.match(ui,/validateRunwayRouterAudioReferenceInput\(/);
+  assert.match(ui,/data-neon-asset="true"/);
+  assert.match(ui,/referenceVideoAssetIds/);
+  assert.match(ui,/referenceAudioAssetIds/);
+  assert.match(ui,/if\(!routerRunway\)\{\s*delete config\.referenceImageAssetIds/);
+});
