@@ -1391,7 +1391,7 @@ document.addEventListener("submit",async event=>{
   const timelineId=state.timeline.id,revision=state.serverRevision,sourceDurationSeconds=Math.min(...durations);
   state.editSessionPlan=null;state.editSessionTimelineId=timelineId;state.editSessionRevision=revision;state.editSessionStatus="Comparing verified editing routes and provider estimates for "+selected.length+" shot(s)…";paint();
   try{
-   const result=await apiRequest<VideoEditSessionPlan>("/api/video-edit-session-plan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sourceDurationSeconds,resolution,maxEstimatedUsd,edits:selected.map((clip,index)=>({id:crypto.randomUUID(),shotId:clip.id,tool,startSeconds,endSeconds,prompt}))})});
+   const result=await apiRequest<VideoEditSessionPlan>("/api/video-edit-session-plan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sourceDurationSeconds,resolution,maxEstimatedUsd,edits:selected.map(clip=>({id:crypto.randomUUID(),shotId:clip.id,tool,startSeconds,endSeconds,prompt}))})});
    if(state.timeline?.id!==timelineId||state.serverRevision!==revision){state.editSessionStatus="The timeline changed while planning. Refresh the timeline and preview again.";state.editSessionPlan=null;}
    else{state.editSessionPlan=result;state.editSessionTimelineId=timelineId;state.editSessionRevision=revision;state.editSessionStatus="Editing plan ready for "+selected.length+" shot(s). Review every route and cost before any separate execution approval.";}
   }catch(error){state.editSessionPlan=null;state.editSessionStatus=error instanceof Error?error.message:"Editing session planning failed.";}
