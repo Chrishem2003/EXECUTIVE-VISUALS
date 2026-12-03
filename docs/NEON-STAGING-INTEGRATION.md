@@ -566,3 +566,12 @@ The SECURITY DEFINER post-migration verifier now checks the API and worker login
 These checks complement the Batch 278 schema CREATE boundary: runtime roles must have schema USAGE, must not have schema CREATE, must not inherit owner/admin capabilities, and PUBLIC must not have CREATE. Regression tests cover absent/non-login runtime roles, direct privilege escalation, inherited elevated membership, and the existing schema-grant invariants.
 
 This is repository-side verifier and test work only. It does not alter live role memberships, database grants, migrations, credentials, storage, Render services, or production resources. Exact-head GitHub Actions checks are pending for commit 4efe653a8a46af44c09b133bd32e257a2636c32b.
+
+
+### Batch 280 — PostgreSQL effective role-membership semantics
+
+The runtime privilege gate now follows PostgreSQL 16+ per-membership `inherit_option` and `set_option` semantics instead of treating every catalog membership edge as automatically effective. The recursive walk carries two independent reachability flags: a path is privilege-inheriting only when every edge allows inheritance, and it is SET ROLE-reachable only when every edge allows role switching. The walk stops when neither capability remains. An effective path to the trusted schema owner or any elevated role fails closed.
+
+This avoids both false negatives (an indirectly reachable elevated role) and false positives (a catalog membership that grants neither inherited privileges nor SET ROLE access). The PostgreSQL role-membership documentation explicitly distinguishes inherited privileges from the separate SET ROLE capability: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/catalog-pg-auth-members.html.
+
+The verifier remains read-only. No live role memberships or database grants were changed.
