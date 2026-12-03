@@ -269,7 +269,7 @@ export function createLumaProviderFileService({
    if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }else if(plain(input.sourceVideo)&&input.sourceVideo.assetId){
    const maxFrameIndex=Array.isArray(input.editKeyframeIndexes)&&input.editKeyframeIndexes.length?Math.max(...input.editKeyframeIndexes):undefined;
-   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideo.assetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex});
+   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideo.assetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex,maxSourceDurationSeconds:operation==="edit"?Number(input.durationSeconds):undefined});
    resolved.sourceVideo={file_id:file.fileId};
    if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }else if(plain(input.sourceVideo)&&input.sourceVideo.file_id){
@@ -278,7 +278,7 @@ export function createLumaProviderFileService({
    throw fail("Caller-supplied Luma file IDs are not accepted; use an owner-scoped private asset ID.","LUMA_FILE_UNSCOPED_REFERENCE",403);
   }else if(plain(input.source)&&input.source.assetId){
    const maxFrameIndex=Array.isArray(input.editKeyframeIndexes)&&input.editKeyframeIndexes.length?Math.max(...input.editKeyframeIndexes):undefined;
-   const file=await prepareAsset({ownerId,projectId,assetId:input.source.assetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex});
+   const file=await prepareAsset({ownerId,projectId,assetId:input.source.assetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex,maxSourceDurationSeconds:operation==="edit"?Number(input.durationSeconds):undefined});
    resolved.sourceVideo={file_id:file.fileId};
    if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }
