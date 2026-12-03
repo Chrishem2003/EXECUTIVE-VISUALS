@@ -51,7 +51,7 @@ function validateBrief(input: CampaignVariantBrief, createdAt: string): Campaign
   if (!campaignName || !product || !audience || !keyBenefit || !callToAction) throw new Error("Campaign name, product, audience, key benefit and call to action are required.");
   if (!["awareness","consideration","conversion","retention"].includes(input.objective)) throw new Error("Select a supported campaign objective.");
   if (!Array.isArray(input.channels) || input.channels.length < 1 || input.channels.length > 5) throw new Error("Select between one and five campaign channels.");
-  if (new Set(input.channels).size !== input.channels.length || input.channels.some(id => !(id in CAMPAIGN_VARIANT_CHANNELS))) throw new Error("Campaign channels must be supported and unique.");
+  if (new Set(input.channels).size !== input.channels.length || input.channels.some(id => !Object.hasOwn(CAMPAIGN_VARIANT_CHANNELS, id))) throw new Error("Campaign channels must be supported and unique.");
   if (!Number.isFinite(Date.parse(createdAt))) throw new Error("Campaign plan date must be valid.");
   if (approvedClaim && !evidenceNote) throw new Error("An advertising claim requires a supporting evidence note.");
   return {campaignName,product,audience,objective:input.objective,keyBenefit,offer,callToAction,approvedClaim,evidenceNote,channels:[...input.channels]};
