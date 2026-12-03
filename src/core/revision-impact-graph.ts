@@ -111,21 +111,21 @@ export function buildRevisionImpactGraph(input: {
   if (!Array.isArray(artifacts) || artifacts.length < 1 || artifacts.length > MAX_NODES) {
     throw new RangeError("Provide between 1 and 2,000 revision artifacts.");
   }
-  if (!request || typeof request !== "object") throw new TypeError("A revision request is required.");
+  if (!request || typeof request !== "object") throw Object.assign(new TypeError("A revision request is required."), { code: "REVISION_REQUEST_REQUIRED" });
   const requestId = cleanId(request.requestId);
-  if (!validId(requestId)) throw new Error("A bounded stable revision request ID is required.");
+  if (!validId(requestId)) throw Object.assign(new Error("A bounded stable revision request ID is required."), { code: "REVISION_REQUEST_ID_INVALID" });
   if (!Number.isSafeInteger(request.sourceRevision) || request.sourceRevision < 1) {
-    throw new Error("A positive source revision is required.");
+    throw Object.assign(new Error("A positive source revision is required."), { code: "REVISION_SOURCE_REVISION_INVALID" });
   }
   const changeRequest = cleanText(request.changeRequest);
   if (!changeRequest || changeRequest.length > MAX_TEXT || String(request.changeRequest).length > MAX_TEXT) {
-    throw new Error("Describe the revision in 1 to 2,000 characters.");
+    throw Object.assign(new Error("Describe the revision in 1 to 2,000 characters."), { code: "REVISION_REQUEST_TEXT_INVALID" });
   }
   if (!["local-edit", "replace-shot", "structural-replan"].includes(request.operation)) {
-    throw new Error("Select a supported revision operation.");
+    throw Object.assign(new Error("Select a supported revision operation."), { code: "REVISION_OPERATION_INVALID" });
   }
   if (!Array.isArray(request.changedArtifactIds) || request.changedArtifactIds.length < 1 || request.changedArtifactIds.length > MAX_NODES) {
-    throw new Error("Select between 1 and 2,000 changed artifacts.");
+    throw Object.assign(new Error("Select between 1 and 2,000 changed artifacts."), { code: "REVISION_CHANGED_ARTIFACTS_REQUIRED" });
   }
 
   const byId = new Map<string, RevisionArtifactNode>();
