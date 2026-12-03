@@ -33,7 +33,7 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /pg_temp/);
           assert.match(String(sql), /has_function_privilege/);
           assert.match(String(sql), /has_schema_privilege/);
-          assert.match(String(sql), /n\\.nspowner/);
+          assert.match(String(sql), /n\.nspowner/);
           assert.match(String(sql), /pg_auth_members/);
           assert.match(String(sql), /rolbypassrls/);
           assert.match(String(sql), /WITH RECURSIVE/);
