@@ -12,14 +12,22 @@ export type NeonWorkflowUploadResult={assetId:string;replayed:boolean;state:"rea
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SIGNED_UPLOAD_HEADERS=["content-type","if-none-match","x-amz-meta-owner-id","x-amz-meta-project-id","x-amz-meta-asset-id","x-amz-meta-expected-size"] as const;
 const EXPECTED_SIGNED_HEADER_NAMES=[...SIGNED_UPLOAD_HEADERS,"host"].sort().join(";");
-const STORAGE_HOST=/^[a-z0-9-]+\\.storage\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.aws\\.neon\\.tech$/i;
+const STORAGE_HOST=/^[a-z0-9-]+\.storage\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.aws\.neon\.tech$/i;
 const STORAGE_BUCKET="executive-visuals-media";
 const fail=(code:string,message:string)=>Object.assign(new Error(message),{code});
 
 export function validateNeonSignedUploadUrl(
- url:string,headers:Record<string,string>,{projectId,assetId,now=Date.now(),expiresAt}:{projectId:string;assetId:string;now?:number;expiresAt?:string} 
+ url:string,headers:Record<string,string>,{projectId,assetId,now=Date.now(),expiresAt}:{projectId:string;assetId:string;now?:number;expiresAt?:string}
 ):number{
- const invalid=()=>{throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid or expired Neon signed URL.");};
+ const invalid=():never=>{throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid or expired Neon signed URL.");};
+ if(!headers||typeof headers!=="object"||Array.isArray(headers)||
+    Object.keys(headers).length!==SIGNED_UPLOAD_HEADERS.length||
+    SIGNED_UPLOAD_HEADERS.some(name=>typeof headers[name]!=="string"||headers[name].length>2048)||
+    Object.keys(headers).some(name=>!SIGNED_UPLOAD_HEADERS.includes(name as typeof SIGNED_UPLOAD_HEADERS[number]))||
+    headers["if-none-match"]!=="*"||headers["x-amz-meta-project-id"]!==projectId||
+    headers["x-amz-meta-asset-id"]!==assetId||!UUID.test(headers["x-amz-meta-owner-id"])||
+    !/^[1-9]\d*$/.test(headers["x-amz-meta-expected-size"])||
+    !Number.isSafeInteger(Number(headers["x-amz-meta-expected-size"])))invalid();
  let parsed:URL;
  try{parsed=new URL(url);}catch{invalid();}
  if(parsed!.protocol!=="https:"||parsed!.username||parsed!.password||parsed!.hash||parsed!.port||
@@ -42,10 +50,10 @@ export function validateNeonSignedUploadUrl(
  const expiryText=parsed!.searchParams.get("X-Amz-Expires")||"";
  const signedHeaders=parsed!.searchParams.get("X-Amz-SignedHeaders");
  const signature=parsed!.searchParams.get("X-Amz-Signature")||"";
- const credentialMatch=credential.match(/^([A-Za-z0-9_-]{8,256})\\/(\\d{8})\\/([a-z0-9]+(?:-[a-z0-9]+){2,3})\\/s3\\/aws4_request$/);
+ const credentialMatch=credential.match(/^([A-Za-z0-9_-]{8,256})\/(\d{8})\/([a-z0-9]+(?:-[a-z0-9]+){2,3})\/s3\/aws4_request$/);
  if(algorithm!=="AWS4-HMAC-SHA256"||!credentialMatch||
-    !/^\\d{8}T\\d{6}Z$/.test(date)||credentialMatch[2]!==date.slice(0,8)||
-    !/^(?:[3-8]\\d|900)$/.test(expiryText)||signedHeaders!==EXPECTED_SIGNED_HEADER_NAMES||
+    !/^\d{8}T\d{6}Z$/.test(date)||credentialMatch[2]!==date.slice(0,8)||
+    !/^(?:[3-9]\d|[1-8]\d{2}|900)$/.test(expiryText)||signedHeaders!==EXPECTED_SIGNED_HEADER_NAMES||
     !/^[a-f0-9]{64}$/i.test(signature))invalid();
  const issuedAt=Date.parse(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+
     date.slice(9,11)+":"+date.slice(11,13)+":"+date.slice(13,15)+"Z");
@@ -63,8 +71,12 @@ export function putSignedNeonObject(
  url:string,headers:Record<string,string>,file:Blob,signal:AbortSignal,
  onProgress:(uploadedBytes:number,totalBytes:number)=>void=()=>{}
 ):Promise<void>{
- if(!/^https:\/\//i.test(url))return Promise.reject(fail("WORKFLOW_ASSET_UPLOAD_URL_INVALID","The private storage upload URL is not HTTPS."));
  if(!headers||typeof headers!=="object"||Array.isArray(headers))return Promise.reject(fail("WORKFLOW_ASSET_UPLOAD_HEADERS_INVALID","The private storage upload headers are invalid."));
+ try{
+  validateNeonSignedUploadUrl(url,headers,{projectId:headers["x-amz-meta-project-id"],assetId:headers["x-amz-meta-asset-id"]});
+  if(file.size!==Number(headers["x-amz-meta-expected-size"])||file.type.toLowerCase()!==headers["content-type"])
+   throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The file does not match the signed Neon upload reservation.");
+ }catch(error){return Promise.reject(error);}
  if(signal.aborted)return Promise.reject(Object.assign(new Error("Upload cancelled."),{name:"AbortError"}));
  return new Promise((resolve,reject)=>{
   const xhr=new XMLHttpRequest();
