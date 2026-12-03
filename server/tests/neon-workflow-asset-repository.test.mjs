@@ -84,7 +84,7 @@ test("rejects cross-tenant or malformed database receipts",async()=>{
 });
 
 test("reports the registry schema and required RPC readiness",async()=>{
- const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};}}});
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true,claim_cleanup_ready:true,complete_cleanup_ready:true,retry_cleanup_ready:true}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
 });
 
