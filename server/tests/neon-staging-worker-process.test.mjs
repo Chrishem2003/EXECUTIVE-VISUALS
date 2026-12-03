@@ -100,10 +100,11 @@ test("Luma staging shares the dedicated Neon worker pool with its private provid
     LUMA_OUTPUT_HOSTS: "cdn.lumalabs.ai"
   };
   let createdPoolOptions = null;
+  let createdPool = null;
   let poolEndCount = 0;
   let poolEnded = false;
   class FakePool {
-    constructor(options) { createdPoolOptions = options; }
+    constructor(options) { createdPoolOptions = options; createdPool = this; }
     async query() { return { rows: [] }; }
     async end() {
       if (!poolEnded) { poolEnded = true; poolEndCount += 1; }
@@ -137,9 +138,7 @@ test("Luma staging shares the dedicated Neon worker pool with its private provid
   assert.equal(createdPoolOptions.max, 2);
   assert.equal(typeof providerDependenciesReceived.lumaFileRepository.createAttempt, "function");
   assert.equal(typeof providerDependenciesReceived.lumaFileRepository.checkReadiness, "function");
-  assert.equal(runtimeArgs.pool, providerDependenciesReceived.lumaFileRepository
-    ? runtimeArgs.pool
-    : null);
+  assert.equal(runtimeArgs.pool, createdPool);
   assert.equal(providerReadinessCalls, 1);
   assert.equal(worker.providerReadiness.ready, true);
   await worker.close();
