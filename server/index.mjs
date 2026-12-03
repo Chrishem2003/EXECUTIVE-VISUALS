@@ -34,6 +34,7 @@ import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPri
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { adviseVideoModels } from "./video-model-advisor.mjs";
 import { planVideoEditRoutes } from "./video-edit-route-planner.mjs";
+import { planVideoEditSession } from "./video-edit-session-planner.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
@@ -1642,6 +1643,22 @@ export function createAppServer() {
           send(res,200,result,cors);return;
         }catch(error){
           fail(res,400,error.code||"VIDEO_EDIT_ROUTE_INPUT_INVALID",error.message||"Video edit routes could not be planned.");return;
+        }
+      }
+      if(path==="/api/video-edit-session-plan"&&req.method==="POST"){
+        if(!rateAllowed("video-edit-session-plan:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many edit-session planning requests. Try again shortly.");return;}
+        const body=await readJson(req,128*1024);
+        try{
+          const result=planVideoEditSession({
+            sourceDurationSeconds:body.sourceDurationSeconds,
+            edits:body.edits,
+            resolution:body.resolution||"720p",
+            maxEstimatedUsd:body.maxEstimatedUsd??100,
+            pricingDate:body.pricingDate
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_EDIT_SESSION_INVALID",error.message||"The edit session could not be planned.");return;
         }
       }
       if(path==="/api/video-cost-estimate"&&req.method==="POST"){
