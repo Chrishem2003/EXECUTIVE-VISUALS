@@ -16,14 +16,14 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), { st
 
 function resolver(fetchImpl, model = "veo3.1") {
   return createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, fetchImpl, now: () => current
+    apiKey: "server-test-key", enabled: true, fetchImpl, usdPerCredit: 0.01, now: () => current
   });
 }
 
 test("billing readiness verifies linked linked workspace access before generation", async () => {
   let requested;
   const resolve = createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, now: () => current,
+    apiKey: "server-test-key", enabled: true, usdPerCredit: 0.01, now: () => current,
     fetchImpl: async url => {
       requested = new URL(url);
       return response({ data: [], hasMore: false, nextCursor: null });
@@ -119,6 +119,57 @@ test("rejects usage rows for a different model, task, timestamp or malformed cre
       error => error.code === "RUNWAY_TASK_BILLING_NOT_SETTLED" || error.code === "RUNWAY_TASK_BILLING_ROW_INVALID"
     );
   }
+});
+
+
+test("settles Seedance and Kling task charges using exact configured workspace tool names and contracted credit rate", async () => {
+  for (const [model, tool, credits, rate] of [
+    ["seedance2_5", "Seedance 2.5", 160, 0.0075],
+    ["kling_4_flash", "Kling 4 Flash", 80, 0.0125]
+  ]) {
+    const resolve = createRunwayTaskActualCostResolver({
+      apiKey: "server-test-key", enabled: true, usdPerCredit: rate,
+      toolByModel: { [model]: tool }, now: () => current,
+      fetchImpl: async () => response({
+        data: [row({ tool, credits })], hasMore: false, nextCursor: null
+      })
+    });
+    const cost = await resolve({
+      job,
+      input: { provider: "runway", model },
+      task: { status: "succeeded", taskId: id, provider: "runway", model },
+      providerTaskId: id,
+      submissionMetadata: { submittedAt }
+    });
+    assert.equal(cost.amount, Number((credits * rate).toFixed(6)));
+    assert.equal(cost.usdPerCredit, rate);
+    assert.equal(cost.creditsCharged, credits);
+    assert.equal(cost.providerTool, tool);
+    assert.ok(resolve.supportedModels.includes(model));
+  }
+});
+
+test("refuses a Runway model without an exact configured workspace tool mapping", async () => {
+  const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
+  await assert.rejects(() => resolve({
+    job, input: { provider: "runway", model: "seedance2_5" },
+    task: { ...task, model: "seedance2_5" }, providerTaskId: id,
+    submissionMetadata: { submittedAt }
+  }), error => error.code === "RUNWAY_TASK_BILLING_INPUT_INVALID");
+});
+
+test("requires a verified account credit rate and rejects malformed tool maps", () => {
+  assert.throws(() => createRunwayTaskActualCostResolver({
+    apiKey: "key", enabled: true, usdPerCredit: ""
+  }), error => error.code === "RUNWAY_TASK_BILLING_RATE_REQUIRED");
+  assert.throws(() => createRunwayTaskActualCostResolver({
+    apiKey: "key", enabled: true, usdPerCredit: 0.01,
+    toolByModel: { seedance2_5: "" }
+  }), error => error.code === "RUNWAY_TASK_BILLING_TOOL_MAP_INVALID");
+  assert.throws(() => createRunwayTaskActualCostResolver({
+    apiKey: "key", enabled: true, usdPerCredit: 0.01,
+    toolByModel: { unknown_model: "unknown tool" }
+  }), error => error.code === "RUNWAY_TASK_BILLING_TOOL_MAP_INVALID");
 });
 
 test("fails closed when linked workspace usage is unauthorized", async () => {
