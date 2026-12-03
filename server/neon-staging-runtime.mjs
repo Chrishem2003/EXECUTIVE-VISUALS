@@ -265,7 +265,7 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
-          assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true),
+          assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
           assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
