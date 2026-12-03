@@ -320,7 +320,7 @@ BEGIN
     OR p_byte_size NOT BETWEEN 1 AND 262144000 OR p_sha256 !~ '^[a-f0-9]{64}$'
     OR p_original_name IS NULL OR length(p_original_name) NOT BETWEEN 1 AND 180
     OR p_metadata IS NULL OR jsonb_typeof(p_metadata)<>'object' OR octet_length(p_metadata::text)>16384
-    OR p_object_path !~ ('^'||p_owner_id::text||'/'||p_project_id::text||'/'||p_candidate_asset_id::text||'/attempt-[0-9a-f-]{36}\.[A-Za-z0-9]{1,8}$') THEN
+    OR p_object_path !~ ('^'||p_owner_id::text||'/'||p_project_id::text||'/'||'[0-9a-f-]{36}'||'/attempt-[0-9a-f-]{36}\.[A-Za-z0-9]{1,8}$') THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_ARGUMENTS_INVALID' USING ERRCODE='22023';
   END IF;
   IF NOT EXISTS(SELECT 1 FROM executive_visuals.workflow_assets a WHERE a.id=p_source_asset_id
