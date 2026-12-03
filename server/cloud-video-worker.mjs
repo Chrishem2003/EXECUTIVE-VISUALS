@@ -163,7 +163,6 @@ export function createCloudVideoWorker({
   resolveAdapter,
   ingestOutputs,
   resolveActualCost,
-  jobTypes = ["video.generate"],
   customerCredits,
   deferSeconds = 30
 } = {}) {
