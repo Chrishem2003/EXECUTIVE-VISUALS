@@ -60,3 +60,10 @@ The runtime binds the receipt to the active storage endpoint, bucket and applica
 
 
 The browser-side signed-URL validator is a defense-in-depth boundary, not a substitute for the server-side SigV4 signature or the hosted staging acceptance. It accepts only the documented Neon storage hostname family and the canonical private bucket, verifies the tenant path against the signed metadata headers, and checks that the signed request is the exact PUT/header contract emitted by this service. The browser never receives Neon storage credentials.
+
+
+## Workflow inspector upload controls
+
+The workflow inspector's Upload and Reference nodes expose a project-scoped file picker that uses the same authenticated upload-intent API and browser-side Neon signed-URL validator as the asset service. The control accepts only the server-supported media types and files up to 250 MiB, shows direct-upload progress, supports cancellation, and refreshes the current project's verified asset list after a successful server-side completion. Cancellation calls the durable upload-cancel route so the cleanup worker can remove any object that may have reached storage before the browser stopped.
+
+The control is not a readiness bypass. If the isolated staging runtime has no valid, current acceptance receipt or the storage endpoint/CORS/conditional-write checks are incomplete, the upload intent endpoint returns the normal fail-closed 503 response. The UI explains that hosted acceptance is required; it does not switch to public storage, local temporary files, or another provider.
