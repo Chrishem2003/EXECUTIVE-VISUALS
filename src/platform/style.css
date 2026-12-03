@@ -1565,3 +1565,15 @@ body{
 .neon-workflow-upload-row small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
 .neon-workflow-upload-row>span{font-size:11px;color:var(--gold2)}
 .neon-workflow-upload-row progress{grid-column:1/-1;width:100%;height:6px;accent-color:var(--gold)}
+
+
+/* Searchable private workflow asset previews. Signed media URLs remain short-lived and are requested only by an explicit user action. */
+.neon-workflow-asset-search{display:grid;gap:7px;max-width:560px;margin:14px 0}
+.neon-workflow-asset-search input{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line,#d8dce5);border-radius:8px;background:var(--panel,#fff);color:inherit;font:inherit}
+.neon-workflow-asset-search input:focus-visible{outline:2px solid var(--accent,#7655d8);outline-offset:2px}
+.neon-workflow-preview-image,.neon-workflow-preview-video{display:block;width:100%;height:100%;min-height:100px;max-height:190px;object-fit:contain;background:#080a0f}
+.neon-workflow-preview-audio{display:block;width:100%;height:42px}
+.neon-workflow-asset-card:has(.neon-workflow-preview-audio) .asset-thumb{width:100%;height:auto;min-height:60px;padding:8px}
+.neon-workflow-asset-card:has(.neon-workflow-preview-video) .asset-thumb{width:100%;height:auto;min-height:100px;padding:0}
+.neon-workflow-asset-card:has(.neon-workflow-preview-image) .asset-thumb{width:100%;height:auto;min-height:100px;padding:0;overflow:hidden}
+.neon-workflow-asset-card .download-output{overflow-wrap:anywhere}
