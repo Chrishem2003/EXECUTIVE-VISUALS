@@ -315,12 +315,16 @@ export function createNeonStagingProviderAdapters({
       model: adapters.length === 1 ? adapters[0].model : null,
       providers: Object.freeze(adapters.map(adapter => Object.freeze({
         provider: adapter.provider, model: adapter.model,
-        billing: adapter.provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost"
+        billing: adapter.provider === "fal" ? "fal-task-usage" :
+          adapter.provider === "luma" ? "luma-settled-credits-at-configured-usd-rate" :
+          "runway-model-router-task-cost"
       }))),
       storage: "neon-private",
       metadata: "supabase",
       billing: adapters.length === 1
-        ? (adapters[0].provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost")
+        ? (adapters[0].provider === "fal" ? "fal-task-usage" :
+          adapters[0].provider === "luma" ? "luma-settled-credits-at-configured-usd-rate" :
+          "runway-model-router-task-cost")
         : "provider-specific-task-cost"
     })
   });
