@@ -77,7 +77,7 @@ test("persists verified rate-card source and cost evidence inside the immutable 
 });
  
 test("rejects unverified or financially inconsistent rate-card evidence before quote approval",async()=>{
- const invalid={rateCardVersion:"2026-12-02.1",sourceType:"provider_pricing",verificationStatus:"admin_attested",
+ const invalid={rateCardVersion:"2026-12-02.1",billingUnit:"video_second",sourceType:"provider_pricing",verificationStatus:"admin_attested",
   sourceReference:"bad",sourceUrl:"https://example.com",sourceCheckedAt:"2026-12-02T10:00:00.000Z",
   sourceFingerprint:"a".repeat(64),effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,
   currency:"USD",subtotalMinor:80,minimumGenerationMinor:80,totalMinor:80,
