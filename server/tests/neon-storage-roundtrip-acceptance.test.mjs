@@ -14,10 +14,15 @@ function fakeStorage({ failVerify = false } = {}) {
       calls.push("readiness");
       return { ready: true, storage: "private", provider: "neon-object-storage" };
     },
-    async upload(path, bytes, contentType) {
-      calls.push("upload");
-      objects.set(path, Buffer.from(bytes));
-      return { path, size: bytes.byteLength, contentType };
+    async createSignedUploadUrl(path, contentType, expiry, metadata) {
+      calls.push("sign-upload");
+      assert.equal(contentType, "text/plain");
+      assert.equal(expiry, 120);
+      assert.ok(metadata.ownerId && metadata.projectId && metadata.assetId);
+      const headers = "content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id";
+      return "https://storage.example.test/bucket/" + path +
+        "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261203T120000Z&X-Amz-Expires=120&X-Amz-SignedHeaders=" + encodeURIComponent(headers) +
+        "&X-Amz-Signature=" + "a".repeat(64);
     },
     async verifyObject(path, expected) {
       calls.push("verify");
@@ -29,10 +34,10 @@ function fakeStorage({ failVerify = false } = {}) {
       return { path, size: bytes.byteLength, sha256: expected.expectedSha256 };
     },
     async createSignedUrl(path, expiry) {
-      calls.push("sign");
+      calls.push("sign-download");
       assert.ok(objects.has(path));
       return "https://storage.example.test/bucket/" + path +
-        "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261128T120000Z&X-Amz-Expires=" + expiry +
+        "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261203T120000Z&X-Amz-Expires=" + expiry +
         "&X-Amz-SignedHeaders=host&X-Amz-Signature=" + "a".repeat(64);
     },
     async remove(path) {
@@ -44,35 +49,55 @@ function fakeStorage({ failVerify = false } = {}) {
   };
 }
 
-test("Neon acceptance verifies readiness, upload, authenticated read, signed download and cleanup", async () => {
-  const storage = fakeStorage();
-  const result = await runNeonStorageRoundtrip({
-    storage,
-    fetchImpl: async url => {
-      const path = new URL(url).pathname.split("/").slice(2).join("/");
-      const bytes = storage.objects.get(path);
-      return { ok: Boolean(bytes), status: bytes ? 200 : 404, arrayBuffer: async () => bytes };
+function fetchFor(storage, { anonymousStatus = 403 } = {}) {
+  return async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (options.method === "PUT") {
+      storage.calls.push("presigned-put");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.headers["if-none-match"], "*");
+      assert.equal(options.headers["content-type"], "text/plain");
+      const path = parsed.pathname.split("/").slice(2).join("/");
+      storage.objects.set(path, Buffer.from(options.body));
+      return { ok: true, status: 200 };
     }
-  });
+    if (!parsed.searchParams.has("X-Amz-Signature")) {
+      storage.calls.push("anonymous-get");
+      return { ok: anonymousStatus, status: anonymousStatus };
+    }
+    storage.calls.push("presigned-get");
+    const path = parsed.pathname.split("/").slice(2).join("/");
+    const bytes = storage.objects.get(path);
+    return { ok: Boolean(bytes), status: bytes ? 200 : 404, arrayBuffer: async () => bytes };
+  };
+}
+
+test("Neon acceptance verifies signed browser upload, anonymous denial, authenticated read, signed download and cleanup", async () => {
+  const storage = fakeStorage();
+  const result = await runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) });
   assert.deepEqual(result, {
     ready: true,
     provider: "neon-object-storage",
     privacy: "private",
-    uploadVerified: true,
+    signedUploadVerified: true,
+    anonymousReadDenied: true,
     authenticatedReadVerified: true,
     presignedDownloadVerified: true,
     checksumVerified: true,
     cleanupPending: false,
     cleanupVerified: true
   });
-  assert.deepEqual(storage.calls, ["readiness", "upload", "verify", "sign", "remove"]);
+  assert.deepEqual(storage.calls, [
+    "readiness", "sign-upload", "presigned-put", "anonymous-get",
+    "verify", "sign-download", "presigned-get", "remove"
+  ]);
   assert.equal(storage.objects.size, 0);
 });
 
-test("Neon acceptance removes its temporary object when read-back fails", async () => {
+test("Neon acceptance removes its temporary object when authenticated read-back fails", async () => {
   const storage = fakeStorage({ failVerify: true });
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { throw new Error("must not download"); } }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
     /synthetic checksum mismatch/
   );
   assert.equal(storage.calls.at(-1), "remove");
@@ -83,48 +108,67 @@ test("Neon acceptance refuses a bucket that is not confirmed private", async () 
   const storage = fakeStorage();
   storage.checkReadiness = async () => ({ ready: true, storage: "public" });
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
     /private bucket/
   );
   assert.deepEqual(storage.calls, []);
 });
 
-test("Neon acceptance rejects a non-HTTPS signed download URL and still cleans up", async () => {
+test("Neon acceptance fails closed when anonymous GET can read the object", async () => {
   const storage = fakeStorage();
-  storage.createSignedUrl = async path => {
-    storage.calls.push("sign");
-    return "http://storage.example.test/" + path + "?X-Amz-Expires=120";
-  };
-  await assert.rejects(() => runNeonStorageRoundtrip({ storage }), /outside the configured private endpoint/);
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage, { anonymousStatus: 200 }) }),
+    /readable without authorization/
+  );
   assert.equal(storage.calls.at(-1), "remove");
   assert.equal(storage.objects.size, 0);
 });
 
-test("Neon acceptance refuses a signed URL on an unconfigured HTTPS host", async () => {
+test("Neon acceptance rejects a non-HTTPS signed upload URL and still cleans up", async () => {
+  const storage = fakeStorage();
+  storage.createSignedUploadUrl = async path => {
+    storage.calls.push("sign-upload");
+    return "http://storage.example.test/bucket/" + path + "?X-Amz-Expires=120";
+  };
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
+    /signed URL outside the configured private endpoint/
+  );
+  assert.equal(storage.calls.at(-1), "remove");
+  assert.equal(storage.objects.size, 0);
+});
+
+test("Neon acceptance refuses a signed download URL on an unconfigured HTTPS host", async () => {
   const storage = fakeStorage();
   storage.createSignedUrl = async path => {
-    storage.calls.push("sign");
+    storage.calls.push("sign-download");
     return "https://attacker.example.test/bucket/" + path +
-      "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261128T120000Z&X-Amz-Expires=120&X-Amz-SignedHeaders=host&X-Amz-Signature=" + "a".repeat(64);
+      "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261203T120000Z&X-Amz-Expires=120&X-Amz-SignedHeaders=host&X-Amz-Signature=" + "a".repeat(64);
   };
   let downloads = 0;
   await assert.rejects(
     () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { downloads += 1; throw new Error("must not fetch an untrusted host"); } }),
-    /outside the configured private endpoint/
+    /signed URL outside the configured private endpoint/
   );
   assert.equal(downloads, 0);
   assert.equal(storage.calls.at(-1), "remove");
   assert.equal(storage.objects.size, 0);
 });
 
-test("Neon acceptance refuses a signed URL for another bucket or object path", async () => {
+test("Neon acceptance cleans up after an ambiguous presigned upload transport failure", async () => {
   const storage = fakeStorage();
-  storage.createSignedUrl = async path => {
-    storage.calls.push("sign");
-    return "https://storage.example.test/other-bucket/" + path +
-      "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261128T120000Z&X-Amz-Expires=120&X-Amz-SignedHeaders=host&X-Amz-Signature=" + "a".repeat(64);
+  const fetchImpl = async (url, options = {}) => {
+    if (options.method === "PUT") {
+      const path = new URL(url).pathname.split("/").slice(2).join("/");
+      storage.objects.set(path, Buffer.from(options.body));
+      throw new Error("connection dropped after remote acceptance");
+    }
+    return fetchFor(storage)(url, options);
   };
-  await assert.rejects(() => runNeonStorageRoundtrip({ storage }), /outside the configured private endpoint/);
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({ storage, fetchImpl }),
+    /connection dropped after remote acceptance/
+  );
   assert.equal(storage.calls.at(-1), "remove");
   assert.equal(storage.objects.size, 0);
 });
@@ -133,11 +177,7 @@ test("Neon acceptance fails if temporary object deletion is not confirmed", asyn
   const storage = fakeStorage();
   storage.remove = async () => { storage.calls.push("remove"); return false; };
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: async url => {
-      const path = new URL(url).pathname.split("/").slice(2).join("/");
-      const bytes = storage.objects.get(path);
-      return { ok: Boolean(bytes), status: bytes ? 200 : 404, arrayBuffer: async () => bytes };
-    } }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
     /could not be deleted/
   );
   assert.equal(storage.calls.at(-1), "remove");
