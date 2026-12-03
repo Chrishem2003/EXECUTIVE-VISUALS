@@ -54,10 +54,13 @@ test("Luma source-video edit and reframe quotes use operation-specific pricing a
  });
  const edit=await adapter.prepareInput({
   provider:"luma",model:"ray-3.2",operation:"edit",prompt:"Replace the background",durationSeconds:5,
-  resolution:"720p",aspectRatio:"16:9",editStrength:"reimagine_2",sourceVideoAssetId:assetId
+  resolution:"720p",aspectRatio:"16:9",editStrength:"reimagine_2",sourceVideoAssetId:assetId,
+  editKeyframeAssetIds:[assetId,"423e4567-e89b-42d3-a456-426614174000"],editKeyframeIndexes:[0,48]
  },{job:{owner_id:ownerId}});
  assert.deepEqual(seen[0].sourceVideo,{file_id:assetId});
  assert.equal(seen[0].editStrength,"reimagine_2");
+ assert.deepEqual(seen[0].editKeyframes,[{file_id:assetId},{file_id:"423e4567-e89b-42d3-a456-426614174000"}]);
+ assert.deepEqual(seen[0].editKeyframeIndexes,[0,48]);
  const editQuote=await adapter.preflight(edit);
  assert.equal(editQuote.estimatedCredits,estimateLumaRay32Cost({operation:"video_edit",resolution:"720p",durationSeconds:5,pricingDate:"2026-11-15"}).credits);
  const longerEdit=await adapter.prepareInput({provider:"luma",model:"ray-3.2",operation:"edit",prompt:"Long source edit",durationSeconds:18,resolution:"720p",editStrength:"flex_2",sourceVideoAssetId:assetId},{job:{owner_id:ownerId}});
