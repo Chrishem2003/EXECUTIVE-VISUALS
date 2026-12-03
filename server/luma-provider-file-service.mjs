@@ -204,6 +204,17 @@ export function createLumaProviderFileService({
   }
  }
 
+ async function probeSourceAsset({ownerId,projectId=null,assetId}={}){
+  if(typeof ownerId!=="string"||!UUID.test(ownerId)||typeof assetId!=="string"||!UUID.test(assetId))
+   throw fail("Luma source probing requires an authenticated owner and private asset ID.","LUMA_FILE_SCOPE_INVALID",403);
+  const {asset,bytes}=await readPrivateAsset({ownerId,projectId,assetId});
+  const probe=await probeVideoSourceBytes(bytes,{mimeType:asset.mediaType});
+  if(!plain(probe)||!Number.isFinite(probe.durationSeconds)||probe.durationSeconds<=0||probe.durationSeconds>18||
+     !Number.isSafeInteger(probe.frameCount)||probe.frameCount<1)
+   throw fail("Luma edit source probe must verify a video no longer than 18 seconds with a positive frame count.","LUMA_SOURCE_VIDEO_INVALID",422);
+  return Object.freeze({sourceDurationSeconds:probe.durationSeconds,sourceFrameCount:probe.frameCount,mimeType:asset.mediaType,byteSize:asset.size});
+ }
+
  async function resolveInput(input,context={}){
   if(!plain(input))throw fail("Luma generation input must be an object.","LUMA_FILE_INPUT_INVALID",400);
   const ownerId=context?.job?.owner_id,projectId=context?.job?.project_id||null;
@@ -317,5 +328,5 @@ export function createLumaProviderFileService({
   return {deleted:true,fileId:record.provider_file_id};
  }
 
- return Object.freeze({prepareAsset,resolveInput,deleteAsset});
+ return Object.freeze({prepareAsset,probeSourceAsset,resolveInput,deleteAsset});
 }
