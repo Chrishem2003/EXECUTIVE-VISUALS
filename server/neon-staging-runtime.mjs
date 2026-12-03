@@ -16,6 +16,7 @@ import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provide
 import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
+import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
@@ -56,7 +57,8 @@ export async function createNeonStagingRuntime({
   workflowAssetDownloadUrlTtlSeconds = 300,
   workflowAssetBrowserCorsVerified = env.NEON_WORKFLOW_ASSET_CORS_VERIFIED === "true",
   workflowAssetConditionalPutVerified = env.NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED === "true",
-  workflowWorkerProcessOptions = {}
+  workflowWorkerProcessOptions = {},
+  workflowAssetCleanupWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -103,6 +105,18 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowAssetCleanupWorker = storage
+      ? createNeonWorkflowAssetCleanupWorker({repository:workflowAssets,storage})
+      : null;
+    const workflowAssetCleanupWorkerProcess = workflowAssetCleanupWorker
+      ? createCloudVideoWorkerProcess({
+          idlePollMs:workflowAssetCleanupWorkerProcessOptions.idlePollMs||60000,
+          activePollMs:workflowAssetCleanupWorkerProcessOptions.activePollMs||500,
+          recoveryIntervalMs:workflowAssetCleanupWorkerProcessOptions.recoveryIntervalMs||60000,
+          recoveryLimit:workflowAssetCleanupWorkerProcessOptions.recoveryLimit||100,
+          worker:workflowAssetCleanupWorker
+        })
+      : null;
     const workflowAssetUploads = storage && typeof workflowAuthorizeProjectWrite === "function"
       ? createNeonWorkflowAssetUploadService({
           assets:workflowAssets,storage,
@@ -251,6 +265,7 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
+          assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true),
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
           assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
@@ -291,6 +306,7 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowAssetUploads,
+      workflowAssetCleanupWorker,
       workflowQuoteService:resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
@@ -317,6 +333,19 @@ export async function createNeonStagingRuntime({
         if (!workerProcess) return Object.freeze({ stopped: true, configured: false });
         return workerProcess.stop();
       },
+      async startWorkflowAssetCleanupWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowAssetCleanupWorker || !workflowAssetCleanupWorkerProcess) throw new Error("Neon workflow asset cleanup worker is not configured with private storage.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.assetCleanupReady !== true) {
+          throw new Error("Neon workflow asset cleanup cannot start until the cleanup migration, worker RPC privileges and private storage are ready.");
+        }
+        return workflowAssetCleanupWorkerProcess.start();
+      },
+      async stopWorkflowAssetCleanupWorker() {
+        if (!workflowAssetCleanupWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowAssetCleanupWorkerProcess.stop();
+      },
       async startWorkflowWorker() {
         if (closed) throw new Error("Neon staging runtime is closed.");
         if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
@@ -335,6 +364,7 @@ export async function createNeonStagingRuntime({
         closed = true;
         if (workerProcess) await workerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
+        if (workflowAssetCleanupWorkerProcess) await workflowAssetCleanupWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
