@@ -35,6 +35,23 @@ export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestM
           AND d.defaclobjtype = 'r'
           AND a.grantee IN ('executive_visuals_api_login'::regrole, 'executive_visuals_worker_login'::regrole)
           AND a.privilege_type = 'SELECT'
+      ),
+      runtime_access AS (
+        SELECT c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'executive_visuals'
+          AND c.relkind IN ('r', 'p')
+          AND (
+            has_table_privilege('executive_visuals_api_login', c.oid, 'SELECT')
+            OR has_table_privilege('executive_visuals_api_login', c.oid, 'INSERT')
+            OR has_table_privilege('executive_visuals_api_login', c.oid, 'UPDATE')
+            OR has_table_privilege('executive_visuals_api_login', c.oid, 'DELETE')
+            OR has_table_privilege('executive_visuals_worker_login', c.oid, 'SELECT')
+            OR has_table_privilege('executive_visuals_worker_login', c.oid, 'INSERT')
+            OR has_table_privilege('executive_visuals_worker_login', c.oid, 'UPDATE')
+            OR has_table_privilege('executive_visuals_worker_login', c.oid, 'DELETE')
+          )
       )
       SELECT
         (SELECT count(*) FROM pg_roles WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login'))::integer AS role_count,
@@ -46,6 +63,16 @@ export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestM
         (SELECT count(*) FROM direct_reads WHERE can_select)::integer AS direct_select_grants,
         (SELECT count(*) FROM direct_reads WHERE table_name='executive_visuals.workflow_asset_upload_intents' AND can_delete)::integer AS upload_intent_delete_grants,
         (SELECT count FROM default_reads) AS default_select_grants,
+        (SELECT count(*)::integer FROM runtime_access WHERE NOT relrowsecurity OR NOT relforcerowsecurity) AS unprotected_runtime_tables,
+        (SELECT count(*)::integer FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='executive_visuals' AND c.relname IN ('localization_locales','provider_audio_submissions','vector_design_artifacts')
+            AND c.relkind IN ('r','p') AND c.relrowsecurity AND c.relforcerowsecurity) AS owner_rls_table_count,
+        (SELECT count(*)::integer FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+          JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='executive_visuals'
+            AND c.relname IN ('localization_locales','provider_audio_submissions','vector_design_artifacts')
+            AND pg_get_expr(p.polqual,p.polrelid) LIKE '%app.owner_id%'
+            AND pg_get_expr(p.polwithcheck,p.polrelid) LIKE '%app.owner_id%') AS owner_scope_policy_count,
         (SELECT count(*) FROM executive_visuals_meta.schema_migrations WHERE version BETWEEN 24 AND 25)::integer AS security_migrations_applied,
         (SELECT max(version) FROM executive_visuals_meta.schema_migrations)::integer AS latest_migration
     `);
@@ -57,6 +84,9 @@ export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestM
       directSelect: Number(row.direct_select_grants) === 0,
       uploadIntentDelete: Number(row.upload_intent_delete_grants) === 0,
       defaultSelect: Number(row.default_select_grants) === 0,
+      runtimeTablesForcedRls: Number(row.unprotected_runtime_tables) === 0,
+      ownerScopedTables: Number(row.owner_rls_table_count) === 3,
+      ownerScopePolicies: Number(row.owner_scope_policy_count) === 3,
       securityMigrations: Number(row.security_migrations_applied) === 2,
       latestMigration: Number(row.latest_migration) === expectedLatestMigration
     };
