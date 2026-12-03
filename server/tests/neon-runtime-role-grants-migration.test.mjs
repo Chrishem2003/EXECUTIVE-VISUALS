@@ -21,12 +21,12 @@ test("Neon worker login receives fenced queue, submission and settlement RPCs",(
   "retry_video_generation_submission_v1","settle_video_generation_customer_credits_v1",
   "finish_video_generation_job_v1"
  ]){
-  assert.match(migration,new RegExp("grant execute on function executive_visuals\\."+fn+"\\([^)]*\\)\\s+to executive_visuals_worker_login","i"),fn+" must be granted to worker");
+  assert.match(migration,new RegExp("grant execute on function executive_visuals\\."+fn+"\\([^)]*\\)\s+to executive_visuals_worker_login","i"),fn+" must be granted to worker");
  }
 });
 
 test("Neon worker can read approved shot snapshots only through the owner/project-scoped RPC",()=>{
- assert.match(approvalWorkerRead,/grant execute on function executive_visuals\.get_video_generation_approval_v1\(uuid,uuid,uuid\)\\s+to executive_visuals_worker_login/i);
+ assert.match(approvalWorkerRead,/grant execute on function executive_visuals\.get_video_generation_approval_v1\(uuid,uuid,uuid\)\s+to executive_visuals_worker_login/i);
  assert.match(approvalWorkerRead,/revoke all on function executive_visuals\.get_video_generation_approval_v1\(uuid,uuid,uuid\) from public/i);
  assert.doesNotMatch(approvalWorkerRead,/grant\s+(?:select|insert|update|delete|all)\s+on\s+executive_visuals\.(?:video_generation_approvals|video_generation_approval_shots)/i);
 });
