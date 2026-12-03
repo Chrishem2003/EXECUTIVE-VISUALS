@@ -399,7 +399,7 @@ test("API dispatch readiness rejects a release flag without a composed worker pr
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,false);
  assert.equal(status.workflowExecution.dispatchReady,false);
- assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"));
+ assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_WORKER_DISABLED"));
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED"));
