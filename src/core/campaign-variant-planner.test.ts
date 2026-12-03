@@ -15,7 +15,6 @@ test("requires core brief details, channel selection and evidence for claims",()
  assert.throws(()=>compileCampaignVariantPlan({...brief,channels:["tiktok","tiktok"]}),/unique/);
 });
 test("persists plans and resets review status after each update",()=>{
- const plan=compileCampaignVariantPlan(brief,{createdAt:"2026-12-04T10:00:00.000Z"});
  const withBrandRules=compileCampaignVariantPlan(brief,{createdAt:"2026-12-04T10:00:00.000Z",requiredDisclosures:["Terms apply"],prohibitedClaims:["Guaranteed results"]});
  const metadata=saveCampaignVariantPlan({projectId:"project-a"},withBrandRules);
  assert.equal(metadata.campaignVariantReview.status,"needs_review");
