@@ -128,7 +128,7 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
   },
   async retryCleanup({assetId,workerId,leaseToken,errorCode="STORAGE_DELETE_FAILED"}={}){
    id(assetId,"Asset ID");id(workerId,"Cleanup worker ID");id(leaseToken,"Cleanup lease token");
-   const safeCode=String(errorCode||"STORAGE_DELETE_FAILED").replace(/[^A-Z0-9_]/g,"").slice(0,100)||"STORAGE_DELETE_FAILED";
+   const safeCode=String(errorCode||"STORAGE_DELETE_FAILED").toUpperCase().replace(/[^A-Z0-9_]/g,"").slice(0,100)||"STORAGE_DELETE_FAILED";
    const result=await query("select executive_visuals.retry_workflow_asset_upload_cleanup_v1($1::uuid,$2::uuid,$3::uuid,$4) as retried",[assetId,workerId,leaseToken,safeCode]);
    if(typeof result.rows?.[0]?.retried!=="boolean")throw fail("Workflow asset cleanup retry returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
    return result.rows[0].retried;
