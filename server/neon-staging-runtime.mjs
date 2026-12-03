@@ -111,6 +111,13 @@ export async function createNeonStagingRuntime({
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const workflowAssetMediaRepository = createNeonWorkflowAssetMediaRepository({pool,assetsRepository:workflowAssets});
+    const workflowAssetMediaService = typeof workflowAuthorizeProjectWrite === "function"
+      ? createNeonWorkflowAssetMediaService({
+          repository:workflowAssetMediaRepository,
+          authorizeProjectWrite:workflowAuthorizeProjectWrite,
+          authorizeProjectRead:workflowAuthorizeProjectRead||workflowAuthorizeProjectWrite
+        })
+      : null;
     const workflowAssetMediaWorkerRequested = env.NEON_WORKFLOW_ASSET_MEDIA_WORKER_ENABLED === "true";
     if(workflowAssetMediaWorkerRequested && expectedDatabaseRole !== "executive_visuals_worker_login") {
       throw new Error("Neon workflow asset media worker requires the isolated worker database role.");
@@ -298,7 +305,7 @@ export async function createNeonStagingRuntime({
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
-          assetMediaApiReady: Boolean(workflowAssetMediaStatus.apiReady === true && workflowAssetStatus.ready === true && storageStatus?.ready === true),
+          assetMediaApiReady: Boolean(workflowAssetMediaService && workflowAssetMediaStatus.apiReady === true && workflowAssetStatus.ready === true && storageStatus?.ready === true),
           assetMediaWorkerReady: Boolean(workflowAssetMediaWorker && workflowAssetMediaWorkerProcess && workflowAssetMediaStatus.workerReady === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true && storageStatus?.ready === true),
           assetMediaWorkerConfigured: Boolean(workflowAssetMediaWorker),
           assetMediaStatus: workflowAssetMediaStatus,
@@ -348,6 +355,7 @@ export async function createNeonStagingRuntime({
       workflowAssetUploads,
       workflowAssetCleanupWorker,
       workflowAssetMediaRepository,
+      workflowAssetMediaService,
       workflowAssetMediaWorker,
       workflowQuoteService:resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
