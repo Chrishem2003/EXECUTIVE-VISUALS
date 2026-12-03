@@ -140,7 +140,7 @@ export function createNeonStagingApplicationDispatch({
       else allowed=await canWriteProject(ownerId,local.project_id)===true;
     }catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or read access required."}}};
-    if(typeof runtime.videoApprovals.approvals.get!=="function"){
+    if(typeof runtime.videoApprovals?.approvals?.get!=="function"){
       return {status:503,body:{error:{code:"VIDEO_APPROVAL_STATUS_UNAVAILABLE",message:"Per-shot approval status is not available in this Neon runtime."}}};
     }
     try{
