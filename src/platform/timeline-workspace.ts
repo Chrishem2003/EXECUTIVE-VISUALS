@@ -37,6 +37,7 @@ import { assessCampaignBrandGuardrails, readCampaignBrandKit, saveCampaignBrandK
 import { compileCampaignVariantPlan, markCampaignVariantPlanReviewed, readCampaignVariantPlan, saveCampaignVariantPlan, type CampaignVariantChannelId } from "../core/campaign-variant-planner.ts";
 import { appendCampaignPerformanceSnapshot, appendCampaignPerformanceSnapshots, parseCampaignMoneyToMinor, readCampaignPerformanceLedger, summarizeCampaignPerformance, type CampaignAttributionModel, type CampaignAttributionWindow, type CampaignPerformanceSource } from "../core/campaign-performance-ledger.ts";
 import { CAMPAIGN_PERFORMANCE_CSV_MAX_BYTES, parseCampaignPerformanceCsv } from "../core/campaign-performance-csv.ts";
+import { compileCampaignProductionSet, markCampaignProductionVariantCreated, readCampaignProductionSet } from "../core/campaign-production-handoff.ts";
 
 type Asset={id:string;name:string;mediaType:string;size:number;projectId?:string|null;sha256?:string;derivativeOf?:string|null;metadata?:Record<string,unknown>};
 type SavedTimeline={id:string;projectId?:string|null;name:string;revision:number;document?:EditorialTimeline};
@@ -921,7 +922,7 @@ async function saveCampaignBrandKitFromForm(form:HTMLFormElement){
  }catch(error){state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();throw error;}
 }
 function renderCampaignVariantPlannerPanel(){
- const plan=readCampaignVariantPlan(state.timeline?.metadata);
+ const plan=readCampaignVariantPlan(state.timeline?.metadata),productionSet=readCampaignProductionSet(state.timeline?.metadata);
  const channels:[string,string,string][]=[["instagram_reels","Instagram Reels","9:16"],["tiktok","TikTok","9:16"],["youtube_shorts","YouTube Shorts","9:16"],["instagram_feed","Instagram Feed","4:5"],["youtube_landscape","YouTube","16:9"]];
  const selected=plan?.brief.channels||["instagram_reels","tiktok","youtube_shorts"];
  const reviewStatus=(state.timeline?.metadata?.campaignVariantReview as {status?:string}|undefined)?.status;
@@ -930,7 +931,10 @@ function renderCampaignVariantPlannerPanel(){
  '<label>Claim evidence note (required when a claim is supplied)</label><input name="evidenceNote" maxlength="1000" value="'+esc(plan?.brief.evidenceNote||'')+'" '+(!state.timeline?'disabled':'')+'>'+
  '<div class="eyebrow" style="margin-top:12px">DISTRIBUTION CHANNELS</div><div class="form-grid">'+channels.map(([id,label,ratio])=>'<label class="inline-check"><input type="checkbox" name="channels" value="'+id+'" '+(selected.includes(id as CampaignVariantChannelId)?'checked':'')+' '+(!state.timeline?'disabled':'')+'> '+label+' · '+ratio+'</label>').join("")+'</div><button class="secondary" type="submit" '+(!state.timeline?'disabled':'')+'>Build campaign variant drafts</button></form>'+
  (plan?'<div class="timeline-quality-item '+(reviewStatus==="reviewed"?"success":"review")+'" style="margin-top:12px"><b>'+plan.variants.length+' editable channel drafts · '+(reviewStatus==="reviewed"?"Human review recorded":"Human review required")+'</b><p>'+esc(plan.campaignName)+' · '+esc(plan.brief.objective)+' · Saved '+new Date(plan.createdAt).toLocaleString()+'</p></div><form id="tl-campaign-variant-review"><label class="inline-check"><input type="checkbox" name="reviewConfirmed" required '+(!state.timeline?'disabled':'')+'> I reviewed the draft hooks, claims, evidence, disclosures and channel placements.</label><button class="secondary" type="submit" '+(!state.timeline?'disabled':'')+'>Record human review</button></form><div class="creative-reference-coverage-list">'+plan.variants.map(item=>'<article style="padding:10px 0;border-top:1px solid var(--border)"><div class="row" style="justify-content:space-between;gap:8px"><b>'+esc(item.channelLabel)+' · '+esc(item.formatId.replaceAll("_"," "))+'</b><span class="muted">Draft · review required</span></div><p><b>Hook:</b> '+esc(item.hook)+'</p><p>'+esc(item.primaryCopy)+'</p><p><b>CTA:</b> '+esc(item.callToAction)+'</p><small class="muted">'+item.requiredDisclosures.length+' required disclosures · '+item.prohibitedClaimsToCheck.length+' prohibited-claim checks · '+(item.evidenceNote?'evidence note supplied':'no claim evidence supplied')+'</small></article>').join("")+'</div>':'<p class="muted">Enter a brief and choose distribution channels to create the first campaign variant matrix.</p>')+
- '<small class="muted">Draft copy is assembled from your supplied facts and is not model-generated, performance-predicted or automatically compliant. Validate claims, placements, platform policies and final creative before publishing.</small></section>';
+ '<div class="campaign-production-handoff" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:10px">'+
+ (plan&&reviewStatus==="reviewed"?(productionSet?'<b>Production handoff · '+productionSet.status.replace(/_/g," ")+'</b><p class="muted">'+productionSet.variants.filter(item=>item.status==="created").length+' of '+productionSet.totalTimelines+' format timelines created for '+productionSet.totalChannels+' channel placements.</p>'+productionSet.variants.map(item=>'<div class="row" style="justify-content:space-between;padding:6px 0"><span>'+esc(item.label)+' · '+item.channels.length+' channel(s)</span><small class="muted">'+(item.status==="created"?"Created · "+esc(item.timelineId):"Pending")+'</small></div>').join("")+(productionSet.status!=="complete"?'<button type="button" class="secondary" data-tl-action="create-campaign-production-set">Resume production timeline creation</button>':'<p class="muted">All channel format timelines are saved. Each still requires framing review before rendering.</p>'):'<b>Production handoff ready</b><p class="muted">Create independent 9:16, 4:5 and 16:9 timeline masters, grouping channels that share the same format. Each timeline carries its channel-specific copy, evidence and disclosure requirements.</p><button type="button" class="primary" data-tl-action="create-campaign-production-set">Create channel production timelines</button>'):'<p class="muted">Record human review of the campaign drafts before creating production timelines.</p>')+
+ '</div>'+
+ <small class="muted">Draft copy is assembled from your supplied facts and is not model-generated, performance-predicted or automatically compliant. Validate claims, placements, platform policies and final creative before publishing.</small></section>';
 }
 async function recordCampaignVariantPlanReview(){
  if(!state.timeline)throw new Error("Open a timeline before recording campaign review.");
@@ -1439,6 +1443,7 @@ async function runAction(action:HTMLElement){
   catch(error){state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();state.message=error instanceof Error?error.message:"Framing approval could not be saved.";}
   paint();return;
  }
+ if(type==="create-campaign-production-set"){void createCampaignProductionSet();return;}
  if(type==="compile-campaign-formats"){try{await createCampaignFormatSet();}catch(error){state.message=error instanceof Error?error.message:"Campaign formats could not be created.";}paint();return;} 
  if(type==="media-job-check"&&state.mediaJobId){
   try{
