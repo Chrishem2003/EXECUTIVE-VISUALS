@@ -87,6 +87,25 @@ test("authenticated video model advisor returns priced options without provider 
  assert.equal(editPlan.summary.providerRequestsSubmitted,false);
  assert.equal(editPlan.summary.creditsReserved,false);
  assert.equal(editPlan.summary.executionAllowed,false);
+ const sessionResponse=await fetch(base+"/api/video-edit-session-plan",{
+  method:"POST",headers:{"content-type":"application/json",cookie},
+  body:JSON.stringify({
+   sourceDurationSeconds:60,resolution:"720p",maxEstimatedUsd:20,
+   edits:[
+    {id:"edit-1",shotId:"shot-1",tool:"prompt-edit",startSeconds:0,endSeconds:8,prompt:"Change the jacket to red. Preserve the person and background."},
+    {id:"edit-2",shotId:"shot-1",tool:"relight",startSeconds:0,endSeconds:8,afterEditId:"edit-1",prompt:"Warm the key light; preserve all other details."}
+   ]
+  })
+ });
+ if(sessionResponse.status!==200)throw new Error("Edit session endpoint returned "+sessionResponse.status+": "+await sessionResponse.text());
+ const session=await sessionResponse.json();
+ assert.equal(session.planningOnly,true);
+ assert.equal(session.summary.editCount,2);
+ assert.equal(session.summary.shotCount,1);
+ assert.equal(session.edits[1].afterEditId,"edit-1");
+ assert.equal(session.summary.providerRequestsSubmitted,false);
+ assert.equal(session.summary.creditsReserved,false);
+ assert.equal(session.summary.executionAllowed,false);
  const invalid=await fetch(base+"/api/video-model-advisor",{
   method:"POST",headers:{"content-type":"application/json",cookie},
   body:JSON.stringify({request:{prompt:"A shot.",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",rightsConfirmed:false}})
