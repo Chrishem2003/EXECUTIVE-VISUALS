@@ -162,3 +162,39 @@ test("starts the workflow worker only after its dedicated runtime confirms durab
  assert.equal(workflowStarted,1);
  await worker.close();
 });
+
+test("starts the lease-fenced workflow asset cleanup worker only behind its dedicated staging flag",async()=>{
+ let received,cleanupStarted=0,videoStarted=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{assetCleanupReady:true}};},
+  async startVideoWorker(){videoStarted++;return{started:true};},
+  async startWorkflowAssetCleanupWorker(){cleanupStarted++;return{started:true};},
+  async close(){}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKFLOW_ASSET_CLEANUP_WORKER_ENABLED:"true"},
+  processRef:null,createProviderAdapters(){return provider;},
+  async createRuntime(args){received=args;return runtime;}
+ });
+ assert.equal(received.workflowAssetCleanupWorkerProcessOptions.idlePollMs,60000);
+ assert.equal(received.workflowAssetCleanupWorkerProcessOptions.activePollMs,500);
+ assert.equal(videoStarted,1);
+ assert.equal(cleanupStarted,1);
+ await worker.close();
+});
+
+test("does not start the cleanup worker when its dedicated staging flag is absent",async()=>{
+ let cleanupStarted=0;
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",workflowExecution:{assetCleanupReady:true}};},
+  async startVideoWorker(){return{started:true};},
+  async startWorkflowAssetCleanupWorker(){cleanupStarted++;return{started:true};},
+  async close(){}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv},processRef:null,createProviderAdapters(){return provider;},
+  async createRuntime(){return runtime;}
+ });
+ assert.equal(cleanupStarted,0);
+ await worker.close();
+});
