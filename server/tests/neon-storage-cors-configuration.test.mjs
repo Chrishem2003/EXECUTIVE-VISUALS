@@ -84,7 +84,7 @@ test("manual CORS workflow requires explicit confirmation and uses only staging-
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /confirm_replace_bucket_cors/);
   assert.match(workflow, /inputs\.confirm_replace_bucket_cors == true/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/test\/batch-278-secdef-schema-privilege-gates'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/fix\/neon-security-migration-integration-base'/);
   assert.match(workflow, /environment:\s*staging/);
   assert.match(workflow, /NEON_STORAGE_ENDPOINT:\s*\$\{\{\s*secrets\.NEON_STORAGE_ENDPOINT\s*\}\}/);
   assert.match(workflow, /NEON_STORAGE_REGION:\s*\$\{\{\s*vars\.NEON_STORAGE_REGION\s*\}\}/);
