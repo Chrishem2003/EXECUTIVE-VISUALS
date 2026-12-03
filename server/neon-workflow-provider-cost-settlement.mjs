@@ -99,7 +99,7 @@ export function createNeonWorkflowProviderCostSettlementResolver({
   const actualCredits=totalMicros===0?0:await creditsForUsd({
    ownerId:job.owner_id,projectId:financialContext.projectId||run.projectId||null,currency:"USD",amountMicros:totalMicros
   });
-  if(!Number.isSafeInteger(actualCredits)||actualCredits<0||actualCredits>financialContext.reservedCredits||actualCredits>100_000_000){
+  if(!Number.isSafeInteger(actualCredits)||actualCredits<(totalMicros>0?1:0)||actualCredits>financialContext.reservedCredits||actualCredits>100_000_000){
    fail("WORKFLOW_ACTUAL_CREDIT_OVER_RESERVATION","Actual customer credit settlement is invalid or exceeds the reserved credit amount.");
   }
   return Object.freeze({actualCredits,providerEvidence:Object.freeze(providerEvidence)});
