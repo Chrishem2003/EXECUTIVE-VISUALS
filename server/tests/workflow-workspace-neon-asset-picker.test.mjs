@@ -32,7 +32,8 @@ test("Luma edit keyframes use separate saved asset IDs and source-frame indexes"
  assert.ok(source.includes('operation==="edit"&&Array.isArray(config.editKeyframeIndexes)'));
  assert.ok(source.includes('config.editKeyframeAssetIds=assetIds;config.editKeyframeIndexes=indexes'));
  assert.ok(source.includes('activeOperation!=="generate"&&activeOperation!=="edit"'));
- assert.ok(source.includes('editKeyframes'));
+ assert.ok(source.includes('editKeyframeAssetIds'));
+ assert.ok(source.includes('editKeyframeIndexes'));
 });
  
 test("Luma source, first-frame and keyframe pickers include only the current project's verified Neon assets",()=>{
