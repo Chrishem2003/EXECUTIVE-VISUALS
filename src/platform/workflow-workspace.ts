@@ -12,8 +12,8 @@ type WorkflowRunSummary={id:string;status:string;created_at?:string;updated_at?:
 type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null};
 type WorkflowRunNode={node_id:string;status:string;error?:{code?:string;message?:string}|null;output?:{videoQuote?:{quoteId:string;requestId:string;requestHash:string;provider?:string;model?:string;operation?:string;routedProvider?:string;routedModel:string;configId?:string;estimatedCredits?:number;estimatedAmount:number;currency:string;pricingSource?:string;pricingUrl?:string;expiresAt:string;paidExecutionEnabled:boolean;cloudNode:WorkflowNode;cloudValues:Record<string,unknown>};cloudJobId?:string;status?:string;quoteId?:string;approvedMaxAmount?:number;actualAmount?:number;currency?:string;assetId?:string;asset?:string;video?:string;assetIds?:string[];provider?:string;model?:string;mimeType?:string;cloudAssetIds?:string[];assetProvenance?:Array<{assetId:string;status:string;present:boolean|null;valid:boolean;trusted:boolean;validationState:string|null;findings:string[]}>;durationSeconds?:number;transcript?:string;segments?:Array<{start:number;end:number;text:string}>;words?:Array<{start:number;end:number;word:string}>;wordCount?:number;wordLevel?:boolean;language?:string;duration?:number;subtitleAssetId?:string;cueCount?:number;sha256?:string}|null};
 type VideoCostEstimate={available:boolean;estimated:boolean;reason?:string;provider?:string;model?:string;currency?:string;amount?:number;billableSeconds?:number;breakdown?:{video:number;audio:number;references:number;minimumApplied:number};pricing?:{sourceUrl:string;observedAt:string;expiresAt:string};disclaimer?:string};
-const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[];workflowAssets:WorkflowAsset[];workflowAssetError:string;workflowUploadBusy:boolean;workflowUploadProgress:number;workflowUploadFileName:string;workflowUploadController:AbortController|null}={
- graph:null,workflows:[],serverRevision:0,status:"loading",message:"Loading workflow canvas…",selectedNode:"",plan:"",latestRunId:"",runStatus:"",runNodes:[],workflowRuns:[],costEstimate:null,assets:[],workflowAssets:[],workflowAssetError:"",workflowUploadBusy:false,workflowUploadProgress:0,workflowUploadFileName:"",workflowUploadController:null
+const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];productionPolicies:Array<{policyId:string;version:string;objective:string;status:string}>;costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[];workflowAssets:WorkflowAsset[];workflowAssetError:string;workflowUploadBusy:boolean;workflowUploadProgress:number;workflowUploadFileName:string;workflowUploadController:AbortController|null}={
+ graph:null,workflows:[],serverRevision:0,status:"loading",message:"Loading workflow canvas…",selectedNode:"",plan:"",latestRunId:"",runStatus:"",runNodes:[],workflowRuns:[],productionPolicies:[],costEstimate:null,assets:[],workflowAssets:[],workflowAssetError:"",workflowUploadBusy:false,workflowUploadProgress:0,workflowUploadFileName:"",workflowUploadController:null
 };
 const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const port=(id:string,type:MediaPortType,required=false,multiple=false):WorkflowPort=>({id,label:id,type,required,multiple});
@@ -178,7 +178,7 @@ function renderVideoCostEstimate(){
 export function renderWorkflowWorkspace(){
  const nodes=state.graph?.nodes||[];
  const selected=nodes.find(n=>n.id===state.selectedNode)||nodes[0];
- return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
+ return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><select id="wf-production-policy" aria-label="Published production policy"><option value="">'+(state.productionPolicies.length?"No production policy":"No published policies available")+'</option>'+options(state.productionPolicies.map(policy=>({id:policy.policyId+"|"+policy.version,label:policy.policyId+" · "+policy.version+" · "+policy.objective})),state.graph?.productionPolicy?state.graph.productionPolicy.policyId+"|"+state.graph.productionPolicy.version:"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
  (state.message?'<div class="notice">'+esc(state.message)+'</div>':'')+
  '<div class="wf-layout"><aside class="panel wf-palette"><div class="eyebrow">NODE PALETTE</div><h3>Build a workflow</h3><p>Drag nodes into the canvas, position them, then connect typed ports.</p>'+Object.entries(palette).map(([key,value])=>'<button data-wf-add="'+key+'">＋ '+esc(value.label)+'</button>').join("")+'</aside>'+
  '<section class="panel wf-main"><div class="wf-canvas-heading"><div><div class="eyebrow">VISUAL NODE GRAPH</div><h3>'+(state.graph?esc(state.graph.name||"Untitled workflow"):"Workflow")+'</h3></div><span>'+nodes.length+' nodes · '+(state.graph?.edges.length||0)+' connections</span></div>'+renderCanvas()+
@@ -188,6 +188,11 @@ export function renderWorkflowWorkspace(){
 }
 async function refresh(){
  const list=await apiRequest<{workflows:SavedWorkflow[]}>("/api/workflows");state.workflows=list.workflows;
+ try{
+  const response=await apiRequest<{policies:Array<{policyId:string;version:string;objective:string;status:string}>}>("/api/production-routing/policies?status=published&limit=200");
+  state.productionPolicies=(Array.isArray(response.policies)?response.policies:[]).filter(policy=>policy.status==="published");
+ }catch{state.productionPolicies=[];}
+
  if(state.graph&&state.workflows.some(w=>w.id===state.graph?.id)){
   const current=await apiRequest<{workflow:SavedWorkflow}>("/api/workflows/"+state.graph.id);
   state.graph=current.workflow.graph||null;state.serverRevision=current.workflow.revision;
@@ -608,6 +613,20 @@ document.addEventListener("change",event=>{
   if(manual)manual.value="";
  }
  if(target.id==="wf-select"){void selectWorkflow(target.value);}
+ if(target.id==="wf-production-policy"){
+  const [policyId,version]=target.value.split("|");
+  if(!state.graph)return;
+  if(!policyId||!version){const next={...state.graph};delete next.productionPolicy;state.graph=next;}
+  else{
+   const selected=state.productionPolicies.find(policy=>policy.policyId===policyId&&policy.version===version);
+   if(!selected||selected.status!=="published"){state.message="Select an exact published production policy version.";paint();return;}
+   state.graph={...state.graph,productionPolicy:{policyId,version}};
+  }
+  state.graph={...state.graph,revision:state.graph.revision+1};state.plan="";
+  state.message=state.graph.productionPolicy?"Production policy pinned to this workflow. It will be revalidated by the Neon financial admission service before provider reservations.":"No production policy is pinned to this workflow.";
+  void persist().then(paint).catch(error=>{state.message=error instanceof Error?error.message:"The production policy selection could not be saved.";paint();});
+ }
+
  if(target.id==="wf-run-select"){void selectWorkflowRun(target.value);}
  if(target.name==="videoProvider"||target.name==="videoOperation"||target.name==="videoModel"||target.name==="videoMode"){
   const form=target.closest<HTMLFormElement>("#wf-config-form");

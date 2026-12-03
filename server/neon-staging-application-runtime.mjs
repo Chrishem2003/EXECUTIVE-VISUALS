@@ -2,6 +2,7 @@ import { createNeonStagingRuntime } from "./neon-staging-runtime.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createNeonStagingApplicationDispatch } from "./neon-staging-application-dispatch.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
+import { getProductionRoutingPolicy } from "./production-routing-policy-registry.mjs";
 
 /**
  * Explicitly gated composition for the existing authenticated approval route.
@@ -30,9 +31,16 @@ export async function createNeonStagingApprovalDispatch({
   const quoteCustomerCredits=createNeonCustomerCreditQuotePolicy({env});
   let runtime=null;
   try{
+    const requireProductionPolicy=env.NEON_WORKFLOW_REQUIRE_PRODUCTION_POLICY==="true";
+    const resolvePublishedProductionPolicy=async({ownerId,policyId,version})=>
+      getProductionRoutingPolicy(db,{ownerId,policyId,version});
     runtime=await createRuntime({
       ...runtimeOptions,
       env,
+      workflowProductionPolicyResolver:requireProductionPolicy
+        ?resolvePublishedProductionPolicy
+        :(runtimeOptions.workflowProductionPolicyResolver||null),
+      workflowRequireProductionPolicy:requireProductionPolicy,
       quoteCustomerCredits,
       workflowAuthorizeProjectWrite:async({actorId,ownerId,projectId})=>{
         const subjectId=actorId||ownerId;

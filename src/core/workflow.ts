@@ -78,6 +78,8 @@ export interface WorkflowGraph {
   projectId: string;
   revision: number;
   name?: string;
+  /** Exact owner-scoped published Production Control Centre policy pinned into the immutable run snapshot. */
+  productionPolicy?: { policyId: string; version: string };
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
   createdAt?: string;

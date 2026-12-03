@@ -98,6 +98,16 @@ test("forwards isolated worker, workflow quote, authorization and audit dependen
   assert.equal(typeof received.quoteCustomerCredits,"function");
   await result.close();
 });
+test("mandatory production policy gate wires the trusted SQLite policy registry into Neon staging",async()=>{
+ const runtime=readyRuntime();let received;
+ const createRuntime=async args=>{received=args;return runtime.factory(args);};
+ const env={...baseEnv,NEON_WORKFLOW_REQUIRE_PRODUCTION_POLICY:"true"};
+ const result=await createNeonStagingApprovalDispatch({env,db:{prepare(){return{get(){return null;}}},exec(){}},
+  canWriteProject:()=>true,createRuntime});
+ assert.equal(received.workflowRequireProductionPolicy,true);
+ assert.equal(typeof received.workflowProductionPolicyResolver,"function");
+ await result.close();
+});
 test("rejects malformed runtime options before opening Neon connections",async()=>{
   await assert.rejects(createNeonStagingApprovalDispatch({
     env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,runtimeOptions:null
