@@ -108,9 +108,9 @@ export function createFalAsyncVideoClient({
      * An ambiguous transport/server failure is never retried: the provider may
      * have accepted the request before the response was lost.
      */
-    async submit({ prompt, duration = 5, aspectRatio = "16:9", referenceImageDataUrl = "" } = {}) {
+    async submit({ prompt, duration = 5, aspectRatio = "16:9", referenceImageDataUrl = "", imageInputField = process.env.FAL_VIDEO_IMAGE_INPUT_FIELD || "" } = {}) {
       assertEnabled();
-      const payload = buildFalVideoPayload({ prompt, duration, aspectRatio, referenceImageDataUrl });
+      const payload = buildFalVideoPayload({ prompt, duration, aspectRatio, referenceImageDataUrl, imageInputField });
       let submitted;
       try {
         submitted = await request(modelEndpoint(selectedModel), {
