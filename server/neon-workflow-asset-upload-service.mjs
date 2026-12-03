@@ -25,7 +25,7 @@ export function createNeonWorkflowAssetUploadService({
  uuid=randomUUID,uploadUrlTtlSeconds=300,downloadUrlTtlSeconds=300,maxBytes=250*1024*1024,
  assertUploadReady=null,assertDownloadReady=null
 }={}){
- if(!assets||typeof assets.reserveUpload!=="function"||typeof assets.completeUpload!=="function"||typeof assets.cancelUpload!=="function"||typeof assets.get!=="function")
+ if(!assets||typeof assets.reserveUpload!=="function"||typeof assets.completeUpload!=="function"||typeof assets.cancelUpload!=="function"||typeof assets.get!=="function"||typeof assets.list!=="function")
   throw new TypeError("Workflow asset upload service requires the durable Neon asset repository.");
  if(!storage||typeof storage.createSignedUploadUrl!=="function"||typeof storage.createSignedUrl!=="function"||
    typeof storage.verifyObject!=="function"||typeof storage.remove!=="function")
@@ -40,6 +40,7 @@ export function createNeonWorkflowAssetUploadService({
   throw new TypeError("Workflow asset upload service limits are invalid.");
  async function allowed(fn,args){try{return await fn(args)===true;}catch{return false;}}
  function objectPath(ownerId,projectId,assetId,name){return ownerId+"/"+projectId+"/"+assetId+"/"+name;}
+ const assetsRepository=assets;
  async function authorize(fn,actorId,projectId){
   requiredId(actorId,"Actor ID");requiredId(projectId,"Project ID");
   if(!await allowed(fn,{actorId,projectId}))fail("WORKFLOW_ASSET_PROJECT_FORBIDDEN","Project not found or asset permission denied.");
@@ -78,6 +79,12 @@ export function createNeonWorkflowAssetUploadService({
    const receipt=await assets.completeUpload({assetId,ownerId:actorId,projectId,objectPath:path,mediaType,byteSize,
     sha256:sha256.toLowerCase(),originalName:originalName.trim()});
    return Object.freeze({assetId:receipt.assetId,replayed:receipt.replayed,state:"ready"});
+  },
+  async listAssets({actorId,projectId,limit=50}={}){
+   await authorize(authorizeProjectRead,actorId,projectId);
+   if(!Number.isInteger(limit)||limit<1||limit>100)fail("WORKFLOW_ASSET_LIST_LIMIT_INVALID","Asset list limit must be between 1 and 100.");
+   const assets=await assetsRepository.list({ownerId:actorId,projectId,limit});
+   return Object.freeze({assets,projectId});
   },
   async getDownloadUrl({actorId,projectId,assetId}={}){
    await authorize(authorizeProjectRead,actorId,projectId);
