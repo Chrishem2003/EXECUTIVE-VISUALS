@@ -511,8 +511,7 @@ document.addEventListener("submit",event=>{
     const assetIds=assetText.split(",").map(value=>value.trim()).filter(Boolean);
     const indexes=indexText.split(",").map(value=>value.trim()).filter(Boolean).map(Number);
     if(assetIds.length<1||assetIds.length>64||new Set(assetIds).size!==assetIds.length||indexes.length!==assetIds.length||indexes.some(value=>!Number.isSafeInteger(value)))throw new Error("Enter 1–64 unique private asset IDs and the same number of integer frame indexes.");
-    let previous=-1;
-    for(const index of indexes){if(index<0||index>durationSeconds*24||index<=previous)throw new Error("Frame indexes must be strictly increasing and within the selected clip duration.");previous=index;}
+    if(indexes.some(index=>!Number.isSafeInteger(index)||index<0||index>durationSeconds*24)||new Set(indexes).size!==indexes.length)throw new Error("Generation frame indexes must be unique non-negative positions within the selected output-frame grid.");
     if(config.rightsConfirmed!==true)throw new Error("Confirm source-media rights before saving multi-keyframe inputs.");
     config.keyframeAssetIds=assetIds;config.keyframeIndexes=indexes;
    }else{delete config.keyframeAssetIds;delete config.keyframeIndexes;}
@@ -532,8 +531,7 @@ document.addEventListener("submit",event=>{
      const assetIds=assetText.split(",").map(value=>value.trim()).filter(Boolean);
      const indexes=indexText.split(",").map(value=>value.trim()).filter(Boolean).map(Number);
      if(assetIds.length<1||assetIds.length>64||new Set(assetIds).size!==assetIds.length||indexes.length!==assetIds.length||indexes.some(value=>!Number.isSafeInteger(value)))throw new Error("Enter 1–64 unique private edit-keyframe asset IDs and the same number of integer source-frame indexes.");
-     let previous=-1;
-     for(const index of indexes){if(index<0||index>durationSeconds*24||index<=previous)throw new Error("Edit keyframe indexes must be strictly increasing source-frame positions within the selected source duration.");previous=index;}
+     if(indexes.some(index=>!Number.isSafeInteger(index)||index<0)||new Set(indexes).size!==indexes.length)throw new Error("Edit keyframe indexes must be unique non-negative source-frame positions; the worker validates them against the source video probe.");
      config.editKeyframeAssetIds=assetIds;config.editKeyframeIndexes=indexes;
     }else{delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;}
    }
