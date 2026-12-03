@@ -72,6 +72,8 @@ jobs:
         run: npm run verify:cloud-timeline-revision-impact
       - name: Verify capability-aware and price-aware video edit route planning
         run: npm run verify:video-edit-route-planner
+      - name: Verify multi-shot edit session planning and cost gates
+        run: npm run verify:video-edit-session-planner
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
