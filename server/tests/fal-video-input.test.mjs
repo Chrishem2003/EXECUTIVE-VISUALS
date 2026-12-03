@@ -38,14 +38,14 @@ test("reference input field is restricted to documented adapter choices",()=>{
 });
 
 test("FAL async client sends the verified private image through the configured model input field", async () => {
- const model="fal-ai/wan/v2.7/text-to-video";
+ const model="fal-ai/wan-25-preview/image-to-video";
  const requestId="019a1b2c-3d4e-7f80-9a1b-2c3d4e5f6a7b";
  const dataUrl="data:image/png;base64,iVBORw0KGgo=";
  let submittedPayload=null;
  const client=createFalAsyncVideoClient({
   apiKey:"test-fal-key",model,enabled:true,allowRemote:true,imageInputField:"image_url",
   fetchImpl:async(url,options)=>{
-   assert.equal(String(url),"https://queue.fal.run/fal-ai/wan/v2.7/text-to-video");
+   assert.equal(String(url),"https://queue.fal.run/fal-ai/wan-25-preview/image-to-video");
    submittedPayload=JSON.parse(options.body);
    return new Response(JSON.stringify({request_id:requestId,status:"IN_QUEUE"}),{
     status:200,headers:{"content-type":"application/json"}
