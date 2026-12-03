@@ -158,9 +158,7 @@ export function createNeonObjectStorage({
     return {
       amzDate,
       headers: {
-        ...(contentType ? { "content-type": contentType } : {}),
-        "x-amz-content-sha256": payloadHash,
-        "x-amz-date": amzDate,
+        ...Object.fromEntries(Object.entries(headers).filter(([name]) => name !== "host")),
         authorization: "AWS4-HMAC-SHA256 Credential=" + keyId + "/" + scope +
           ", SignedHeaders=" + signedHeaderNames + ", Signature=" + signature
       }
