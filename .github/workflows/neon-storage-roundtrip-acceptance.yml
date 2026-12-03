@@ -1,6 +1,17 @@
 name: Neon private storage round-trip acceptance
 
 on:
+  push:
+    branches:
+      - fix/neon-storage-workflow-branch-gates-batch-286
+      - fix/neon-security-migration-integration-base
+  pull_request:
+    paths:
+      - .github/workflows/neon-storage-roundtrip-acceptance.yml
+      - scripts/verify-neon-storage-roundtrip.mjs
+      - server/neon-object-storage.mjs
+      - server/tests/neon-storage-roundtrip-acceptance.test.mjs
+      - scripts/neon-storage-roundtrip-workflow.test.mjs
   workflow_dispatch:
     inputs:
       confirmation:
@@ -10,12 +21,28 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
+  storage-contract:
+    name: Verify storage acceptance contract without credentials
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run offline storage acceptance contract tests
+        run: npm run test:neon-storage-roundtrip
+
   neon-storage-roundtrip:
     name: Verify isolated Neon private storage
-    if: github.ref == 'refs/heads/fix/neon-security-migration-integration-base' && inputs.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/neon-security-migration-integration-base' && inputs.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: staging
