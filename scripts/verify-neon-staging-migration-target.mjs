@@ -12,7 +12,7 @@ function required(value, name) {
   return value.trim();
 }
 
-function assertDirectStagingUrl(value, expectedHost) {
+export function assertDirectStagingUrl(value, expectedHost) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error("NEON_STAGING_DATABASE_URL_UNPOOLED must be a valid PostgreSQL URL."); }
   if (!["postgres:", "postgresql:"].includes(parsed.protocol)) throw new Error("Staging database URL must use PostgreSQL.");
