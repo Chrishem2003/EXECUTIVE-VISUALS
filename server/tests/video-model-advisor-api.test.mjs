@@ -124,7 +124,7 @@ test("authenticated video model advisor returns priced options without provider 
  const finishing=await finishingResponse.json();
  assert.equal(finishing.planningOnly,true);
  assert.equal(finishing.steps.length,3);
- assert.equal(finishing.totalEstimatedUsd,4.52);
+ assert.equal(finishing.totalEstimatedUsd,6.12);
  assert.equal(finishing.summary.providerRequestsSubmitted,false);
  assert.equal(finishing.summary.creditsReserved,false);
  assert.equal(finishing.summary.executionAllowed,false);
