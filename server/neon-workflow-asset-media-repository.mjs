@@ -18,6 +18,46 @@ export function createNeonWorkflowAssetMediaRepository({pool,assetsRepository}={
   catch(error){throw Object.assign(new Error("Neon workflow media database operation failed."),{code:"NEON_WORKFLOW_ASSET_MEDIA_DATABASE_ERROR",cause:error});}
  }
  return Object.freeze({
+  async checkReadiness(){
+   const result=await query(`SELECT
+    to_regprocedure('executive_visuals.enqueue_workflow_asset_media_job_v1(uuid,uuid,uuid,uuid,text,jsonb,text)') IS NOT NULL AS enqueue_ready,
+    to_regprocedure('executive_visuals.list_workflow_asset_media_jobs_v1(uuid,uuid,integer)') IS NOT NULL AS list_ready,
+    to_regprocedure('executive_visuals.request_workflow_asset_media_job_cancel_v1(uuid,uuid,uuid)') IS NOT NULL AS cancel_ready,
+    to_regprocedure('executive_visuals.claim_workflow_asset_media_job_v1(text,integer)') IS NOT NULL AS claim_ready,
+    to_regprocedure('executive_visuals.renew_workflow_asset_media_job_lease_v1(uuid,text,uuid,integer)') IS NOT NULL AS renew_ready,
+    to_regprocedure('executive_visuals.assert_workflow_asset_media_job_lease_v1(uuid,text,uuid)') IS NOT NULL AS assert_ready,
+    to_regprocedure('executive_visuals.workflow_asset_media_job_cancellation_requested_v1(uuid,text,uuid)') IS NOT NULL AS cancellation_ready,
+    to_regprocedure('executive_visuals.finish_workflow_asset_media_job_v1(uuid,text,uuid,text,jsonb,text,text)') IS NOT NULL AS finish_ready,
+    to_regprocedure('executive_visuals.recover_expired_workflow_asset_media_jobs_v1(integer)') IS NOT NULL AS recover_ready,
+    to_regprocedure('executive_visuals.reserve_workflow_asset_media_publication_v1(uuid,text,uuid,text,uuid,text,uuid,uuid,uuid,text,bigint,text,text,jsonb)') IS NOT NULL AS reserve_publication_ready,
+    to_regprocedure('executive_visuals.finalize_workflow_asset_media_publication_v1(uuid,text,uuid,text,uuid,text,text)') IS NOT NULL AS finalize_publication_ready,
+    CASE WHEN EXISTS(SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_api_login')
+      THEN has_function_privilege('executive_visuals_api_login',to_regprocedure('executive_visuals.enqueue_workflow_asset_media_job_v1(uuid,uuid,uuid,uuid,text,jsonb,text)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_api_login',to_regprocedure('executive_visuals.list_workflow_asset_media_jobs_v1(uuid,uuid,integer)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_api_login',to_regprocedure('executive_visuals.request_workflow_asset_media_job_cancel_v1(uuid,uuid,uuid)'),'EXECUTE')
+      ELSE false END AS api_privileges_ready,
+    CASE WHEN EXISTS(SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
+      THEN has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.claim_workflow_asset_media_job_v1(text,integer)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.renew_workflow_asset_media_job_lease_v1(uuid,text,uuid,integer)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.assert_workflow_asset_media_job_lease_v1(uuid,text,uuid)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.workflow_asset_media_job_cancellation_requested_v1(uuid,text,uuid)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.finish_workflow_asset_media_job_v1(uuid,text,uuid,text,jsonb,text,text)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.recover_expired_workflow_asset_media_jobs_v1(integer)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.reserve_workflow_asset_media_publication_v1(uuid,text,uuid,text,uuid,text,uuid,uuid,uuid,text,bigint,text,text,jsonb)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.finalize_workflow_asset_media_publication_v1(uuid,text,uuid,text,uuid,text,text)'),'EXECUTE')
+      ELSE false END AS worker_privileges_ready,
+    CASE WHEN EXISTS(SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
+      THEN has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_media_jobs','SELECT')
+       OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_media_jobs','UPDATE')
+       OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_media_publications','SELECT')
+       OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_media_publications','UPDATE')
+      ELSE true END AS worker_table_access`);
+   const row=result.rows?.[0]||{};
+   const schemaReady=["enqueue_ready","list_ready","cancel_ready","claim_ready","renew_ready","assert_ready","cancellation_ready","finish_ready","recover_ready","reserve_publication_ready","finalize_publication_ready"].every(key=>row[key]===true);
+   return Object.freeze({schemaReady,apiPrivilegesReady:row.api_privileges_ready===true,
+    workerPrivilegesReady:row.worker_privileges_ready===true,workerTableAccess:row.worker_table_access===true,
+    apiReady:schemaReady&&row.api_privileges_ready===true,workerReady:schemaReady&&row.worker_privileges_ready===true&&row.worker_table_access===false});
+  },
   async enqueueJob({jobId=randomUUID(),ownerId,projectId,sourceAssetId,jobType,input={},idempotencyKey}={}){
    id(jobId,"Media job ID");id(ownerId,"Owner ID");id(projectId,"Project ID");id(sourceAssetId,"Source asset ID");
    if(typeof jobType!=="string"||!["media.probe","media.thumbnail","media.audio_extract","media.proxy","media.transcode"].includes(jobType))
