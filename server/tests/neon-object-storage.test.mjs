@@ -62,6 +62,21 @@ test("creates short-lived presigned GET URLs without exposing credentials in the
   await assert.rejects(() => storage.createSignedUrl(path, 10), /expiry/);
 });
 
+test("creates a short-lived content-type-bound presigned PUT URL",async()=>{
+ const storage=createNeonObjectStorage(config);
+ const url=new URL(await storage.createSignedUploadUrl(path,"video/mp4",300));
+ assert.equal(url.origin,config.endpoint);
+ assert.equal(url.pathname,"/executive-visuals-media/"+path);
+ assert.equal(url.searchParams.get("X-Amz-Algorithm"),"AWS4-HMAC-SHA256");
+ assert.equal(url.searchParams.get("X-Amz-Expires"),"300");
+ assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-type;host");
+ assert.match(url.searchParams.get("X-Amz-Signature"),/^[a-f0-9]{64}$/);
+ assert.equal(url.searchParams.has("X-Amz-Credential"),true);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"application/x-msdownload"),/Unsupported/);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"video/mp4",29),/expiry/);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"video/mp4",901),/expiry/);
+});
+
 test("streams media files and returns a stable SHA-256 receipt", async () => {
   const root = await mkdtemp(join(tmpdir(), "ev-neon-storage-"));
   const file = join(root, "master.mp4");
