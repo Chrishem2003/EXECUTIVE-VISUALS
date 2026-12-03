@@ -9,7 +9,6 @@ import { createNeonWorkflowVideoSourceAssets } from "./neon-workflow-video-sourc
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
-import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
 import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
 
 const MAX_FAL_PRIVATE_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -218,17 +217,21 @@ export function createNeonStagingProviderAdapters({
       throw new Error("Luma registration requires a compatible Ray 3.2 client.");
     }
     let lumaPrepareInput = providerDependencies.lumaPrepareInput;
+    let lumaFileRepository = providerDependencies.lumaFileRepository || null;
     if (!lumaPrepareInput) {
-      const lumaFileRepository = providerDependencies.lumaFileRepository || createLumaProviderFileRepository({
-        url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
-        timeoutMs: Math.min(timeoutMs, 30000)
-      });
-      const lumaFileService = providerDependencies.lumaFileService || createLumaProviderFileService({
-        assets: sourceAssets, adapter: lumaClient, repository: lumaFileRepository,
-        fetchImpl, timeoutMs: Math.min(timeoutMs, 30000), maxBytes: maxBytesPerOutput,
-        storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT, neonBucket: bucket
-      });
-      lumaPrepareInput = lumaFileService?.resolveInput;
+      if (providerDependencies.lumaFileService) {
+        lumaPrepareInput = providerDependencies.lumaFileService.resolveInput;
+      } else {
+        if (!lumaFileRepository) {
+          throw new Error("Luma Neon staging requires a worker-pool-backed Neon provider-file repository; Supabase provider-file metadata is not permitted.");
+        }
+        const lumaFileService = createLumaProviderFileService({
+          assets: sourceAssets, adapter: lumaClient, repository: lumaFileRepository,
+          fetchImpl, timeoutMs: Math.min(timeoutMs, 30000), maxBytes: maxBytesPerOutput,
+          storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT, neonBucket: bucket
+        });
+        lumaPrepareInput = lumaFileService.resolveInput;
+      }
     }
     if (typeof lumaPrepareInput !== "function") {
       throw new Error("Luma registration requires its durable owner/project-scoped private-file resolver.");
@@ -317,11 +320,26 @@ export function createNeonStagingProviderAdapters({
     }
   };
 
+  const checkReadiness = async () => {
+    if (!lumaRequested) return Object.freeze({ ready: true, lumaProviderFiles: null });
+    if (typeof lumaFileRepository?.checkReadiness === "function") {
+      const lumaProviderFiles = await lumaFileRepository.checkReadiness();
+      return Object.freeze({ ready: lumaProviderFiles?.ready === true, lumaProviderFiles });
+    }
+    const injectedResolver = typeof providerDependencies.lumaPrepareInput === "function" ||
+      typeof providerDependencies.lumaFileService?.resolveInput === "function";
+    return Object.freeze({
+      ready: injectedResolver,
+      lumaProviderFiles: Object.freeze({ ready: injectedResolver, source: injectedResolver ? "injected-test-adapter" : "missing-neon-repository" })
+    });
+  };
+
   return Object.freeze({
     adapters: Object.freeze(adapters),
     storage: neonStorage,
     assets: privateAssets.assets,
     authorizeJob,
+    checkReadiness,
     readiness: Object.freeze({
       provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",
       model: adapters.length === 1 ? adapters[0].model : null,
@@ -333,6 +351,7 @@ export function createNeonStagingProviderAdapters({
       }))),
       storage: "neon-private",
       metadata: "supabase",
+      providerFileMetadata: lumaRequested ? "neon-postgres-worker-only" : null,
       billing: adapters.length === 1
         ? (adapters[0].provider === "fal" ? "fal-task-usage" :
           adapters[0].provider === "luma" ? "luma-settled-credits-at-configured-usd-rate" :
