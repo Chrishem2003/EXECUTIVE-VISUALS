@@ -223,7 +223,7 @@ export function createLumaProviderFileService({
       (input.editKeyframeAssetIds!==undefined||input.editKeyframeIndexes!==undefined)&&operation!=="edit")
     throw fail("Luma edit/reframe requires one private source-video asset and cannot include generation-only frame controls.","LUMA_FILE_INPUT_INVALID",400);
    if(operation==="edit"&&![5,10].includes(Number(input.durationSeconds)))
-    throw fail("Luma edit source duration must be 5 or 10 seconds.","LUMA_FILE_INPUT_INVALID",400);
+    throw fail("Luma edit quote duration must match a published 5- or 10-second pricing tier.","LUMA_FILE_INPUT_INVALID",400);
    if(operation==="reframe"&&(!Number.isSafeInteger(input.durationSeconds)||input.durationSeconds<2||input.durationSeconds>10||input.resolution==="1080p"))
     throw fail("Luma reframe requires a 2–10 second source and an enabled resolution tier.","LUMA_FILE_INPUT_INVALID",400);
   }
@@ -263,15 +263,19 @@ export function createLumaProviderFileService({
    resolved.sourceVideo={file_id:file.fileId};
    if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }else if(plain(input.sourceVideo)&&input.sourceVideo.assetId){
-   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideo.assetId,purpose:"input"});
+   const maxFrameIndex=Array.isArray(input.editKeyframeIndexes)&&input.editKeyframeIndexes.length?Math.max(...input.editKeyframeIndexes):undefined;
+   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideo.assetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex});
    resolved.sourceVideo={file_id:file.fileId};
+   if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }else if(plain(input.sourceVideo)&&input.sourceVideo.file_id){
    throw fail("Caller-supplied Luma file IDs are not accepted; use an owner-scoped private asset ID.","LUMA_FILE_UNSCOPED_REFERENCE",403);
   }else if(plain(input.source)&&input.source.file_id){
    throw fail("Caller-supplied Luma file IDs are not accepted; use an owner-scoped private asset ID.","LUMA_FILE_UNSCOPED_REFERENCE",403);
   }else if(plain(input.source)&&input.source.assetId){
-   const file=await prepareAsset({ownerId,projectId,assetId:input.source.assetId,purpose:"input"});
+   const maxFrameIndex=Array.isArray(input.editKeyframeIndexes)&&input.editKeyframeIndexes.length?Math.max(...input.editKeyframeIndexes):undefined;
+   const file=await prepareAsset({ownerId,projectId,assetId:input.source.assetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex});
    resolved.sourceVideo={file_id:file.fileId};
+   if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }
   if(input.startFrameAssetId){
    const file=await prepareAsset({ownerId,projectId,assetId:input.startFrameAssetId,purpose:"reference"});
