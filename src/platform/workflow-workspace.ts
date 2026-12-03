@@ -3,7 +3,7 @@ import { createEmptyWorkflow, planWorkflowExecution, validateWorkflow, type Medi
 import { createTranscriptionCaptionWorkflow, createVideoCaptionLocalizationWorkflow } from "../core/workflow-templates";
 import { getVideoWorkflowModelOptions, isVideoWorkflowModelReleaseBlocked } from "../core/video-workflow-model-policy.mjs";
 import { isWorkflowQuoteExpired } from "../core/workflow-quote-expiry.mjs";
-import { getVideoWorkflowOperationOptions, validateRunwayRouterVideoSourceInput } from "../core/video-workflow-operations.mjs";
+import { getVideoWorkflowOperationOptions, validateRunwayRouterAudioReferenceInput, validateRunwayRouterImageSourceInput, validateRunwayRouterVideoSourceInput } from "../core/video-workflow-operations.mjs";
 import { getLatestWorkflowRunId, normalizeWorkflowRunHistory } from "../core/workflow-run-selection.mjs";
 
 type SavedWorkflow={id:string;projectId?:string|null;name:string;revision:number;graph?:WorkflowGraph;graphHash?:string};
@@ -140,6 +140,21 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const imageAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
+ const selectedReferenceImages=new Set(Array.isArray(config.referenceImageAssetIds)?config.referenceImageAssetIds.map(String):[]);
+ const selectedReferenceVideo=String(Array.isArray(config.referenceVideoAssetIds)?config.referenceVideoAssetIds[0]||"":"");
+ const selectedReferenceAudio=String(Array.isArray(config.referenceAudioAssetIds)?config.referenceAudioAssetIds[0]||"":config.referenceAudioAssetId||"");
+ const selectedRouterAudioMode=String(config.audioMode||"provider_default");
+ const audioAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("audio/"));
+ const routerReferenceImageField=routerRunway&&["image-to-video","video-to-video"].includes(operation)
+  ?'<label>Additional private reference images<select name="routerReferenceImagePicker" multiple size="4">'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedReferenceImages.has(asset.id)?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'
+  :"";
+ const routerReferenceVideoField=routerRunway&&operation==="video-to-video"
+  ?'<label>Additional private reference video<select name="routerReferenceVideoPicker"><option value="">No additional video reference</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedReferenceVideo===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'
+  :"";
+ const routerReferenceAudioFields=routerRunway
+  ?'<div class="wf-video-provider-grid"><label>Audio mode<select name="routerAudioMode"><option value="provider_default" '+(selectedRouterAudioMode==="provider_default"?"selected":"")+'>Provider default</option><option value="reference" '+(selectedRouterAudioMode==="reference"?"selected":"")+'>Use private reference audio</option></select></label><label>Private reference audio<select name="routerReferenceAudioPicker"><option value="">No audio reference</option>'+audioAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedReferenceAudio===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label></div>'
+  :"";
+
  return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
  '<label>Operation<select name="videoOperation" '+(!(luma||directRunway||routerRunway)?"disabled":"")+'>'+operationOptions.map(value=>'<option value="'+esc(value.id)+'" '+(operation===value.id?"selected":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label>'+
@@ -152,7 +167,8 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  '<label>Edit strength<select name="editStrength" '+(!luma||operation!=="edit"?"disabled ":"")+'>'+["adhere_1","adhere_2","adhere_3","flex_1","flex_2","flex_3","reimagine_1","reimagine_2","reimagine_3"].map(value=>'<option value="'+value+'" '+(String(config.editStrength||"flex_2")===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+
  '<div class="wf-video-provider-grid"><label>Reframe crop X<input name="sourcePositionX" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="-2" max="2" step="0.01" value="'+esc(position.x_norm??0)+'"></label><label>Reframe crop Y<input name="sourcePositionY" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="-2" max="2" step="0.01" value="'+esc(position.y_norm??0)+'"></label></div>'+
  '<div class="wf-video-provider-grid"><label>Reframe crop width<input name="sourcePositionW" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="0.01" max="2" step="0.01" value="'+esc(position.w_norm??1)+'"></label><label>Reframe crop height<input name="sourcePositionH" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="0.01" max="2" step="0.01" value="'+esc(position.h_norm??1)+'"></label></div>'+
- '<label>Choose first-frame image from this project<select name="startFrameAssetPicker" '+(!startFrameEnabled?"disabled ":"")+'><option value="">No first frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.startFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
+ routerReferenceImageField+routerReferenceVideoField+routerReferenceAudioFields+
+  '<label>Choose first-frame image from this project<select name="startFrameAssetPicker" '+(!startFrameEnabled?"disabled ":"")+'><option value="">No first frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.startFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
  '<label>Or enter private first-frame asset ID<input name="startFrameAssetId" '+(!startFrameEnabled?"disabled ":"")+'value="'+esc(config.startFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
  '<label>Private last-frame asset ID · Generate only<input name="endFrameAssetId" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(config.endFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
  '<label>Choose keyframe images from this project · asset-library order<select name="keyframeAssetPicker" multiple size="5" '+(!luma||operation!=="generate"?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedKeyframes.has(asset.id)?"selected":"")+ '>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
