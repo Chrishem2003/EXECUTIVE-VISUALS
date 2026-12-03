@@ -12,7 +12,7 @@ test("live private-storage acceptance requires exact typed confirmation and the 
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE/);
   assert.match(acceptanceJob, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/fix\/neon-security-migration-integration-base' && inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
-  assert.match(acceptanceJob, /environment:\\s*staging/);
+  assert.match(acceptanceJob, /environment:\s*staging/);
   assert.match(acceptanceJob, /cancel-in-progress:\\s*false/);
 });
 
@@ -44,16 +44,16 @@ test("push and pull-request runs execute only offline contract tests without cre
   assert.match(workflow, /push:/);
   assert.match(workflow, /pull_request:/);
   assert.match(contractJob, /npm run test:neon-storage-roundtrip/);
-  assert.doesNotMatch(contractJob, /NEON_STORAGE_|secrets\\.|environment:/);
+  assert.doesNotMatch(contractJob, /NEON_STORAGE_|secrets\.|environment:/);
 });
 
 test("live storage acceptance remains manual-only and cannot target production", () => {
   const acceptanceJob = workflow.slice(workflow.indexOf("  neon-storage-roundtrip:"));
   assert.match(acceptanceJob, /github\.event_name == 'workflow_dispatch'/);
   assert.match(acceptanceJob, /inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
-  assert.match(acceptanceJob, /environment:\\s*staging/);
-  assert.doesNotMatch(acceptanceJob, /environment:\\s*production/i);
-  assert.doesNotMatch(workflow, /render\\.com|render deploy|production.*database/i);
+  assert.match(acceptanceJob, /environment:\s*staging/);
+  assert.doesNotMatch(acceptanceJob, /environment:\s*production/i);
+  assert.doesNotMatch(workflow, /render\.com|render deploy|production.*database/i);
 });
 
 test("quality CI runs the complete Neon storage verification suite", () => {
