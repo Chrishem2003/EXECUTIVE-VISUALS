@@ -8,7 +8,8 @@ function fakePool(overrides = {}) {
     routine_count: 50,
     runtime_login_count: 2,
     runtime_elevated_role_count: 0,
-    runtime_elevated_membership_count: 0,
+    runtime_owner_membership_count: 0,
+    runtime_elevated_attribute_membership_count: 0,
     unsafe_search_path_count: 0,
     public_execute_count: 0,
     unexpected_owner_count: 0,
@@ -36,6 +37,9 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /inherit_option/);
           assert.match(String(sql), /set_option/);
           assert.match(String(sql), /memberships\.can_inherit OR memberships\.can_set/);
+          assert.match(String(sql), /WHERE memberships\.can_set/);
+          assert.match(String(sql), /runtime_owner_membership_count/);
+          assert.match(String(sql), /runtime_elevated_attribute_membership_count/);
           return { rows: [row] };
         },
         release() { state.released = true; }
@@ -105,8 +109,14 @@ test("rejects privileged runtime roles that can bypass RLS or administer databas
   }), /runtimeRolesLeastPrivilege/);
 });
 
-test("rejects inherited membership in the owner or another elevated role", async () => {
+test("rejects effective membership in the trusted schema owner", async () => {
   await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
-    pool: fakePool({ runtime_elevated_membership_count: 1 })
-  }), /noElevatedRoleMembership/);
+    pool: fakePool({ runtime_owner_membership_count: 1 })
+  }), /noRuntimeOwnerMembership/);
+});
+
+test("rejects SET ROLE access to elevated PostgreSQL role attributes", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_elevated_attribute_membership_count: 1 })
+  }), /noSettableElevatedRoleMembership/);
 });
