@@ -74,6 +74,8 @@ jobs:
         run: npm run verify:video-edit-route-planner
       - name: Verify multi-shot edit session planning and cost gates
         run: npm run verify:video-edit-session-planner
+      - name: Verify provider-priced video finishing workflow plans
+        run: npm run verify:video-finishing-workflow-planner
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
