@@ -202,9 +202,12 @@ export async function startNeonStagingWorkerProcess({
       closed = true;
       shutdownPromise = (async () => {
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
-        await runtime.close();
-        if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
-        activeWorkflowAssets = null;
+        try {
+          await runtime.close();
+        } finally {
+          if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
+          activeWorkflowAssets = null;
+        }
       })();
       return shutdownPromise;
     };
