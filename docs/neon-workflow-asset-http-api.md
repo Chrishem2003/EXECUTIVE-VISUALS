@@ -18,8 +18,9 @@ All routes are under `/api/cloud/workflow-assets` and require an authenticated a
 
 1. The browser requests an upload capability with `projectId`, `originalName`, `mediaType`, `byteSize` and optional bounded metadata.
 2. The API authorizes project write access, persists the upload intent, and returns only the signed PUT URL and exact signed headers. The internal object path is not returned by the HTTP adapter.
-3. The browser sends the file directly to the private Neon bucket using the returned headers.
-4. The browser submits the asset ID, project ID, original name, media type, byte size and SHA-256 digest to the completion route.
+3. Before hashing or transmitting the file, the browser validates the signed capability: HTTPS Neon Object Storage host, canonical private bucket, owner/project/asset-bound object path, exact SigV4 query shape, exact signed-header set, signature format, 30–900 second expiry and the durable reservation expiry. It rejects duplicate query parameters, redirects to arbitrary hosts, expired capabilities and mismatched metadata without sending file bytes.
+4. The browser sends the file directly to the private Neon bucket using the returned headers, with browser credentials disabled.
+5. The browser submits the asset ID, project ID, original name, media type, byte size and SHA-256 digest to the completion route.
 5. The server streams and verifies the stored object, checks the signed tenant metadata and file signature, then commits the ready asset through the durable PostgreSQL RPC.
 
 The upload route remains blocked until the configured storage readiness, exact-origin bucket CORS and create-only conditional PUT acceptance checks pass. A route being mounted does not imply hosted upload readiness.
@@ -56,3 +57,6 @@ The acceptance performs an OPTIONS preflight for the browser's PUT method and si
 The acceptance command prints a JSON receipt only after all required checks and temporary-object cleanup succeed. The receipt contains no storage credential, signed URL or object path. Copy the complete JSON object into the isolated staging environment variable `NEON_WORKFLOW_ASSET_ACCEPTANCE_RECEIPT`; set `NEON_STORAGE_CORS_ORIGIN` to the same HTTPS origin used during acceptance.
 
 The runtime binds the receipt to the active storage endpoint, bucket and application origin, rejects timestamps more than five minutes in the future or older than seven days, and checks the private-read, upload, download, checksum and cleanup outcomes. CORS verification gates private download URL issuance. Conditional PUT verification additionally gates browser upload capability issuance. The previous independent `NEON_WORKFLOW_ASSET_CORS_VERIFIED` and `NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED` boolean toggles are no longer accepted as readiness evidence.
+
+
+The browser-side signed-URL validator is a defense-in-depth boundary, not a substitute for the server-side SigV4 signature or the hosted staging acceptance. It accepts only the documented Neon storage hostname family and the canonical private bucket, verifies the tenant path against the signed metadata headers, and checks that the signed request is the exact PUT/header contract emitted by this service. The browser never receives Neon storage credentials.
