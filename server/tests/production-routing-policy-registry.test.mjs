@@ -134,6 +134,6 @@ test("planning rejects unpublished policies and invalid request shapes",async t=
  const db=await fixture(t);
  createProductionRoutingPolicy(db,{...policyInput(),now:clock(baseTime)});
  assert.throws(()=>plan(db),{code:"ROUTING_POLICY_NOT_PUBLISHED"});
- publish(db);
+ publishProductionRoutingPolicy(db,{ownerId,actorId,policyId:"studio-default",version:"v1",now:clock(baseTime)});
  assert.throws(()=>planVideoEditWithProductionPolicy(db,{ownerId,actorId,policyId:"studio-default",version:"v1",request:[],now:clock(baseTime)}),{code:"ROUTING_POLICY_REQUEST_INVALID"});
 });
