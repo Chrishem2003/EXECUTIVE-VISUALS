@@ -236,6 +236,34 @@ export function createNeonObjectStorage({
       return { bucket: bucketName, path, size: file.size, sha256: file.sha256, contentType };
     },
 
+    async createSignedUploadUrl(path, contentType, expiresIn = 300) {
+      const safePath = objectPath(path);
+      if (!MIME_TYPES.has(contentType)) throw new Error("Unsupported Neon media content type.");
+      if (!Number.isInteger(expiresIn) || expiresIn < 30 || expiresIn > 900) {
+        throw new Error("Neon upload URL expiry must be between 30 and 900 seconds.");
+      }
+      const { amzDate, date } = timestamp();
+      const scope = date + "/" + signingRegion + "/s3/aws4_request";
+      const signedHeaderNames = "content-type;host";
+      const query = new Map([
+        ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+        ["X-Amz-Credential", keyId + "/" + scope],
+        ["X-Amz-Date", amzDate],
+        ["X-Amz-Expires", String(expiresIn)],
+        ["X-Amz-SignedHeaders", signedHeaderNames]
+      ]);
+      const canonicalHeaders = "content-type:" + contentType.trim() + "\\n" + "host:" + host + "\\n";
+      const canonicalRequest = [
+        "PUT", safePath, canonicalQuery(query), canonicalHeaders, signedHeaderNames, "UNSIGNED-PAYLOAD"
+      ].join("\\n");
+      const stringToSign = [
+        "AWS4-HMAC-SHA256", amzDate, scope,
+        createHash("sha256").update(canonicalRequest).digest("hex")
+      ].join("\\n");
+      query.set("X-Amz-Signature", hmac(signingKey(secret, date, signingRegion), stringToSign, "hex"));
+      return base + safePath + "?" + canonicalQuery(query);
+    },
+
     async createSignedUrl(path, expiresIn = 300) {
       const safePath = objectPath(path);
       if (!Number.isInteger(expiresIn) || expiresIn < 30 || expiresIn > 3600) {
