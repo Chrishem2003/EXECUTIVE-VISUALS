@@ -32,8 +32,8 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150,shotStatus="queued",o
    return{rows:[parent()]};
   }
   if(sql.startsWith("select * from executive_visuals.get_video_generation_approval_v1")){
-   const p=parent();
-   return{rows:p.id===values[0]&&p.owner_id===values[1]&&p.project_id===values[2]?[p]:[]};
+   const p=storedApproval;
+   return{rows:p&&p.id===values[0]&&p.owner_id===values[1]&&p.project_id===values[2]?[p]:[]};
   }
   if(sql.includes("to_regclass")){
    return{rows:[{approvals_ready:true,shots_ready:true,approval_read_rpc_ready:true,approval_read_allowed:true,approval_shot_read_rpc_ready:true,approval_shot_read_allowed:true,shot_lifecycle_ready:true}]};
