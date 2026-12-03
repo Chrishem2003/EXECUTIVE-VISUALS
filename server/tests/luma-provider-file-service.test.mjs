@@ -43,7 +43,7 @@ test("Luma source asset upload persists owner-scoped mapping only after provider
  const f=fixture();
  const result=await f.service.prepareAsset({ownerId,projectId,assetId,purpose:"input"});
  assert.deepEqual(result,{fileId,state:"ready",assetId,purpose:"input"});
- assert.deepEqual(f.calls,{create:1,upload:1,complete:1,get:1,delete:0});
+ assert.deepEqual(f.calls,{create:1,upload:1,complete:1,get:1,delete:0,lookups:[{assetId,ownerId,projectId,purpose:"input"}]});
  assert.equal(f.state.file.state,"READY");
  assert.equal(f.state.file.ownerId,ownerId);
  assert.equal(f.state.attempt.state,"COMPLETED");
