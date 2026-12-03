@@ -9,7 +9,7 @@ function records({count=5,model="model-a",qualityReview="reviewed_pass",measured
   provider:"runway",model,modelVersion:"model-sha-1",suiteId:"edit-suite",suiteVersion:"1.0.0",
   sampleId:"sample-"+i,fixtureId:"fixture-"+(i%3),sampleNumber:i+1,
   taskType:"video-edit",resolution:"720p",durationSeconds:8,
-  requestSha256:digest("a"),fixtureSha256:digest("b"),outputSha256:digest("c"),
+  requestSha256:digest("a"),fixtureSha256:digest("b"),outputSha256:digest("c"),costEvidenceId:"settlement-"+i,costEvidenceSha256:digest("e"),
   measuredAt,currency:"USD",executionStatus,latencyMs:1000+i*100,actualCostUsd:0.25+i*0.01,
   qualityReview,
   ...(qualityReview!=="pending"?{
