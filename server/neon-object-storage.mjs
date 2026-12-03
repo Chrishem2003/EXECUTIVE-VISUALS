@@ -260,7 +260,7 @@ export function createNeonObjectStorage({
         '    <MaxAgeSeconds>300</MaxAgeSeconds>',
         '  </CORSRule>',
         '</CORSConfiguration>'
-      ].join("\\n");
+      ].join("\n");
       const payloadHash = createHash("sha256").update(xml).digest("hex");
       await request("PUT", bucketPath, {
         query: new Map([["cors", ""]]),
