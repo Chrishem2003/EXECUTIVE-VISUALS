@@ -68,6 +68,8 @@ jobs:
         run: npm run test:embedded-neon-staging-worker
       - name: Verify durable owner project metadata mirror and tenant boundaries
         run: npm run verify:project-mirror
+      - name: Verify authenticated cloud timeline revision impact preview
+        run: npm run verify:cloud-timeline-revision-impact
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
