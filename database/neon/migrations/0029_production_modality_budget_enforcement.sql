@@ -153,6 +153,74 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.guard_production_modality_policy_update_v1()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path=pg_catalog,executive_visuals
+AS $function$
+DECLARE
+  month_start timestamptz;
+  monthly_actual numeric(14,6);
+  monthly_reserved numeric(14,6);
+  concurrent_count integer;
+  committed_route_count integer;
+BEGIN
+  IF NEW.owner_id<>OLD.owner_id OR NEW.project_id IS DISTINCT FROM OLD.project_id
+    OR NEW.provider<>OLD.provider OR NEW.model<>OLD.model THEN
+    RAISE EXCEPTION 'PRODUCTION_MODALITY_POLICY_SCOPE_IMMUTABLE';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    OLD.owner_id::text||':'||coalesce(OLD.project_id::text,'global')||':'||OLD.modality,0));
+  IF NEW.modality<>OLD.modality THEN
+    SELECT count(*) INTO committed_route_count
+    FROM (
+      SELECT policy_id,state FROM executive_visuals.video_generation_budget_reservations
+      UNION ALL
+      SELECT policy_id,state FROM executive_visuals.workflow_provider_budget_reservations
+    ) r
+    WHERE r.policy_id=OLD.id;
+    IF committed_route_count>0 OR OLD.reserved_amount>0 OR OLD.spent_amount>0 THEN
+      RAISE EXCEPTION 'PRODUCTION_MODALITY_POLICY_WITH_HISTORY_IMMUTABLE';
+    END IF;
+  END IF;
+  month_start=date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+  SELECT coalesce(sum(c.actual_amount),0) INTO monthly_actual
+  FROM (
+    SELECT actual_amount,owner_id,project_id,provider,model,created_at FROM executive_visuals.video_generation_cost_ledger
+    UNION ALL
+    SELECT actual_amount,owner_id,project_id,provider,model,created_at FROM executive_visuals.workflow_provider_cost_ledger
+  ) c
+  JOIN executive_visuals.video_generation_budget_policies bp
+    ON bp.owner_id=c.owner_id AND bp.project_id IS NOT DISTINCT FROM c.project_id
+    AND lower(bp.provider)=lower(c.provider) AND bp.model=c.model
+  WHERE c.owner_id=OLD.owner_id AND c.project_id IS NOT DISTINCT FROM OLD.project_id
+    AND bp.modality=OLD.modality AND c.created_at>=month_start;
+  SELECT coalesce(sum(r.reserved_amount),0),count(*)::integer
+  INTO monthly_reserved,concurrent_count
+  FROM (
+    SELECT policy_id,owner_id,project_id,reserved_amount,state FROM executive_visuals.video_generation_budget_reservations
+    UNION ALL
+    SELECT policy_id,owner_id,project_id,reserved_amount,state FROM executive_visuals.workflow_provider_budget_reservations
+  ) r
+  JOIN executive_visuals.video_generation_budget_policies bp ON bp.id=r.policy_id
+  WHERE r.owner_id=OLD.owner_id AND r.project_id IS NOT DISTINCT FROM OLD.project_id
+    AND bp.modality=OLD.modality AND r.state='reserved';
+  IF NEW.monthly_spend_limit_amount<monthly_actual+monthly_reserved THEN
+    RAISE EXCEPTION 'PRODUCTION_MODALITY_MONTHLY_LIMIT_BELOW_COMMITTED';
+  END IF;
+  IF NEW.max_concurrent_jobs<concurrent_count THEN
+    RAISE EXCEPTION 'PRODUCTION_MODALITY_CONCURRENCY_LIMIT_BELOW_ACTIVE';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS ev_production_modality_policy_update_guard ON executive_visuals.video_generation_budget_policies;
+CREATE TRIGGER ev_production_modality_policy_update_guard
+BEFORE UPDATE OF monthly_spend_limit_amount,max_concurrent_jobs,modality,owner_id,project_id,provider,model
+ON executive_visuals.video_generation_budget_policies
+FOR EACH ROW EXECUTE FUNCTION executive_visuals.guard_production_modality_policy_update_v1();
+
 DROP TRIGGER IF EXISTS ev_video_budget_production_guard ON executive_visuals.video_generation_budget_reservations;
 CREATE TRIGGER ev_video_budget_production_guard
 BEFORE INSERT ON executive_visuals.video_generation_budget_reservations
