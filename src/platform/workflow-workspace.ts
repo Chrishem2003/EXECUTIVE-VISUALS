@@ -195,7 +195,8 @@ async function refresh(){
  if(state.graph?.projectId){
   try{const assetResponse=await apiRequest<{assets:WorkflowAsset[]}>("/api/assets?projectId="+encodeURIComponent(state.graph.projectId));state.assets=assetResponse.assets.filter(asset=>asset.projectId===state.graph?.projectId);}
   catch{state.assets=[];}
- }
+  await loadWorkflowAssetLibrary(String(state.graph.projectId||""));
+ }else{state.workflowAssets=[];state.workflowAssetError="";}
  const runs=await apiRequest<{runs:WorkflowRunSummary[]}>("/api/workflows/"+state.graph!.id+"/runs");
  state.workflowRuns=normalizeWorkflowRunHistory(runs.runs);state.latestRunId=getLatestWorkflowRunId(state.workflowRuns);
  if(state.latestRunId)await loadRun();else{state.runStatus="";state.runNodes=[];}
@@ -264,7 +265,8 @@ async function selectWorkflow(workflowId:string){
     if(epoch!==workflowSelectionEpoch)return;
     state.assets=assets.assets.filter(asset=>asset.projectId===projectId);
    }catch{if(epoch===workflowSelectionEpoch)state.assets=[];}
-  }
+   await loadWorkflowAssetLibrary(projectId,()=>epoch===workflowSelectionEpoch);
+  }else{state.workflowAssets=[];state.workflowAssetError="";}
   const runs=await apiRequest<{runs:Array<{id:string;status:string}>}>("/api/workflows/"+encodeURIComponent(workflowId)+"/runs");
   if(epoch!==workflowSelectionEpoch)return;
   state.workflowRuns=normalizeWorkflowRunHistory(runs.runs);state.latestRunId=getLatestWorkflowRunId(state.workflowRuns);
@@ -287,7 +289,7 @@ async function persist(){
 async function createNew(){
  const graph=createEmptyWorkflow("","local-workflow");
  const created=await apiRequest<{workflow:SavedWorkflow}>("/api/workflows",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"Untitled workflow",graph})});
- state.graph=created.workflow.graph||graph;state.serverRevision=created.workflow.revision;state.workflows.unshift(created.workflow);state.selectedNode="";state.plan="";state.costEstimate=null;state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];state.message="New workflow created.";paint();
+ state.graph=created.workflow.graph||graph;state.serverRevision=created.workflow.revision;state.workflows.unshift(created.workflow);state.selectedNode="";state.plan="";state.costEstimate=null;state.assets=[];state.workflowAssets=[];state.workflowAssetError="";state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];state.message="New workflow created.";paint();
 }
 export async function initWorkflowWorkspace(){
  try{await refresh();}catch(error){state.status=error instanceof Error&&error.message.includes("Sign in")?"auth":"offline";state.message=error instanceof Error?error.message:"Workflow service unavailable.";}
@@ -415,7 +417,7 @@ document.addEventListener("submit",event=>{
   event.preventDefault();const data=new FormData(form),nodeId=String(data.get("nodeId")),node=state.graph.nodes.find(n=>n.id===nodeId);if(!node)return;
   try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"||node.kind==="reference"){
  const pickedAssetId=String(data.get("workflowAssetPicker")||"").trim(),manualAssetId=String(data.get("sourceAssetId")||"").trim();
- const sourceAssetId=pickedAssetId||manualAssetId;
+ const sourceAssetId=manualAssetId||pickedAssetId;
  if(!sourceAssetId)throw new Error("Choose a verified private Neon asset or enter its ID before saving this node.");
  const selectedAsset=state.workflowAssets.find(asset=>asset.id===sourceAssetId);
  if(selectedAsset&&selectedAsset.projectId!==state.graph.projectId)throw new Error("The selected workflow asset belongs to a different project.");
