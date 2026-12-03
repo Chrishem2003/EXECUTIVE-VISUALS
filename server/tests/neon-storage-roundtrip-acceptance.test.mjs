@@ -125,7 +125,7 @@ test("Neon acceptance refuses a bucket that is not confirmed private", async () 
   const storage = fakeStorage();
   storage.checkReadiness = async () => ({ ready: true, storage: "public" });
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage), corsOrigin: "https://staging.example.test" }),
     /private bucket/
   );
   assert.deepEqual(storage.calls, []);
@@ -148,8 +148,12 @@ test("Neon acceptance rejects a non-HTTPS signed upload URL and still cleans up"
     return "http://storage.example.test/bucket/" + path + "?X-Amz-Expires=120";
   };
   let requests = 0;
+  const forward = fetchFor(storage);
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { requests += 1; return fetchFor(storage)(); } }),
+    () => runNeonStorageRoundtrip({ storage, corsOrigin: "https://staging.example.test", fetchImpl: async (url, options = {}) => {
+      if (options.method !== "OPTIONS") requests += 1;
+      return forward(url, options);
+    } }),
     /signed URL outside the configured private endpoint/
   );
   assert.equal(requests, 0);
@@ -196,7 +200,7 @@ test("Neon acceptance fails if temporary object deletion is not confirmed", asyn
   const storage = fakeStorage();
   storage.remove = async () => { storage.calls.push("remove"); return false; };
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage), corsOrigin: "https://staging.example.test" }),
     /could not be deleted/
   );
   assert.equal(storage.calls.at(-1), "remove");
