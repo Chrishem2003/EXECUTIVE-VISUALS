@@ -120,12 +120,15 @@ test("requires the exact approved HTTPS Neon host and rejects pooled URLs", () =
 });
 
 
-test("refuses repositories that contain migrations beyond the explicitly approved target", async t => {
-  const { dir } = await migrations(t, 26);
-  await assert.rejects(() => verifyNeonStagingMigrationTarget({
-    pool: fakePool(), databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
-    migrationsDir: dir
-  }), /outside the approved target/);
+test("allows later source-controlled migrations while approving only the explicitly selected version window", async t => {
+  const { dir, files } = await migrations(t, 26);
+  const pool = fakePool({ rows: files.slice(0, 23) });
+  const result = await verifyNeonStagingMigrationTarget({
+    pool, databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
+    expectedCurrentVersion: 23, expectedTargetVersion: 25, migrationsDir: dir
+  });
+  assert.equal(result.targetVersion, 25);
+  assert.deepEqual(result.pending.map(x => x.version), [24, 25]);
 });
 
 test("refuses migration connections that cannot assume the schema owner role", async t => {
@@ -145,4 +148,15 @@ test("refuses migration connections that cannot assume the schema owner role", a
     pool: restrictedPool, databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
     migrationsDir: dir
   }), /not a member of executive_visuals_owner/);
+});
+
+
+test("supports a later sequential window without treating earlier migrations as pending", async t => {
+  const { dir, files } = await migrations(t, 26);
+  const pool = fakePool({ rows: files.slice(0, 25) });
+  const result = await verifyNeonStagingMigrationTarget({
+    pool, databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
+    expectedCurrentVersion: 25, expectedTargetVersion: 26, migrationsDir: dir
+  });
+  assert.deepEqual(result.pending.map(x => x.version), [26]);
 });
