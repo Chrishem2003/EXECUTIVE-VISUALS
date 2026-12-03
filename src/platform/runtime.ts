@@ -783,6 +783,19 @@ document.addEventListener("change",event=>{
  }
  if(target.id==="ev-project-select"){state.projectId=target.value;void refresh().then(()=>{window.dispatchEvent(new CustomEvent("ev:project-changed",{detail:{projectId:state.projectId}}));paint();}).catch(error=>alert(error.message||error));return;}
  if(target.id==="ev-cloud-project-select"){state.cloudProjectId=target.value;void refresh().then(paint).catch(error=>alert(error.message||error));return;}
+ if(target.id==="ev-neon-workflow-project-select"){state.cloudProjectId=target.value;state.neonWorkflowAssetDownloadUrls={};void loadNeonWorkflowAssets().then(paint);return;}
+ if(target.id==="ev-neon-workflow-upload"&&target.files){
+  const files=Array.from(target.files);target.value="";
+  if(neonWorkflowUploadBusy){state.message="Wait for the current Neon asset upload batch to finish or cancel it.";paint();return;}
+  if(!state.cloudProjectId){state.message="Select a cloud project before uploading workflow assets.";paint();return;}
+  const checked=validateCloudUploadFiles(files,250*1024*1024);
+  const items:RuntimeCloudUploadItem[]=checked.accepted.map(file=>({id:crypto.randomUUID(),file,status:"queued"}));
+  state.neonWorkflowUploadItems=items;
+  if(checked.rejected.length)state.message=checked.rejected.length+" file(s) were rejected during upload preflight.";
+  if(!items.length){paint();return;}
+  void startNeonWorkflowUploadBatch(items,state.cloudProjectId);
+  paint();return;
+ }
  if(target.id==="ev-cloud-upload"&&target.files){
   const files=Array.from(target.files),cloudProjectId=state.cloudProjectId;
   target.value="";
@@ -802,6 +815,23 @@ document.addEventListener("click",event=>{
  const target=event.target as HTMLElement;
  const authView=target.closest<HTMLElement>("[data-auth-view]");if(authView){state.authView=authView.dataset.authView==="recover"?"recover":"login";state.message="";paint();return;}
  const authMode=target.closest<HTMLElement>("[data-auth-mode]");if(authMode){const form=document.querySelector<HTMLFormElement>("#ev-auth");const mode=form?.elements.namedItem("mode") as HTMLInputElement|null;if(mode)mode.value=authMode.dataset.authMode||"login";document.querySelectorAll("[data-auth-mode]").forEach(button=>button.classList.toggle("active",button===authMode));return;}
+ const neonUploadCancel=target.closest<HTMLElement>("[data-ev-neon-upload-cancel]");
+ if(neonUploadCancel){neonWorkflowUploadAbortController?.abort();state.message="Cancelling active and pending Neon uploads. Reserved objects will be handed to the cleanup worker.";paint();return;}
+ if(target.closest("[data-ev-neon-assets-refresh]")){void loadNeonWorkflowAssets().then(paint);return;}
+ const neonAssetLink=target.closest<HTMLElement>("[data-ev-neon-asset-link]");
+ if(neonAssetLink){
+  const assetId=neonAssetLink.dataset.evNeonAssetLink||"";
+  if(!state.cloudProjectId||!assetId)return;
+  neonAssetLink.setAttribute("disabled","true");
+  void apiRequest<{downloadUrl:string}>("/api/cloud/workflow-assets/"+encodeURIComponent(assetId)+"/download-url",{
+   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId:state.cloudProjectId})
+  }).then(result=>{
+   if(!/^https:\/\//i.test(result.downloadUrl))throw new Error("The private download URL is not HTTPS.");
+   state.neonWorkflowAssetDownloadUrls[assetId]=result.downloadUrl;
+  }).catch(error=>{state.neonWorkflowAssetsError=error instanceof Error?error.message:"Could not issue a private download link.";})
+   .finally(paint);
+  return;
+ }
  const cloudUploadCancel=target.closest<HTMLElement>("[data-ev-cloud-upload-cancel]");
  if(cloudUploadCancel){cloudUploadAbortController?.abort();state.message="Cancelling active upload and marking pending files as cancelled.";updateCloudUploadQueueView();return;}
  const cloudUploadRetry=target.closest<HTMLElement>("[data-ev-cloud-upload-retry]");
