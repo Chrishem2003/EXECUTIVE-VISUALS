@@ -405,6 +405,7 @@ test("API dispatch readiness rejects a release flag without a composed worker pr
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"));
+ await assert.rejects(() => runtime.startWorkflowWorker(), /not configured with a registered node executor/);
  await runtime.close();
 });
 
