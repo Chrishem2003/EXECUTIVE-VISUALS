@@ -79,7 +79,7 @@ export function summarizeVideoModelBenchmarks(records,{now=new Date(),maxAgeMs=M
   const enough=valid.length>=minSamples&&new Set(valid.map(record=>record.fixtureId)).size>=minFixtures&&!duplicateSamples.length&&!duplicateFixtureSample;
   const latencyVerified=enough&&fresh&&successful.length>=minSamples;
   const qualityReviewed=successful.length>=minSamples&&successful.every(record=>record.qualityReview==="reviewed_pass"&&METRICS.every(metric=>finite(record.metrics?.[metric],0,100)));
-  const qualityVerified=latencyVerified&&qualityReviewed;
+  const qualityVerified=latencyVerified&&failed===0&&qualityReviewed;
   const qualityMetrics=qualityVerified?Object.fromEntries(METRICS.map(metric=>[metric,Number(median(successful.map(record=>record.metrics[metric])).toFixed(3))])):null;
   const qualityScore=qualityMetrics?Number((METRICS.reduce((sum,key)=>sum+qualityMetrics[key],0)/METRICS.length).toFixed(3)):null;
   const latencies=successful.map(record=>record.latencyMs);
