@@ -85,6 +85,31 @@ export function planVideoEditSession({
    if(!assetId)throw fail("Every keyframe must reference an existing project asset ID.");
    return {seconds:frame.seconds,assetId,range:frame.range??null};
   });
+  const rawRegions=input.editRegions??[];
+  if(!Array.isArray(rawRegions)||rawRegions.length>8)throw fail("Each edit supports at most eight explicitly scoped edit regions.","VIDEO_EDIT_REGION_INVALID");
+  const regionIds=new Set();
+  const editRegions=rawRegions.map((region,regionIndex)=>{
+   if(!region||typeof region!=="object"||Array.isArray(region))throw fail("Edit region "+(regionIndex+1)+" must be an object.");
+   const regionId=clean(region.id,80),target=clean(region.target,40).toLowerCase();
+   if(!regionId||regionIds.has(regionId))throw fail("Edit region IDs must be present and unique.","VIDEO_EDIT_REGION_INVALID");
+   regionIds.add(regionId);
+   if(!editIntent.changeTargets.includes(target))throw fail("Every edit region must target an explicitly declared change target.","VIDEO_EDIT_REGION_TARGET_MISMATCH");
+   if(!finite(region.keyframeSeconds,0,segmentDuration)||!keyframes.some(frame=>frame.seconds===region.keyframeSeconds))
+    throw fail("Every edit region must be anchored to an existing keyframe timestamp inside the selected segment.","VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
+   const bounds=region.bounds;
+   if(!bounds||typeof bounds!=="object"||Array.isArray(bounds)||
+      !finite(bounds.x,0,1)||!finite(bounds.y,0,1)||
+      !finite(bounds.width,0,1)||!finite(bounds.height,0,1)||
+      bounds.width<=0||bounds.height<=0||
+      bounds.x+bounds.width>1||bounds.y+bounds.height>1)
+    throw fail("Edit region bounds must be a positive normalized rectangle fully inside the frame.","VIDEO_EDIT_REGION_BOUNDS_INVALID");
+   return Object.freeze({
+    id:regionId,target,keyframeSeconds:region.keyframeSeconds,
+    coordinateSpace:"normalized-frame",
+    bounds:Object.freeze({x:bounds.x,y:bounds.y,width:bounds.width,height:bounds.height}),
+    outsideRegionPolicy:"preserve"
+   });
+  });
   const ranged=keyframes.map(frame=>frame.range!==null);
   if(ranged.some(Boolean)&&!ranged.every(Boolean))throw fail("Either every keyframe must specify an edit range or none may specify one.");
   let editRange=null;
@@ -95,7 +120,7 @@ export function planVideoEditSession({
    if(keyframes.some(frame=>frame.seconds<first.startSeconds||frame.seconds>first.endSeconds))throw fail("Every keyframe timestamp must fall inside the edit window.");
    editRange={startSeconds:first.startSeconds,endSeconds:first.endSeconds};
   }
-  normalized.push({id,shotId,tool,startSeconds,endSeconds,segmentDuration,prompt,afterEditId,keyframes,editRange,editIntent,index});
+  normalized.push({id,shotId,tool,startSeconds,endSeconds,segmentDuration,prompt,afterEditId,keyframes,editRange,editIntent,editRegions,index});
  }
  const byId=new Map(normalized.map(edit=>[edit.id,edit]));
  for(const edit of normalized)if(edit.afterEditId&&!byId.has(edit.afterEditId))throw fail("Edit dependency "+edit.afterEditId+" does not exist.");
@@ -125,6 +150,7 @@ export function planVideoEditSession({
    prompt:edit.prompt,afterEditId:edit.afterEditId,
    editIntent:edit.editIntent,requiresHumanReview:true,
    keyframes:Object.freeze(edit.keyframes.map(frame=>Object.freeze({...frame,range:frame.range?Object.freeze({...frame.range}):null}))),
+   editRegions:Object.freeze(edit.editRegions),
    editRange:edit.editRange?Object.freeze(edit.editRange):null,
    recommendedRoute:route?Object.freeze({provider:route.provider,model:route.model,estimatedProviderCostUsd:route.estimatedProviderCostUsd,currency:route.currency,pricingSource:route.pricingSource,pricingDate:route.pricingDate}):null,
    routeCandidates:routePlan.routes.length,
@@ -144,6 +170,7 @@ export function planVideoEditSession({
    editCount:planned.length,shotCount:new Set(planned.map(item=>item.shotId)).size,
    explicitIntentCount:planned.filter(item=>item.editIntent.status==="explicit").length,
    clarificationRequiredCount:planned.filter(item=>item.editIntent.status!=="explicit").length,
+   scopedRegionCount:planned.reduce((count,item)=>count+item.editRegions.length,0),
    pricedEditCount:priced.length,blockedEditCount:planned.length-priced.length,
    estimatedProviderCostTotal:total,currency:currencies.length===1?currencies[0]:null,
    withinBudget,requiresApproval:true,executionAllowed:false,
