@@ -97,3 +97,12 @@ test("timeline workspace exposes bounded atomic CSV performance import", () => {
   assert.ok(source.includes("linked.channelId!==row.channel"));
   assert.ok(source.includes("CAMPAIGN_PERFORMANCE_CSV_MAX_BYTES"));
 });
+
+test("timeline workspace exposes saved creative experiment analysis with design confirmations", () => {
+  assert.ok(source.includes("analyzeCampaignExperiment(readCampaignPerformanceLedger(state.timeline.metadata),config)"));
+  assert.ok(source.includes('id="tl-campaign-experiment"'));
+  assert.ok(source.includes('if(form.id==="tl-campaign-experiment")'));
+  assert.ok(source.includes("randomizedSplitConfirmed"));
+  assert.ok(source.includes("singleVariableConfirmed"));
+  assert.ok(source.includes("campaignExperiment:{config,analysis}"));
+});
