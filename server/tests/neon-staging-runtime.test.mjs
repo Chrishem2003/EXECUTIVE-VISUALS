@@ -201,10 +201,10 @@ test("composes provider-node quoting from a source-backed rate-card resolver",as
   quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
   workflowDescribeProviderNode:async()=>({provider:"runway",model:"seedance2_5",currency:"USD",
    request:{model:"seedance2_5",duration:5},usage:{outputVideoSeconds:5}}),
-  workflowProviderRateCardResolver:async()=>({provider:"runway",model:"seedance2_5",currency:"USD",
+  workflowProviderRateCardResolver:async({at})=>({provider:"runway",model:"seedance2_5",currency:"USD",
    rateCardVersion:"2026-12-03.1",billingUnit:"video_second",videoSecondMinor:68,effectiveFrom:"2026-12-01T00:00:00.000Z",
    sourceType:"provider_pricing",sourceReference:"Official pricing",sourceUrl:"https://dev.runway.com/pricing",
-   sourceCheckedAt:new Date().toISOString(),sourceFingerprint:"a".repeat(64),verificationStatus:"source_linked",
+   sourceCheckedAt:at,sourceFingerprint:"a".repeat(64),verificationStatus:"source_linked",
    pricingDimensions:{minGenerationMinor:80}})
  });
  assert.equal(typeof runtime.workflowProviderCostEstimator,"function");
