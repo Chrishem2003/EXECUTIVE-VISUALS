@@ -139,6 +139,27 @@ $function$;
 
 revoke all on function executive_visuals.sync_video_approval_shot_job_state_v1() from public;
 
+create or replace function executive_visuals.prevent_video_approval_status_regression_v1()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $function$
+begin
+  if old.status in ('completed','partial','failed','cancelled') and new.status='processing' then
+    new.status:=old.status;
+  end if;
+  return new;
+end
+$function$;
+revoke all on function executive_visuals.prevent_video_approval_status_regression_v1() from public;
+
+drop trigger if exists ev_neon_prevent_video_approval_status_regression on executive_visuals.video_generation_approvals;
+create trigger ev_neon_prevent_video_approval_status_regression
+  before update of status on executive_visuals.video_generation_approvals
+  for each row when (old.status is distinct from new.status)
+  execute function executive_visuals.prevent_video_approval_status_regression_v1();
+
 drop trigger if exists ev_neon_sync_video_approval_shot_job_state on executive_visuals.jobs;
 create trigger ev_neon_sync_video_approval_shot_job_state
   after update of status on executive_visuals.jobs
