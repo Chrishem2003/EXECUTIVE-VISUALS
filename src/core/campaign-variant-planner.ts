@@ -69,20 +69,20 @@ export function compileCampaignVariantPlan(input: CampaignVariantBrief, options:
     if(typeof id!=="string"||!id.trim()||id.length>160||variantsIds.has(id)) throw new Error("Campaign variant IDs must be unique, non-empty and bounded.");
     variantsIds.add(id);
     const hook=hooks[brief.objective].replace("{product}",brief.product).replace("{benefit}",brief.keyBenefit);
-    const primaryCopy=[brief.product+" for "+brief.audience+".",brief.keyBenefit+".",brief.offer?brief.offer+".":""].filter(Boolean).join(" ");
+    const primaryCopy=[brief.product+" for "+brief.audience+".",brief.keyBenefit+".",brief.approvedClaim?brief.approvedClaim+".":"",brief.offer?brief.offer+".":""].filter(Boolean).join(" ");
     return {id,channelId,channelLabel:channel.label,formatId:channel.formatId,placement:channel.placement,objective:channel.objectiveHint,hook,primaryCopy,callToAction:brief.callToAction,requiredDisclosures:[...requiredDisclosures],prohibitedClaimsToCheck:[...prohibitedClaimsToCheck],evidenceNote:brief.evidenceNote,status:"draft" as const,humanReviewRequired:true as const};
   });
   return {schemaVersion:1,campaignName:brief.campaignName,brief,createdAt:new Date(createdAt).toISOString(),status:"needs_human_review",variants};
 }
 export function saveCampaignVariantPlan(metadata: CampaignMetadata, plan: CampaignVariantPlan): CampaignMetadata {
   if(!isRecord(metadata)) throw new Error("Timeline metadata must be an object.");
-  const normalized=compileCampaignVariantPlan(plan.brief,{createdAt:plan.createdAt,idFactory:(channel,index)=>plan.variants[index]?.id||"campaign-"+channel+"-"+index});
+  const normalized=compileCampaignVariantPlan(plan.brief,{createdAt:plan.createdAt,idFactory:(channel,index)=>plan.variants[index]?.id||"campaign-"+channel+"-"+index,requiredDisclosures:plan.variants[0]?.requiredDisclosures||[],prohibitedClaims:plan.variants[0]?.prohibitedClaimsToCheck||[]});
   return {...metadata,campaignVariantPlan:normalized,campaignVariantReview:{status:"needs_review",reviewedAt:null,reviewedBy:null}};
 }
 export function readCampaignVariantPlan(metadata: unknown): CampaignVariantPlan|null {
   if(!isRecord(metadata)||!isRecord(metadata.campaignVariantPlan)) return null;
   try {
     const plan=metadata.campaignVariantPlan as unknown as CampaignVariantPlan;
-    return compileCampaignVariantPlan(plan.brief,{createdAt:plan.createdAt,idFactory:(channel,index)=>plan.variants?.[index]?.id||"campaign-"+channel+"-"+index});
+    return compileCampaignVariantPlan(plan.brief,{createdAt:plan.createdAt,idFactory:(channel,index)=>plan.variants?.[index]?.id||"campaign-"+channel+"-"+index,requiredDisclosures:plan.variants?.[0]?.requiredDisclosures||[],prohibitedClaims:plan.variants?.[0]?.prohibitedClaimsToCheck||[]});
   } catch { return null; }
 }
