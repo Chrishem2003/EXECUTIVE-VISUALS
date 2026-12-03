@@ -8,27 +8,76 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 
 function validateSnapshot({snapshot,snapshotHash,nodes}={}){
-  if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
-    throw fail("Workflow execution snapshot must contain a graph with nodes and edges.","WORKFLOW_SNAPSHOT_INVALID");
+  if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)||
+     snapshot.nodes.length<1||snapshot.nodes.length>500||snapshot.edges.length>5000){
+    throw fail("Workflow execution snapshot must contain a bounded graph with nodes and edges.","WORKFLOW_SNAPSHOT_INVALID");
   }
   if(!HASH.test(String(snapshotHash||""))||digest(snapshot)!==snapshotHash.toLowerCase()){
     throw fail("Workflow execution snapshot hash does not match its immutable JSON.","WORKFLOW_SNAPSHOT_HASH_MISMATCH");
   }
+  const graphNodes=new Map();
+  for(const node of snapshot.nodes){
+    if(!object(node)||typeof node.id!=="string"||!node.id.trim()||node.id.length>256||graphNodes.has(node.id)){
+      throw fail("Workflow graph contains an invalid or duplicate node identifier.","WORKFLOW_GRAPH_INVALID");
+    }
+    graphNodes.set(node.id,node);
+  }
+  const incoming=new Map([...graphNodes.keys()].map(id=>[id,[]]));
+  const outgoing=new Map([...graphNodes.keys()].map(id=>[id,[]]));
+  for(const edge of snapshot.edges){
+    if(!object(edge)||typeof edge.sourceNodeId!=="string"||typeof edge.targetNodeId!=="string"||
+       !graphNodes.has(edge.sourceNodeId)||!graphNodes.has(edge.targetNodeId)||edge.sourceNodeId===edge.targetNodeId){
+      throw fail("Workflow graph contains an invalid edge.","WORKFLOW_GRAPH_INVALID");
+    }
+    incoming.get(edge.targetNodeId).push(edge.sourceNodeId);
+    outgoing.get(edge.sourceNodeId).push(edge.targetNodeId);
+  }
   if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500){
     throw fail("Workflow execution requires 1–500 initial node checkpoints.","WORKFLOW_NODES_INVALID");
   }
-  const expectedIds=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:
-    Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:snapshot.nodes.map(node=>node?.id);
-  const graphIds=new Set(expectedIds.filter(id=>typeof id==="string"));
-  const nodeIds=new Set();
-  for(const node of nodes){
-    if(!object(node)||typeof node.nodeId!=="string"||!graphIds.has(node.nodeId)||nodeIds.has(node.nodeId)){
-      throw fail("Initial workflow checkpoints must map uniquely to nodes in the immutable snapshot.","WORKFLOW_NODES_INVALID");
-    }
-    nodeIds.add(node.nodeId);
+  const planned=Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:
+    Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:null;
+  const includedPlan=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:planned;
+  const expectedIds=Array.isArray(includedPlan)?includedPlan:[...graphNodes.keys()];
+  if(expectedIds.length<1||expectedIds.length>500||new Set(expectedIds).size!==expectedIds.length||
+     expectedIds.some(id=>typeof id!=="string"||!graphNodes.has(id))){
+    throw fail("Workflow run plan contains invalid or duplicate checkpoint node identifiers.","WORKFLOW_RUN_PLAN_INVALID");
   }
-  if(nodeIds.size!==graphIds.size){
-    throw fail("Every node in the immutable workflow snapshot requires an initial checkpoint.","WORKFLOW_NODES_INVALID");
+  if(planned){
+    if(planned.length>500||new Set(planned).size!==planned.length||
+       planned.some(id=>typeof id!=="string"||!graphNodes.has(id))||
+       planned.some(id=>!expectedIds.includes(id))){
+      throw fail("Workflow run plan contains invalid execution-order node identifiers.","WORKFLOW_RUN_PLAN_INVALID");
+    }
+    const position=new Map(planned.map((id,index)=>[id,index]));
+    const included=new Set(expectedIds);
+    for(const id of planned)for(const sourceId of incoming.get(id)){
+      if(!included.has(sourceId)||(position.has(sourceId)&&position.get(sourceId)>=position.get(id))){
+        throw fail("Workflow run plan omits or reorders a required dependency.","WORKFLOW_RUN_PLAN_INVALID");
+      }
+    }
+  }else{
+    const indegree=new Map([...incoming].map(([id,edges])=>[id,edges.length]));
+    const ready=[...graphNodes.keys()].filter(id=>indegree.get(id)===0);
+    let visited=0;
+    while(ready.length){
+      const id=ready.shift();visited++;
+      for(const next of outgoing.get(id)){
+        indegree.set(next,indegree.get(next)-1);
+        if(indegree.get(next)===0)ready.push(next);
+      }
+    }
+    if(visited!==graphNodes.size)throw fail("Workflow graph contains a dependency cycle.","WORKFLOW_GRAPH_CYCLE");
+  }
+  const checkpointIds=new Set();
+  for(const checkpoint of nodes){
+    if(!object(checkpoint)||typeof checkpoint.nodeId!=="string"||!expectedIds.includes(checkpoint.nodeId)||checkpointIds.has(checkpoint.nodeId)){
+      throw fail("Initial workflow checkpoints must map uniquely to the selected immutable graph nodes.","WORKFLOW_NODES_INVALID");
+    }
+    checkpointIds.add(checkpoint.nodeId);
+  }
+  if(checkpointIds.size!==expectedIds.length){
+    throw fail("Every included workflow node requires an initial durable checkpoint.","WORKFLOW_NODES_INVALID");
   }
 }
 
