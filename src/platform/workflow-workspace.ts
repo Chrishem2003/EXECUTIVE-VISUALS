@@ -621,6 +621,40 @@ document.addEventListener("change",event=>{
   const draftPanel=form?.querySelector<HTMLElement>("[data-wf-draft-enhancement]");
   if(draftPanel){draftPanel.hidden=activeOperation!=="draft-enhancement";const draftInput=draftPanel.querySelector<HTMLInputElement>('[name="sourceDraftJobId"]');if(draftInput)draftInput.disabled=activeOperation!=="draft-enhancement";}
   if(videoMode)videoMode.disabled=!supportsVideoMode||activeOperation!=="video-to-video";
+   const referenceImagePanel=form?.querySelector<HTMLElement>("[data-router-reference-images]");
+   const referenceVideoPanel=form?.querySelector<HTMLElement>("[data-router-reference-video]");
+   const referenceAudioPanel=form?.querySelector<HTMLElement>("[data-router-reference-audio]");
+   const referenceImages=form?.querySelector<HTMLSelectElement>('[name="routerReferenceImagePicker"]');
+   const referenceVideo=form?.querySelector<HTMLSelectElement>('[name="routerReferenceVideoPicker"]');
+   const referenceAudio=form?.querySelector<HTMLSelectElement>('[name="routerReferenceAudioPicker"]');
+   const routerAudioModeSelect=form?.querySelector<HTMLSelectElement>('[name="routerAudioMode"]');
+   const referenceImageEnabled=routerRunway&&["image-to-video","video-to-video"].includes(activeOperation);
+   const referenceVideoEnabled=routerRunway&&activeOperation==="video-to-video";
+   if(referenceImagePanel)referenceImagePanel.hidden=!referenceImageEnabled;
+   if(referenceVideoPanel)referenceVideoPanel.hidden=!referenceVideoEnabled;
+   if(referenceAudioPanel)referenceAudioPanel.hidden=!routerRunway;
+   if(referenceImages)referenceImages.disabled=!referenceImageEnabled;
+   if(referenceVideo)referenceVideo.disabled=!referenceVideoEnabled;
+   if(referenceAudio)referenceAudio.disabled=!routerRunway;
+   if(routerAudioModeSelect)routerAudioModeSelect.disabled=!routerRunway;
+   if(!referenceImageEnabled&&referenceImages)Array.from(referenceImages.options).forEach(option=>option.selected=false);
+   if(!referenceVideoEnabled&&referenceVideo)referenceVideo.value="";
+   if(!routerRunway&&referenceAudio)referenceAudio.value="";
+   if(!routerRunway&&routerAudioModeSelect)routerAudioModeSelect.value="provider_default";
+   if(form){
+    for(const option of Array.from(form.querySelectorAll<HTMLOptionElement>('option[data-neon-asset="true"]'))){
+     option.disabled=!routerRunway;
+     if(!routerRunway&&option.selected)option.selected=false;
+    }
+    if(!routerRunway){
+     for(const [pickerName,manualName] of [["sourceVideoAssetPicker","sourceVideoAssetId"],["startFrameAssetPicker","startFrameAssetId"]] as const){
+      const picker=form.querySelector<HTMLSelectElement>('[name="'+pickerName+'"]');
+      const manual=form.querySelector<HTMLInputElement>('[name="'+manualName+'"]');
+      if(picker&&manual&&!picker.value)manual.value="";
+     }
+    }
+   }
+
    const referenceImages=form?.querySelector<HTMLSelectElement>('[name="routerReferenceImagePicker"]');
    const referenceVideo=form?.querySelector<HTMLSelectElement>('[name="routerReferenceVideoPicker"]');
    const referenceAudio=form?.querySelector<HTMLSelectElement>('[name="routerReferenceAudioPicker"]');
