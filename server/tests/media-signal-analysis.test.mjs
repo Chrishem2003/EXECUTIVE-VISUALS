@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck,buildSceneSegments,buildSceneIntelligence} from "../media-signal-analysis.mjs";
+import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck,buildSceneSegments,buildSceneIntelligence,buildShotVisualSignatures} from "../media-signal-analysis.mjs";
 
 test("parses FFmpeg blackdetect intervals",()=>{
  const events=parseBlackFrameEvents("[blackdetect @ 0x1] black_start:0.500 black_end:2.000 black_duration:1.500");
@@ -206,4 +206,27 @@ test("limits representative frame suggestions independently from scene segmentat
  const report=buildSceneIntelligence({sceneChanges:Array.from({length:150},(_,i)=>i+1),durationSeconds:160,representativeFrameLimit:12});
  assert.equal(report.sceneCount,151);
  assert.equal(report.representativeFrameTimes.length,12);
+});
+
+
+test("builds per-shot frame-average visual signatures and flags large adjacent-shot shifts for review",()=>{
+ const segments=[{index:1,startSeconds:0,endSeconds:2,durationSeconds:2},{index:2,startSeconds:2,endSeconds:4,durationSeconds:2}];
+ const samples=[
+  {timeSeconds:0.5,meanLuma:80,meanSaturation:60,meanU:110,meanV:130,minLuma:10,maxLuma:180},
+  {timeSeconds:1,meanLuma:82,meanSaturation:62,meanU:111,meanV:129,minLuma:12,maxLuma:182},
+  {timeSeconds:2.5,meanLuma:145,meanSaturation:90,meanU:150,meanV:165,minLuma:60,maxLuma:230},
+  {timeSeconds:3,meanLuma:147,meanSaturation:92,meanU:151,meanV:166,minLuma:62,maxLuma:232}
+ ];
+ const report=buildShotVisualSignatures({segments,samples});
+ assert.equal(report.signatureCount,2);
+ assert.equal(report.transitions.length,1);
+ assert.ok(report.transitions[0].reviewSignals.includes("large-frame-average-luma-shift"));
+ assert.ok(report.transitions[0].reviewSignals.includes("large-frame-average-chroma-shift"));
+ assert.equal(report.semanticUnderstanding,false);
+});
+test("does not invent a visual signature when a shot has no usable samples",()=>{
+ const report=buildShotVisualSignatures({segments:[{index:1,startSeconds:0,endSeconds:1,durationSeconds:1}],samples:[]});
+ assert.equal(report.signatureCount,0);
+ assert.equal(report.unavailableShotCount,1);
+ assert.equal(report.shots[0].visualSignature,null);
 });

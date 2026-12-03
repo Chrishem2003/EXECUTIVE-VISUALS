@@ -117,3 +117,20 @@ test("exposes deterministic scene intervals, shot rhythm and representative fram
  assert.deepEqual(intelligence.representativeFrameTimes,[0.5,1.5,2.5,5.5,9]);
  assert.ok(report.limitations.some(item=>item.includes("semantic scene content")));
 });
+
+
+test("includes shot visual signatures and adjacent transition review cues in the quality report",()=>{
+ const report=buildMediaQualityReport({format:{duration:"4"},streams:[{codec_type:"video",width:1920,height:1080,avg_frame_rate:"24/1"}],signalAnalysis:{
+  sceneChanges:[2],performed:["temporal-signalstats-8fps"],
+  temporalLumaSamples:[
+   {timeSeconds:0.5,meanLuma:80,meanSaturation:60,meanU:110,meanV:130,minLuma:10,maxLuma:180},
+   {timeSeconds:1,meanLuma:82,meanSaturation:62,meanU:111,meanV:129,minLuma:12,maxLuma:182},
+   {timeSeconds:2.5,meanLuma:145,meanSaturation:90,meanU:150,meanV:165,minLuma:60,maxLuma:230},
+   {timeSeconds:3,meanLuma:147,meanSaturation:92,meanU:151,meanV:166,minLuma:62,maxLuma:232}
+  ]
+ }},{requireVideo:true});
+ const visual=report.signalAnalysis.sceneIntelligence.visualContinuity;
+ assert.equal(visual.signatureCount,2);
+ assert.equal(visual.reviewTransitionCount,1);
+ assert.equal(visual.semanticUnderstanding,false);
+});

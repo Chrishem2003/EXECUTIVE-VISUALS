@@ -1242,7 +1242,7 @@ async function runAction(action:HTMLElement){
  if(type==="compile-campaign-formats"){try{await createCampaignFormatSet();}catch(error){state.message=error instanceof Error?error.message:"Campaign formats could not be created.";}paint();return;} 
  if(type==="media-job-check"&&state.mediaJobId){
   try{
-   const result=await apiRequest<{job:{status:string;progress?:number;output?:{outputAsset?:{id:string;name?:string;sha256?:string};metadata?:{signalAnalysis?:{sceneChanges?:number[];unavailable?:{check?:string;reason?:string}[]}}};error?:{message?:string}}}>((state.mode==="cloud"?"/api/cloud/jobs/":"/api/jobs/")+state.mediaJobId);
+   const result=await apiRequest<{job:{status:string;progress?:number;output?:{outputAsset?:{id:string;name?:string;sha256?:string};metadata?:{signalAnalysis?:{sceneChanges?:number[];unavailable?:{check?:string;reason?:string}[]};qualityReport?:{signalAnalysis?:{sceneIntelligence?:{visualContinuity?:{signatureCount?:number;unavailableShotCount?:number;reviewTransitionCount?:number}}}}}};error?:{message?:string}}}>((state.mode==="cloud"?"/api/cloud/jobs/":"/api/jobs/")+state.mediaJobId);
    state.message="Media job "+result.job.status+" · "+Number(result.job.progress||0)+"%";
    if(result.job.status==="succeeded"){
     const kind=state.mediaJobType,clipId=state.mediaClipId;
@@ -1273,7 +1273,9 @@ async function runAction(action:HTMLElement){
        frames.forEach((frame,index)=>{state.timeline=addMarker(state.timeline!,{id:crypto.randomUUID(),name:"Scene cut "+String(index+1).padStart(2,"0")+" · "+clip.name,start:rational(frame,fps()),color:"YELLOW"});});
        commitUndo("Add detected scene markers");
        await persist();
-       state.message=frames.length+" scene-change review markers added. Inspect each cut before splitting or changing the edit; source footage was not modified.";
+       const continuity=jobMetadata?.qualityReport?.signalAnalysis?.sceneIntelligence?.visualContinuity;
+       const continuitySummary=continuity?" Visual review: "+Number(continuity.signatureCount||0)+" shots sampled; "+Number(continuity.reviewTransitionCount||0)+" adjacent transitions flagged for inspection. These are frame-average color/exposure cues, not character recognition or automatic continuity verdicts.":"";
+       state.message=frames.length+" scene-change review markers added. Inspect each cut before splitting or changing the edit; source footage was not modified."+continuitySummary;
       }else state.message="No new scene cuts were found inside the selected clip range. Existing markers and footage were left unchanged.";
      }
      state.mediaJobId="";state.mediaJobType="";state.mediaClipId="";

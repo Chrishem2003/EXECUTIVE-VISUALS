@@ -11,7 +11,7 @@ import { CLOUD_MEDIA_JOB_TYPES } from "./cloud-media-job-types.mjs";
 import { buildMediaOperationArgs, executableAvailable, buildAudioMasterAnalysisArgs, parseAudioMasterMeasurement, buildAudioMasterRenderArgs } from "./media.mjs";
 import { createRealEsrganAdapter } from "./ai-upscale-engine.mjs";
 import { createVideoAiUpscaleProcessor } from "./video-ai-upscale.mjs";
-import { parseSceneChangeTimes, parseFreezeEvents } from "./media-signal-analysis.mjs";
+import { parseSceneChangeTimes, parseFreezeEvents, parseTemporalLumaSamples, runOptionalSignalCheck } from "./media-signal-analysis.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
 
 export function aiUpscaleMediaType(format) {
@@ -331,6 +331,13 @@ export function createCloudMediaExecutor({ mediaIO, tempRoot, ffmpeg = process.e
               signalAnalysis.unavailable.push({check:"scene-change",reason:String(error?.code||"ANALYSIS_FAILED").slice(0,80)});
             }
           }else signalAnalysis.unavailable.push({check:"scene-change",reason:"MEDIA_ENGINE_MISSING"});
+          if(executableAvailable("ffmpeg")){
+            const temporal=await runOptionalSignalCheck(()=>runProcess(ffmpeg,["-hide_banner","-i",sourcePath,"-map","0:v:0","-vf","fps=8,signalstats,metadata=mode=print","-an","-f","null","-"],{signal,timeoutMs:Math.min(timeoutMs,10*60*1000),onProgress,maxCaptureBytes:2_000_000}),{isCancelled:()=>Boolean(signal?.aborted)});
+            if(temporal.status==="completed"){
+              signalAnalysis.temporalLumaSamples=parseTemporalLumaSamples(temporal.result.stderr);
+              signalAnalysis.performed.push("temporal-signalstats-8fps");
+            }else signalAnalysis.unavailable.push({check:"temporal-luma",reason:temporal.reason});
+          }else signalAnalysis.unavailable.push({check:"temporal-luma",reason:"MEDIA_ENGINE_MISSING"});
         }
         metadata.signalAnalysis=signalAnalysis;
         const sourceIsVideo=String(materialized.asset.mediaType||"").startsWith("video/"),sourceIsAudio=String(materialized.asset.mediaType||"").startsWith("audio/");
