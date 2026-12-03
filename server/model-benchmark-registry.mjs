@@ -200,7 +200,7 @@ export function submitModelBenchmarkScorecard(db,{ownerId,actorId,benchmarkId,ve
    fail("BENCHMARK_REGISTRY_REVIEWER_IDENTITY_INVALID","Every human review must identify a registered reviewer distinct from the scorecard submitter.");
  }
  return atomic(db,()=>{
-  const definition=db.prepare("SELECT status FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
+  const definition=db.prepare("SELECT status,rubric_version FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
    .get(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType);
   if(!definition||definition.status!=="published")fail("BENCHMARK_REGISTRY_DEFINITION_NOT_PUBLISHED","Scorecards require a published benchmark definition.");
   if(payload.benchmark.rubricVersion!==definition.rubric_version)
