@@ -1,4 +1,5 @@
 import { validateTimeline, type EditorialTimeline } from "./timeline.ts";
+import { assessCampaignBrandGuardrails } from "./campaign-brand-guardrails.ts";
 
 export type CampaignPreflightSeverity = "error" | "warning";
 export interface CampaignPreflightFinding {
@@ -59,6 +60,10 @@ export function assessCampaignDeliveryPreflight(
   }
   if (captionClips.length === 0) {
     findings.push({ code: "captions_not_reviewed", severity: "warning", message: "No enabled caption clips were found. Confirm whether captions are required for this destination." });
+  }
+  const brandGuardrails = assessCampaignBrandGuardrails(timeline.metadata);
+  if (brandGuardrails.configured) {
+    for (const item of brandGuardrails.findings) findings.push({ code: item.code, severity: item.severity, message: item.message });
   }
   if (delivery?.review?.status !== "approved") {
     findings.push({ code: "editorial_review_pending", severity: "warning", message: "Framing and safe areas still require an editor's approval." });
