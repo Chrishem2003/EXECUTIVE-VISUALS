@@ -586,3 +586,14 @@ The trusted schema owner is checked separately: any effective inherited-privileg
 Regression coverage now separately exercises effective owner membership and SET ROLE access to elevated role attributes. References: PostgreSQL 18 role membership and role attributes documentation: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/role-attributes.html.
 
 The verifier remains read-only; no live grants, memberships, migrations, secrets, storage or deployments were changed.
+
+
+### Batch 282 — delegated ADMIN OPTION privilege paths
+
+The runtime-role verifier now also rejects effective SET ROLE paths to a membership that carries ADMIN OPTION over the trusted schema owner or any role with SUPERUSER, BYPASSRLS, CREATEDB or CREATEROLE. ADMIN OPTION permits a member to grant or revoke membership in the target role; it is distinct from ordinary INHERIT and SET access and must not be overlooked when reviewing runtime database identities.
+
+The check starts from each API/worker login and follows only membership chains that permit SET ROLE to the member role holding ADMIN OPTION. It then checks the target role being administered. The verifier does not flag unrelated administrative membership on ordinary, non-privileged roles.
+
+A dedicated regression test covers this delegated-administration path. References: PostgreSQL 18 pg_auth_members catalog and GRANT role-membership documentation: https://www.postgresql.org/docs/18/catalog-pg-auth-members.html and https://www.postgresql.org/docs/18/sql-grant.html.
+
+This is a read-only verification enhancement; it does not mutate role memberships or grants.
