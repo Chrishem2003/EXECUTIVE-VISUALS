@@ -55,6 +55,10 @@ function validate(config:CampaignExperimentConfig):CampaignExperimentConfig {
   if(!result.campaignName||!result.hypothesis||!result.variable||!result.controlVariantId||!result.treatmentVariantId)throw new Error("Campaign, hypothesis, variable and both variant IDs are required.");
   if(result.controlVariantId===result.treatmentVariantId)throw new Error("Choose two different creative variants.");
   if(!/^[A-Z]{3}$/.test(result.currency))throw new Error("Choose a valid three-letter currency code.");
+  if(!["manual","meta","tiktok","youtube","other"].includes(result.source))throw new Error("Choose a supported report source.");
+  if(!["last_click","first_click","linear","platform_reported","blended"].includes(result.attributionModel))throw new Error("Choose a supported attribution model.");
+  if(!["1d_click","7d_click","28d_click","1d_view_7d_click","platform_default","not_applicable"].includes(result.attributionWindow))throw new Error("Choose a supported attribution window.");
+  if(typeof result.randomizedSplitConfirmed!=="boolean"||typeof result.singleVariableConfirmed!=="boolean")throw new Error("Experiment design confirmations must be explicit.");
   if(!validDate(result.periodStart)||!validDate(result.periodEnd)||result.periodStart>result.periodEnd)throw new Error("Choose a valid experiment date range.");
   if(!["ctr","click_to_conversion","net_roas","ad_cpa","contribution_profit"].includes(result.metric))throw new Error("Choose a supported experiment metric.");
   return result;
@@ -97,7 +101,7 @@ export function analyzeCampaignExperiment(snapshots:CampaignPerformanceSnapshot[
   const warnings=["This analysis uses imported aggregate report rows; it cannot verify randomized audience assignment or rule out cross-exposure.","The two-proportion test is an approximate z-test for rate metrics, not a platform-native experiment engine. It does not adjust for multiple comparisons.","Revenue and cost metrics are descriptive only; aggregate snapshots do not provide the variance data needed for a defensible significance test."];
   if(!controlRows.length||!treatmentRows.length)return {status:"no_data",metric:config.metric,control:controlRows.length?result(config.controlVariantId,controlRows,config.metric):null,treatment:treatmentRows.length?result(config.treatmentVariantId,treatmentRows,config.metric):null,absoluteDifference:null,relativeLiftPercent:null,pValue:null,confidenceLevel:95,differenceInterval:null,sampleGate:"Both variants need imported data for the same campaign, source, currency, attribution settings and reporting period.",interpretation:"No comparable pair of variant reports was found.",warnings,analyzedAt:new Date(analyzedAt).toISOString()};
   const control=result(config.controlVariantId,controlRows,config.metric),treatment=result(config.treatmentVariantId,treatmentRows,config.metric);
-  const higherIsBetter=config.metric!=="ad_cpa",absoluteDifference=(treatment.metricValue??0)-(control.metricValue??0),relativeLiftPercent=control.metricValue&&control.metricValue!==0?absoluteDifference/Math.abs(control.metricValue)*100:null;
+  const higherIsBetter=config.metric!=="ad_cpa",absoluteDifference=control.metricValue===null||treatment.metricValue===null?null:treatment.metricValue-control.metricValue,relativeLiftPercent=control.metricValue!==null&&control.metricValue!==0&&absoluteDifference!==null?absoluteDifference/Math.abs(control.metricValue)*100:null;
   let status:CampaignExperimentStatus="directional_only",pValue:number|null=null,differenceInterval:[number,number]|null=null,sampleGate="Descriptive comparison only; this metric does not have a proportion-based significance test in this report.";
   if(config.metric==="ctr"||config.metric==="click_to_conversion"){
     if(!config.randomizedSplitConfirmed){status="not_randomized";sampleGate="Confirm that the audience was randomly split into non-overlapping groups before interpreting significance.";}
@@ -108,7 +112,7 @@ export function analyzeCampaignExperiment(snapshots:CampaignPerformanceSnapshot[
       if(trialsA<minimum||trialsB<minimum||successesA<5||successesB<5||successesA>trialsA-5||successesB>trialsB-5){status="insufficient_sample";sampleGate="Minimum gate: "+minimum+" observations per variant and at least five successes and failures per variant. More data may be required for adequate statistical power.";}
       else {
         const test=proportions(successesA,trialsA,successesB,trialsB);pValue=test.pValue;differenceInterval=test.interval;sampleGate="Approximate two-sided two-proportion z-test at 95% confidence. Confirmed random split and one-variable isolation are assumed, not independently verified.";
-        if(pValue<0.05)status=(higherIsBetter?absoluteDifference>0:absoluteDifference<0)?"treatment_wins":"control_wins";
+        if(pValue<0.05&&absoluteDifference!==null)status=(higherIsBetter?absoluteDifference>0:absoluteDifference<0)?"treatment_wins":"control_wins";
         else status="no_clear_winner";
       }
     }
