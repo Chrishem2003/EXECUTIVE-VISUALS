@@ -10,6 +10,11 @@ REVOKE SELECT ON TABLE
   executive_visuals.workflow_cancellation_requests
 FROM executive_visuals_api_login, executive_visuals_worker_login;
 
+-- Prevent future internal tables in this schema from inheriting broad runtime
+-- SELECT grants. Existing non-workflow tables retain their current ACLs.
+ALTER DEFAULT PRIVILEGES FOR ROLE executive_visuals_owner IN SCHEMA executive_visuals
+  REVOKE SELECT ON TABLES FROM executive_visuals_api_login, executive_visuals_worker_login;
+
 DO $migration$
 DECLARE
   v_table text;
@@ -30,6 +35,19 @@ BEGIN
       END IF;
     END LOOP;
   END LOOP;
+  IF EXISTS (
+    SELECT 1
+    FROM pg_default_acl d
+    JOIN pg_namespace n ON n.oid = d.defaclnamespace
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    WHERE d.defaclrole = 'executive_visuals_owner'::regrole
+      AND n.nspname = 'executive_visuals'
+      AND d.defaclobjtype = 'r'
+      AND a.grantee IN ('executive_visuals_api_login'::regrole, 'executive_visuals_worker_login'::regrole)
+      AND a.privilege_type = 'SELECT'
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_DEFAULT_TABLE_READ_NOT_REVOKED';
+  END IF;
 END;
 $migration$;
 
