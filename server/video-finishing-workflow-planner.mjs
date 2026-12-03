@@ -14,7 +14,7 @@ const dateShape=value=>typeof value==="string"&&/^20\d{2}-(0[1-9]|1[0-2])-([0-2]
  */
 export function planVideoFinishingWorkflow({
  sourceDurationSeconds,sourceWidth,sourceHeight,sourceFrameRate,sourceDynamicRange,
- steps,resolution,targetFrameRate,maxEstimatedUsd=100,pricingDate=new Date().toISOString().slice(0,10)
+ steps,resolution,targetFrameRate,maxEstimatedUsd=100,pricingDate=new Date().toISOString().slice(0,10),hdrInputWidth,hdrInputHeight
 }={}){
  if(!finite(sourceDurationSeconds,0.1,30))throw fail("Finishing plans currently support source clips from 0.1 to 30 seconds.");
  if(!Number.isSafeInteger(sourceWidth)||sourceWidth<16||sourceWidth>4096||!Number.isSafeInteger(sourceHeight)||sourceHeight<16||sourceHeight>4096)throw fail("Verified source width and height between 16 and 4096 pixels are required.");
@@ -37,6 +37,12 @@ export function planVideoFinishingWorkflow({
  if(steps.includes("hdr")&&sourceDynamicRange!=="sdr")throw fail("HDR conversion is only offered for an explicitly verified SDR source; HDR sources must not be converted again.");
  const sourceFps=FRAME_RATES.get(sourceFrameRate);
  const estimatedFrames=Math.ceil(sourceDurationSeconds*sourceFps);
+ const targetLongEdge=resolution==="4k"?4096:resolution==="2k"?2048:resolution==="1k"?1024:1280;
+ const dimensionScale=steps.includes("upscale")?Math.min(1,targetLongEdge/Math.max(sourceWidth,sourceHeight)):1;
+ const evenDimension=value=>Math.max(2,Math.round(value/2)*2);
+ const pricedHdrWidth=hdrInputWidth??evenDimension(sourceWidth*dimensionScale);
+ const pricedHdrHeight=hdrInputHeight??evenDimension(sourceHeight*dimensionScale);
+ if(!Number.isSafeInteger(pricedHdrWidth)||pricedHdrWidth<16||pricedHdrWidth>4096||!Number.isSafeInteger(pricedHdrHeight)||pricedHdrHeight<16||pricedHdrHeight>4096)throw fail("Estimated HDR input dimensions must be valid dimensions no greater than 4096 pixels per side.");
  const planned=[];
  const add=(id,kind,model,capability,price,config)=>planned.push(Object.freeze({
   id,kind,adapter:"runway-cloud-worker",capability,remote:true,
@@ -53,8 +59,8 @@ export function planVideoFinishingWorkflow({
   add("frame-rate","frame_rate","enhance_frame_rate","video.frame-rate",price,{sourceFrameRate,targetFrameRate});
  }
  if(steps.includes("hdr")){
-  const price=estimateRunwayVideoCredits({model:"ruby",durationSeconds:sourceDurationSeconds,sourceWidth,sourceHeight,sourceDynamicRange:"sdr",outputFormat:"hdr10",inputType:"video",pricingDate});
-  add("hdr","hdr","ruby","video.hdr",price,{sourceDynamicRange:"sdr",outputFormat:"hdr10",sourceWidth,sourceHeight});
+  const price=estimateRunwayVideoCredits({model:"ruby",durationSeconds:sourceDurationSeconds,sourceWidth:pricedHdrWidth,sourceHeight:pricedHdrHeight,sourceDynamicRange:"sdr",outputFormat:"hdr10",inputType:"video",pricingDate});
+  add("hdr","hdr","ruby","video.hdr",price,{sourceDynamicRange:"sdr",outputFormat:"hdr10",sourceWidth:pricedHdrWidth,sourceHeight:pricedHdrHeight,dimensionEstimate:steps.includes("upscale")?"post-upscale estimate":"verified source probe"});
  }
  const totalEstimatedCostMicros=planned.reduce((sum,step)=>sum+step.estimatedCostMicros,0);
  if(!Number.isSafeInteger(totalEstimatedCostMicros))throw fail("Finishing estimate exceeds the supported monetary range.");
@@ -62,7 +68,7 @@ export function planVideoFinishingWorkflow({
  const withinBudget=totalEstimatedUsd<=maxEstimatedUsd;
  return Object.freeze({
   version:1,planningOnly:true,pricingDate,
-  source:Object.freeze({durationSeconds:sourceDurationSeconds,width:sourceWidth,height:sourceHeight,frameRate:sourceFrameRate,dynamicRange:sourceDynamicRange,estimatedSourceFrames:estimatedFrames}),
+  source:Object.freeze({durationSeconds:sourceDurationSeconds,width:sourceWidth,height:sourceHeight,frameRate:sourceFrameRate,dynamicRange:sourceDynamicRange,estimatedSourceFrames:estimatedFrames,estimatedHdrInputWidth:pricedHdrWidth,estimatedHdrInputHeight:pricedHdrHeight,hdrDimensionsEstimated:steps.includes("upscale")}),
   steps:Object.freeze(planned),
   totalEstimatedCostMicros,totalEstimatedUsd,currency:"USD",maxEstimatedUsd,withinBudget,
   summary:Object.freeze({stepCount:planned.length,estimatedProviderCostUsd:totalEstimatedUsd,withinBudget,requiresExplicitApproval:true,executionAllowed:false,providerRequestsSubmitted:false,creditsReserved:false,sourceMutationPerformed:false}),
