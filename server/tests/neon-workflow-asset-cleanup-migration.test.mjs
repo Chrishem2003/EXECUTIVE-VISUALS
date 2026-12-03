@@ -41,7 +41,7 @@ test("cleanup completion and retry require the current worker and lease token",(
   "i.cleanup_lease_owner=p_worker_id",
   "i.cleanup_lease_token=p_lease_token",
   "cleanup_state='completed'",
-  "cleanup_state='retry'",
+  "ELSE 'retry' END",
   "cleanup_lease_token=NULL"
  ])assert.ok(sql.includes(fragment),"cleanup fencing contract is missing "+fragment);
 });
