@@ -49,9 +49,25 @@ function fakeStorage({ failVerify = false } = {}) {
   };
 }
 
-function fetchFor(storage, { anonymousStatus = 403 } = {}) {
+function fetchFor(storage, { anonymousStatus = 403, allowOrigin = "https://staging.example.test" } = {}) {
   return async (url, options = {}) => {
     const parsed = new URL(url);
+    if (options.method === "OPTIONS") {
+      storage.calls.push("cors-preflight");
+      assert.equal(options.headers.Origin, "https://staging.example.test");
+      assert.equal(options.headers["Access-Control-Request-Method"], "PUT");
+      return {
+        ok: true, status: 200,
+        headers: { get(name) {
+          const values = {
+            "access-control-allow-origin": allowOrigin,
+            "access-control-allow-methods": "GET, PUT, HEAD",
+            "access-control-allow-headers": "content-type, if-none-match, x-amz-meta-asset-id, x-amz-meta-expected-size, x-amz-meta-owner-id, x-amz-meta-project-id"
+          };
+          return values[name.toLowerCase()] || null;
+        } }
+      };
+    }
     if (options.method === "PUT") {
       storage.calls.push("presigned-put");
       assert.equal(options.redirect, "error");
@@ -74,11 +90,12 @@ function fetchFor(storage, { anonymousStatus = 403 } = {}) {
 
 test("Neon acceptance verifies signed browser upload, anonymous denial, authenticated read, signed download and cleanup", async () => {
   const storage = fakeStorage();
-  const result = await runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) });
+  const result = await runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage), corsOrigin: "https://staging.example.test" });
   assert.deepEqual(result, {
     ready: true,
     provider: "neon-object-storage",
     privacy: "private",
+    corsPreflightVerified: true,
     signedUploadVerified: true,
     anonymousReadDenied: true,
     authenticatedReadVerified: true,
@@ -88,7 +105,7 @@ test("Neon acceptance verifies signed browser upload, anonymous denial, authenti
     cleanupVerified: true
   });
   assert.deepEqual(storage.calls, [
-    "readiness", "sign-upload", "presigned-put", "anonymous-get",
+    "readiness", "cors-preflight", "sign-upload", "presigned-put", "anonymous-get",
     "verify", "sign-download", "presigned-get", "remove"
   ]);
   assert.equal(storage.objects.size, 0);
@@ -97,7 +114,7 @@ test("Neon acceptance verifies signed browser upload, anonymous denial, authenti
 test("Neon acceptance removes its temporary object when authenticated read-back fails", async () => {
   const storage = fakeStorage({ failVerify: true });
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage) }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage), corsOrigin: "https://staging.example.test" }),
     /synthetic checksum mismatch/
   );
   assert.equal(storage.calls.at(-1), "remove");
@@ -117,7 +134,7 @@ test("Neon acceptance refuses a bucket that is not confirmed private", async () 
 test("Neon acceptance fails closed when anonymous GET can read the object", async () => {
   const storage = fakeStorage();
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage, { anonymousStatus: 200 }) }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: fetchFor(storage, { anonymousStatus: 200 }), corsOrigin: "https://staging.example.test" }),
     /readable without authorization/
   );
   assert.equal(storage.calls.at(-1), "remove");
@@ -149,7 +166,7 @@ test("Neon acceptance refuses a signed download URL on an unconfigured HTTPS hos
   };
   let downloads = 0;
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { downloads += 1; throw new Error("must not fetch an untrusted host"); } }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { downloads += 1; throw new Error("must not fetch an untrusted host"); }, corsOrigin: "https://staging.example.test" }),
     /signed URL outside the configured private endpoint/
   );
   assert.equal(downloads, 0);
@@ -168,7 +185,7 @@ test("Neon acceptance cleans up after an ambiguous presigned upload transport fa
     return fetchFor(storage)(url, options);
   };
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl, corsOrigin: "https://staging.example.test" }),
     /connection dropped after remote acceptance/
   );
   assert.equal(storage.calls.at(-1), "remove");
@@ -184,4 +201,28 @@ test("Neon acceptance fails if temporary object deletion is not confirmed", asyn
   );
   assert.equal(storage.calls.at(-1), "remove");
   assert.equal(storage.objects.size, 1);
+});
+
+
+test("Neon acceptance refuses wildcard or mismatched CORS origins before issuing upload capability", async () => {
+  const storage = fakeStorage();
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({
+      storage,
+      fetchImpl: fetchFor(storage, { allowOrigin: "*" }),
+      corsOrigin: "https://staging.example.test"
+    }),
+    /CORS preflight did not explicitly allow/
+  );
+  assert.deepEqual(storage.calls, ["readiness", "cors-preflight"]);
+  assert.equal(storage.objects.size, 0);
+});
+
+test("Neon acceptance requires an HTTPS origin rather than an arbitrary URL", async () => {
+  const storage = fakeStorage();
+  await assert.rejects(
+    () => runNeonStorageRoundtrip({ storage, corsOrigin: "http://staging.example.test" }),
+    /valid HTTPS staging application origin/
+  );
+  assert.deepEqual(storage.calls, []);
 });
