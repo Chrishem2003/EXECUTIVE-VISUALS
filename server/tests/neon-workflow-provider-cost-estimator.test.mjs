@@ -47,7 +47,7 @@ test("applies a per-generation minimum when measured usage is below it",async()=
 });
 
 test("supports integer token and image rates without floating-point undercharging",async()=>{
- const card={...runwayCard,provider:"google",model:"image-model",videoSecondMinor:null,
+ const card={...runwayCard,provider:"google",model:"image-model",billingUnit:"mixed",videoSecondMinor:null,
   inputPerMillionMinor:1,outputPerMillionMinor:2,imageUnitMinor:7,
   pricingDimensions:{minGenerationMinor:0}};
  const f=fixture({card,description:{provider:"google",model:"image-model",request:{model:"image-model"},usage:{inputTokens:1000001,outputTokens:1000001,imageCount:2}}});
