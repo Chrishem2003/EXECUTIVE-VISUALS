@@ -4,6 +4,40 @@ const fail=(message,code="VIDEO_EDIT_SESSION_INVALID")=>Object.assign(new Error(
 const finite=(value,min,max)=>typeof value==="number"&&Number.isFinite(value)&&value>=min&&value<=max;
 const clean=(value,max)=>String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,max);
 const TOOLS=new Set(["object-remove","object-replace","person-replace","location-change","relight","camera-change","prompt-edit","restyle"]);
+const INTENT_FIELDS=new Set(["person","identity","face","wardrobe","object","prop","location","background","camera-angle","camera-movement","lighting","color-grade","text","logo","weather","style","dialogue","voice","music","ambience","sound-effects","action","timing","shot-boundaries","aspect-ratio","frame-rate","duration","outside-selected-range"]);
+const REVIEW_CHECKLIST=Object.freeze([
+ "Compare the revised shot against its exact source version.",
+ "Confirm every requested change is visible and correctly localized.",
+ "Confirm every declared preservation target remains unchanged.",
+ "Check adjacent shots for character, wardrobe, product and scene continuity.",
+ "Check shot boundaries, timing, audio synchronization and unintended cuts.",
+ "Obtain human approval before committing the revision to the production timeline."
+]);
+function normalizeIntent(input){
+ const hasChanges=Object.hasOwn(input,"changeTargets"),hasPreserve=Object.hasOwn(input,"preserveElements");
+ const normalize=(value,field,max,min=1)=>{
+  if(!Array.isArray(value)||value.length<min||value.length>max)throw fail(field+" must contain "+min+"–"+max+" supported intent fields.");
+  const items=value.map(item=>clean(item,40).toLowerCase());
+  if(items.some(item=>!INTENT_FIELDS.has(item))||new Set(items).size!==items.length)throw fail(field+" contains an unsupported or duplicate intent field.");
+  return items;
+ };
+ if(!hasChanges&&!hasPreserve)return Object.freeze({
+  status:"clarification-required",changeTargets:Object.freeze([]),
+  preserveElements:Object.freeze(["outside-selected-range","shot-boundaries"]),
+  questions:Object.freeze(["What exact visual or audio elements should change?","Which character, product, scene, camera, lighting or audio elements must remain unchanged?"]),
+  reviewChecklist:REVIEW_CHECKLIST
+ });
+ if(!hasChanges||!hasPreserve)throw fail("Explicit revision intent requires both changeTargets and preserveElements.","VIDEO_EDIT_INTENT_INCOMPLETE");
+ const changeTargets=normalize(input.changeTargets,"changeTargets",8);
+ const preserveElements=normalize(input.preserveElements,"preserveElements",12);
+ const conflicts=changeTargets.filter(field=>preserveElements.includes(field));
+ if(conflicts.length)throw fail("A revision cannot both change and preserve the same elements: "+conflicts.join(", ")+".","VIDEO_EDIT_INTENT_CONFLICT");
+ return Object.freeze({
+  status:"explicit",changeTargets:Object.freeze(changeTargets),
+  preserveElements:Object.freeze(preserveElements),questions:Object.freeze([]),
+  reviewChecklist:REVIEW_CHECKLIST
+ });
+}
 const intersects=(a,b)=>a.startSeconds<b.endSeconds&&b.startSeconds<a.endSeconds;
 function dependsOn(editId,targetId,byId,seen=new Set()){
  if(!editId||seen.has(editId))return false;
@@ -37,6 +71,7 @@ export function planVideoEditSession({
   if(!finite(startSeconds,0,sourceDurationSeconds)||!finite(endSeconds,0,sourceDurationSeconds)||endSeconds<=startSeconds)throw fail("Each edit needs a valid, positive source time range.");
   const segmentDuration=endSeconds-startSeconds;
   if(segmentDuration<2||segmentDuration>30)throw fail("Each selected source segment must be between 2 and 30 seconds for the currently verified editing routes.");
+  const editIntent=normalizeIntent(input);
   const prompt=clean(input.prompt,1000);
   if(!prompt)throw fail("Every edit needs a non-empty prompt of at most 1,000 characters.");
   if(String(input.prompt).length>1000)throw fail("Edit prompts cannot exceed 1,000 characters.");
@@ -60,7 +95,7 @@ export function planVideoEditSession({
    if(keyframes.some(frame=>frame.seconds<first.startSeconds||frame.seconds>first.endSeconds))throw fail("Every keyframe timestamp must fall inside the edit window.");
    editRange={startSeconds:first.startSeconds,endSeconds:first.endSeconds};
   }
-  normalized.push({id,shotId,tool,startSeconds,endSeconds,segmentDuration,prompt,afterEditId,keyframes,editRange,index});
+  normalized.push({id,shotId,tool,startSeconds,endSeconds,segmentDuration,prompt,afterEditId,keyframes,editRange,editIntent,index});
  }
  const byId=new Map(normalized.map(edit=>[edit.id,edit]));
  for(const edit of normalized)if(edit.afterEditId&&!byId.has(edit.afterEditId))throw fail("Edit dependency "+edit.afterEditId+" does not exist.");
@@ -88,6 +123,7 @@ export function planVideoEditSession({
    timelineRange:Object.freeze({startSeconds:edit.startSeconds,endSeconds:edit.endSeconds}),
    sourceSegmentDurationSeconds:edit.segmentDuration,
    prompt:edit.prompt,afterEditId:edit.afterEditId,
+   editIntent:edit.editIntent,requiresHumanReview:true,
    keyframes:Object.freeze(edit.keyframes.map(frame=>Object.freeze({...frame,range:frame.range?Object.freeze({...frame.range}):null}))),
    editRange:edit.editRange?Object.freeze(edit.editRange):null,
    recommendedRoute:route?Object.freeze({provider:route.provider,model:route.model,estimatedProviderCostUsd:route.estimatedProviderCostUsd,currency:route.currency,pricingSource:route.pricingSource,pricingDate:route.pricingDate}):null,
@@ -106,6 +142,8 @@ export function planVideoEditSession({
   edits:Object.freeze(planned),
   summary:Object.freeze({
    editCount:planned.length,shotCount:new Set(planned.map(item=>item.shotId)).size,
+   explicitIntentCount:planned.filter(item=>item.editIntent.status==="explicit").length,
+   clarificationRequiredCount:planned.filter(item=>item.editIntent.status!=="explicit").length,
    pricedEditCount:priced.length,blockedEditCount:planned.length-priced.length,
    estimatedProviderCostTotal:total,currency:currencies.length===1?currencies[0]:null,
    withinBudget,requiresApproval:true,executionAllowed:false,

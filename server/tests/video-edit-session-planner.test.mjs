@@ -60,6 +60,37 @@ test("blocks over-budget sessions and never silently allows execution",()=>{
  assert.equal(result.edits[0].executionAllowed,false);
 });
 
+test("requires explicit change and preservation intent before a revision can be considered fully specified",()=>{
+ const explicit=planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
+  changeTargets:["wardrobe","lighting"],
+  preserveElements:["identity","face","background","camera-movement","outside-selected-range"]
+ })]});
+ assert.equal(explicit.edits[0].editIntent.status,"explicit");
+ assert.deepEqual(explicit.edits[0].editIntent.changeTargets,["wardrobe","lighting"]);
+ assert.deepEqual(explicit.edits[0].editIntent.preserveElements,["identity","face","background","camera-movement","outside-selected-range"]);
+ assert.equal(explicit.summary.explicitIntentCount,1);
+ assert.equal(explicit.summary.clarificationRequiredCount,0);
+ assert.equal(explicit.edits[0].requiresHumanReview,true);
+ assert.ok(explicit.edits[0].editIntent.reviewChecklist.some(item=>item.includes("adjacent shots")));
+ assert.equal(explicit.summary.executionAllowed,false);
+});
+
+test("marks underspecified natural-language edits for clarification instead of guessing preservation intent",()=>{
+ const result=planVideoEditSession({sourceDurationSeconds:30,edits:[edit()]});
+ assert.equal(result.edits[0].editIntent.status,"clarification-required");
+ assert.equal(result.summary.explicitIntentCount,0);
+ assert.equal(result.summary.clarificationRequiredCount,1);
+ assert.equal(result.edits[0].requiresHumanReview,true);
+ assert.ok(result.edits[0].editIntent.questions.length>=2);
+});
+
+test("rejects incomplete, contradictory, duplicate and unsupported revision intent",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({changeTargets:["wardrobe"]})]}),e=>e.code==="VIDEO_EDIT_INTENT_INCOMPLETE");
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({changeTargets:["wardrobe"],preserveElements:["wardrobe"]})]}),e=>e.code==="VIDEO_EDIT_INTENT_CONFLICT");
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({changeTargets:["wardrobe","wardrobe"],preserveElements:["identity"]})]}));
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({changeTargets:["magic"],preserveElements:["identity"]})]}));
+});
+
 test("validates session, prompt and selected source segment bounds",()=>{
  assert.throws(()=>planVideoEditSession({sourceDurationSeconds:1,edits:[edit()]}));
  assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({startSeconds:0,endSeconds:31})]}));
