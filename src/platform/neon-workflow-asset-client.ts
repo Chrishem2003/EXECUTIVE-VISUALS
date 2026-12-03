@@ -64,10 +64,11 @@ export async function uploadNeonWorkflowFile({
    method:"POST",headers:{"content-type":"application/json"},
    body:JSON.stringify({projectId,originalName:file.name,mediaType:file.type.toLowerCase(),byteSize:file.size,metadata:{source:"executive-visuals-library"}})
   });
-  if(!intent||!UUID.test(String(intent.assetId||""))||typeof intent.uploadUrl!=="string"||
-     !/^https:\/\//i.test(intent.uploadUrl)||!intent.headers||typeof intent.headers!=="object")
+  if(!intent||!UUID.test(String(intent.assetId||"")))
    throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid receipt.");
   assetId=intent.assetId;
+  if(typeof intent.uploadUrl!=="string"||!/^https:\/\//i.test(intent.uploadUrl)||!intent.headers||typeof intent.headers!=="object")
+   throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid receipt.");
   if(signal.aborted)throw Object.assign(new Error("Upload cancelled."),{name:"AbortError"});
   const sha256=await sha256Blob(file,{signal});
   onProgress(0,file.size);
