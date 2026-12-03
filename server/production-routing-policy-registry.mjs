@@ -118,7 +118,7 @@ function appendDecision(db,{ownerId,actorId,policy,request,plan,occurredAt}){
  const sequence=(prior?.sequence||0)+1,decisionId=randomUUID(),previousHash=prior?.event_hash||GENESIS;
  const requestSha256=hash(canonical(request));
  const payload={decisionId,ownerId,actorId,policyId:policy.policyId,policyVersion:policy.version,requestSha256,
-  plan:{routeDecision:plan.routeDecision,selectedRoute:plan.selectedRoute?{provider:plan.selectedRoute.provider,model:plan.selectedRoute.model,estimatedProviderCostUsd:plan.selectedRoute.estimatedProviderCostUsd}:null,
+  plan:{routeDecision:plan.routeDecision,selectedRoute:plan.selectedRoute,
    summary:plan.summary},occurredAt,previousHash,sequence};
  const eventHash=hash(canonical(payload));
  db.prepare("INSERT INTO production_routing_decisions(decision_id,owner_id,policy_id,policy_version,actor_id,request_sha256,plan_json,occurred_at,previous_hash,event_hash,sequence) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
@@ -170,6 +170,7 @@ export function retireProductionRoutingPolicy(db,{ownerId,actorId,policyId,versi
   const row=db.prepare("SELECT * FROM production_routing_policies WHERE owner_id=? AND policy_id=? AND version=?").get(ownerId,id,v);
   if(!row)fail("ROUTING_POLICY_NOT_FOUND","Routing policy was not found in this owner scope.");
   if(row.status!=="published")fail("ROUTING_POLICY_FINAL","Only published policies can be retired.");
+  if(!db.prepare("SELECT id FROM users WHERE id=?").get(actorId))fail("ROUTING_POLICY_ACTOR_INVALID","Retiring actor must be a registered user.");
   db.prepare("UPDATE production_routing_policies SET status='retired' WHERE owner_id=? AND policy_id=? AND version=?").run(ownerId,id,v);
   appendEvent(db,{ownerId,actorId,eventType:"routing_policy.retired",payload:{policyId:id,version:v},occurredAt:at});
   return rowToPolicy(db.prepare("SELECT * FROM production_routing_policies WHERE owner_id=? AND policy_id=? AND version=?").get(ownerId,id,v));
@@ -220,6 +221,29 @@ export function listProductionRoutingDecisions(db,{ownerId,limit=100}={}){
    actorId:row.actor_id,requestSha256:row.request_sha256,record:JSON.parse(row.plan_json),occurredAt:row.occurred_at,
    previousHash:row.previous_hash,eventHash:row.event_hash,sequence:row.sequence}));
 }
+export function listProductionRoutingPolicyEvents(db,{ownerId,limit=500}={}){
+ ensureSchema(db);if(!Number.isSafeInteger(limit)||limit<1||limit>5000)fail("ROUTING_POLICY_LIMIT_INVALID","Event limit must be between 1 and 5,000.");
+ return db.prepare("SELECT event_id,owner_id,sequence,actor_id,event_type,payload_json,occurred_at,previous_hash,event_hash FROM production_routing_policy_events WHERE owner_id=? ORDER BY sequence ASC LIMIT ?")
+  .all(ownerId,limit).map(row=>({eventId:row.event_id,ownerId:row.owner_id,sequence:row.sequence,actorId:row.actor_id,eventType:row.event_type,
+   payload:JSON.parse(row.payload_json),occurredAt:row.occurred_at,previousHash:row.previous_hash,eventHash:row.event_hash}));
+}
+export function verifyProductionRoutingPolicyEventChain(db,{ownerId,expectedHead=null}={}){
+ ensureSchema(db);const rows=db.prepare("SELECT * FROM production_routing_policy_events WHERE owner_id=? ORDER BY sequence ASC").all(ownerId);
+ let previous=GENESIS,sequence=1,firstBroken=null;
+ for(const row of rows){
+  const envelope={canonicalizationVersion:1,hashAlgorithm:"SHA-256",eventId:row.event_id,sequence:row.sequence,ownerId:row.owner_id,
+   actorId:row.actor_id,eventType:row.event_type,occurredAt:row.occurred_at,payload:JSON.parse(row.payload_json),previousHash:row.previous_hash};
+  const digest=hash(canonical(envelope));
+  if(row.sequence!==sequence){firstBroken={sequence,reason:"sequence_gap"};break;}
+  if(row.previous_hash!==previous){firstBroken={sequence,reason:"previous_hash_mismatch"};break;}
+  if(row.event_hash!==digest){firstBroken={sequence,reason:"event_hash_mismatch"};break;}
+  previous=row.event_hash;sequence++;
+ }
+ if(!firstBroken&&expectedHead&&previous!==expectedHead)firstBroken={sequence:sequence-1,reason:"trusted_head_mismatch"};
+ return {valid:!firstBroken,verifiedCount:sequence-1,headSequence:sequence-1,headHash:previous,firstBroken,
+  limitations:["A trusted independently retained checkpoint is required to detect complete-history replacement.","API authentication and owner authorization remain the caller's responsibility."]};
+}
+
 export function verifyProductionRoutingDecisionChain(db,{ownerId,expectedHead=null}={}){
  ensureSchema(db);const rows=db.prepare("SELECT * FROM production_routing_decisions WHERE owner_id=? ORDER BY sequence ASC").all(ownerId);
  let previous=GENESIS,sequence=1,firstBroken=null;
