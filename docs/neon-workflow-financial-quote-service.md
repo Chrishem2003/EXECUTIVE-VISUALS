@@ -10,19 +10,20 @@
 
 ## Composition
 
-There are two supported server-side composition paths:
+There are three supported server-side composition paths:
 
 - Supply a complete `runtimeOptions.workflowQuoteService` callback when the host owns the entire quote/approval integration.
+- Supply `runtimeOptions.workflowDescribeProviderNode` and `runtimeOptions.workflowProviderRateCardResolver` together to use the built-in verified rate-card estimator. The descriptor converts a frozen workflow node into an exact provider request plus explicit billable usage quantities; the resolver returns the matching source-evidenced USD rate card. The runtime composes this estimator with the existing approval resolver and customer-credit policy.
 - Supply `runtimeOptions.workflowQuoteNode` when the host owns only the exact provider/model estimator. The Neon runtime composes the quote service using its restricted `workflowExecutions.resolveApprovedBudget` resolver and the same `quoteCustomerCredits` policy used by video approvals and settlement. `workflowQuoteTtlMinutes` optionally bounds the quote lifetime (1–60 minutes).
 
-The second path uses migration `0020_workflow_budget_approval_resolution.sql`, which exposes a narrow read-only SECURITY DEFINER function to the API role. It returns only an exact, unconsumed, unexpired approval whose amount and provider policy cover the current request. The worker role cannot execute it, and the API cannot read the underlying approval table. The final atomic admission transaction revalidates and consumes the approval under lock. Batch 247 continues to supply the separate project write/read/approval authorization callbacks and audit callback.
+The third path uses migration `0020_workflow_budget_approval_resolution.sql`, which exposes a narrow read-only SECURITY DEFINER function to the API role. It returns only an exact, unconsumed, unexpired approval whose amount and provider policy cover the current request. The worker role cannot execute it, and the API cannot read the underlying approval table. The final atomic admission transaction revalidates and consumes the approval under lock. Batch 247 continues to supply the separate project write/read/approval authorization callbacks and audit callback.
 
 ## Guarantees
 
 - The immutable workflow snapshot hash is revalidated before any quote adapter runs.
 - Every included node is accounted for exactly once; at least one billable provider node is required.
 - Each provider request is canonicalized and size-limited to 256 KiB; only its SHA-256 hash is persisted in the quote.
-- Every provider reservation must match a pre-existing approval whose maximum is at least the quote and whose expiry is still valid. The resolver also checks exact owner/project/provider/model/node/request-hash/currency scope, enabled policy, per-job ceiling, current spend ceiling and rolling 24-hour request limit. The atomic admission function rechecks and consumes the approval under lock.
+- Every provider reservation must match a pre-existing approval whose maximum is at least the quote and whose expiry is still valid. The resolver also checks exact owner/project/provider/model/node/request-hash/currency scope, enabled policy, per-job ceiling, current spend ceiling and rolling 24-hour request limit. When rate-card evidence is supplied, the immutable quote stores its version, source fingerprint, effective dates, cost dimensions, minimum charge and reconciled total inside the quote hash. The atomic admission function rechecks and consumes the approval under lock.
 - The quote expiry is the earliest of the service TTL and the matched approval expiries.
 - Provider amounts use integer micro-USD arithmetic; customer credits are calculated by the injected server policy.
 - The quote hash binds the snapshot, provider request hashes, approval IDs, amounts, and expiry.
