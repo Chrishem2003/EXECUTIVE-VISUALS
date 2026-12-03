@@ -575,3 +575,14 @@ The runtime privilege gate now follows PostgreSQL 16+ per-membership `inherit_op
 This avoids both false negatives (an indirectly reachable elevated role) and false positives (a catalog membership that grants neither inherited privileges nor SET ROLE access). The PostgreSQL role-membership documentation explicitly distinguishes inherited privileges from the separate SET ROLE capability: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/catalog-pg-auth-members.html.
 
 The verifier remains read-only. No live role memberships or database grants were changed.
+
+
+### Batch 281 — distinguish inherited object ownership from SET ROLE-only attributes
+
+A review against PostgreSQL's role documentation identified an important distinction in the prior verifier: attributes such as SUPERUSER, CREATEDB, CREATEROLE and BYPASSRLS are not inherited as ordinary object privileges. They require the session to SET ROLE to the role carrying the attribute. The verifier now checks those elevated attributes only along a complete SET-enabled membership chain.
+
+The trusted schema owner is checked separately: any effective inherited-privilege or SET ROLE path to `executive_visuals_owner` is rejected because that role owns trusted-schema objects. This prevents the verifier from incorrectly treating an INHERIT-only path to a role attribute as an elevation, while still rejecting effective access to the schema owner.
+
+Regression coverage now separately exercises effective owner membership and SET ROLE access to elevated role attributes. References: PostgreSQL 18 role membership and role attributes documentation: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/role-attributes.html.
+
+The verifier remains read-only; no live grants, memberships, migrations, secrets, storage or deployments were changed.
