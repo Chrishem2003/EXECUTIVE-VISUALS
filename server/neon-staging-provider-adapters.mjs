@@ -3,6 +3,8 @@ import { createCloudAssetService } from "./cloud-asset-service.mjs";
 import { createFfprobeVideoOutputValidator, createPrivateVideoOutputIngestor } from "./private-video-output-ingestion.mjs";
 import { createFalVideoProviderAdapter } from "./fal-video-provider-registration.mjs";
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
+import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs";
+import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonWorkflowVideoSourceAssets } from "./neon-workflow-video-source-assets.mjs";
@@ -61,7 +63,13 @@ export function createNeonStagingProviderAdapters({
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
   const lumaRequested = env.LUMA_VIDEO_ENABLED === "true" || env.LUMA_VIDEO_ALLOW_REMOTE === "true";
+  const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
+  const runwayDirectRequested = env.RUNWAY_DIRECT_VIDEO_ENABLED === "true";
+  const runwayModels = String(env.RUNWAY_VIDEO_MODELS || env.RUNWAY_VIDEO_MODEL || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
   let lumaOutputHosts = [];
+  let runwayOutputHosts = [];
+  let runwayToolByModel = {};
   if (lumaRequested) {
     if (env.LUMA_VIDEO_ENABLED !== "true" || env.LUMA_VIDEO_ALLOW_REMOTE !== "true" ||
         env.VIDEO_GATEWAY_ENABLED !== "true" || env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" ||
@@ -74,13 +82,31 @@ export function createNeonStagingProviderAdapters({
       throw new Error("Luma output ingestion requires an explicit bounded LUMA_OUTPUT_HOSTS allowlist.");
     }
   }
-  const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
-  let runwayOutputHosts = [];
   if (runwayRouterRequested) {
     if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
         !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
       throw new Error("Runway Model Router requires its explicit remote gate, router configuration ID and server-side API key.");
     }
+  }
+  if (runwayDirectRequested) {
+    if (env.VIDEO_GATEWAY_ENABLED !== "true" || env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" ||
+        env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
+      throw new Error("Direct Runway models require global and provider remote-execution gates plus a server-side API key.");
+    }
+    if (!runwayModels.length || runwayModels.length > 20 || new Set(runwayModels).size !== runwayModels.length) {
+      throw new Error("Direct Runway execution requires a non-empty, unique list of explicitly supported RUNWAY_VIDEO_MODELS.");
+    }
+    if (env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true") {
+      throw new Error("Direct Runway models require the linked workspace per-generation usage gate.");
+    }
+    const rawToolMap = providerDependencies.runwayToolByModel ?? env.RUNWAY_TASK_BILLING_TOOL_MAP ?? "{}";
+    try { runwayToolByModel = typeof rawToolMap === "string" ? JSON.parse(rawToolMap) : rawToolMap; }
+    catch { throw new Error("RUNWAY_TASK_BILLING_TOOL_MAP must be valid JSON with exact workspace usage tool names."); }
+    if (!runwayToolByModel || typeof runwayToolByModel !== "object" || Array.isArray(runwayToolByModel)) {
+      throw new Error("RUNWAY_TASK_BILLING_TOOL_MAP must be a JSON object.");
+    }
+  }
+  if (runwayRouterRequested || runwayDirectRequested) {
     runwayOutputHosts = String(env.RUNWAY_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
     if (runwayOutputHosts.length < 1 || runwayOutputHosts.length > 100 ||
         runwayOutputHosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
@@ -136,7 +162,7 @@ export function createNeonStagingProviderAdapters({
   const ingestOutputs = args => outputIngestor.ingest(args);
   const adapters = [];
   let lumaFileRepository = null;
-  const sourceResolver = runwayRouterRequested
+  const sourceResolver = (runwayRouterRequested || runwayDirectRequested)
     ? createRunwaySourceAssetResolver({
         assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
         storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
