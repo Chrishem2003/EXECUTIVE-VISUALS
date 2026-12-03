@@ -10,7 +10,7 @@ test("real PostgreSQL acceptance exercises both tenant identities through the gr
   assert.match(integration, /register_workflow_asset_v1/);
   assert.match(integration, /list_workflow_assets_v1/);
   assert.match(integration, /get_workflow_asset_v1/);
-  assert.match(integration, /CROSS_TENANT_ASSET_LIST_LEAK/);
+  assert.match(integration, /CROSS_PROJECT_ASSET_LIST_LEAK/);
   assert.match(integration, /CROSS_TENANT_ASSET_GET_LEAK/);
   assert.match(integration, /WORKER_CROSS_TENANT_ASSET_GET_LEAK/);
 });
