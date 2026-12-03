@@ -1,7 +1,7 @@
 const TERMINAL_CLOUD_JOB_STATES=new Set(["completed","succeeded","failed","cancelled","canceled"]);
 
 export type CloudJobSnapshot={id?:string;jobId?:string;status:string};
-export type CloudJobPollingApproval={submitted?:boolean;backend?:string;jobIds?:readonly string[];jobStatuses?:readonly CloudJobSnapshot[];shotReceipts?:readonly {shotIndex:number}[]}|null|undefined;
+export type CloudJobPollingApproval={submitted?:boolean;backend?:string;jobIds?:readonly string[];jobStatuses?:readonly CloudJobSnapshot[];shotReceipts?:readonly {shotIndex:number;status?:string}[]}|null|undefined;
 export const CLOUD_JOB_POLL_INTERVAL_MS=5000;
 
 function jobKey(job:CloudJobSnapshot):string{
@@ -28,8 +28,9 @@ export function shouldPollCloudJobs(approval:CloudJobPollingApproval,visible=tru
  for(const job of approval.jobStatuses||[]){if(!job)continue;const id=jobKey(job);if(id)statuses.set(id,String(job.status||"").toLowerCase());}
  const hasPendingJobs=approval.jobIds.some(id=>typeof id==="string"&&id.length>0&&!TERMINAL_CLOUD_JOB_STATES.has(statuses.get(id)||""));
  if(hasPendingJobs)return true;
- return approval.backend==="neon-postgres"&&approval.jobIds.every(id=>typeof id==="string"&&id.length>0)&&
-  (approval.shotReceipts?.length||0)<approval.jobIds.length;
+ const receipts=approval.shotReceipts||[];
+ const receiptsReady=receipts.length===approval.jobIds.length&&receipts.every(item=>TERMINAL_CLOUD_JOB_STATES.has(String(item.status||"").toLowerCase()));
+ return approval.backend==="neon-postgres"&&approval.jobIds.every(id=>typeof id==="string"&&id.length>0)&&!receiptsReady;
 }
 
 export function isCloudJobTerminal(status:unknown):boolean{
