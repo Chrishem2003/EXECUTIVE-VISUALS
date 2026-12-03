@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonWorkflowVideoSourceAssets} from "../neon-workflow-video-source-assets.mjs";
+import {createRunwaySourceAssetResolver} from "../runway-source-asset-resolver.mjs";
 
 const ownerId="123e4567-e89b-42d3-a456-426614174000";
 const projectId="223e4567-e89b-42d3-a456-426614174000";
@@ -74,4 +75,25 @@ test("invalid project identity bypasses Neon lookup and retains the legacy asset
  const f=fixture({workflowRecord:record,fallbackRecord:legacy});
  assert.equal((await f.assets.get({ownerId,projectId:null,assetId})).name,"owner-asset.mp4");
  assert.equal(f.calls[0][0],"fallback.get");
+});
+
+test("provider source preparation rejects bytes whose SHA-256 differs from the durable Neon asset record",async()=>{
+ const bytes=Buffer.alloc(1024,7),calls=[];
+ const workflowAssets={async get(args){calls.push(["get",args]);return record;}};
+ const storage={bucket:"executive-visuals-media",async createSignedUrl(path,expiresIn){
+  calls.push(["sign",path,expiresIn]);
+  return "https://storage.example.test/executive-visuals-media/"+path+"?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=short-lived";
+ }};
+ const fallbackAssets={async get(){return null;},async createSignedUrl(){throw new Error("legacy fallback must not sign a Neon workflow asset");}};
+ const assets=createNeonWorkflowVideoSourceAssets({workflowAssets,storage,fallbackAssets});
+ const resolver=createRunwaySourceAssetResolver({
+  assets,storageProvider:"neon",neonEndpoint:"https://storage.example.test",neonBucket:"executive-visuals-media",
+  supabaseUrl:"https://metadata.example.test",
+  fetchImpl:async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}})
+ });
+ await assert.rejects(resolver.prepare({provider:"runway",model:"gen4.5",operation:"video-to-video",
+  sourceVideoAssetId:assetId,projectId},{job:{owner_id:ownerId}}),
+  {code:"VIDEO_INPUT_ASSET_INTEGRITY_FAILED"});
+ assert.equal(calls.filter(call=>call[0]==="get").length,2);
+ assert.ok(calls.some(call=>call[0]==="sign"&&call[1]===objectPath));
 });
