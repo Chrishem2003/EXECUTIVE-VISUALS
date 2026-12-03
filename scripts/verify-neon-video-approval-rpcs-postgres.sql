@@ -98,7 +98,7 @@ update executive_visuals.jobs
  where id='a5555555-5555-4555-8555-555555555555'::uuid;
 update executive_visuals.jobs
  set status='succeeded',
-     output='{"provider":"runway","model":"gen4.5","providerTaskId":"ci-provider-task-001","assetIds":["asset-private-test-001"],"actualAmount":0.001,"actualCredits":1,"currency":"USD","costEvidenceReference":"ci-cost-receipt-001"}'::jsonb,
+     output='{"provider":"runway","model":"gen4.5","providerTaskId":"ci-provider-task-001","assetIds":["b5555555-5555-4555-8555-555555555555"],"actualAmount":0.001,"actualCredits":1,"currency":"USD","costEvidenceReference":"ci-cost-receipt-001"}'::jsonb,
      completed_at=clock_timestamp()
  where id='a5555555-5555-4555-8555-555555555555'::uuid;
 
@@ -114,7 +114,7 @@ begin
  if receipt.shots->0->>'status'<>'succeeded' then raise exception 'NEON_APPROVAL_SHOT_SUCCESS_NOT_RECORDED'; end if;
  if receipt.shots->0->>'storyboard_shot_id'<>'storyboard-shot-001' then raise exception 'NEON_APPROVAL_STORYBOARD_LINEAGE_MISSING'; end if;
  if receipt.shots->0->>'provider_task_id'<>'ci-provider-task-001' then raise exception 'NEON_APPROVAL_PROVIDER_RECEIPT_MISSING'; end if;
- if receipt.shots->0->'output_asset_ids'->>0<>'asset-private-test-001' then raise exception 'NEON_APPROVAL_PRIVATE_ASSET_RECEIPT_MISSING'; end if;
+ if receipt.shots->0->'output_asset_ids'->>0<>'b5555555-5555-4555-8555-555555555555' then raise exception 'NEON_APPROVAL_PRIVATE_ASSET_RECEIPT_MISSING'; end if;
  if receipt.shots->0->>'cost_evidence_reference'<>'ci-cost-receipt-001' then raise exception 'NEON_APPROVAL_COST_EVIDENCE_MISSING'; end if;
 end $$;
 reset role;
