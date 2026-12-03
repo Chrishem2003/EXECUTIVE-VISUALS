@@ -104,3 +104,16 @@ test("surfaces measured true peak and flags near-ceiling output for review",()=>
  assert.ok(report.findings.some(item=>item.code==="AUDIO_TRUE_PEAK_NEAR_CEILING"&&item.truePeakDbfs===-0.4));
  assert.equal(report.signalAnalysis.audioMetrics.truePeakDbfs,-0.4);
 });
+
+
+test("exposes deterministic scene intervals, shot rhythm and representative frame times",()=>{
+ const report=buildMediaQualityReport({format:{duration:"10"},streams:[{codec_type:"video",width:1920,height:1080,avg_frame_rate:"24/1"}],signalAnalysis:{sceneChanges:[1,2,3,8],performed:["scene-change"]}},{requireVideo:true});
+ const intelligence=report.signalAnalysis.sceneIntelligence;
+ assert.equal(intelligence.sceneCount,5);
+ assert.equal(intelligence.detectedCutCount,4);
+ assert.equal(intelligence.semanticUnderstanding,false);
+ assert.equal(intelligence.shortShotCount,4);
+ assert.equal(intelligence.rapidCutSequences.length,1);
+ assert.deepEqual(intelligence.representativeFrameTimes,[0.5,1.5,2.5,5.5,9]);
+ assert.ok(report.limitations.some(item=>item.includes("semantic scene content")));
+});
