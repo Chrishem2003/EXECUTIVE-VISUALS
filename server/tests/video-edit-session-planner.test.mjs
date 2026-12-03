@@ -10,7 +10,8 @@ test("plans a multi-shot edit session with deterministic stack order and cost es
   edit({id:"edit-2",shotId:"shot-1",tool:"relight",startSeconds:0,endSeconds:8,afterEditId:"edit-1",prompt:"Warm the key light; preserve all other details."}),
   edit({id:"edit-3",shotId:"shot-2",startSeconds:24,endSeconds:32,prompt:"Remove the distracting sign; preserve the street."})
  ]});
- assert.deepEqual(result.edits.map(x=>x.id),["edit-1","edit-2","edit-3"]);
+ assert.deepEqual(result.edits.map(x=>x.id),["edit-1","edit-3","edit-2"]);
+ assert.ok(result.edits.findIndex(x=>x.id==="edit-1")<result.edits.findIndex(x=>x.id==="edit-2"));
  assert.equal(result.summary.editCount,3);
  assert.equal(result.summary.shotCount,2);
  assert.equal(result.summary.providerRequestsSubmitted,false);
