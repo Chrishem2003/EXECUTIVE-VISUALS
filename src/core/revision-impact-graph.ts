@@ -70,14 +70,18 @@ const KINDS = new Set<RevisionArtifactKind>([
   "render", "delivery", "review", "approval", "other"
 ]);
 const cleanId = (value: unknown): string => typeof value === "string" ? value.trim() : "";
-const validId = (value: string): boolean => Boolean(value) && value.length <= 160 && !/[\\u0000-\\u001f\\u007f]/.test(value);
+const validId = (value: string): boolean => Boolean(value) && value.length <= 160 && !/[\u0000-\u001f\u007f]/.test(value);
 const cleanText = (value: unknown): string => typeof value === "string"
   ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
   : "";
 
 function comparePath(a: readonly string[], b: readonly string[]): number {
   if (a.length !== b.length) return a.length - b.length;
-  return a.join("\u0000").localeCompare(b.join("\u0000"));
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] === b[index]) continue;
+    return a[index] < b[index] ? -1 : 1;
+  }
+  return 0;
 }
 
 function assertAcyclic(nodes: Map<string, RevisionArtifactNode>): void {
