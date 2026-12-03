@@ -79,7 +79,7 @@ test("authenticated video model advisor returns priced options without provider 
   method:"POST",headers:{"content-type":"application/json",cookie},
   body:JSON.stringify({sourceDurationSeconds:8,resolution:"720p",operation:"localized-edit",maxEstimatedUsd:10})
  });
- assert.equal(editPlanResponse.status,200,await editPlanResponse.text());
+ if(editPlanResponse.status!==200)throw new Error("Edit route advisor endpoint returned "+editPlanResponse.status+": "+await editPlanResponse.text());
  const editPlan=await editPlanResponse.json();
  assert.equal(editPlan.planningOnly,true);
  assert.ok(editPlan.routes.some(route=>route.model==="seedance2_5"));
