@@ -38,7 +38,7 @@ export function planVideoFinishingWorkflow({
  const sourceFps=FRAME_RATES.get(sourceFrameRate);
  const estimatedFrames=Math.ceil(sourceDurationSeconds*sourceFps);
  const targetLongEdge=resolution==="4k"?4096:resolution==="2k"?2048:resolution==="1k"?1024:1280;
- const dimensionScale=steps.includes("upscale")?Math.min(1,targetLongEdge/Math.max(sourceWidth,sourceHeight)):1;
+ const dimensionScale=steps.includes("upscale")?targetLongEdge/Math.max(sourceWidth,sourceHeight):1;
  const evenDimension=value=>Math.max(2,Math.round(value/2)*2);
  const pricedHdrWidth=hdrInputWidth??evenDimension(sourceWidth*dimensionScale);
  const pricedHdrHeight=hdrInputHeight??evenDimension(sourceHeight*dimensionScale);
