@@ -22,15 +22,15 @@ function normalizedOrigin(value) {
 }
 
 function values(xml, tag) {
-  const expression = new RegExp("<" + tag + ">([\\\\s\\\\S]*?)</" + tag + ">", "gi");
+  const expression = new RegExp("<" + tag + ">([\\s\\S]*?)</" + tag + ">", "gi");
   return [...String(xml).matchAll(expression)].map(match => match[1].trim());
 }
 
 function assertRestrictedCors(xml, expectedOrigin) {
-  if (typeof xml !== "string" || !xml.trim() || /<AllowedOrigin>\\s*\\*\\s*<\\/AllowedOrigin>/i.test(xml)) {
+  if (typeof xml !== "string" || !xml.trim() || /<AllowedOrigin>\s*\*\s*<\/AllowedOrigin>/i.test(xml)) {
     throw new Error("Neon bucket CORS configuration is missing or still allows wildcard origins.");
   }
-  const rules = [...xml.matchAll(/<CORSRule\\b[^>]*>([\\s\\S]*?)<\\/CORSRule>/gi)];
+  const rules = [...xml.matchAll(/<CORSRule\b[^>]*>([\s\S]*?)<\/CORSRule>/gi)];
   if (rules.length !== 1) throw new Error("Neon bucket CORS must contain exactly one application rule.");
   const rule = rules[0][1];
   const origins = values(rule, "AllowedOrigin").sort();
@@ -96,12 +96,12 @@ async function main() {
     maxBytes: 1024 * 1024
   });
   const result = await configureNeonStorageCors({ storage, corsOrigin: process.env.NEON_STORAGE_CORS_ORIGIN });
-  process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch(error => {
-    process.stderr.write("Neon storage CORS configuration failed: " + String(error?.message || error) + "\\n");
+    process.stderr.write("Neon storage CORS configuration failed: " + String(error?.message || error) + "\n");
     process.exitCode = 1;
   });
 }
