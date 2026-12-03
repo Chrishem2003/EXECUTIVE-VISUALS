@@ -1,4 +1,5 @@
 import { planVideoFinishingWorkflow } from "./video-finishing-workflow-planner.mjs";
+import { createVideoFinishingOutputAcceptanceContract } from "./video-finishing-output-acceptance.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -67,6 +68,7 @@ export function planVideoFinishingForCloudAsset({asset,ownerId,projectId,steps,r
    estimatedPostUpscaleWidth:target.width,estimatedPostUpscaleHeight:target.height,
    dimensionsAfterUpscaleAreEstimates:steps.includes("upscale")
   }),
+  outputAcceptanceContracts:Object.freeze(plan.steps.map(step=>createVideoFinishingOutputAcceptanceContract({step,sourceEvidence:{durationSeconds:duration,width,height,frameRate,dynamicRange:range}}))),
   executionBlockers:Object.freeze([...plan.executionBlockers,"The source asset and SHA-256 must be re-resolved at execution; provider output metadata must be re-probed before downstream steps.","Upscaler output dimensions are estimates for cost planning only; downstream HDR price tier must be recalculated from the actual upscaler output probe before execution."])
  });
 }
