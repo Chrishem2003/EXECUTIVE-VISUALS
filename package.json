@@ -173,7 +173,8 @@
     "test:campaign-brand-guardrails": "node --experimental-strip-types --test server/tests/campaign-brand-guardrails.test.mjs",
     "test:campaign-variant-planner": "node --experimental-strip-types --test src/core/campaign-variant-planner.test.ts",
     "test:campaign-performance-ledger": "node --experimental-strip-types --test src/core/campaign-performance-ledger.test.ts",
-    "test:campaign-performance-csv": "node --experimental-strip-types --test src/core/campaign-performance-csv.test.ts"
+    "test:campaign-performance-csv": "node --experimental-strip-types --test src/core/campaign-performance-csv.test.ts",
+    "test:campaign-experiment-intelligence": "node --experimental-strip-types --test src/core/campaign-experiment-intelligence.test.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
