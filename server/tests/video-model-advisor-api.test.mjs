@@ -75,6 +75,18 @@ test("authenticated video model advisor returns priced options without provider 
  assert.equal(result.recommendations.USD.estimatedCost.amount,0.96);
  assert.equal(result.requestsSubmitted,false);
  assert.equal(result.providerCallsMade,0);
+ const editPlanResponse=await fetch(base+"/api/video-edit-route-advisor",{
+  method:"POST",headers:{"content-type":"application/json",cookie},
+  body:JSON.stringify({sourceDurationSeconds:8,resolution:"720p",operation:"localized-edit",maxEstimatedUsd:10})
+ });
+ assert.equal(editPlanResponse.status,200,await editPlanResponse.text());
+ const editPlan=await editPlanResponse.json();
+ assert.equal(editPlan.planningOnly,true);
+ assert.ok(editPlan.routes.some(route=>route.model==="seedance2_5"));
+ assert.ok(editPlan.routes.some(route=>route.model==="aleph2"));
+ assert.equal(editPlan.summary.providerRequestsSubmitted,false);
+ assert.equal(editPlan.summary.creditsReserved,false);
+ assert.equal(editPlan.summary.executionAllowed,false);
  const invalid=await fetch(base+"/api/video-model-advisor",{
   method:"POST",headers:{"content-type":"application/json",cookie},
   body:JSON.stringify({request:{prompt:"A shot.",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",rightsConfirmed:false}})
