@@ -110,6 +110,10 @@ test("signed Luma source metadata must preserve the original checksum and object
 
 test("private source checksum is verified before provider upload",async()=>{
  const f=fixture({checksum:"0".repeat(64)});
+ f.assets.createSignedUrl=async({ownerId:requested,projectId:requestedProject,assetId:requestedAsset})=>({
+  asset:{...asset,id:requestedAsset,ownerId:requested,projectId:requestedProject,sha256:"0".repeat(64)},
+  url:"https://storage.example/storage/v1/object/sign/private/source.mp4?token=opaque"
+ });
  await assert.rejects(f.service.prepareAsset({ownerId,projectId,assetId}),error=>error.code==="LUMA_FILE_ASSET_CHECKSUM_MISMATCH");
  assert.equal(f.calls.create,0);
 });
