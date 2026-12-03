@@ -28,8 +28,8 @@ export function createNeonWorkflowAssetUploadService({
  if(!assets||typeof assets.reserveUpload!=="function"||typeof assets.completeUpload!=="function"||typeof assets.cancelUpload!=="function"||typeof assets.get!=="function"||typeof assets.list!=="function")
   throw new TypeError("Workflow asset upload service requires the durable Neon asset repository.");
  if(!storage||typeof storage.createSignedUploadUrl!=="function"||typeof storage.createSignedUrl!=="function"||
-   typeof storage.verifyObject!=="function"||typeof storage.remove!=="function")
-  throw new TypeError("Workflow asset upload service requires private object storage with signed upload, download, verification and removal operations.");
+   typeof storage.verifyObject!=="function")
+  throw new TypeError("Workflow asset upload service requires private object storage with signed upload, download and verification operations.");
  if(assertUploadReady!==null&&typeof assertUploadReady!=="function")throw new TypeError("Workflow asset upload readiness guard must be a function.");
  if(assertDownloadReady!==null&&typeof assertDownloadReady!=="function")throw new TypeError("Workflow asset download readiness guard must be a function.");
  if(typeof authorizeProjectWrite!=="function"||typeof authorizeProjectRead!=="function")
