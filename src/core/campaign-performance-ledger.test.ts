@@ -11,7 +11,7 @@ test("appends a bounded, validated and deduplicated performance snapshot",()=>{
  assert.equal(readCampaignPerformanceLedger(metadata).length,1);assert.equal(readCampaignPerformanceLedger(metadata)[0].id,"snapshot-1");
  assert.throws(()=>appendCampaignPerformanceSnapshot(metadata,row,{idFactory:()=>"snapshot-2"}),/already been imported/);
 });
-test("rejects invalid dates, impossible click counts, invalid currencies and refunds above gross revenue",()=>{
+test("rejects invalid reporting periods and currency codes while preserving source-reported counts and refunds",()=>{
  assert.throws(()=>appendCampaignPerformanceSnapshot({}, {...row,periodEnd:"2026-10-31"},{idFactory:()=>"a"}),/reporting period/);
  assert.equal(readCampaignPerformanceLedger(appendCampaignPerformanceSnapshot({}, {...row,clicks:10001},{idFactory:()=>"b"}))[0].clicks,10001);
  assert.throws(()=>appendCampaignPerformanceSnapshot({}, {...row,currency:"US"},{idFactory:()=>"c"}),/ISO currency/);
