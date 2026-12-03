@@ -107,6 +107,10 @@ function scorecardRow(row){return row?{id:row.id,ownerId:row.owner_id,benchmark:
 function scope(input){
  const fields={benchmarkId:clean(input.benchmarkId),version:clean(input.version),taskCategory:clean(input.taskCategory),taskType:clean(input.taskType)};
  for(const [key,value] of Object.entries(fields))if(!value)fail("BENCHMARK_REGISTRY_SCOPE_INVALID",key+" is required.");
+ for(const [key,value] of Object.entries(fields)){
+  if(!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value))
+   fail("BENCHMARK_REGISTRY_SCOPE_INVALID",key+" must be a stable identifier without spaces.");
+ }
  return fields;
 }
 function validateScorecard(payload,fields,provider,model){
@@ -165,6 +169,22 @@ export function publishModelBenchmarkDefinition(db,{ownerId,actorId,benchmarkId,
    .run(actorId,at,ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType);
   appendEvent(db,{ownerId,actorId,eventType:"benchmark.published",payload:fields,occurredAt:at});
   return definitionRow(db.prepare("SELECT * FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?").get(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType));
+ });
+}
+
+export function retireModelBenchmarkDefinition(db,{ownerId,actorId,benchmarkId,version,taskCategory,taskType,now=()=>new Date()}={}){
+ ensureSchema(db);const fields=scope({benchmarkId,version,taskCategory,taskType});
+ const at=iso(now().toISOString(),"retiredAt");
+ return atomic(db,()=>{
+  const row=db.prepare("SELECT * FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
+   .get(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType);
+  if(!row)fail("BENCHMARK_REGISTRY_DEFINITION_NOT_FOUND","Benchmark definition was not found in this owner scope.");
+  if(row.status!=="published")fail("BENCHMARK_REGISTRY_DEFINITION_FINAL","Only a published benchmark definition can be retired.");
+  db.prepare("UPDATE model_benchmark_definitions SET status='retired' WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
+   .run(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType);
+  appendEvent(db,{ownerId,actorId,eventType:"benchmark.retired",payload:fields,occurredAt:at});
+  return definitionRow(db.prepare("SELECT * FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
+   .get(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType));
  });
 }
 
@@ -259,6 +279,8 @@ export function listModelBenchmarkRegistryEvents(db,{ownerId,limit=500}={}){
 }
 
 export function verifyModelBenchmarkRegistryChain(db,{ownerId,expectedHead=null}={}){
+ const total=db.prepare("SELECT COUNT(*) AS count FROM model_benchmark_registry_events WHERE owner_id=?").get(ownerId)?.count||0;
+ if(total>5000)fail("BENCHMARK_REGISTRY_CHAIN_LIMIT_EXCEEDED","Registry chain exceeds the 5,000-event verification limit; use a checkpointed verifier.");
  const events=listModelBenchmarkRegistryEvents(db,{ownerId,limit:5000});let previous=GENESIS,sequence=1,firstBroken=null;
  for(const event of events){
   const envelope={canonicalizationVersion:1,hashAlgorithm:"SHA-256",eventId:event.eventId,sequence:event.sequence,ownerId:event.ownerId,actorId:event.actorId,eventType:event.eventType,occurredAt:event.occurredAt,payload:event.payload,previousHash:event.previousHash};
