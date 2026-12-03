@@ -154,6 +154,15 @@ test("composes verified provider actual-cost settlement with the shared customer
  await runtime.close();
 });
  
+test("requires one authoritative provider settlement path and the shared credit policy",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ await assert.rejects(createNeonStagingRuntime({env,pool,workflowProviderEvidenceResolver:async()=>null}),
+  /shared server-side customer-credit policy/);
+ await assert.rejects(createNeonStagingRuntime({env,pool,quoteCustomerCredits:async()=>0,
+  workflowSettlementResolver:async()=>({actualCredits:0,providerEvidence:[]}),
+  workflowProviderEvidenceResolver:async()=>null}),/either a complete workflow settlement resolver/);
+});
+ 
 test("Neon runtime is opt-in and refuses an unapproved branch name", async () => {
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_RUNTIME_ENABLED: "false" }, pool: { query() {} } }), /disabled/);
   await assert.rejects(() => createNeonStagingRuntime({ env: { ...env, NEON_STAGING_BRANCH_NAME: "production" }, pool: { query() {} } }), /explicitly named/);
