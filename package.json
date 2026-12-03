@@ -15,7 +15,7 @@
     "verify:workload-economics": "node --test server/tests/ai-workload-economics.test.mjs",
     "verify:workload-variance": "node --test server/tests/workload-cost-variance.test.mjs",
     "verify:provider-rate-cards": "node --test server/tests/provider-rate-cards.test.mjs",
-    "verify:workflow-assets": "node --test server/tests/neon-object-storage.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-upload-service.test.mjs server/tests/neon-workflow-asset-upload-migration.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-workflow-asset-cleanup-worker.test.mjs server/tests/neon-workflow-asset-cleanup-migration.test.mjs server/tests/neon-workflow-asset-http.test.mjs server/tests/neon-workflow-asset-library-migration.test.mjs",
+    "verify:workflow-assets": "node --test server/tests/neon-object-storage.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-upload-service.test.mjs server/tests/neon-workflow-asset-upload-migration.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-workflow-asset-cleanup-worker.test.mjs server/tests/neon-workflow-asset-cleanup-migration.test.mjs server/tests/neon-workflow-asset-http.test.mjs server/tests/neon-workflow-asset-library-migration.test.mjs && npm run verify:neon-workflow-asset-client",
     "verify:workflow-provider-cost": "node --experimental-strip-types --test server/tests/neon-workflow-provider-cost-estimator.test.mjs server/tests/neon-workflow-provider-cost-settlement.test.mjs server/tests/neon-workflow-financial-quote-service.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-staging-runtime.test.mjs",
     "verify:workload-telemetry": "node --test server/tests/ai-workload-telemetry.test.mjs",
     "verify:subscription-economics": "node --test server/tests/subscription-customer-economics.test.mjs",
@@ -157,7 +157,8 @@
     "verify:batch-178-staging": "node --test --test-concurrency=1 server/tests/batch-178-core.test.mjs server/tests/provider-profit-pricing.test.mjs server/tests/provider-operation-cost-resolver-profit.test.mjs server/tests/neon-commercial-policy-snapshot-migration.test.mjs server/tests/neon-commercial-policy-approval.test.mjs server/tests/neon-batch178-repositories.test.mjs server/tests/neon-batch178-tenant-rls.test.mjs server/tests/localization-workflow.test.mjs",
     "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs",
     "migrate:neon-postgres": "node scripts/apply-neon-postgres-migrations.mjs",
-    "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs"
+    "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs",
+    "verify:neon-workflow-asset-client": "node --experimental-strip-types --test src/platform/neon-workflow-asset-client.test.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
