@@ -161,6 +161,15 @@ test("submits one quote-bound workflow node through the Neon ledger after projec
  assert.ok(f.calls.some(x=>x[0]==="audit"&&x[2]==="workflow.video_generation.neon_job_enqueued"),"audit receives ownerId before event name");
 });
 
+test("workflow-node dispatch uses the canonical async project authorization callback",async()=>{
+ const authorizationCalls=[];
+ const f=fixture({allowed:false,authorizeProjectWrite:async input=>{authorizationCalls.push(input);return true;}});
+ const result=await f.dispatch.submitWorkflowNode({quoteId:approval,ownerId:owner,projectId:project});
+ assert.equal(result.status,202);
+ assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
+ assert.ok(f.calls.some(x=>x[0]==="enqueueWorkflowNode"));
+});
+
 test("workflow-node dispatch rejects unauthorized projects before contacting the Neon queue",async()=>{
  const f=fixture({allowed:false});
  const result=await f.dispatch.submitWorkflowNode({quoteId:approval,ownerId:owner,projectId:project});
