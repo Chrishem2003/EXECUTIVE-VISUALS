@@ -16,8 +16,8 @@ export interface CampaignProductionHandoffVariant {
  channels:Array<{channelId:string;channelLabel:string;placement:string;objective:string;hook:string;primaryCopy:string;callToAction:string;requiredDisclosures:string[];prohibitedClaimsToCheck:string[];evidenceNote:string}>;
 }
 const isRecord=(v:unknown):v is Metadata=>Boolean(v)&&typeof v==="object"&&!Array.isArray(v);
-function sourceFingerprint(timeline:EditorialTimeline):string {
- const metadata={...(timeline.metadata??{})};
+function sourceFingerprint(timeline:EditorialTimeline,metadataInput?:unknown):string {
+ const metadata={...(isRecord(metadataInput)?metadataInput:timeline.metadata??{})};
  delete metadata.campaignProductionSet;
  const snapshot={...timeline,revision:undefined,updatedAt:undefined,metadata};
  const value=JSON.stringify(snapshot);
@@ -44,7 +44,7 @@ export function compileCampaignProductionSet(sourceTimeline:EditorialTimeline,me
  if(metadata.campaignProductionSet!==undefined&&!existing)throw new Error("The saved campaign production manifest is invalid; reconcile it before creating more timelines.");
  let manifest:CampaignProductionManifest;
  if(existing){
-  if(existing.sourceTimelineId!==sourceTimeline.id||existing.sourceFingerprint!==sourceFingerprint(sourceTimeline))throw new Error("The source timeline changed after the production handoff was prepared. Review the updated source and prepare a new production set.");
+  if(existing.sourceTimelineId!==sourceTimeline.id||existing.sourceFingerprint!==sourceFingerprint(sourceTimeline,metadata))throw new Error("The source timeline changed after the production handoff was prepared. Review the updated source and prepare a new production set.");
   if(existing.status==="complete")throw new Error("This campaign production set has already been created.");
   manifest=existing;
  }else{
@@ -63,7 +63,7 @@ export function compileCampaignProductionSet(sourceTimeline:EditorialTimeline,me
    ids.add(timelineId);
    return {timelineId,formatId,label:format.label,width:format.width,height:format.height,channels:channels.map(item=>item.channelId),status:"pending" as const,createdAt:null};
   });
-  manifest={schemaVersion:1,sourceTimelineId:sourceTimeline.id,sourceRevision:sourceTimeline.revision,sourceFingerprint:sourceFingerprint(sourceTimeline),campaignName:plan.campaignName,createdAt:new Date(createdAt).toISOString(),status:"creating",totalTimelines:variants.length,totalChannels:plan.variants.length,variants};
+  manifest={schemaVersion:1,sourceTimelineId:sourceTimeline.id,sourceRevision:sourceTimeline.revision,sourceFingerprint:sourceFingerprint(sourceTimeline,metadata),campaignName:plan.campaignName,createdAt:new Date(createdAt).toISOString(),status:"creating",totalTimelines:variants.length,totalChannels:plan.variants.length,variants};
  }
  const variants:CampaignProductionHandoffVariant[]=manifest.variants.filter(item=>item.status==="pending").map(item=>{
   const channels=plan.variants.filter(variant=>variant.formatId===item.formatId).map(variant=>({channelId:variant.channelId,channelLabel:variant.channelLabel,placement:variant.placement,objective:variant.objective,hook:variant.hook,primaryCopy:variant.primaryCopy,callToAction:variant.callToAction,requiredDisclosures:[...variant.requiredDisclosures],prohibitedClaimsToCheck:[...variant.prohibitedClaimsToCheck],evidenceNote:variant.evidenceNote}));
