@@ -90,7 +90,7 @@ test("keeps the local approval pending when Neon registration fails",async()=>{
  const f=fixture({registerError:Object.assign(new Error("collision"),{code:"VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"})});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,409);assert.equal(f.row.status,"approved_pending_submission");
- assert.equal(result.body.providerRequestsSubmitted,false);
+ assert.equal(result.body.readOnly,true);
  assert.equal(f.calls.some(x=>x[0]==="run"),false);
 });
 
