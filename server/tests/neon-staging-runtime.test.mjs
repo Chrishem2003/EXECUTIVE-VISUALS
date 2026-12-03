@@ -339,7 +339,7 @@ test("readiness includes private storage when an adapter is explicitly supplied"
 test("Neon runtime exposes the multi-shot approval bridge only with an explicit server credit quote policy", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true, approval_read_rpc_ready: true, approval_read_allowed: true, shot_lifecycle_ready: true}] };
+      if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true, approval_read_rpc_ready: true, approval_read_allowed: true, approval_shot_read_rpc_ready: true, approval_shot_read_allowed: true, shot_lifecycle_ready: true}] };
       if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
