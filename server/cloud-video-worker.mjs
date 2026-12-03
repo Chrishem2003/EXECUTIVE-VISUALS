@@ -29,6 +29,7 @@ export async function runCloudVideoWorkerCycle({
   enqueue,
   workerId,
   execute,
+  jobTypes = ["video.generate"],
   leaseSeconds = 90,
   heartbeatIntervalMs = 15000,
   deferSeconds = 30,
@@ -51,7 +52,12 @@ export async function runCloudVideoWorkerCycle({
   if (!Number.isInteger(deferSeconds) || deferSeconds < 5 || deferSeconds > 900) throw new Error("Cloud video worker defer interval is invalid.");
   if (typeof random !== "function") throw new Error("Cloud video worker retry jitter source is invalid.");
 
-  const job = await queue.claim(workerId, leaseSeconds, ["video.generate"]);
+  if (!Array.isArray(jobTypes) || jobTypes.length < 1 || jobTypes.length > 10 ||
+      jobTypes.some(type => !["video.generate", "video.generate.shot"].includes(type)) ||
+      new Set(jobTypes).size !== jobTypes.length) {
+    throw new Error("Cloud video worker job types are invalid.");
+  }
+  const job = await queue.claim(workerId, leaseSeconds, jobTypes);
   if (!job) return { claimed: false };
   if (typeof job.lease_token !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(job.lease_token)) throw new Error("Cloud video claim is missing a valid per-attempt fencing token.");
   const controller = new AbortController();
@@ -163,6 +169,8 @@ export function createCloudVideoWorker({
   resolveAdapter,
   ingestOutputs,
   resolveActualCost,
+  resolveJobInput,
+  jobTypes = ["video.generate"],
   customerCredits,
   deferSeconds = 30
 } = {}) {
@@ -173,10 +181,10 @@ export function createCloudVideoWorker({
   return Object.freeze({
     async runCycle({ leaseSeconds = 90, heartbeatIntervalMs = 15000, onEvent = () => {} } = {}) {
       return runCloudVideoWorkerCycle({
-        queue, enqueue, workerId, leaseSeconds, heartbeatIntervalMs, deferSeconds, onEvent,
+        queue, enqueue, workerId, jobTypes, leaseSeconds, heartbeatIntervalMs, deferSeconds, onEvent,
         execute: ({ job, workerId: activeWorker, signal, assertLease }) => executeCloudVideoGenerationJob({
           job, workerId: activeWorker, ledger, adapter, resolveAdapter, ingestOutputs, resolveActualCost,
-          customerCredits, signal, assertLease
+          customerCredits, resolveJobInput, signal, assertLease
         })
       });
     },
