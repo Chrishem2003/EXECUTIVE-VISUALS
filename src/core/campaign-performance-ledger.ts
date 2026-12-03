@@ -100,6 +100,15 @@ export function appendCampaignPerformanceSnapshot(metadata:Metadata,input:Campai
   if(snapshot.sourceRecordId&&current.some(item=>item.source===snapshot.source&&item.sourceRecordId===snapshot.sourceRecordId))throw new Error("This source report record has already been imported.");
   return {...metadata,campaignPerformanceLedger:[...current,snapshot]};
 }
+export function appendCampaignPerformanceSnapshots(metadata:Metadata,inputs:CampaignPerformanceInput[],options:{createdAt?:string;idFactory?:(index:number)=>string}={}):Metadata {
+  if(!Array.isArray(inputs)||inputs.length<1||inputs.length>500)throw new Error("Import between one and 500 campaign performance rows.");
+  if(!isRecord(metadata))throw new Error("Timeline metadata must be an object.");
+  let next:Metadata=metadata;
+  for(let index=0;index<inputs.length;index++){
+    next=appendCampaignPerformanceSnapshot(next,inputs[index],{createdAt:options.createdAt,idFactory:options.idFactory?()=>options.idFactory!(index):undefined});
+  }
+  return next;
+}
 export function readCampaignPerformanceLedger(metadata:unknown):CampaignPerformanceSnapshot[] {
   if(!isRecord(metadata)||!Array.isArray(metadata.campaignPerformanceLedger))return [];
   const records:CampaignPerformanceSnapshot[]=[];
@@ -112,9 +121,9 @@ export function summarizeCampaignPerformance(snapshots:CampaignPerformanceSnapsh
   const groups=new Map<string,CampaignPerformanceSnapshot[]>();
   for(const item of snapshots){const key=[item.campaignName,item.source,item.currency,item.attributionModel,item.attributionWindow].join("|");groups.set(key,[...(groups.get(key)||[]),item]);}
   return [...groups.values()].map(items=>{
-    const first=items[0],sum=(key:"impressions"|"clicks"|"conversions"|"adSpendMinor"|"productionCostMinor"|"grossRevenueMinor"|"refundsMinor")=>items.reduce((total,item)=>total+item[key],0);
+    const first=items[0],sum=(key:"impressions"|"clicks"|"conversions"|"adSpendMinor"|"productionCostMinor"|"grossRevenueMinor"|"refundsMinor")=>{const value=items.reduce((total,item)=>total+item[key],0);if(!Number.isSafeInteger(value))throw new Error("Aggregated campaign metrics exceed the supported safe integer range.");return value;};
     const impressions=sum("impressions"),clicks=sum("clicks"),conversions=sum("conversions"),adSpendMinor=sum("adSpendMinor"),productionCostMinor=sum("productionCostMinor"),grossRevenueMinor=sum("grossRevenueMinor"),refundsMinor=sum("refundsMinor"),netRevenueMinor=grossRevenueMinor-refundsMinor,totalCostMinor=adSpendMinor+productionCostMinor,contributionProfitMinor=netRevenueMinor-totalCostMinor;
     const ratio=(numerator:number,denominator:number)=>denominator>0?numerator/denominator:null;
-    return {campaignName:first.campaignName,source:first.source,currency:first.currency,currencyMinorUnitDigits:currencyMinorUnitDigits(first.currency),attributionModel:first.attributionModel,attributionWindow:first.attributionWindow,snapshotCount:items.length,impressions,clicks,conversions,adSpendMinor,productionCostMinor,grossRevenueMinor,refundsMinor,netRevenueMinor,totalCostMinor,contributionProfitMinor,contributionMarginPercent:ratio(contributionProfitMinor,netRevenueMinor)===null?null:ratio(contributionProfitMinor,netRevenueMinor)!*100,clickThroughRatePercent:ratio(clicks,impressions)===null?null:ratio(clicks,impressions)!*100,clickToConversionRatePercent:ratio(conversions,clicks)===null?null:ratio(conversions,clicks)!*100,costPerClickMinor:ratio(adSpendMinor,clicks),costPerThousandImpressionsMinor:(impressions>0?adSpendMinor/impressions*1000:null),costPerAcquisitionMinor:ratio(adSpendMinor,conversions),returnOnAdSpend:ratio(netRevenueMinor,adSpendMinor),returnOnTotalCost:ratio(netRevenueMinor,totalCostMinor)};
+    return {campaignName:first.campaignName,source:first.source,currency:first.currency,currencyMinorUnitDigits:currencyMinorUnitDigits(first.currency),attributionModel:first.attributionModel,attributionWindow:first.attributionWindow,snapshotCount:items.length,impressions,clicks,conversions,adSpendMinor,productionCostMinor,grossRevenueMinor,refundsMinor,netRevenueMinor,totalCostMinor,contributionProfitMinor,contributionMarginPercent:ratio(contributionProfitMinor,netRevenueMinor)===null?null:ratio(contributionProfitMinor,netRevenueMinor)!*100,clickThroughRatePercent:ratio(clicks,impressions)===null?null:ratio(clicks,impressions)!*100,clickToConversionRatePercent:ratio(conversions,clicks)===null?null:ratio(conversions,clicks)!*100,costPerClickMinor:ratio(adSpendMinor,clicks),costPerThousandImpressionsMinor:(impressions>0?adSpendMinor/impressions*1000:null),costPerAcquisitionMinor:ratio(adSpendMinor,conversions),returnOnAdSpend:ratio(netRevenueMinor,adSpendMinor),returnOnTotalCost:ratio(contributionProfitMinor,totalCostMinor)};
   });
 }

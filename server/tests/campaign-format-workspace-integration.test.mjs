@@ -88,3 +88,12 @@ test("campaign performance rows must match the linked creative variant channel",
   assert.ok(source.includes("linkedVariant.channelId!==input.channel"));
   assert.ok(source.includes("The selected channel does not match this creative variant"));
 });
+
+test("timeline workspace exposes bounded atomic CSV performance import", () => {
+  assert.ok(source.includes("parseCampaignPerformanceCsv(await file.text(),defaults)"));
+  assert.ok(source.includes("appendCampaignPerformanceSnapshots(state.timeline.metadata||{},rows)"));
+  assert.ok(source.includes('id="tl-campaign-performance-csv"'));
+  assert.ok(source.includes('if(form.id==="tl-campaign-performance-csv")'));
+  assert.ok(source.includes("linked.channelId!==row.channel"));
+  assert.ok(source.includes("CAMPAIGN_PERFORMANCE_CSV_MAX_BYTES"));
+});
