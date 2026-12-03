@@ -202,7 +202,8 @@ export function planVideoEditWithProductionPolicy(db,{ownerId,actorId,policyId,v
   const scope=policy.benchmarkScope;
   benchmarkScorecards=listRoutableModelBenchmarkScorecards(db,{ownerId,benchmarkId:scope.benchmarkId,version:scope.version,taskCategory:scope.taskCategory,taskType:scope.taskType,now});
  }
- const safeRequest={...request};delete safeRequest.maxEstimatedUsd;
+ const requestFields=["sourceDurationSeconds","resolution","operation","referenceImageCount","referenceVideoSeconds","includeAudio","pricingDate"];
+ const safeRequest=Object.fromEntries(requestFields.filter(key=>request[key]!==undefined).map(key=>[key,request[key]]));
  const plan=planVideoEditRoutes({...safeRequest,maxEstimatedUsd,allowedRoutes:policy.allowedRoutes,deniedRoutes:policy.deniedRoutes,
   optimizeFor:policy.objective,benchmarkScorecards,...(policy.benchmarkScope?{benchmarkId:policy.benchmarkScope.benchmarkId,benchmarkVersion:policy.benchmarkScope.version,
    benchmarkTaskCategory:policy.benchmarkScope.taskCategory,benchmarkTaskType:policy.benchmarkScope.taskType}:{})});
