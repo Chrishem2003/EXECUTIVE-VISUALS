@@ -33,6 +33,7 @@ import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { adviseVideoModels } from "./video-model-advisor.mjs";
+import { planVideoEditRoutes } from "./video-edit-route-planner.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
@@ -1623,6 +1624,24 @@ export function createAppServer() {
           send(res,200,result,cors);return;
         }catch(error){
           fail(res,400,error.code||"VIDEO_MODEL_ADVISOR_INPUT_INVALID",error.message||"Model recommendations could not be calculated.");return;
+        }
+      }
+      if(path==="/api/video-edit-route-advisor"&&req.method==="POST"){
+        if(!rateAllowed("video-edit-route-advisor:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many video edit route planning requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        try{
+          const result=planVideoEditRoutes({
+            sourceDurationSeconds:body.sourceDurationSeconds,
+            resolution:body.resolution||"720p",
+            operation:body.operation||"localized-edit",
+            referenceImageCount:body.referenceImageCount??0,
+            referenceVideoSeconds:body.referenceVideoSeconds??0,
+            includeAudio:body.includeAudio===true,
+            maxEstimatedUsd:body.maxEstimatedUsd??100
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_EDIT_ROUTE_INPUT_INVALID",error.message||"Video edit routes could not be planned.");return;
         }
       }
       if(path==="/api/video-cost-estimate"&&req.method==="POST"){
