@@ -58,6 +58,19 @@ export function createNeonStagingProviderAdapters({
     throw new Error("Neon staging assets must use the canonical executive-visuals-media bucket until metadata and cleanup contracts support configurable buckets.");
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
+  const lumaRequested = env.LUMA_VIDEO_ENABLED === "true" || env.LUMA_VIDEO_ALLOW_REMOTE === "true";
+  let lumaOutputHosts = [];
+  if (lumaRequested) {
+    if (env.LUMA_VIDEO_ENABLED !== "true" || env.LUMA_VIDEO_ALLOW_REMOTE !== "true" ||
+        !String(env.LUMA_AGENTS_API_KEY || "").trim()) {
+      throw new Error("Luma requires both explicit remote-execution gates and a server-side LUMA_AGENTS_API_KEY.");
+    }
+    lumaOutputHosts = String(env.LUMA_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+    if (lumaOutputHosts.length < 1 || lumaOutputHosts.length > 100 ||
+        lumaOutputHosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("Luma output ingestion requires an explicit bounded LUMA_OUTPUT_HOSTS allowlist.");
+    }
+  }
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
   let runwayOutputHosts = [];
   if (runwayRouterRequested) {
@@ -111,7 +124,7 @@ export function createNeonStagingProviderAdapters({
   });
   const outputIngestor = createPrivateVideoOutputIngestor({
     assets: privateAssets.assets,
-    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts])],
+    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts, ...lumaOutputHosts])],
     validateMedia,
     timeoutMs,
     maxBytesPerOutput,
