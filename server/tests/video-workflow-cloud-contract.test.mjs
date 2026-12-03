@@ -556,3 +556,16 @@ test("rejects Seedance draft enhancement targets other than 1080p",()=>{
   projectId:"project-1",requestId:"invalid-draft-master-tier",values:{prompt:"A cinematic product reveal"}
  }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
 });
+
+test("Runway Model Router accepts image and audio references saved directly from workflow node config",()=>{
+ const result=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{provider:"runway",model:"model-router",operation:"image-to-video",
+   durationSeconds:5,aspectRatio:"16:9",resolution:"provider_default",rightsConfirmed:true,
+   referenceImageAssetIds:["neon-image-1","neon-image-2"],referenceAudioAssetIds:["neon-audio-1"],audioMode:"reference"}},
+  projectId:"project-1",requestId:"router-reference-config",values:{prompt:"Animate this product with the supplied references"}
+ });
+ assert.equal(result.input.operation,"image-to-video");
+ assert.deepEqual(result.input.referenceAssetIds,["neon-image-1","neon-image-2"]);
+ assert.deepEqual(result.input.referenceAudioAssetIds,["neon-audio-1"]);
+ assert.equal(result.input.audioMode,"reference");
+});
