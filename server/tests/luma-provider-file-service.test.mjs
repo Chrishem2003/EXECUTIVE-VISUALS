@@ -129,10 +129,13 @@ test("Luma source-video edit and reframe resolve private project assets before p
  const editFixture=fixture();
  const edited=await editFixture.service.resolveInput({
   provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
-  sourceVideoAssetId:assetId,editStrength:"flex_2",rightsConfirmed:true
+  sourceVideoAssetId:assetId,editStrength:"flex_2",rightsConfirmed:true,
+  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[0]
  },{job:{owner_id:ownerId,project_id:projectId}});
  assert.deepEqual(edited.sourceVideo,{file_id:fileId});
- assert.equal(editFixture.calls.create,1);
+ assert.deepEqual(edited.editKeyframes,[{file_id:fileId}]);
+ assert.deepEqual(edited.editKeyframeIndexes,[0]);
+ assert.equal(editFixture.calls.create,2);
  const reframeFixture=fixture();
  const reframed=await reframeFixture.service.resolveInput({
   provider:"luma",model:"ray-3.2",operation:"reframe",durationSeconds:10,resolution:"540p",
