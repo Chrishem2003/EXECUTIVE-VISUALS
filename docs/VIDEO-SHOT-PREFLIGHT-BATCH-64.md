@@ -27,3 +27,7 @@ For each planned shot, preflight validates:
 ## Validation
 
 `npm run verify:video-shot-preflight` covers valid readiness, model and capability mismatches, disabled providers, unavailable pricing, malformed prompts and shot-count boundaries. The verification is included in the main build gate.
+
+## Neon shot-worker handoff — Batch 298
+
+The Neon provider-aware worker claims both `video.generate` and `video.generate.shot` only when the owner/project-scoped approval repository is composed. Shot jobs are hydrated from the immutable approved snapshot, not from mutable queue payload fields. The worker recomputes the canonical per-shot request hash, verifies the processing approval and budget ceiling, and supplies the exact approved provider/model/prompt and reserved amount to the provider executor. The isolated Neon staging worker explicitly composes the approval repository; readiness includes its schema check. Provider execution remains separately gated and is never triggered by approval registration or enqueue.
