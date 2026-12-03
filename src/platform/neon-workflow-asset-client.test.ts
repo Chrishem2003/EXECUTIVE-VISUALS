@@ -7,7 +7,7 @@ const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
 const file=new File(["private asset bytes"],"clip.txt",{type:"text/plain"});
 const signedHeaders="content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id";
-function makeSignedUploadUrl({host="br-test-branch.storage.c-2.us-east-2.aws.neon.tech",issuedAt=Date.now(),expires=300,signed=signedHeaders,pathAssetId=assetId,duplicateDate=false}={}:{
+function makeSignedUploadUrl({host="br-test-branch.storage.c-2.us-east-2.aws.neon.tech",issuedAt=Date.now(),expires=300,signed=signedHeaders,pathAssetId=assetId,duplicateDate=false}:{
  host?:string;issuedAt?:number;expires?:number;signed?:string;pathAssetId?:string;duplicateDate?:boolean
 }={}){
  const date=new Date(issuedAt).toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");
