@@ -3,7 +3,7 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const amount=value=>{
  const text=typeof value==="number"&&Number.isFinite(value)?value.toFixed(6):String(value??"").trim();
- if(!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,6})?$/.test(text))return null;
+ if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$/.test(text))return null;
  const [whole,fraction=""]=text.split(".");
  const micros=Number(whole)*1_000_000+Number((fraction+"000000").slice(0,6));
  return Number.isSafeInteger(micros)&&micros>0?micros/1_000_000:null;
