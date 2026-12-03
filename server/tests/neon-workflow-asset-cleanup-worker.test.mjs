@@ -30,7 +30,7 @@ test("claims cancelled upload, removes its exact private object and completes wi
 });
 
 test("retries storage failures without acknowledging cleanup completion",async()=>{
- const f=fixture({remove:Object.assign(new Error("private storage timeout"),{code:"STORAGE_TIMEOUT"})});
+ const f=fixture({remove:Object.assign(new Error("private storage timeout"),{code:"storage_timeout"})});
  const result=await f.worker.runCycle();
  assert.deepEqual(result,{claimed:true,finished:true,status:"retry_recorded",completed:0,retried:1});
  assert.deepEqual(f.calls[2],["retry",{assetId,workerId,leaseToken,errorCode:"STORAGE_TIMEOUT"}]);
