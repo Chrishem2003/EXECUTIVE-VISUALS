@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getVideoWorkflowOperationOptions, validateRunwayRouterVideoSourceInput } from "../../src/core/video-workflow-operations.mjs";
+import { getVideoWorkflowOperationOptions, validateRunwayRouterImageSourceInput, validateRunwayRouterVideoSourceInput, validateRunwayRouterAudioReferenceInput } from "../../src/core/video-workflow-operations.mjs";
 
 test("Seedance 2.5 exposes generation, video transformation and draft enhancement", () => {
   assert.deepEqual(getVideoWorkflowOperationOptions("runway", "seedance2_5").map(option => option.id), [
@@ -72,12 +72,40 @@ test("Runway Model Router video-to-video requires a private source and explicit 
   }), /Confirm rights/);
 });
 
-test("Runway Model Router video-to-video rejects incompatible image and keyframe references", () => {
+test("Runway Model Router video-to-video accepts bounded private image, video and audio references", () => {
   const base = { sourceVideoAssetId: "private-source-asset", rightsConfirmed: true };
-  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, startFrameAssetId: "first-frame" }), /cannot be combined/);
-  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, endFrameAssetId: "last-frame" }), /cannot be combined/);
-  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceImageAssetIds: ["image-ref"] }), /cannot be combined/);
-  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, keyframeIndexes: ["12"] }), /cannot be combined/);
+  assert.equal(validateRunwayRouterVideoSourceInput(base), "private-source-asset");
+  assert.equal(validateRunwayRouterVideoSourceInput({ ...base, referenceImageAssetIds: ["image-a","image-b"] }), "private-source-asset");
+  assert.equal(validateRunwayRouterVideoSourceInput({ ...base, referenceVideoAssetIds: ["video-ref"] }), "private-source-asset");
+  assert.equal(validateRunwayRouterVideoSourceInput({ ...base, referenceAudioAssetIds: ["audio-ref"], audioMode:"reference" }), "private-source-asset");
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, startFrameAssetId: "first-frame" }), /first\/last-frame/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, endFrameAssetId: "last-frame" }), /first\/last-frame/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceVideoAssetIds: ["video-ref","video-ref-2"] }), /no more than 1/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceAudioAssetIds: ["audio-ref"] }), /requires reference audio mode/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceAudioAssetIds: ["audio-ref"], audioMode:"reference" }), /rights/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceImageAssetIds: ["private-source-asset"] }), /more than one source\/reference role/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, keyframeIndexes: ["12"] }), /first\/last-frame/);
+});
+
+test("Runway Model Router image-to-video accepts first-frame or bounded reference images", () => {
+  assert.deepEqual(validateRunwayRouterImageSourceInput({
+    startFrameAssetId:"first-frame",referenceImageAssetIds:["ref-one","ref-two"],rightsConfirmed:true
+  }),{startFrameAssetId:"first-frame",referenceImageAssetIds:["ref-one","ref-two"],audioMode:"provider_default",referenceAudioAssetIds:[]});
+  assert.deepEqual(validateRunwayRouterImageSourceInput({
+    referenceImageAssetIds:["ref-one"],rightsConfirmed:true
+  }),{startFrameAssetId:"",referenceImageAssetIds:["ref-one"],audioMode:"provider_default",referenceAudioAssetIds:[]});
+  assert.throws(()=>validateRunwayRouterImageSourceInput({rightsConfirmed:true}),/first-frame image or at least one/);
+  assert.throws(()=>validateRunwayRouterImageSourceInput({startFrameAssetId:"first",referenceImageAssetIds:["first"],rightsConfirmed:true}),/cannot also be/);
+  assert.throws(()=>validateRunwayRouterImageSourceInput({startFrameAssetId:"first",referenceImageAssetIds:["a","b","c","d"],rightsConfirmed:true}),/limited to four/);
+  assert.throws(()=>validateRunwayRouterImageSourceInput({referenceImageAssetIds:["ref"],rightsConfirmed:false}),/Confirm rights/);
+});
+
+test("Runway Router reference audio requires one asset and explicit reference mode",()=>{
+  assert.deepEqual(validateRunwayRouterAudioReferenceInput({referenceAudioAssetIds:["audio"],audioMode:"reference"}),
+    {audioMode:"reference",referenceAudioAssetIds:["audio"]});
+  assert.deepEqual(validateRunwayRouterAudioReferenceInput(),{audioMode:"provider_default",referenceAudioAssetIds:[]});
+  assert.throws(()=>validateRunwayRouterAudioReferenceInput({audioMode:"reference"}),/requires exactly one/);
+  assert.throws(()=>validateRunwayRouterAudioReferenceInput({referenceAudioAssetIds:["audio"]}),/requires reference audio mode/);
 });
 
 test("workflow editor delegates Runway Router source-video validation to the tested core contract", () => {
