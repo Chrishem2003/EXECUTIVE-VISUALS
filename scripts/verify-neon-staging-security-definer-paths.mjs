@@ -20,15 +20,16 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         FROM pg_roles
         WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login')
       ),
-      role_memberships(runtime_role_oid, member_role_oid, can_inherit, can_set) AS (
-        SELECT oid, oid, true, true FROM runtime_roles
+      role_memberships(runtime_role_oid, member_role_oid, can_inherit, can_set, can_admin) AS (
+        SELECT oid, oid, true, true, true FROM runtime_roles
         UNION
         SELECT memberships.runtime_role_oid, grants.roleid,
           memberships.can_inherit AND grants.inherit_option,
-          memberships.can_set AND grants.set_option
+          memberships.can_set AND grants.set_option,
+          memberships.can_admin
         FROM role_memberships memberships
         JOIN pg_auth_members grants ON grants.member = memberships.member_role_oid
-        WHERE memberships.can_inherit OR memberships.can_set
+        WHERE memberships.can_admin OR memberships.can_inherit OR memberships.can_set
       )
       SELECT
         (SELECT count(*)::integer FROM privileged) AS routine_count,
@@ -61,7 +62,7 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
             ON grants.member = memberships.member_role_oid
            AND grants.admin_option
           JOIN pg_roles target ON target.oid = grants.roleid
-          WHERE memberships.can_set
+          WHERE memberships.can_admin
             AND (
               target.rolname = 'executive_visuals_owner'
               OR target.rolsuper
