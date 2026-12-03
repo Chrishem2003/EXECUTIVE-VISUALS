@@ -17,7 +17,8 @@ function validateSnapshot({snapshot,snapshotHash,nodes}={}){
   if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500){
     throw fail("Workflow execution requires 1–500 initial node checkpoints.","WORKFLOW_NODES_INVALID");
   }
-  const expectedIds=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:snapshot.nodes.map(node=>node?.id);
+  const expectedIds=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:
+    Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:snapshot.nodes.map(node=>node?.id);
   const graphIds=new Set(expectedIds.filter(id=>typeof id==="string"));
   const nodeIds=new Set();
   for(const node of nodes){
