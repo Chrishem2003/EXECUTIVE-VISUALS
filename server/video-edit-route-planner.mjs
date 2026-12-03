@@ -94,8 +94,8 @@ export function planVideoEditRoutes({
     continue;
    }
    const benchmark=benchmarkReport.summaries.find(item=>
-    item.provider===provider.id&&item.model===model.id&&item.taskType==="video-edit"&&
-    item.resolution===resolution&&item.durationSeconds===sourceDurationSeconds
+    item.provider===provider.id&&item.model===model.id&&item.modelVersion===model.constraints?.benchmarkVersion&&
+    item.taskType==="video-edit"&&item.resolution===resolution&&item.durationSeconds===sourceDurationSeconds
    )||null;
    if(optimizeFor==="quality"&&benchmark?.qualityVerified!==true){
     benchmarkRejectedCount++;
