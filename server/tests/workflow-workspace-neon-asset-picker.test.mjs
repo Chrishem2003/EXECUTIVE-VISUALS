@@ -19,7 +19,9 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes("state.workflowAssets.filter"));
  assert.ok(source.includes("config.assetId=sourceAssetId"));
  assert.ok(source.includes("selectedAsset.projectId!==state.graph.projectId"));
- assert.ok(source.includes("const providerAssets=routerRunway?Array.from(new Map([...state.assets,...state.workflowAssets]"));
+ assert.ok(source.includes("const providerAssets=Array.from(new Map([...state.assets,...state.workflowAssets]"));
+ assert.ok(source.includes('data-neon-asset="true"'));
+ assert.ok(source.includes("option.disabled=!routerRunway"));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"))'));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"))'));
  assert.ok(source.includes('assetSourceLabel(asset)'));
