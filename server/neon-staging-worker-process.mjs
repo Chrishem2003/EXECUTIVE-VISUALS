@@ -37,6 +37,9 @@ export async function startNeonStagingWorkerProcess({
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging worker requires the explicitly enabled staging runtime.");
   }
+  if (env.NEON_WORKFLOW_ASSET_MEDIA_WORKER_ENABLED === "true" && env.NEON_WORKFLOW_ASSET_CLEANUP_WORKER_ENABLED !== "true") {
+    throw new Error("Neon workflow asset media processing requires the durable asset cleanup worker to be enabled on the same isolated worker service.");
+  }
 
   const workerCredentials = {
     databaseUrl: String(env.NEON_WORKER_DATABASE_URL || "").trim(),
@@ -123,7 +126,14 @@ export async function startNeonStagingWorkerProcess({
         recoveryIntervalMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_INTERVAL_MS"),
         recoveryLimit: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT")
       }
-    });
+,
+      workflowAssetMediaWorkerId:randomUUID(),
+      workflowAssetMediaWorkerProcessOptions: {
+        idlePollMs: boundedInteger(env.NEON_WORKFLOW_ASSET_MEDIA_IDLE_POLL_MS, 1500, 100, 60000, "NEON_WORKFLOW_ASSET_MEDIA_IDLE_POLL_MS"),
+        activePollMs: boundedInteger(env.NEON_WORKFLOW_ASSET_MEDIA_ACTIVE_POLL_MS, 250, 50, 10000, "NEON_WORKFLOW_ASSET_MEDIA_ACTIVE_POLL_MS"),
+        recoveryIntervalMs: boundedInteger(env.NEON_WORKFLOW_ASSET_MEDIA_RECOVERY_INTERVAL_MS, 30000, 1000, 86400000, "NEON_WORKFLOW_ASSET_MEDIA_RECOVERY_INTERVAL_MS"),
+        recoveryLimit: boundedInteger(env.NEON_WORKFLOW_ASSET_MEDIA_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKFLOW_ASSET_MEDIA_RECOVERY_LIMIT")
+      }    });
     const readiness = await runtime.checkReadiness();
     if (readiness?.workerReady !== true || readiness?.storage?.ready !== true) {
       throw new Error("Neon staging worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
@@ -142,6 +152,17 @@ export async function startNeonStagingWorkerProcess({
       assetCleanupStarted = await runtime.startWorkflowAssetCleanupWorker();
       if (assetCleanupStarted?.started !== true && assetCleanupStarted?.reason !== "already_running") {
         throw new Error("Neon workflow asset cleanup worker process did not confirm startup.");
+      }
+    }
+    let assetMediaStarted = null;
+    if (env.NEON_WORKFLOW_ASSET_MEDIA_WORKER_ENABLED === "true") {
+      if (readiness.workflowExecution?.assetMediaWorkerReady !== true ||
+          typeof runtime.startWorkflowAssetMediaWorker !== "function") {
+        throw new Error("Neon workflow asset media startup blocked: media queue/publication RPCs, worker-only privileges, cleanup worker and private storage are not ready.");
+      }
+      assetMediaStarted = await runtime.startWorkflowAssetMediaWorker();
+      if (assetMediaStarted?.started !== true && assetMediaStarted?.reason !== "already_running") {
+        throw new Error("Neon workflow asset media worker process did not confirm startup.");
       }
     }
     if (env.NEON_WORKFLOW_WORKER_ENABLED === "true") {
@@ -178,7 +199,8 @@ export async function startNeonStagingWorkerProcess({
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
       workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
       workflowWorker: workflowStarted ? "started" : "disabled",
-      workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled"
+      workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled",
+      workflowAssetMediaWorker: assetMediaStarted ? "started" : "disabled"
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {
