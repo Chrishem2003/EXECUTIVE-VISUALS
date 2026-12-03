@@ -14,6 +14,5 @@ test("revokes direct asset table reads from both runtime roles", () => {
 });
 
 test("keeps owner/project-scoped RPCs as the supported access path", () => {
-  assert.match(sql, /SECURITY DEFINER/i) === false;
-  assert.doesNotMatch(sql, /DROP FUNCTION|REVOKE EXECUTE/i);
+  assert.doesNotMatch(sql, /CREATE OR REPLACE FUNCTION|DROP FUNCTION|REVOKE EXECUTE/i);
 });
