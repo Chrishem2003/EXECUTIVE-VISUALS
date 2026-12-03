@@ -124,7 +124,7 @@ export function createLumaProviderFileService({
   const key=attemptKey(identity);
   const attempt=await repository.createAttempt({...identity,attemptKey:key,filename:safeFilename(asset.name)});
   if(attempt.state==="COMPLETED"){
-   const saved=await repository.getFileByAsset({assetId,ownerId,purpose});
+   const saved=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
    if(saved?.state==="READY"&&saved.sha256===asset.sha256){
     const remote=await adapter.getFile(saved.provider_file_id);
     if(remote.state==="ready")return Object.freeze({fileId:saved.provider_file_id,state:"ready",assetId,purpose});
@@ -243,8 +243,8 @@ export function createLumaProviderFileService({
   return resolved;
  }
 
- async function deleteAsset({ownerId,assetId,purpose="input"}={}){
-  const record=await repository.getFileByAsset({ownerId,projectId:record.project_id||null,assetId,purpose});
+ async function deleteAsset({ownerId,projectId=null,assetId,purpose="input"}={}){
+  const record=await repository.getFileByAsset({ownerId,projectId,assetId,purpose});
   if(!record)return {deleted:false,reason:"not_found"};
   if(record.state==="DELETED")return {deleted:true,fileId:record.provider_file_id};
   await adapter.deleteFile(record.provider_file_id);
