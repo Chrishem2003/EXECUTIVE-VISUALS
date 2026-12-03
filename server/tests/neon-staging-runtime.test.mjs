@@ -7,6 +7,17 @@ const env = {
   NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
+const stagingOrigin = "https://staging.example.test";
+function acceptanceReceipt({conditionalPutVerified=true}={}) {
+ return JSON.stringify({
+  schemaVersion:1,provider:"neon-object-storage",privacy:"private",
+  endpoint:"https://private.example",bucket:"executive-visuals-media",
+  corsOrigin:stagingOrigin,verifiedAt:new Date().toISOString(),
+  corsPreflightVerified:true,signedUploadVerified:true,conditionalPutVerified,
+  anonymousReadDenied:true,authenticatedReadVerified:true,
+  presignedDownloadVerified:true,checksumVerified:true,cleanupVerified:true
+ });
+}
 
 test("composes private workflow asset upload, verification, registration and download lifecycle",async()=>{
  const assetId="323e4567-e89b-42d3-a456-426614174000";
@@ -25,14 +36,15 @@ test("composes private workflow asset upload, verification, registration and dow
    mediaType:"video/mp4",byteSize:12,sha256:"a".repeat(64),state:"ready"}}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const storage={bucket:"executive-visuals-media",
+ const storage={endpoint:"https://private.example",bucket:"executive-visuals-media",
   async checkReadiness(){return{ready:true,storage:"private"};},
   async createSignedUploadUrl(path,type,ttl){calls.push(["put-url",path,type,ttl]);return"https://private.example/"+path+"?sig=put";},
   async createSignedUrl(path,ttl){calls.push(["get-url",path,ttl]);return"https://private.example/"+path+"?sig=get";},
   async verifyObject(path,options){calls.push(["verify",path,options]);return{path};},
   async remove(path){calls.push(["remove",path]);return true;}
  };
- const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_ASSET_CORS_VERIFIED:"true",NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED:"true"},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const runtime=await createNeonStagingRuntime({env:{...env,NEON_STORAGE_CORS_ORIGIN:stagingOrigin,
+  NEON_WORKFLOW_ASSET_ACCEPTANCE_RECEIPT:acceptanceReceipt()},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.assetUploadConfigured,true);
  assert.equal(status.workflowExecution.assetUploadReady,true);
@@ -59,14 +71,17 @@ test("does not report browser asset upload ready until the bucket CORS policy is
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
+ const storage={endpoint:"https://private.example",bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
   async createSignedUploadUrl(){return"https://private.example/upload";},async createSignedUrl(){return"https://private.example/download";},
   async verifyObject(){return{};},async remove(){return true;}};
- const runtime=await createNeonStagingRuntime({env,pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const runtime=await createNeonStagingRuntime({env:{...env,
+  NEON_WORKFLOW_ASSET_CORS_VERIFIED:"true",
+  NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED:"true"},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.assetUploadConfigured,true);
  assert.equal(status.workflowExecution.assetUploadReady,false);
  assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED");
+ assert.equal(status.workflowExecution.assetAcceptance.reason,"WORKFLOW_ASSET_ACCEPTANCE_RECEIPT_MISSING");
  assert.equal(status.workflowExecution.assetDownloadReady,false);
  await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
   projectId:"223e4567-e89b-42d3-a456-426614174000",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12}),
@@ -86,11 +101,14 @@ test("keeps asset upload readiness blocked until hosted conditional PUT semantic
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
+ const storage={endpoint:"https://private.example",bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
   async createSignedUploadUrl(){return"https://private.example/upload";},async createSignedUrl(){return"https://private.example/download";},
   async verifyObject(){return{};},async remove(){return true;}};
- const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_ASSET_CORS_VERIFIED:"true"},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const runtime=await createNeonStagingRuntime({env:{...env,NEON_STORAGE_CORS_ORIGIN:stagingOrigin,
+  NEON_WORKFLOW_ASSET_ACCEPTANCE_RECEIPT:acceptanceReceipt({conditionalPutVerified:false})},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
  const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.assetAcceptance.valid,true);
+ assert.equal(status.workflowExecution.assetDownloadReady,true);
  assert.equal(status.workflowExecution.assetUploadReady,false);
  assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_CONDITIONAL_PUT_NOT_VERIFIED");
  await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",

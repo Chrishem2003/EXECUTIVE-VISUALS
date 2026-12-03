@@ -17,6 +17,7 @@ import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflo
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
+import { validateNeonWorkflowAssetAcceptanceReceipt } from "./neon-workflow-asset-acceptance-receipt.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
@@ -55,8 +56,7 @@ export async function createNeonStagingRuntime({
   workflowProviderEvidenceResolver = null,
   workflowAssetUploadUrlTtlSeconds = 300,
   workflowAssetDownloadUrlTtlSeconds = 300,
-  workflowAssetBrowserCorsVerified = env.NEON_WORKFLOW_ASSET_CORS_VERIFIED === "true",
-  workflowAssetConditionalPutVerified = env.NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED === "true",
+  workflowAssetAcceptanceReceipt = env.NEON_WORKFLOW_ASSET_ACCEPTANCE_RECEIPT || null,
   workflowWorkerProcessOptions = {},
   workflowAssetCleanupWorkerProcessOptions = {}
 } = {}) {
@@ -99,6 +99,14 @@ export async function createNeonStagingRuntime({
     if (storage && typeof storage.bucket === "string" && storage.bucket !== "executive-visuals-media") {
       throw new Error("Neon staging runtime requires the canonical executive-visuals-media bucket until asset metadata and cleanup contracts support configurable buckets.");
     }
+    const workflowAssetAcceptance = validateNeonWorkflowAssetAcceptanceReceipt({
+      value: workflowAssetAcceptanceReceipt,
+      endpoint: storage?.endpoint,
+      bucket: storage?.bucket,
+      corsOrigin: env.NEON_STORAGE_CORS_ORIGIN
+    });
+    const workflowAssetBrowserCorsVerified = workflowAssetAcceptance.corsPreflightVerified;
+    const workflowAssetConditionalPutVerified = workflowAssetAcceptance.conditionalPutVerified;
     const queue = createNeonPostgresQueue({ pool });
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
@@ -267,6 +275,7 @@ export async function createNeonStagingRuntime({
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
           assetUploadConfigured: Boolean(workflowAssetUploads),
+          assetAcceptance: workflowAssetAcceptance,
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
           assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
             : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"

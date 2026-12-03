@@ -1,5 +1,22 @@
 # Neon staging integration — guarded bootstrap
 
+## Current live state — read-only verification (3 December 2026)
+
+The connected isolated staging project was rechecked using read-only Neon account and catalog queries:
+
+- Project: **Executive-Visuals-Staging-Isolated** (`hidden-boat-85273783`), Free plan, PostgreSQL 18, AWS `us-east-2`.
+- Branch: **staging** (`br-rapid-cherry-bemy096c`), Ready and default. The branch is currently not protected; no protection setting was changed.
+- Database: `executive_visuals`.
+- Object Storage: enabled at the branch-specific endpoint; canonical bucket `executive-visuals-media` exists and is private.
+- Storage credentials with `storage:read` and `storage:write` scopes exist; no credential secret was read or returned.
+- The legacy application migration ledger `executive_visuals.schema_migrations` records migrations `0001`–`0013`. Each recorded Git blob SHA was compared with the corresponding repository migration file and all 13 matched exactly.
+- Repository migrations `0014`–`0023` remain pending on this branch. In particular, durable workflow execution, asset registry, upload intent, cleanup worker and asset-library list schema are not yet present.
+
+**Important migration-runner compatibility finding:** the current repository runner records history in `executive_visuals_meta.schema_migrations`, while this staging database has the older `executive_visuals.schema_migrations` ledger. Batch 268 adds a guarded adoption step that imports legacy history only when it is a contiguous prefix and every stored Git blob SHA exactly matches the checked-out migration source. It refuses missing files, checksum drift, invalid timestamps, non-prefix histories and conflicts with the canonical checksum ledger. This prevents the runner from blindly replaying migrations already applied to staging.
+
+No migration was applied, no database row was changed, no bucket or credential was created, rotated or revoked, and no Render or production setting was changed during this inspection. The pending migrations still require a separately approved staging-only migration window after the code and migration plan are reviewed.
+
+
 ## Current isolated staging project (28 November 2026)
 
 The active isolated project is **Executive-Visuals-Staging-Isolated**:

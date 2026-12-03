@@ -1,4 +1,5 @@
 import { apiRequest } from "../core/api";
+import { uploadNeonWorkflowFile, getNeonWorkflowAssetDownload } from "./neon-workflow-asset-client";
 import { createEmptyWorkflow, planWorkflowExecution, validateWorkflow, type MediaPortType, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind, type WorkflowPort } from "../core/workflow";
 import { createTranscriptionCaptionWorkflow, createVideoCaptionLocalizationWorkflow } from "../core/workflow-templates";
 import { getVideoWorkflowModelOptions, isVideoWorkflowModelReleaseBlocked } from "../core/video-workflow-model-policy.mjs";
@@ -11,8 +12,8 @@ type WorkflowRunSummary={id:string;status:string;created_at?:string;updated_at?:
 type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null};
 type WorkflowRunNode={node_id:string;status:string;error?:{code?:string;message?:string}|null;output?:{videoQuote?:{quoteId:string;requestId:string;requestHash:string;provider?:string;model?:string;operation?:string;routedProvider?:string;routedModel:string;configId?:string;estimatedCredits?:number;estimatedAmount:number;currency:string;pricingSource?:string;pricingUrl?:string;expiresAt:string;paidExecutionEnabled:boolean;cloudNode:WorkflowNode;cloudValues:Record<string,unknown>};cloudJobId?:string;status?:string;quoteId?:string;approvedMaxAmount?:number;actualAmount?:number;currency?:string;assetId?:string;asset?:string;video?:string;assetIds?:string[];provider?:string;model?:string;mimeType?:string;cloudAssetIds?:string[];assetProvenance?:Array<{assetId:string;status:string;present:boolean|null;valid:boolean;trusted:boolean;validationState:string|null;findings:string[]}>;durationSeconds?:number;transcript?:string;segments?:Array<{start:number;end:number;text:string}>;words?:Array<{start:number;end:number;word:string}>;wordCount?:number;wordLevel?:boolean;language?:string;duration?:number;subtitleAssetId?:string;cueCount?:number;sha256?:string}|null};
 type VideoCostEstimate={available:boolean;estimated:boolean;reason?:string;provider?:string;model?:string;currency?:string;amount?:number;billableSeconds?:number;breakdown?:{video:number;audio:number;references:number;minimumApplied:number};pricing?:{sourceUrl:string;observedAt:string;expiresAt:string};disclaimer?:string};
-const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[];workflowAssets:WorkflowAsset[];workflowAssetError:string}={
- graph:null,workflows:[],serverRevision:0,status:"loading",message:"Loading workflow canvas…",selectedNode:"",plan:"",latestRunId:"",runStatus:"",runNodes:[],workflowRuns:[],costEstimate:null,assets:[],workflowAssets:[],workflowAssetError:""
+const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[];workflowAssets:WorkflowAsset[];workflowAssetError:string;workflowUploadBusy:boolean;workflowUploadProgress:number;workflowUploadFileName:string;workflowUploadController:AbortController|null}={
+ graph:null,workflows:[],serverRevision:0,status:"loading",message:"Loading workflow canvas…",selectedNode:"",plan:"",latestRunId:"",runStatus:"",runNodes:[],workflowRuns:[],costEstimate:null,assets:[],workflowAssets:[],workflowAssetError:"",workflowUploadBusy:false,workflowUploadProgress:0,workflowUploadFileName:"",workflowUploadController:null
 };
 const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const port=(id:string,type:MediaPortType,required=false,multiple=false):WorkflowPort=>({id,label:id,type,required,multiple});
@@ -89,10 +90,14 @@ function renderUploadAssetField(selected:WorkflowNode){
  const selectedId=String(selected.config.assetId||"");
  const picker=allowed.length
   ?'<label>Choose from this project\'s verified Neon library<select name="workflowAssetPicker"><option value="">Select a private asset…</option>'+allowed.map(asset=>'<option value="'+esc(asset.id)+'" '+(asset.id===selectedId?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+(asset.size/1024/1024).toFixed(2)+' MiB</option>').join("")+'</select></label>'
-  :'<p class="wf-asset-library-empty">'+(state.workflowAssetError?esc(state.workflowAssetError):"No compatible verified Neon assets are available in this project yet. Upload one in Asset Library first.")+'</p>';
+  :'<p class="wf-asset-library-empty">'+(state.workflowAssetError?esc(state.workflowAssetError):"No compatible verified Neon assets are available yet. Upload a file below to add it to this project's private library.")+'</p>';
  const placeholder=isVideoSource?"Private video asset ID":isAudioSource?"Private audio asset ID":"Private workflow asset ID";
  const guidance=isVideoSource?"The video is verified in the private Neon registry before audio extraction.":isAudioSource?"The audio is verified in the private Neon registry before transcription.":"The server rechecks owner, project, ready state, object integrity and media type before using this reference.";
- return '<section class="wf-private-asset-picker"><b>'+label+'</b>'+picker+'<label>Or enter an existing private asset ID<input name="sourceAssetId" value="'+esc(selectedId)+'" maxlength="160" placeholder="'+placeholder+'"></label><p>'+guidance+'</p></section>';
+ const assetRows=allowed.map(asset=>'<div class="wf-private-asset-row"><span>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+(asset.size/1024/1024).toFixed(2)+' MiB</span><button type="button" class="secondary" data-wf-action="download-workflow-asset" data-wf-asset-id="'+esc(asset.id)+'">Open private file</button></div>').join("");
+ const uploadPanel=state.graph?.projectId
+  ?'<div class="wf-neon-upload"><label>Upload a new private asset<input type="file" name="workflowAssetFile" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-matroska,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,application/pdf,text/plain,text/vtt,application/json" '+(state.workflowUploadBusy?"disabled":"")+'></label><button type="button" class="secondary" data-wf-action="upload-workflow-asset" '+(state.workflowUploadBusy?"disabled":"")+'>Upload to this project\'s private library</button>'+(state.workflowUploadBusy?'<div class="wf-upload-progress" role="status"><progress id="wf-asset-upload-progress" max="100" value="'+state.workflowUploadProgress+'"></progress><span id="wf-asset-upload-progress-label">'+Math.round(state.workflowUploadProgress)+'% · '+esc(state.workflowUploadFileName)+'</span><button type="button" class="secondary" data-wf-action="cancel-workflow-asset-upload">Cancel upload</button></div>':"")+'</div>'
+  :'<p class="wf-asset-library-empty">Save this workflow into a project before uploading private assets.</p>';
+ return '<section class="wf-private-asset-picker"><b>'+label+'</b>'+picker+assetRows+'<label>Or enter an existing private asset ID<input name="sourceAssetId" value="'+esc(selectedId)+'" maxlength="160" placeholder="'+placeholder+'"></label><p>'+guidance+'</p>'+uploadPanel+'</section>';
 }
 async function loadWorkflowAssetLibrary(projectId:string,isCurrent:()=>boolean=()=>true){
  state.workflowAssets=[];state.workflowAssetError="";
@@ -306,6 +311,70 @@ export async function refreshWorkflowWorkspace(message=""){
 
 function paint(){const root=document.querySelector<HTMLElement>("#workflow-workspace");if(root)root.outerHTML=renderWorkflowWorkspace();}
 async function action(actionName:string,actionElement?:HTMLElement){
+ if(actionName==="download-workflow-asset"){
+  const projectId=String(state.graph?.projectId||"");
+  const assetId=String(actionElement?.dataset.wfAssetId||"");
+  const asset=state.workflowAssets.find(value=>value.id===assetId);
+  if(!projectId||!asset||asset.projectId!==projectId){
+   state.message="The selected private asset is not available in the current project.";paint();return;
+  }
+  const popup=window.open("about:blank","_blank");
+  if(!popup){state.message="Allow pop-ups to open a private asset download.";paint();return;}
+  popup.document.title="Preparing private asset…";
+  popup.document.body.textContent="Verifying your project access and preparing a short-lived private download link…";
+  try{
+   const intent=await getNeonWorkflowAssetDownload({projectId,assetId});
+   if(popup.closed){state.message="The private download window was closed before the file could be opened.";paint();return;}
+   popup.opener=null;
+   popup.location.replace(intent.downloadUrl);
+   state.message="Opened a short-lived private download for "+asset.name+".";
+  }catch(error){
+   if(!popup.closed)popup.close();
+   state.message=error instanceof Error?error.message:"The private asset download could not be prepared.";
+  }
+  paint();return;
+ }
+ if(actionName==="upload-workflow-asset"){
+  const projectId=String(state.graph?.projectId||"");
+  const input=document.querySelector<HTMLInputElement>('#wf-config-form [name="workflowAssetFile"]');
+  const file=input?.files?.[0];
+  if(!projectId){state.message="Save this workflow into a project before uploading private assets.";paint();return;}
+  if(!file){state.message="Choose a file before starting the private upload.";paint();return;}
+  if(state.workflowUploadBusy)return;
+  if(file.size<1||file.size>262144000){state.message="Choose a non-empty file no larger than 250 MiB.";paint();return;}
+  const supported=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","video/x-matroska","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","application/pdf","text/plain","text/vtt","application/json"]);
+  if(!supported.has(file.type.toLowerCase())){state.message="This file type is not supported by the private Neon asset library.";paint();return;}
+  const controller=new AbortController();
+  state.workflowUploadBusy=true;state.workflowUploadProgress=0;state.workflowUploadFileName=file.name;state.workflowUploadController=controller;
+  state.message="Preparing a private upload reservation for "+file.name+"…";paint();
+  try{
+   const result=await uploadNeonWorkflowFile({file,projectId,signal:controller.signal,onProgress:(uploaded,total)=>{
+    state.workflowUploadProgress=total>0?Math.min(100,uploaded/total*100):0;
+    const progress=document.querySelector<HTMLProgressElement>("#wf-asset-upload-progress");
+    if(progress)progress.value=state.workflowUploadProgress;
+    const label=document.querySelector<HTMLElement>("#wf-asset-upload-progress-label");
+    if(label)label.textContent=Math.round(state.workflowUploadProgress)+"% · "+file.name;
+   }});
+   if(state.graph?.projectId===projectId)await loadWorkflowAssetLibrary(projectId);
+   state.message="Private asset uploaded and verified in the Neon project library (asset "+result.assetId+"). Select it from the verified asset picker and apply the node configuration.";
+  }catch(error){
+   const failure=error as Error&{code?:string};
+   state.message=failure.name==="AbortError"
+    ?"Upload cancelled. The server was asked to cancel the reservation and clean up any partial object."
+    :failure.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"
+     ?"Private asset uploads are blocked until isolated Neon staging storage acceptance and readiness checks pass."
+     :failure.code==="WORKFLOW_ASSET_STORAGE_PUT_FAILED"
+      ?"The browser could not complete the Neon upload. Check exact-origin bucket CORS and the staging storage endpoint; the reservation was cancelled and cleanup requested."
+      :failure.message||"Private asset upload failed. Refresh the project library before retrying.";
+  }finally{
+   state.workflowUploadBusy=false;state.workflowUploadProgress=0;state.workflowUploadFileName="";state.workflowUploadController=null;paint();
+  }
+  return;
+ }
+ if(actionName==="cancel-workflow-asset-upload"){
+  state.message="Cancelling the private asset upload and requesting durable cleanup…";
+  state.workflowUploadController?.abort();paint();return;
+ }
  if(actionName==="new"){await createNew();return;}
  if(actionName==="template-transcription"){
   if(!state.graph)return;

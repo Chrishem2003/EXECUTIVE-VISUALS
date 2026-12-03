@@ -23,6 +23,70 @@ function migrationVersion(filename) {
   return match ? Number(match[1]) : null;
 }
 
+function gitBlobSha(source) {
+  return createHash("sha1")
+    .update(Buffer.from("blob " + Buffer.byteLength(source) + String.fromCharCode(0), "utf8"))
+    .update(source)
+    .digest("hex");
+}
+
+async function adoptLegacyMigrationLedger({ client, files, migrationSources, logger }) {
+  const exists = await client.query("select to_regclass('executive_visuals.schema_migrations') as legacy_table");
+  if (!exists.rows?.[0]?.legacy_table) return 0;
+
+  let legacy;
+  try {
+    legacy = await client.query(
+      "select migration_name, source_git_blob_sha, applied_at from executive_visuals.schema_migrations order by migration_name"
+    );
+  } catch (error) {
+    throw new Error("Legacy Neon migration ledger exists but cannot be read safely; refusing to reapply migration history.", { cause: error });
+  }
+
+  const filesByName = new Map(files.map(file => [file.name, file]));
+  let expectedVersion = 1;
+  let adopted = 0;
+  for (const row of legacy.rows || []) {
+    const filename = String(row.migration_name || "");
+    const version = migrationVersion(filename);
+    if (version !== expectedVersion) {
+      throw new Error("Legacy Neon migration ledger is not a contiguous applied prefix; refusing to guess which migrations ran.");
+    }
+    const file = filesByName.get(filename);
+    const source = migrationSources.get(filename);
+    if (!file || !source) {
+      throw new Error("Legacy Neon migration ledger references a migration missing from this repository: " + filename);
+    }
+    if (typeof row.source_git_blob_sha !== "string" || row.source_git_blob_sha !== source.gitBlobSha) {
+      throw new Error("Legacy migration " + filename + " Git blob checksum mismatch; refusing to adopt or reapply it.");
+    }
+    const appliedAt = new Date(row.applied_at);
+    if (!Number.isFinite(appliedAt.getTime())) {
+      throw new Error("Legacy migration " + filename + " has an invalid applied_at timestamp; refusing to adopt it.");
+    }
+
+    const existing = await client.query(
+      "select filename, checksum_sha256 from executive_visuals_meta.schema_migrations where version=$1",
+      [version]
+    );
+    if (existing.rows.length) {
+      const current = existing.rows[0];
+      if (current.filename !== filename || current.checksum_sha256 !== source.checksum) {
+        throw new Error("Applied migration " + version + " checksum mismatch; refusing to continue.");
+      }
+    } else {
+      await client.query(
+        "insert into executive_visuals_meta.schema_migrations(version,filename,checksum_sha256,applied_at) values($1,$2,$3,$4)",
+        [version, filename, source.checksum, appliedAt]
+      );
+    }
+    adopted += 1;
+    expectedVersion += 1;
+    logger("Adopted verified legacy migration " + filename);
+  }
+  return adopted;
+}
+
 export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {} }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
   const files = (await readdir(migrationsDir))
@@ -34,6 +98,16 @@ export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRAT
     if (files[i].version !== files[i - 1].version + 1) {
       throw new Error(`Migration sequence gap between ${files[i - 1].name} and ${files[i].name}.`);
     }
+  }
+
+  const migrationSources = new Map();
+  for (const file of files) {
+    const source = await readFile(join(migrationsDir, file.name), "utf8");
+    migrationSources.set(file.name, {
+      source,
+      checksum: createHash("sha256").update(source).digest("hex"),
+      gitBlobSha: gitBlobSha(source)
+    });
   }
 
   const client = await pool.connect();
@@ -49,10 +123,11 @@ export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRAT
       applied_at timestamptz not null default clock_timestamp()
     )`);
 
+    await adoptLegacyMigrationLedger({ client, files, migrationSources, logger });
+
     const applied = [];
     for (const file of files) {
-      const source = await readFile(join(migrationsDir, file.name), "utf8");
-      const checksum = createHash("sha256").update(source).digest("hex");
+      const { source, checksum } = migrationSources.get(file.name);
       const existing = await client.query(
         "select filename, checksum_sha256 from executive_visuals_meta.schema_migrations where version=$1",
         [file.version]
