@@ -17,6 +17,7 @@ import { createLumaWorkflowQuoteAdapter } from "./luma-workflow-quote-adapter.mj
 import { createCloudReviewRepository } from "./cloud-reviews.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
+import { buildRevisionImpactGraph } from "../src/core/revision-impact-graph.ts";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
@@ -84,6 +85,42 @@ function workflowProviderLaunchConfigured(env={},request) {
  if(request?.provider==="runway"&&request.model==="model-router")return runwayRouterLaunchConfigured(env);
  if(request?.provider==="runway"&&DIRECT_RUNWAY_WORKFLOW_MODELS.has(request.model))return directRunwayLaunchConfigured(env,request.model);
  return false;
+}
+
+
+const MAX_REVISION_IMPACT_CLIPS=450;
+async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
+ const tracks=timeline?.timeline?.tracks||[],clips=tracks.flatMap(track=>(track?.clips||[]).map(clip=>({track,clip})));
+ if(clips.length>MAX_REVISION_IMPACT_CLIPS)throw Object.assign(new Error("Revision impact preview supports at most 450 timeline clips per request."),{code:"REVISION_GRAPH_TOO_LARGE"});
+ const nodes=[],assetIds=new Set(),clipIds=new Set(),timelineClipIds=[];
+ for(const {track,clip} of clips){
+  const clipId=typeof clip?.id==="string"?clip.id.trim():"";
+  if(!clipId||clipId.length>120||clipIds.has(clipId))throw Object.assign(new Error("Timeline clip IDs must be unique and bounded before revision planning."),{code:"REVISION_TIMELINE_INVALID"});
+  clipIds.add(clipId);
+  const assetId=typeof clip.assetId==="string"?clip.assetId.trim():"";
+  if(!assetId)throw Object.assign(new Error("Every revision target clip must reference a source asset."),{code:"REVISION_TIMELINE_INVALID"});
+  const assetNodeId="asset:"+assetId;
+  if(!assetIds.has(assetId)){
+   const asset=await assets.get({ownerId,assetId});
+   if(!asset||asset.id!==assetId||asset.projectId!==timeline.projectId)throw Object.assign(new Error("A source asset is missing or outside this project."),{code:"REVISION_ASSET_UNAVAILABLE"});
+   assetIds.add(assetId);
+   nodes.push({id:assetNodeId,kind:"asset"});
+  }
+  const kind=track.kind==="audio"?"audio":track.kind==="caption"?"caption":"shot";
+  const artifactId=(kind==="shot"?"shot:":kind==="audio"?"audio:":"caption:")+clipId;
+  nodes.push({id:artifactId,kind,dependsOn:[assetNodeId],...(kind==="shot"?{localEditCapability:"unknown"}:{})});
+  const timelineClipId="timeline-clip:"+clipId;
+  nodes.push({id:timelineClipId,kind:"timeline_clip",dependsOn:[artifactId]});
+  timelineClipIds.push(timelineClipId);
+ }
+ const renderIds=[];
+ for(let offset=0;offset<timelineClipIds.length;offset+=100){
+  const renderId="render:"+timeline.id+":segment:"+String(renderIds.length+1);
+  nodes.push({id:renderId,kind:"render",dependsOn:timelineClipIds.slice(offset,offset+100)});
+  renderIds.push(renderId);
+ }
+ if(renderIds.length)nodes.push({id:"delivery:"+timeline.id,kind:"delivery",dependsOn:renderIds});
+ return nodes;
 }
 
 function timelineDurationSeconds(timeline){
@@ -751,6 +788,25 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      return response(200,{events:Array.isArray(events)?events.map(event=>({id:event.id,type:event.event_type,data:event.event_data,createdAt:event.created_at})):[]});
     }
     return response(200,{job});
+   }
+   const impactMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/revision-impact$/i);
+   if(impactMatch&&safeId(impactMatch[1])&&method==="POST"){
+    const timelineId=impactMatch[1];
+    const timeline=await service.timelines.get({ownerId,timelineId});
+    if(!timeline)return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    if(await allow({ownerId,projectId:timeline.projectId,action:"read"})!==true)
+     return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    const expectedRevision=Number(body.expectedRevision);
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1)
+     return response(400,{error:{code:"REVISION_EXPECTED_REQUIRED",message:"A positive expected timeline revision is required."}});
+    if(expectedRevision!==timeline.revision)
+     return response(409,{error:{code:"TIMELINE_REVISION_STALE",message:"The timeline changed. Refresh it and preview the revision again.",currentRevision:timeline.revision}});
+    const artifacts=await buildTimelineRevisionArtifacts({timeline,assets:service.assets,ownerId});
+    const graph=buildRevisionImpactGraph({artifacts,request:{
+     requestId:body.requestId,sourceRevision:timeline.revision,changeRequest:body.changeRequest,
+     changedArtifactIds:body.changedArtifactIds,operation:body.operation
+    }});
+    return response(200,{graph,timelineId,timelineRevision:timeline.revision,availableArtifactIds:artifacts.map(item=>item.id).sort()});
    }
    const revisionMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/revisions(?:\/([0-9]+))?$/i);
    if(revisionMatch&&safeId(revisionMatch[1])&&method==="GET"){
