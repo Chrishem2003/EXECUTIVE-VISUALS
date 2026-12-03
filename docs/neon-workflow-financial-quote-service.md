@@ -10,14 +10,14 @@
 
 ## Composition
 
-Pass the resulting callback as `runtimeOptions.workflowQuoteService` when calling `createNeonStagingApprovalDispatch`. The staging runtime forwards it to the durable workflow application. Batch 247 wires the separate project write/read/approval authorization callbacks and audit callback alongside it.
+There are two supported server-side composition paths:\n\n- Supply a complete `runtimeOptions.workflowQuoteService` callback when the host owns the entire quote/approval integration.\n- Supply `runtimeOptions.workflowQuoteNode` when the host owns only the exact provider/model estimator. The Neon runtime composes the quote service using its restricted `workflowExecutions.resolveApprovedBudget` resolver and the same `quoteCustomerCredits` policy used by video approvals and settlement. `workflowQuoteTtlMinutes` optionally bounds the quote lifetime (1–60 minutes).\n\nThe second path uses migration `0020_workflow_budget_approval_resolution.sql`, which exposes a narrow read-only SECURITY DEFINER function to the API role. It returns only an exact, unconsumed, unexpired approval whose amount and provider policy cover the current request. The worker role cannot execute it, and the API cannot read the underlying approval table. The final atomic admission transaction revalidates and consumes the approval under lock. Batch 247 continues to supply the separate project write/read/approval authorization callbacks and audit callback.
 
 ## Guarantees
 
 - The immutable workflow snapshot hash is revalidated before any quote adapter runs.
 - Every included node is accounted for exactly once; at least one billable provider node is required.
 - Each provider request is canonicalized and size-limited to 256 KiB; only its SHA-256 hash is persisted in the quote.
-- Every provider reservation must match a pre-existing approval whose maximum is at least the quote and whose expiry is still valid.
+- Every provider reservation must match a pre-existing approval whose maximum is at least the quote and whose expiry is still valid. The resolver also checks exact owner/project/provider/model/node/request-hash/currency scope, enabled policy, per-job ceiling, current spend ceiling and rolling 24-hour request limit. The atomic admission function rechecks and consumes the approval under lock.
 - The quote expiry is the earliest of the service TTL and the matched approval expiries.
 - Provider amounts use integer micro-USD arithmetic; customer credits are calculated by the injected server policy.
 - The quote hash binds the snapshot, provider request hashes, approval IDs, amounts, and expiry.
