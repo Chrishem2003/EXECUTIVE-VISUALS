@@ -10,7 +10,12 @@
 
 ## Composition
 
-There are two supported server-side composition paths:\n\n- Supply a complete `runtimeOptions.workflowQuoteService` callback when the host owns the entire quote/approval integration.\n- Supply `runtimeOptions.workflowQuoteNode` when the host owns only the exact provider/model estimator. The Neon runtime composes the quote service using its restricted `workflowExecutions.resolveApprovedBudget` resolver and the same `quoteCustomerCredits` policy used by video approvals and settlement. `workflowQuoteTtlMinutes` optionally bounds the quote lifetime (1–60 minutes).\n\nThe second path uses migration `0020_workflow_budget_approval_resolution.sql`, which exposes a narrow read-only SECURITY DEFINER function to the API role. It returns only an exact, unconsumed, unexpired approval whose amount and provider policy cover the current request. The worker role cannot execute it, and the API cannot read the underlying approval table. The final atomic admission transaction revalidates and consumes the approval under lock. Batch 247 continues to supply the separate project write/read/approval authorization callbacks and audit callback.
+There are two supported server-side composition paths:
+
+- Supply a complete `runtimeOptions.workflowQuoteService` callback when the host owns the entire quote/approval integration.
+- Supply `runtimeOptions.workflowQuoteNode` when the host owns only the exact provider/model estimator. The Neon runtime composes the quote service using its restricted `workflowExecutions.resolveApprovedBudget` resolver and the same `quoteCustomerCredits` policy used by video approvals and settlement. `workflowQuoteTtlMinutes` optionally bounds the quote lifetime (1–60 minutes).
+
+The second path uses migration `0020_workflow_budget_approval_resolution.sql`, which exposes a narrow read-only SECURITY DEFINER function to the API role. It returns only an exact, unconsumed, unexpired approval whose amount and provider policy cover the current request. The worker role cannot execute it, and the API cannot read the underlying approval table. The final atomic admission transaction revalidates and consumes the approval under lock. Batch 247 continues to supply the separate project write/read/approval authorization callbacks and audit callback.
 
 ## Guarantees
 
