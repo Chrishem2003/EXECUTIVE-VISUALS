@@ -33,3 +33,8 @@ test("does not combine different source, currency or attribution windows",()=>{
  const other={...row("treatment",10000,900,70),source:"tiktok" as const};
  assert.equal(analyzeCampaignExperiment([row("control",10000,500,40),other],config).status,"no_data");
 });
+
+test("warns when the experiment reporting window is shorter than a full week",()=>{
+ const analysis=analyzeCampaignExperiment([row("control",10000,500,40),row("treatment",10000,900,70)],config);
+ assert.ok(analysis.warnings.some(item=>item.includes("shorter than seven days")));
+});
