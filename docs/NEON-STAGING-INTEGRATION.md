@@ -1,23 +1,30 @@
 # Neon staging integration — guarded bootstrap
 
-## Current live state — read-only verification (3 December 2026)
+## Current live state — 3 December 2026
 
-The connected isolated staging project was rechecked using read-only Neon account and catalog queries:
+The connected isolated Neon project was rechecked against the live branch and database:
 
 - Project: **Executive-Visuals-Staging-Isolated** (`hidden-boat-85273783`), Free plan, PostgreSQL 18, AWS `us-east-2`.
-- Branch: **staging** (`br-rapid-cherry-bemy096c`), Ready and default. The branch is currently not protected; no protection setting was changed.
-- Database: `executive_visuals`.
-- Object Storage: enabled at the branch-specific endpoint; canonical bucket `executive-visuals-media` exists and is private.
-- Storage credentials with `storage:read` and `storage:write` scopes exist; no credential secret was read or returned.
-- The legacy application migration ledger `executive_visuals.schema_migrations` records migrations `0001`–`0013`. Each recorded Git blob SHA was compared with the corresponding repository migration file and all 13 matched exactly.
-- Repository migrations `0014`–`0023` remain pending on this branch. In particular, durable workflow execution, asset registry, upload intent, cleanup worker and asset-library list schema are not yet present.
+- Target branch: **staging** (`br-rapid-cherry-bemy096c`), Ready and default; database: `executive_visuals`.
+- Object Storage is enabled; canonical bucket `executive-visuals-media` exists and is private. Read/write storage credentials exist; no credential secret was retrieved.
+- The legacy ledger `executive_visuals.schema_migrations` recorded `0001`–`0013`. All 13 stored Git blob SHA values matched the repository migration files exactly.
+- The canonical runner ledger `executive_visuals_meta.schema_migrations` was bootstrapped with the SHA-256 checksums and original applied timestamps for `0001`–`0013`.
+- Migrations `0014`–`0023` were applied successfully on 3 December 2026, one transaction per migration, and each successful migration was recorded in the canonical ledger. The ledger now contains a continuous `0001`–`0023` history.
+- A copy-on-write, no-compute backup branch was created immediately before the migration batch: `pre-workflow-migrations-0014-0023-backup-2026-12-03` (`br-odd-shape-bei30sk3`). The Free plan's manual snapshot limit was reached, so this branch is the pre-migration rollback reference.
+- The existing API and worker login roles and their expected group memberships were verified before applying the runtime grants.
 
-**Important migration-runner compatibility finding:** the current repository runner records history in `executive_visuals_meta.schema_migrations`, while this staging database has the older `executive_visuals.schema_migrations` ledger. Batch 268 adds a guarded adoption step that imports legacy history only when it is a contiguous prefix and every stored Git blob SHA exactly matches the checked-out migration source. It refuses missing files, checksum drift, invalid timestamps, non-prefix histories and conflicts with the canonical checksum ledger. This prevents the runner from blindly replaying migrations already applied to staging.
+**Post-migration finding — cleanup worker remains gated:** live privilege inspection found that `executive_visuals_worker_login` has direct `SELECT` access to `workflow_asset_upload_intents`, inherited from the schema's default table privileges. The cleanup worker readiness contract requires no direct `SELECT` or `DELETE` on this internal intent table; all lifecycle operations must use the lease-fenced SECURITY DEFINER RPCs. Batch 269 adds migration `0024_revoke_cleanup_worker_upload_intent_read.sql` and regression coverage. This migration is source-controlled but has **not** been applied. Do not activate the cleanup worker until 0024 is separately approved, applied and its live privilege check passes.
 
-No migration was applied, no database row was changed, no bucket or credential was created, rotated or revoked, and no Render or production setting was changed during this inspection. The pending migrations still require a separately approved staging-only migration window after the code and migration plan are reviewed.
+**Branch protection limitation:** Neon rejected a protection change because the Free plan's protected-branch quota is already full. The staging and backup branches remain unprotected; neither was deleted or reset. The pre-migration backup branch remains available.
+
+**Still not proven by this migration batch:** a real private-storage browser upload/download round-trip, tenant-isolation acceptance against actual storage, and live cleanup worker operation. Schema presence and unit/integration CI are not substitutes for those acceptance tests.
+
+**Safety record:** only the approved isolated `staging` branch was changed by migrations `0014`–`0023`. No production database, Render deployment, production secrets, paid resource, bucket, or storage credential was changed. The backup branch was created before the migrations and has no compute endpoint.
+
+**Migration runner compatibility:** the runner previously used `executive_visuals_meta.schema_migrations`, while this branch had only the legacy `executive_visuals.schema_migrations` table. Batch 268 adds guarded adoption that requires a contiguous prefix, exact Git blob hashes, valid timestamps and no canonical-ledger conflicts. The verified legacy history was adopted before migrations 0014–0023 were executed.
 
 
-## Current isolated staging project (28 November 2026)
+## Historical provisioning notes (28 November 2026 — superseded by the live state above)
 
 The active isolated project is **Executive-Visuals-Staging-Isolated**:
 
@@ -31,12 +38,12 @@ The active isolated project is **Executive-Visuals-Staging-Isolated**:
 - Compute: fixed 0.25 CU
 - Free-plan scale-to-zero: account returned `suspend_timeout_seconds=0`, which selects the plan default; Neon documents five minutes of inactivity for Free.
 
-The branch was created in a new project with no parent branch. A read-only query confirmed PostgreSQL 18.7, the expected database and owner role; the database currently has no application tables. No production data was copied.
+The branch was initially created in a new project with no parent branch. At that initial provisioning point it had no application tables; that historical condition is superseded by the live migration state recorded above. No production data was copied.
 
 **Important:** Older sections below describe the earlier Neon branch bootstrap and the legacy `executive-visuals-staging` name. Do not run the legacy bootstrap workflow against this new project. The current runtime now accepts the actual `staging` branch and binds a real pooled connection URL to the exact approved endpoint ID and database name. Runtime activation remains disabled until migrations, role grants and private storage are separately reviewed and completed.
 
 
-**Status:** repository-side preparation only. No Neon project, branch, database, Data API, bucket, credential, or Render setting is created or changed by adding this document or workflow.
+**Historical status at the time:** repository-side preparation only. The current live state is recorded above. No Neon project, branch, database, Data API, bucket, credential, or Render setting is created or changed by adding this document or workflow.
 
 ## Why this is manual-only
 
