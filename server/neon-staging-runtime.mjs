@@ -61,7 +61,8 @@ export async function createNeonStagingRuntime({
   workflowAssetConditionalPutVerified = env.NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED === "true",
   workflowWorkerProcessOptions = {},
   workflowAssetCleanupWorkerProcessOptions = {},
-  workflowAssetMediaWorkerProcessOptions = {}
+  workflowAssetMediaWorkerProcessOptions = {},
+  workflowAssetMediaWorkerId = null
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -118,7 +119,7 @@ export async function createNeonStagingRuntime({
     }
     const workflowAssetMediaWorker = workflowAssetMediaWorkerRequested
       ? createNeonWorkflowAssetMediaWorker({
-          workerId:workerId||undefined,repository:workflowAssetMediaRepository,storage,
+          workerId:workflowAssetMediaWorkerId||undefined,repository:workflowAssetMediaRepository,storage,
           ffmpeg:env.FFMPEG_PATH||"ffmpeg",ffprobe:env.FFPROBE_PATH||"ffprobe",
           tempRoot:env.MEDIA_TEMP_DIR||undefined,
           maxBytes:Number(env.NEON_WORKFLOW_ASSET_MEDIA_MAX_BYTES||250*1024*1024),
