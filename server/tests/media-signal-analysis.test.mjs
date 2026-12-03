@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck} from "../media-signal-analysis.mjs";
+import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck,buildSceneSegments,buildSceneIntelligence} from "../media-signal-analysis.mjs";
 
 test("parses FFmpeg blackdetect intervals",()=>{
  const events=parseBlackFrameEvents("[blackdetect @ 0x1] black_start:0.500 black_end:2.000 black_duration:1.500");
@@ -178,4 +178,32 @@ test("FFmpeg extracts real one-second RMS samples from generated audio media",as
   assert.deepEqual(samples.map(sample=>sample.timeSeconds),[0,1]);
   assert.ok(samples.every(sample=>sample.rmsDbfs<0&&sample.rmsDbfs>-120&&sample.peakDbfs<0));
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+
+test("builds stable source-relative scene intervals from unordered duplicate cut timestamps",()=>{
+ const segments=buildSceneSegments({sceneChanges:[4,2,2,0,10,12],durationSeconds:10});
+ assert.deepEqual(segments.map(item=>[item.startSeconds,item.endSeconds]),[[0,2],[2,4],[4,10]]);
+ assert.equal(segments[0].representativeFrameSeconds,1);
+ assert.equal(segments[0].shortShot,false);
+});
+test("drops near-zero cut intervals and caps scene output",()=>{
+ const segments=buildSceneSegments({sceneChanges:[1,1.02,2,3,4],durationSeconds:5,minSceneDurationSeconds:0.1,maxScenes:3});
+ assert.deepEqual(segments.map(item=>[item.startSeconds,item.endSeconds]),[[0,1],[1.02,2],[2,3]]);
+ assert.throws(()=>buildSceneSegments({durationSeconds:10,minSceneDurationSeconds:-1}),RangeError);
+ assert.deepEqual(buildSceneSegments({durationSeconds:0,sceneChanges:[1]}),[]);
+});
+test("summarizes shot rhythm and identifies rapid-cut sequences without judging creative intent",()=>{
+ const report=buildSceneIntelligence({sceneChanges:[0.5,1,1.5,8],durationSeconds:10});
+ assert.equal(report.semanticUnderstanding,false);
+ assert.equal(report.sceneCount,5);
+ assert.equal(report.shortShotCount,4);
+ assert.equal(report.rapidCutSequences.length,1);
+ assert.equal(report.rapidCutSequences[0].shotCount,4);
+ assert.deepEqual(report.representativeFrameTimes.length,5);
+});
+test("limits representative frame suggestions independently from scene segmentation",()=>{
+ const report=buildSceneIntelligence({sceneChanges:Array.from({length:150},(_,i)=>i+1),durationSeconds:160,representativeFrameLimit:12});
+ assert.equal(report.sceneCount,151);
+ assert.equal(report.representativeFrameTimes.length,12);
 });
