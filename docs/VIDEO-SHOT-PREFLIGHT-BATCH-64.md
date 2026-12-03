@@ -28,6 +28,17 @@ For each planned shot, preflight validates:
 
 `npm run verify:video-shot-preflight` covers valid readiness, model and capability mismatches, disabled providers, unavailable pricing, malformed prompts and shot-count boundaries. The verification is included in the main build gate.
 
+## Luma Ray 3.2 edit source and pricing safety — Batch 297
+
+The current Luma Agents API contract allows video-edit sources up to 18 seconds and says edit output duration matches the source. The published API edit rate card, however, lists only 5-second and 10-second prices. Therefore the quote tier must cover the verified source duration: sources up to 5 seconds use the 5-second tier; sources over 5 and up to 10 seconds use the 10-second tier; sources over 10 seconds are blocked until Luma publishes an applicable price. This avoids quoting an 18-second output at a 5- or 10-second rate.
+
+Private edit sources are probed with FFprobe before any provider file upload. The worker rejects missing/invalid duration or frame metadata, source duration beyond the provider's 18-second technical limit, and source duration beyond the approved quote tier. Edit keyframe indexes are checked against the actual decoded source frame count, not a fixed 24fps × 5s/10s generation grid.
+
+Official references:
+- https://docs.agents.lumalabs.ai/api/resources/generations/methods/create/
+- https://docs.agents.lumalabs.ai/guides/pricing/
+- https://docs.agents.lumalabs.ai/guides/faq/
+
 ## Neon approved-shot outcome and private-asset lineage — Batch 298
 
 The atomic Neon approval enqueue RPC already creates one `video.generate` job per approved shot. The provider-aware worker's existing `video.generate` queue contract is therefore correct; no alternate job type or worker-side approval lookup is required.
