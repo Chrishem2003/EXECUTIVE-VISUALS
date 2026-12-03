@@ -5,6 +5,7 @@ import { estimateLumaRay32Cost } from "../luma-video-pricing.mjs";
 
 const assetId="123e4567-e89b-42d3-a456-426614174000";
 const ownerId="223e4567-e89b-42d3-a456-426614174000";
+const projectId="323e4567-e89b-42d3-a456-426614174000";
 
 test("Luma workflow quote validates private first-frame input and returns a non-billable account-rate estimate",async()=>{
  let preparedInput;
