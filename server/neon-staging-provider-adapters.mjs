@@ -8,6 +8,8 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonWorkflowVideoSourceAssets } from "./neon-workflow-video-source-assets.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
+const MAX_FAL_PRIVATE_IMAGE_BYTES = 10 * 1024 * 1024;
+
 /**
  * Build the production-shaped Neon staging provider registry.
  *
