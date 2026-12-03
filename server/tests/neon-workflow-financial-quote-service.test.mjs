@@ -56,6 +56,38 @@ test("quotes every billable provider node against a matching explicit approval a
  assert.equal(result.quote.quoteSnapshot.providerLines[0].reservedAmount,"0.125000");
 });
 
+test("persists verified rate-card source and cost evidence inside the immutable quote hash",async()=>{
+ const evidence={rateCardVersion:"2026-12-02.1",sourceType:"provider_pricing",verificationStatus:"source_linked",
+  sourceReference:"Official provider pricing",sourceUrl:"https://dev.runway.com/pricing",
+  sourceCheckedAt:"2026-12-02T10:00:00.000Z",sourceFingerprint:"a".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,currency:"USD",
+  subtotalMinor:80,minimumGenerationMinor:80,totalMinor:80,
+  lines:[{dimension:"outputVideoSeconds",quantity:1,rateMinor:68,amountMinor:68}]};
+ const f=fixture({quoteNode:async({nodeId})=>nodeId==="prompt"?null:{
+  provider:"runway",model:"seedance2_5",currency:"USD",estimatedAmount:"0.800000",
+  request:{model:"seedance2_5",duration:1},pricingEvidence:evidence
+ }});
+ const result=await f.service(input);
+ const line=result.quote.quoteSnapshot.providerLines[0];
+ assert.equal(line.pricingEvidence.rateCardVersion,"2026-12-02.1");
+ assert.equal(line.pricingEvidence.sourceFingerprint,"a".repeat(64));
+ assert.equal(line.pricingEvidence.totalMinor,80);
+ assert.ok(Object.isFrozen(line.pricingEvidence));
+ assert.match(result.quote.quoteHash,/^[a-f0-9]{64}$/);
+});
+ 
+test("rejects unverified or financially inconsistent rate-card evidence before quote approval",async()=>{
+ const invalid={rateCardVersion:"2026-12-02.1",sourceType:"provider_pricing",verificationStatus:"admin_attested",
+  sourceReference:"bad",sourceUrl:"https://example.com",sourceCheckedAt:"2026-12-02T10:00:00.000Z",
+  sourceFingerprint:"a".repeat(64),effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,
+  currency:"USD",subtotalMinor:80,minimumGenerationMinor:80,totalMinor:80,
+  lines:[{dimension:"video",quantity:1,rateMinor:80,amountMinor:80}]};
+ const f=fixture({quoteNode:async({nodeId})=>nodeId==="prompt"?null:{
+  provider:"runway",model:"seedance2_5",currency:"USD",estimatedAmount:"0.800000",request:{model:"seedance2_5"},pricingEvidence:invalid
+ }});
+ await assert.rejects(()=>f.service(input),e=>e.code==="WORKFLOW_FINANCIAL_QUOTE_EVIDENCE_INVALID");
+});
+ 
 test("does not invent or issue provider budget approvals",async()=>{
  const f=fixture({resolveApprovedBudget:async()=>null});
  await assert.rejects(()=>f.service(input),error=>error.code==="WORKFLOW_PROVIDER_BUDGET_APPROVAL_REQUIRED");
