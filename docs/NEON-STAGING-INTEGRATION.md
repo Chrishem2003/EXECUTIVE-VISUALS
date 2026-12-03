@@ -539,3 +539,18 @@ This migration is source-controlled only and has not been applied. It requires s
 
 
 The separate `workflow_asset_upload_intents` table is handled by migration `0024_revoke_cleanup_worker_upload_intent_read.sql`; that migration remains unapplied as well.
+
+
+## Batch 278 — trusted-schema CREATE privilege boundary
+
+A fresh read-only audit of the live staging catalog confirmed the executive_visuals schema is usable by both runtime login roles but cannot be modified by either. Only executive_visuals_owner has schema CREATE; neither runtime login nor PUBLIC has CREATE. This is an important companion control to migration 0026: placing pg_temp last protects against temporary-object shadowing, while denying runtime schema CREATE prevents untrusted application and worker sessions from installing objects in the trusted schema itself.
+
+The post-migration verifier scripts/verify-neon-staging-security-definer-paths.mjs now also requires:
+- The owner role retains schema USAGE and CREATE.
+- Both API and worker login roles retain schema USAGE.
+- Neither runtime login role can CREATE objects in executive_visuals.
+- PUBLIC cannot CREATE objects in the trusted schema.
+
+Regression tests fail closed for every missing or excessive privilege. The existing PostgreSQL migration acceptance workflow already runs this verifier's test suite; no new production or staging workflow was enabled.
+
+**Batch 278 live snapshot:** the staging database remains at migration 0023; 34 of 57 SECURITY DEFINER routines still need the migration-0026 path correction; nine protected-table direct SELECT grants and two default SELECT grants remain until migrations 0024–0025 are applied. The canonical storage bucket remains private and empty after prior acceptance cleanup. The read-only CORS inspection workflow has not been dispatched, so live CORS correctness remains unverified. No migrations, bucket policies, objects, credentials, worker services or production resources were changed.
