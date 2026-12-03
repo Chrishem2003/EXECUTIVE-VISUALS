@@ -200,7 +200,7 @@ export function createCloudMediaExecutor({ mediaIO, tempRoot, ffmpeg = process.e
     const input = parseInput(job.input ?? job.input_json);
     const sourceId = String(input.sourceAssetId || "");
     if (!sourceId) throw Object.assign(new Error("Cloud media job requires a source asset."), { code: "SOURCE_ASSET_NOT_FOUND" });
-    const materialized = await mediaIO.materialize({ ownerId: job.owner_id, assetId: sourceId });
+    const materialized = await mediaIO.materialize({ ownerId: job.owner_id, projectId:job.project_id||null, assetId: sourceId });
     const directory = tempRoot || undefined;
     const workDir = await mkdtemp(join(tempRoot || tmpdir(), "ev-cloud-job-"));
     const extension = extname(materialized.asset.name || "").slice(0, 12);
@@ -219,7 +219,7 @@ export function createCloudMediaExecutor({ mediaIO, tempRoot, ffmpeg = process.e
       if (job.job_type === "media.audio_replace") {
         const replacementAudioAssetId = String(input.replacementAudioAssetId || "");
         if (!replacementAudioAssetId || replacementAudioAssetId === sourceId) throw Object.assign(new Error("A distinct replacement-audio asset is required."), { code: "SOURCE_ASSET_NOT_FOUND" });
-        replacementAudioMaterialized = await mediaIO.materialize({ ownerId: job.owner_id, assetId: replacementAudioAssetId });
+        replacementAudioMaterialized = await mediaIO.materialize({ ownerId: job.owner_id, projectId:job.project_id||null, assetId: replacementAudioAssetId });
         if (!String(replacementAudioMaterialized.asset?.mediaType || "").startsWith("audio/")) throw Object.assign(new Error("The selected replacement asset is not audio."), { code: "UNSUPPORTED_MEDIA_TYPE" });
         const replacementExtension = extname(replacementAudioMaterialized.asset.name || "").slice(0, 12);
         replacementAudioPath = join(workDir, "replacement-audio" + replacementExtension);
