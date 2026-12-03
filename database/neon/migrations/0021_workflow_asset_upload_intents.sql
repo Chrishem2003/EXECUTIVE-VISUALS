@@ -68,10 +68,10 @@ BEGIN
   ) VALUES (
     p_asset_id,p_owner_id,p_project_id,p_object_path,p_media_type,p_expected_byte_size,p_original_name,
     coalesce(p_metadata,'{}'::jsonb),clock_timestamp()+make_interval(secs=>p_ttl_seconds)
-  ) ON CONFLICT(asset_id) DO NOTHING;
+  ) ON CONFLICT ON CONSTRAINT workflow_asset_upload_intents_pkey DO NOTHING;
   GET DIAGNOSTICS v_inserted=ROW_COUNT;
 
-  SELECT * INTO v_existing FROM executive_visuals.workflow_asset_upload_intents WHERE asset_id=p_asset_id FOR UPDATE;
+  SELECT i.* INTO v_existing FROM executive_visuals.workflow_asset_upload_intents AS i WHERE i.asset_id=p_asset_id FOR UPDATE;
   IF NOT FOUND OR v_existing.owner_id<>p_owner_id OR v_existing.project_id<>p_project_id
     OR v_existing.object_path<>p_object_path OR v_existing.media_type<>p_media_type
     OR v_existing.expected_byte_size<>p_expected_byte_size OR v_existing.original_name<>p_original_name
@@ -98,8 +98,8 @@ BEGIN
     OR p_sha256 IS NULL OR p_sha256 !~ '^[a-f0-9]{64}$' THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_COMPLETION_ARGUMENTS_INVALID' USING ERRCODE='22023';
   END IF;
-  SELECT * INTO v_intent FROM executive_visuals.workflow_asset_upload_intents
-    WHERE asset_id=p_asset_id AND owner_id=p_owner_id AND project_id=p_project_id FOR UPDATE;
+  SELECT i.* INTO v_intent FROM executive_visuals.workflow_asset_upload_intents AS i
+    WHERE i.asset_id=p_asset_id AND i.owner_id=p_owner_id AND i.project_id=p_project_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_INTENT_NOT_FOUND' USING ERRCODE='P0002'; END IF;
   IF v_intent.object_path<>p_object_path OR v_intent.media_type<>p_media_type
     OR v_intent.expected_byte_size<>p_byte_size OR v_intent.original_name<>p_original_name THEN
@@ -118,8 +118,8 @@ BEGIN
   END IF;
   IF v_intent.state<>'pending' OR v_intent.expires_at<=clock_timestamp() THEN
     IF v_intent.state='pending' THEN
-      UPDATE executive_visuals.workflow_asset_upload_intents SET state='expired',updated_at=clock_timestamp()
-        WHERE asset_id=p_asset_id;
+      UPDATE executive_visuals.workflow_asset_upload_intents AS i SET state='expired',updated_at=clock_timestamp()
+        WHERE i.asset_id=p_asset_id;
     END IF;
     RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_INTENT_EXPIRED' USING ERRCODE='55000';
   END IF;
@@ -128,9 +128,9 @@ BEGIN
   FROM executive_visuals.register_workflow_asset_v1(
     p_asset_id,p_owner_id,p_project_id,p_object_path,p_media_type,p_byte_size,p_sha256,p_original_name,v_intent.metadata
   ) r;
-  UPDATE executive_visuals.workflow_asset_upload_intents
+  UPDATE executive_visuals.workflow_asset_upload_intents AS i
     SET state='completed',expected_sha256=p_sha256,completed_at=clock_timestamp(),updated_at=clock_timestamp()
-    WHERE asset_id=p_asset_id;
+    WHERE i.asset_id=p_asset_id;
   RETURN QUERY SELECT v_asset_id,v_replayed;
 END;
 $function$;
@@ -147,8 +147,8 @@ BEGIN
     WHERE asset_id=p_asset_id AND owner_id=p_owner_id AND project_id=p_project_id FOR UPDATE;
   IF NOT FOUND THEN RETURN; END IF;
   IF v_intent.state='pending' THEN
-    UPDATE executive_visuals.workflow_asset_upload_intents SET state='cancelled',updated_at=clock_timestamp()
-      WHERE asset_id=p_asset_id;
+    UPDATE executive_visuals.workflow_asset_upload_intents AS i SET state='cancelled',updated_at=clock_timestamp()
+      WHERE i.asset_id=p_asset_id;
     RETURN QUERY SELECT v_intent.object_path,true,'cancelled'::text;
     RETURN;
   END IF;
