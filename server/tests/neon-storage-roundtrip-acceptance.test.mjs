@@ -141,7 +141,7 @@ test("Neon acceptance fails closed when anonymous GET can read the object", asyn
   assert.equal(storage.objects.size, 0);
 });
 
-test("Neon acceptance rejects a non-HTTPS signed upload URL and still cleans up", async () => {
+test("Neon acceptance rejects a non-HTTPS signed upload URL before transferring bytes", async () => {
   const storage = fakeStorage();
   storage.createSignedUploadUrl = async path => {
     storage.calls.push("sign-upload");
@@ -169,8 +169,15 @@ test("Neon acceptance refuses a signed download URL on an unconfigured HTTPS hos
       "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=test%2Fscope&X-Amz-Date=20261203T120000Z&X-Amz-Expires=120&X-Amz-SignedHeaders=host&X-Amz-Signature=" + "a".repeat(64);
   };
   let downloads = 0;
+  const forward = fetchFor(storage);
   await assert.rejects(
-    () => runNeonStorageRoundtrip({ storage, fetchImpl: async () => { downloads += 1; throw new Error("must not fetch an untrusted host"); }, corsOrigin: "https://staging.example.test" }),
+    () => runNeonStorageRoundtrip({ storage, fetchImpl: async (url, options = {}) => {
+      if (new URL(url).hostname === "attacker.example.test") {
+        downloads += 1;
+        throw new Error("must not fetch an untrusted host");
+      }
+      return forward(url, options);
+    }, corsOrigin: "https://staging.example.test" }),
     /signed URL outside the configured private endpoint/
   );
   assert.equal(downloads, 0);
