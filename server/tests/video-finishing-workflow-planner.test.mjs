@@ -11,7 +11,10 @@ test("prices an ordered upscale, frame-rate and HDR finishing chain with publish
  assert.equal(result.steps[0].config.outputFrames,240);
  assert.equal(result.steps[1].providerEstimate.model,"enhance_frame_rate");
  assert.equal(result.steps[2].providerEstimate.model,"ruby");
- assert.equal(result.totalEstimatedUsd,4.52);
+ assert.equal(result.source.estimatedHdrInputWidth,4096);
+ assert.equal(result.source.estimatedHdrInputHeight,2304);
+ assert.equal(result.steps[2].providerEstimate.estimatedUsd,3.2);
+ assert.equal(result.totalEstimatedUsd,6.12);
  assert.equal(result.withinBudget,true);
  assert.equal(result.summary.executionAllowed,false);
  assert.equal(result.summary.providerRequestsSubmitted,false);
