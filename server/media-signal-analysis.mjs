@@ -240,24 +240,32 @@ export function buildShotVisualSignatures({segments=[],samples=[],boundaryGuardS
   Number.isFinite(sample.meanSaturation)&&Number.isFinite(sample.meanU)&&Number.isFinite(sample.meanV))
   .sort((a,b)=>a.timeSeconds-b.timeSeconds);
  const median=values=>{if(!values.length)return null;const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return Number((sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2).toFixed(3));};
- const signatures=(Array.isArray(segments)?segments:[]).map(segment=>{
+ if(!Number.isInteger(minSamplesPerShot)||minSamplesPerShot<1||minSamplesPerShot>100)throw new RangeError("minSamplesPerShot must be an integer between 1 and 100");
+ const signatures=[];
+ let sampleCursor=0;
+ for(const segment of (Array.isArray(segments)?segments:[])){
   const duration=Number(segment?.durationSeconds),start=Number(segment?.startSeconds),end=Number(segment?.endSeconds);
-  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isFinite(duration)||duration<=0)return null;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isFinite(duration)||duration<=0)continue;
   const guard=Math.max(0,Math.min(Number.isFinite(boundaryGuardSeconds)?boundaryGuardSeconds:0.2,duration*0.2));
-  const frames=ordered.filter(sample=>sample.timeSeconds>=start+guard&&sample.timeSeconds<=end-guard);
-  if(frames.length<minSamplesPerShot)return {shotIndex:segment.index,startSeconds:start,endSeconds:end,sampleCount:frames.length,available:false,visualSignature:null};
-  return {
-   shotIndex:segment.index,startSeconds:start,endSeconds:end,sampleCount:frames.length,available:true,
-   visualSignature:{
+  const innerStart=start+guard,innerEnd=end-guard;
+  while(sampleCursor<ordered.length&&ordered[sampleCursor].timeSeconds<innerStart)sampleCursor++;
+  const frames=[];
+  for(let index=sampleCursor;index<ordered.length&&ordered[index].timeSeconds<=innerEnd;index++)frames.push(ordered[index]);
+  const signature={shotIndex:segment.index,startSeconds:start,endSeconds:end,sampleCount:frames.length,available:frames.length>=minSamplesPerShot,visualSignature:null};
+  if(signature.available){
+   const lumas=frames.map(item=>Number.isFinite(item.minLuma)?item.minLuma:item.meanLuma);
+   const highs=frames.map(item=>Number.isFinite(item.maxLuma)?item.maxLuma:item.meanLuma);
+   signature.visualSignature={
     meanLuma:median(frames.map(item=>item.meanLuma)),
     meanSaturation:median(frames.map(item=>item.meanSaturation)),
     meanU:median(frames.map(item=>item.meanU)),
     meanV:median(frames.map(item=>item.meanV)),
-    minObservedLuma:Math.min(...frames.map(item=>Number.isFinite(item.minLuma)?item.minLuma:item.meanLuma)),
-    maxObservedLuma:Math.max(...frames.map(item=>Number.isFinite(item.maxLuma)?item.maxLuma:item.meanLuma))
-   }
-  };
- }).filter(Boolean);
+    minObservedLuma:lumas.reduce((minimum,value)=>Math.min(minimum,value),255),
+    maxObservedLuma:highs.reduce((maximum,value)=>Math.max(maximum,value),0)
+   };
+  }
+  signatures.push(signature);
+ }
  const transitions=[];
  for(let index=1;index<signatures.length;index++){
   const previous=signatures[index-1],current=signatures[index];
