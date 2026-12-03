@@ -1,0 +1,55 @@
+name: Apply approved Neon staging migrations 0024-0025
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type APPLY-0024-0025-TO-STAGING to approve only the isolated staging migration batch."
+        required: true
+        type: string
+      target:
+        description: "The only permitted target is the existing staging branch."
+        required: true
+        type: choice
+        options:
+          - staging
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: executive-visuals-neon-staging-migrations
+  cancel-in-progress: false
+
+jobs:
+  apply-staging-only:
+    if: github.ref == 'refs/heads/fix/neon-workflow-download-audit-batch-260' && inputs.confirmation == 'APPLY-0024-0025-TO-STAGING' && inputs.target == 'staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    env:
+      NEON_STAGING_DATABASE_URL_UNPOOLED: \${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
+      NEON_STAGING_DATABASE_HOST: \${{ vars.NEON_STAGING_DATABASE_HOST }}
+      NEON_STAGING_DATABASE_NAME: \${{ vars.NEON_STAGING_DATABASE_NAME }}
+      DATABASE_URL_UNPOOLED: \${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
+    steps:
+      - name: Check out the approved integration branch
+        uses: actions/checkout@v7
+        with:
+          ref: fix/neon-workflow-download-audit-batch-260
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Verify exact staging target and migration checksums
+        run: npm run verify:neon-staging-migration-target
+      - name: Apply only the two preflight-approved pending migrations
+        run: node scripts/apply-neon-postgres-migrations.mjs
+      - name: Verify final migration ledger and runtime privileges
+        run: |
+          node scripts/verify-neon-staging-runtime-privileges.mjs
+          psql "$NEON_STAGING_DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "SELECT version, filename, checksum_sha256 FROM executive_visuals_meta.schema_migrations ORDER BY version"
