@@ -27,12 +27,12 @@ async function fixture(t){
  publishModelBenchmarkDefinition(db,{ownerId,actorId:ownerId,...scope,now:clock(baseTime)});
  return db;
 }
-function makeScorecard({model="aleph2",rating=4}={}){
+function makeScorecard({model="aleph2",rating=4,reviewer=reviewerId}={}){
  const attempts=Array.from({length:20},(_,index)=>({
   id:"attempt-"+index,caseId:"case-"+index,provider:"runway",model,status:"succeeded",
   latencyMs:1000+index*50,
   costEvidence:{amountUsd:0.2,source:"provider-usage-record",referenceId:"usage-"+index},
-  humanReview:{approvedUsable:true,reviewedBy:reviewerId,reviewedAt:baseTime,rubricVersion:"rubric-v1",
+  humanReview:{approvedUsable:true,reviewedBy:reviewer,reviewedAt:baseTime,rubricVersion:"rubric-v1",
    ratings:{promptAdherence:rating,visualQuality:rating,motionQuality:rating,temporalConsistency:rating,controllability:rating}}
  }));
  return buildModelBenchmarkScorecard({
@@ -71,11 +71,9 @@ test("requires an independently recomputed scorecard and registered independent 
  const payload=makeScorecard();
  const forged={...payload,quality:{...payload.quality,meanComposite:4.9}};
  assert.throws(()=>submit(db,{payload:forged}),{code:"BENCHMARK_REGISTRY_AGGREGATE_MISMATCH"});
- const noReviewer=makeScorecard();
- noReviewer.attempts[0].humanReview.reviewedBy="missing-user";
+ const noReviewer=makeScorecard({reviewer:"missing-user"});
  assert.throws(()=>submit(db,{payload:noReviewer,key:"submit-scorecard-002"}),{code:"BENCHMARK_REGISTRY_REVIEWER_IDENTITY_INVALID"});
- const ownReview=makeScorecard();
- ownReview.attempts[0].humanReview.reviewedBy=submitterId;
+ const ownReview=makeScorecard({reviewer:submitterId});
  assert.throws(()=>submit(db,{payload:ownReview,key:"submit-scorecard-003"}),{code:"BENCHMARK_REGISTRY_REVIEWER_IDENTITY_INVALID"});
 });
 
