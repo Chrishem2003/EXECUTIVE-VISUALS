@@ -7,13 +7,13 @@ const script = await readFile(new URL("./verify-neon-storage-roundtrip.mjs", imp
 const qualityWorkflow = await readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 
 
-test("live private-storage acceptance requires the exact typed confirmation and staging branch", () => {
+test("live private-storage acceptance requires exact typed confirmation and the isolated staging branch", () => {
+  const acceptanceJob = workflow.slice(workflow.indexOf("  neon-storage-roundtrip:"));
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE/);
-  assert.match(workflow, /inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
-  assert.match(workflow, /refs\/heads\/fix\/neon-security-migration-integration-base/);
-  assert.match(workflow, /environment:\s*staging/);
-  assert.match(workflow, /cancel-in-progress:\s*false/);
+  assert.match(acceptanceJob, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/fix\/neon-security-migration-integration-base' && inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
+  assert.match(acceptanceJob, /environment:\\s*staging/);
+  assert.match(acceptanceJob, /cancel-in-progress:\\s*false/);
 });
 
 test("acceptance workflow uses only staging storage credentials and uploads a short-lived receipt artifact", () => {
@@ -39,12 +39,22 @@ test("receipt output is created atomically with restrictive local permissions an
   assert.match(script, /cleanupVerified:\s*true/);
 });
 
-test("acceptance does not run on push or pull requests and cannot target production", () => {
-  assert.doesNotMatch(workflow, /^\s+(?:push|pull_request):/m);
-  assert.doesNotMatch(workflow, /environment:\s*production/i);
-  assert.doesNotMatch(workflow, /render\.com|render deploy|production.*database/i);
+test("push and pull-request runs execute only offline contract tests without credentials", () => {
+  const contractJob = workflow.slice(workflow.indexOf("  storage-contract:"), workflow.indexOf("  neon-storage-roundtrip:"));
+  assert.match(workflow, /push:/);
+  assert.match(workflow, /pull_request:/);
+  assert.match(contractJob, /npm run test:neon-storage-roundtrip/);
+  assert.doesNotMatch(contractJob, /NEON_STORAGE_|secrets\\.|environment:/);
 });
 
+test("live storage acceptance remains manual-only and cannot target production", () => {
+  const acceptanceJob = workflow.slice(workflow.indexOf("  neon-storage-roundtrip:"));
+  assert.match(acceptanceJob, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(acceptanceJob, /inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
+  assert.match(acceptanceJob, /environment:\\s*staging/);
+  assert.doesNotMatch(acceptanceJob, /environment:\\s*production/i);
+  assert.doesNotMatch(workflow, /render\\.com|render deploy|production.*database/i);
+});
 
 test("quality CI runs the complete Neon storage verification suite", () => {
   assert.match(qualityWorkflow, /npm run verify:neon-storage/);
