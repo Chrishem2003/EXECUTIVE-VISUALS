@@ -50,15 +50,15 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 BEGIN
-  UPDATE executive_visuals.workflow_asset_upload_intents AS i
-    SET cleanup_state='exhausted',cleanup_lease_owner=NULL,cleanup_lease_token=NULL,
-        cleanup_lease_expires_at=NULL,cleanup_last_error_code='RETRY_LIMIT_EXCEEDED',updated_at=clock_timestamp()
-    WHERE i.cleanup_state='leased' AND i.cleanup_lease_expires_at<=clock_timestamp() AND i.cleanup_attempts>=100;
-
   IF p_worker_id IS NULL OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900
     OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_CLEANUP_ARGUMENTS_INVALID' USING ERRCODE='22023';
   END IF;
+
+  UPDATE executive_visuals.workflow_asset_upload_intents AS i
+    SET cleanup_state='exhausted',cleanup_lease_owner=NULL,cleanup_lease_token=NULL,
+        cleanup_lease_expires_at=NULL,cleanup_last_error_code='RETRY_LIMIT_EXCEEDED',updated_at=clock_timestamp()
+    WHERE i.cleanup_state='leased' AND i.cleanup_lease_expires_at<=clock_timestamp() AND i.cleanup_attempts>=100;
 
   RETURN QUERY
   WITH candidates AS (
