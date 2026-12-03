@@ -170,7 +170,8 @@
     "verify:video-finishing-workflow-planner": "node --test server/tests/video-finishing-workflow-planner.test.mjs server/tests/video-finishing-source-planner.test.mjs server/tests/cloud-timeline-api.test.mjs",
     "verify:video-finishing-output-acceptance": "node --test server/tests/video-finishing-output-acceptance.test.mjs server/tests/video-finishing-pipeline-acceptance.test.mjs",
     "verify:production-budget-governance": "node --test server/tests/neon-workflow-production-policy-guard.test.mjs",
-    "test:campaign-brand-guardrails": "node --experimental-strip-types --test server/tests/campaign-brand-guardrails.test.mjs"
+    "test:campaign-brand-guardrails": "node --experimental-strip-types --test server/tests/campaign-brand-guardrails.test.mjs",
+    "test:campaign-variant-planner": "node --experimental-strip-types --test src/core/campaign-variant-planner.test.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
