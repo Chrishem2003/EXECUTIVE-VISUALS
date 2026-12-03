@@ -204,6 +204,27 @@ assert.throws(()=>matchGeneratedStoryboardAssets(generatedShots,generatedAssets.
 assert.throws(()=>matchGeneratedStoryboardAssets(generatedShots,generatedAssets.map((asset,index)=>index===0?{...asset,metadata:{...asset.metadata,shotIndex:generatedShots.length}}:asset),"approval-1","cloud-project-1"),/invalid shot index/);
 console.log("Generated storyboard asset matching verification passed: exact shot order, completeness, duplicate rejection and cloud-project isolation.");
 
+const receiptAssets=generatedShots.map((shot,shotIndex)=>({
+ id:"legacy-private-asset-"+shotIndex,projectId:"cloud-project-1",mediaType:"video/mp4",
+ metadata:{provider:"runway",model:"gen4.5"}
+}));
+const shotReceipts=generatedShots.map((shot,shotIndex)=>({
+ approvalId:"approval-1",shotIndex,shotId:shot.id,storyboardShotId:"storyboard-"+shot.id,
+ status:"succeeded",outputAssetIds:["legacy-private-asset-"+shotIndex,"alternate-"+shotIndex]
+}));
+const receiptMatched=matchGeneratedStoryboardAssets(generatedShots,receiptAssets,"approval-1","cloud-project-1",shotReceipts);
+assert.deepEqual(receiptMatched.map(item=>item.asset.id),generatedShots.map((_,index)=>"legacy-private-asset-"+index));
+assert.throws(()=>matchGeneratedStoryboardAssets(generatedShots,receiptAssets,"approval-2","cloud-project-1",shotReceipts),/different approved production/);
+assert.throws(()=>matchGeneratedStoryboardAssets(generatedShots,receiptAssets.slice(1),"approval-1","cloud-project-1",shotReceipts),/private asset that is not available/);
+const multiOutputAssets=generatedAssets.flatMap((asset,index)=>[
+ {...asset,id:"primary-"+index,metadata:{...asset.metadata,outputIndex:0}},
+ {...asset,id:"alternate-"+index,metadata:{...asset.metadata,outputIndex:1}}
+]);
+const multiOutputMatched=matchGeneratedStoryboardAssets(generatedShots,multiOutputAssets,"approval-1","cloud-project-1");
+assert.deepEqual(multiOutputMatched.map(item=>item.asset.id),generatedShots.map((_,index)=>"primary-"+index));
+console.log("Durable shot receipt matching verification passed: legacy asset fallback, approval/shot identity, private project checks and deterministic primary-output selection.");
+
+
 
 const generatedTimeline=buildEpisodeTimelineDocument(converted,convertedEpisode,"cloud-project-1");
 const generatedVideoTrack=generatedTimeline.tracks.find(track=>track.kind==="video");
