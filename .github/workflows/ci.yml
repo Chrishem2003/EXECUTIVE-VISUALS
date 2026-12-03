@@ -56,14 +56,16 @@ jobs:
         run: npm run test:campaign-format-compiler
       - name: Verify campaign delivery preflight and editor approval gate
         run: npm run test:campaign-delivery-preflight
-      - name: Verify campaign brand kit and advertising guardrails
-        run: npm run test:campaign-brand-guardrails
-      - name: Verify intelligent campaign brief planner and evidence review
-        run: npm run test:campaign-brief-planner
-      - name: Verify campaign experiment budgets and performance metrics
-        run: npm run test:campaign-experiment
       - name: Verify evidence-based multi-model video advisor
         run: npm run verify:video-model-advisor
+      - name: Verify campaign brand guardrails
+        run: npm run test:campaign-brand-guardrails
+      - name: Verify campaign variant planner and evidence rules
+        run: npm run test:campaign-variant-planner
+      - name: Verify campaign performance and profit ledger math
+        run: npm run test:campaign-performance-ledger
+      - name: Verify campaign performance CSV import
+        run: npm run test:campaign-performance-csv
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
