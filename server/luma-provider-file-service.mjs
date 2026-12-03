@@ -145,7 +145,7 @@ export function createLumaProviderFileService({
   throw Object.assign(fail("Luma is still ingesting the uploaded source file.","VIDEO_PROVIDER_POLL_DEFERRED",409),{retryable:true,retryAfterSeconds:10});
  }
 
- async function prepareAsset({ownerId,projectId=null,assetId,purpose="input",probeVideoSource=false,maxFrameIndex}={}){
+ async function prepareAsset({ownerId,projectId=null,assetId,purpose="input",probeVideoSource=false,maxFrameIndex,maxSourceDurationSeconds}={}){
   if(!["input","reference"].includes(purpose))throw fail("Luma file purpose must be input or reference.","LUMA_FILE_REQUEST_INVALID",400);
   const {asset,bytes}=await readPrivateAsset({ownerId,projectId,assetId});
   const sourceProbe=probeVideoSource?await probeVideoSourceBytes(bytes,{mimeType:asset.mediaType}):null;
@@ -153,6 +153,9 @@ export function createLumaProviderFileService({
    throw fail("Luma edit source probe must verify a video no longer than 18 seconds with a positive frame count.","LUMA_SOURCE_VIDEO_INVALID",422);
   if(probeVideoSource&&maxFrameIndex!==undefined&&(!Number.isSafeInteger(maxFrameIndex)||maxFrameIndex<0||maxFrameIndex>=sourceProbe.frameCount))
    throw fail("Luma edit keyframe index exceeds the verified source video's frame count.","LUMA_FILE_INPUT_INVALID",400);
+  if(probeVideoSource&&maxSourceDurationSeconds!==undefined&&
+     (!Number.isFinite(maxSourceDurationSeconds)||maxSourceDurationSeconds<=0||sourceProbe.durationSeconds>maxSourceDurationSeconds))
+   throw fail("Luma edit source duration exceeds the approved 5- or 10-second quote tier; refusing an underpriced provider upload.","LUMA_EDIT_DURATION_QUOTE_MISMATCH",422);
   const identity={ownerId,projectId:projectId||null,assetId,mimeType:asset.mediaType,byteSize:asset.size,sha256:asset.sha256,purpose};
   const existing=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
   if(existing&&existing.state==="READY"&&existing.sha256===asset.sha256&&existing.byte_size===asset.size){
@@ -261,7 +264,7 @@ export function createLumaProviderFileService({
   }
   if(input.sourceVideoAssetId){
    const maxFrameIndex=Array.isArray(input.editKeyframeIndexes)&&input.editKeyframeIndexes.length?Math.max(...input.editKeyframeIndexes):undefined;
-   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideoAssetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex});
+   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideoAssetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex,maxSourceDurationSeconds:operation==="edit"?Number(input.durationSeconds):undefined});
    resolved.sourceVideo={file_id:file.fileId};
    if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }else if(plain(input.sourceVideo)&&input.sourceVideo.assetId){
