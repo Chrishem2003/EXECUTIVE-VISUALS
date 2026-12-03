@@ -73,11 +73,11 @@ export async function verifyNeonStagingMigrationTarget({
       const checksum = createHash("sha256").update(source).digest("hex");
       if (record.checksum_sha256 !== checksum) throw new Error("Staging migration checksum mismatch at version " + version + ".");
     }
-    const pending = pendingFiles.map(filename => ({
+    const pending = await Promise.all(pendingFiles.map(async filename => ({
       version: Number(filename.slice(0, 4)),
       filename,
       checksum: createHash("sha256").update(await readFile(join(migrationsDir, filename), "utf8")).digest("hex")
-    }));
+    })));
     return {
       verified: true,
       database: row.database_name,
