@@ -58,6 +58,10 @@ jobs:
         run: npm run test:campaign-delivery-preflight
       - name: Verify evidence-based multi-model video advisor
         run: npm run verify:video-model-advisor
+      - name: Verify campaign brand guardrails
+        run: npm run test:campaign-brand-guardrails
+      - name: Verify campaign variant planner and evidence rules
+        run: npm run test:campaign-variant-planner
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
