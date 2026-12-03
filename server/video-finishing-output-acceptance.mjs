@@ -6,6 +6,8 @@ const TRANSFER_SDR=new Set(["bt709","smpte170m","iec61966-2-1","bt2020-10","bt20
 const FRAME_RATES=[[23.98,"23_98"],[24,24],[25,25],[29.97,"29_97"],[30,30],[48,48],[50,50],[59.94,"59_94"],[60,60],[120,120]];
 const normalizeRate=value=>{
  if(typeof value!=="string"||value.length>40)return null;
+ const named=FRAME_RATES.find(([,key])=>key===value);
+ if(named)return named[1];
  const match=value.match(/^([0-9]+)\/([0-9]+)$/);
  const rate=match?Number(match[1])/Number(match[2]):Number(value);
  if(!Number.isFinite(rate)||rate<=0||rate>240)return null;
