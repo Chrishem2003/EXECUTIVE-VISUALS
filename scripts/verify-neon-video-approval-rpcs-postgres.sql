@@ -70,7 +70,7 @@ begin
 end $$;
 reset role;
 set local role executive_visuals_worker_login;
-do $
+do $$
 begin
  if (select count(*) from executive_visuals.get_video_generation_approval_v1(
   'a1111111-1111-4111-8111-111111111111'::uuid,
@@ -84,7 +84,7 @@ begin
   'a3333333-3333-4333-8333-333333333333'::uuid))<>0 then
   raise exception 'NEON_WORKER_CROSS_TENANT_SNAPSHOT_LEAK';
  end if;
-end $;
+end $$;
 reset role;
 rollback;
 
