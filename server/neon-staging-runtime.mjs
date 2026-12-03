@@ -154,7 +154,7 @@ export async function createNeonStagingRuntime({
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness()
       ]);
-      const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
+      const workflowRuntimeReady = Boolean(workflowWorker && workflowWorkerProcess);
       const workflowBlockers = Object.freeze(workflowExecutionStatus.ready !== true
         ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
         : [
