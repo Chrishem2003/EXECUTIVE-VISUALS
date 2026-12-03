@@ -82,7 +82,7 @@ test("rejects incomplete, unordered, unanchored and mixed static/temporal region
  assert.throws(()=>plan([sampleA]),e=>e.code==="VIDEO_EDIT_REGION_TRACK_INVALID");
  assert.throws(()=>plan([sampleB,sampleA]),e=>e.code==="VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
  assert.throws(()=>plan([sampleA,{...sampleB,seconds:2}]),e=>e.code==="VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
- assert.throws(()=>plan([sampleA,sampleB].map(sample=>({...sample,bounds:{...sample.bounds,x:0.9,width:0.3}})),e=>e.code==="VIDEO_EDIT_REGION_BOUNDS_INVALID");
+ assert.throws(()=>plan([sampleA,sampleB].map(sample=>({...sample,bounds:{...sample.bounds,x:0.9,width:0.3}}))),e=>e.code==="VIDEO_EDIT_REGION_BOUNDS_INVALID");
  assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({...base,editRegions:[{
   id:"mixed",target:"wardrobe",keyframeSeconds:1,bounds:sampleA.bounds,trackKeyframes:[sampleA,sampleB]
  }]})]}),e=>e.code==="VIDEO_EDIT_REGION_INVALID");
