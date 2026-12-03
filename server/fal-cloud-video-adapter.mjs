@@ -91,13 +91,24 @@ export function createFalCloudVideoAdapter({
           input.provider !== "fal" || input.model !== selectedModel) {
         throw fail("FAL job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
       }
+      for (const field of ["referenceImageAssetIds", "referenceAssetIds", "referenceVideoAssetIds", "referenceAudioAssetIds"]) {
+        if (input[field] !== undefined && !Array.isArray(input[field])) {
+          throw fail("FAL asset reference fields must be arrays.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        }
+      }
       const references = Array.isArray(input.referenceImageAssetIds) && input.referenceImageAssetIds.length
         ? input.referenceImageAssetIds : input.referenceAssetIds;
+      if (Array.isArray(input.referenceImageAssetIds) && input.referenceImageAssetIds.length &&
+          Array.isArray(input.referenceAssetIds) && input.referenceAssetIds.length &&
+          (input.referenceImageAssetIds.length !== input.referenceAssetIds.length ||
+           input.referenceImageAssetIds.some((id, index) => id !== input.referenceAssetIds[index]))) {
+        throw fail("FAL image reference aliases cannot contain different asset identities.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
       const hasPrivateImageInput = (Array.isArray(references) && references.length > 0) ||
         Boolean(input.startFrameAssetId) || Boolean(input.referenceImageDataUrl);
       const hasUnsupportedInput = Boolean(input.sourceVideoAssetId) ||
-        (Array.isArray(input.referenceVideoAssetIds) && input.referenceVideoAssetIds.length > 0) ||
-        (Array.isArray(input.referenceAudioAssetIds) && input.referenceAudioAssetIds.length > 0) ||
+        Boolean(input.referenceVideoAssetIds?.length) ||
+        Boolean(input.referenceAudioAssetIds?.length) ||
         Boolean(input.referenceAudioAssetId);
       if (hasUnsupportedInput) {
         throw fail("This FAL adapter supports one private image reference only; video and audio references require a model-specific adapter.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
