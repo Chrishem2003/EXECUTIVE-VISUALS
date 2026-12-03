@@ -48,6 +48,12 @@ test("quotes every billable provider node against a matching explicit approval a
  assert.match(result.quote.quoteHash,/^[a-f0-9]{64}$/);
  assert.equal(result.quote.quoteSnapshot.totalProviderAmount,"1.375000");
  assert.equal(result.quote.quoteSnapshot.providerLines[0].approvalId,approvalA);
+ assert.ok(Object.isFrozen(result.quote));
+ assert.ok(Object.isFrozen(result.quote.quoteSnapshot));
+ assert.ok(Object.isFrozen(result.quote.quoteSnapshot.providerLines));
+ assert.ok(Object.isFrozen(result.quote.quoteSnapshot.providerLines[0]));
+ assert.throws(()=>{result.quote.quoteSnapshot.providerLines[0].reservedAmount="99.000000";},TypeError);
+ assert.equal(result.quote.quoteSnapshot.providerLines[0].reservedAmount,"0.125000");
 });
 
 test("does not invent or issue provider budget approvals",async()=>{
