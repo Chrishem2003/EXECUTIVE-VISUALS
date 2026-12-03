@@ -116,7 +116,7 @@ export function createLumaProviderFileService({
   if(!["input","reference"].includes(purpose))throw fail("Luma file purpose must be input or reference.","LUMA_FILE_REQUEST_INVALID",400);
   const {asset,bytes}=await readPrivateAsset({ownerId,projectId,assetId});
   const identity={ownerId,projectId:projectId||null,assetId,mimeType:asset.mediaType,byteSize:asset.size,sha256:asset.sha256,purpose};
-  const existing=await repository.getFileByAsset({assetId,ownerId,purpose});
+  const existing=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
   if(existing&&existing.state==="READY"&&existing.sha256===asset.sha256&&existing.byte_size===asset.size){
    const remote=await adapter.getFile(existing.provider_file_id);
    if(remote.state==="ready")return Object.freeze({fileId:existing.provider_file_id,state:"ready",assetId,purpose});
@@ -244,7 +244,7 @@ export function createLumaProviderFileService({
  }
 
  async function deleteAsset({ownerId,assetId,purpose="input"}={}){
-  const record=await repository.getFileByAsset({ownerId,assetId,purpose});
+  const record=await repository.getFileByAsset({ownerId,projectId:record.project_id||null,assetId,purpose});
   if(!record)return {deleted:false,reason:"not_found"};
   if(record.state==="DELETED")return {deleted:true,fileId:record.provider_file_id};
   await adapter.deleteFile(record.provider_file_id);
