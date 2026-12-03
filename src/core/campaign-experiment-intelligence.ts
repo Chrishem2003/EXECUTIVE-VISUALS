@@ -49,7 +49,7 @@ export interface CampaignExperimentAnalysis {
   analyzedAt:string;
 }
 const clean=(value:unknown,max:number)=>typeof value==="string"?value.replace(/[\u0000-\u001f\u007f]/g," ").trim().replace(/\s+/g," ").slice(0,max):"";
-const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"));
+const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
 function validate(config:CampaignExperimentConfig):CampaignExperimentConfig {
   const result={...config,campaignName:clean(config.campaignName,120),hypothesis:clean(config.hypothesis,500),variable:clean(config.variable,120),controlVariantId:clean(config.controlVariantId,160),treatmentVariantId:clean(config.treatmentVariantId,160),currency:clean(config.currency,3).toUpperCase(),periodStart:clean(config.periodStart,10),periodEnd:clean(config.periodEnd,10)};
   if(!result.campaignName||!result.hypothesis||!result.variable||!result.controlVariantId||!result.treatmentVariantId)throw new Error("Campaign, hypothesis, variable and both variant IDs are required.");
