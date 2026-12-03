@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {signInWithSupabasePassword,signUpWithSupabasePassword,refreshSupabaseSession,getSupabaseUser,requestSupabasePasswordRecovery,updateSupabasePassword,isSupabaseRecoveryToken} from "../supabase-password-auth.mjs";
+import {signInWithSupabasePassword,signUpWithSupabasePassword,refreshSupabaseSession,getSupabaseUser,requestSupabasePasswordRecovery,updateSupabasePassword,isSupabaseRecoveryToken,revokeSupabaseSessionGlobally} from "../supabase-password-auth.mjs";
 const config={supabaseUrl:"https://example.supabase.co",publishableKey:"sb_publishable_test"};
 function mockFetch(payload,status=200){return async (url,options)=>({ok:status>=200&&status<300,status,text:async()=>JSON.stringify(payload),url:String(url),options});}
 const session={access_token:"access-token",refresh_token:"refresh-token",expires_in:3600,user:{id:"user-1",email:"test@example.com"}};
@@ -32,3 +32,12 @@ test("updates passwords with recovery bearer token and strong password",async()=
 test("rejects weak password and missing recovery session",async()=>{await assert.rejects(()=>updateSupabasePassword({...config,accessToken:"token",password:"short"}),e=>e.code==="WEAK_PASSWORD");await assert.rejects(()=>updateSupabasePassword({...config,accessToken:"",password:"long-enough-password"}),e=>e.code==="RECOVERY_SESSION_REQUIRED");});
 function recoveryJwt(payload){return "header."+Buffer.from(JSON.stringify(payload)).toString("base64url")+".signature";}
 test("accepts only unexpired recovery claims for matching Supabase user",()=>{const payload={sub:"user-1",iss:"https://example.supabase.co/auth/v1",aud:"authenticated",role:"authenticated",exp:2000,amr:[{method:"recovery"}]};assert.equal(isSupabaseRecoveryToken({accessToken:recoveryJwt(payload),userId:"user-1",supabaseUrl:config.supabaseUrl,now:1000000}),true);assert.equal(isSupabaseRecoveryToken({accessToken:recoveryJwt({...payload,amr:[{method:"password"}]}),userId:"user-1",supabaseUrl:config.supabaseUrl,now:1000000}),false);assert.equal(isSupabaseRecoveryToken({accessToken:recoveryJwt(payload),userId:"other",supabaseUrl:config.supabaseUrl,now:1000000}),false);});
+
+test("global Supabase sign-out fails closed when upstream cannot confirm revocation",async()=>{
+ for(const status of [401,403,404]){
+  await assert.rejects(()=>revokeSupabaseSessionGlobally({...config,accessToken:"access-token",fetchImpl:async()=>({ok:false,status,text:async()=>JSON.stringify({message:"upstream denial"})})}),error=>Number(error.upstreamStatus)===status);
+ }
+});
+test("global Supabase sign-out fails closed on server errors",async()=>{
+ await assert.rejects(()=>revokeSupabaseSessionGlobally({...config,accessToken:"access-token",fetchImpl:async()=>({ok:false,status:500,text:async()=>JSON.stringify({message:"server error"})})}),error=>error.code==="SUPABASE_AUTH_FAILED"&&error.upstreamStatus===500);
+});

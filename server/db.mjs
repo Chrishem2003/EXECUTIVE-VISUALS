@@ -398,6 +398,7 @@ export function openDatabase(filename) {
     );
     CREATE INDEX IF NOT EXISTS control_remediation_history_action_idx ON control_remediation_history(action_id,id);
   `);
+  db.exec("CREATE TABLE IF NOT EXISTS user_access_controls (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,is_disabled INTEGER NOT NULL DEFAULT 0 CHECK(is_disabled IN (0,1)),reason TEXT NOT NULL DEFAULT '',changed_by TEXT NOT NULL REFERENCES users(id),changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))); CREATE INDEX IF NOT EXISTS user_access_controls_disabled_idx ON user_access_controls(is_disabled,changed_at)");
   const reviewColumns = new Set(db.prepare("PRAGMA table_info(reviews)").all().map(column => column.name));
   if (!reviewColumns.has("asset_sha256")) db.exec("ALTER TABLE reviews ADD COLUMN asset_sha256 TEXT");
   const jobColumns = new Set(db.prepare("PRAGMA table_info(jobs)").all().map(column => column.name));

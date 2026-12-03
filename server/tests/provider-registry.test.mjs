@@ -395,3 +395,22 @@ test("Runway Model Router refuses a conflicting explicit multi-model allowlist",
  assert.match(video.reason,/Clear RUNWAY_VIDEO_MODELS/);
  assert.equal(findProviderForCapability(catalog,"video.generate",{allowRemote:true}),null);
 });
+
+test("Runway and FAL can be configured side by side for user model selection",()=>{
+ const catalog=getProviderCatalog({
+  VIDEO_GATEWAY_PROVIDER:"runway",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",
+  RUNWAY_API_KEY:"runway-secret",RUNWAY_VIDEO_MODEL:"kling_4",RUNWAY_VIDEO_MODELS:"kling_4,seedance2_5",
+  FAL_KEY:"fal-secret",FAL_VIDEO_MODEL:"fal-ai/seedance/video"
+ });
+ const runway=catalog.providers.find(item=>item.id==="video");
+ const fal=catalog.providers.find(item=>item.id==="video-fal");
+ assert.equal(runway.provider,"runway");
+ assert.equal(runway.status,"ready");
+ assert.equal(fal.provider,"fal");
+ assert.equal(fal.status,"ready");
+ assert.equal(fal.model,"fal-ai/seedance/video");
+ assert.equal(catalog.providers.filter(item=>["runway","fal"].includes(item.provider)&&item.capabilities.includes("video.generate")).length,2);
+ assert.equal(JSON.stringify(catalog).includes("runway-secret"),false);
+ assert.equal(JSON.stringify(catalog).includes("fal-secret"),false);
+});

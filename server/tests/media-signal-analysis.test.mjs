@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck} from "../media-signal-analysis.mjs";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck} from "../media-signal-analysis.mjs";
 
 test("parses FFmpeg blackdetect intervals",()=>{
  const events=parseBlackFrameEvents("[blackdetect @ 0x1] black_start:0.500 black_end:2.000 black_duration:1.500");
@@ -127,4 +131,51 @@ test("flags measured true peak near full scale without imposing a delivery targe
  assert.equal(findings.length,1);
  assert.equal(findings[0].code,"AUDIO_TRUE_PEAK_NEAR_CEILING");
  assert.equal(buildAudioMetricFindings({truePeakDbfs:-1.2}).length,0);
+});
+
+
+test("parses timestamped one-second RMS and peak measurements from FFmpeg astats metadata",()=>{
+ const stderr=[
+  "[Parsed_ametadata_3 @ 0x1] frame:0 pts:0 pts_time:0.000",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.RMS_level=-24.5",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-6.0",
+  "[Parsed_ametadata_3 @ 0x1] frame:1 pts:48000 pts_time:1.000",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.RMS_level=-18.0",
+  "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-2.5"
+ ].join("\n");
+ assert.deepEqual(parseAudioEnergySamples(stderr),[
+  {frame:0,pts:0,timeSeconds:0,rmsDbfs:-24.5,peakDbfs:-6},
+  {frame:1,pts:48000,timeSeconds:1,rmsDbfs:-18,peakDbfs:-2.5}
+ ]);
+});
+test("maps negative-infinity RMS to a silence floor and ignores out-of-range measurements",()=>{
+ const stderr=[
+  "frame:0 pts:0 pts_time:0.000","lavfi.astats.Overall.RMS_level=-inf",
+  "frame:1 pts:48000 pts_time:1.000","lavfi.astats.Overall.RMS_level=2.0",
+  "frame:2 pts:96000 pts_time:2.000","lavfi.astats.Overall.RMS_level=-120.0"
+ ].join("\n");
+ assert.deepEqual(parseAudioEnergySamples(stderr),[
+  {frame:0,pts:0,timeSeconds:0,rmsDbfs:-120},
+  {frame:2,pts:96000,timeSeconds:2,rmsDbfs:-120}
+ ]);
+});
+
+
+test("FFmpeg extracts real one-second RMS samples from generated audio media",async()=>{
+ const ffmpeg=process.env.FFMPEG_PATH||"ffmpeg";
+ const available=spawnSync(ffmpeg,["-version"],{encoding:"utf8",timeout:10000});
+ if(available.error?.code==="ENOENT")return;
+ assert.equal(available.status,0,available.stderr||"FFmpeg is unavailable.");
+ const root=await mkdtemp(join(tmpdir(),"ev-audio-energy-"));
+ try{
+  const source=join(root,"tone.wav");
+  const generated=spawnSync(ffmpeg,["-hide_banner","-loglevel","error","-f","lavfi","-i","sine=frequency=440:duration=2","-c:a","pcm_s16le","-y",source],{encoding:"utf8",timeout:15000});
+  assert.equal(generated.status,0,generated.stderr||"Could not create audio fixture.");
+  const analyzed=spawnSync(ffmpeg,["-hide_banner","-i",source,"-map","0:a:0","-af","aresample=48000,asetnsamples=n=48000:p=1,astats=metadata=1:reset=1,ametadata=print","-vn","-f","null","-"],{encoding:"utf8",timeout:15000,maxBuffer:2*1024*1024});
+  assert.equal(analyzed.status,0,analyzed.stderr||"FFmpeg audio-energy analysis failed.");
+  const samples=parseAudioEnergySamples(analyzed.stderr);
+  assert.equal(samples.length,2);
+  assert.deepEqual(samples.map(sample=>sample.timeSeconds),[0,1]);
+  assert.ok(samples.every(sample=>sample.rmsDbfs<0&&sample.rmsDbfs>-120&&sample.peakDbfs<0));
+ }finally{await rm(root,{recursive:true,force:true});}
 });

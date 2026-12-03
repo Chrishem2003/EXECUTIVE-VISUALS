@@ -143,7 +143,51 @@ export function getProviderCatalog(env=process.env,media={ffmpeg:false,ffprobe:f
  const aiUpscale={id:"ai-upscale",provider:"local",enabled:Boolean(ai.executionEnabled),configured:Boolean(ai.available),remote:false,model:selectedModel,executionVerified,qualityVerified,availableModels,status:!ai.available?"unavailable":!ai.executionEnabled?"disabled":!executionVerified?"unverified":qualityVerified?"ready":"unverified",reason:!ai.available?"Configure the engine executable and allowlisted model files.":!ai.executionEnabled?"AI upscaling is not enabled.":!executionVerified?"Run the selected model-specific execution self-test on this worker.":qualityVerified?"Independent model-specific fixture quality evidence is recorded.":"Execution checks passed; model-specific neural quality remains unverified.",capabilities:ai.available&&ai.executionEnabled&&executionVerified&&qualityVerified?["media.ai-upscale"]:[]};
  const pricingCatalog=parseVideoPricingCatalog(env.VIDEO_MODEL_PRICING_JSON||"");
  video.pricing={configured:pricingCatalog.configured,models:pricingCatalog.records.map(record=>({provider:record.provider,model:record.model,currency:record.currency,sourceUrl:record.sourceUrl,observedAt:record.observedAt,expiresAt:record.expiresAt})),rejectedCount:pricingCatalog.rejectedCount};
- const providers=[text,image,video,luma,voice,transcription,runwayAudio,localMedia,aiUpscale];
+ const alternateVideoProviders=[];
+ if(videoProvider==="fal"&&runwayConfigured){
+  const alternate=gatewayState({
+   enabled:env.VIDEO_GATEWAY_ENABLED==="true",configured:runwayConfigured,id:"video-runway",
+   url:"https://api.dev.runwayml.com",
+   allowRemote:env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",
+   model:runwaySelectedModel,provider:"runway",capabilities:["video.generate"],
+   reasonIfMissing:runwayRouterRequested
+    ?"Set RUNWAY_API_KEY and a valid RUNWAY_VIDEO_ROUTER_CONFIG for the enabled Model Router."
+    :"Set RUNWAY_API_KEY and an exact RUNWAY_VIDEO_MODEL or RUNWAY_VIDEO_MODELS allowlist."
+  });
+  if(alternate.status==="ready"&&(env.CLOUD_WORKER_ENABLED!=="true"||env.CLOUD_VIDEO_WORKER_ENABLED!=="true")){
+   alternate.status="needs_configuration";alternate.reason="Enable both cloud worker gates before selecting Runway models.";alternate.configured=false;
+  }
+  alternate.modelCapabilities=runwaySelectedModel==="model-router"?runwayRouterCapabilities:getRunwayVideoCapabilities(runwaySelectedModel);
+  alternate.availableModels=listRunwayVideoModels().map(model=>{
+   const allowlisted=runwayAllowlist.includes(model.id);
+   const ready=alternate.status==="ready"&&!runwayRouterConfigured&&allowlisted;
+   return {...model,available:ready,executionVerified:ready,readiness:ready?"ready":allowlisted?alternate.status:"not_configured",
+    reason:ready?"Exact Runway model is allowlisted and the alternate provider gateway is ready.":allowlisted?alternate.reason:"Add this exact model ID to RUNWAY_VIDEO_MODELS before selection."};
+  });
+  if(runwayRouterRequested)alternate.availableModels.push({
+   id:"model-router",name:"Runway Model Router",label:"Runway Model Router",...runwayRouterCapabilities,
+   available:alternate.status==="ready"&&runwayRouterConfigured,executionVerified:alternate.status==="ready"&&runwayRouterConfigured,
+   readiness:runwayRouterConfigured?alternate.status:"needs_configuration",reason:alternate.reason
+  });
+  alternateVideoProviders.push(alternate);
+ }
+ if(videoProvider==="runway"&&env.FAL_KEY&&env.FAL_VIDEO_MODEL){
+  const alternate=gatewayState({
+   enabled:env.VIDEO_GATEWAY_ENABLED==="true",
+   configured:Boolean(env.FAL_KEY&&env.FAL_VIDEO_MODEL),
+   id:"video-fal",url:"https://queue.fal.run",
+   allowRemote:env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",
+   model:env.FAL_VIDEO_MODEL,provider:"fal",capabilities:["video.generate"],
+   reasonIfMissing:"Set FAL_KEY and FAL_VIDEO_MODEL on the server."
+  });
+  if(alternate.status==="ready"&&env.CLOUD_VIDEO_WORKER_ENABLED!=="true"){
+   alternate.status="needs_configuration";alternate.reason="Enable CLOUD_VIDEO_WORKER_ENABLED before selecting FAL video models.";alternate.configured=false;
+  }
+  alternate.modelCapabilities=getFalVideoCapabilities({imageInputField:env.FAL_VIDEO_IMAGE_INPUT_FIELD||""});
+  alternate.availableModels=[];
+  alternateVideoProviders.push(alternate);
+ }
+ const providers=[text,image,video,...alternateVideoProviders,luma,voice,transcription,runwayAudio,localMedia,aiUpscale];
  const counts=providers.reduce((out,item)=>{out[item.status]=(out[item.status]||0)+1;return out;},{});
  return {version:1,providers,summary:{total:providers.length,ready:providers.filter(x=>x.status==="ready").length,disabled:counts.disabled||0,unverified:counts.unverified||0,needsConfiguration:counts.needs_configuration||0,remoteOptInRequired:counts.remote_opt_in_required||0,unavailable:counts.unavailable||0},policy:{remoteCallsRequireExplicitOptIn:true,credentialsExposed:false,pricesEstimated:false,pricingSchedulesConfigured:pricingCatalog.configured,requestsSubmitted:false}};
 }

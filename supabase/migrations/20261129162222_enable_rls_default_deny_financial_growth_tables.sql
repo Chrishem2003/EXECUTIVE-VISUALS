@@ -1,0 +1,26 @@
+-- Applied to Executive Visuals Staging on 2026-11-29. These 25 tables intentionally have no client policies: RLS is enabled and access defaults to deny.
+ALTER TABLE executive_visuals.financial_dispute_evidence_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_loyalty_campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_loyalty_rewards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_loyalty_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_referral_program ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_referral_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_referral_attributions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_referral_rewards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_success_activity_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_success_milestone_catalog ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_success_milestone_awards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_success_interventions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_growth_experiments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.customer_growth_experiment_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_forecast_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_cash_position_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_cashflow_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_cashflow_actuals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_liquidity_policies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_liquidity_alerts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_liquidity_alert_observations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_liquidity_alert_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_liquidity_stress_scenarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_liquidity_stress_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.financial_contingency_options ENABLE ROW LEVEL SECURITY;

@@ -26,10 +26,13 @@ import { createCloudQueue } from "./cloud-queue.mjs";
 import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
 import { importResearchUrl } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
+import { buildCreativeProviderMarketplace } from "./creative-provider-marketplace.mjs";
+import { resolveFalModelPricing } from "./fal-model-pricing.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
+import { adviseVideoModels } from "./video-model-advisor.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
@@ -41,18 +44,23 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
+import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
 import { captureReviewAssetVersion, reviewAssetVersionStatus } from "./review-asset-version.mjs";
 import { ensureTransformationPlanSchema, createTransformationPlan, approveTransformationPlan, listTransformationPlans, getTransformationPlan } from "./transformation-plans.mjs";
-import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
+import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, revokeSupabaseSessionGlobally, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
+import { listSupabaseMfaFactors, enrollSupabaseTotp, challengeSupabaseMfa, verifySupabaseMfa, unenrollSupabaseMfaFactor, assertSupabaseMfaFactorRemovalAllowed } from "./supabase-mfa-auth.mjs";
+import { isPlatformOwnerIdentity, isRecentOwnerAal2, isRecentOwnerIdentityAuth } from "./owner-admin-security.mjs";
+import { listSupabaseAdminUsers, listSupabasePlatformAdminRoles, getSupabaseAdminUser, setSupabaseUserBan, getSupabasePlatformAdminRole, writeSupabaseAdminAudit, writeSupabaseSecurityEvent, listSupabaseAdminAudit, revokeSupabaseUserSessions } from "./supabase-admin-users.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
-import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, buildVideoDispatchReadiness } from "./admin-operations.mjs";
+import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, listAdminOperationSessions, buildVideoDispatchReadiness } from "./admin-operations.mjs";
 import { evaluateReadiness } from "./readiness.mjs";
 import { getStagingLocalAuthPolicy, isStagingLocalAuthEmailAllowed } from "./staging-local-auth.mjs";
 import { createGoogleDriveOAuth } from "./google-drive-oauth.mjs";
@@ -71,6 +79,8 @@ import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEv
 import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./creative-graph-snapshots.mjs";
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
+import { createCloudProjectRepository } from "./cloud-projects.mjs";
+import { createCloudProjectMirror } from "./cloud-project-mirror.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -113,6 +123,28 @@ const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","m
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
+const cloudProjectsPostgresEnabled=process.env.CLOUD_PROJECTS_POSTGRES_ENABLED==="true";
+let cloudProjectRepository=null,cloudProjectMirror=null;
+let cloudProjectsPostgresBlocker=!cloudProjectsPostgresEnabled?"CLOUD_PROJECTS_POSTGRES_DISABLED":AUTH_MODE!=="supabase"?"SUPABASE_AUTH_MODE_REQUIRED":!process.env.SUPABASE_URL?"SUPABASE_URL_REQUIRED":!SUPABASE_SERVER_KEY?"SUPABASE_SERVER_KEY_REQUIRED":null;
+if(cloudProjectsPostgresEnabled){
+ if(cloudProjectsPostgresBlocker)throw new Error("CLOUD_PROJECTS_POSTGRES_ENABLED requires verified Supabase staging configuration: "+cloudProjectsPostgresBlocker);
+ try{
+  cloudProjectRepository=createCloudProjectRepository({
+   url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
+   authorize:async({ownerId,projectId,action})=>{
+    const access=getProjectAccess(db,ownerId,projectId);
+    if(!access)return false;
+    return action==="read"||["owner","editor"].includes(access.access_role);
+   }
+  });
+  const projectDbReadiness=await cloudProjectRepository.checkReadiness();
+  if(projectDbReadiness?.ready!==true)throw new Error("Cloud project Postgres readiness did not pass.");
+  cloudProjectMirror=createCloudProjectMirror({db,repository:cloudProjectRepository});
+ }catch(error){
+  cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";
+  throw new Error("Durable cloud projects were explicitly enabled but Postgres verification failed. Startup is blocked rather than falling back to SQLite.");
+ }
+}
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
@@ -241,11 +273,14 @@ const subscriptionLifecycleTimer=financialApi&&process.env.SUBSCRIPTION_LIFECYCL
   :null;
 subscriptionLifecycleTimer?.unref();
 const creativeArtifactsPostgresEnabled=process.env.CREATIVE_ARTIFACTS_POSTGRES_ENABLED==="true";
-if(creativeArtifactsPostgresEnabled&&AUTH_MODE!=="supabase")throw new Error("Durable creative artifact persistence requires verified Supabase authentication.");
-if(creativeArtifactsPostgresEnabled&&(!process.env.SUPABASE_URL||!(SUPABASE_SERVER_KEY)))throw new Error("Durable creative artifact persistence requires server-side Supabase credentials.");
-const creativeArtifactsPostgres=creativeArtifactsPostgresEnabled?createCloudCreativeProjectArtifactRepository({
- url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch
-}):null;
+let creativeArtifactsPostgresBlocker=!creativeArtifactsPostgresEnabled?"CREATIVE_ARTIFACTS_POSTGRES_DISABLED":AUTH_MODE!=="supabase"?"SUPABASE_AUTH_MODE_REQUIRED":!process.env.SUPABASE_URL?"SUPABASE_URL_REQUIRED":!SUPABASE_SERVER_KEY?"SUPABASE_SERVER_KEY_REQUIRED":null;
+let creativeArtifactsPostgres=null;
+if(!creativeArtifactsPostgresBlocker){
+ try{creativeArtifactsPostgres=createCloudCreativeProjectArtifactRepository({
+  url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch
+ });creativeArtifactsPostgresBlocker=null;}
+ catch{creativeArtifactsPostgresBlocker="CREATIVE_ARTIFACTS_POSTGRES_CONFIG_INVALID";}
+}
 const creativeArtifactPersistence=()=>creativeArtifactsPostgres
  ?{backend:"supabase-postgres",runtimeStorage:"supabase-postgres",durableAcrossDeploys:true}
  :{backend:"sqlite",runtimeStorage:DATA_DIR_PERSISTENCE,durableAcrossDeploys:false};
@@ -349,6 +384,9 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const embeddedNeonStagingWorker=process.env.NODE_ENV==="test"
+ ?null
+ :await startEmbeddedNeonStagingWorker({env:process.env});
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
@@ -367,9 +405,11 @@ if(neonWorkflowBridgeEnabled){
   };
  };
 }
-const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
- ?neonStagingApprovalRuntime.dispatch
- :cloudVideoGenerationDispatch;
+const videoApprovalSubmitDispatch=selectVideoApprovalDispatch({
+ neonStagingApprovalRuntime,
+ cloudVideoGenerationDispatch,
+ neonWorkerReleaseReady:process.env.NEON_STAGING_WORKER_RELEASE_READY==="true"
+});
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
@@ -383,6 +423,17 @@ const now = () => new Date().toISOString();
 const hash = value => createHash("sha256").update(value).digest("hex");
 const stableJson = value => Array.isArray(value) ? "["+value.map(stableJson).join(",")+"]" : value && typeof value==="object" ? "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}" : JSON.stringify(value);
 const safeName = value => basename(String(value || "upload")).replace(/[\u0000-\u001f\u007f]/g,"").replace(/[^\p{L}\p{N}._() -]/gu,"_").slice(0,180) || "upload";
+function sanitizeAdminAuditReason(value){
+ if(typeof value!=="string")return "";
+ return value.trim()
+  .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi,"[redacted]")
+  .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,"[redacted]")
+  .replace(/\b(?:sb_secret_|sk-|pk_live_|rk_live_)[A-Za-z0-9_-]{12,}\b/gi,"[redacted]")
+  .replace(/\b(?:password|token|secret|code)\s*[:=]\s*\S+/gi,"[redacted]")
+  .replace(/\b[A-Za-z0-9_-]{40,}\b/g,"[redacted]")
+  .replace(/\b\d{6}\b/g,"[redacted]")
+  .slice(0,500);
+}
 const SECURITY_HEADERS = {
   "x-content-type-options":"nosniff",
   "x-frame-options":"DENY",
@@ -451,13 +502,21 @@ async function authenticate(req,res) {
   }
   if(!user||user.id!==stored.userId)return null;
   db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(user.id,user.email||user.id+"@supabase.invalid");
-  return {id:user.id,email:user.email||""};
+  const accessControl=db.prepare("SELECT is_disabled FROM user_access_controls WHERE user_id=?").get(user.id);
+  if(Number(accessControl?.is_disabled||0)===1){
+   const active=supabaseSessionStore.getSessionsForUser(user.id);
+   if(active.length)await revokeSupabaseSession({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:active[0].accessToken});
+   supabaseSessionStore.deleteAll(user.id);clearSupabaseSessionCookies(res);return null;
+  }
+  return {id:user.id,email:user.email||"",emailVerified:user.emailVerified===true,assuranceLevel:user.assuranceLevel||"aal1",authMethods:user.authMethods||[],authTime:user.authTime??null};
  }
  const token=cookieValue(req,"ev_session");
  if(!token)return null;
  const row=db.prepare("SELECT u.id,u.email,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?").get(hash(token));
  if(!row)return null;
  if(Date.parse(row.expires_at)<=Date.now()){db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash(token));return null;}
+ const accessControl=db.prepare("SELECT is_disabled FROM user_access_controls WHERE user_id=?").get(row.id);
+ if(Number(accessControl?.is_disabled||0)===1){db.prepare("DELETE FROM sessions WHERE user_id=?").run(row.id);res.setHeader("set-cookie","ev_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"+(process.env.NODE_ENV==="production"||process.env.COOKIE_SECURE==="true"?"; Secure":""));return null;}
  return {id:row.id,email:row.email};
 }
 function originHeaders(req) {
@@ -739,8 +798,11 @@ export function createAppServer() {
         const localAssetUploadPolicy=evaluateLocalAssetUploadPolicy({nodeEnv:process.env.NODE_ENV,dataDirPersistence:DATA_DIR_PERSISTENCE,requirePersistentDataDir:REQUIRE_PERSISTENT_DATA_DIR});
         const creativeArtifactsHealth=creativeArtifactsPostgres
           ?await creativeArtifactsPostgres.checkReadiness().catch(error=>({backend:"supabase-postgres",configured:true,ready:false,durableAcrossDeploys:false,errorCode:error.code||"CREATIVE_ARTIFACT_DATABASE_UNAVAILABLE"}))
-          :{...creativeArtifactPersistence(),configured:true,ready:true};
-        send(res,200,{status:"ok",localAssetUploads:{enabled:localAssetUploadPolicy.allowed,code:localAssetUploadPolicy.code,message:localAssetUploadPolicy.message},staging:{d1WorkspaceEnabled:Boolean(String(process.env.D1_STAGING_WORKER_URL||"").trim()),localAuthEnabled:stagingLocalAuthPolicy.enabled},storage:"local-disk",database:"sqlite",persistence:{dataDirectory:DATA_DIR_PERSISTENCE,persistentVolumeRequired:REQUIRE_PERSISTENT_DATA_DIR},creativeArtifacts:creativeArtifactsHealth,media:{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe")},imageGateway:{enabled:process.env.IMAGE_GATEWAY_ENABLED==="true",configured:(()=>{const provider=String(process.env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();if(provider==="gemini")return Boolean(process.env.GEMINI_API_KEY&&process.env.GEMINI_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");if(provider==="fal")return Boolean(process.env.FAL_KEY&&process.env.FAL_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");try{const url=new URL(process.env.IMAGE_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.IMAGE_GATEWAY_MODEL&&(local||process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},textGateway:{enabled:process.env.AI_GATEWAY_ENABLED==="true",configured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},authMode:AUTH_MODE,authSession:{opaqueCookie:true,encryptedServerTokens:Boolean(supabaseSessionStore),configurationReady:AUTH_MODE!=="supabase"||Boolean(supabaseSessionStore)},googleDriveOAuth:{enabled:googleDriveOAuthEnabled,configured:Boolean(googleDriveOAuth),exportRecoveryConfigured:Boolean(googleDriveExportAttemptStore)},cloudMedia:buildCloudMediaHealth({enabled:Boolean(cloudTimelineApi),readiness:cloudTimelineReadiness,storageProvider:process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",uploadLimitBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,blockers:cloudMediaReadinessBlockers}),cloudMediaJobsApi:{enabled:cloudMediaJobsApiEnabled&&Boolean(cloudTimelineApi),blockers:cloudMediaJobsApiEnabled?[]:["CLOUD_MEDIA_JOBS_API_ENABLED"]},billing:{enabled:financialApiEnabled,refundsEnabled:financialApiEnabled&&process.env.FLW_REFUNDS_ENABLED==="true",provider:process.env.FLW_API_BASE_URL==="https://f4bexperience.flutterwave.com"?"live":"sandbox",providerKeyConfigured:Boolean(process.env.FLW_CLIENT_ID&&process.env.FLW_CLIENT_SECRET),webhookSecretConfigured:Boolean(process.env.FLW_SECRET_HASH),paddlePesapal:providerSubscriptionBillingReadiness},cloudVideoWorker:{enabled:process.env.CLOUD_WORKER_ENABLED==="true"&&process.env.CLOUD_VIDEO_WORKER_ENABLED==="true",remoteExecutionGates:process.env.VIDEO_GATEWAY_ENABLED==="true"&&process.env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",falAdapterConfigured:Boolean(process.env.FAL_VIDEO_MODEL&&process.env.FAL_KEY&&process.env.FAL_BILLING_KEY),lumaAdapterConfigured:process.env.LUMA_VIDEO_ENABLED==="true"&&process.env.LUMA_VIDEO_ALLOW_REMOTE==="true"&&Boolean(process.env.LUMA_AGENTS_API_KEY)&&Number.isFinite(Number(process.env.LUMA_USD_PER_CREDIT))&&Number(process.env.LUMA_USD_PER_CREDIT)>0&&Number(process.env.LUMA_USD_PER_CREDIT)<=1000,modelRouterEnabled:process.env.RUNWAY_MODEL_ROUTER_ENABLED==="true",modelRouterRemoteEnabled:process.env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",modelRouterConfigPresent:/^[a-z][a-z0-9_-]{0,63}$/.test(String(process.env.RUNWAY_VIDEO_ROUTER_CONFIG||"")),providerCredentialConfigured:Boolean(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET),outputHostAllowlistConfigured:(()=>{const hosts=String(process.env.CLOUD_VIDEO_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));})(),supabaseCredentialsConfigured:Boolean(process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY),directRunwayModelsRequested:Boolean(String(process.env.RUNWAY_VIDEO_MODELS||"").trim()),runtimeMode:embeddedCloudWorkerSupervisor?"embedded-api-process":"separate-process",inProcessSupervisorActive:Boolean(embeddedCloudWorkerSupervisor)},version:"0.1.0"},cors);return;
+          :{...creativeArtifactPersistence(),configured:false,ready:false,blocker:creativeArtifactsPostgresBlocker,blockers:[creativeArtifactsPostgresBlocker||"CREATIVE_ARTIFACTS_POSTGRES_NOT_READY"]};
+        const cloudProjectsHealth=cloudProjectRepository
+          ?await cloudProjectRepository.checkReadiness().catch(error=>({backend:"supabase-postgres",configured:true,ready:false,durableAcrossDeploys:false,errorCode:error.code||"CLOUD_PROJECT_DATABASE_UNAVAILABLE"}))
+          :{backend:"sqlite",configured:false,ready:false,durableAcrossDeploys:false,blocker:cloudProjectsPostgresBlocker};
+        send(res,200,{status:"ok",localAssetUploads:{enabled:localAssetUploadPolicy.allowed,code:localAssetUploadPolicy.code,message:localAssetUploadPolicy.message},staging:{d1WorkspaceEnabled:Boolean(String(process.env.D1_STAGING_WORKER_URL||"").trim()),localAuthEnabled:stagingLocalAuthPolicy.enabled},storage:"local-disk",database:"sqlite",persistence:{dataDirectory:DATA_DIR_PERSISTENCE,persistentVolumeRequired:REQUIRE_PERSISTENT_DATA_DIR},cloudProjects:cloudProjectsHealth,creativeArtifacts:creativeArtifactsHealth,media:{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe")},imageGateway:{enabled:process.env.IMAGE_GATEWAY_ENABLED==="true",configured:(()=>{const provider=String(process.env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();if(provider==="gemini")return Boolean(process.env.GEMINI_API_KEY&&process.env.GEMINI_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");if(provider==="fal")return Boolean(process.env.FAL_KEY&&process.env.FAL_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");try{const url=new URL(process.env.IMAGE_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.IMAGE_GATEWAY_MODEL&&(local||process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},textGateway:{enabled:process.env.AI_GATEWAY_ENABLED==="true",configured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},authMode:AUTH_MODE,authSession:{opaqueCookie:true,encryptedServerTokens:Boolean(supabaseSessionStore),configurationReady:AUTH_MODE!=="supabase"||Boolean(supabaseSessionStore)},googleDriveOAuth:{enabled:googleDriveOAuthEnabled,configured:Boolean(googleDriveOAuth),exportRecoveryConfigured:Boolean(googleDriveExportAttemptStore)},cloudMedia:buildCloudMediaHealth({enabled:Boolean(cloudTimelineApi),readiness:cloudTimelineReadiness,storageProvider:process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",uploadLimitBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,blockers:cloudMediaReadinessBlockers}),cloudMediaJobsApi:{enabled:cloudMediaJobsApiEnabled&&Boolean(cloudTimelineApi),blockers:cloudMediaJobsApiEnabled?[]:["CLOUD_MEDIA_JOBS_API_ENABLED"]},billing:{enabled:financialApiEnabled,refundsEnabled:financialApiEnabled&&process.env.FLW_REFUNDS_ENABLED==="true",provider:process.env.FLW_API_BASE_URL==="https://f4bexperience.flutterwave.com"?"live":"sandbox",providerKeyConfigured:Boolean(process.env.FLW_CLIENT_ID&&process.env.FLW_CLIENT_SECRET),webhookSecretConfigured:Boolean(process.env.FLW_SECRET_HASH),paddlePesapal:providerSubscriptionBillingReadiness},cloudVideoWorker:{enabled:process.env.CLOUD_WORKER_ENABLED==="true"&&process.env.CLOUD_VIDEO_WORKER_ENABLED==="true",remoteExecutionGates:process.env.VIDEO_GATEWAY_ENABLED==="true"&&process.env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",falAdapterConfigured:Boolean(process.env.FAL_VIDEO_MODEL&&process.env.FAL_KEY&&process.env.FAL_BILLING_KEY),lumaAdapterConfigured:process.env.LUMA_VIDEO_ENABLED==="true"&&process.env.LUMA_VIDEO_ALLOW_REMOTE==="true"&&Boolean(process.env.LUMA_AGENTS_API_KEY)&&Number.isFinite(Number(process.env.LUMA_USD_PER_CREDIT))&&Number(process.env.LUMA_USD_PER_CREDIT)>0&&Number(process.env.LUMA_USD_PER_CREDIT)<=1000,modelRouterEnabled:process.env.RUNWAY_MODEL_ROUTER_ENABLED==="true",modelRouterRemoteEnabled:process.env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",modelRouterConfigPresent:/^[a-z][a-z0-9_-]{0,63}$/.test(String(process.env.RUNWAY_VIDEO_ROUTER_CONFIG||"")),providerCredentialConfigured:Boolean(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET),outputHostAllowlistConfigured:(()=>{const hosts=String(process.env.CLOUD_VIDEO_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));})(),supabaseCredentialsConfigured:Boolean(process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY),directRunwayModelsRequested:Boolean(String(process.env.RUNWAY_VIDEO_MODELS||"").trim()),runtimeMode:embeddedCloudWorkerSupervisor?"embedded-api-process":"separate-process",inProcessSupervisorActive:Boolean(embeddedCloudWorkerSupervisor)},version:"0.1.0"},cors);return;
       }
       if(path==="/api/auth/recover"&&req.method==="POST"){
         if(AUTH_MODE!=="supabase"){fail(res,501,"PASSWORD_RECOVERY_UNAVAILABLE","Password recovery is available only when Supabase authentication is configured.");return;}const publicAppUrl=String(process.env.PUBLIC_APP_URL||"").trim();if(!publicAppUrl){fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","Password recovery needs PUBLIC_APP_URL and an exact matching Supabase Auth redirect URL.");return;}let redirect;try{redirect=new URL(publicAppUrl);}catch{fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","PUBLIC_APP_URL is not a valid absolute URL.");return;}const localRedirect=process.env.NODE_ENV!=="production"&&["localhost","127.0.0.1","::1"].includes(redirect.hostname);if((redirect.protocol!=="https:"&&!localRedirect)||redirect.username||redirect.password||redirect.search||redirect.hash||redirect.pathname!=="/"){fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","PUBLIC_APP_URL must be an HTTPS site origin ending in /, without credentials, query parameters or fragments.");return;}const body=await readJson(req);await requestSupabasePasswordRecovery({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,email:String(body.email||""),redirectTo:redirect.origin+"/"});send(res,200,{ok:true,message:"If an account exists for that address, a password recovery email has been sent."},cors);return;
@@ -949,7 +1011,102 @@ export function createAppServer() {
           fail(res,status,error.code||"GOOGLE_GCS_MIRROR_FAILED",error.message||"Private asset could not be mirrored to Google Cloud Storage.");return;
         }
       }
-      if(path==="/api/me"&&req.method==="GET"){send(res,200,{user,authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user)}},cors);return;}
+      if(path==="/api/security/owner"&&req.method==="GET"){
+        const ownerIdentity=AUTH_MODE==="supabase"&&isPlatformOwnerIdentity(user);
+        if(!ownerIdentity){send(res,200,{ownerIdentity:false,emailVerified:user.emailVerified===true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:false,factors:[]},cors);return;}
+        const browserToken=cookieValue(req,"ev_supabase_session"),stored=supabaseSessionStore?.get(browserToken);
+        if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
+        const factors=await listSupabaseMfaFactors({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken});
+        const safeFactors=(Array.isArray(factors?.factors)?factors.factors:[]).map(f=>({id:String(f.id||""),factor_type:String(f.factor_type||""),friendly_name:String(f.friendly_name||"Authenticator").slice(0,80),status:String(f.status||"unverified"),created_at:f.created_at||null})).filter(f=>/^[0-9a-f-]{36}$/i.test(f.id));
+        res.setHeader("cache-control","no-store");send(res,200,{ownerIdentity:true,emailVerified:true,assuranceLevel:user.assuranceLevel||"aal1",adminAccess:isPlatformAdministrator(user),activeSessions:supabaseSessionStore.getSessionsForUser(user.id).length,factors:safeFactors},cors);return;
+      }
+      if(path==="/api/security/owner/sessions/revoke-all"&&req.method==="POST"){
+        if(AUTH_MODE!=="supabase"||!isPlatformAdministrator(user)){fail(res,403,"OWNER_AAL2_REQUIRED","Only the verified owner with an AAL2 session may revoke all owner sessions.");return;}
+        if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before revoking owner sessions.");return;}
+        if(!supabaseSessionStore||!SUPABASE_SERVER_KEY||!process.env.SUPABASE_PUBLISHABLE_KEY){fail(res,503,"OWNER_SESSION_REVOCATION_UNAVAILABLE","Encrypted session storage and server-side Supabase audit credentials are required.");return;}
+        try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+        catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+        if(!rateAllowed("owner-revoke-all:"+user.id,1,300000)){fail(res,429,"RATE_LIMITED","Owner-wide session revocation is limited to one attempt every five minutes.");return;}
+        const body=await readJson(req,12*1024),rawReason=typeof body.reason==="string"?body.reason.trim():"",reason=sanitizeAdminAuditReason(rawReason);
+        if(rawReason.length<8||reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
+        const auditBase={supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,subjectType:"owner",subjectId:user.id};
+        try{
+          await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_requested",details:{reason}});
+          const result=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:user.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
+          clearSupabaseSessionCookies(res);
+          await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revoked",details:{reason,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked}});
+          audit(db,user.id,"platform_admin.owner_sessions_revoked","owner",user.id,{reason,revokedSessions:result.revokedSessions});
+          send(res,200,{ok:true,revokedSessions:result.revokedSessions,remoteRevoked:result.remoteRevoked,reauthenticationRequired:true},cors);return;
+        }catch(error){
+          await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.owner_sessions_revocation_failed",details:{reason,code:String(error.code||"SESSION_REVOCATION_FAILED").slice(0,100)}}).catch(()=>{});
+          fail(res,error.status||503,error.code||"SESSION_REVOCATION_FAILED",String(error.message||"Owner sessions could not be revoked with confirmation.").slice(0,300));return;
+        }
+      }
+      if(path.startsWith("/api/security/owner/mfa/")){
+        if(AUTH_MODE!=="supabase"||!isPlatformOwnerIdentity(user)){fail(res,403,"OWNER_REQUIRED","Only the verified owner account may manage owner authentication.");return;}
+        if(!supabaseSessionStore){fail(res,503,"MFA_UNAVAILABLE","Supabase session storage is not configured.");return;}
+        if(!SUPABASE_SERVER_KEY){fail(res,503,"OWNER_SECURITY_AUDIT_UNAVAILABLE","Server-side audit storage is required for owner MFA changes.");return;}
+        try{assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:"https://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
+        const browserToken=cookieValue(req,"ev_supabase_session"),stored=supabaseSessionStore.get(browserToken);
+        if(!stored){fail(res,401,"AUTH_REQUIRED","A valid owner session is required.");return;}
+        const mfaConfig={supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken};
+        if(path==="/api/security/owner/mfa/enroll"&&req.method==="POST"){
+          if(!isRecentOwnerIdentityAuth(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Sign out and sign in again before enrolling an owner authenticator.");return;}
+          if(!rateAllowed("owner-mfa-enroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator enrollment attempts.");return;}
+          try{await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.enrollment_requested",subjectId:user.id,assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}});}
+          catch(error){fail(res,503,error.code||"OWNER_SECURITY_AUDIT_UNAVAILABLE","Owner MFA enrollment could not be audited; no authenticator was created.");return;}
+          let enrolled;
+          try{enrolled=await enrollSupabaseTotp({...mfaConfig,friendlyName:"Executive Visuals owner authenticator"});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.enrollment_failed",subjectId:user.id,assuranceLevel:user.assuranceLevel||"aal1",details:{code:String(error.code||"MFA_ENROLLMENT_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.enrollment_failed","user",user.id,{code:error.code||"MFA_ENROLLMENT_FAILED"});fail(res,error.status||502,error.code||"MFA_ENROLLMENT_FAILED","Supabase could not create the owner authenticator.");return;}
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.enrollment_started",subjectId:enrolled.id,assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}}).catch(()=>{});
+          audit(db,user.id,"owner.mfa.enrollment_started","mfa_factor",enrolled.id,{factorType:"totp"});
+          audit(db,user.id,"owner.mfa.enrollment_started","user",user.id,{factorType:"totp"});
+          res.setHeader("cache-control","no-store");send(res,201,{id:enrolled.id,type:enrolled.type,totp:{qr_code:enrolled.totp?.qr_code,secret:enrolled.totp?.secret,uri:enrolled.totp?.uri}},cors);return;
+        }
+        const unenrollMatch=path.match(/^\/api\/security\/owner\/mfa\/factors\/([0-9a-f-]{36})$/i);
+        if(unenrollMatch&&req.method==="DELETE"){
+          if(!isPlatformAdministrator(user)){fail(res,403,"OWNER_AAL2_REQUIRED","Authenticator removal requires the verified owner with a current AAL2 session.");return;}
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before removing an authenticator.");return;}
+          if(!rateAllowed("owner-mfa-unenroll:"+user.id,3,3600000)){fail(res,429,"RATE_LIMITED","Too many authenticator removal attempts.");return;}
+          const factorId=unenrollMatch[1],factorResponse=await listSupabaseMfaFactors(mfaConfig);
+          const allFactors=Array.isArray(factorResponse?.factors)?factorResponse.factors:[];
+          let removalCheck;try{removalCheck=assertSupabaseMfaFactorRemovalAllowed(allFactors,factorId);}
+          catch(error){fail(res,error.status||400,error.code||"MFA_FACTOR_REMOVAL_DENIED",error.message||"Authenticator removal was denied.");return;}
+          const targetFactor=removalCheck.target,verifiedCount=removalCheck.verifiedCount;
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.factor_removal_requested",subjectId:factorId,assuranceLevel:"aal2",details:{factorType:"totp"}});
+          try{await unenrollSupabaseMfaFactor({...mfaConfig,factorId});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.factor_removal_failed",subjectId:factorId,assuranceLevel:"aal2",details:{code:String(error.code||"MFA_UNENROLL_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.factor_removal_failed","mfa_factor",factorId,{code:error.code||"MFA_UNENROLL_FAILED"});fail(res,error.status||502,error.code||"MFA_UNENROLL_FAILED","Supabase could not remove the authenticator factor.");return;}
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.factor_removed",subjectId:factorId,assuranceLevel:"aal2",details:{factorType:"totp"}}).catch(()=>{});
+          audit(db,user.id,"owner.mfa.factor_removed","mfa_factor",factorId,{factorType:"totp"});
+          send(res,200,{removed:true,remainingVerifiedFactors:removalCheck.remainingVerifiedFactors},cors);return;
+        }
+        if(path==="/api/security/owner/mfa/challenge"&&req.method==="POST"){
+          if(!rateAllowed("owner-mfa-challenge:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator challenges.");return;}
+          const body=await readJson(req,12*1024);
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.challenge_requested",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}});
+          let result;try{result=await challengeSupabaseMfa({...mfaConfig,factorId:body.factorId});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.challenge_failed",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{code:String(error.code||"MFA_CHALLENGE_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.challenge_failed","mfa_factor",String(body.factorId||"").slice(0,80),{code:error.code||"MFA_CHALLENGE_FAILED"});fail(res,error.status||502,error.code||"MFA_CHALLENGE_FAILED","Supabase could not create the owner MFA challenge.");return;}
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.challenge_created",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{challengeId:String(result.id||"").slice(0,80)}}).catch(()=>{});
+          audit(db,user.id,"owner.mfa.challenge_created","mfa_factor",String(body.factorId||"").slice(0,80),{});
+          send(res,200,{id:result.id,expires_at:result.expires_at||null},cors);return;
+        }
+        if(path==="/api/security/owner/mfa/verify"&&req.method==="POST"){
+          if(!rateAllowed("owner-mfa-verify:"+user.id,8,60000)){fail(res,429,"RATE_LIMITED","Too many authenticator verification attempts.");return;}
+          const body=await readJson(req,12*1024);
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.verification_requested",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{factorType:"totp"}});
+          let result;try{result=await verifySupabaseMfa({...mfaConfig,factorId:body.factorId,challengeId:body.challengeId,code:body.code});}
+          catch(error){await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.verification_failed",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:user.assuranceLevel||"aal1",details:{code:String(error.code||"MFA_VERIFICATION_FAILED").slice(0,100)}}).catch(()=>{});audit(db,user.id,"owner.mfa.verification_failed","mfa_factor",String(body.factorId||"").slice(0,80),{code:error.code||"MFA_VERIFICATION_FAILED"});fail(res,error.status||401,error.code||"MFA_VERIFICATION_FAILED","The authenticator code could not be verified.");return;}
+          if(typeof result.access_token!=="string"||typeof result.refresh_token!=="string"){fail(res,502,"MFA_SESSION_UPGRADE_FAILED","Supabase did not return an upgraded MFA session. Sign in again and retry.");return;}
+          const verifiedUser=await getSupabaseUser({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:result.access_token});
+          if(!verifiedUser||verifiedUser.id!==user.id||verifiedUser.assuranceLevel!=="aal2"){fail(res,403,"MFA_ASSURANCE_NOT_CONFIRMED","The identity provider did not confirm second-factor assurance.");return;}
+          if(!supabaseSessionStore.rotate(browserToken,{accessToken:result.access_token,refreshToken:result.refresh_token,expiresIn:result.expires_in||3600})){fail(res,401,"SESSION_ROTATION_FAILED","The owner session expired. Sign in again.");return;}
+          audit(db,user.id,"owner.mfa.verified","user",user.id,{assuranceLevel:"aal2",factorType:"totp"});
+          await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.mfa.verified",subjectId:String(body.factorId||"").slice(0,80),assuranceLevel:"aal2",details:{factorType:"totp"}}).catch(()=>{});
+          res.setHeader("cache-control","no-store");send(res,200,{verified:true,assuranceLevel:"aal2",adminAccess:isPlatformAdministrator(verifiedUser)},cors);return;
+        }
+        fail(res,404,"OWNER_MFA_ROUTE_NOT_FOUND","Owner authenticator route not found.");return;
+      }
+      if(path==="/api/me"&&req.method==="GET"){send(res,200,{user:{id:user.id,email:user.email,emailVerified:user.emailVerified===true},authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user),owner:isPlatformOwnerIdentity(user),adminMfaRequired:true,adminMfaVerified:user.assuranceLevel==="aal2"}},cors);return;}
       if(["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal"].includes(path)&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
         const body=await readJson(req,32*1024);
@@ -1060,16 +1217,44 @@ export function createAppServer() {
           fail(res,502,"D1_STAGING_UNAVAILABLE",error?.name==="TimeoutError"?"The staging Worker did not respond in time.":"The isolated D1 staging Worker could not be reached.");return;
         }
       }
+      const hasDedicatedAdminGate=path==="/api/admin/ai-upscale/self-test";
+      if((path.startsWith("/api/admin/")||path.startsWith("/api/finance/"))&&!hasDedicatedAdminGate&&!isPlatformAdministrator(user)){
+        audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
+        if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
+          void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
+        }
+        fail(res,403,"ADMIN_REQUIRED","Administrator APIs require the verified platform owner with a current Supabase AAL2 session.");return;
+      }
       if(path.startsWith("/api/admin/operations/")){
-        if(!isPlatformAdministrator(user)){fail(res,403,"ADMIN_REQUIRED","An explicitly allowlisted platform administrator is required.");return;}
+        if(!isPlatformAdministrator(user)){
+          audit(db,user.id,"admin.access.denied","admin_endpoint",path,{assuranceLevel:user.assuranceLevel||"aal1"});
+          if(AUTH_MODE==="supabase"&&SUPABASE_SERVER_KEY&&/^[0-9a-f-]{36}$/i.test(String(user.id||""))){
+            void writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"admin.access.denied",subjectId:path,assuranceLevel:user.assuranceLevel||"aal1",details:{requestedPath:path}}).catch(()=>{});
+          }
+          fail(res,403,"ADMIN_REQUIRED","The verified platform owner must complete MFA before administrator access is granted.");return;
+        }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
         }
         if(path==="/api/admin/operations/users"&&req.method==="GET"){
-          send(res,200,{users:listAdminOperationUsers(db,{query:String(url.searchParams.get("q")||""),limit:url.searchParams.get("limit")})},cors);return;
+          const rows=listAdminOperationUsers(db,{query:String(url.searchParams.get("q")||""),limit:url.searchParams.get("limit")});
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){send(res,200,{users:rows.map(row=>({...row,isSuspended:null,bannedUntil:null,emailVerified:null,platformAdminRole:null,accountStatus:"unknown",ownerProtected:String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()})),accountControlsReady:false},cors);return;}
+          try{
+            const [authUsers,platformAdmins]=await Promise.all([
+              listSupabaseAdminUsers({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY}),
+              listSupabasePlatformAdminRoles({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY})
+            ]);
+            const statusById=new Map(authUsers.map(row=>[row.id,row]));
+            const roleById=new Map(platformAdmins.map(row=>[row.userId,row.role]));
+            send(res,200,{users:rows.map(row=>{const auth=statusById.get(row.id),platformAdminRole=roleById.get(row.id)||null,ownerProtected=Boolean(platformAdminRole)||String(row.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase();return {...row,isSuspended:auth?.isSuspended??null,bannedUntil:auth?.bannedUntil??null,emailVerified:auth?.emailVerified??null,lastSignInAt:auth?.lastSignInAt??null,platformAdminRole,accountStatus:auth?(auth.isSuspended?"suspended":"active"):"not_found",ownerProtected};}),accountControlsReady:Boolean(supabaseSessionStore&&process.env.SUPABASE_PUBLISHABLE_KEY)},cors);return;
+          }catch(error){fail(res,503,error.code||"ADMIN_USER_DIRECTORY_UNAVAILABLE","Supabase account status could not be verified. Account controls are temporarily unavailable.");return;}
         }
         if(path==="/api/admin/operations/jobs"&&req.method==="GET"){
           send(res,200,{jobs:listAdminOperationJobs(db,{limit:url.searchParams.get("limit")})},cors);return;
+        }
+        if(path==="/api/admin/operations/sessions"&&req.method==="GET"){
+          if(AUTH_MODE!=="supabase"||!supabaseSessionStore){fail(res,503,"ADMIN_SESSION_INVENTORY_UNAVAILABLE","Supabase session inventory is not configured.");return;}
+          send(res,200,{sessions:listAdminOperationSessions(db,{limit:url.searchParams.get("limit")}),policy:{tokensExposed:false,refreshTokensExposed:false,accessTokensExposed:false}},cors);return;
         }
         if(path==="/api/admin/operations/providers"&&req.method==="GET"){
           const [modelProbes,qualityEvidence]=await Promise.all([Promise.all(["realesrgan-x4plus","realesrgan-x4plus-anime"].map(model=>aiUpscaleAdapter.probe(model))),loadUpscaleQualityEvidence()]);
@@ -1081,7 +1266,70 @@ export function createAppServer() {
           send(res,200,{providers,summary:buildAdminProviderReadinessSummary(providers),generationReadiness,policy:{remoteCallsRequireExplicitOptIn:true,credentialsExposed:false,requestsSubmitted:false}},cors);return;
         }
         if(path==="/api/admin/operations/audit"&&req.method==="GET"){
-          send(res,200,{events:listAdminOperationAudit(db,{limit:url.searchParams.get("limit")})},cors);return;
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY){fail(res,503,"ADMIN_AUDIT_STORE_UNAVAILABLE","Durable Supabase audit storage is not configured.");return;}
+          try{
+            const [localEvents,remoteEvents]=await Promise.all([
+              Promise.resolve(listAdminOperationAudit(db,{limit:200})),
+              listSupabaseAdminAudit({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,limit:url.searchParams.get("limit")||100})
+            ]);
+            const durable=remoteEvents.map(event=>({id:event.id,ownerId:event.ownerId,customerId:event.customerId||null,email:db.prepare("SELECT email FROM users WHERE id=?").get(event.ownerId)?.email||"Account",eventType:event.eventType,subjectType:event.subjectType,subjectId:event.subjectId,createdAt:event.createdAt,durable:true}));
+            const events=[...durable,...localEvents.map(event=>({...event,durable:false}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,200);
+            send(res,200,{events,durableEvents:durable.length,localEvents:localEvents.length},cors);return;
+          }catch(error){fail(res,503,error.code||"ADMIN_AUDIT_STORE_UNAVAILABLE","Durable administrator audit history could not be loaded.");return;}
+        }
+        const userAction=path.match(/^\/api\/admin\/operations\/users\/([0-9a-f-]{36})\/(revoke-sessions|suspend|restore)$/i);
+        if(userAction){
+          if(req.method!=="POST"){fail(res,405,"ADMIN_METHOD_NOT_ALLOWED","This administrator account action requires POST.");return;}
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before suspending, restoring or revoking another account's sessions.");return;}
+          try{const scheme=String(req.headers["x-forwarded-proto"]|| (req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+          catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+          if(AUTH_MODE!=="supabase"||!SUPABASE_SERVER_KEY||!supabaseSessionStore||!process.env.SUPABASE_PUBLISHABLE_KEY){fail(res,503,"ADMIN_ACCOUNT_CONTROLS_UNAVAILABLE","Supabase admin credentials and encrypted session storage are required for account controls.");return;}
+          if(!rateAllowed("owner-admin-account:"+user.id,6,60000)){fail(res,429,"RATE_LIMITED","Too many account security actions. Try again shortly.");return;}
+          const targetId=userAction[1],action=userAction[2],body=await readJson(req,16*1024),rawReason=typeof body.reason==="string"?body.reason.trim():"",reason=sanitizeAdminAuditReason(rawReason);
+          if(rawReason.length<8||reason.length<8){fail(res,400,"ADMIN_ACTION_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
+          const target=db.prepare("SELECT id,email,auth_source FROM users WHERE id=?").get(targetId);
+          if(!target||target.auth_source!=="supabase"){fail(res,404,"ADMIN_USER_NOT_FOUND","A matching Supabase application account was not found.");return;}
+          let targetAdminRole=null;
+          try{targetAdminRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:target.id});}
+          catch(error){fail(res,503,error.code||"ADMIN_ROLE_LOOKUP_UNAVAILABLE","Privileged account status could not be verified. The account action was not performed.");return;}
+          if(targetAdminRole){fail(res,403,"PRIVILEGED_ACCOUNT_PROTECTED","Accounts with platform administrator roles cannot be modified through customer account controls.");return;}
+          if(target.id===user.id||String(target.email||"").trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()){
+            fail(res,403,"OWNER_ACCOUNT_PROTECTED","The platform owner account cannot be suspended or remotely revoked from this control.");return;
+          }
+          const auditBase={supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,subjectType:"user",subjectId:target.id};
+          const actionName=action==="revoke-sessions"?"sessions_revocation":action==="suspend"?"suspension":"restoration";
+          try{
+            await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_"+actionName+"_requested",details:{reason}});
+            let result;
+            if(action==="revoke-sessions"){
+              result=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:target.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
+            }else{
+              if(action==="restore")result={localSessionsInvalidated:supabaseSessionStore.deleteAllForUser(target.id)};
+              const status=await setSupabaseUserBan({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:target.id,suspended:action==="suspend"});
+              if(action==="suspend"&&!status.isSuspended)throw Object.assign(new Error("Supabase did not confirm the account ban."),{code:"ADMIN_SUSPENSION_NOT_CONFIRMED",status:502});
+              if(action==="restore"&&status.isSuspended)throw Object.assign(new Error("Supabase did not confirm that the account ban was lifted."),{code:"ADMIN_RESTORATION_NOT_CONFIRMED",status:502});
+              result={...result,...status};
+              if(action==="suspend"){
+                try{
+                  const revocation=await revokeSupabaseUserSessions({store:supabaseSessionStore,userId:target.id,supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,refreshSession:refreshSupabaseSession,revokeGlobally:revokeSupabaseSessionGlobally});
+                  result.sessionsRevoked=revocation.revokedSessions;result.remoteRevocationConfirmed=revocation.remoteRevoked;
+                }catch(error){
+                  const localSessionsInvalidated=supabaseSessionStore.deleteAllForUser(target.id);
+                  const partial={reason,accountSuspended:true,localSessionsInvalidated,sessionRevocationConfirmed:false,code:String(error.code||"SESSION_REVOCATION_UNCONFIRMED").slice(0,100)};
+                  await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_suspension_partial",details:partial}).catch(()=>{});
+                  audit(db,user.id,"platform_admin.user_suspension_partial","user",target.id,partial);
+                  send(res,503,{error:{code:"ADMIN_SUSPENSION_PARTIAL",message:"The Supabase account ban is active and local app sessions were invalidated, but Supabase global session revocation was not confirmed. Existing JWTs may remain usable by stateless verifiers until expiry; review this account before restoring it."},partial:{accountSuspended:true,localSessionsInvalidated,sessionRevocationConfirmed:false}},cors);return;
+                }
+              }else result.reauthenticationRequired=true;
+            }
+            await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_"+actionName+"_completed",details:{reason,...result}});
+            audit(db,user.id,"platform_admin.user_"+actionName+"_completed","user",target.id,{reason,...result});
+            send(res,200,{user:{id:target.id,email:target.email,accountStatus:action==="suspend"?"suspended":action==="restore"?"active":"unchanged"},result},cors);return;
+          }catch(error){
+            await writeSupabaseAdminAudit({...auditBase,eventType:"platform_admin.user_"+actionName+"_failed",details:{reason,code:String(error.code||"ADMIN_ACTION_FAILED").slice(0,100)}}).catch(()=>{});
+            audit(db,user.id,"platform_admin.user_"+actionName+"_failed","user",target.id,{reason,code:error.code||"ADMIN_ACTION_FAILED"});
+            fail(res,error.status||503,error.code||"ADMIN_ACTION_FAILED",String(error.message||"The account security action could not be confirmed.").slice(0,300));return;
+          }
         }
         fail(res,404,"ADMIN_OPERATIONS_ROUTE_NOT_FOUND","Administrator operations route not found.");return;
       }
@@ -1092,7 +1340,27 @@ export function createAppServer() {
       }
       if(financialApi && (path.startsWith("/api/billing/")||path.startsWith("/api/admin/billing/")||path.startsWith("/api/admin/subscriptions/")||path.startsWith("/api/admin/finance/"))){
         const financialBody=req.method==="POST"?await readJson(req,64*1024):{};
-        const financialResult=await financialApi.handle({method:req.method,path,ownerId:user.id,body:financialBody,query:Object.fromEntries(url.searchParams.entries()),idempotencyKey:String(req.headers["idempotency-key"]||"")});
+        if(path==="/api/admin/subscriptions/grant"&&req.method==="POST"){
+          if(!isRecentOwnerAal2(user)){fail(res,403,"OWNER_REAUTH_REQUIRED","Complete MFA again before granting a customer subscription.");return;}
+          try{const scheme=String(req.headers["x-forwarded-proto"]||(req.socket?.encrypted?"https":"http")).split(",")[0].trim();assertSameOriginMutation({origin:req.headers.origin,expectedOrigin:scheme+"://"+String(req.headers.host||""),secFetchSite:req.headers["sec-fetch-site"]});}
+          catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message||"A same-origin request is required.");return;}
+          if(!rateAllowed("owner-subscription-grant:"+user.id,10,3600000)){fail(res,429,"RATE_LIMITED","Too many complimentary or administrator subscription grants. Try again later.");return;}
+          const customerId=String(financialBody.customerId||"");
+          const rawReason=typeof financialBody.reason==="string"?financialBody.reason.trim():"";
+          const reason=sanitizeAdminAuditReason(rawReason);
+          if(rawReason.length<8||reason.length<8){fail(res,400,"SUBSCRIPTION_GRANT_REASON_REQUIRED","Provide a meaningful audit reason of at least 8 characters; do not include passwords, tokens or authenticator codes.");return;}
+          financialBody.reason=reason;
+          let customer,customerAdminRole;
+          try{customer=await getSupabaseAdminUser({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
+          catch(error){if(Number(error.status)===404){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}fail(res,503,error.code||"SUBSCRIPTION_GRANT_CUSTOMER_CHECK_FAILED","Customer verification could not be completed. No subscription was granted.");return;}
+          if(!customer){fail(res,404,"SUBSCRIPTION_GRANT_CUSTOMER_NOT_FOUND","A matching Supabase customer account was not found.");return;}
+          try{customerAdminRole=await getSupabasePlatformAdminRole({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,userId:customerId});}
+          catch(error){fail(res,503,error.code||"SUBSCRIPTION_GRANT_ADMIN_ROLE_CHECK_FAILED","Privileged account status could not be verified. No subscription was granted.");return;}
+          if(!customer.emailVerified){fail(res,403,"SUBSCRIPTION_GRANT_EMAIL_UNVERIFIED","Only customers with verified email addresses can receive complimentary access.");return;}
+          if(customer.isSuspended){fail(res,403,"SUBSCRIPTION_GRANT_ACCOUNT_SUSPENDED","Restore the customer account before granting subscription access.");return;}
+          if(customerAdminRole||customer.email.trim().toLowerCase()===String(process.env.PLATFORM_OWNER_EMAIL||"").trim().toLowerCase()){fail(res,403,"PRIVILEGED_ACCOUNT_PROTECTED","The platform owner and administrator accounts are excluded from customer subscription grants.");return;}
+        }
+        const financialResult=await financialApi.handle({method:req.method,path,ownerId:user.id,ownerAdmin:isRecentOwnerAal2(user),body:financialBody,query:Object.fromEntries(url.searchParams.entries()),idempotencyKey:String(req.headers["idempotency-key"]||"")});
         if(financialResult){send(res,financialResult.status,financialResult.body,cors);return;}
       }
       if(cloudPublicationAuditApi&&path==="/api/cloud/publication-audit"){
@@ -1158,9 +1426,8 @@ export function createAppServer() {
         if(cloudResult){send(res,cloudResult.status,cloudResult.body,cors);return;}
       }
       if(path==="/api/admin/ai-upscale/self-test"&&req.method==="POST"){
-        const allowedAdmins=String(process.env.AI_UPSCALE_ADMIN_EMAILS||"").split(",").map(value=>value.trim().toLowerCase()).filter(Boolean);
-        if(!allowedAdmins.length||!allowedAdmins.includes(String(user.email||"").toLowerCase())){
-          fail(res,403,"AI_UPSCALE_ADMIN_REQUIRED","An explicitly allowlisted administrator is required to run the worker inference self-test.");return;
+        if(!isPlatformAdministrator(user)){
+          fail(res,403,"AI_UPSCALE_ADMIN_REQUIRED","The verified platform owner must complete MFA before running the worker inference self-test.");return;
         }
         // Rate-limit by authenticated administrator, not shared proxy IP. Anonymous
         // or ordinary-user traffic must not consume an administrator's test budget.
@@ -1220,6 +1487,26 @@ export function createAppServer() {
           if(!canWriteProject(db,user.id,plan.project_id)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to submit a transformation.");return;}
           if(plan.status!=="approved"){fail(res,409,"TRANSFORMATION_APPROVAL_REQUIRED","Approve the plan and budget before submission.");return;}
           fail(res,409,"TRANSFORMATION_ADAPTER_UNAVAILABLE","No verified video-transformation adapter is enabled. The approved plan remains saved; no provider request or charge was made.");return;
+        }
+      }
+      if(path==="/api/video-model-advisor"&&req.method==="POST"){
+        if(!rateAllowed("video-model-advisor:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many model-advisor requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        try{
+          const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
+          const catalog=getProviderCatalog(process.env);
+          const result=adviseVideoModels({
+            request:body.request||body.shot||body,
+            providerCatalog:catalog,
+            pricingCatalog:pricing,
+            lumaUsdPerCredit:process.env.LUMA_USD_PER_CREDIT,
+            preferredProvider:body.preferredProvider||null,
+            maxBudget:body.maxBudget??null,
+            budgetCurrency:body.budgetCurrency||null
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_MODEL_ADVISOR_INPUT_INVALID",error.message||"Model recommendations could not be calculated.");return;
         }
       }
       if(path==="/api/video-cost-estimate"&&req.method==="POST"){
@@ -1339,10 +1626,9 @@ export function createAppServer() {
         const upscaleModels=modelProbes.map(model=>({...model,qualityVerified:qualityEvidence.models[model.model]?.qualityVerified===true,qualityEvidence:qualityEvidence.models[model.model]?.qualityEvidence||null,qualityReason:qualityEvidence.models[model.model]?.reason||qualityEvidence.reason}));
         const aiUpscale={...upscaleModels[0],models:upscaleModels,qualityVerified:upscaleModels[0]?.qualityVerified===true,qualityEvidence:upscaleModels[0]?.qualityEvidence||null};
         const catalog=getProviderCatalog(process.env,{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe"),aiUpscale});
-        const allowlistedAdmins=String(process.env.AI_UPSCALE_ADMIN_EMAILS||"").split(",").map(value=>value.trim().toLowerCase()).filter(Boolean);
         const upscaleProvider=catalog.providers.find(provider=>provider.id==="ai-upscale");
         if(upscaleProvider){
-          upscaleProvider.selfTestAllowed=allowlistedAdmins.includes(String(user.email||"").trim().toLowerCase());
+          upscaleProvider.selfTestAllowed=isPlatformAdministrator(user);
           upscaleProvider.videoAiUpscaleEnabled=process.env.AI_VIDEO_UPSCALE_ENABLED==="true";
           upscaleProvider.videoAiUpscaleWorkerSelfTestPassed=process.env.AI_VIDEO_UPSCALE_WORKER_SELF_TEST_PASSED==="true";
           upscaleProvider.videoAiUpscaleReason=!upscaleProvider.videoAiUpscaleEnabled
@@ -1355,7 +1641,29 @@ export function createAppServer() {
           upscaleProvider.flashVsrReady=flashVsrStatus.ready===true;
           upscaleProvider.flashVsrReason=flashVsrStatus.reason||(!upscaleProvider.flashVsrReady?"FlashVSR requires a provisioned CUDA worker, official v1.1 weights and a successful operator inference self-test.":"FlashVSR is ready; human review remains mandatory.");
         }
+        catalog.marketplace=buildCreativeProviderMarketplace({providerCatalog:catalog});
         send(res,200,catalog,cors);return;
+      }
+      if(path==="/api/providers/fal/pricing"&&req.method==="GET"){
+        if(!rateAllowed("fal-model-pricing:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many provider pricing lookups. Try again shortly.");return;}
+        const model=String(url.searchParams.get("model")||"").trim();
+        const allowedModels=[process.env.FAL_VIDEO_MODEL,process.env.FAL_IMAGE_MODEL,
+          ...String(process.env.FAL_VIDEO_MODELS||"").split(","),
+          ...String(process.env.FAL_ALLOWED_MODELS||"").split(",")]
+          .map(value=>String(value||"").trim()).filter(Boolean);
+        if(!allowedModels.length){fail(res,503,"FAL_PRICING_ALLOWLIST_EMPTY","No FAL model endpoints are allowlisted on the server. Configure exact FAL_VIDEO_MODEL, FAL_IMAGE_MODEL or FAL_ALLOWED_MODELS values.");return;}
+        if(!model||!allowedModels.includes(model)){fail(res,403,"FAL_MODEL_NOT_ALLOWLISTED","Live pricing is available only for exact model endpoints configured in the server-side FAL allowlist.");return;}
+        try{
+          const pricing=await resolveFalModelPricing({model});
+          send(res,200,{pricing},cors);return;
+        }catch(error){
+          const status=error?.code==="FAL_PRICING_NOT_FOUND"?404:
+            error?.code==="FAL_PRICING_RATE_LIMITED"?429:
+            ["FAL_PRICING_ACCESS_DENIED","FAL_PRICING_CONFIG_INVALID"].includes(error?.code)?503:
+            error?.code==="FAL_PRICING_TIMEOUT"?504:
+            error?.code==="FAL_PRICING_INPUT_INVALID"?400:502;
+          fail(res,status,error?.code||"FAL_PRICING_UNAVAILABLE",error?.message||"Live provider pricing is temporarily unavailable.");return;
+        }
       }
       if(path==="/api/usage"&&req.method==="GET"){
         const projectId=url.searchParams.get("projectId");
@@ -1373,12 +1681,23 @@ export function createAppServer() {
       }
 
       if(path==="/api/projects"&&req.method==="GET"){
+        if(cloudProjectMirror){
+          const owned=await cloudProjectMirror.list({ownerId:user.id,limit:100,offset:0});
+          const shared=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,m.role AS access_role FROM projects p JOIN project_members m ON m.project_id=p.id WHERE m.member_id=? AND p.owner_id<>? AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id);
+          const durable=owned.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:"owner",settings:p.settings}));
+          send(res,200,{projects:[...durable,...shared.map(x=>({...x,settings:parseJson(x.settings_json)}))]},cors);return;
+        }
         const rows=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,CASE WHEN p.owner_id=? THEN 'owner' ELSE m.role END AS access_role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.member_id=? WHERE (p.owner_id=? OR m.member_id=?) AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id,user.id,user.id);
         send(res,200,{projects:rows.map(x=>({...x,settings:parseJson(x.settings_json)}))},cors);return;
       }
       if(path==="/api/projects"&&req.method==="POST"){
         const body=await readJson(req);const name=String(body.name||"").trim().slice(0,160);
         if(!name){fail(res,400,"PROJECT_NAME_REQUIRED","Project name is required.");return;}
+        if(cloudProjectMirror){
+          const project=await cloudProjectMirror.create({ownerId:user.id,name,description:String(body.description||"").slice(0,4000),settings:body.settings||{}});
+          audit(db,user.id,"project.created","project",project.id,{name,durable:true});
+          send(res,201,{project:{id:project.id,name:project.name,description:project.description,settings:project.settings,revision:project.revision,persistence:"supabase-postgres"}},cors);return;
+        }
         const id=randomUUID();db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json) VALUES(?,?,?,?,?)").run(id,user.id,name,String(body.description||"").slice(0,4000),json(body.settings));
         audit(db,user.id,"project.created","project",id,{name});send(res,201,{project:{id,name,description:body.description||"",revision:1}},cors);return;
       }
@@ -1410,23 +1729,34 @@ export function createAppServer() {
       }
       const projectMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)$/i);
       if(projectMatch){
-        const id=projectMatch[1],project=getProjectAccess(db,user.id,id);if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        if(req.method==="GET"){send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:parseJson(project.settings_json),revision:project.revision,accessRole:project.access_role}},cors);return;}
+        const id=projectMatch[1];
+        if(req.method==="GET"&&cloudProjectMirror)await cloudProjectMirror.get({ownerId:user.id,projectId:id});
+        const project=getProjectAccess(db,user.id,id);if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        if(req.method==="GET"){send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:parseJson(project.settings_json),revision:project.revision,accessRole:project.access_role,persistence:cloudProjectMirror&&project.access_role==="owner"?"supabase-postgres":"local"}},cors);return;}
         if(req.method==="PUT"){
           if(project.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can change project settings.");return;}
           const body=await readJson(req);if(Number(body.revision)!==project.revision){fail(res,409,"REVISION_CONFLICT","Project changed since it was loaded. Refresh and retry.");return;}
           const name=String(body.name||project.name).trim().slice(0,160);
+          const description=String(body.description??project.description).slice(0,4000);
+          const settings=body.settings??parseJson(project.settings_json);
+          if(cloudProjectMirror){
+            const updated=await cloudProjectMirror.update({ownerId:user.id,projectId:id,expectedRevision:project.revision,name,description,settings});
+            audit(db,user.id,"project.updated","project",id,{revision:updated.revision,durable:true});send(res,200,{ok:true,revision:updated.revision,persistence:"supabase-postgres"},cors);return;
+          }
           db.prepare("UPDATE projects SET name=?,description=?,settings_json=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?")
-            .run(name,String(body.description??project.description).slice(0,4000),json(body.settings??parseJson(project.settings_json)),now(),id,user.id);
+            .run(name,description,json(settings),now(),id,user.id);
           audit(db,user.id,"project.updated","project",id,{revision:project.revision+1});send(res,200,{ok:true,revision:project.revision+1},cors);return;
         }
         if(req.method==="DELETE"){
           if(project.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can archive this project.");return;}
+          if(cloudProjectMirror){
+            const result=await cloudProjectMirror.archive({ownerId:user.id,projectId:id,expectedRevision:project.revision});
+            audit(db,user.id,"project.archived","project",id,{durable:true,revision:result.revision});send(res,200,{ok:true,persistence:"supabase-postgres"},cors);return;
+          }
           db.prepare("UPDATE projects SET archived_at=?,updated_at=? WHERE id=? AND owner_id=?").run(now(),now(),id,user.id);
           audit(db,user.id,"project.archived","project",id,{});send(res,200,{ok:true},cors);return;
         }
       }
-
 
       const researchImportMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/research/import$","i"));
       if(researchImportMatch&&req.method==="POST"){
@@ -2212,6 +2542,6 @@ if (process.env.NODE_ENV!=="test") {
   const server=createAppServer();
   server.listen(PORT,HOST,()=>process.stdout.write(`Executive Visuals API listening on http://${HOST}:${PORT}\n`));
   let shuttingDown=false;
-  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
+  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}if(embeddedNeonStagingWorker){try{await embeddedNeonStagingWorker.stop();}catch(error){process.stderr.write("Embedded Neon staging worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
   process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
 }
