@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createFalCloudVideoAdapter } from "../fal-cloud-video-adapter.mjs";
 
 const model = "fal-ai/wan/v2.7/text-to-video";
+const imageModel = "fal-ai/wan-25-preview/image-to-video";
 const requestId = "019a1b2c-3d4e-7f80-9a1b-2c3d4e5f6a7b";
 const outputUrl = "https://fal.media/files/video.mp4";
 function client(overrides = {}) {
@@ -67,10 +68,10 @@ test("routes private input resolution, private ingestion and authoritative cost 
 test("private image references require one resolved data URL and a configured model input field", async () => {
   const fake = client();
   const adapter = createFalCloudVideoAdapter({
-    ...gates, client: fake, imageInputField: "image_url",
+    ...gates, model: imageModel, client: fake, imageInputField: "image_url",
     prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
   });
-  const prepared = await adapter.prepareInput({ ...jobInput, referenceImageAssetIds: ["private-image-1"] }, {
+  const prepared = await adapter.prepareInput({ ...jobInput, model: imageModel, referenceImageAssetIds: ["private-image-1"] }, {
     job: { owner_id: "owner-1", project_id: "project-1" }
   });
   await adapter.submit(prepared);
@@ -80,26 +81,26 @@ test("private image references require one resolved data URL and a configured mo
 
 test("FAL rejects multiple private images and unsupported video/audio references", async () => {
   const adapter = createFalCloudVideoAdapter({
-    ...gates, client: client(), imageInputField: "image_url",
+    ...gates, model: imageModel, client: client(), imageInputField: "image_url",
     prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
   });
   await assert.rejects(
-    () => adapter.prepareInput({ ...jobInput, referenceAssetIds: ["image-1", "image-2"] }, {}),
+    () => adapter.prepareInput({ ...jobInput, model: imageModel, referenceAssetIds: ["image-1", "image-2"] }, {}),
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   await assert.rejects(
-    () => adapter.prepareInput({ ...jobInput, referenceVideoAssetIds: ["video-1"] }, {}),
+    () => adapter.prepareInput({ ...jobInput, model: imageModel, referenceVideoAssetIds: ["video-1"] }, {}),
     error => error.code === "VIDEO_INPUT_ASSET_TYPE_INVALID"
   );
 });
 
 test("FAL private image input fails before resolution when its model field is not configured", async () => {
   const adapter = createFalCloudVideoAdapter({
-    ...gates, client: client(),
+    ...gates, model: imageModel, client: client(), imageInputField: "image_url",
     prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
   });
   await assert.rejects(
-    () => adapter.prepareInput({ ...jobInput, referenceAssetIds: ["image-1"] }, {}),
+    () => adapter.prepareInput({ ...jobInput, model: imageModel, referenceAssetIds: ["image-1"] }, {}),
     error => error.code === "VIDEO_GATEWAY_IMAGE_INPUT_UNCONFIGURED"
   );
 });
