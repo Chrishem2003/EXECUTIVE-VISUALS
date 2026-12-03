@@ -1,3 +1,4 @@
+import { listRoutableModelBenchmarkScorecards } from "./model-benchmark-registry.mjs";
 import { listVideoProviders } from "./video-provider-registry.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
 
@@ -201,5 +202,28 @@ export function planVideoEditRoutes({
    executionAllowed:false,providerRequestsSubmitted:false,creditsReserved:false
   }),
   disclaimer:"Planning estimate only. No provider request was submitted and no credits were reserved. Provider availability, live quote, user approval, budget reservation, worker readiness and private output ingestion must all be revalidated before execution."
+ });
+}
+
+
+/**
+ * Loads only approved, fresh, published benchmark evidence from the persistent
+ * owner-scoped registry before planning a quality/latency route. Still planning
+ * only: this function never submits provider work or reserves customer credits.
+ */
+export function planVideoEditRoutesFromBenchmarkRegistry({
+ db,ownerId,benchmarkId,benchmarkVersion,benchmarkTaskCategory,benchmarkTaskType,
+ now=()=>new Date(),...request
+}={}){
+ if(!db||typeof db.prepare!=="function")throw fail("A database connection is required for registry-backed routing.");
+ if(typeof ownerId!=="string"||!ownerId.trim())throw fail("An owner scope is required for registry-backed routing.");
+ const benchmarkScorecards=listRoutableModelBenchmarkScorecards(db,{
+  ownerId,benchmarkId,version:benchmarkVersion,taskCategory:benchmarkTaskCategory,
+  taskType:benchmarkTaskType,now
+ });
+ return planVideoEditRoutes({
+  ...request,benchmarkScorecards,benchmarkId,benchmarkVersion,
+  benchmarkTaskCategory,benchmarkTaskType,
+  optimizeFor:request.optimizeFor||"quality"
  });
 }
