@@ -70,6 +70,8 @@ jobs:
         run: npm run verify:project-mirror
       - name: Verify authenticated cloud timeline revision impact preview
         run: npm run verify:cloud-timeline-revision-impact
+      - name: Verify capability-aware and price-aware video edit route planning
+        run: npm run verify:video-edit-route-planner
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
