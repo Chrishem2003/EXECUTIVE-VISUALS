@@ -890,6 +890,9 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    }
    return null;
   }catch(error){
+   if(error.code==="REVISION_ASSET_UNAVAILABLE")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"A source asset is unavailable in this project."}});
+   if(error.code==="REVISION_GRAPH_TOO_LARGE")return response(413,{error:{code:error.code,message:String(error.message||"Revision graph is too large.").slice(0,300)}});
+   if(String(error.code||"").startsWith("REVISION_"))return response(422,{error:{code:error.code,message:String(error.message||"Revision request is invalid.").slice(0,300)}});
    if(error.code==="CLOUD_REVIEW_NOT_FOUND")return response(404,{error:{code:"REVIEW_NOT_FOUND",message:"Review not found."}});
    if(error.code==="CLOUD_REVIEW_ACCESS_DENIED")return response(403,{error:{code:"REVIEW_ACCESS_DENIED",message:"Your project role does not permit this review action."}});
    if(error.code==="REVIEW_ASSET_VERSION_INVALID"||error.code==="CLOUD_REVIEW_INVALID"||error.code==="REVIEW_INVALID"||error.code==="REVIEW_ANNOTATION_INVALID")return response(422,{error:{code:error.code,message:String(error.message||"Review input is invalid.").slice(0,300)}});
