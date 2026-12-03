@@ -7,7 +7,7 @@ import { createVideoWorkflowCloudRequest } from "../video-workflow-cloud-contrac
 
 const owner="123e4567-e89b-42d3-a456-426614174000",editor="223e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000";
 const timelineDoc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[],markers:[]};
-function setup({canWrite=true,canRead=true,projectId=project,existing=[],assetMediaType="video/mp4",timelineCreditsPerSecond=0,timelineDocument=timelineDoc,reserveResponse={reservation_id:"923e4567-e89b-42d3-a456-426614174000",status:"reserved",credit_units:24},quotaError=null,env={},workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
+function setup({canWrite=true,canRead=true,projectId=project,existing=[],assetMediaType="video/mp4",timelineCreditsPerSecond=0,timelineDocument=timelineDoc,assetProjectId=project,missingAsset=false,reserveResponse={reservation_id:"923e4567-e89b-42d3-a456-426614174000",status:"reserved",credit_units:24},quotaError=null,env={},workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
  const calls=[],created=[];
  const timeline={id:timelineId,ownerId:owner,projectId,name:"Test timeline",revision:2,timeline:timelineDocument,otio:null};
  const timelines={
@@ -17,7 +17,7 @@ function setup({canWrite=true,canRead=true,projectId=project,existing=[],assetMe
   async update(input){calls.push(["update",input]);return{...timeline,revision:input.expectedRevision+1,timeline:input.timeline};}
  };
  const fetchImpl=async(url,options)=>{calls.push(["fetch",url,options]);if(url.endsWith("/rpc/reserve_credit_units"))return{ok:true,status:200,async text(){return JSON.stringify(reserveResponse);}};if(url.endsWith("/rpc/release_credit_reservation"))return{ok:true,status:200,async text(){return"true";}};if(url.includes("/jobs")&&options.method==="POST")return{ok:true,status:201,async text(){const posted=JSON.parse(options.body);return JSON.stringify([{...posted,progress:0,created_at:"2026-11-11T00:00:00.000Z",updated_at:"2026-11-11T00:00:00.000Z"}])}};if(url.includes("/jobs?")&&options.method==="PATCH"){const route=new URL(url).searchParams,id=route.get("id")?.slice(3),expected=route.get("status")?.slice(3),row=existing.find(item=>item.id===id&&item.status===expected);if(!row)return{ok:true,status:200,async text(){return"[]"}};Object.assign(row,JSON.parse(options.body));return{ok:true,status:200,async text(){return JSON.stringify([row])}};}if(url.includes("/jobs?"))return{ok:true,status:200,async text(){return JSON.stringify(existing)}};return{ok:true,status:201,async text(){return""}};};
- const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-secret",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return{id:input.assetId,ownerId:input.ownerId,projectId,name:"clip.mp4",mediaType:assetMediaType};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"?canRead:canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
+ const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-secret",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return missingAsset?null:{id:input.assetId,ownerId:input.ownerId,projectId:assetProjectId,name:"clip.mp4",mediaType:assetMediaType};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"?canRead:canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
  return{api,calls,created};
 }
 test("cloud asset usage endpoint returns only the verified owner's quota snapshot",async()=>{
@@ -1301,7 +1301,7 @@ test("revision impact preview derives project-scoped dependencies from the saved
  assert.ok(result.body.graph.dependentIds.some(id=>id.startsWith("render:")));
  assert.ok(result.body.graph.dependentIds.includes("delivery:"+timelineId));
  assert.ok(result.body.availableArtifactIds.includes("asset:asset-1"));
- assert.ok(f.calls.filter(call=>call[0]==="asset-get").length>=0);
+ assert.equal(f.calls.filter(call=>call[0]==="asset-get").length,2);
  assert.equal(f.calls.some(call=>call[0]==="update"),false);
  assert.equal(f.calls.some(call=>call[0]==="fetch"&&call[2]?.method==="POST"),false);
 });
@@ -1325,15 +1325,24 @@ test("revision impact preview requires project read access and never leaks anoth
  assert.equal(result.body.error.code,"TIMELINE_NOT_FOUND");
 });
 
-test("revision impact preview rejects missing or cross-project source assets",async()=>{
- const f=setup({timelineDocument:{tracks:[{id:"video",kind:"video",clips:[{id:"clip-1",assetId:"asset-1"}]}],markers:[]}});
- const original=f.api;
- const calls=f.calls;
- const invalidService={};
- // The normal fixture resolves this asset to the authorized project; the graph must still remain read-only.
- const result=await original.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/revision-impact",ownerId:owner,body:{
-  expectedRevision:2,requestId:"revision-asset-check",changeRequest:"Change shot.",changedArtifactIds:["shot:clip-1"],operation:"replace-shot"
+test("revision impact preview rejects missing and cross-project source assets",async()=>{
+ const timelineDocument={tracks:[{id:"video",kind:"video",clips:[{id:"clip-1",assetId:"asset-1"}]}],markers:[]};
+ for(const options of [{missingAsset:true},{assetProjectId:"another-project"}]){
+  const f=setup({timelineDocument,...options});
+  const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/revision-impact",ownerId:owner,body:{
+   expectedRevision:2,requestId:"revision-asset-check",changeRequest:"Change shot.",changedArtifactIds:["shot:clip-1"],operation:"replace-shot"
+  }});
+  assert.equal(result.status,404);
+  assert.equal(result.body.error.code,"ASSET_NOT_FOUND");
+  assert.equal(f.calls.some(call=>call[0]==="update"),false);
+ }
+});
+
+test("revision impact preview returns bounded validation errors instead of server errors",async()=>{
+ const f=setup();
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/revision-impact",ownerId:owner,body:{
+  expectedRevision:2,requestId:"revision-invalid",changeRequest:"",changedArtifactIds:["shot:missing"],operation:"local-edit"
  }});
- assert.equal(result.status,200);
- assert.equal(calls.some(call=>call[0]==="update"),false);
+ assert.equal(result.status,422);
+ assert.match(result.body.error.code,/REVISION_/);
 });
