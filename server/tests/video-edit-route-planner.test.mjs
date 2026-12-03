@@ -76,6 +76,14 @@ test("registry model capability metadata remains authoritative",()=>{
 });
 
 const digest=char=>char.repeat(64);
+function benchmarkProviders(){
+ return ["aleph2","seedance2_5"].map(id=>{
+  const model=getVideoProviderModel("runway",id);
+  return {id:"runway",name:"Runway",availability:"disabled",models:[{
+   ...model,constraints:{...(model.constraints||{}),benchmarkVersion:"pinned-"+id}
+  }]};
+ });
+}
 function benchmarkRecords({alephQuality=80,seedanceQuality=95,alephLatency=5000,seedanceLatency=2500,reviewed=true,measuredAt=new Date().toISOString()}={}){
  const rows=[];
  for(const [model,quality,latency] of [["aleph2",alephQuality,alephLatency],["seedance2_5",seedanceQuality,seedanceLatency]]){
@@ -94,7 +102,7 @@ function benchmarkRecords({alephQuality=80,seedanceQuality=95,alephLatency=5000,
 }
 
 test("quality routing selects the strongest exact-match human-reviewed benchmark and preserves hard cost limits",()=>{
- const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:benchmarkRecords(),pricingDate:"2026-12-03"});
+ const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:benchmarkRecords(),providers:benchmarkProviders(),pricingDate:"2026-12-03"});
  assert.equal(plan.routeDecision.optimizeFor,"quality");
  assert.equal(plan.selectedRoute?.model,"seedance2_5");
  assert.equal(plan.selectedRoute?.benchmarkEvidence.qualityVerified,true);
@@ -104,7 +112,7 @@ test("quality routing selects the strongest exact-match human-reviewed benchmark
 });
 
 test("latency routing selects the lowest measured P95 exact-match candidate, not a guessed speed score",()=>{
- const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"latency",benchmarkRecords:benchmarkRecords(),pricingDate:"2026-12-03"});
+ const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"latency",benchmarkRecords:benchmarkRecords(),providers:benchmarkProviders(),pricingDate:"2026-12-03"});
  assert.equal(plan.selectedRoute?.model,"seedance2_5");
  assert.ok(plan.selectedRoute?.benchmarkEvidence.p95LatencyMs>0);
  assert.equal(plan.routeDecision.optimizeFor,"latency");
@@ -115,14 +123,14 @@ test("quality and latency objectives fail closed without fresh comparable benchm
  assert.equal(none.selectedRoute,null);
  assert.equal(none.routeDecision.reasonCode,"benchmark_evidence_unavailable");
  const stale=benchmarkRecords({measuredAt:"2026-09-01T00:00:00.000Z"});
- const latency=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"latency",benchmarkRecords:stale,pricingDate:"2026-12-03"});
+ const latency=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"latency",benchmarkRecords:stale,providers:benchmarkProviders(),pricingDate:"2026-12-03"});
  assert.equal(latency.selectedRoute,null);
  assert.equal(latency.routeDecision.reasonCode,"benchmark_evidence_unavailable");
 });
 
 test("benchmark resolution and duration must match the exact edit request",()=>{
  const records=benchmarkRecords().map(record=>({...record,resolution:"1080p"}));
- const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:records,pricingDate:"2026-12-03"});
+ const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:records,providers:benchmarkProviders(),pricingDate:"2026-12-03"});
  assert.equal(plan.selectedRoute,null);
  assert.equal(plan.routeDecision.reasonCode,"benchmark_evidence_unavailable");
 });
