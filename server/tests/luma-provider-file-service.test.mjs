@@ -12,14 +12,14 @@ const sha256=createHash("sha256").update(bytes).digest("hex");
 const asset={id:assetId,ownerId,projectId,name:"source.mp4",mediaType:"video/mp4",size:bytes.byteLength,sha256,objectPath:ownerId+"/"+projectId+"/"+assetId+"/original.mp4",storageBucket:"executive-visuals-media"};
 
 function fixture({attemptState="PREPARED",remoteState="ready",assetOwner=ownerId,authorized=true,checksum=sha256,assetSize=bytes.byteLength}={}){
- const calls={create:0,upload:0,complete:0,get:0,delete:0};
+ const calls={create:0,upload:0,complete:0,get:0,delete:0,lookups:[]};
  const state={attempt:{id:"523e4567-e89b-42d3-a456-426614174000",attempt_key:"a".repeat(64),asset_id:assetId,owner_id:ownerId,project_id:projectId,purpose:"input",mime_type:"video/mp4",byte_size:4,sha256,state:attemptState,provider_file_id:attemptState==="PREPARED"?null:fileId,upload_expires_at:"2026-11-16T12:00:00.000Z",upload_completed_at:null,last_error_code:null},file:null};
  const assets={
   async get({ownerId:requested,projectId:requestedProject,assetId:requestedAsset}){return authorized&&requested===ownerId&&requestedProject===projectId&&requestedAsset===assetId?{...asset,ownerId:assetOwner,size:assetSize,sha256:checksum}:null;},
   async createSignedUrl({ownerId:requested,projectId:requestedProject,assetId:requestedAsset}){return{asset:{...asset,id:requestedAsset,ownerId:assetOwner,projectId:requestedProject},url:"https://storage.example/storage/v1/object/sign/private/source.mp4?token=opaque"};}
  };
  const repository={
-  async getFileByAsset(){return state.file;},
+  async getFileByAsset(args){calls.lookups.push(args);return state.file;},
   async createAttempt(){return {...state.attempt};},
   async updateAttempt({id,fromStates,state:next,patch={}}){
    if(state.attempt.id!==id||!fromStates.includes(state.attempt.state))throw Object.assign(new Error("conflict"),{code:"LUMA_FILE_ATTEMPT_CONFLICT"});
@@ -47,6 +47,25 @@ test("Luma source asset upload persists owner-scoped mapping only after provider
  assert.equal(f.state.file.state,"READY");
  assert.equal(f.state.file.ownerId,ownerId);
  assert.equal(f.state.attempt.state,"COMPLETED");
+});
+
+test("Luma provider-file lookup preserves the exact project scope",async()=>{
+ const f=fixture();
+ await f.service.prepareAsset({ownerId,projectId,assetId,purpose:"input"});
+ assert.deepEqual(f.calls.lookups[0],{assetId,ownerId,projectId,purpose:"input"});
+});
+
+test("Luma provider-file deletion uses the supplied owner and project scope",async()=>{
+ const f=fixture();
+ f.state.file={
+  ownerId,project_id:projectId,assetId,provider_file_id:fileId,
+  mime_type:"video/mp4",byte_size:4,sha256,purpose:"input",state:"READY"
+ };
+ const result=await f.service.deleteAsset({ownerId,projectId,assetId,purpose:"input"});
+ assert.deepEqual(result,{deleted:true,fileId});
+ assert.deepEqual(f.calls.lookups[0],{ownerId,projectId,assetId,purpose:"input"});
+ assert.equal(f.calls.delete,1);
+ assert.equal(f.state.file.state,"DELETED");
 });
 
 test("pending Luma ingestion stays recoverable and does not mark upload failed",async()=>{
