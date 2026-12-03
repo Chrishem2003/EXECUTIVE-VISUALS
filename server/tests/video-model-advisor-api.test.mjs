@@ -113,4 +113,26 @@ test("authenticated video model advisor returns priced options without provider 
  assert.equal(invalid.status,400);
  const invalidBody=await invalid.json();
  assert.equal(invalidBody.error.code,"VIDEO_MODEL_ADVISOR_INPUT_INVALID");
+ const finishingResponse=await fetch(base+"/api/video-finishing-plan",{
+  method:"POST",headers:{"content-type":"application/json",cookie},
+  body:JSON.stringify({
+   sourceDurationSeconds:8,sourceWidth:1920,sourceHeight:1080,sourceFrameRate:30,sourceDynamicRange:"sdr",
+   steps:["upscale","frame_rate","hdr"],resolution:"4k",targetFrameRate:60,maxEstimatedUsd:10,pricingDate:"2026-12-03"
+  })
+ });
+ if(finishingResponse.status!==200)throw new Error("Finishing planner endpoint returned "+finishingResponse.status+": "+await finishingResponse.text());
+ const finishing=await finishingResponse.json();
+ assert.equal(finishing.planningOnly,true);
+ assert.equal(finishing.steps.length,3);
+ assert.equal(finishing.totalEstimatedUsd,4.52);
+ assert.equal(finishing.summary.providerRequestsSubmitted,false);
+ assert.equal(finishing.summary.creditsReserved,false);
+ assert.equal(finishing.summary.executionAllowed,false);
+ const invalidFinishing=await fetch(base+"/api/video-finishing-plan",{
+  method:"POST",headers:{"content-type":"application/json",cookie},
+  body:JSON.stringify({sourceDurationSeconds:8,sourceWidth:1920,sourceHeight:1080,sourceFrameRate:30,sourceDynamicRange:"hdr",steps:["hdr"],pricingDate:"2026-12-03"})
+ });
+ assert.equal(invalidFinishing.status,400);
+ const invalidFinishingBody=await invalidFinishing.json();
+ assert.equal(invalidFinishingBody.error.code,"VIDEO_FINISHING_PLAN_INVALID");
 });
