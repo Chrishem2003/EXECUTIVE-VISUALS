@@ -97,6 +97,14 @@ DECLARE
 BEGIN
   SELECT * INTO p
   FROM executive_visuals.video_generation_budget_policies
+  WHERE id=NEW.policy_id;
+  IF p.id IS NULL OR NOT p.enabled OR p.modality NOT IN ('image','video','audio') THEN
+    RAISE EXCEPTION 'PRODUCTION_MODALITY_POLICY_DISABLED';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    p.owner_id::text||':'||coalesce(p.project_id::text,'global')||':'||p.modality,0));
+  SELECT * INTO p
+  FROM executive_visuals.video_generation_budget_policies
   WHERE id=NEW.policy_id FOR UPDATE;
   IF p.id IS NULL OR NOT p.enabled OR p.modality NOT IN ('image','video','audio') THEN
     RAISE EXCEPTION 'PRODUCTION_MODALITY_POLICY_DISABLED';
@@ -105,9 +113,6 @@ BEGIN
     OR lower(NEW.provider)<>lower(p.provider) OR NEW.model<>p.model THEN
     RAISE EXCEPTION 'PRODUCTION_MODALITY_POLICY_SCOPE_MISMATCH';
   END IF;
-
-  PERFORM pg_advisory_xact_lock(hashtextextended(
-    p.owner_id::text||':'||coalesce(p.project_id::text,'global')||':'||p.modality,0));
 
   month_start=date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
 
