@@ -87,10 +87,13 @@ async function adoptLegacyMigrationLedger({ client, files, migrationSources, log
   return adopted;
 }
 
-export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {}, maxVersion = null }) {
+export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {}, maxVersion = null, migrationRole = null }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
   if (maxVersion !== null && (!Number.isInteger(maxVersion) || maxVersion < 1)) {
     throw new Error("maxVersion must be a positive integer when supplied.");
+  }
+  if (migrationRole !== null && (typeof migrationRole !== "string" || !/^[a-z_][a-z0-9_]*$/i.test(migrationRole))) {
+    throw new Error("migrationRole must be a simple PostgreSQL role identifier.");
   }
   const files = (await readdir(migrationsDir))
     .map(name => ({ name, version: migrationVersion(name) }))
@@ -116,6 +119,7 @@ export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRAT
   const client = await pool.connect();
   let locked = false;
   try {
+    if (migrationRole) await client.query('SET ROLE "' + migrationRole + '"');
     await client.query("select pg_advisory_lock(hashtext($1))", [LOCK_KEY]);
     locked = true;
     await client.query("create schema if not exists executive_visuals_meta");
@@ -192,9 +196,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         if (maxVersion !== null && (!Number.isInteger(maxVersion) || maxVersion < 1)) {
           throw new Error("NEON_MIGRATION_MAX_VERSION must be a positive integer.");
         }
+        const migrationRole = process.env.NEON_MIGRATION_SET_ROLE || null;
         const results = await applyNeonMigrations({
           pool,
           maxVersion,
+          migrationRole,
           logger: message => process.stdout.write(message + "\n")
         });
         process.stdout.write(JSON.stringify({ migrationCount: results.length, applied: results.filter(x => x.status === "applied").length }) + "\n");
