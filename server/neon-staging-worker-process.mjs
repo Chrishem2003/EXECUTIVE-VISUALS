@@ -119,7 +119,7 @@ export async function startNeonStagingWorkerProcess({
       providerDatabasePool = await createNeonPostgresPool({
         connectionString: workerEnv.NEON_DATABASE_URL,
         Pool,
-        max: boundedInteger(workerEnv.NEON_POSTGRES_POOL_MAX, 2, 1, 10, "NEON_POSTGRES_POOL_MAX"),
+        max: boundedInteger(workerEnv.NEON_POSTGRES_POOL_MAX, 3, 1, 10, "NEON_POSTGRES_POOL_MAX"),
         applicationName: "executive-visuals-neon-luma-provider-files"
       });
       resolvedProviderDependencies.lumaFileRepository = createNeonLumaProviderFileRepository({
