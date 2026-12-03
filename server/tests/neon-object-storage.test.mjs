@@ -105,7 +105,7 @@ test("streams media files and returns a stable SHA-256 receipt", async () => {
 });
 
 test("verifies stored object size, media type and SHA-256 by streaming bytes", async () => {
-  const bytes = Buffer.from("completed-private-video");
+  const bytes = Buffer.from("0000ftypisomcompleted-private-video");
   const digest = createHash("sha256").update(bytes).digest("hex");
   const storage = createNeonObjectStorage({
     ...config,
@@ -120,6 +120,17 @@ test("verifies stored object size, media type and SHA-256 by streaming bytes", a
   assert.deepEqual(receipt, {
     bucket: "executive-visuals-media", path, size: bytes.length, sha256: digest, contentType: "video/mp4"
   });
+});
+
+test("rejects stored bytes whose file signature contradicts the declared media type",async()=>{
+ const bytes=Buffer.from("not-a-real-video");
+ const storage=createNeonObjectStorage({...config,fetchImpl:async()=>({
+  ...response(200,{"content-length":String(bytes.length),"content-type":"video/mp4"}),
+  body:(async function*(){yield bytes;})()
+ })});
+ await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length,
+  expectedSha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4"}),
+  error=>error.code==="NEON_OBJECT_CONTENT_SIGNATURE_MISMATCH");
 });
 
 test("rejects objects with mismatched size, type or checksum", async () => {
