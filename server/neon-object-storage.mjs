@@ -161,16 +161,17 @@ export function createNeonObjectStorage({
   }
 
   async function request(method, path, {
-    payloadHash = EMPTY_SHA256, contentType = null, body = null, contentLength = null,
+    query = new Map(), payloadHash = EMPTY_SHA256, contentType = null, body = null, contentLength = null,
     signal = null, acceptNotFound = false
   } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const combinedSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
     try {
-      const signed = signedHeaders({ method, path, payloadHash, contentType });
+      const signed = signedHeaders({ method, path, query, payloadHash, contentType });
       if (contentLength !== null) signed.headers["content-length"] = String(contentLength);
-      const response = await fetchImpl(base + path, {
+      const queryString = query.size ? "?" + canonicalQuery(query) : "";
+      const response = await fetchImpl(base + path + queryString, {
         method,
         headers: signed.headers,
         ...(body === null ? {} : { body }),
@@ -227,6 +228,48 @@ export function createNeonObjectStorage({
     async checkReadiness() {
       await request("HEAD", bucketPath);
       return { ready: true, storage: "private", provider: "neon-object-storage", bucket: bucketName };
+    },
+
+    async getBucketCorsConfiguration() {
+      const response = await request("GET", bucketPath, { query: new Map([["cors", ""]]) });
+      return response.text();
+    },
+
+    async putBucketCorsConfiguration({ origin } = {}) {
+      let parsed;
+      try { parsed = new URL(String(origin || "")); } catch { throw new Error("NEON_STORAGE_CORS_ORIGIN must be a valid HTTPS origin."); }
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+        throw new Error("NEON_STORAGE_CORS_ORIGIN must be an HTTPS origin without credentials, path, query or fragment.");
+      }
+      const allowedOrigin = parsed.origin;
+      const xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">',
+        '  <CORSRule>',
+        '    <AllowedOrigin>' + allowedOrigin + '</AllowedOrigin>',
+        '    <AllowedMethod>GET</AllowedMethod>',
+        '    <AllowedMethod>HEAD</AllowedMethod>',
+        '    <AllowedMethod>PUT</AllowedMethod>',
+        '    <AllowedHeader>content-type</AllowedHeader>',
+        '    <AllowedHeader>if-none-match</AllowedHeader>',
+        '    <AllowedHeader>x-amz-meta-asset-id</AllowedHeader>',
+        '    <AllowedHeader>x-amz-meta-expected-size</AllowedHeader>',
+        '    <AllowedHeader>x-amz-meta-owner-id</AllowedHeader>',
+        '    <AllowedHeader>x-amz-meta-project-id</AllowedHeader>',
+        '    <ExposeHeader>ETag</ExposeHeader>',
+        '    <MaxAgeSeconds>300</MaxAgeSeconds>',
+        '  </CORSRule>',
+        '</CORSConfiguration>'
+      ].join("\\n");
+      const payloadHash = createHash("sha256").update(xml).digest("hex");
+      await request("PUT", bucketPath, {
+        query: new Map([["cors", ""]]),
+        payloadHash,
+        contentType: "application/xml",
+        body: xml,
+        contentLength: Buffer.byteLength(xml)
+      });
+      return { bucket: bucketName, origin: allowedOrigin };
     },
 
     async upload(path, bytes, contentType) {
