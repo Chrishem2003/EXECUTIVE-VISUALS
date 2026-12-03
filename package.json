@@ -163,7 +163,8 @@
     "test:revision-impact-graph": "node --experimental-strip-types --test src/core/revision-impact-graph.test.ts",
     "verify:cloud-timeline-revision-impact": "node --test server/tests/cloud-timeline-api.test.mjs",
     "verify:video-edit-route-planner": "node --test server/tests/video-edit-route-planner.test.mjs",
-    "verify:video-edit-session-planner": "node --test server/tests/video-edit-session-planner.test.mjs"
+    "verify:video-edit-session-planner": "node --test server/tests/video-edit-session-planner.test.mjs",
+    "verify:video-finishing-workflow-planner": "node --test server/tests/video-finishing-workflow-planner.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
