@@ -52,4 +52,3 @@ jobs:
       - name: Verify final migration ledger and runtime privileges
         run: |
           node scripts/verify-neon-staging-runtime-privileges.mjs
-          psql "$NEON_STAGING_DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "SELECT version, filename, checksum_sha256 FROM executive_visuals_meta.schema_migrations ORDER BY version"
