@@ -6,6 +6,7 @@ const plain=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 function id(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","WORKFLOW_ASSET_MEDIA_ID_INVALID");return String(value);}
 function worker(value){if(typeof value!=="string"||!value.trim()||value.length>128)throw fail("Media worker ID is invalid.","WORKFLOW_ASSET_MEDIA_WORKER_INVALID");return value;}
 function safeErrorCode(value){return String(value||"CLOUD_JOB_FAILED").toUpperCase().replace(/[^A-Z0-9_]/g,"").slice(0,100)||"CLOUD_JOB_FAILED";}
+function safeErrorMessage(){return "Media processing failed. Review worker diagnostics for the internal failure details."; }
 
 /** Neon/PostgreSQL queue and atomic derivative-publication repository. */
 export function createNeonWorkflowAssetMediaRepository({pool,assetsRepository}={}){
@@ -86,7 +87,7 @@ export function createNeonWorkflowAssetMediaRepository({pool,assetsRepository}={
   async finish(jobId,workerId,status,resultValue,error,leaseToken){
    id(jobId,"Media job ID");worker(workerId);id(leaseToken,"Media lease token");
    const result=await query("select executive_visuals.finish_workflow_asset_media_job_v1($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb,$6::text,$7::text) as finished",
-    [jobId,workerId,leaseToken,status,resultValue??null,error?.code?safeErrorCode(error.code):null,error?.message?String(error.message).slice(0,500):null]);
+    [jobId,workerId,leaseToken,status,resultValue??null,error?.code?safeErrorCode(error.code):null,error?safeErrorMessage():null]);
    if(typeof result.rows?.[0]?.finished!=="boolean")throw fail("Media job finalization returned an invalid receipt.","NEON_WORKFLOW_ASSET_MEDIA_INVALID_RECEIPT");
    return result.rows[0].finished;
   },
