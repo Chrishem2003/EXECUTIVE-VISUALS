@@ -1,5 +1,5 @@
-import { apiRequest } from "../core/api";
-import { sha256Blob } from "../core/streaming-sha256";
+import { apiRequest } from "../core/api.ts";
+import { sha256Blob } from "../core/streaming-sha256.ts";
 
 export type NeonWorkflowUploadIntent={
  assetId:string;
