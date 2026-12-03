@@ -105,7 +105,7 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
-    const workflowAssetCleanupWorker = storage && typeof storage.remove === "function"
+    const workflowAssetCleanupWorker = expectedDatabaseRole === "executive_visuals_worker_login" && storage && typeof storage.remove === "function"
       ? createNeonWorkflowAssetCleanupWorker({repository:workflowAssets,storage})
       : null;
     const workflowAssetCleanupWorkerProcess = workflowAssetCleanupWorker
