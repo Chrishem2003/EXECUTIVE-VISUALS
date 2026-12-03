@@ -90,14 +90,14 @@ test("owner/project-scoped approval lookup joins durable shot execution receipts
  assert.match(f.calls[2].sql,/get_video_generation_approval_for_enqueue_v1/);
 });
 test("approval lookup exposes only completed private asset IDs and evidence from the matching shot ledger",async()=>{
- const f=fixture({shotStatus:"succeeded",shotJobId:job,outputAssetIds:["asset-private-1"]});
+ const f=fixture({shotStatus:"succeeded",shotJobId:job,outputAssetIds:["b5555555-5555-4555-8555-555555555555"]});
  await f.repos.approvals.register(base);
  const row=await f.repos.approvals.get(approval,{ownerId:owner,projectId:project});
  assert.equal(row.shots[0].status,"succeeded");
  assert.equal(row.shots[0].jobId,job);
  assert.equal(row.shots[0].storyboardShotId,"storyboard-shot-1");
  assert.equal(row.shots[0].providerTaskId,"provider-task-1");
- assert.deepEqual(row.shots[0].outputAssetIds,["asset-private-1"]);
+ assert.deepEqual(row.shots[0].outputAssetIds,["b5555555-5555-4555-8555-555555555555"]);
  assert.equal(row.shots[0].actualAmountMicros,1250000);
  assert.equal(row.shots[0].actualCredits,125);
  assert.equal(row.shots[0].costEvidenceReference,"receipt-1");
