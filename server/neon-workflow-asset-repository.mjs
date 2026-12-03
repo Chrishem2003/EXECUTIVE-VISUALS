@@ -35,7 +35,8 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
    if(!HASH.test(String(sha256||"")))throw new Error("Workflow asset SHA-256 is invalid.");
    text(originalName,"Original filename",240);metadata(details);
    if(typeof storage?.verifyObject!=="function")throw fail("Private object verification is required before workflow asset registration.","NEON_WORKFLOW_ASSET_STORAGE_NOT_CONFIGURED");
-   await storage.verifyObject(objectPath,{expectedSize:byteSize,expectedSha256:sha256.toLowerCase(),contentType:mediaType});
+   await storage.verifyObject(objectPath,{expectedSize:byteSize,expectedSha256:sha256.toLowerCase(),contentType:mediaType,
+    expectedMetadata:{ownerId,projectId,assetId,expectedSize:byteSize}});
    const result=await query("select * from executive_visuals.register_workflow_asset_v1($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bigint,$7,$8,$9::jsonb)",
     [assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256.toLowerCase(),originalName,JSON.stringify(details)]);
    const row=result.rows?.[0];
