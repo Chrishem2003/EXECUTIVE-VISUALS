@@ -79,7 +79,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
   const value=field in pricingDimensions?pricingDimensions[field]:card[field];
   if(value!==undefined&&value!==null)rates[field]=integer(value,"Rate-card "+field);
  }
- return Object.freeze({provider:actualProvider,model:actualModel,currency:actualCurrency,version,sourceType,verificationStatus,sourceReference,sourceUrl,sourceCheckedAt:new Date(sourceCheckedAt).toISOString(),sourceFingerprint,effectiveFrom:new Date(effectiveFrom).toISOString(),effectiveTo:effectiveTo===null?null:new Date(effectiveTo).toISOString(),rates:Object.freeze(rates)});
+ return Object.freeze({provider:actualProvider,model:actualModel,currency:actualCurrency,version,billingUnit,sourceType,verificationStatus,sourceReference,sourceUrl,sourceCheckedAt:new Date(sourceCheckedAt).toISOString(),sourceFingerprint,effectiveFrom:new Date(effectiveFrom).toISOString(),effectiveTo:effectiveTo===null?null:new Date(effectiveTo).toISOString(),rates:Object.freeze(rates)});
 }
 function estimateLines(rateCard,usage){
  if(!object(usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage must be a structured object.");
@@ -134,13 +134,13 @@ export function createNeonWorkflowProviderCostEstimator({
   try{const encoded=JSON.stringify(described.request);if(typeof encoded!=="string"||Buffer.byteLength(encoded,"utf8")>256*1024)throw new Error();request=JSON.parse(encoded);}catch{fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");}
   if(!object(request))fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");
   const amountMicros=breakdown.totalMinor*10_000;
-  if(!Number.isSafeInteger(amountMicros)||amountMicros<1)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider USD estimate exceeds the supported range.");
+  if(!Number.isSafeInteger(amountMicros)||amountMicros<1||amountMicros>1_000_000_000_000)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider USD estimate exceeds the supported quote-service range.");
   return Object.freeze({
    provider,model,currency,
    request,
    estimatedAmount:(amountMicros/1_000_000).toFixed(6),
    pricingEvidence:Object.freeze({
-    rateCardVersion:card.version,sourceType:card.sourceType,verificationStatus:card.verificationStatus,
+    rateCardVersion:card.version,billingUnit:card.billingUnit,sourceType:card.sourceType,verificationStatus:card.verificationStatus,
     sourceReference:card.sourceReference,sourceUrl:card.sourceUrl,sourceCheckedAt:card.sourceCheckedAt,
     sourceFingerprint:card.sourceFingerprint,effectiveFrom:card.effectiveFrom,effectiveTo:card.effectiveTo,
     currency:card.currency,subtotalMinor:breakdown.subtotalMinor,minimumGenerationMinor:breakdown.minimumGenerationMinor,
