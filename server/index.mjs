@@ -1677,7 +1677,7 @@ export function createAppServer() {
           :db.prepare("SELECT id,project_id,request_hash,currency,quoted_amount_micros,budget_ceiling_micros,status,created_at,updated_at FROM video_generation_approvals WHERE owner_id=? ORDER BY created_at DESC LIMIT 100").all(user.id);
         send(res,200,{approvals:rows.map(row=>({...row,quoted_amount:row.quoted_amount_micros/1000000,budget_ceiling:row.budget_ceiling_micros/1000000}))},cors);return;
       }
-      const neonApprovalStatusMatch=path.match(/^\\/api\\/neon-staging\\/video-production-approvals\\/([0-9a-f-]{36})$/i);
+      const neonApprovalStatusMatch=path.match(/^\/api\/neon-staging\/video-production-approvals\/([0-9a-f-]{36})$/i);
       if(neonApprovalStatusMatch&&req.method==="GET"){
         if(!neonStagingApprovalRuntime.enabled||typeof neonStagingApprovalRuntime.dispatch?.getApprovalStatus!=="function"){
           fail(res,503,"NEON_STAGING_APPROVAL_STATUS_DISABLED","Neon staging approval status is not enabled.");return;
