@@ -61,7 +61,7 @@ test("persists verified rate-card source and cost evidence inside the immutable 
   sourceReference:"Official provider pricing",sourceUrl:"https://dev.runway.com/pricing",
   sourceCheckedAt:"2026-12-02T10:00:00.000Z",sourceFingerprint:"a".repeat(64),
   effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,currency:"USD",
-  subtotalMinor:80,minimumGenerationMinor:80,totalMinor:80,
+  subtotalMinor:68,minimumGenerationMinor:80,totalMinor:80,
   lines:[{dimension:"outputVideoSeconds",quantity:1,rateMinor:68,amountMinor:68}]};
  const f=fixture({quoteNode:async({nodeId})=>nodeId==="prompt"?null:{
   provider:"runway",model:"seedance2_5",currency:"USD",estimatedAmount:"0.800000",
