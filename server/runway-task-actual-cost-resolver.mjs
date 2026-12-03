@@ -1,9 +1,13 @@
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
-const TOOL_BY_MODEL = Object.freeze({
+const DEFAULT_TOOL_BY_MODEL = Object.freeze({
   "veo3.1": "veo 3.1",
   "veo3.1_fast": "veo 3.1 fast"
 });
+const SUPPORTED_MODELS = new Set([
+  "gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k",
+  "gemini_omni_flash_1.2","aleph2","magnific_video_upscaler_creative","ruby","veo3.1","veo3.1_fast"
+]);
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -23,6 +27,8 @@ export function createRunwayTaskActualCostResolver({
   enabled = process.env.RUNWAY_WORKSPACE_USAGE_ENABLED === "true",
   fetchImpl = globalThis.fetch,
   timeoutMs = 15000,
+  usdPerCredit = process.env.RUNWAY_USD_PER_CREDIT,
+  toolByModel = {},
   now = () => new Date()
 } = {}) {
   const key = String(apiKey || "").trim();
@@ -31,6 +37,22 @@ export function createRunwayTaskActualCostResolver({
   if (typeof fetchImpl !== "function" || !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) {
     throw fail("Runway workspace usage client configuration is invalid.", "RUNWAY_TASK_BILLING_CONFIG_INVALID");
   }
+  const rate = Number(usdPerCredit);
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 1 || !/^\\d+(?:\\.\\d{1,6})?$/.test(String(usdPerCredit).trim())) {
+    throw fail("Runway settlement requires the verified account USD-per-credit rate.", "RUNWAY_TASK_BILLING_RATE_REQUIRED");
+  }
+  if (!toolByModel || typeof toolByModel !== "object" || Array.isArray(toolByModel)) {
+    throw fail("Runway model-to-tool billing map must be an object.", "RUNWAY_TASK_BILLING_TOOL_MAP_INVALID");
+  }
+  const normalizedToolByModel = { ...DEFAULT_TOOL_BY_MODEL };
+  for (const [model, tool] of Object.entries(toolByModel)) {
+    if (!SUPPORTED_MODELS.has(model) || typeof tool !== "string" ||
+        !tool.trim() || tool.trim().length > 128 || !/^[a-z0-9 ._-]+$/i.test(tool.trim())) {
+      throw fail("Runway model-to-tool billing map contains an unsupported model or tool value.", "RUNWAY_TASK_BILLING_TOOL_MAP_INVALID");
+    }
+    normalizedToolByModel[model] = tool.trim().toLowerCase();
+  }
+  const supportedModels = Object.freeze(Object.keys(normalizedToolByModel));
 
   async function assertAvailable() {
     const end = validTimestamp(now());
@@ -69,11 +91,11 @@ export function createRunwayTaskActualCostResolver({
     job, input, task, providerTaskId, submissionMetadata
   } = {}) {
     const model = input?.model || task?.model;
-    const expectedTool = TOOL_BY_MODEL[model];
+    const expectedTool = normalizedToolByModel[model];
     if (input?.provider !== "runway" || task?.provider !== "runway" || task?.model !== model ||
         !expectedTool || typeof providerTaskId !== "string" || !UUID.test(providerTaskId) ||
         task?.taskId !== providerTaskId || task?.status !== "succeeded") {
-      throw fail("Runway settlement requires the exact succeeded Veo task and model identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
+      throw fail("Runway settlement requires the exact succeeded task, configured model and workspace tool identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
     }
     const submittedAt = validTimestamp(submissionMetadata?.submittedAt || job?.created_at || job?.createdAt);
     const current = validTimestamp(now());
@@ -150,15 +172,18 @@ export function createRunwayTaskActualCostResolver({
     const credits = [...transactions.values()].reduce((sum, row) => sum + row.credits, 0);
     if (!Number.isSafeInteger(credits) || credits < 1) throw fail("Runway task usage has no valid charge.", "RUNWAY_TASK_BILLING_ROW_INVALID");
     return Object.freeze({
-      amount: Number((credits * 0.01).toFixed(2)),
+      amount: Number((credits * rate).toFixed(6)),
       currency: "USD",
       evidenceReference: "runway-workspace-task-usage:" + providerTaskId + ":" + credits + "credits",
       creditsCharged: credits,
+      usdPerCredit: rate,
       transactionCount: transactions.size,
       model,
       providerTool: matchingTool
     });
   };
   resolveRunwayTaskActualCost.assertAvailable = assertAvailable;
+  resolveRunwayTaskActualCost.supportedModels = supportedModels;
+  resolveRunwayTaskActualCost.usdPerCredit = rate;
   return resolveRunwayTaskActualCost;
 }
