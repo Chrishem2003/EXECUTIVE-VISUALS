@@ -116,6 +116,12 @@ export async function startNeonStagingWorkerProcess({
         activePollMs: boundedInteger(env.NEON_WORKER_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_WORKER_ACTIVE_POLL_MS"),
         recoveryIntervalMs: boundedInteger(env.NEON_WORKER_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKER_RECOVERY_INTERVAL_MS"),
         recoveryLimit: boundedInteger(env.NEON_WORKER_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKER_RECOVERY_LIMIT")
+      },
+      workflowAssetCleanupWorkerProcessOptions: {
+        idlePollMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_IDLE_POLL_MS, 60000, 1000, 3600000, "NEON_WORKFLOW_ASSET_CLEANUP_IDLE_POLL_MS"),
+        activePollMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_ACTIVE_POLL_MS, 500, 100, 10000, "NEON_WORKFLOW_ASSET_CLEANUP_ACTIVE_POLL_MS"),
+        recoveryIntervalMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_INTERVAL_MS"),
+        recoveryLimit: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT")
       }
     });
     const readiness = await runtime.checkReadiness();
@@ -127,6 +133,17 @@ export async function startNeonStagingWorkerProcess({
       throw new Error("Neon staging worker process did not confirm startup.");
     }
     let workflowStarted = null;
+    let assetCleanupStarted = null;
+    if (env.NEON_WORKFLOW_ASSET_CLEANUP_WORKER_ENABLED === "true") {
+      if (readiness.workflowExecution?.assetCleanupReady !== true ||
+          typeof runtime.startWorkflowAssetCleanupWorker !== "function") {
+        throw new Error("Neon workflow asset cleanup startup blocked: cleanup migration, worker-only RPC privileges and private storage are not ready.");
+      }
+      assetCleanupStarted = await runtime.startWorkflowAssetCleanupWorker();
+      if (assetCleanupStarted?.started !== true && assetCleanupStarted?.reason !== "already_running") {
+        throw new Error("Neon workflow asset cleanup worker process did not confirm startup.");
+      }
+    }
     if (env.NEON_WORKFLOW_WORKER_ENABLED === "true") {
       if (readiness.workflowExecution?.runtimeReady !== true || typeof runtime.startWorkflowWorker !== "function") {
         throw new Error("Neon workflow worker startup blocked: durable workflow repository and registered node executor are not ready.");
@@ -160,7 +177,8 @@ export async function startNeonStagingWorkerProcess({
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
       workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
-      workflowWorker: workflowStarted ? "started" : "disabled"
+      workflowWorker: workflowStarted ? "started" : "disabled",
+      workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled"
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {
