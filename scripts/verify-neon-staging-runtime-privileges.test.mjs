@@ -10,6 +10,9 @@ function fakePool(overrides = {}) {
     direct_select_grants: 0,
     upload_intent_delete_grants: 0,
     default_select_grants: 0,
+    unprotected_runtime_tables: 0,
+    owner_rls_table_count: 3,
+    owner_scope_policy_count: 3,
     security_migrations_applied: 2,
     latest_migration: 25,
     ...overrides
@@ -65,4 +68,20 @@ test("supports later approved batches while preserving the original privilege in
   const result = await verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration: 26 });
   assert.equal(result.verified, true);
   assert.equal(result.checks.latestMigration, true);
+});
+
+
+test("fails closed when any directly accessible runtime table lacks forced RLS", async () => {
+  await assert.rejects(() => verifyNeonStagingRuntimePrivileges({
+    pool: fakePool({ unprotected_runtime_tables: 1 })
+  }), /runtimeTablesForcedRls/);
+});
+
+test("requires all known direct-access application tables to retain owner-scoped RLS policies", async () => {
+  await assert.rejects(() => verifyNeonStagingRuntimePrivileges({
+    pool: fakePool({ owner_rls_table_count: 2 })
+  }), /ownerScopedTables/);
+  await assert.rejects(() => verifyNeonStagingRuntimePrivileges({
+    pool: fakePool({ owner_scope_policy_count: 2 })
+  }), /ownerScopePolicies/);
 });
