@@ -24,7 +24,7 @@ export function createNeonWorkflowAssetUploadService({
  assets,storage,authorizeProjectWrite,authorizeProjectRead=authorizeProjectWrite,
  uuid=randomUUID,uploadUrlTtlSeconds=300,downloadUrlTtlSeconds=300,maxBytes=250*1024*1024
 }={}){
- if(!assets||typeof assets.register!=="function"||typeof assets.get!=="function"||typeof assets.quarantine!=="function")
+ if(!assets||typeof assets.reserveUpload!=="function"||typeof assets.completeUpload!=="function"||typeof assets.cancelUpload!=="function"||typeof assets.get!=="function")
   throw new TypeError("Workflow asset upload service requires the durable Neon asset repository.");
  if(!storage||typeof storage.createSignedUploadUrl!=="function"||typeof storage.createSignedUrl!=="function"||
    typeof storage.verifyObject!=="function"||typeof storage.remove!=="function")
@@ -49,9 +49,17 @@ export function createNeonWorkflowAssetUploadService({
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)fail("WORKFLOW_ASSET_SIZE_INVALID","Asset size exceeds the configured upload limit.");
    const details=safeMetadata(metadata),assetId=requiredId(uuid(),"Generated asset ID");
    const path=objectPath(actorId,projectId,assetId,name);
-   const uploadUrl=await storage.createSignedUploadUrl(path,mediaType,uploadUrlTtlSeconds,{ownerId:actorId,projectId,assetId,expectedSize:byteSize});
-   if(typeof uploadUrl!=="string"||!uploadUrl.startsWith("https://"))fail("WORKFLOW_ASSET_UPLOAD_URL_INVALID","Private storage did not return a valid HTTPS upload URL.");
-   return Object.freeze({assetId,method:"PUT",uploadUrl,objectPath:path,headers:Object.freeze({"content-type":mediaType,"if-none-match":"*",
+   const reservation=await assets.reserveUpload({assetId,ownerId:actorId,projectId,objectPath:path,mediaType,
+    byteSize,originalName:originalName.trim(),metadata:details,ttlSeconds:uploadUrlTtlSeconds});
+   let uploadUrl;
+   try{
+    uploadUrl=await storage.createSignedUploadUrl(path,mediaType,uploadUrlTtlSeconds,{ownerId:actorId,projectId,assetId,expectedSize:byteSize});
+    if(typeof uploadUrl!=="string"||!uploadUrl.startsWith("https://"))fail("WORKFLOW_ASSET_UPLOAD_URL_INVALID","Private storage did not return a valid HTTPS upload URL.");
+   }catch(error){
+    try{await assets.cancelUpload({assetId,ownerId:actorId,projectId});}catch{}
+    throw error;
+   }
+   return Object.freeze({assetId,method:"PUT",uploadUrl,objectPath:path,expiresAt:reservation.expiresAt,headers:Object.freeze({"content-type":mediaType,"if-none-match":"*",
      "x-amz-meta-owner-id":actorId,"x-amz-meta-project-id":projectId,"x-amz-meta-asset-id":assetId,"x-amz-meta-expected-size":String(byteSize)}),
     expiresInSeconds:uploadUrlTtlSeconds,expectedByteSize:byteSize,mediaType,originalName:originalName.trim(),metadata:details});
   },
@@ -63,8 +71,8 @@ export function createNeonWorkflowAssetUploadService({
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)fail("WORKFLOW_ASSET_SIZE_INVALID","Asset size exceeds the configured upload limit.");
    if(!HASH.test(String(sha256||"")))fail("WORKFLOW_ASSET_CHECKSUM_INVALID","Asset SHA-256 must be a hexadecimal SHA-256 digest.");
    const path=objectPath(actorId,projectId,assetId,name),details=safeMetadata(metadata);
-   const receipt=await assets.register({assetId,ownerId:actorId,projectId,objectPath:path,mediaType,byteSize,
-    sha256:sha256.toLowerCase(),originalName:originalName.trim(),metadata:details});
+   const receipt=await assets.completeUpload({assetId,ownerId:actorId,projectId,objectPath:path,mediaType,byteSize,
+    sha256:sha256.toLowerCase(),originalName:originalName.trim()});
    return Object.freeze({assetId:receipt.assetId,replayed:receipt.replayed,state:"ready"});
   },
   async getDownloadUrl({actorId,projectId,assetId}={}){
@@ -80,11 +88,10 @@ export function createNeonWorkflowAssetUploadService({
    await authorize(authorizeProjectWrite,actorId,projectId);
    requiredId(assetId,"Asset ID");
    const name=safeName(originalName);
-   const path=objectPath(actorId,projectId,assetId,name);
-   const registered=await assets.get({assetId,ownerId:actorId,projectId});
-   if(registered)fail("WORKFLOW_ASSET_ALREADY_PUBLISHED","A registered workflow asset cannot be removed through upload cancellation.");
-   await storage.remove(path);
-   return Object.freeze({assetId,removed:true});
+   const cancellation=await assets.cancelUpload({assetId,ownerId:actorId,projectId});
+   if(!cancellation.cancelled)return Object.freeze({assetId,removed:false,state:cancellation.state});
+   await storage.remove(cancellation.objectPath);
+   return Object.freeze({assetId,removed:true,state:"cancelled"});
   }
  });
 }
