@@ -197,7 +197,7 @@ export function buildSceneSegments({sceneChanges=[],durationSeconds,minSceneDura
  return segments;
 }
 
-export function buildSceneIntelligence({sceneChanges=[],durationSeconds,minSceneDurationSeconds=0.08,maxScenes=2000,representativeFrameLimit=100}={}) {
+export function buildSceneIntelligence({sceneChanges=[],durationSeconds,minSceneDurationSeconds=0.08,maxScenes=2000,representativeFrameLimit=100,temporalSamples=[]}={}) {
  const segments=buildSceneSegments({sceneChanges,durationSeconds,minSceneDurationSeconds,maxScenes});
  const durations=segments.map(item=>item.durationSeconds).sort((a,b)=>a-b);
  const percentile=(values,p)=>values.length?values[Math.min(values.length-1,Math.ceil(values.length*p)-1)]:null;
@@ -224,6 +224,69 @@ export function buildSceneIntelligence({sceneChanges=[],durationSeconds,minScene
   shortShotCount:segments.filter(item=>item.shortShot).length,
   rapidCutSequences,
   representativeFrameTimes:segments.filter((_,index)=>index<frameLimit).map(item=>item.representativeFrameSeconds),
+  visualContinuity:buildShotVisualSignatures({segments,samples:temporalSamples}),
   segments
+ };
+}
+
+
+/**
+ * Summarize sampled frame-average visual signals inside each detected shot.
+ * These are technical color/exposure descriptors, not semantic identity embeddings.
+ */
+export function buildShotVisualSignatures({segments=[],samples=[],boundaryGuardSeconds=0.2,minSamplesPerShot=1}={}) {
+ const ordered=(Array.isArray(samples)?samples:[]).filter(sample=>sample&&Number.isFinite(sample.timeSeconds)&&
+  Number.isFinite(sample.meanLuma)&&sample.meanLuma>=0&&sample.meanLuma<=255&&
+  Number.isFinite(sample.meanSaturation)&&Number.isFinite(sample.meanU)&&Number.isFinite(sample.meanV))
+  .sort((a,b)=>a.timeSeconds-b.timeSeconds);
+ const median=values=>{if(!values.length)return null;const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return Number((sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2).toFixed(3));};
+ if(!Number.isInteger(minSamplesPerShot)||minSamplesPerShot<1||minSamplesPerShot>100)throw new RangeError("minSamplesPerShot must be an integer between 1 and 100");
+ const signatures=[];
+ let sampleCursor=0;
+ for(const segment of (Array.isArray(segments)?segments:[])){
+  const duration=Number(segment?.durationSeconds),start=Number(segment?.startSeconds),end=Number(segment?.endSeconds);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isFinite(duration)||duration<=0)continue;
+  const guard=Math.max(0,Math.min(Number.isFinite(boundaryGuardSeconds)?boundaryGuardSeconds:0.2,duration*0.2));
+  const innerStart=start+guard,innerEnd=end-guard;
+  while(sampleCursor<ordered.length&&ordered[sampleCursor].timeSeconds<innerStart)sampleCursor++;
+  const frames=[];
+  for(let index=sampleCursor;index<ordered.length&&ordered[index].timeSeconds<=innerEnd;index++)frames.push(ordered[index]);
+  const signature={shotIndex:segment.index,startSeconds:start,endSeconds:end,sampleCount:frames.length,available:frames.length>=minSamplesPerShot,visualSignature:null};
+  if(signature.available){
+   const lumas=frames.map(item=>Number.isFinite(item.minLuma)?item.minLuma:item.meanLuma);
+   const highs=frames.map(item=>Number.isFinite(item.maxLuma)?item.maxLuma:item.meanLuma);
+   signature.visualSignature={
+    meanLuma:median(frames.map(item=>item.meanLuma)),
+    meanSaturation:median(frames.map(item=>item.meanSaturation)),
+    meanU:median(frames.map(item=>item.meanU)),
+    meanV:median(frames.map(item=>item.meanV)),
+    minObservedLuma:lumas.reduce((minimum,value)=>Math.min(minimum,value),255),
+    maxObservedLuma:highs.reduce((maximum,value)=>Math.max(maximum,value),0)
+   };
+  }
+  signatures.push(signature);
+ }
+ const transitions=[];
+ for(let index=1;index<signatures.length;index++){
+  const previous=signatures[index-1],current=signatures[index];
+  if(!previous.available||!current.available)continue;
+  const a=previous.visualSignature,b=current.visualSignature;
+  const lumaDelta=Number((b.meanLuma-a.meanLuma).toFixed(3));
+  const saturationDelta=Number((b.meanSaturation-a.meanSaturation).toFixed(3));
+  const chromaDelta=Number(Math.hypot(b.meanU-a.meanU,b.meanV-a.meanV).toFixed(3));
+  const reviewSignals=[];
+  if(Math.abs(lumaDelta)>=35)reviewSignals.push("large-frame-average-luma-shift");
+  if(Math.abs(saturationDelta)>=22)reviewSignals.push("large-frame-average-saturation-shift");
+  if(chromaDelta>=28)reviewSignals.push("large-frame-average-chroma-shift");
+  transitions.push({fromShot:previous.shotIndex,toShot:current.shotIndex,atSeconds:current.startSeconds,lumaDelta,saturationDelta,chromaDelta,reviewSignals});
+ }
+ return {
+  method:"ffmpeg-signalstats-shot-median",
+  semanticUnderstanding:false,
+  signatureCount:signatures.filter(item=>item.available).length,
+  unavailableShotCount:signatures.filter(item=>!item.available).length,
+  transitions,
+  reviewTransitionCount:transitions.filter(item=>item.reviewSignals.length>0).length,
+  shots:signatures
  };
 }
