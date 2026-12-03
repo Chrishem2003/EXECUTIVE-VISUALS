@@ -49,9 +49,10 @@ export function createNeonWorkflowAssetUploadService({
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)fail("WORKFLOW_ASSET_SIZE_INVALID","Asset size exceeds the configured upload limit.");
    const details=safeMetadata(metadata),assetId=requiredId(uuid(),"Generated asset ID");
    const path=objectPath(actorId,projectId,assetId,name);
-   const uploadUrl=await storage.createSignedUploadUrl(path,mediaType,uploadUrlTtlSeconds);
+   const uploadUrl=await storage.createSignedUploadUrl(path,mediaType,uploadUrlTtlSeconds,{ownerId:actorId,projectId,assetId,expectedSize:byteSize});
    if(typeof uploadUrl!=="string"||!uploadUrl.startsWith("https://"))fail("WORKFLOW_ASSET_UPLOAD_URL_INVALID","Private storage did not return a valid HTTPS upload URL.");
-   return Object.freeze({assetId,method:"PUT",uploadUrl,objectPath:path,headers:Object.freeze({"content-type":mediaType,"if-none-match":"*"}),
+   return Object.freeze({assetId,method:"PUT",uploadUrl,objectPath:path,headers:Object.freeze({"content-type":mediaType,"if-none-match":"*",
+     "x-amz-meta-owner-id":actorId,"x-amz-meta-project-id":projectId,"x-amz-meta-asset-id":assetId,"x-amz-meta-expected-size":String(byteSize)}),
     expiresInSeconds:uploadUrlTtlSeconds,expectedByteSize:byteSize,mediaType,originalName:originalName.trim(),metadata:details});
   },
   async completeUpload({actorId,projectId,assetId,originalName,mediaType,byteSize,sha256,metadata}={}){
