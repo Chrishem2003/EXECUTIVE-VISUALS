@@ -142,12 +142,14 @@ test("Luma Ray 3.2 supports governed video edit and reframe request shapes", asy
     sourceVideo: { generation_id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e" },
     editStrength: "adhere_2",
     editKeyframes: [{file_id:"file_edit_frame_1"},{file_id:"file_edit_frame_2"}],
-    editKeyframeIndexes: [0, 120]
+    editKeyframeIndexes: [120, 0], sourceFrameCount: 432
   });
   assert.equal(edited.type, "video_edit");
   await assert.rejects(adapter.prepareInput({operation:"edit",prompt:"Too long",durationSeconds:19,sourceVideo:{generation_id:"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"}}),error=>error.code==="LUMA_VIDEO_INPUT_INVALID");
   assert.deepEqual(edited.source, { generation_id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e" });
-  assert.deepEqual(edited.video.edit, { strength: "adhere_2", keyframes:[{file_id:"file_edit_frame_1"},{file_id:"file_edit_frame_2"}], keyframe_indexes:[0,120] });
+  assert.deepEqual(edited.video.edit, { strength: "adhere_2", keyframes:[{file_id:"file_edit_frame_1"},{file_id:"file_edit_frame_2"}], keyframe_indexes:[120,0] });
+  await assert.rejects(adapter.prepareInput({operation:"edit",prompt:"Out of range",durationSeconds:5,sourceVideo:{generation_id:"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"},editKeyframes:[{file_id:"frame"}],editKeyframeIndexes:[432],sourceFrameCount:432}),error=>error.code==="LUMA_VIDEO_INPUT_INVALID");
+  await assert.rejects(adapter.prepareInput({operation:"edit",prompt:"Duplicate",durationSeconds:5,sourceVideo:{generation_id:"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"},editKeyframes:[{file_id:"a"},{file_id:"b"}],editKeyframeIndexes:[12,12],sourceFrameCount:432}),error=>error.code==="LUMA_VIDEO_INPUT_INVALID");
   const reframed = await adapter.prepareInput({
     operation: "reframe", prompt: "Extend the environment naturally",
     sourceVideo: { file_id: "file_video_123" }, aspectRatio: "9:16", resolution: "720p"
