@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { verifyNeonStagingMigrationTarget } from "./verify-neon-staging-migration-target.mjs";
+import { assertDirectStagingUrl, verifyNeonStagingMigrationTarget } from "./verify-neon-staging-migration-target.mjs";
 
 async function migrations(t, count = 25) {
   const dir = await mkdtemp(join(tmpdir(), "ev-neon-staging-preflight-"));
@@ -97,4 +97,24 @@ test("refuses migration sequence gaps and a target version outside the configure
     pool: fakePool(), databaseName: "executive_visuals", expectedHost: "ep-staging.us-east-2.aws.neon.tech",
     expectedCurrentVersion: 25, expectedTargetVersion: 25, migrationsDir: dir
   }), /increasing integers/);
+});
+
+
+test("requires the exact approved HTTPS Neon host and rejects pooled URLs", () => {
+  assert.doesNotThrow(() => assertDirectStagingUrl(
+    "postgresql://user:pass@ep-staging.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+    "ep-staging.us-east-2.aws.neon.tech"
+  ));
+  assert.throws(() => assertDirectStagingUrl(
+    "postgresql://user:pass@ep-staging-pooler.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+    "ep-staging-pooler.us-east-2.aws.neon.tech"
+  ), /direct, non-pooled/);
+  assert.throws(() => assertDirectStagingUrl(
+    "postgresql://user:pass@ep-production.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+    "ep-staging.us-east-2.aws.neon.tech"
+  ), /does not exactly match/);
+  assert.throws(() => assertDirectStagingUrl(
+    "postgresql://user:pass@ep-staging.us-east-2.aws.neon.tech/executive_visuals",
+    "ep-staging.us-east-2.aws.neon.tech"
+  ), /TLS/);
 });
