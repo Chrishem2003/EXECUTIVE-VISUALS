@@ -403,6 +403,7 @@ async function startNeonWorkflowUploadBatch(items:RuntimeCloudUploadItem[],proje
  const results=await runCloudUploadQueue(items,async(file,signal,onProgress)=>{
   await uploadNeonWorkflowFile({file,projectId,signal,onProgress});
  },{signal:controller.signal,concurrency:1,onUpdate(updated){
+  if(!state.user)return;
   const index=state.neonWorkflowUploadItems.findIndex(item=>item.id===updated.id);
   if(index>=0)state.neonWorkflowUploadItems[index]=updated;
   paint();
@@ -412,6 +413,7 @@ async function startNeonWorkflowUploadBatch(items:RuntimeCloudUploadItem[],proje
   if(index>=0)state.neonWorkflowUploadItems[index]=result;
  }
  neonWorkflowUploadBusy=false;neonWorkflowUploadAbortController=null;
+ if(!state.user){state.neonWorkflowUploadItems=[];return;}
  const succeeded=results.filter(item=>item.status==="succeeded").length;
  const failed=results.filter(item=>item.status==="failed").length;
  state.message=succeeded+" private workflow asset(s) uploaded and verified."+(failed?" "+failed+" failed; review the error and retry.":"")+(results.some(item=>item.status==="cancelled")?" Remaining uploads were cancelled and handed to cleanup.":"");
