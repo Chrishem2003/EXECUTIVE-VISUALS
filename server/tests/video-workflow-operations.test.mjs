@@ -82,7 +82,7 @@ test("Runway Model Router video-to-video accepts bounded private image, video an
   assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, endFrameAssetId: "last-frame" }), /first\/last-frame/);
   assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceVideoAssetIds: ["video-ref","video-ref-2"] }), /no more than 1/);
   assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceAudioAssetIds: ["audio-ref"] }), /requires reference audio mode/);
-  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceAudioAssetIds: ["audio-ref"], audioMode:"reference" }), /rights/);
+  assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, rightsConfirmed:false, referenceAudioAssetIds: ["audio-ref"], audioMode:"reference" }), /Confirm rights/);
   assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, referenceImageAssetIds: ["private-source-asset"] }), /more than one source\/reference role/);
   assert.throws(() => validateRunwayRouterVideoSourceInput({ ...base, keyframeIndexes: ["12"] }), /first\/last-frame/);
 });
