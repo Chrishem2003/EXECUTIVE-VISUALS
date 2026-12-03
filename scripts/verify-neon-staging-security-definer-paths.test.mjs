@@ -133,7 +133,7 @@ test("rejects SET ROLE access to elevated PostgreSQL role attributes", async () 
 });
 
 
-test("rejects SET ROLE paths that carry ADMIN OPTION over the owner or an elevated role", async () => {
+test("rejects ADMIN OPTION reachable through any membership path to the owner or an elevated role", async () => {
   await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
     pool: fakePool({ runtime_admin_option_membership_count: 1 })
   }), /noDelegatedPrivilegedRoleAdministration/);
