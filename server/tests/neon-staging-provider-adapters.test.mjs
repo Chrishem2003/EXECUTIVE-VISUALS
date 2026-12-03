@@ -85,12 +85,13 @@ test("FAL resolves a private Neon image asset into its configured image input wi
       headers: { "content-type": "image/png", "content-length": String(bytes.length) }
     });
   };
+  const imageEnv = { ...env, FAL_VIDEO_MODEL: "fal-ai/wan-25-preview/image-to-video", FAL_VIDEO_IMAGE_INPUT_FIELD: "image_url" };
   const result = createNeonStagingProviderAdapters({
-    env: { ...env, FAL_VIDEO_IMAGE_INPUT_FIELD: "image_url" },
+    env: imageEnv,
     fetchImpl, storage, workflowAssets
   });
   const prepared = await result.adapters[0].prepareInput({
-    provider: "fal", model: env.FAL_VIDEO_MODEL, projectId,
+    provider: "fal", model: imageEnv.FAL_VIDEO_MODEL, projectId,
     operation: "image-to-video", prompt: "Animate the approved product frame",
     referenceAssetIds: [assetId]
   }, { job: { owner_id: ownerId, project_id: projectId } });
@@ -122,14 +123,15 @@ test("FAL Neon source preparation rejects cross-project workflow assets", async 
       };
     }
   };
+  const imageEnv = { ...env, FAL_VIDEO_MODEL: "fal-ai/wan-25-preview/image-to-video", FAL_VIDEO_IMAGE_INPUT_FIELD: "image_url" };
   const result = createNeonStagingProviderAdapters({
-    env: { ...env, FAL_VIDEO_IMAGE_INPUT_FIELD: "image_url" },
+    env: imageEnv,
     fetchImpl: async () => { throw new Error("foreign asset must fail before storage fetch"); },
     storage, workflowAssets
   });
   await assert.rejects(
     () => result.adapters[0].prepareInput({
-      provider: "fal", model: env.FAL_VIDEO_MODEL, projectId,
+      provider: "fal", model: imageEnv.FAL_VIDEO_MODEL, projectId,
       operation: "image-to-video", referenceAssetIds: [assetId]
     }, { job: { owner_id: ownerId, project_id: projectId } }),
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
