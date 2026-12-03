@@ -78,8 +78,8 @@ test("invalid project identity bypasses Neon lookup and retains the legacy asset
 });
 
 test("provider source preparation rejects bytes whose SHA-256 differs from the durable Neon asset record",async()=>{
- const bytes=Buffer.alloc(1024,7),calls=[];
- const workflowAssets={async get(args){calls.push(["get",args]);return record;}};
+ const bytes=Buffer.alloc(1024,7),calls=[],sourceRecord={...record,byteSize:bytes.length};
+ const workflowAssets={async get(args){calls.push(["get",args]);return sourceRecord;}};
  const storage={bucket:"executive-visuals-media",async createSignedUrl(path,expiresIn){
   calls.push(["sign",path,expiresIn]);
   return "https://storage.example.test/executive-visuals-media/"+path+"?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=short-lived";
