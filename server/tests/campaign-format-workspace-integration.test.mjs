@@ -83,3 +83,8 @@ test("campaign performance summaries preserve currency and attribution boundarie
     assert.ok(content.includes("parseCampaignMoneyToMinor"));
   });
 });
+
+test("campaign performance rows must match the linked creative variant channel", () => {
+  assert.ok(source.includes("linkedVariant.channelId!==input.channel"));
+  assert.ok(source.includes("The selected channel does not match this creative variant"));
+});
