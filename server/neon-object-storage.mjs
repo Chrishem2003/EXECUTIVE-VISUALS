@@ -252,14 +252,14 @@ export function createNeonObjectStorage({
         ["X-Amz-Expires", String(expiresIn)],
         ["X-Amz-SignedHeaders", signedHeaderNames]
       ]);
-      const canonicalHeaders = "content-type:" + contentType.trim() + "\\n" + "host:" + host + "\\n";
+      const canonicalHeaders = "content-type:" + contentType.trim() + "\n" + "host:" + host + "\n";
       const canonicalRequest = [
         "PUT", safePath, canonicalQuery(query), canonicalHeaders, signedHeaderNames, "UNSIGNED-PAYLOAD"
-      ].join("\\n");
+      ].join("\n");
       const stringToSign = [
         "AWS4-HMAC-SHA256", amzDate, scope,
         createHash("sha256").update(canonicalRequest).digest("hex")
-      ].join("\\n");
+      ].join("\n");
       query.set("X-Amz-Signature", hmac(signingKey(secret, date, signingRegion), stringToSign, "hex"));
       return base + safePath + "?" + canonicalQuery(query);
     },
