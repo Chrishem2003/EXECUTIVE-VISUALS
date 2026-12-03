@@ -110,6 +110,7 @@ test("quality routing selects the highest eligible human-reviewed benchmark scor
  const plan=benchmarkPlan("quality");
  assert.ok(plan.routes.length>=2);
  assert.equal(plan.routeDecision.optimizeFor,"quality");
+ assert.equal(plan.routeDecision.reasonCode,plan.selectedRoute.providerReady?"highest_benchmarked_quality":"highest_quality_candidate_provider_disabled");
  assert.equal(plan.selectedRoute.benchmarkEvidence.meanQuality,
   Math.max(...plan.routes.map(route=>route.benchmarkEvidence.meanQuality)));
  assert.equal(plan.routeDecision.executionAllowed,false);
@@ -122,6 +123,7 @@ test("latency routing selects the lowest measured P95 benchmark result with qual
  const plan=benchmarkPlan("latency");
  assert.ok(plan.routes.length>=2);
  assert.equal(plan.routeDecision.optimizeFor,"latency");
+ assert.equal(plan.routeDecision.reasonCode,plan.selectedRoute.providerReady?"lowest_benchmarked_p95_latency":"lowest_latency_candidate_provider_disabled");
  assert.equal(plan.selectedRoute.benchmarkEvidence.p95LatencyMs,
   Math.min(...plan.routes.map(route=>route.benchmarkEvidence.p95LatencyMs)));
  assert.equal(plan.routeDecision.executionAllowed,false);
@@ -146,6 +148,8 @@ test("benchmark-driven routing rejects incomplete, undersampled, duplicate and u
  const undersampled=fixture.map(item=>({...item,sample:{...item.sample,attemptCount:19}}));
  assert.throws(()=>benchmarkPlan("quality",undersampled),
   error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
+ const invalidUsableRate=fixture.map(item=>({...item,sample:{...item.sample,usableRate:1.2}}));
+ assert.throws(()=>benchmarkPlan("quality",invalidUsableRate),error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
  const missingCost=fixture.map(item=>({...item,economics:{...item.economics,costEvidenceComplete:false}}));
  assert.throws(()=>benchmarkPlan("latency",missingCost),
   error=>error.code==="VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
