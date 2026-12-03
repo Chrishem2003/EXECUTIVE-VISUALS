@@ -509,6 +509,9 @@ This is code-only staging integration. It does not set any Render environment va
 
 A live privilege audit on the isolated staging branch found that the API login and worker login both had direct SELECT access to `executive_visuals.workflow_assets`. The asset service does not require direct table reads: it uses the owner/project-scoped SECURITY DEFINER functions for get/list operations. The underlying table has no row-level security policies, so direct SELECT would bypass the application service's tenant filter.
 
-Migration `0025_revoke_workflow_asset_direct_reads.sql` revokes direct SELECT from both runtime roles and asserts the effective privileges are gone. The repository readiness probe now fails closed while either runtime role can directly read the table, preventing uploads, downloads and cleanup from becoming ready until the migration is applied. The existing owner/project-scoped RPC path remains unchanged.
+Migration `0025_revoke_workflow_asset_direct_reads.sql` revokes direct SELECT from both runtime roles on `workflow_assets`, `workflow_runs`, `workflow_node_runs` and `workflow_cancellation_requests`, then asserts effective privileges are gone. The repository readiness probe now fails closed while either runtime role can directly read any of these internal workflow tables, preventing asset operations and cleanup from becoming ready until the migration is applied. The existing owner/project-scoped RPC path remains unchanged.
 
 This migration is source-controlled only and has not been applied. It requires separate approval after exact-head CI passes. It does not alter the owner role, table rows, SECURITY DEFINER functions, or any production resource.
+
+
+The separate `workflow_asset_upload_intents` table is handled by migration `0024_revoke_cleanup_worker_upload_intent_read.sql`; that migration remains unapplied as well.
