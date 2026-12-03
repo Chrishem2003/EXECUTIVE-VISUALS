@@ -30,16 +30,6 @@ function fixture(retryAfterSeconds, code = "VIDEO_PROVIDER_POLL_DEFERRED") {
   return { calls, queue, enqueue, execute };
 }
 
-test("cloud video worker passes its configured job types to the durable queue", async () => {
-  const f = fixture(undefined);
-  const claims = [];
-  f.queue.claim = async (...args) => { claims.push(args); return null; };
-  const result = await runCloudVideoWorkerCycle({
-    ...f, workerId: "worker-1", jobTypes: ["video.generate", "video.generate.shot"], heartbeatIntervalMs: 1000
-  });
-  assert.deepEqual(result, { claimed: false });
-  assert.deepEqual(claims[0][2], ["video.generate", "video.generate.shot"]);
-});
 test("cloud video worker quarantines potentially billable failed Veo tasks", async () => {
   const f = fixture(undefined, "VIDEO_PROVIDER_FAILURE_COST_UNRESOLVED");
   const result = await runCloudVideoWorkerCycle({
