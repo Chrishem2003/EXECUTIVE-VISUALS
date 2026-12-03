@@ -7,7 +7,7 @@ import { createVideoWorkflowCloudRequest } from "../video-workflow-cloud-contrac
 
 const owner="123e4567-e89b-42d3-a456-426614174000",editor="223e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000";
 const timelineDoc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[],markers:[]};
-function setup({canWrite=true,canRead=true,projectId=project,existing=[],assetMediaType="video/mp4",timelineCreditsPerSecond=0,timelineDocument=timelineDoc,assetProjectId=project,missingAsset=false,reserveResponse={reservation_id:"923e4567-e89b-42d3-a456-426614174000",status:"reserved",credit_units:24},quotaError=null,env={},workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
+function setup({canWrite=true,canRead=true,projectId=project,existing=[],assetMediaType="video/mp4",timelineCreditsPerSecond=0,timelineDocument=timelineDoc,assetProjectId=project,missingAsset=false,assetProbe={format:{duration:"8"},streams:[{codec_type:"video",width:1920,height:1080,avg_frame_rate:"30/1",r_frame_rate:"30/1",color_transfer:"bt709",color_primaries:"bt709"}]},assetSha="a".repeat(64),reserveResponse={reservation_id:"923e4567-e89b-42d3-a456-426614174000",status:"reserved",credit_units:24},quotaError=null,env={},workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
  const calls=[],created=[];
  const timeline={id:timelineId,ownerId:owner,projectId,name:"Test timeline",revision:2,timeline:timelineDocument,otio:null};
  const timelines={
@@ -17,9 +17,32 @@ function setup({canWrite=true,canRead=true,projectId=project,existing=[],assetMe
   async update(input){calls.push(["update",input]);return{...timeline,revision:input.expectedRevision+1,timeline:input.timeline};}
  };
  const fetchImpl=async(url,options)=>{calls.push(["fetch",url,options]);if(url.endsWith("/rpc/reserve_credit_units"))return{ok:true,status:200,async text(){return JSON.stringify(reserveResponse);}};if(url.endsWith("/rpc/release_credit_reservation"))return{ok:true,status:200,async text(){return"true";}};if(url.includes("/jobs")&&options.method==="POST")return{ok:true,status:201,async text(){const posted=JSON.parse(options.body);return JSON.stringify([{...posted,progress:0,created_at:"2026-11-11T00:00:00.000Z",updated_at:"2026-11-11T00:00:00.000Z"}])}};if(url.includes("/jobs?")&&options.method==="PATCH"){const route=new URL(url).searchParams,id=route.get("id")?.slice(3),expected=route.get("status")?.slice(3),row=existing.find(item=>item.id===id&&item.status===expected);if(!row)return{ok:true,status:200,async text(){return"[]"}};Object.assign(row,JSON.parse(options.body));return{ok:true,status:200,async text(){return JSON.stringify([row])}};}if(url.includes("/jobs?"))return{ok:true,status:200,async text(){return JSON.stringify(existing)}};return{ok:true,status:201,async text(){return""}};};
- const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-secret",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return missingAsset?null:{id:input.assetId,ownerId:input.ownerId,projectId:assetProjectId,name:"clip.mp4",mediaType:assetMediaType};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"?canRead:canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
+ const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-secret",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return missingAsset?null:{id:input.assetId,ownerId:input.ownerId,projectId:assetProjectId,name:"clip.mp4",mediaType:assetMediaType,sha256:assetSha,metadata:assetProbe?{probe:assetProbe}:{}};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"?canRead:canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
  return{api,calls,created};
 }
+test("verified finishing planner resolves source metadata from the authorized project asset",async()=>{
+ const f=setup();
+ const sourceId="623e4567-e89b-42d3-a456-426614174000";
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/assets/"+sourceId+"/finishing-plan",ownerId:owner,body:{projectId:project,steps:["upscale","frame_rate","hdr"],resolution:"4k",targetFrameRate:60,maxEstimatedUsd:10}});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.plan.sourceEvidence.assetId,sourceId);
+ assert.equal(result.body.plan.sourceEvidence.probed,true);
+ assert.equal(result.body.plan.totalEstimatedUsd,6.12);
+ assert.equal(f.calls.some(call=>call[0]==="asset-get"&&call[1].assetId===sourceId),true);
+});
+test("verified finishing planner rejects missing, unprobed and cross-project source assets",async()=>{
+ const sourceId="623e4567-e89b-42d3-a456-426614174000";
+ const missing=setup({missingAsset:true});
+ const missingResult=await missing.api.handle({method:"POST",path:"/api/cloud/assets/"+sourceId+"/finishing-plan",ownerId:owner,body:{projectId:project,steps:["upscale"],resolution:"4k"}});
+ assert.equal(missingResult.status,404);
+ const unprobed=setup({assetProbe:null});
+ const unprobedResult=await unprobed.api.handle({method:"POST",path:"/api/cloud/assets/"+sourceId+"/finishing-plan",ownerId:owner,body:{projectId:project,steps:["upscale"],resolution:"4k"}});
+ assert.equal(unprobedResult.status,422);
+ assert.equal(unprobedResult.body.error.code,"VIDEO_FINISHING_SOURCE_NOT_PROBED");
+ const crossProject=setup({assetProjectId:"723e4567-e89b-42d3-a456-426614174000"});
+ const crossResult=await crossProject.api.handle({method:"POST",path:"/api/cloud/assets/"+sourceId+"/finishing-plan",ownerId:owner,body:{projectId:project,steps:["upscale"],resolution:"4k"}});
+ assert.equal(crossResult.status,404);
+});
 test("cloud asset usage endpoint returns only the verified owner's quota snapshot",async()=>{
  const f=setup();
  const result=await f.api.handle({method:"GET",path:"/api/cloud/assets/usage",ownerId:owner});
