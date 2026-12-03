@@ -51,6 +51,9 @@ export function createNeonStagingProviderAdapters({
     throw new Error("Neon staging media publication requires server-side Supabase asset metadata credentials.");
   }
   if (typeof fetchImpl !== "function") throw new Error("Neon staging provider adapters require fetch.");
+  if (!providerDependencies || typeof providerDependencies !== "object" || Array.isArray(providerDependencies)) {
+    throw new Error("Neon staging provider dependencies must be an object.");
+  }
 
   const serviceRoleKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
   const bucket = env.NEON_STORAGE_BUCKET || "executive-visuals-media";
