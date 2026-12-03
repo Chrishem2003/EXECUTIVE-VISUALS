@@ -90,7 +90,7 @@ test("keeps the local approval pending when Neon registration fails",async()=>{
  const f=fixture({registerError:Object.assign(new Error("collision"),{code:"VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"})});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,409);assert.equal(f.row.status,"approved_pending_submission");
- assert.equal(result.body.readOnly,true);
+ assert.equal(result.body.providerRequestsSubmitted,false);
  assert.equal(f.calls.some(x=>x[0]==="run"),false);
 });
 
@@ -124,7 +124,7 @@ test("returns owner-authorized shot completion and private asset receipts withou
  assert.deepEqual(result.body.shots[0].outputAssetIds,["private-asset-0"]);
  assert.equal(result.body.shots[0].providerTaskId,"provider-task-0");
  assert.equal(result.body.shots[0].costEvidenceReference,"receipt-0");
- assert.equal(result.body.providerRequestsSubmitted,false);
+ assert.equal(result.body.readOnly,true);
  assert.ok(f.calls.some(x=>x[0]==="getApproval"));
 });
 test("denies shot receipt reads without project read access",async()=>{
