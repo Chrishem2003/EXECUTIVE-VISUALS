@@ -18,7 +18,7 @@ function fakePool(overrides = {}) {
     owner_rls_table_count: 3,
     owner_scope_policy_count: 3,
     security_migrations_applied: 2,
-    latest_migration: 25,
+    latest_migration: 28,
     ...overrides
   };
   return {
@@ -61,15 +61,15 @@ test("fails closed when future workflow tables inherit default SELECT grants", a
   await assert.rejects(() => verifyNeonStagingRuntimePrivileges({ pool }), /defaultSelect/);
 });
 
-test("requires both security migrations to be recorded and latest migration to equal 25", async () => {
+test("requires both security migrations to be recorded and latest migration to equal 28", async () => {
   await assert.rejects(() => verifyNeonStagingRuntimePrivileges({ pool: fakePool({ security_migrations_applied: 1 }) }), /securityMigrations/);
   await assert.rejects(() => verifyNeonStagingRuntimePrivileges({ pool: fakePool({ latest_migration: 24 }) }), /latestMigration/);
 });
 
 
 test("supports later approved batches while preserving the original privilege invariants", async () => {
-  const pool = fakePool({ latest_migration: 26 });
-  const result = await verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration: 26 });
+  const pool = fakePool({ latest_migration: 29 });
+  const result = await verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration: 29 });
   assert.equal(result.verified, true);
   assert.equal(result.checks.latestMigration, true);
 });
