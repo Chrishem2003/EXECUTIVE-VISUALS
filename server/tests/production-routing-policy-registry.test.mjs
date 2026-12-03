@@ -20,7 +20,7 @@ const budgets=(videoCap=100)=>({
  audio:{enabled:true,maxPerGenerationUsd:0.5,monthlySpendLimitUsd:75,maxConcurrentJobs:4}
 });
 const policyInput=(overrides={})=>({
- ownerId,actorId,policyId:"studio-default",version:"v1",objective:"cost",allowedRoutes:["runway/aleph2","runway/seedance2_5"],
+ ownerId,actorId,policyId:"studio-default",version:"v1",objective:"cost",allowedRoutes:["runway/aleph2"],
  deniedRoutes:["runway/seedance2_5"],budgets:budgets(),notes:"Default studio production policy.",
  ...overrides
 });
