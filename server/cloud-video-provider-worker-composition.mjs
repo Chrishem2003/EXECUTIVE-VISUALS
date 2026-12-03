@@ -204,7 +204,8 @@ export function createProviderAwareCloudVideoWorkerComposition({
       const runwayActualCostResolver = resolveRunwayActualCost || (veoOnly && providerEnv.RUNWAY_WORKSPACE_USAGE_ENABLED === "true"
         ? createRunwayTaskActualCostResolver({
             apiKey: providerEnv.RUNWAY_API_KEY || providerEnv.RUNWAYML_API_SECRET,
-            enabled: true, fetchImpl: providerFetch, timeoutMs: Math.min(timeoutMs, 30000)
+            enabled: true, fetchImpl: providerFetch, timeoutMs: Math.min(timeoutMs, 30000),
+            usdPerCredit: providerEnv.RUNWAY_USD_PER_CREDIT
           })
         : null);
       if (typeof runwayActualCostResolver !== "function") {
