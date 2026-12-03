@@ -76,7 +76,8 @@ export function parseCampaignMoneyToMinor(value:unknown,currency:string):number 
 function normalizeSnapshot(input:CampaignPerformanceInput,createdAt:string,idFactory:()=>string):CampaignPerformanceSnapshot {
   if(!isRecord(input))throw new Error("Campaign performance data is required.");
   const campaignName=clean(input.campaignName,120),variantId=clean(input.variantId,160),channel=clean(input.channel,80),sourceRecordId=clean(input.sourceRecordId,180);
-  const currency=clean(input.currency,3).toUpperCase(),digits=currencyMinorUnitDigits(currency);
+  const currency=clean(input.currency,3).toUpperCase();
+  currencyMinorUnitDigits(currency);
   const periodStart=clean(input.periodStart,10),periodEnd=clean(input.periodEnd,10);
   if(!campaignName||!variantId||!channel)throw new Error("Campaign name, creative variant and channel are required.");
   if(!["manual","meta","tiktok","youtube","other"].includes(input.source))throw new Error("Select a supported performance data source.");
