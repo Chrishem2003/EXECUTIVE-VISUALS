@@ -34,7 +34,7 @@ test("uses current source-linked rate cards and prices output plus reference vid
  assert.equal(result.pricingEvidence.minimumGenerationMinor,80);
  assert.equal(result.pricingEvidence.rateCardVersion,"2026-12-02.1");
  assert.equal(result.pricingEvidence.sourceFingerprint,fingerprint);
- assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["referenceVideoSeconds","outputVideoSeconds"]);
+ assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["outputVideoSeconds","referenceVideoSeconds"]);
  assert.deepEqual(f.calls,[{provider:"runway",model:"seedance2_5",currency:"USD",at:"2026-12-03T12:00:00.000Z"}]);
 });
 
