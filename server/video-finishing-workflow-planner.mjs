@@ -16,7 +16,8 @@ export function planVideoFinishingWorkflow({
  sourceDurationSeconds,sourceWidth,sourceHeight,sourceFrameRate,sourceDynamicRange,
  steps,resolution,targetFrameRate,maxEstimatedUsd=100,pricingDate=new Date().toISOString().slice(0,10),hdrInputWidth,hdrInputHeight
 }={}){
- if(!finite(sourceDurationSeconds,0.1,30))throw fail("Finishing plans currently support source clips from 0.1 to 30 seconds.");
+ const maxSourceDuration=Array.isArray(steps)&&steps.some(step=>step==="upscale"||step==="hdr")?30:300;
+ if(!finite(sourceDurationSeconds,0.1,maxSourceDuration))throw fail("The selected finishing operations support source clips from 0.1 to "+maxSourceDuration+" seconds.");
  if(!Number.isSafeInteger(sourceWidth)||sourceWidth<16||sourceWidth>4096||!Number.isSafeInteger(sourceHeight)||sourceHeight<16||sourceHeight>4096)throw fail("Verified source width and height between 16 and 4096 pixels are required.");
  if(!FRAME_RATES.has(sourceFrameRate))throw fail("Source frame rate must be a supported exact frame-rate value.");
  if(!["sdr","hdr"].includes(sourceDynamicRange))throw fail("Source dynamic range must be explicitly identified as sdr or hdr.");
