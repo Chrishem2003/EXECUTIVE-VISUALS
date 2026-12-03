@@ -405,7 +405,7 @@ async function startNeonWorkflowUploadBatch(items:RuntimeCloudUploadItem[],proje
  const succeeded=results.filter(item=>item.status==="succeeded").length;
  const failed=results.filter(item=>item.status==="failed").length;
  state.message=succeeded+" private workflow asset(s) uploaded and verified."+(failed?" "+failed+" failed; review the error and retry.":"")+(results.some(item=>item.status==="cancelled")?" Remaining uploads were cancelled and handed to cleanup.":"");
- if(succeeded)await loadNeonWorkflowAssets(projectId);
+ if(projectId===state.cloudProjectId)await loadNeonWorkflowAssets(projectId);
  paint();
 }
 async function refreshLocalJobs(){
