@@ -25,6 +25,7 @@ function pricingEvidence(value){
    !Number.isSafeInteger(value.minimumGenerationMinor)||value.minimumGenerationMinor<0||
    !Array.isArray(value.lines)||value.lines.length<1||value.lines.length>20||
    typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+   String(value.sourceUrl||"").length>1000||
    !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
    (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
    (value.sourceType==="provider_pricing"&&(value.verificationStatus!=="source_linked"||typeof value.sourceUrl!=="string"||!/^https:\/\//i.test(value.sourceUrl)))||
