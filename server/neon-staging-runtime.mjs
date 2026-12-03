@@ -15,6 +15,7 @@ import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financi
 import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
 import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
+import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
@@ -51,6 +52,8 @@ export async function createNeonStagingRuntime({
   workflowAudit = null,
   workflowSettlementResolver = null,
   workflowProviderEvidenceResolver = null,
+  workflowAssetUploadUrlTtlSeconds = 300,
+  workflowAssetDownloadUrlTtlSeconds = 300,
   workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
@@ -98,6 +101,15 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowAssetUploads = storage && typeof workflowAuthorizeProjectWrite === "function"
+      ? createNeonWorkflowAssetUploadService({
+          assets:workflowAssets,storage,
+          authorizeProjectWrite:workflowAuthorizeProjectWrite,
+          authorizeProjectRead:workflowAuthorizeProjectRead||workflowAuthorizeProjectWrite,
+          uploadUrlTtlSeconds:workflowAssetUploadUrlTtlSeconds,
+          downloadUrlTtlSeconds:workflowAssetDownloadUrlTtlSeconds
+        })
+      : null;
     const workflowProviderCostEstimator = workflowProviderRateCardResolver
       ? createNeonWorkflowProviderCostEstimator({
           describeNode:workflowDescribeProviderNode,
@@ -235,6 +247,8 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
+          assetUploadConfigured: Boolean(workflowAssetUploads),
+          assetUploadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true),
           runtimeReady: workflowRuntimeReady,
           dispatchReady: workflowDispatchReady,
           roleKind: workflowExecutionStatus.roleKind,
@@ -262,6 +276,7 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
+      workflowAssetUploads,
       workflowQuoteService:resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
