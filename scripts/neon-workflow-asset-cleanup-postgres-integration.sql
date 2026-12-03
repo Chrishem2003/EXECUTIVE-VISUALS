@@ -4,6 +4,7 @@ DECLARE
   v_project uuid := '223e4567-e89b-42d3-a456-426614174000';
   v_cancelled uuid := '623e4567-e89b-42d3-a456-426614174000';
   v_expired uuid := '723e4567-e89b-42d3-a456-426614174000';
+  v_exhausted uuid := 'a23e4567-e89b-42d3-a456-426614174000';
   v_worker uuid := '823e4567-e89b-42d3-a456-426614174000';
   v_worker2 uuid := '923e4567-e89b-42d3-a456-426614174000';
   v_path text;
@@ -66,6 +67,24 @@ BEGIN
   END IF;
   SELECT executive_visuals.complete_workflow_asset_upload_cleanup_v1(v_expired,v_worker,v_receipt.lease_token) INTO v_result;
   IF NOT v_result THEN RAISE EXCEPTION 'expired upload cleanup could not complete'; END IF;
+
+  v_path := v_owner::text || '/' || v_project::text || '/' || v_exhausted::text || '/exhausted.mp4';
+  PERFORM * FROM executive_visuals.reserve_workflow_asset_upload_v1(
+    v_exhausted,v_owner,v_project,v_path,'video/mp4',12,'exhausted.mp4','{}'::jsonb,300
+  );
+  PERFORM * FROM executive_visuals.cancel_workflow_asset_upload_v1(v_exhausted,v_owner,v_project);
+  UPDATE executive_visuals.workflow_asset_upload_intents SET cleanup_attempts=99 WHERE asset_id=v_exhausted;
+  SELECT * INTO v_receipt FROM executive_visuals.claim_workflow_asset_upload_cleanup_v1(v_worker,90,10)
+    WHERE asset_id=v_exhausted;
+  IF NOT FOUND OR v_receipt.attempt<>100 THEN RAISE EXCEPTION 'final bounded cleanup attempt was not claimable'; END IF;
+  SELECT executive_visuals.retry_workflow_asset_upload_cleanup_v1(v_exhausted,v_worker,v_receipt.lease_token,'storage_timeout') INTO v_result;
+  IF NOT v_result OR NOT EXISTS (
+    SELECT 1 FROM executive_visuals.workflow_asset_upload_intents
+    WHERE asset_id=v_exhausted AND cleanup_state='exhausted' AND cleanup_lease_token IS NULL
+  ) THEN RAISE EXCEPTION 'cleanup retry limit did not move the intent to exhausted'; END IF;
+  SELECT count(*) INTO v_count FROM executive_visuals.claim_workflow_asset_upload_cleanup_v1(v_worker,90,10)
+    WHERE asset_id=v_exhausted;
+  IF v_count<>0 THEN RAISE EXCEPTION 'exhausted cleanup intent was unexpectedly reclaimed'; END IF;
 
   IF has_function_privilege('executive_visuals_api_login',
       'executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)','EXECUTE')
