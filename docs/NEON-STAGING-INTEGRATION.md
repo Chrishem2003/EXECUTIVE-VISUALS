@@ -602,3 +602,12 @@ This is a read-only verification enhancement; it does not mutate role membership
 ### Batch 283 — bind trusted schema ownership to the dedicated SECURITY DEFINER owner
 
 The trusted-schema verifier now requires the `executive_visuals` schema itself to be owned by `executive_visuals_owner`. Checking only that the dedicated owner has USAGE and CREATE would not prove that the schema's ownership authority and the SECURITY DEFINER routine ownership are aligned. The verifier now checks the schema catalog owner identity directly and fails closed if another role owns the trusted schema. Regression coverage includes an unexpected schema-owner result. This is a read-only check; it does not change live schema ownership or grants.
+
+
+### Batch 284 — account for PostgreSQL ADMIN OPTION membership reachability
+
+A deeper review of PostgreSQL's own role-membership implementation found that ADMIN OPTION checks are not limited to SET ROLE paths. PostgreSQL's `is_admin_of_role` traverses membership relationships unconditionally, while `has_admin_privs_of_role` traverses inheritable memberships. The previous verifier only followed SET-enabled paths for ADMIN OPTION, which could miss an API/worker login that reaches an intermediate role through an INHERIT-only or otherwise non-SET membership path.
+
+The verifier now tracks ADMIN OPTION reachability independently from INHERIT and SET ROLE reachability and checks every direct or indirect membership path to a role carrying ADMIN OPTION over the trusted schema owner or an elevated role. Existing independent checks for ordinary inherited privileges and SET ROLE access remain unchanged. The regression contract asserts that the ADMIN OPTION check uses the separate reachability path. References: PostgreSQL 18 role membership and the PostgreSQL ACL implementation's `is_admin_of_role` / `has_admin_privs_of_role` logic: https://www.postgresql.org/docs/18/role-membership.html and https://coverage.postgresql.org/src/backend/utils/adt/acl.c.gcov.html.
+
+This remains a read-only verifier/test/documentation change; no live grants or memberships were modified.
