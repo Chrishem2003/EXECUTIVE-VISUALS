@@ -23,7 +23,7 @@ function dynamicRange(stream){
 }
 function outputDimensions(width,height,resolution){
  const longEdge=resolution==="4k"?4096:resolution==="2k"?2048:resolution==="1k"?1024:1280;
- const scale=Math.min(1,longEdge/Math.max(width,height));
+ const scale=longEdge/Math.max(width,height);
  const even=value=>Math.max(2,Math.round(value/2)*2);
  return {width:even(width*scale),height:even(height*scale)};
 }
