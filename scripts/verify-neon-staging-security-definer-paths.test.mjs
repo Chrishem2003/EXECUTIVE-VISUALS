@@ -87,6 +87,12 @@ test("fails closed when runtime roles can create objects in the trusted SECURITY
   }), /runtimeSchemaCreateDenied/);
 });
 
+test("requires the trusted SECURITY DEFINER schema to be owned by the dedicated owner role", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ expected_schema_owner: false })
+  }), /trustedSchemaOwner/);
+});
+
 test("requires runtime schema usage, owner schema ownership capabilities, and no PUBLIC CREATE", async () => {
   await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
     pool: fakePool({ runtime_schema_usage_count: 1 })
