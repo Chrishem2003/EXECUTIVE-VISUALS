@@ -8,6 +8,8 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonWorkflowVideoSourceAssets } from "./neon-workflow-video-source-assets.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
+const MAX_FAL_PRIVATE_IMAGE_BYTES = 10 * 1024 * 1024;
+
 /**
  * Build the production-shaped Neon staging provider registry.
  *
@@ -112,17 +114,70 @@ export function createNeonStagingProviderAdapters({
   });
   const ingestOutputs = args => outputIngestor.ingest(args);
   const adapters = [];
+  const sourceResolver = runwayRouterRequested
+    ? createRunwaySourceAssetResolver({
+        assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
+        storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
+        neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
+      })
+    : null;
+  const falSourceResolver = falRequested
+    ? createRunwaySourceAssetResolver({
+        assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
+        storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
+        neonBucket: bucket, ffprobePath, maxBytes: MAX_FAL_PRIVATE_IMAGE_BYTES, timeoutMs
+      })
+    : null;
+  const prepareFalInput = async (input, context = {}) => {
+    const imageIds = Array.isArray(input?.referenceImageAssetIds) && input.referenceImageAssetIds.length
+      ? input.referenceImageAssetIds
+      : Array.isArray(input?.referenceAssetIds) ? input.referenceAssetIds : [];
+    const startFrameId = input?.startFrameAssetId || null;
+    if (imageIds.length > 1 || startFrameId && imageIds.length) {
+      throw Object.assign(new Error("FAL staging supports one private image input per generation."), {
+        code: "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
+      });
+    }
+    const assetId = startFrameId || imageIds[0] || null;
+    if (!assetId) {
+      if (input?.referenceImageDataUrl) {
+        throw Object.assign(new Error("FAL staging accepts uploaded private image assets, not client-supplied data URLs."), {
+          code: "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED"
+        });
+      }
+      return input;
+    }
+    const projectId = input.projectId || context.job?.project_id || null;
+    const prepared = await falSourceResolver.prepare({
+      ...input,
+      model: "fal",
+      operation: "image-to-video",
+      projectId,
+      startFrameAssetId: assetId,
+      referenceImageAssetIds: [],
+      referenceAssetIds: []
+    }, context);
+    const frame = prepared?.firstFrame;
+    if (!frame?.buffer || !Buffer.isBuffer(frame.buffer) ||
+        !["image/jpeg", "image/png", "image/webp"].includes(frame.mimeType)) {
+      throw Object.assign(new Error("FAL private image resolver returned an invalid image payload."), {
+        code: "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
+      });
+    }
+    const dataUrl = "data:" + frame.mimeType + ";base64," + frame.buffer.toString("base64");
+    if (dataUrl.length > 14 * 1024 * 1024) {
+      throw Object.assign(new Error("FAL private image exceeds the configured inline input limit."), {
+        code: "VIDEO_INPUT_ASSET_TOO_LARGE"
+      });
+    }
+    return { ...input, referenceImageDataUrl: dataUrl };
+  };
   if (falRequested) {
     adapters.push(createFalVideoProviderAdapter({
-      env, fetchImpl, ingestOutputs
+      env, fetchImpl, ingestOutputs, prepareInput: prepareFalInput
     }));
   }
   if (runwayRouterRequested) {
-    const sourceResolver = createRunwaySourceAssetResolver({
-      assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
-      storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
-      neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
-    });
     adapters.push(createRunwayModelRouterVideoAdapter({
       configId: env.RUNWAY_VIDEO_ROUTER_CONFIG,
       apiKey: env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET,
