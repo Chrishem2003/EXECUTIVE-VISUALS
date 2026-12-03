@@ -1,4 +1,4 @@
-import { readCampaignBrandKit, type CampaignBrandKit } from "./campaign-brand-guardrails.ts";
+import { readCampaignBrandKit } from "./campaign-brand-guardrails.ts";
 type Metadata = Record<string, unknown>;
 export type CampaignObjective = "awareness" | "conversion" | "launch" | "retention";
 export interface CampaignBriefInput {
@@ -52,7 +52,6 @@ export function compileCampaignBriefPlan(input:unknown,options:{metadata?:unknow
  const unverifiedDifferentiators=brief.differentiators.filter(item=>!approved.includes(item.toLowerCase()));
  const review=["Verify product facts and all performance claims against source evidence.","Review final framing, music, talent permissions and platform-specific disclosures."];
  if(unverifiedDifferentiators.length)review.push("Substantiate or remove differentiators not present in the brand kit's evidence-backed approved claims.");
- const objectiveLabel=brief.objective==="awareness"?"Make the product memorable":brief.objective==="conversion"?"Show value and earn the next action":brief.objective==="launch"?"Introduce the new offer with clarity":"Give existing customers a reason to return";
  const product=brief.productName,audience=brief.audience,offer=brief.offer||"the product experience",cta=brief.callToAction;
  const concepts=[
   concept("problem-solution","The problem / the payoff","A relatable audience tension followed by a clear product reveal.","For "+audience+": what if "+product+" made the next step simpler?",["Open on a recognizable audience problem or unmet need.","Reveal "+product+" in a real-use context.","Demonstrate one differentiator with evidence visible on screen.","Close with "+(offer||"the product benefit")+" and a clear next step."],cta,["vertical_9_16","portrait_4_5"],review),
@@ -66,7 +65,7 @@ export function readCampaignBriefPlan(metadata:unknown):CampaignBriefPlan|null {
  const plan=(metadata as Metadata).campaignBriefPlan;
  if(!plan||typeof plan!=="object"||Array.isArray(plan))return null;
  try {
-  const raw=plan as Record<string,unknown>,brief=normalizeCampaignBrief(raw.brief);
+  const raw=plan as Record<string,unknown>; normalizeCampaignBrief(raw.brief);
   if(raw.schemaVersion!==1||raw.status!=="planning"||!Array.isArray(raw.concepts)||raw.concepts.length!==3||!raw.execution||typeof raw.execution!=="object")return null;
   return raw as unknown as CampaignBriefPlan;
  }catch{return null;}
