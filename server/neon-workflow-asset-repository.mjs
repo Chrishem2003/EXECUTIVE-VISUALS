@@ -35,9 +35,33 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
       THEN has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','SELECT')
        OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','DELETE')
-      ELSE true END AS cleanup_worker_table_access`);
+      ELSE true END AS cleanup_worker_table_access,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_api_login')
+      THEN has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_assets','SELECT')
+        OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_runs','SELECT')
+        OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_node_runs','SELECT')
+        OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_cancellation_requests','SELECT')
+      ELSE true END AS api_workflow_table_access,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
+      THEN has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_assets','SELECT')
+        OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_runs','SELECT')
+        OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_node_runs','SELECT')
+        OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_cancellation_requests','SELECT')
+      ELSE true END AS worker_workflow_table_access,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_owner')
+      THEN EXISTS (
+        SELECT 1 FROM pg_default_acl d
+        JOIN pg_namespace n ON n.oid=d.defaclnamespace
+        CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+        WHERE d.defaclrole='executive_visuals_owner'::regrole
+          AND n.nspname='executive_visuals'
+          AND d.defaclobjtype='r'
+          AND a.grantee IN ('executive_visuals_api_login'::regrole,'executive_visuals_worker_login'::regrole)
+          AND a.privilege_type='SELECT'
+      )
+      ELSE true END AS workflow_default_table_access`);
    const row=result.rows?.[0]||{};
-   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true&&row.claim_cleanup_ready===true&&row.complete_cleanup_ready===true&&row.retry_cleanup_ready===true&&row.list_assets_ready===true;
+   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true&&row.claim_cleanup_ready===true&&row.complete_cleanup_ready===true&&row.retry_cleanup_ready===true&&row.list_assets_ready===true&&row.api_workflow_table_access===false&&row.worker_workflow_table_access===false&&row.workflow_default_table_access===false;
    return Object.freeze({configured:true,ready:schemaReady,schemaReady,cleanupWorkerReady:schemaReady&&row.cleanup_worker_privileges_ready===true&&row.cleanup_worker_table_access===false,roleKind:"rpc"});
   },
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){

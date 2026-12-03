@@ -23,8 +23,78 @@ function migrationVersion(filename) {
   return match ? Number(match[1]) : null;
 }
 
-export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {} }) {
+function gitBlobSha(source) {
+  return createHash("sha1")
+    .update(Buffer.from("blob " + Buffer.byteLength(source) + String.fromCharCode(0), "utf8"))
+    .update(source)
+    .digest("hex");
+}
+
+async function adoptLegacyMigrationLedger({ client, files, migrationSources, logger }) {
+  const exists = await client.query("select to_regclass('executive_visuals.schema_migrations') as legacy_table");
+  if (!exists.rows?.[0]?.legacy_table) return 0;
+
+  let legacy;
+  try {
+    legacy = await client.query(
+      "select migration_name, source_git_blob_sha, applied_at from executive_visuals.schema_migrations order by migration_name"
+    );
+  } catch (error) {
+    throw new Error("Legacy Neon migration ledger exists but cannot be read safely; refusing to reapply migration history.", { cause: error });
+  }
+
+  const filesByName = new Map(files.map(file => [file.name, file]));
+  let expectedVersion = 1;
+  let adopted = 0;
+  for (const row of legacy.rows || []) {
+    const filename = String(row.migration_name || "");
+    const version = migrationVersion(filename);
+    if (version !== expectedVersion) {
+      throw new Error("Legacy Neon migration ledger is not a contiguous applied prefix; refusing to guess which migrations ran.");
+    }
+    const file = filesByName.get(filename);
+    const source = migrationSources.get(filename);
+    if (!file || !source) {
+      throw new Error("Legacy Neon migration ledger references a migration missing from this repository: " + filename);
+    }
+    if (typeof row.source_git_blob_sha !== "string" || row.source_git_blob_sha !== source.gitBlobSha) {
+      throw new Error("Legacy migration " + filename + " Git blob checksum mismatch; refusing to adopt or reapply it.");
+    }
+    const appliedAt = new Date(row.applied_at);
+    if (!Number.isFinite(appliedAt.getTime())) {
+      throw new Error("Legacy migration " + filename + " has an invalid applied_at timestamp; refusing to adopt it.");
+    }
+
+    const existing = await client.query(
+      "select filename, checksum_sha256 from executive_visuals_meta.schema_migrations where version=$1",
+      [version]
+    );
+    if (existing.rows.length) {
+      const current = existing.rows[0];
+      if (current.filename !== filename || current.checksum_sha256 !== source.checksum) {
+        throw new Error("Applied migration " + version + " checksum mismatch; refusing to continue.");
+      }
+    } else {
+      await client.query(
+        "insert into executive_visuals_meta.schema_migrations(version,filename,checksum_sha256,applied_at) values($1,$2,$3,$4)",
+        [version, filename, source.checksum, appliedAt]
+      );
+    }
+    adopted += 1;
+    expectedVersion += 1;
+    logger("Adopted verified legacy migration " + filename);
+  }
+  return adopted;
+}
+
+export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {}, maxVersion = null, migrationRole = null }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
+  if (maxVersion !== null && (!Number.isInteger(maxVersion) || maxVersion < 1)) {
+    throw new Error("maxVersion must be a positive integer when supplied.");
+  }
+  if (migrationRole !== null && (typeof migrationRole !== "string" || !/^[a-z_][a-z0-9_]*$/i.test(migrationRole))) {
+    throw new Error("migrationRole must be a simple PostgreSQL role identifier.");
+  }
   const files = (await readdir(migrationsDir))
     .map(name => ({ name, version: migrationVersion(name) }))
     .filter(item => item.version !== null)
@@ -36,9 +106,20 @@ export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRAT
     }
   }
 
+  const migrationSources = new Map();
+  for (const file of files) {
+    const source = await readFile(join(migrationsDir, file.name), "utf8");
+    migrationSources.set(file.name, {
+      source,
+      checksum: createHash("sha256").update(source).digest("hex"),
+      gitBlobSha: gitBlobSha(source)
+    });
+  }
+
   const client = await pool.connect();
   let locked = false;
   try {
+    if (migrationRole) await client.query('SET ROLE "' + migrationRole + '"');
     await client.query("select pg_advisory_lock(hashtext($1))", [LOCK_KEY]);
     locked = true;
     await client.query("create schema if not exists executive_visuals_meta");
@@ -49,10 +130,12 @@ export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRAT
       applied_at timestamptz not null default clock_timestamp()
     )`);
 
+    await adoptLegacyMigrationLedger({ client, files, migrationSources, logger });
+
     const applied = [];
     for (const file of files) {
-      const source = await readFile(join(migrationsDir, file.name), "utf8");
-      const checksum = createHash("sha256").update(source).digest("hex");
+      if (maxVersion !== null && file.version > maxVersion) continue;
+      const { source, checksum } = migrationSources.get(file.name);
       const existing = await client.query(
         "select filename, checksum_sha256 from executive_visuals_meta.schema_migrations where version=$1",
         [file.version]
@@ -108,8 +191,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       assertDirectConnection(connectionString);
       const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
       try {
+        const rawMaxVersion = process.env.NEON_MIGRATION_MAX_VERSION;
+        const maxVersion = rawMaxVersion === undefined || rawMaxVersion === "" ? null : Number(rawMaxVersion);
+        if (maxVersion !== null && (!Number.isInteger(maxVersion) || maxVersion < 1)) {
+          throw new Error("NEON_MIGRATION_MAX_VERSION must be a positive integer.");
+        }
+        const migrationRole = process.env.NEON_MIGRATION_SET_ROLE || null;
         const results = await applyNeonMigrations({
           pool,
+          maxVersion,
+          migrationRole,
           logger: message => process.stdout.write(message + "\n")
         });
         process.stdout.write(JSON.stringify({ migrationCount: results.length, applied: results.filter(x => x.status === "applied").length }) + "\n");
