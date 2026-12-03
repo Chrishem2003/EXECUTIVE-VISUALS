@@ -39,6 +39,47 @@ test("supports keyframe-guided edits with one consistent time range",()=>{
  assert.deepEqual(result.edits[0].editRange,{startSeconds:0,endSeconds:6});
 });
 
+test("plans frame-anchored normalized edit regions only for explicitly requested change targets",()=>{
+ const result=planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
+  changeTargets:["wardrobe","lighting"],
+  preserveElements:["identity","face","background","camera-movement","outside-selected-range"],
+  keyframes:[{seconds:1,assetId:"frame-1"},{seconds:5,assetId:"frame-2"}],
+  editRegions:[
+   {id:"jacket-region",target:"wardrobe",keyframeSeconds:1,bounds:{x:0.2,y:0.15,width:0.35,height:0.7}},
+   {id:"key-light-region",target:"lighting",keyframeSeconds:5,bounds:{x:0.1,y:0.05,width:0.8,height:0.8}}
+  ]
+ })]});
+ assert.equal(result.edits[0].editRegions.length,2);
+ assert.equal(result.edits[0].editRegions[0].coordinateSpace,"normalized-frame");
+ assert.equal(result.edits[0].editRegions[0].outsideRegionPolicy,"preserve");
+ assert.equal(result.summary.scopedRegionCount,2);
+ assert.equal(result.summary.executionAllowed,false);
+});
+
+test("rejects edit regions that are not anchored to a supplied keyframe",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
+  changeTargets:["wardrobe"],preserveElements:["identity"],
+  keyframes:[{seconds:1,assetId:"frame-1"}],
+  editRegions:[{id:"jacket",target:"wardrobe",keyframeSeconds:2,bounds:{x:0.1,y:0.1,width:0.5,height:0.5}}]
+ })]}),e=>e.code==="VIDEO_EDIT_REGION_KEYFRAME_REQUIRED");
+});
+
+test("rejects edit regions outside the declared change targets",()=>{
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({
+  changeTargets:["wardrobe"],preserveElements:["identity"],
+  keyframes:[{seconds:1,assetId:"frame-1"}],
+  editRegions:[{id:"background",target:"background",keyframeSeconds:1,bounds:{x:0,y:0,width:1,height:1}}]
+ })]}),e=>e.code==="VIDEO_EDIT_REGION_TARGET_MISMATCH");
+});
+
+test("rejects zero-area, out-of-frame and duplicate edit regions",()=>{
+ const base={changeTargets:["wardrobe"],preserveElements:["identity"],keyframes:[{seconds:1,assetId:"frame-1"}]};
+ const region={id:"jacket",target:"wardrobe",keyframeSeconds:1,bounds:{x:0.1,y:0.1,width:0.5,height:0.5}};
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({...base,editRegions:[{...region,bounds:{x:0.9,y:0.1,width:0.5,height:0.5}}]})]}),e=>e.code==="VIDEO_EDIT_REGION_BOUNDS_INVALID");
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({...base,editRegions:[{...region,bounds:{x:0.1,y:0.1,width:0,height:0.5}}]})]}),e=>e.code==="VIDEO_EDIT_REGION_BOUNDS_INVALID");
+ assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({...base,editRegions:[region,region]})]}),e=>e.code==="VIDEO_EDIT_REGION_INVALID");
+});
+
 test("rejects keyframes outside the selected segment or inconsistent range declarations",()=>{
  assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({keyframes:[{seconds:9,assetId:"frame"}]})]}));
  assert.throws(()=>planVideoEditSession({sourceDurationSeconds:30,edits:[edit({keyframes:[
