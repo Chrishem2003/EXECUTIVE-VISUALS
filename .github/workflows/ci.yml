@@ -64,6 +64,8 @@ jobs:
         run: npm run test:campaign-variant-planner
       - name: Verify campaign performance and profit ledger math
         run: npm run test:campaign-performance-ledger
+      - name: Verify campaign performance CSV import
+        run: npm run test:campaign-performance-csv
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
