@@ -58,7 +58,8 @@ test("refuses additional origins, methods or headers instead of silently widenin
   for (const persisted of [
     xml.replace("</CORSRule>", "<AllowedOrigin>https://other.example.test</AllowedOrigin></CORSRule>"),
     xml.replace("<AllowedMethod>PUT</AllowedMethod>", "<AllowedMethod>POST</AllowedMethod><AllowedMethod>PUT</AllowedMethod>"),
-    xml.replace("<AllowedHeader>if-none-match</AllowedHeader>", "<AllowedHeader>*</AllowedHeader><AllowedHeader>if-none-match</AllowedHeader>")
+    xml.replace("<AllowedHeader>if-none-match</AllowedHeader>", "<AllowedHeader>*</AllowedHeader><AllowedHeader>if-none-match</AllowedHeader>"),
+    xml.replace("<MaxAgeSeconds>300</MaxAgeSeconds>", "<ExposeHeader>x-amz-meta-owner-id</ExposeHeader><MaxAgeSeconds>300</MaxAgeSeconds>")
   ]) {
     const storage = fakeStorage({ persisted });
     await assert.rejects(() => configureNeonStorageCors({ storage, corsOrigin: origin }), /exact staging origin, methods, headers/);
