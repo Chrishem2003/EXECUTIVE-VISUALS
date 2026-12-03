@@ -49,7 +49,7 @@ export function createLumaProviderFileService({
  async function readPrivateAsset({ownerId,projectId,assetId}){
   if(!UUID.test(ownerId||"")||!UUID.test(assetId||"")||(projectId!==null&&projectId!==undefined&&!UUID.test(projectId)))throw fail("Authenticated owner, project and asset identifiers are required.","LUMA_FILE_SCOPE_INVALID",400);
   const asset=await assets.get({ownerId,projectId,assetId});
-  if(!asset||asset.id!==assetId||asset.ownerId!==ownerId||(asset.projectId||null)!==(projectId||null))throw fail("Private asset is not available in the requested owner/project scope.","LUMA_FILE_ASSET_NOT_FOUND",404);
+  if(!asset||asset.id!==assetId||(asset.projectId||null)!==(projectId||null)||(!projectId&&asset.ownerId!==ownerId))throw fail("Private asset is not available in the requested owner/project scope.","LUMA_FILE_ASSET_NOT_FOUND",404);
   if(!TYPES.has(asset.mediaType)||!Number.isSafeInteger(asset.size)||asset.size<1||!/^[a-f0-9]{64}$/i.test(asset.sha256||""))throw fail("Private asset type, size or checksum is not supported by Luma Files API.","LUMA_FILE_ASSET_UNSUPPORTED",415);
   const assetLimit=asset.mediaType.startsWith("video/")?Math.min(maxBytes,MAX_VIDEO_BYTES):maxBytes;
   if(asset.size>assetLimit)throw fail(asset.mediaType.startsWith("video/")?"Luma source video exceeds the 200 MB provider limit.":"Luma source asset exceeds the configured upload limit.","LUMA_FILE_SIZE_INVALID",413);
