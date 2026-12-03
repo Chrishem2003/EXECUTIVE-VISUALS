@@ -60,8 +60,10 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
 
  function approvalRow(row){
   if(!row)return null;
+  const snapshot=typeof row.snapshot_json==="string"?JSON.parse(row.snapshot_json):row.snapshot_json;
   return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,requestHash:row.request_hash,
-   snapshotJson:row.snapshot_json,currency:row.currency,quotedAmountMicros:Number(row.quoted_amount_micros),
+   snapshotJson:snapshot,shots:Array.isArray(snapshot?.shots)?snapshot.shots:[],
+   currency:row.currency,quotedAmountMicros:Number(row.quoted_amount_micros),
    budgetCeilingMicros:Number(row.budget_ceiling_micros),status:row.status};
  }
  const approvals=Object.freeze({
