@@ -31,6 +31,6 @@ test("Neon Luma migration is the next contiguous migration version", async () =>
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
   const versions = files.map(name => Number(name.slice(0, 4)));
-  assert.equal(versions.at(-1), 27);
+  assert.equal(versions.at(-1), 28);
   assert.deepEqual(versions, Array.from({ length: versions.length }, (_, index) => index + 1));
 });
