@@ -339,7 +339,9 @@ async function action(actionName:string,actionElement?:HTMLElement){
     ?"Upload cancelled. The server was asked to cancel the reservation and clean up any partial object."
     :failure.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"
      ?"Private asset uploads are blocked until isolated Neon staging storage acceptance and readiness checks pass."
-     :failure.message||"Private asset upload failed. Refresh the project library before retrying.";
+     :failure.code==="WORKFLOW_ASSET_STORAGE_PUT_FAILED"
+      ?"The browser could not complete the Neon upload. Check exact-origin bucket CORS and the staging storage endpoint; the reservation was cancelled and cleanup requested."
+      :failure.message||"Private asset upload failed. Refresh the project library before retrying.";
   }finally{
    state.workflowUploadBusy=false;state.workflowUploadProgress=0;state.workflowUploadFileName="";state.workflowUploadController=null;paint();
   }
