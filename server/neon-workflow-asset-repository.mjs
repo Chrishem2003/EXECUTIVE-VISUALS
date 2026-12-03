@@ -26,18 +26,28 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
     to_regprocedure('executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)') is not null as complete_cleanup_ready,
     to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)') is not null as retry_cleanup_ready,
     to_regprocedure('executive_visuals.list_workflow_assets_v1(uuid,uuid,integer)') is not null as list_assets_ready,
+    to_regprocedure('executive_visuals.claim_workflow_asset_object_cleanup_v1(text,integer,integer)') is not null as claim_object_cleanup_ready,
+    to_regprocedure('executive_visuals.complete_workflow_asset_object_cleanup_v1(uuid,text,uuid)') is not null as complete_object_cleanup_ready,
+    to_regprocedure('executive_visuals.retry_workflow_asset_object_cleanup_v1(uuid,text,uuid,text)') is not null as retry_object_cleanup_ready,
+    to_regprocedure('executive_visuals.enqueue_workflow_asset_object_cleanup_v1(uuid,uuid,text,text)') is not null as enqueue_object_cleanup_ready,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
       THEN has_schema_privilege('executive_visuals_worker_login','executive_visuals','USAGE')
        AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)'),'EXECUTE')
        AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)'),'EXECUTE')
        AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.claim_workflow_asset_object_cleanup_v1(text,integer,integer)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.complete_workflow_asset_object_cleanup_v1(uuid,text,uuid)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.retry_workflow_asset_object_cleanup_v1(uuid,text,uuid,text)'),'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login',to_regprocedure('executive_visuals.enqueue_workflow_asset_object_cleanup_v1(uuid,uuid,text,text)'),'EXECUTE')
       ELSE false END AS cleanup_worker_privileges_ready,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
       THEN has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','SELECT')
        OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','DELETE')
+       OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_object_cleanup','SELECT')
+       OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_object_cleanup','DELETE')
       ELSE true END AS cleanup_worker_table_access`);
    const row=result.rows?.[0]||{};
-   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true&&row.claim_cleanup_ready===true&&row.complete_cleanup_ready===true&&row.retry_cleanup_ready===true&&row.list_assets_ready===true;
+   const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true&&row.claim_cleanup_ready===true&&row.complete_cleanup_ready===true&&row.retry_cleanup_ready===true&&row.list_assets_ready===true&&row.claim_object_cleanup_ready===true&&row.complete_object_cleanup_ready===true&&row.retry_object_cleanup_ready===true&&row.enqueue_object_cleanup_ready===true;
    return Object.freeze({configured:true,ready:schemaReady,schemaReady,cleanupWorkerReady:schemaReady&&row.cleanup_worker_privileges_ready===true&&row.cleanup_worker_table_access===false,roleKind:"rpc"});
   },
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
@@ -133,6 +143,48 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
    const result=await query("select executive_visuals.retry_workflow_asset_upload_cleanup_v1($1::uuid,$2::uuid,$3::uuid,$4) as retried",[assetId,workerId,leaseToken,safeCode]);
    if(typeof result.rows?.[0]?.retried!=="boolean")throw fail("Workflow asset cleanup retry returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
    return result.rows[0].retried;
+  },
+  async claimObjectCleanup({workerId,leaseSeconds=90,limit=25}={}){
+   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Object cleanup worker ID is invalid.");
+   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Object cleanup lease is outside supported bounds.");
+   if(!Number.isInteger(limit)||limit<1||limit>100)throw new Error("Object cleanup claim limit is outside supported bounds.");
+   const result=await query("select * from executive_visuals.claim_workflow_asset_object_cleanup_v1($1::text,$2::integer,$3::integer)",[workerId,leaseSeconds,limit]);
+   if(!Array.isArray(result.rows))throw fail("Object cleanup claim returned an invalid list.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return Object.freeze(result.rows.map(row=>{
+    if(!row||!UUID.test(String(row.id||""))||!UUID.test(String(row.owner_id||""))||!UUID.test(String(row.project_id||""))||
+       !UUID.test(String(row.lease_token||""))||typeof row.object_path!=="string"||
+       !Number.isInteger(Number(row.attempt))||Number(row.attempt)<1)
+     throw fail("Object cleanup claim returned an invalid record.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+    const parts=row.object_path.split("/");
+    if(parts.length!==4||parts[0]!==row.owner_id||parts[1]!==row.project_id||!UUID.test(parts[2])||
+       !/^attempt-[0-9a-f-]{36}\.[A-Za-z0-9]{1,8}$/i.test(parts[3]))
+     throw fail("Object cleanup claim returned an unsafe object path.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_PATH");
+    return Object.freeze({id:row.id,ownerId:row.owner_id,projectId:row.project_id,objectPath:row.object_path,leaseToken:row.lease_token,attempt:Number(row.attempt)});
+   }));
+  },
+  async completeObjectCleanup({id:cleanupId,workerId,leaseToken}={}){
+   id(cleanupId,"Object cleanup ID");if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Object cleanup worker ID is invalid.");id(leaseToken,"Object cleanup lease token");
+   const result=await query("select executive_visuals.complete_workflow_asset_object_cleanup_v1($1::uuid,$2::text,$3::uuid) as completed",[cleanupId,workerId,leaseToken]);
+   if(typeof result.rows?.[0]?.completed!=="boolean")throw fail("Object cleanup completion returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return result.rows[0].completed;
+  },
+  async retryObjectCleanup({id:cleanupId,workerId,leaseToken,errorCode="STORAGE_DELETE_FAILED"}={}){
+   id(cleanupId,"Object cleanup ID");if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Object cleanup worker ID is invalid.");id(leaseToken,"Object cleanup lease token");
+   const safeCode=String(errorCode||"STORAGE_DELETE_FAILED").toUpperCase().replace(/[^A-Z0-9_]/g,"").slice(0,100)||"STORAGE_DELETE_FAILED";
+   const result=await query("select executive_visuals.retry_workflow_asset_object_cleanup_v1($1::uuid,$2::text,$3::uuid,$4) as retried",[cleanupId,workerId,leaseToken,safeCode]);
+   if(typeof result.rows?.[0]?.retried!=="boolean")throw fail("Object cleanup retry returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return result.rows[0].retried;
+  },
+  async enqueueObjectCleanup({ownerId,projectId,objectPath,reasonCode="ORPHANED_MEDIA_OUTPUT"}={}){
+   id(ownerId,"Owner ID");id(projectId,"Project ID");
+   if(typeof objectPath!=="string")throw new Error("Object cleanup path is invalid.");
+   const parts=objectPath.split("/");
+   if(parts.length!==4||parts[0]!==ownerId||parts[1]!==projectId||!UUID.test(parts[2])||!/^attempt-[0-9a-f-]{36}\.[A-Za-z0-9]{1,8}$/i.test(parts[3]))
+    throw fail("Object cleanup path is unsafe.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_PATH");
+   const safeReason=String(reasonCode||"ORPHANED_MEDIA_OUTPUT").toUpperCase().replace(/[^A-Z0-9_]/g,"").slice(0,100)||"ORPHANED_MEDIA_OUTPUT";
+   const result=await query("select executive_visuals.enqueue_workflow_asset_object_cleanup_v1($1::uuid,$2::uuid,$3::text,$4) as queued",[ownerId,projectId,objectPath,safeReason]);
+   if(typeof result.rows?.[0]?.queued!=="boolean")throw fail("Object cleanup enqueue returned an invalid receipt.","NEON_WORKFLOW_ASSET_CLEANUP_INVALID_RECEIPT");
+   return result.rows[0].queued;
   },
   async list({ownerId,projectId,limit=50}={}){
    id(ownerId,"Owner ID");id(projectId,"Project ID");
