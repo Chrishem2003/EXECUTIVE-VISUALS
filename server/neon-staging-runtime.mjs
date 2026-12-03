@@ -7,6 +7,7 @@ import { createNeonVideoGenerationRepositories } from "./neon-postgres-video-app
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
+import { createNeonBatch178Repositories } from "./neon-batch178-repositories.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -50,6 +51,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon staging runtime requires the canonical executive-visuals-media bucket until asset metadata and cleanup contracts support configurable buckets.");
     }
     const queue = createNeonPostgresQueue({ pool });
+    const batch178=createNeonBatch178Repositories({pool});
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
@@ -83,12 +85,13 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
-        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null)
+        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
+        batch178.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -104,6 +107,7 @@ export async function createNeonStagingRuntime({
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
         storage: storageStatus,
+        batch178:batch178Status,
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -122,6 +126,7 @@ export async function createNeonStagingRuntime({
       videoApprovals,
       customerCredits: financials,
       storage,
+      batch178,
       videoWorker,
       checkReadiness,
       async startVideoWorker() {

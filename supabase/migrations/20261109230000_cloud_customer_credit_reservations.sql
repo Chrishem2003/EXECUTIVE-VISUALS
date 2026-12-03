@@ -208,7 +208,7 @@ begin
   where r.id=p_reservation_id;
   if reservation.id is null then raise exception 'BILLING_CREDIT_RESERVATION_NOT_FOUND'; end if;
   perform 1 from executive_visuals.billing_credit_accounts a
-  where a.owner_id=reservation.owner_id for update;
+  where a.owner_id=reservation.owner_id and a.status='active' for update;
   if not found then raise exception 'BILLING_ACCOUNT_NOT_ACTIVE'; end if;
   select * into reservation from executive_visuals.billing_credit_reservations r
   where r.id=p_reservation_id for update;
@@ -225,6 +225,15 @@ begin
   if reservation.state<>'reserved' then raise exception 'BILLING_CREDIT_RESERVATION_NOT_SETTLEABLE'; end if;
 
   delta := reservation.reserved_credits - p_actual_credits;
+  if delta < 0 then
+    -- Actual usage may exceed the estimate. Never silently drive a customer's
+    -- credit balance negative; keep the reservation unsettled for reconciliation.
+    select coalesce(sum(l.amount),0) into current_balance
+    from executive_visuals.billing_credit_ledger l where l.owner_id=reservation.owner_id;
+    if current_balance < -delta then
+      raise exception 'BILLING_INSUFFICIENT_CREDITS_FOR_SETTLEMENT';
+    end if;
+  end if;
   if delta <> 0 then
     insert into executive_visuals.billing_credit_ledger(owner_id,amount,event_type,reference_id,idempotency_key,description,evidence)
     values(

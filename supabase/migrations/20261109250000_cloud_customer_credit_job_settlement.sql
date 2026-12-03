@@ -18,7 +18,7 @@ declare
 begin
   if p_job_id is null or p_owner_id is null
      or p_provider is null or char_length(p_provider) not between 1 and 100
-     or p_actual_credits is null or p_actual_credits < 0 or p_actual_credits > 1000000000
+     or p_actual_credits is null or p_actual_credits < 0 or p_actual_credits > 1000000000000000
      or p_evidence is null or jsonb_typeof(p_evidence) <> 'object'
      or p_evidence->>'provider' is distinct from p_provider
      or coalesce(p_evidence->>'evidenceType','') not in

@@ -40,6 +40,8 @@ jobs:
           set -euo pipefail
           test -s node_modules/@contentauth/c2pa-node/dist/index.node
           node --input-type=module -e "import('@contentauth/c2pa-node').then(({ Reader }) => { if (typeof Reader?.fromAsset !== 'function') process.exit(1); console.log('Official CAI Node SDK and native binary are installed.'); })"
+      - name: Verify Batch 178 governed provider integrations
+        run: npm run verify:batch-178
       - run: npm run typecheck
       - run: npm run build
 

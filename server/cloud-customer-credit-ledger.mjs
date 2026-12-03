@@ -26,7 +26,59 @@ export function createCloudCustomerCreditLedger({
     throw new Error("Customer credit ledger timeout is invalid.");
   }
   const base = endpoint(url);
+  async function callRpc(name, payload, validate, label) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(base + "/rest/v1/rpc/" + name, {
+        method: "POST",
+        headers: {
+          ...supabaseServerAuthHeaders(serviceRoleKey),
+          "content-type": "application/json",
+          "accept-profile": SCHEMA,
+          "content-profile": SCHEMA,
+          accept: "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      const body = await response.text();
+      let rows = null;
+      if (body) { try { rows = JSON.parse(body); } catch { throw new Error("Customer credit ledger returned an invalid response."); } }
+      if (!response.ok) {
+        const error = new Error(typeof rows?.message === "string"
+          ? rows.message.replaceAll(serviceRoleKey, "[redacted]").slice(0, 300)
+          : label + " failed.");
+        error.code = "CLOUD_CUSTOMER_CREDIT_" + name.toUpperCase() + "_FAILED";
+        error.status = response.status;
+        throw error;
+      }
+      if (!validate(rows)) throw new Error(label + " returned an invalid receipt.");
+      return rows[0];
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        const timeout = new Error(label + " timed out; retry the same idempotent request.");
+        timeout.code = "CLOUD_CUSTOMER_CREDIT_RPC_TIMEOUT";
+        throw timeout;
+      }
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
   return Object.freeze({
+    async reserveJob({ jobId, ownerId, credits, idempotencyKey } = {}) {
+      if (typeof jobId !== "string" || !jobId.trim() ||
+          typeof ownerId !== "string" || !ownerId.trim() ||
+          !Number.isSafeInteger(credits) || credits < 1 || credits > 100000000 ||
+          typeof idempotencyKey !== "string" || !idempotencyKey.trim() || idempotencyKey.length > 200) {
+        throw new Error("Customer credit reservation requires a bounded job, owner, positive credits and idempotency key.");
+      }
+      const row = await callRpc("reserve_generation_credits", {
+        p_owner_id: ownerId, p_job_id: jobId, p_credits: credits, p_idempotency_key: idempotencyKey
+      }, rows => Array.isArray(rows) && rows.length === 1 &&
+        typeof rows[0].reservation_id === "string" && Number.isSafeInteger(Number(rows[0].balance)) &&
+        typeof rows[0].replayed === "boolean", "Customer credit reservation");
+      return Object.freeze({ reservationId: row.reservation_id, balance: Number(row.balance), replayed: row.replayed });
+    },
     async settleJob({ jobId, ownerId, provider, actualCredits, evidence } = {}) {
       if (typeof jobId !== "string" || !jobId.trim() ||
           typeof ownerId !== "string" || !ownerId.trim() ||

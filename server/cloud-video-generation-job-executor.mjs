@@ -1,5 +1,6 @@
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const RETRYABLE_SUBMISSION_CODES = new Set(["RUNWAY_RATE_LIMITED", "RUNWAY_SERVER_ERROR"]);
+const COMMERCIAL_CREDIT_PROVIDERS = new Set(["fal", "luma", "replicate", "google-veo", "heygen"]);
 function jobInput(job) {
   const value = job?.input;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -68,6 +69,11 @@ export async function executeCloudVideoGenerationJob({
   if (typeof selectedIngestOutputs !== "function" || typeof selectedResolveActualCost !== "function") {
     throw fail("Provider-specific private output ingestion and authoritative cost resolution are mandatory.", "VIDEO_EXECUTION_GATES_MISSING");
   }
+  const commercialCreditProvider = COMMERCIAL_CREDIT_PROVIDERS.has(input.provider);
+  if (commercialCreditProvider &&
+      (typeof customerCredits?.reserveJob !== "function" || typeof customerCredits?.settleJob !== "function")) {
+    throw fail("This provider requires atomic customer-credit reservation and settlement services before any paid submission.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_REQUIRED");
+  }
   await ensureLease();
 
   const prepared = await ledger.prepare({
@@ -84,8 +90,17 @@ export async function executeCloudVideoGenerationJob({
   if (state !== "prepared" && state !== "submitted") {
     throw fail("Cloud video submission ledger is already terminal.", "VIDEO_SUBMISSION_TERMINAL");
   }
+  if (state === "submitted" && input.provider === "runway" && !input.workflowQuoteId) {
+    throw fail("Submitted Runway jobs without their approved workflow credit quote require reconciliation.", "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED");
+  }
 
   if (state === "prepared") {
+    if (commercialCreditProvider && typeof selectedAdapter.preflight !== "function") {
+      throw fail("This provider requires an exact-model commercial preflight quote before customer credits can be reserved.", "VIDEO_PREFLIGHT_REQUIRED");
+    }
+    if (input.provider === "runway" && !input.workflowQuoteId) {
+      throw fail("Runway jobs require a consumed, approved workflow quote with a linked customer-credit reservation before provider submission.", "VIDEO_WORKFLOW_CREDIT_QUOTE_REQUIRED");
+    }
     const providerInput = typeof selectedAdapter.prepareInput === "function"
       ? await selectedAdapter.prepareInput(input, { job })
       : input;
@@ -97,12 +112,39 @@ export async function executeCloudVideoGenerationJob({
         throw fail("Provider preflight could not establish a safe generation quote; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
       }
       const reservedAmount = Number(job.estimated_cost?.amount);
+      const commercialPricingRequired = COMMERCIAL_CREDIT_PROVIDERS.has(input.provider);
       if (!preflightQuote || preflightQuote.billable !== false ||
           typeof preflightQuote.estimatedUsd !== "number" || !Number.isFinite(preflightQuote.estimatedUsd) ||
           preflightQuote.estimatedUsd < 0 || preflightQuote.currency !== job.estimated_cost?.currency ||
           !Number.isFinite(reservedAmount) || preflightQuote.estimatedUsd > reservedAmount ||
-          typeof preflightQuote.model !== "string" || !preflightQuote.model.trim()) {
-        throw fail("Provider preflight quote is invalid or exceeds the approved reservation; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
+          typeof preflightQuote.model !== "string" || !preflightQuote.model.trim() ||
+          (commercialPricingRequired && (!Number.isSafeInteger(preflightQuote.estimatedCredits) || preflightQuote.estimatedCredits < 1 ||
+            !Number.isSafeInteger(preflightQuote.maximumCustomerCredits) || preflightQuote.maximumCustomerCredits < preflightQuote.estimatedCredits ||
+            !Number.isFinite(preflightQuote.maximumProviderCostUsd) || preflightQuote.maximumProviderCostUsd !== reservedAmount ||
+            !Number.isFinite(preflightQuote.maximumCustomerAmountUsd) || preflightQuote.maximumCustomerAmountUsd <= reservedAmount ||
+            !Number.isFinite(preflightQuote.customerAmountUsd) || preflightQuote.customerAmountUsd <= preflightQuote.estimatedUsd ||
+            !Number.isFinite(preflightQuote.grossMargin) || preflightQuote.grossMargin <= 0 ||
+            !Number.isFinite(preflightQuote.maximumGrossMargin) || preflightQuote.maximumGrossMargin <= 0 ||
+            !preflightQuote.commercialPolicySnapshot || preflightQuote.commercialPolicySnapshot.provider !== input.provider ||
+            preflightQuote.commercialPolicySnapshot.model !== input.model || preflightQuote.commercialPolicySnapshot.operation !== "video.generate" ||
+            !Number.isSafeInteger(preflightQuote.commercialPolicySnapshot.creditsPerUsd) ||
+            typeof preflightQuote.pricingVersion !== "string" || !preflightQuote.pricingVersion.trim()))) {
+        throw fail("Provider preflight quote is invalid, lacks a profitable customer-credit estimate or exceeds the approved provider-cost reservation; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
+      }
+    }
+    if (commercialCreditProvider) {
+      // Reserve the customer's selling-price credits before the provider can
+      // incur a charge. The job-scoped idempotency key makes worker retries safe.
+      try {
+        await ensureLease();
+        await customerCredits.reserveJob({
+          jobId: job.id,
+          ownerId: job.owner_id,
+          credits: preflightQuote.maximumCustomerCredits,
+          idempotencyKey: "video-generation:" + job.id
+        });
+      } catch {
+        throw fail("Customer credits could not be atomically reserved; no paid provider task was submitted.", "VIDEO_CUSTOMER_CREDIT_RESERVATION_FAILED");
       }
     }
     await ensureLease();
@@ -146,7 +188,7 @@ export async function executeCloudVideoGenerationJob({
       if (Buffer.byteLength(metadataText) > 7000) {
         throw fail("Provider submission metadata exceeded the durable ledger limit.", "VIDEO_SUBMISSION_METADATA_INVALID");
       }
-      recordMetadata = { acceptedStatus: submitted.status || "queued", ...(preflightQuote ? { preflightQuote: { configId: preflightQuote.configId, model: preflightQuote.model, provider: preflightQuote.provider, estimatedCredits: preflightQuote.estimatedCredits, estimatedUsd: preflightQuote.estimatedUsd, currency: preflightQuote.currency } } : {}), ...submittedMetadata };
+      recordMetadata = { acceptedStatus: submitted.status || "queued", ...(preflightQuote ? { preflightQuote: { configId: preflightQuote.configId, model: preflightQuote.model, provider: preflightQuote.provider, estimatedCredits: preflightQuote.estimatedCredits, maximumCustomerCredits: preflightQuote.maximumCustomerCredits, maximumCustomerAmountUsd: preflightQuote.maximumCustomerAmountUsd, maximumProviderCostUsd: preflightQuote.maximumProviderCostUsd, maximumGrossMargin: preflightQuote.maximumGrossMargin, commercialPolicySnapshot: preflightQuote.commercialPolicySnapshot, pricingVersion: preflightQuote.pricingVersion, customerAmountUsd: preflightQuote.customerAmountUsd, grossMargin: preflightQuote.grossMargin, estimatedUsd: preflightQuote.estimatedUsd, currency: preflightQuote.currency } } : {}), ...submittedMetadata };
       if (Buffer.byteLength(JSON.stringify(recordMetadata)) > 7000) throw fail("Durable provider submission metadata exceeded the ledger limit.", "VIDEO_SUBMISSION_METADATA_INVALID");
       await ensureLease();
       const recorded = await ledger.record(job.id, workerId, submitted.taskId, recordMetadata, job.lease_token);
@@ -207,7 +249,7 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Provider completed without a bounded output collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
   }
   let cost;
-  try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
+  try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata, commercialPolicySnapshot: submissionMetadata.preflightQuote?.commercialPolicySnapshot, pricingVersionSnapshot: submissionMetadata.preflightQuote?.pricingVersion }); }
   catch { throw fail("Actual provider cost could not be verified; budget remains reserved for review.", "VIDEO_BUDGET_COST_UNRESOLVED"); }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   const approved = job.estimated_cost;
@@ -219,7 +261,7 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Actual provider cost does not match the approved reservation or lacks evidence.", "VIDEO_BUDGET_COST_UNRESOLVED");
   }
   let customerCreditSettlement = null;
-  if (input.workflowQuoteId) {
+  if (input.workflowQuoteId || commercialCreditProvider) {
     if (!customerCredits || typeof customerCredits.settleJob !== "function") {
       throw fail("Workflow generation completed without a customer-credit settlement service.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNAVAILABLE");
     }

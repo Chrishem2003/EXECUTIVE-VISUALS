@@ -26,6 +26,8 @@ import { createCloudQueue } from "./cloud-queue.mjs";
 import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
 import { importResearchUrl } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
+import { quoteProviderOperation } from "./provider-operation-pricing.mjs";
+import { recommendCreativeModels } from "./creative-model-router.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
@@ -72,6 +74,7 @@ import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./cre
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
+import { createBatch178Persistence } from "./batch-178-persistence.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
 const HOST = process.env.API_HOST || (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
@@ -113,6 +116,7 @@ const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","m
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
+const batch178Persistence=createBatch178Persistence({db});
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
@@ -349,6 +353,15 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const batch178Store=neonStagingApprovalRuntime.enabled?neonStagingApprovalRuntime.runtime.batch178:batch178Persistence;
+async function resolveBatch178Store(){
+ if(process.env.NODE_ENV==="production"&&!neonStagingApprovalRuntime.enabled)throw Object.assign(new Error("Batch 178 production persistence is disabled; configure the isolated Neon staging runtime first."),{status:503,code:"BATCH178_NEON_STAGING_REQUIRED"});
+ if(neonStagingApprovalRuntime.enabled){
+  const readiness=await batch178Store.checkReadiness();
+  if(readiness?.ready!==true)throw Object.assign(new Error("Batch 178 Neon tables are not ready; apply and verify migration 0010 on the isolated staging branch."),{status:503,code:"BATCH178_NEON_MIGRATION_REQUIRED"});
+ }
+ return batch178Store;
+}
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
@@ -697,7 +710,7 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    const ratePath=path==="/api/provider-operation-quote"&&req.method==="POST"?"/provider-operation-quote":path==="/api/creative/model-recommendations"&&req.method==="POST"?"/creative-model-recommendations":path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
     if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
@@ -1328,6 +1341,108 @@ export function createAppServer() {
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
         const catalog=getProviderCatalog(process.env);
         const result=preflightVideoProduction({shots:body.shots,providerCatalog:catalog,pricingCatalog:pricing,lumaUsdPerCredit:process.env.LUMA_USD_PER_CREDIT});
+        send(res,200,result,cors);return;
+      }
+      if(path==="/api/provider-operation-quote"&&req.method==="POST"){
+        if(!rateAllowed("provider-operation-quote:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many provider quote requests. Try again shortly.");return;}
+        const body=await readJson(req,8*1024);
+        let pricingRecords=[];
+        try{pricingRecords=JSON.parse(String(process.env.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));}catch{fail(res,503,"PROVIDER_COST_CONFIGURATION_INVALID","Server-side provider rate cards are not valid JSON.");return;}
+        if(!Array.isArray(pricingRecords)){fail(res,503,"PROVIDER_COST_CONFIGURATION_INVALID","Server-side provider rate cards must be a JSON array.");return;}
+        const quote=quoteProviderOperation({provider:body.provider,model:body.model,operation:body.operation,quantity:body.quantity,unit:body.unit,pricingRecords,marginMarkup:body.marginMarkup});
+        audit(db,user.id,"provider.operation.quote.created","provider_quote",String(body.provider||"unknown"),{provider:body.provider||null,model:body.model||null,operation:body.operation||null,quantity:Number(body.quantity)||null,unit:body.unit||null,available:quote.available===true,rateCardVersion:quote.rateCard?.version||null});
+        send(res,quote.available?200:422,{...quote,executionStarted:false,settlementAllowed:false},cors);return;
+      }
+      const vectorRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/vector-artifacts(?:\/([A-Za-z0-9_-]{1,100}))?$/);
+      if(vectorRoute&&req.method==="GET"){
+        const projectId=vectorRoute[1],access=getProjectAccess(db,user.id,projectId),store=await resolveBatch178Store();
+        if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        const items=vectorRoute[2]
+          ?await store.vectors.get({ownerId:user.id,projectId,artifactId:vectorRoute[2]})
+          :await store.vectors.list({ownerId:user.id,projectId,limit:Number(url.searchParams.get("limit")||50)});
+        send(res,200,items,cors);return;
+      }
+      if(vectorRoute&&req.method==="POST"&&!vectorRoute[2]){
+        const projectId=vectorRoute[1];
+        if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
+        const body=await readJson(req,2_100_000),store=await resolveBatch178Store();
+        const artifact=await store.vectors.create({ownerId:user.id,projectId,title:body.title,svg:body.svg,width:body.width,height:body.height});
+        audit(db,user.id,"creative.vector_artifact.created","vector_design_artifact",artifact.id,{revision:artifact.revision,contentHash:artifact.contentHash},projectId);
+        send(res,201,{...artifact,svg:undefined},cors);return;
+      }
+      if(vectorRoute&&req.method==="PUT"&&vectorRoute[2]){
+        const projectId=vectorRoute[1],artifactId=vectorRoute[2];
+        if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
+        const body=await readJson(req,2_100_000),store=await resolveBatch178Store();
+        const parent=await store.vectors.get({ownerId:user.id,projectId,artifactId});
+        if(!parent){fail(res,404,"VECTOR_ARTIFACT_NOT_FOUND","Vector design artifact not found.");return;}
+        const revision=await store.vectors.create({ownerId:user.id,projectId,title:parent.title,svg:body.svg,width:body.width??parent.width,height:body.height??parent.height});
+        audit(db,user.id,"creative.vector_artifact.revised","vector_design_artifact",revision.id,{parentArtifactId:artifactId,revision:revision.revision,contentHash:revision.contentHash},projectId);
+        send(res,201,{...revision,svg:undefined,parentArtifactId:artifactId},cors);return;
+      }
+      const vectorExportRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/vector-artifacts\/([A-Za-z0-9_-]{1,100})\/export$/);
+      if(vectorExportRoute&&req.method==="GET"){
+        const projectId=vectorExportRoute[1],artifactId=vectorExportRoute[2];
+        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        const store=await resolveBatch178Store(),artifact=await store.vectors.get({ownerId:user.id,projectId,artifactId});
+        if(!artifact){fail(res,404,"VECTOR_ARTIFACT_NOT_FOUND","Vector design artifact not found.");return;}
+        audit(db,user.id,"creative.vector_artifact.exported","vector_design_artifact",artifact.id,{format:"svg",revision:artifact.revision,contentHash:artifact.contentHash},projectId);
+        res.writeHead(200,{"content-type":"image/svg+xml; charset=utf-8","content-disposition":"attachment; filename=vector-design.svg","cache-control":"no-store",...SECURITY_HEADERS,...cors});
+        res.end(artifact.svg);return;
+      }
+      const localizationRoute=path.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,100})\/localization(?:\/([A-Za-z0-9-]{2,35})\/(approve|retry))?$/);
+      if(localizationRoute&&req.method==="GET"&&!localizationRoute[2]){
+        const projectId=localizationRoute[1];
+        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        const store=await resolveBatch178Store();
+        send(res,200,{projectId,locales:await store.localization.listLocales({ownerId:user.id,projectId})},cors);return;
+      }
+      if(localizationRoute&&req.method==="POST"&&!localizationRoute[2]){
+        const projectId=localizationRoute[1];
+        if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
+        const body=await readJson(req,24*1024),store=await resolveBatch178Store(),asset=getAccessibleAsset(db,user.id,String(body.sourceAssetId||""),false);
+        if(!asset||asset.project_id!==projectId||!["video/mp4","video/webm","video/quicktime","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg"].includes(asset.media_type)){fail(res,422,"LOCALIZATION_SOURCE_INVALID","Choose an audio or video asset from this project.");return;}
+        if(typeof body.glossaryVersion!=="string"||!body.glossaryVersion.trim()||body.glossaryVersion.length>100||!Array.isArray(body.targetLocales)||body.targetLocales.length<1||body.targetLocales.length>30){fail(res,422,"LOCALIZATION_INPUT_INVALID","A versioned glossary and 1–30 target locales are required.");return;}
+        const localePattern=/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+        if(body.sourceLocale!==undefined&&body.sourceLocale!==null&&!localePattern.test(String(body.sourceLocale))||body.targetLocales.some(value=>typeof value!=="string"||!localePattern.test(value))){fail(res,422,"LOCALIZATION_LOCALE_INVALID","Use valid BCP-47 locale tags.");return;}
+        if(new Set(body.targetLocales).size!==body.targetLocales.length||body.targetLocales.includes(body.sourceLocale)){fail(res,422,"LOCALIZATION_LOCALE_DUPLICATE","Target locales must be unique and cannot equal the source locale.");return;}
+        const consent=body.voiceConsentRef?db.prepare("SELECT id FROM consents WHERE id=? AND owner_id=? AND project_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))").get(body.voiceConsentRef,user.id,projectId):null;
+        if(!consent){fail(res,422,"LOCALIZATION_VOICE_CONSENT_REQUIRED","A current project voice-consent record is required before dubbing can be queued.");return;}
+        const locales=await Promise.all(body.targetLocales.map(targetLocale=>store.localization.createLocale({ownerId:user.id,projectId,sourceAssetId:asset.id,sourceLocale:body.sourceLocale||null,targetLocale,glossaryVersion:body.glossaryVersion.trim(),voiceConsentRef:consent.id,stages:["transcribe","translate","glossary_review","dub","subtitle_timing","graphics_localize","human_review","export"].map(name=>({name,status:name==="human_review"?"awaiting_review":"queued"}))})));
+        audit(db,user.id,"creative.localization.created","localization_workflow",projectId,{sourceAssetId:asset.id,targetLocales:locales.map(item=>item.targetLocale),voiceConsentVerified:true},projectId);
+        send(res,201,{projectId,locales,executionStarted:false,requiresHumanReview:true},cors);return;
+      }
+      if(localizationRoute&&req.method==="POST"&&localizationRoute[2]){
+        const projectId=localizationRoute[1],targetLocale=localizationRoute[2],action=localizationRoute[3];
+        if(!canWriteProject(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or not writable.");return;}
+        const body=await readJson(req,8*1024),store=await resolveBatch178Store(),row=await store.localization.getLocale({ownerId:user.id,projectId,targetLocale});
+        if(!row){fail(res,404,"LOCALIZATION_TARGET_NOT_FOUND","Localization target not found.");return;}
+        if(action==="approve"){
+          const approved=await store.localization.finishStage({ownerId:user.id,projectId,targetLocale,stage:"human_review",reviewerId:user.id,approved:body.approved===true,result:{approved:true,notes:typeof body.notes==="string"?body.notes.slice(0,1000):""}});
+          audit(db,user.id,"creative.localization.review_approved","localization_locale",approved.id,{targetLocale},projectId);
+          send(res,200,{locale:approved},cors);return;
+        }
+        if(action==="retry"){
+          const failed=row.stages.filter(item=>item.status==="failed").map(item=>item.name);
+          const retried=await store.localization.requeueFailedStages({ownerId:user.id,projectId,targetLocale,stages:failed});
+          audit(db,user.id,"creative.localization.retry_requested","localization_locale",row.id,{targetLocale,stages:failed},projectId);
+          send(res,200,{locale:retried,retried:failed.length>0},cors);return;
+        }
+      }
+      if(path==="/api/audio/dubbing"&&req.method==="GET"){
+        const projectId=url.searchParams.get("projectId");
+        if(projectId&&!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        const store=await resolveBatch178Store();
+        const tasks=(await store.audio.listDubbingTasks({ownerId:user.id,projectId,limit:50})).map(({id,projectId:scope,sourceAssetId,targetLanguage,sourceLanguage,state,providerProjectId,providerLanguageId,outputAssetId,errorCode,createdAt,updatedAt})=>({id,projectId:scope,sourceAssetId,targetLanguage,sourceLanguage,state,providerProjectId,providerLanguageId,outputAssetId,errorCode,createdAt,updatedAt}));
+        send(res,200,{tasks},cors);return;
+      }
+      if(path==="/api/creative/model-recommendations"&&req.method==="POST"){
+        if(!rateAllowed("creative-model-recommendations:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many model recommendation requests. Try again shortly.");return;}
+        const body=await readJson(req,12*1024);
+        let evidence={};
+        try{evidence=JSON.parse(String(process.env.CREATIVE_MODEL_EVIDENCE_JSON||"{}"));}catch{fail(res,503,"CREATIVE_MODEL_EVIDENCE_INVALID","Server-side model evidence is not valid JSON.");return;}
+        const result=recommendCreativeModels({request:body.request,providers:Array.isArray(evidence.providers)?evidence.providers:[],benchmarks:Array.isArray(evidence.benchmarks)?evidence.benchmarks:[],policy:evidence.policy&&typeof evidence.policy==="object"?evidence.policy:{}});
+        audit(db,user.id,"creative.model_recommendations.generated","creative_model_recommendation",String(body.request?.operation||"unknown"),{status:result.status,recommendationCount:result.recommendations.length,executionStarted:false});
         send(res,200,result,cors);return;
       }
       if(path==="/api/capabilities"&&req.method==="GET"){

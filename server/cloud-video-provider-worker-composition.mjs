@@ -22,6 +22,10 @@ import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
 import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
 import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
+import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
+import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
+import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
+import { createProviderOperationCostResolver } from "./provider-operation-cost-resolver.mjs";
 
 /**
  * Build the provider-aware worker against the existing Supabase queue,
@@ -194,9 +198,102 @@ export function createProviderAwareCloudVideoWorkerComposition({
   }
   const adapterFactory = createAdapters || (({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }) => {
     const adapters = [];
+    let operationRateCards=[];
+    try{operationRateCards=JSON.parse(String(providerEnv.PROVIDER_OPERATION_RATE_CARDS_JSON||"[]"));}catch{throw Object.assign(new Error("PROVIDER_OPERATION_RATE_CARDS_JSON must contain valid server-side JSON rate-card records."),{code:"PROVIDER_COST_CONFIGURATION_INVALID"});}
+    if(!Array.isArray(operationRateCards))throw Object.assign(new Error("Provider operation rate cards must be a JSON array."),{code:"PROVIDER_COST_CONFIGURATION_INVALID"});
+    let commercialPolicies=[];
+    try{commercialPolicies=JSON.parse(String(providerEnv.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON||"[]"));}catch{throw Object.assign(new Error("Provider commercial pricing policies must be valid server-side JSON."),{code:"PROVIDER_PROFIT_POLICY_INVALID"});}
+    if(!Array.isArray(commercialPolicies))throw Object.assign(new Error("Provider commercial pricing policies must be a JSON array."),{code:"PROVIDER_PROFIT_POLICY_INVALID"});
+    const creditsPerUsd=Number(providerEnv.NEON_CUSTOMER_CREDITS_PER_USD)||null;
+    const operationCostResolver=(provider,model,usageFields)=>{
+      const policy=commercialPolicies.find(item=>item?.provider===provider&&item?.model===model&&item?.operation==="video.generate");
+      const conversion=Number(policy?.creditsPerUsd||creditsPerUsd)||null;
+      if(!policy||!Number.isFinite(policy.targetGrossMargin)||policy.targetGrossMargin<0||policy.targetGrossMargin>0.9||
+         !Number.isSafeInteger(conversion)||conversion<1||conversion>1000000000){
+        throw Object.assign(new Error("An exact-model commercial pricing policy, target gross margin and positive customer-credit conversion are required for "+provider+":"+model+"."),{code:"PROVIDER_PROFIT_POLICY_REQUIRED"});
+      }
+      return createProviderOperationCostResolver({pricingRecords:operationRateCards,provider,model,operation:"video.generate",unit:"seconds",
+        usageFields,creditsPerUsd:conversion,commercialPolicy:{...policy,creditsPerUsd:conversion}});
+    };
     const falConfigured = Boolean(providerEnv.FAL_VIDEO_MODEL && providerEnv.FAL_KEY && providerEnv.FAL_BILLING_KEY);
     if (falConfigured) {
       adapters.push(createFalVideoProviderAdapter({ env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest }));
+    }
+    const replicateRequested = providerEnv.REPLICATE_VIDEO_ENABLED === "true" ||
+      providerEnv.REPLICATE_VIDEO_ALLOW_REMOTE === "true";
+    if (replicateRequested) {
+      if (providerEnv.REPLICATE_VIDEO_ENABLED !== "true" ||
+          providerEnv.REPLICATE_VIDEO_ALLOW_REMOTE !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ENABLED !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("Replicate requires its provider gates and the shared video gateway/remote gates to be explicitly enabled."), { code: "REPLICATE_VIDEO_REMOTE_DISABLED" });
+      }
+      let replicateProfiles=[];
+      try{replicateProfiles=JSON.parse(String(providerEnv.REPLICATE_VIDEO_MODELS_JSON||"[]"));}catch{throw Object.assign(new Error("REPLICATE_VIDEO_MODELS_JSON must be a valid JSON array."),{code:"REPLICATE_CONFIGURATION_INVALID"});}
+      if(!Array.isArray(replicateProfiles))throw Object.assign(new Error("Replicate model profiles must be a JSON array."),{code:"REPLICATE_CONFIGURATION_INVALID"});
+      if(!replicateProfiles.length&&providerEnv.REPLICATE_VIDEO_MODEL&&providerEnv.REPLICATE_VIDEO_VERSION){
+        replicateProfiles=[{model:providerEnv.REPLICATE_VIDEO_MODEL,version:providerEnv.REPLICATE_VIDEO_VERSION}];
+      }
+      if(!replicateProfiles.length||replicateProfiles.length>30)throw Object.assign(new Error("Configure 1–30 pinned Replicate model/version profiles."),{code:"REPLICATE_CONFIGURATION_INVALID"});
+      const replicateHosts = String(providerEnv.REPLICATE_OUTPUT_HOSTS || "replicate.delivery")
+        .split(",").map(value => value.trim()).filter(Boolean);
+      if (replicateHosts.length < 1 || replicateHosts.length > 20 ||
+          replicateHosts.some(host => !allowedOutputHosts.includes(host))) {
+        throw Object.assign(new Error("Every Replicate output hostname must also be present in the worker's private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
+      }
+      for(const profile of replicateProfiles){
+        if(!profile||typeof profile.model!=="string"||typeof profile.version!=="string")throw Object.assign(new Error("Every Replicate model profile requires an exact model slug and pinned version hash."),{code:"REPLICATE_CONFIGURATION_INVALID"});
+        const replicateCostResolver = providerDependencies.resolveReplicateActualCost || operationCostResolver("replicate",profile.model,["input.durationSeconds","usage.predictTimeSeconds"]);
+        adapters.push(createReplicateCloudVideoAdapter({
+          model: profile.model, version: profile.version,
+          apiToken: providerEnv.REPLICATE_API_TOKEN, enabled: true, allowRemote: true,
+          webhookUrl: providerEnv.REPLICATE_WEBHOOK_URL || "", outputHosts: replicateHosts,
+          fetchImpl: providerFetch, ingestOutputs: ingest, resolveActualCost: replicateCostResolver,
+          prepareInput: providerDependencies.prepareReplicateInput,
+          timeoutMs: Math.min(timeoutMs, 30000)
+        }));
+      }
+    }
+    const heygenRequested = providerEnv.HEYGEN_VIDEO_ENABLED === "true" || providerEnv.HEYGEN_VIDEO_ALLOW_REMOTE === "true";
+    if (heygenRequested) {
+      if (providerEnv.HEYGEN_VIDEO_ENABLED !== "true" || providerEnv.HEYGEN_VIDEO_ALLOW_REMOTE !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ENABLED !== "true" || providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("HeyGen requires provider and shared video remote gates."), { code: "HEYGEN_REMOTE_DISABLED" });
+      }
+      const heygenHosts = String(providerEnv.HEYGEN_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+      if (!heygenHosts.length || heygenHosts.length > 20 || heygenHosts.some(host => !allowedOutputHosts.includes(host))) {
+        throw Object.assign(new Error("HeyGen output hosts must be included in the private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
+      }
+      adapters.push(createHeyGenAvatarVideoAdapter({
+        apiKey: providerEnv.HEYGEN_API_KEY, model:providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv", enabled: true, allowRemote: true,
+        outputHosts: heygenHosts, fetchImpl: providerFetch, ingestOutputs: ingest,
+        resolveActualCost: providerDependencies.resolveHeyGenActualCost || operationCostResolver("heygen",providerEnv.HEYGEN_VIDEO_MODEL||"avatar-iv",["input.durationSeconds","usage.durationSeconds"]),
+        authorizeAvatar: providerDependencies.authorizeHeyGenAvatar,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      }));
+    }
+    const veoRequested = providerEnv.GOOGLE_VEO_VIDEO_ENABLED === "true" || providerEnv.GOOGLE_VEO_VIDEO_ALLOW_REMOTE === "true";
+    if (veoRequested) {
+      if (providerEnv.GOOGLE_VEO_VIDEO_ENABLED !== "true" || providerEnv.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true" ||
+          providerEnv.VIDEO_GATEWAY_ENABLED !== "true" || providerEnv.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("Direct Google Veo requires provider and shared video remote gates."), { code: "GOOGLE_VEO_REMOTE_DISABLED" });
+      }
+      const veoHosts = String(providerEnv.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(value => value.trim()).filter(Boolean);
+      if (!veoHosts.length || veoHosts.length > 20 || veoHosts.some(host => !allowedOutputHosts.includes(host))) {
+        throw Object.assign(new Error("Google Veo output hosts must be included in the private-ingestion allowlist."), { code: "VIDEO_OUTPUT_URL_REJECTED" });
+      }
+      adapters.push(createGoogleVeoCloudVideoAdapter({
+        projectId: providerEnv.GOOGLE_CLOUD_PROJECT,
+        location: providerEnv.GOOGLE_CLOUD_LOCATION || "us-central1",
+        model: providerEnv.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+        outputStorageUri:providerEnv.GOOGLE_VEO_OUTPUT_GCS_URI,
+        enabled: true, allowRemote: true,
+        getAccessToken: providerDependencies.getGoogleCloudAccessToken,
+        resolveGcsOutputUrl: providerDependencies.resolveGoogleVeoOutputUrl,
+        resolveActualCost: providerDependencies.resolveGoogleVeoActualCost || operationCostResolver("google-veo",providerEnv.GOOGLE_VEO_MODEL||"veo-3.1-generate-001",["input.durationSeconds","usage.durationSeconds"]),
+        ingestOutputs: ingest, fetchImpl: providerFetch, outputHosts: veoHosts,
+        timeoutMs: Math.min(timeoutMs, 30000)
+      }));
     }
     if (runwayModels.length) {
       const veoOnly = runwayModels.every(model => model === "veo3.1" || model === "veo3.1_fast");

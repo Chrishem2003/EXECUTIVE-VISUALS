@@ -10,7 +10,7 @@ const job = {
   id: jobId, owner_id: ownerId, project_id: null, job_type: "video.generate",
   lease_owner: "worker-1",
   lease_token: "923e4567-e89b-42d3-a456-426614174000",
-  input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt" },
+  input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt", workflowQuoteId: "523e4567-e89b-42d3-a456-426614174000" },
   estimated_cost: { amount: 2, currency: "USD" }
 };
 const succeeded = { taskId, status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
@@ -38,7 +38,7 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
   };
   return {
     calls, ledger, adapter,
-    customerCredits: { async settleJob(value) { calls.push(["settleCredits", value]); if (creditError) throw creditError; return { balance: 40, adjustment: 2, replayed: false }; } },
+    customerCredits: { async reserveJob(value) { calls.push(["reserveCredits", value]); return { reservationId: "credit-reservation-1", balance: 40, replayed: false }; }, async settleJob(value) { calls.push(["settleCredits", value]); if (creditError) throw creditError; return { balance: 40, adjustment: 2, replayed: false }; } },
     ingestOutputs: async value => { calls.push(["ingest", value.providerTaskId]); if (ingestError) throw ingestError; return { assetIds: ["423e4567-e89b-42d3-a456-426614174000"], usage: { outputCount: 1 } }; },
     resolveActualCost: async value => { calls.push(["cost", value.providerTaskId, value.submissionMetadata]); if (costError) throw costError; return cost; }
   };
@@ -51,7 +51,7 @@ test("cloud executor submits once, records task, verifies cost and ingests priva
   assert.equal(result.actualAmount, 0.75);
   assert.equal(result.currency, "USD");
   assert.deepEqual(result.assetIds, ["423e4567-e89b-42d3-a456-426614174000"]);
-  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "begin", "submit", "record", "poll", "cost", "ingest"]);
+  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "begin", "submit", "record", "poll", "cost", "settleCredits", "ingest"]);
   const submission = f.calls.find(call => call[0] === "submit");
   assert.equal(submission[2], job.id);
   assert.equal(submission[3], ownerId);
@@ -101,7 +101,7 @@ test("cloud executor runs non-billable provider preflight before the paid submis
     return { billable: false, estimatedUsd: 1.25, currency: "USD", model: "gen4.5" };
   };
   await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
-  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "preflight", "begin", "submit", "record", "poll", "cost", "ingest"]);
+  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "preflight", "begin", "submit", "record", "poll", "cost", "settleCredits", "ingest"]);
   const recorded = f.calls.find(call => call[0] === "record")[4];
   assert.equal(recorded.preflightQuote.estimatedUsd, 1.25);
 });
@@ -116,6 +116,44 @@ test("cloud executor refuses provider quote above the approved reservation witho
     error => error.code === "VIDEO_PREFLIGHT_REJECTED"
   );
   assert.equal(f.calls.some(call => call[0] === "begin"), false);
+  assert.equal(f.calls.some(call => call[0] === "submit"), false);
+});
+
+test("commercial provider reserves customer credits against the full approved provider-spend ceiling", async () => {
+  const f = fixture();
+  f.adapter.provider = "replicate";
+  f.adapter.model = "owner/video-model";
+  f.adapter.preflight = async (_input, context) => {
+    assert.equal(context.job.estimated_cost.amount, 2);
+    return {
+      billable: false, estimatedUsd: 0.4, currency: "USD", model: "owner/video-model",
+      estimatedCredits: 80, customerAmountUsd: 0.8, grossMargin: 0.5,
+      maximumProviderCostUsd: 2, maximumCustomerAmountUsd: 3,
+      maximumCustomerCredits: 3000, maximumGrossMargin: 0.5, pricingVersion: "r1", commercialPolicySnapshot: { provider: "replicate", model: "owner/video-model", operation: "video.generate", operatingCostUsd: 0.01, paymentFeeRate: 0.03, paymentFeeFixedUsd: 0.1, targetGrossMargin: 0.5, minimumMarkup: 0.25, creditsPerUsd: 100 }
+    };
+  };
+  const replicateJob = { ...job, input: { ...job.input, provider: "replicate", model: "owner/video-model" } };
+  await executeCloudVideoGenerationJob({ job: replicateJob, workerId: "worker-1", ...f });
+  const reservation = f.calls.find(call => call[0] === "reserveCredits")[1];
+  assert.equal(reservation.credits, 3000);
+  const recorded = f.calls.find(call => call[0] === "record")[4];
+  assert.equal(recorded.preflightQuote.maximumCustomerCredits, 3000);
+});
+
+test("commercial provider fails closed if maximum exposure credit quote is missing", async () => {
+  const f = fixture();
+  f.adapter.provider = "replicate";
+  f.adapter.model = "owner/video-model";
+  f.adapter.preflight = async () => ({
+    billable: false, estimatedUsd: 0.4, currency: "USD", model: "owner/video-model",
+    estimatedCredits: 300, customerAmountUsd: 0.3, grossMargin: 0.5
+  });
+  const replicateJob = { ...job, input: { ...job.input, provider: "replicate", model: "owner/video-model" } };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job: replicateJob, workerId: "worker-1", ...f }),
+    error => error.code === "VIDEO_PREFLIGHT_REJECTED"
+  );
+  assert.equal(f.calls.some(call => call[0] === "reserveCredits"), false);
   assert.equal(f.calls.some(call => call[0] === "submit"), false);
 });
 
@@ -226,7 +264,7 @@ test("cloud executor prepares private image inputs before beginning the one-shot
   return {...input,runwayPromptImage:"runway://uploads/private-frame"};
  };
  await executeCloudVideoGenerationJob({job,workerId:"worker-1",...f});
- assert.deepEqual(f.calls.map(call=>call[0]),["prepare","prepareInput","begin","submit","record","poll","cost","ingest"]);
+ assert.deepEqual(f.calls.map(call=>call[0]),["prepare","prepareInput","begin","submit","record","poll","cost","settleCredits","ingest"]);
  const prepared=f.calls.find(call=>call[0]==="prepareInput");
  assert.equal(prepared[1],job.id);
  assert.equal(prepared[2],ownerId);
@@ -245,22 +283,17 @@ test("cloud executor does not enter submitting state when private input preparat
  assert.equal(f.calls.some(call=>call[0]==="unknown"),false);
 });
 
-test("cloud executor accepts an explicitly model-bound Luma adapter without changing its ledger gates", async () => {
+test("cloud executor blocks Luma until exact-model commercial preflight is implemented", async () => {
   const f = fixture();
   f.adapter.provider = "luma";
   f.adapter.model = "ray-3.2";
-  f.adapter.prepareInput = async input => { f.calls.push(["prepareInput"]); return { model: "ray-3.2", type: "video", prompt: input.prompt }; };
-  const lumaJob = {
-    ...job,
-    input: { ...job.input, provider: "luma", model: "ray-3.2" }
-  };
-  const result = await executeCloudVideoGenerationJob({
-    job: lumaJob, workerId: "worker-luma", ...f
-  });
-  assert.equal(result.provider, "luma");
-  assert.equal(result.model, "ray-3.2");
-  assert.equal(result.providerTaskId, taskId);
-  assert.deepEqual(f.calls.map(call => call[0]), ["prepare", "prepareInput", "begin", "submit", "record", "poll", "cost", "ingest"]);
+  f.adapter.prepareInput = async input => ({ model: "ray-3.2", type: "video", prompt: input.prompt });
+  const lumaJob = { ...job, input: { ...job.input, provider: "luma", model: "ray-3.2" } };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job: lumaJob, workerId: "worker-luma", ...f }),
+    error => error.code === "VIDEO_PREFLIGHT_REQUIRED"
+  );
+  assert.equal(f.calls.some(call => call[0] === "submit"), false);
 });
 
 test("cloud executor passes the current leased job scope to provider status polling", async () => {
