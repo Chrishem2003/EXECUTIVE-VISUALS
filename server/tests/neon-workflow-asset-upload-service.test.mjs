@@ -16,7 +16,7 @@ function fixture({write=true,read=true,registered=false}={}){
   async quarantine(input){calls.push(["quarantine",input]);return true;}
  };
  const storage={
-  async createSignedUploadUrl(path,type,ttl){calls.push(["put-url",path,type,ttl]);return "https://private-storage.example/"+path+"?signature=secret";},
+  async createSignedUploadUrl(path,type,ttl,metadata){calls.push(["put-url",path,type,ttl,metadata]);return "https://private-storage.example/"+path+"?signature=secret";},
   async createSignedUrl(path,ttl){calls.push(["get-url",path,ttl]);return "https://private-storage.example/"+path+"?signature=secret";},
   async verifyObject(path,options){calls.push(["verify",path,options]);return{path};},
   async remove(path){calls.push(["remove",path]);return true;}
@@ -37,6 +37,11 @@ test("authorizes project write and issues a short-lived content-type-bound priva
  assert.equal(result.objectPath,actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4");
  assert.equal(result.headers["content-type"],"video/mp4");
  assert.equal(result.headers["if-none-match"],"*");
+ assert.equal(result.headers["x-amz-meta-owner-id"],actorId);
+ assert.equal(result.headers["x-amz-meta-project-id"],projectId);
+ assert.equal(result.headers["x-amz-meta-asset-id"],assetId);
+ assert.equal(result.headers["x-amz-meta-expected-size"],"12");
+ assert.deepEqual(f.calls[1][4],{ownerId:actorId,projectId,assetId,expectedSize:12});
  assert.equal(result.expiresInSeconds,300);
  assert.match(result.uploadUrl,/^https:\/\/private-storage/);
  assert.deepEqual(f.calls[0],["write-auth",{actorId,projectId}]);
