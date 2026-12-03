@@ -172,3 +172,56 @@ export function buildTemporalLumaFindings({samples=[],sceneChanges=[],minJump=65
  }
  return findings.sort((a,b)=>a.startSeconds-b.startSeconds);
 }
+
+
+/**
+ * Convert detected edit points into bounded, source-relative shot intervals.
+ * This is deterministic timing analysis, not semantic scene recognition.
+ */
+export function buildSceneSegments({sceneChanges=[],durationSeconds,minSceneDurationSeconds=0.08,maxScenes=2000}={}) {
+ if(!Number.isFinite(durationSeconds)||durationSeconds<=0) return [];
+ if(!Number.isFinite(minSceneDurationSeconds)||minSceneDurationSeconds<0||minSceneDurationSeconds>10) throw new RangeError("minSceneDurationSeconds must be between 0 and 10");
+ if(!Number.isInteger(maxScenes)||maxScenes<1||maxScenes>10000) throw new RangeError("maxScenes must be an integer between 1 and 10000");
+ const cuts=[...new Set((Array.isArray(sceneChanges)?sceneChanges:[])
+  .filter(value=>Number.isFinite(value)&&value>0&&value<durationSeconds)
+  .map(value=>Number(value.toFixed(4))))].sort((a,b)=>a-b);
+ const boundaries=[0,...cuts,durationSeconds],segments=[];
+ for(let index=1;index<boundaries.length;index++){
+  const startSeconds=boundaries[index-1],endSeconds=boundaries[index],duration=endSeconds-startSeconds;
+  if(duration<minSceneDurationSeconds) continue;
+  segments.push({index:segments.length+1,startSeconds,endSeconds,durationSeconds:Number(duration.toFixed(4)),representativeFrameSeconds:Number(((startSeconds+endSeconds)/2).toFixed(4)),shortShot:duration<1});
+  if(segments.length>=maxScenes) break;
+ }
+ return segments;
+}
+
+export function buildSceneIntelligence({sceneChanges=[],durationSeconds,minSceneDurationSeconds=0.08,maxScenes=2000,representativeFrameLimit=100}={}) {
+ const segments=buildSceneSegments({sceneChanges,durationSeconds,minSceneDurationSeconds,maxScenes});
+ const durations=segments.map(item=>item.durationSeconds).sort((a,b)=>a-b);
+ const percentile=(values,p)=>values.length?values[Math.min(values.length-1,Math.ceil(values.length*p)-1)]:null;
+ const median=values=>values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2;
+ const rapidCutSequences=[];
+ for(let index=0;index<segments.length;){
+  if(segments[index].durationSeconds>1.2){index++;continue;}
+  let end=index+1;
+  while(end<segments.length&&segments[end].durationSeconds<=1.2)end++;
+  if(end-index>=3) rapidCutSequences.push({startSeconds:segments[index].startSeconds,endSeconds:segments[end-1].endSeconds,shotCount:end-index,durationSeconds:Number((segments[end-1].endSeconds-segments[index].startSeconds).toFixed(4))});
+  index=end;
+ }
+ const frameLimit=Number.isInteger(representativeFrameLimit)?Math.max(0,Math.min(500,representativeFrameLimit)):100;
+ return {
+  method:"ffmpeg-scene-cut-intervals",
+  semanticUnderstanding:false,
+  sceneCount:segments.length,
+  detectedCutCount:Math.max(0,segments.length-1),
+  averageShotDurationSeconds:durations.length?Number((durations.reduce((sum,value)=>sum+value,0)/durations.length).toFixed(4)):null,
+  medianShotDurationSeconds:durations.length?Number(median(durations).toFixed(4)):null,
+  p95ShotDurationSeconds:percentile(durations,0.95),
+  shortestShotDurationSeconds:durations.length?durations[0]:null,
+  longestShotDurationSeconds:durations.length?durations.at(-1):null,
+  shortShotCount:segments.filter(item=>item.shortShot).length,
+  rapidCutSequences,
+  representativeFrameTimes:segments.filter((_,index)=>index<frameLimit).map(item=>item.representativeFrameSeconds),
+  segments
+ };
+}
