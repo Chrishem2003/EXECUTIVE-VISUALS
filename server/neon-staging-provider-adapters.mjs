@@ -112,11 +112,18 @@ export function createNeonStagingProviderAdapters({
   });
   const ingestOutputs = args => outputIngestor.ingest(args);
   const adapters = [];
-  const sourceResolver = (falRequested || runwayRouterRequested)
+  const sourceResolver = runwayRouterRequested
     ? createRunwaySourceAssetResolver({
         assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
         storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
         neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
+      })
+    : null;
+  const falSourceResolver = falRequested
+    ? createRunwaySourceAssetResolver({
+        assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
+        storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
+        neonBucket: bucket, ffprobePath, maxBytes: MAX_FAL_PRIVATE_IMAGE_BYTES, timeoutMs
       })
     : null;
   const prepareFalInput = async (input, context = {}) => {
@@ -139,7 +146,7 @@ export function createNeonStagingProviderAdapters({
       return input;
     }
     const projectId = input.projectId || context.job?.project_id || null;
-    const prepared = await sourceResolver.prepare({
+    const prepared = await falSourceResolver.prepare({
       ...input,
       model: "fal",
       operation: "image-to-video",
