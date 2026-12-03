@@ -194,8 +194,12 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-upload-postgres-bootstrap.sql
       - name: Apply Neon workflow asset upload intent migration
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_asset_upload_intents.sql
+      - name: Apply lease-fenced Neon workflow asset cleanup migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_workflow_asset_upload_cleanup_worker.sql
       - name: Verify Neon upload reservation, completion, cancellation and role privileges
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-upload-postgres-integration.sql
+      - name: Verify lease-fenced cleanup claims, retry, expiry and worker-only privileges
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-cleanup-postgres-integration.sql
 
   cloud-video-postgres:
     runs-on: ubuntu-latest
