@@ -130,6 +130,7 @@ export function matchGeneratedStoryboardAssets<T extends GeneratedStoryboardAsse
   if(asset.projectId!==projectId)throw new Error("A generated storyboard asset belongs to a different cloud project.");
   if(!String(asset.mediaType||"").startsWith("video/"))throw new Error("A generated storyboard output is not a video asset.");
   const metadata=asset.metadata||{};
+  if(metadata.operation!==undefined&&metadata.operation!=="video.generate")throw new Error("A private output asset has conflicting generation operation lineage.");
   if(metadata.approvalId!==undefined&&metadata.approvalId!==approvalId)throw new Error("A private output asset has conflicting approval lineage.");
   if(metadata.shotIndex!==undefined&&Number(metadata.shotIndex)!==shotIndex)throw new Error("A private output asset has conflicting storyboard shot lineage.");
   byIndex.set(shotIndex,{asset,outputIndex:0});
