@@ -140,12 +140,14 @@ test("Luma Ray 3.2 supports governed video edit and reframe request shapes", asy
   const edited = await adapter.prepareInput({
     operation: "edit", prompt: "Restyle the scene as golden-hour cinema", durationSeconds: 18,
     sourceVideo: { generation_id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e" },
-    editStrength: "adhere_2"
+    editStrength: "adhere_2",
+    editKeyframes: [{file_id:"file_edit_frame_1"},{file_id:"file_edit_frame_2"}],
+    editKeyframeIndexes: [0, 120]
   });
   assert.equal(edited.type, "video_edit");
   await assert.rejects(adapter.prepareInput({operation:"edit",prompt:"Too long",durationSeconds:19,sourceVideo:{generation_id:"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"}}),error=>error.code==="LUMA_VIDEO_INPUT_INVALID");
   assert.deepEqual(edited.source, { generation_id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e" });
-  assert.deepEqual(edited.video.edit, { strength: "adhere_2" });
+  assert.deepEqual(edited.video.edit, { strength: "adhere_2", keyframes:[{file_id:"file_edit_frame_1"},{file_id:"file_edit_frame_2"}], keyframe_indexes:[0,120] });
   const reframed = await adapter.prepareInput({
     operation: "reframe", prompt: "Extend the environment naturally",
     sourceVideo: { file_id: "file_video_123" }, aspectRatio: "9:16", resolution: "720p"
