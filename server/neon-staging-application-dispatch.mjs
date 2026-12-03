@@ -122,7 +122,7 @@ export function createNeonStagingApplicationDispatch({
       const detail=safeError(error);
       const status=detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"||detail.code==="VIDEO_APPROVAL_SNAPSHOT_MISMATCH"?409:
         detail.code==="VIDEO_REPOSITORY_TIMEOUT"?503:502;
-      return {status,body:{error:detail,providerRequestsSubmitted:false,backend:"neon-postgres"}};
+      return {status,body:{error:detail,readOnly:true,backend:"neon-postgres"}};
     }
   }
 
@@ -164,7 +164,7 @@ export function createNeonStagingApplicationDispatch({
           errorCode:typeof shot.error?.code==="string"?shot.error.code:null,
           startedAt:shot.startedAt||null,completedAt:shot.completedAt||null
         })),
-        providerRequestsSubmitted:false
+        readOnly:true
       }};
     }catch(error){
       const detail=safeError(error);
