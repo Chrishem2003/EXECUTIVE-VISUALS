@@ -118,6 +118,16 @@ export async function runNeonStorageRoundtrip({
       throw new Error("Presigned upload failed (HTTP " + uploadResponse.status + ").");
     }
 
+    // Reuse the same short-lived capability with different bytes. A successful
+    // second PUT would prove that the create-only precondition is not enforced.
+    const overwriteProbe = Buffer.concat([Buffer.from(fixture), Buffer.from("\\nOVERWRITE-PROBE")]);
+    const duplicateResponse = await fetchImpl(signedUploadUrl, {
+      method: "PUT", headers: uploadHeaders, body: overwriteProbe, redirect: "error"
+    });
+    if (duplicateResponse.status !== 412) {
+      throw new Error("Neon did not enforce create-only If-None-Match: * on a repeated PUT (expected HTTP 412, received " + duplicateResponse.status + ").");
+    }
+
     const anonymousUrl = storage.endpoint + "/" + encodeURIComponent(storage.bucket) + "/" + objectPath;
     const anonymousResponse = await fetchImpl(anonymousUrl, { method: "GET", redirect: "error" });
     if (![401, 403].includes(anonymousResponse.status)) {
@@ -151,6 +161,7 @@ export async function runNeonStorageRoundtrip({
       privacy: "private",
       corsPreflightVerified: true,
       signedUploadVerified: true,
+      conditionalPutVerified: true,
       anonymousReadDenied: true,
       authenticatedReadVerified: true,
       presignedDownloadVerified: true,
