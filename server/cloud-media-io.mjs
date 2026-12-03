@@ -35,8 +35,8 @@ export function createCloudMediaAssetIO({assets,fetchImpl=globalThis.fetch,tempR
  }
 
  return Object.freeze({
-  async materialize({ownerId,assetId}){
-   const signed=await assets.createSignedUrl({ownerId,assetId,expiresIn:300});
+  async materialize({ownerId,projectId=null,assetId}){
+   const signed=await assets.createSignedUrl({ownerId,projectId,assetId,expiresIn:300});
    if(!signed||typeof signed.url!=="string"||!signed.asset||!Number.isSafeInteger(Number(signed.asset.size))||Number(signed.asset.size)<1||typeof signed.asset.sha256!=="string"||!/^[a-f0-9]{64}$/i.test(signed.asset.sha256))throw new Error("Cloud asset repository returned invalid download metadata.");
    let signedUrl;
    try{signedUrl=new URL(signed.url);if(signedUrl.protocol!=="https:"||signedUrl.username||signedUrl.password||signedUrl.hash)throw new Error();}catch{throw new Error("Cloud asset repository returned an unsafe signed URL.");}
