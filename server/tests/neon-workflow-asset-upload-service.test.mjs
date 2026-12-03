@@ -7,12 +7,12 @@ const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
 const sha256="a".repeat(64);
 const name="source clip.mp4";
-function fixture({write=true,read=true}={}){
+function fixture({write=true,read=true,registered=false}={}){
  const calls=[];
  const assets={
   async register(input){calls.push(["register",input]);return{assetId:input.assetId,replayed:false};},
-  async get(input){calls.push(["get",input]);return{id:assetId,ownerId:actorId,projectId,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",
-   mediaType:"video/mp4",byteSize:12,state:"ready"};},
+  async get(input){calls.push(["get",input]);return registered?{id:assetId,ownerId:actorId,projectId,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",
+   mediaType:"video/mp4",byteSize:12,state:"ready"}:null;},
   async quarantine(input){calls.push(["quarantine",input]);return true;}
  };
  const storage={
@@ -36,6 +36,7 @@ test("authorizes project write and issues a short-lived content-type-bound priva
  assert.equal(result.method,"PUT");
  assert.equal(result.objectPath,actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4");
  assert.equal(result.headers["content-type"],"video/mp4");
+ assert.equal(result.headers["if-none-match"],"*");
  assert.equal(result.expiresInSeconds,300);
  assert.match(result.uploadUrl,/^https:\/\/private-storage/);
  assert.deepEqual(f.calls[0],["write-auth",{actorId,projectId}]);
@@ -52,7 +53,7 @@ test("finalizes only after the repository verifies stored bytes and registers te
 });
 
 test("issues a short-lived download URL only after project read authorization and exact tenant lookup",async()=>{
- const f=fixture();
+ const f=fixture({registered:true});
  const result=await f.service.getDownloadUrl({actorId,projectId,assetId});
  assert.equal(result.assetId,assetId);
  assert.match(result.downloadUrl,/^https:\/\/private-storage/);
@@ -64,6 +65,12 @@ test("aborts an abandoned upload only within the authorized owner/project namesp
  const f=fixture();
  assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId,originalName:name}),{assetId,removed:true});
  assert.deepEqual(f.calls[1],["remove",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"]);
+});
+
+test("refuses to abort an asset after its metadata has been registered",async()=>{
+ const f=fixture({registered:true});
+ await assert.rejects(f.service.abortUpload({actorId,projectId,assetId,originalName:name}),e=>e.code==="WORKFLOW_ASSET_ALREADY_PUBLISHED");
+ assert.equal(f.calls.some(x=>x[0]==="remove"),false);
 });
 
 test("denies unauthorized upload, completion, download and abort without storage or database access",async()=>{
