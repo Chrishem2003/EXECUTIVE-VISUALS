@@ -182,3 +182,23 @@ test("rejects an invalid migration ceiling before connecting", async t => {
   await assert.rejects(() => applyNeonMigrations({ pool, migrationsDir: dir, maxVersion: 0 }), /positive integer/);
   assert.equal(pool.state.queries.length, 0);
 });
+
+
+test("sets the explicitly approved schema owner role before acquiring the migration lock", async t => {
+  const dir = await fixture(t, { "0001_first.sql": "select 1;" });
+  const pool = fakePool();
+  await applyNeonMigrations({
+    pool, migrationsDir: dir, migrationRole: "executive_visuals_owner"
+  });
+  assert.equal(pool.state.queries[0].sql, 'SET ROLE "executive_visuals_owner"');
+  assert.ok(pool.state.queries[1].sql.includes("pg_advisory_lock"));
+});
+
+test("rejects unsafe migration role identifiers before connecting", async t => {
+  const dir = await fixture(t, { "0001_first.sql": "select 1;" });
+  const pool = fakePool();
+  await assert.rejects(() => applyNeonMigrations({
+    pool, migrationsDir: dir, migrationRole: 'owner"; DROP SCHEMA public CASCADE; --'
+  }), /simple PostgreSQL role identifier/);
+  assert.equal(pool.state.queries.length, 0);
+});
