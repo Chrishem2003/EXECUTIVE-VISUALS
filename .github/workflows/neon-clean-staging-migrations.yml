@@ -2,6 +2,7 @@ name: Clean Neon staging migration acceptance
 on:
   push:
     branches:
+      - fix/neon-workflow-download-audit-batch-260
       - feat/clean-postgres-staging-bootstrap-2026-11-30
       - feat/neon-durable-workflow-execution-2026-11-30
       - feat/neon-durable-workflow-worker-2026-11-30
