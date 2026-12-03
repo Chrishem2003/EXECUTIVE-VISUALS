@@ -156,7 +156,8 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON executive_visuals.workflow_asset_upload_intents FROM PUBLIC;
+REVOKE ALL ON executive_visuals.workflow_asset_upload_intents FROM PUBLIC,executive_visuals_api_login;
+GRANT USAGE ON SCHEMA executive_visuals TO executive_visuals_api_login;
 REVOKE ALL ON FUNCTION executive_visuals.reserve_workflow_asset_upload_v1(uuid,uuid,uuid,text,text,bigint,text,jsonb,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.complete_workflow_asset_upload_v1(uuid,uuid,uuid,text,text,bigint,text,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.cancel_workflow_asset_upload_v1(uuid,uuid,uuid) FROM PUBLIC;
