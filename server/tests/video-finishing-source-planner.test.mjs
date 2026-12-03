@@ -47,3 +47,10 @@ test("rejects sources beyond the provider duration limit and already-HDR convers
  const hdr={...asset,metadata:{probe:{format:{duration:"8"},streams:[{...asset.metadata.probe.streams[0],color_transfer:"smpte2084"}]}}};
  assert.throws(()=>planVideoFinishingForCloudAsset({...base,asset:hdr}),e=>e.code==="VIDEO_FINISHING_PLAN_INVALID");
 });
+
+test("allows five-minute source assets for frame-rate-only planning",()=>{
+ const longAsset={...asset,metadata:{probe:{format:{duration:"120"},streams:asset.metadata.probe.streams}}};
+ const result=planVideoFinishingForCloudAsset({...base,asset:longAsset,steps:["frame_rate"],resolution:undefined,targetFrameRate:60});
+ assert.equal(result.sourceEvidence.durationSeconds,120);
+ assert.equal(result.steps[0].providerEstimate.model,"enhance_frame_rate");
+});
