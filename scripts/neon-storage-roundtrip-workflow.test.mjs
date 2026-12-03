@@ -39,10 +39,10 @@ test("receipt output is created atomically with restrictive local permissions an
   assert.match(script, /cleanupVerified:\s*true/);
 });
 
-test("push and pull-request runs execute only offline contract tests without credentials", () => {
+test("pull-request validation executes only offline storage contract tests without credentials", () => {
   const contractJob = workflow.slice(workflow.indexOf("  storage-contract:"), workflow.indexOf("  neon-storage-roundtrip:"));
-  assert.match(workflow, /push:/);
   assert.match(workflow, /pull_request:/);
+  assert.doesNotMatch(workflow, /^  push:/m);
   assert.match(contractJob, /npm run test:neon-storage-roundtrip/);
   assert.doesNotMatch(contractJob, /NEON_STORAGE_|secrets\.|environment:/);
 });
