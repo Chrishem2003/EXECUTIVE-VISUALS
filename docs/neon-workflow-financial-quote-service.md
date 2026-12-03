@@ -1,0 +1,28 @@
+# Neon workflow financial quote service
+
+`createNeonWorkflowFinancialQuoteService` builds the quote callback consumed by `createNeonWorkflowExecutionApplication`. It is deliberately non-billable: it estimates provider costs, resolves already-issued budget approvals, and calculates the credit reservation. It does not create approvals, call provider APIs, or debit credits itself.
+
+## Required server-side dependencies
+
+- `quoteNode({ node, nodeId, ...scope })`: a registered provider/model estimator. Return `null` for non-provider nodes. For billable nodes return provider, model, `currency: "USD"`, `estimatedAmount` (up to six decimal places), and the exact JSON provider request used to derive the quote.
+- `resolveApprovedBudget(scope)`: look up a pre-existing, unexpired approval for the exact owner, project, provider, model, node and request hash. Return `{ approvalId, approvedMaxAmount, expiresAt }`. It must never silently create or widen an approval.
+- `creditsForUsd({ ownerId, projectId, currency, amountMicros })`: the server-owned conversion policy. Return a positive integer credit amount.
+
+## Composition
+
+Pass the resulting callback as `runtimeOptions.workflowQuoteService` when calling `createNeonStagingApprovalDispatch`. The staging runtime forwards it to the durable workflow application. Batch 247 wires the separate project write/read/approval authorization callbacks and audit callback alongside it.
+
+## Guarantees
+
+- The immutable workflow snapshot hash is revalidated before any quote adapter runs.
+- Every included node is accounted for exactly once; at least one billable provider node is required.
+- Each provider request is canonicalized and size-limited to 256 KiB; only its SHA-256 hash is persisted in the quote.
+- Every provider reservation must match a pre-existing approval whose maximum is at least the quote and whose expiry is still valid.
+- The quote expiry is the earliest of the service TTL and the matched approval expiries.
+- Provider amounts use integer micro-USD arithmetic; customer credits are calculated by the injected server policy.
+- The quote hash binds the snapshot, provider request hashes, approval IDs, amounts, and expiry.
+- Missing approvals, invalid estimates, expired approvals, or an invalid credit policy reject the entire quote before durable admission.
+
+## Still required before dispatch
+
+The application host must provide a real provider estimator registry, a secure resolver for the private provider-budget approval ledger, a verified credit conversion policy, and the separate worker settlement/evidence resolver. Until those services are connected and staging readiness passes, the workflow API and worker remain fail-closed. No hosted migrations, deployments, or provider calls are performed by this module.
