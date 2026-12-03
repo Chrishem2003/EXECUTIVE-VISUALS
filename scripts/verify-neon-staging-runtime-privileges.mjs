@@ -3,7 +3,7 @@ import pg from "pg";
 
 const { Pool } = pg;
 
-export async function verifyNeonStagingRuntimePrivileges({ pool }) {
+export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration = 25 }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
   const client = await pool.connect();
   try {
@@ -58,7 +58,7 @@ export async function verifyNeonStagingRuntimePrivileges({ pool }) {
       uploadIntentDelete: Number(row.upload_intent_delete_grants) === 0,
       defaultSelect: Number(row.default_select_grants) === 0,
       securityMigrations: Number(row.security_migrations_applied) === 2,
-      latestMigration: Number(row.latest_migration) === 25
+      latestMigration: Number(row.latest_migration) === expectedLatestMigration
     };
     const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
     if (failed.length) throw new Error("Neon staging runtime privilege verification failed: " + failed.join(", ") + ".");
@@ -80,7 +80,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
   try {
-    const result = await verifyNeonStagingRuntimePrivileges({ pool });
+    const expectedLatestMigration = Number(process.env.NEON_STAGING_EXPECTED_LATEST_MIGRATION ?? "25");
+    if (!Number.isInteger(expectedLatestMigration) || expectedLatestMigration < 25) {
+      throw new Error("NEON_STAGING_EXPECTED_LATEST_MIGRATION must be an integer of at least 25.");
+    }
+    const result = await verifyNeonStagingRuntimePrivileges({ pool, expectedLatestMigration });
     process.stdout.write(JSON.stringify(result) + "\n");
   } finally {
     await pool.end();
