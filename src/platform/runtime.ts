@@ -347,6 +347,67 @@ function renderCloudAssetLibrary(){
  const upload=state.cloudProjectId?'<label class="upload primary">＋ Upload to selected cloud project<input id="ev-cloud-upload" type="file" multiple accept="image/*,video/*,audio/*,application/pdf,text/plain"></label>':'<button class="secondary" disabled>＋ Upload unavailable · select a cloud project</button>';
  return '<section class="panel"><div class="runtime-section-heading"><div><div class="eyebrow">PRIVATE PROJECT MEDIA</div><h3>Cloud project originals</h3></div><span>'+state.cloudAssets.length+' cloud assets</span></div><p>Uploads are stored against the selected cloud project, so the same assets are available in its cloud timeline editor. Local project IDs and local disk assets remain separate.</p>'+projectPicker+upload+'<small>Up to 50 files per batch · three concurrent uploads · 250 MiB maximum per file · server-side signature validation · project-role authorization · short-lived signed downloads</small>'+renderCloudUploadQueue()+renderCloudAssets()+'</section><section class="panel"><div class="runtime-section-heading"><div><div class="eyebrow">CLOUD WORKER QUEUE</div><h3>Private cloud processing</h3></div><div><span id="cloud-media-job-count">'+state.cloudMediaJobs.length+' recent jobs</span> <button type="button" class="secondary" data-ev-cloud-jobs-refresh '+(state.cloudMediaJobsEnabled?'':'disabled')+'>↻ Refresh queue</button></div></div><small id="cloud-media-job-refresh-status">Auto-refreshes every 5 seconds while this library is open.</small><div id="cloud-media-jobs-list">'+renderCloudMediaJobs()+'</div></section>';
 }
+async function loadNeonWorkflowAssets(projectId=state.cloudProjectId){
+ if(!projectId){state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="";state.neonWorkflowAssetDownloadUrls={};return;}
+ const scope=cloudAssetProjectQuery(projectId,100);
+ if(!scope){state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="Select a valid cloud project to load its private asset library.";return;}
+ state.neonWorkflowAssetsLoading=true;
+ try{
+  const response=await apiRequest<{assets:NeonWorkflowAsset[]}>("/api/cloud/workflow-assets"+scope);
+  state.neonWorkflowAssets=Array.isArray(response.assets)?response.assets:[];
+  state.neonWorkflowAssetsError="";
+  state.neonWorkflowAssetDownloadUrls={};
+ }catch(error){
+  state.neonWorkflowAssets=[];
+  state.neonWorkflowAssetsError=error instanceof Error?error.message:"The Neon workflow asset library is not available in this environment.";
+  state.neonWorkflowAssetDownloadUrls={};
+ }finally{state.neonWorkflowAssetsLoading=false;}
+}
+function renderNeonWorkflowUploadQueue(){
+ if(!state.neonWorkflowUploadItems.length)return "";
+ return '<div class="neon-workflow-upload-queue">'+state.neonWorkflowUploadItems.map(item=>
+  '<div class="neon-workflow-upload-row"><div><b>'+esc(item.file.name)+'</b><small>'+esc(item.status)+(item.error?' · '+esc(item.error):'')+'</small></div><span>'+Math.round(item.progress||0)+'%</span><progress max="100" value="'+Math.round(item.progress||0)+'"></progress></div>'
+ ).join("")+'</div>';
+}
+function renderNeonWorkflowAssetLibrary(){
+ const options=state.cloudProjects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===state.cloudProjectId?"selected":"")+'>'+esc(project.name)+'</option>').join("");
+ const picker=state.cloudMediaReady?'<small>Using the selected cloud project above. Change the project there to switch this library.</small>':
+  state.cloudProjects.length?'<label>Cloud project<select id="ev-neon-workflow-project-select"><option value="">Select a project</option>'+options+'</select></label>':
+  '<div class="notice">Create a durable cloud project before uploading workflow assets. <button type="button" class="secondary" data-tab="cloud">Open Cloud Projects</button></div>';
+ const upload=state.cloudProjectId
+  ?'<label class="upload primary">＋ Upload private workflow assets<input id="ev-neon-workflow-upload" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-matroska,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,application/pdf,text/plain,text/vtt,application/json"></label>'
+  :'<button class="secondary" disabled>＋ Upload unavailable · select a project</button>';
+ const assets=state.neonWorkflowAssets.length?'<div class="asset-grid neon-workflow-asset-grid">'+state.neonWorkflowAssets.map(asset=>{
+  const download=state.neonWorkflowAssetDownloadUrls[asset.id];
+  return '<article class="asset-card neon-workflow-asset-card"><div class="asset-thumb">'+(asset.mediaType.startsWith("image/")?"▧":asset.mediaType.startsWith("video/")?"▷":asset.mediaType.startsWith("audio/")?"♫":"▤")+'</div><b>'+esc(asset.originalName)+'</b><small>'+esc(asset.mediaType)+' · '+(asset.byteSize/1024/1024).toFixed(2)+' MiB</small><small>SHA-256 '+esc(asset.sha256.slice(0,16))+'…</small><small>'+esc(new Date(asset.createdAt).toLocaleString())+'</small>'+(download?'<a class="download-output" href="'+esc(download)+'" target="_blank" rel="noopener noreferrer">Open private file ↗</a>':'<button type="button" class="secondary" data-ev-neon-asset-link="'+esc(asset.id)+'">Get private link</button>')+'</article>';
+ }).join("")+'</div>':'<div class="empty-inline">No verified workflow assets in this project yet. Upload a source file to begin.</div>';
+ const status=state.neonWorkflowAssetsLoading?'<div class="notice">Loading the private project asset library…</div>':state.neonWorkflowAssetsError?'<div class="notice error">'+esc(state.neonWorkflowAssetsError)+'</div>':'';
+ const cancel=neonWorkflowUploadBusy?'<button type="button" class="secondary" data-ev-neon-upload-cancel>Cancel upload batch</button>':'';
+ return '<section class="panel neon-workflow-asset-library"><div class="runtime-section-heading"><div><div class="eyebrow">NEON · PRIVATE WORKFLOW ASSETS</div><h3>Verified project asset library</h3></div><span>'+state.neonWorkflowAssets.length+' ready assets</span></div><p>Assets are uploaded directly to private object storage, verified by SHA-256 and registered against the selected project. Signed download links are issued only when requested.</p>'+picker+upload+'<div class="neon-workflow-asset-actions"><button type="button" class="secondary" data-ev-neon-assets-refresh '+(state.cloudProjectId?"":"disabled")+'>↻ Refresh assets</button>'+cancel+'</div>'+renderNeonWorkflowUploadQueue()+status+assets+'</section>';
+}
+async function startNeonWorkflowUploadBatch(items:RuntimeCloudUploadItem[],projectId:string){
+ if(neonWorkflowUploadBusy||!items.length)return;
+ neonWorkflowUploadBusy=true;
+ const controller=new AbortController();neonWorkflowUploadAbortController=controller;
+ state.neonWorkflowUploadItems=items;paint();
+ const results=await runCloudUploadQueue(items,async(file,signal,onProgress)=>{
+  await uploadNeonWorkflowFile({file,projectId,signal,onProgress});
+ },{signal:controller.signal,concurrency:1,onUpdate(updated){
+  const index=state.neonWorkflowUploadItems.findIndex(item=>item.id===updated.id);
+  if(index>=0)state.neonWorkflowUploadItems[index]=updated;
+  paint();
+ }});
+ for(const result of results){
+  const index=state.neonWorkflowUploadItems.findIndex(item=>item.id===result.id);
+  if(index>=0)state.neonWorkflowUploadItems[index]=result;
+ }
+ neonWorkflowUploadBusy=false;neonWorkflowUploadAbortController=null;
+ const succeeded=results.filter(item=>item.status==="succeeded").length;
+ const failed=results.filter(item=>item.status==="failed").length;
+ state.message=succeeded+" private workflow asset(s) uploaded and verified."+(failed?" "+failed+" failed; review the error and retry.":"")+(results.some(item=>item.status==="cancelled")?" Remaining uploads were cancelled and handed to cleanup.":"");
+ if(succeeded)await loadNeonWorkflowAssets(projectId);
+ paint();
+}
 async function refreshLocalJobs(){
  if(localJobPollingBusy||!state.user||state.status!=="online")return;
  if(document.visibilityState!=="visible"||!document.querySelector<HTMLElement>('#runtime-workspace[data-runtime-view="library"]'))return;
@@ -417,7 +478,7 @@ export function renderAssetLibrary(){
  startLocalJobPolling();
  return '<div id="runtime-workspace" data-runtime-view="library"><div class="runtime-toolbar">'+statusMarkup()+'<button class="secondary" data-ev-action="refresh">↻ Refresh</button>'+(state.user?'<button class="secondary" data-ev-action="logout">Sign out</button>':'')+'</div>'+
  (state.status==="offline"||state.status==="auth-required"?'<div class="notice">Sign in to use the persistent asset library. Browser planning drafts remain available offline.</div>':'')+
- '<section class="panel"><div class="runtime-section-heading"><div><div class="eyebrow">PRIVATE MEDIA LIBRARY</div><h3>Originals and derivatives</h3></div><span>'+state.assets.length+' stored assets</span></div><label>Project scope</label><select id="ev-project-select">'+projectOptions()+'</select><p>Upload originals, inspect media metadata, create thumbnails, proxies and audio extracts. Source files remain unchanged.</p><label class="upload primary">＋ Import media<input id="ev-upload" type="file" multiple accept="image/*,video/*,audio/*,application/pdf,text/plain"></label>'+renderBatchUpscaleControls()+renderBatchMediaControls()+renderBatchAudioMasterControls()+renderAssets()+'</section>'+renderCloudAssetLibrary()+
+ '<section class="panel"><div class="runtime-section-heading"><div><div class="eyebrow">PRIVATE MEDIA LIBRARY</div><h3>Originals and derivatives</h3></div><span>'+state.assets.length+' stored assets</span></div><label>Project scope</label><select id="ev-project-select">'+projectOptions()+'</select><p>Upload originals, inspect media metadata, create thumbnails, proxies and audio extracts. Source files remain unchanged.</p><label class="upload primary">＋ Import media<input id="ev-upload" type="file" multiple accept="image/*,video/*,audio/*,application/pdf,text/plain"></label>'+renderBatchUpscaleControls()+renderBatchMediaControls()+renderBatchAudioMasterControls()+renderAssets()+'</section>'+renderCloudAssetLibrary()+renderNeonWorkflowAssetLibrary()+
  '<section class="panel"><div class="eyebrow">PROCESSING HISTORY</div><h3>Recent media jobs</h3><small id="local-media-job-refresh-status">Live updates every 5 seconds while this library is open.</small><div id="local-media-jobs-list">'+renderJobs()+'</div></section></div>';
 }
 export function renderReferenceImageOptions(){
