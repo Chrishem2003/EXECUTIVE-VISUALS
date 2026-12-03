@@ -17,9 +17,9 @@ const iso=value=>typeof value==="string"&&Number.isFinite(Date.parse(value))&&ne
 export function validateVideoModelBenchmarkRecord(record,{now=new Date()}={}){
  const issues=[];
  if(!record||typeof record!=="object"||Array.isArray(record))return{valid:false,issues:["record must be an object"]};
- for(const key of ["provider","model","modelVersion","suiteId","suiteVersion","sampleId","fixtureId","taskType","resolution","requestSha256","fixtureSha256","measuredAt","currency","executionStatus"])
+ for(const key of ["provider","model","modelVersion","suiteId","suiteVersion","sampleId","fixtureId","taskType","resolution","requestSha256","fixtureSha256","costEvidenceId","costEvidenceSha256","measuredAt","currency","executionStatus"])
   if(typeof record[key]!=="string"||!record[key].trim())issues.push(key+" is required");
- for(const key of ["provider","model","suiteId","suiteVersion","sampleId","fixtureId"])
+ for(const key of ["provider","model","suiteId","suiteVersion","sampleId","fixtureId","costEvidenceId"])
   if(typeof record[key]==="string"&&!ID.test(record[key]))issues.push(key+" has an invalid identifier");
  if(record.taskType!=="video-edit")issues.push("taskType must be video-edit for this benchmark suite");
  if(typeof record.resolution==="string"&&!["720p","1080p","4k"].includes(record.resolution))issues.push("resolution is unsupported");
@@ -28,7 +28,7 @@ export function validateVideoModelBenchmarkRecord(record,{now=new Date()}={}){
  if(!finite(record.durationSeconds,0.1,30))issues.push("durationSeconds must be between 0.1 and 30");
  if(!finite(record.latencyMs,1,3_600_000))issues.push("latencyMs must be a positive measured duration no greater than one hour");
  if(!finite(record.actualCostUsd,0,100_000))issues.push("actualCostUsd must be a non-negative settled provider cost");
- for(const key of ["requestSha256","fixtureSha256"])
+ for(const key of ["requestSha256","fixtureSha256","costEvidenceSha256"])
   if(typeof record[key]==="string"&&!SHA256.test(record[key]))issues.push(key+" must be a SHA-256 digest");
  if(record.executionStatus==="passed"&&!(typeof record.outputSha256==="string"&&SHA256.test(record.outputSha256)))issues.push("passed outputs require an outputSha256 digest");
  if(!iso(record.measuredAt))issues.push("measuredAt must be a canonical ISO-8601 timestamp");
