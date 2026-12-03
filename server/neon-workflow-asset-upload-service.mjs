@@ -63,14 +63,14 @@ export function createNeonWorkflowAssetUploadService({
      "x-amz-meta-owner-id":actorId,"x-amz-meta-project-id":projectId,"x-amz-meta-asset-id":assetId,"x-amz-meta-expected-size":String(byteSize)}),
     expiresInSeconds:uploadUrlTtlSeconds,expectedByteSize:byteSize,mediaType,originalName:originalName.trim(),metadata:details});
   },
-  async completeUpload({actorId,projectId,assetId,originalName,mediaType,byteSize,sha256,metadata}={}){
+  async completeUpload({actorId,projectId,assetId,originalName,mediaType,byteSize,sha256}={}){
    await authorize(authorizeProjectWrite,actorId,projectId);
    requiredId(assetId,"Asset ID");
    const name=safeName(originalName);
    if(!MIME_TYPES.has(mediaType))fail("WORKFLOW_ASSET_MEDIA_TYPE_INVALID","Asset media type is not supported.");
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)fail("WORKFLOW_ASSET_SIZE_INVALID","Asset size exceeds the configured upload limit.");
    if(!HASH.test(String(sha256||"")))fail("WORKFLOW_ASSET_CHECKSUM_INVALID","Asset SHA-256 must be a hexadecimal SHA-256 digest.");
-   const path=objectPath(actorId,projectId,assetId,name),details=safeMetadata(metadata);
+   const path=objectPath(actorId,projectId,assetId,name);
    const receipt=await assets.completeUpload({assetId,ownerId:actorId,projectId,objectPath:path,mediaType,byteSize,
     sha256:sha256.toLowerCase(),originalName:originalName.trim()});
    return Object.freeze({assetId:receipt.assetId,replayed:receipt.replayed,state:"ready"});
@@ -84,14 +84,13 @@ export function createNeonWorkflowAssetUploadService({
    if(typeof url!=="string"||!url.startsWith("https://"))fail("WORKFLOW_ASSET_DOWNLOAD_URL_INVALID","Private storage did not return a valid HTTPS download URL.");
    return Object.freeze({assetId,downloadUrl:url,expiresInSeconds:downloadUrlTtlSeconds,mediaType:asset.mediaType,byteSize:Number(asset.byteSize)});
   },
-  async abortUpload({actorId,projectId,assetId,originalName}={}){
+  async abortUpload({actorId,projectId,assetId}={}){
    await authorize(authorizeProjectWrite,actorId,projectId);
    requiredId(assetId,"Asset ID");
-   const name=safeName(originalName);
    const cancellation=await assets.cancelUpload({assetId,ownerId:actorId,projectId});
    if(!cancellation.cancelled)return Object.freeze({assetId,removed:false,state:cancellation.state});
    await storage.remove(cancellation.objectPath);
-   return Object.freeze({assetId,removed:true,state:"cancelled"});
+   return Object.freeze({assetId,removed:true,cleanupPending:true,state:"cancelled"});
   }
  });
 }
