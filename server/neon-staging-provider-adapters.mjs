@@ -204,6 +204,93 @@ export function createNeonStagingProviderAdapters({
       ingestOutputs, timeoutMs: Math.min(timeoutMs, 30000)
     }));
   }
+  if (lumaRequested) {
+    const lumaClient = providerDependencies.lumaClient || createLumaRay32Adapter({
+      apiKey: env.LUMA_AGENTS_API_KEY,
+      fetchImpl,
+      timeoutMs: Math.min(timeoutMs, 30000)
+    });
+    if (!lumaClient || typeof lumaClient.prepareInput !== "function" ||
+        typeof lumaClient.submit !== "function" || typeof lumaClient.getStatus !== "function") {
+      throw new Error("Luma registration requires a compatible Ray 3.2 client.");
+    }
+    const lumaFileRepository = providerDependencies.lumaFileRepository || createLumaProviderFileRepository({
+      url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
+      timeoutMs: Math.min(timeoutMs, 30000)
+    });
+    const lumaFileService = providerDependencies.lumaFileService || createLumaProviderFileService({
+      assets: sourceAssets, adapter: lumaClient, repository: lumaFileRepository,
+      fetchImpl, timeoutMs: Math.min(timeoutMs, 30000), maxBytes: maxBytesPerOutput,
+      storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT, neonBucket: bucket
+    });
+    const lumaPrepareInput = providerDependencies.lumaPrepareInput || lumaFileService.resolveInput;
+    const resolveLumaActualCost = providerDependencies.resolveLumaActualCost ||
+      createLumaActualCostResolver({ usdPerCredit: env.LUMA_USD_PER_CREDIT });
+    const lumaModel = "ray-3.2";
+    const assertLumaEnabled = () => {
+      if (env.VIDEO_GATEWAY_ENABLED !== "true" || env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" ||
+          env.LUMA_VIDEO_ENABLED !== "true" || env.LUMA_VIDEO_ALLOW_REMOTE !== "true") {
+        throw Object.assign(new Error("Luma remote video execution is disabled."), { code: "LUMA_VIDEO_REMOTE_DISABLED" });
+      }
+    };
+    adapters.push(Object.freeze({
+      provider: "luma",
+      model: lumaModel,
+      minimumPollIntervalMs: lumaClient.minimumPollIntervalMs || 5000,
+      async prepareInput(input, context = {}) {
+        if (!input || typeof input !== "object" || Array.isArray(input) ||
+            input.provider !== "luma" || input.model !== lumaModel) {
+          throw Object.assign(new Error("Luma job provider/model identity does not match Ray 3.2."), { code: "VIDEO_JOB_INPUT_MISMATCH" });
+        }
+        const hasReferences = Boolean(input.startFrame || input.endFrame || input.startFrameAssetId ||
+          input.endFrameAssetId || input.sourceVideoAssetId || input.sourceVideo || input.source ||
+          input.sourceGenerationId) ||
+          (Array.isArray(input.keyframes) && input.keyframes.length > 0) ||
+          (Array.isArray(input.keyframeAssetIds) && input.keyframeAssetIds.length > 0) ||
+          (Array.isArray(input.referenceAssetIds) && input.referenceAssetIds.length > 0);
+        if (hasReferences && typeof lumaPrepareInput !== "function") {
+          throw Object.assign(new Error("Luma reference media requires an authenticated owner/project-scoped resolver."), {
+            code: "LUMA_VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED"
+          });
+        }
+        const resolved = typeof lumaPrepareInput === "function" ? await lumaPrepareInput(input, context) : input;
+        if (!resolved || typeof resolved !== "object" || Array.isArray(resolved) ||
+            resolved.provider !== "luma" || resolved.model !== lumaModel) {
+          throw Object.assign(new Error("Luma input resolver returned an invalid or mismatched request."), {
+            code: "LUMA_VIDEO_INPUT_INVALID"
+          });
+        }
+        const ownerId = context?.job?.owner_id;
+        if (typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 256) {
+          throw Object.assign(new Error("Luma user attribution requires the stable internal owner ID."), {
+            code: "LUMA_VIDEO_OWNER_ID_REQUIRED"
+          });
+        }
+        return Object.freeze({
+          provider: "luma", model: lumaModel,
+          payload: await lumaClient.prepareInput({ ...resolved, user_id: ownerId })
+        });
+      },
+      async submit(prepared) {
+        assertLumaEnabled();
+        if (!prepared || prepared.provider !== "luma" || prepared.model !== lumaModel ||
+            !prepared.payload || typeof prepared.payload !== "object") {
+          throw Object.assign(new Error("Luma prepared payload does not match Ray 3.2."), { code: "VIDEO_JOB_INPUT_MISMATCH" });
+        }
+        return lumaClient.submit(prepared.payload);
+      },
+      async getStatus(taskId, context) {
+        assertLumaEnabled();
+        return lumaClient.getStatus(taskId, context);
+      },
+      async ingestOutputs(args) {
+        return ingestOutputs({ ...args, provider: "luma", model: lumaModel });
+      },
+      async resolveActualCost(args) {
+        return resolveLumaActualCost({ ...args, provider: "luma", model: lumaModel });
+      }
+    }));
+  }
   if (adapters.length < 1) {
     throw new Error("Neon staging requires at least one explicitly configured, billing-capable video provider adapter.");
   }
