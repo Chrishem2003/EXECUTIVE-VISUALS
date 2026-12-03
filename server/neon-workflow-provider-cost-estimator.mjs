@@ -73,7 +73,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  if(!object(pricingDimensions)||Object.entries(pricingDimensions).some(([key,value])=>!key||key.length>80||typeof value!=="number"||!Number.isSafeInteger(value)||value<0||value>MAX_MINOR))
   fail("WORKFLOW_RATE_CARD_VALUE_INVALID","Rate-card pricing dimensions must contain non-negative integer minor-unit rates.");
  const rates={};
- for(const field of [...Object.values(BASE_RATES),...Object.values(DIMENSION_RATES)]){
+ for(const field of [...Object.values(BASE_RATES),...Object.values(DIMENSION_RATES),"minGenerationMinor"]){
   const value=field in pricingDimensions?pricingDimensions[field]:card[field];
   if(value!==undefined&&value!==null)rates[field]=integer(value,"Rate-card "+field);
  }
@@ -128,8 +128,9 @@ export function createNeonWorkflowProviderCostEstimator({
   const resolved=await resolveRateCard({provider,model,currency,at:at.toISOString()});
   const card=verifiedRateCard(resolved,{provider,model,currency,at,maxSourceAgeDays});
   const breakdown=estimateLines(card,described.usage);
-  const request=JSON.parse(JSON.stringify(described.request));
-  if(!object(request)||Buffer.byteLength(JSON.stringify(request),"utf8")>256*1024)fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");
+  let request;
+  try{const encoded=JSON.stringify(described.request);if(typeof encoded!=="string"||Buffer.byteLength(encoded,"utf8")>256*1024)throw new Error();request=JSON.parse(encoded);}catch{fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");}
+  if(!object(request))fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");
   const amountMicros=breakdown.totalMinor*10_000;
   if(!Number.isSafeInteger(amountMicros)||amountMicros<1)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider USD estimate exceeds the supported range.");
   return Object.freeze({
