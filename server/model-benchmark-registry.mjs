@@ -158,6 +158,17 @@ export function createModelBenchmarkDefinition(db,{ownerId,actorId=ownerId,bench
  });
 }
 
+export function listModelBenchmarkDefinitions(db,{ownerId,benchmarkId=null,status=null,limit=100}={}){
+ ensureSchema(db);
+ if(!clean(ownerId))fail("BENCHMARK_REGISTRY_OWNER_REQUIRED","Owner scope is required.");
+ if(!Number.isSafeInteger(limit)||limit<1||limit>500)fail("BENCHMARK_REGISTRY_LIMIT_INVALID","List limit must be between 1 and 500.");
+ const clauses=["owner_id=?"],values=[ownerId];
+ if(benchmarkId!==null){const id=clean(benchmarkId);if(!id)fail("BENCHMARK_REGISTRY_FILTER_INVALID","Benchmark ID filter cannot be blank.");clauses.push("benchmark_id=?");values.push(id);}
+ if(status!==null){if(!["draft","published","retired"].includes(status))fail("BENCHMARK_REGISTRY_FILTER_INVALID","Benchmark status filter is invalid.");clauses.push("status=?");values.push(status);}
+ return db.prepare("SELECT * FROM model_benchmark_definitions WHERE "+clauses.join(" AND ")+" ORDER BY created_at DESC,benchmark_id,version LIMIT ?")
+  .all(...values,limit).map(definitionRow);
+}
+
 export function publishModelBenchmarkDefinition(db,{ownerId,actorId,benchmarkId,version,taskCategory,taskType,now=()=>new Date()}={}){
  ensureSchema(db);const fields=scope({benchmarkId,version,taskCategory,taskType});
  const at=iso(now().toISOString(),"publishedAt");
