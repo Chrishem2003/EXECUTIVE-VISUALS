@@ -6,6 +6,9 @@ function fakePool(overrides = {}) {
   const state = { released: false };
   const row = {
     routine_count: 50,
+    runtime_login_count: 2,
+    runtime_elevated_role_count: 0,
+    runtime_elevated_membership_count: 0,
     unsafe_search_path_count: 0,
     public_execute_count: 0,
     unexpected_owner_count: 0,
@@ -27,6 +30,9 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /pg_temp/);
           assert.match(String(sql), /has_function_privilege/);
           assert.match(String(sql), /has_schema_privilege/);
+          assert.match(String(sql), /pg_auth_members/);
+          assert.match(String(sql), /rolbypassrls/);
+          assert.match(String(sql), /WITH RECURSIVE/);
           return { rows: [row] };
         },
         release() { state.released = true; }
@@ -81,4 +87,23 @@ test("requires runtime schema usage, owner schema ownership capabilities, and no
   await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
     pool: fakePool({ public_schema_create: true })
   }), /publicSchemaCreateDenied/);
+});
+
+
+test("requires both API and worker roles to be real login roles", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_login_count: 1 })
+  }), /runtimeLoginsPresent/);
+});
+
+test("rejects privileged runtime roles that can bypass RLS or administer database roles", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_elevated_role_count: 1 })
+  }), /runtimeRolesLeastPrivilege/);
+});
+
+test("rejects inherited membership in the owner or another elevated role", async () => {
+  await assert.rejects(() => verifyNeonStagingSecurityDefinerPaths({
+    pool: fakePool({ runtime_elevated_membership_count: 1 })
+  }), /noElevatedRoleMembership/);
 });
