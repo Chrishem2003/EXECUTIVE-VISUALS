@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {openDatabase} from "../db.mjs";
 import {buildModelBenchmarkScorecard} from "../model-benchmark-scorecard.mjs";
 import {
- initializeModelBenchmarkRegistry,createModelBenchmarkDefinition,publishModelBenchmarkDefinition,
+ initializeModelBenchmarkRegistry,createModelBenchmarkDefinition,publishModelBenchmarkDefinition,retireModelBenchmarkDefinition,
  submitModelBenchmarkScorecard,reviewModelBenchmarkScorecard,listModelBenchmarkScorecards,
  listRoutableModelBenchmarkScorecards,listModelBenchmarkRegistryEvents,verifyModelBenchmarkRegistryChain
 } from "../model-benchmark-registry.mjs";
@@ -141,4 +141,13 @@ test("scorecards cannot be submitted before the benchmark version is published",
  createModelBenchmarkDefinition(db,{ownerId,actorId:ownerId,...otherScope,rubricVersion:"rubric-v1",now:clock(baseTime)});
  const payload=buildModelBenchmarkScorecard({benchmarkId:"draft-only",benchmarkVersion:"v1",taskCategory:"ads",taskType:"text-to-video",provider:"runway",model:"aleph2",rubricVersion:"rubric-v1",attempts:makeScorecard().attempts});
  assert.throws(()=>submitModelBenchmarkScorecard(db,{ownerId,actorId:submitterId,...otherScope,provider:"runway",model:"aleph2",idempotencyKey:"draft-submit-0001",payload,now:clock(baseTime)}),{code:"BENCHMARK_REGISTRY_DEFINITION_NOT_PUBLISHED"});
+});
+
+test("retiring a benchmark definition immediately removes its scorecards from routing",async t=>{
+ const db=await fixture(t),record=submit(db);
+ approve(db,record);
+ const retired=retireModelBenchmarkDefinition(db,{ownerId,actorId:ownerId,...scope,now:clock(baseTime)});
+ assert.equal(retired.status,"retired");
+ assert.equal(listRoutableModelBenchmarkScorecards(db,{ownerId,benchmarkId:scope.benchmarkId,version:scope.version,taskCategory:scope.taskCategory,taskType:scope.taskType,now:clock(baseTime)}).length,0);
+ assert.equal(verifyModelBenchmarkRegistryChain(db,{ownerId}).valid,true);
 });
