@@ -19,6 +19,7 @@ function safePricingEvidence(value){
     !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
     !HASH.test(String(value.sourceFingerprint||""))||
     typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+    String(value.sourceUrl||"").length>1000||
     !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
     (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
     !Number.isSafeInteger(value.subtotalMinor)||value.subtotalMinor<0||
