@@ -23,6 +23,7 @@ on:
       - ".github/workflows/neon-staging-apply-secdef-search-path.yml"
       - "scripts/verify-neon-staging-security-definer-paths.mjs"
       - "scripts/verify-neon-staging-security-definer-paths.test.mjs"
+      - "scripts/verify-neon-staging-secdef-workflow.test.mjs"
       - "scripts/neon-security-definer-search-path-postgres-integration.sql"
       - "server/tests/neon-security-definer-search-path-migration.test.mjs"
       - "package.json"
@@ -91,6 +92,7 @@ on:
       - ".github/workflows/neon-staging-apply-secdef-search-path.yml"
       - "scripts/verify-neon-staging-security-definer-paths.mjs"
       - "scripts/verify-neon-staging-security-definer-paths.test.mjs"
+      - "scripts/verify-neon-staging-secdef-workflow.test.mjs"
       - "scripts/neon-security-definer-search-path-postgres-integration.sql"
       - "server/tests/neon-security-definer-search-path-migration.test.mjs"
       - "package.json"
@@ -173,7 +175,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Test migration runner and runtime role grant contracts
-        run: node --test scripts/apply-neon-postgres-migrations.test.mjs scripts/verify-neon-staging-migration-target.test.mjs scripts/verify-neon-staging-runtime-privileges.test.mjs scripts/verify-neon-staging-security-definer-paths.test.mjs scripts/verify-neon-staging-migration-workflow.test.mjs server/tests/neon-security-definer-search-path-migration.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs server/tests/neon-workflow-financial-ledger.test.mjs server/tests/neon-workflow-financial-settlement.test.mjs server/tests/neon-workflow-worker.test.mjs scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs scripts/verify-neon-staging-migration-target.test.mjs scripts/verify-neon-staging-runtime-privileges.test.mjs scripts/verify-neon-staging-security-definer-paths.test.mjs scripts/verify-neon-staging-secdef-workflow.test.mjs scripts/verify-neon-staging-migration-workflow.test.mjs server/tests/neon-security-definer-search-path-migration.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs server/tests/neon-workflow-financial-ledger.test.mjs server/tests/neon-workflow-financial-settlement.test.mjs server/tests/neon-workflow-worker.test.mjs scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs
       - name: Wait for disposable PostgreSQL
         run: |
           for attempt in $(seq 1 30); do
