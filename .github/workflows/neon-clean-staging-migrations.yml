@@ -9,6 +9,7 @@ on:
       - feat/neon-workflow-cancellation-batch-182
       - feat/neon-workflow-financial-ledger-batch-245
       - feat/neon-workflow-financial-settlement-batch-246
+      - feat/neon-workflow-budget-approval-resolution-batch-250
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
