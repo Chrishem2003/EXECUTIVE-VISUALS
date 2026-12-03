@@ -36,7 +36,7 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150,shotStatus="queued",o
    return{rows:p.id===values[0]&&p.owner_id===values[1]&&p.project_id===values[2]?[p]:[]};
   }
   if(sql.includes("to_regclass")){
-   return{rows:[{approvals_ready:true,shots_ready:true,approval_read_rpc_ready:true,approval_read_allowed:true}]};
+   return{rows:[{approvals_ready:true,shots_ready:true,approval_read_rpc_ready:true,approval_read_allowed:true,shot_lifecycle_ready:true}]};
   }
   if(sql.includes("get_video_generation_approval_for_enqueue_v1")){
    return{rows:[{approval:parent(),shots:storedShots.length?storedShots:[{
