@@ -91,7 +91,7 @@ function workflowProviderLaunchConfigured(env={},request) {
 const MAX_REVISION_IMPACT_CLIPS=450;
 async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
  const tracks=timeline?.timeline?.tracks||[],clips=tracks.flatMap(track=>(track?.clips||[]).map(clip=>({track,clip})));
- if(clips.length>MAX_REVISION_IMPACT_CLIPS)throw Object.assign(new Error("Revision impact preview supports at most 450 timeline clips per request."),{code:"REVISION_GRAPH_TOO_LARGE"});
+ if(clips.length<1)throw Object.assign(new Error("Add at least one timeline clip before requesting a revision impact preview."),{code:"REVISION_TIMELINE_INVALID"});\n if(clips.length>MAX_REVISION_IMPACT_CLIPS)throw Object.assign(new Error("Revision impact preview supports at most 450 timeline clips per request."),{code:"REVISION_GRAPH_TOO_LARGE"});
  const nodes=[],assetIds=new Set(),clipIds=new Set(),timelineClipIds=[];
  for(const {track,clip} of clips){
   const clipId=typeof clip?.id==="string"?clip.id.trim():"";
@@ -102,7 +102,7 @@ async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
   const assetNodeId="asset:"+assetId;
   if(!assetIds.has(assetId)){
    const asset=await assets.get({ownerId,assetId});
-   if(!asset||asset.id!==assetId||asset.projectId!==timeline.projectId)throw Object.assign(new Error("A source asset is missing or outside this project."),{code:"REVISION_ASSET_UNAVAILABLE"});
+   if(!asset||asset.id!==assetId||asset.ownerId!==ownerId||asset.projectId!==timeline.projectId)throw Object.assign(new Error("A source asset is missing or outside this project."),{code:"REVISION_ASSET_UNAVAILABLE"});
    assetIds.add(assetId);
    nodes.push({id:assetNodeId,kind:"asset"});
   }
