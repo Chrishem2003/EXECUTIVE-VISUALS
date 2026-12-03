@@ -55,7 +55,7 @@ export function compileCampaignProductionSet(sourceTimeline:EditorialTimeline,me
    const current=grouped.get(formatId)||[];
    grouped.set(formatId,[...current,variant]);
   }
-  const idFactory=options.idFactory??((formatId,index)=>{if(typeof globalThis.crypto?.randomUUID!=="function")throw new Error("A secure UUID generator is required for production timelines.");return globalThis.crypto.randomUUID();});
+  const idFactory=options.idFactory??((_formatId,_index)=>{if(typeof globalThis.crypto?.randomUUID!=="function")throw new Error("A secure UUID generator is required for production timelines.");return globalThis.crypto.randomUUID();});
   const ids=new Set<string>();
   const variants=[...grouped.entries()].map(([formatId,channels],index)=>{
    const format=CAMPAIGN_FORMATS[formatId],timelineId=idFactory(formatId,index);
