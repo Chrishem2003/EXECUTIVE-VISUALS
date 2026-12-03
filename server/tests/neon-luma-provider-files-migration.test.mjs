@@ -25,12 +25,12 @@ test("Neon Luma provider-file tables enforce worker-only row security and deny A
   assert.match(sql, /GRANT SELECT, INSERT, UPDATE ON TABLE executive_visuals\.luma_provider_file_upload_attempts/);
 });
 
-test("Neon Luma migration is the next contiguous migration version", async () => {
+test("Neon migration series remains contiguous after the new financial governance migration", async () => {
   const { readdir } = await import("node:fs/promises");
   const files = (await readdir(new URL("../../database/neon/migrations/", import.meta.url)))
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
   const versions = files.map(name => Number(name.slice(0, 4)));
-  assert.equal(versions.at(-1), 28);
+  assert.equal(versions.at(-1), 29);
   assert.deepEqual(versions, Array.from({ length: versions.length }, (_, index) => index + 1));
 });
