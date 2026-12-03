@@ -18,7 +18,6 @@ import { assessDeliveryEvidence } from "../core/delivery-evidence";
 import { analyzeCreativeTraceability, readCreativeTrace } from "../core/creative-traceability";
 import { appendCreativeDecision, readCreativeDecisionHistory } from "../core/creative-decision-ledger";
 import { compareTimelineVariants, createTimelineVariant, type TimelineVariantComparison } from "../core/timeline-variants";
-import { compileCampaignFormatVariants } from "../core/campaign-format-compiler";
 import { assessCampaignDeliveryPreflight } from "../core/campaign-delivery-preflight";
 import { addClip, addMarker, addTrack, createGeneratedVideoClip, createTimeline, evaluateSpeedCurve, integrateSpeedCurve, moveClip, moveTrack, moveSpeedKeyframe, removeClip, removeTrack, normalizeAudioMasteringSettings, rational, splitClip, toOpenTimelineIo, trimClip, validateTimeline, type EditorialTimeline, type TimelineTrack, type SpeedKeyframe } from "../core/timeline";
 import { clampTimelineFrame, frameToTimelineSeconds, getTimelinePlaybackFrame, timelineDurationSeconds, selectTimelinePreviewAsset, isTimelinePreviewUrlFresh, shouldRetryTimelinePreviewUrl, shouldFallbackToTimelineSourcePreview, timelineClipPreviewFilter, timelineClipPreviewEffectValues, directionalVideoTransitionPreviewStyle } from "../core/timeline-playback";
@@ -625,84 +624,7 @@ async function duplicateTimelineVariant(){
 }
 
 let campaignProductionSetBusy=false;
-let campaignFormatCompileBusy=false;
 async function createCampaignProductionSet(){
- const currentTimeline=state.timeline;
- if(!currentTimeline)throw new Error("Load a timeline before creating campaign production timelines.");
- if(campaignProductionSetBusy)throw new Error("Campaign production handoff is already running.");
- if(state.mode==="cloud"&&(!state.cloudProjectId||currentTimeline.projectId!==state.cloudProjectId))throw new Error("Select the cloud project that owns this timeline before creating production timelines.");
- campaignProductionSetBusy=true;paint();
- const sourceTimelineId=currentTimeline.id;
- let saved=0,total=0;
- try{
-  const prepared=compileCampaignProductionSet(structuredClone(currentTimeline),currentTimeline.metadata||{});
-  total=prepared.manifest.totalTimelines;
-  if(!readCampaignProductionSet(currentTimeline.metadata)){
-   const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory;
-   try{
-    recordUndo();
-    state.timeline={...state.timeline!,metadata:prepared.metadata};
-    commitUndo("Prepare reviewed campaign production handoff");
-    await persist();
-   }catch(error){
-    state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();
-    throw error;
-   }
-  }
-  for(const variant of prepared.variants){
-   if(state.timeline?.id!==sourceTimelineId)throw new Error("The source timeline changed while campaign production timelines were being saved.");
-   const exists=state.mode==="cloud"?state.cloudTimelines.some(item=>item.id===variant.timeline.id):state.timelines.some(item=>item.id===variant.timeline.id);
-   if(!exists){
-    if(state.mode==="cloud"){
-     const result=await apiRequest<{timeline:CloudSavedTimeline}>("/api/cloud/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId:state.cloudProjectId,name:variant.timeline.name,timeline:variant.timeline,otio:toOpenTimelineIo(variant.timeline)})});
-     state.cloudTimelines=[result.timeline,...state.cloudTimelines.filter(item=>item.id!==result.timeline.id)];
-    }else{
-     const result=await apiRequest<{timeline:SavedTimeline}>("/api/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:variant.timeline.name,timeline:variant.timeline})});
-     state.timelines=[result.timeline,...state.timelines.filter(item=>item.id!==result.timeline.id)];
-    }
-   }
-   state.timeline={...state.timeline!,metadata:markCampaignProductionVariantCreated(state.timeline!.metadata||{},variant.timeline.id)};
-   await persist();
-   saved++;
-  }
-  const manifest=readCampaignProductionSet(state.timeline?.metadata);
-  state.message="Created "+(manifest?.variants.filter(item=>item.status==="created").length||saved)+" of "+total+" channel production timelines. Each timeline is editable and still requires manual reframing, rights review and export approval.";
-  state.status="ready";
- }catch(error){
-  const manifest=state.timeline?.id===sourceTimelineId?readCampaignProductionSet(state.timeline.metadata):null;
-  const created=manifest?.variants.filter(item=>item.status==="created").length||saved;
-  state.message="Created "+created+" of "+(manifest?.totalTimelines||total)+" campaign production timelines. "+(error instanceof Error?error.message:"A production timeline could not be saved.")+" You can resume the handoff without recreating timelines already recorded.";
-  state.status="ready";
- }finally{campaignProductionSetBusy=false;paint();}
-}
-
- const currentTimeline=state.timeline;
- if(!currentTimeline)throw new Error("Load a timeline before compiling campaign formats.");
- if(campaignFormatCompileBusy)throw new Error("Campaign format compilation is already running.");
- if(state.mode==="cloud"&&(!state.cloudProjectId||currentTimeline.projectId!==state.cloudProjectId))throw new Error("Select the cloud project that owns this timeline before compiling campaign formats.");
- campaignFormatCompileBusy=true;paint();
- const saved:string[]=[];
- let total=4;
- try{
-  const sourceTimeline=structuredClone(currentTimeline);
-  const compiled=compileCampaignFormatVariants({sourceTimeline,createdAt:new Date().toISOString()});
-  total=compiled.variants.length;
-  for(const variant of compiled.variants){
-   if(state.mode==="cloud"){
-    const result=await apiRequest<{timeline:CloudSavedTimeline}>("/api/cloud/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId:state.cloudProjectId,name:variant.timeline.name,timeline:variant.timeline,otio:toOpenTimelineIo(variant.timeline)})});
-    state.cloudTimelines=[result.timeline,...state.cloudTimelines.filter(item=>item.id!==result.timeline.id)];
-   }else{
-    const result=await apiRequest<{timeline:SavedTimeline}>("/api/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:variant.timeline.name,timeline:variant.timeline})});
-    state.timelines=[result.timeline,...state.timelines.filter(item=>item.id!==result.timeline.id)];
-   }
-   saved.push(variant.label);
-  }
-  state.message="Created "+saved.length+" independent campaign timelines: "+saved.join(", ")+". Each requires manual reframing and review before export; no automatic crop or render was performed.";
-  state.status="ready";
- }catch(error){
-  throw new Error("Saved "+saved.length+" of "+total+" campaign variants. "+(error instanceof Error?error.message:"A later variant could not be saved.")+" The original timeline remains unchanged.");
- }finally{campaignFormatCompileBusy=false;}
-}
 function creativeTraceabilityPanel(){
  const report=analyzeCreativeTraceability(state.timeline);
  const tone=report.readyForDirectorReview?"completed":report.findings.some(item=>item.severity==="review")?"running":"completed";
