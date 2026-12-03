@@ -1346,3 +1346,19 @@ test("revision impact preview returns bounded validation errors instead of serve
  assert.equal(result.status,422);
  assert.equal(result.body.error.code,"REVISION_REQUEST_TEXT_INVALID");
 });
+
+test("changing a shared source asset marks every dependent shot for review",async()=>{
+ const timelineDocument={tracks:[{id:"video",kind:"video",clips:[
+  {id:"clip-1",assetId:"asset-shared"},{id:"clip-2",assetId:"asset-shared"}
+ ]}],markers:[]};
+ const f=setup({timelineDocument});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/revision-impact",ownerId:owner,body:{
+  expectedRevision:2,requestId:"revision-shared-asset",changeRequest:"Replace the product reference image.",
+  changedArtifactIds:["asset:asset-shared"],operation:"replace-shot"
+ }});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.ok(result.body.graph.dependentIds.includes("shot:clip-1"));
+ assert.ok(result.body.graph.dependentIds.includes("shot:clip-2"));
+ assert.equal(result.body.graph.nodes.find(node=>node.id==="shot:clip-1").strategy,"review_continuity");
+ assert.equal(f.calls.filter(call=>call[0]==="asset-get").length,1,"a shared asset is resolved once");
+});
