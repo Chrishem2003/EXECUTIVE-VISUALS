@@ -14,8 +14,8 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'executive_visuals'
           AND p.prosecdef
-      )
-      , runtime_roles AS (
+      ),
+      runtime_roles AS (
         SELECT oid, rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole
         FROM pg_roles
         WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login')
