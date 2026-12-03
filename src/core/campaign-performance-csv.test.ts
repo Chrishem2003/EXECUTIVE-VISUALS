@@ -29,3 +29,11 @@ test("imports parsed rows atomically and rejects duplicate source report IDs",()
  assert.equal(readCampaignPerformanceLedger(metadata).length,2);
  assert.throws(()=>appendCampaignPerformanceSnapshots(metadata,[rows[0]],{idFactory:()=>"duplicate"}),/already been imported/);
 });
+
+test("accepts correctly grouped numeric values and rejects malformed grouping or trailing quote content",()=>{
+ const csv=header+'\nLaunch,one,tiktok,meta,row-1,2026-11-01,2026-11-01,USD,"10,000","450","30","1,234.50","150.00","2,400.00","100.00",platform_reported,7d_click';
+ const row=parseCampaignPerformanceCsv(csv)[0];
+ assert.equal(row.impressions,10000);assert.equal(row.adSpendMinor,123450);assert.equal(row.grossRevenueMinor,240000);
+ assert.throws(()=>parseCampaignPerformanceCsv(header+'\nLaunch,one,tiktok,meta,row-1,2026-11-01,2026-11-01,USD,"10,00",450,30,5,0,20,0,platform_reported,7d_click'),/valid comma thousands separators/);
+ assert.throws(()=>parseCampaignPerformanceCsv(header+'\n"Launch"x,one,tiktok,meta,row-1,2026-11-01,2026-11-01,USD,100,4,1,5,0,20,0,platform_reported,7d_click'),/characters after a closing quote/);
+});
