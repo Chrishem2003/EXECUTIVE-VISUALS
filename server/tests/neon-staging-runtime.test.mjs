@@ -36,6 +36,9 @@ test("composes private workflow asset upload, verification, registration and dow
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.assetUploadConfigured,true);
  assert.equal(status.workflowExecution.assetUploadReady,true);
+ assert.equal(status.workflowExecution.assetCleanupReady,true);
+ assert.equal(typeof runtime.workflowAssetCleanupWorker.runCycle,"function");
+ assert.equal(typeof runtime.startWorkflowAssetCleanupWorker,"function");
  const intent=await runtime.workflowAssetUploads.beginUpload({actorId,projectId,originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12});
  assert.equal(intent.method,"PUT");
  assert.match(intent.uploadUrl,/^https:\/\/private/);
