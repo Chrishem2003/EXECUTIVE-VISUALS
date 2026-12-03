@@ -18,14 +18,20 @@ const HEADER_ALIASES:Record<string,Column>={
 function parseCsvGrid(csv:string):string[][] {
   if(typeof csv!=="string"||!csv.trim())throw new Error("The CSV file is empty.");
   if(new TextEncoder().encode(csv).byteLength>CAMPAIGN_PERFORMANCE_CSV_MAX_BYTES)throw new Error("Campaign performance CSV files must be 2 MB or smaller.");
-  const rows:string[][]=[];let row:string[]=[],field="",quoted=false;
+  const rows:string[][]=[];let row:string[]=[],field="",quoted=false,afterQuote=false;
   for(let index=0;index<csv.length;index++){
     const char=csv[index];
     if(quoted){
       if(char==='"'&&csv[index+1]==='"'){field+='"';index++;}
-      else if(char==='"')quoted=false;
+      else if(char==='"'){quoted=false;afterQuote=true;}
       else field+=char;
       continue;
+    }
+    if(afterQuote){
+      if(char===","){row.push(field);field="";afterQuote=false;continue;}
+      if(char==="\\n"||char==="\\r"){row.push(field);field="";if(row.some(cell=>cell.trim()!==""))rows.push(row);row=[];afterQuote=false;if(char==="\\r"&&csv[index+1]==="\\n")index++;if(rows.length>CAMPAIGN_PERFORMANCE_CSV_MAX_ROWS+1)throw new Error("CSV contains more than 500 performance rows.");continue;}
+      if(char===" "||char==="\\t")continue;
+      throw new Error("CSV contains characters after a closing quote.");
     }
     if(char==='"'){
       if(field.length)throw new Error("CSV contains a quote in an unquoted field.");
