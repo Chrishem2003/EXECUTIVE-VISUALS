@@ -12,7 +12,7 @@ Close the creative production loop with auditable campaign reporting: connect a 
 - Deduplication by platform source + source record ID when supplied.
 - Bounded append-only-in-workflow ledger (500 snapshots maximum).
 - Metrics: impressions, clicks, conversions, CTR, click-to-conversion rate, ad CPC, CPM, ad CPA, net ROAS, total-cost return, contribution profit and contribution margin.
-- Aggregation is separated by currency, attribution model and attribution window.
+- Aggregation is separated by campaign, source platform, currency, attribution model and attribution window.
 - Production cost is included in contribution profit, not in advertising ROAS.
 - Refunds may exceed current-period gross revenue because refunds can relate to earlier sales periods.
 - Timeline workspace UI for recording report rows and viewing summaries.
