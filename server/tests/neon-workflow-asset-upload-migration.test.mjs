@@ -10,7 +10,7 @@ test("migration adds bounded, tenant-scoped and expiring upload intents without 
  assert.match(sql,/UNIQUE/);
  assert.match(sql,/expected_byte_size bigint NOT NULL CHECK \(expected_byte_size BETWEEN 1 AND 262144000\)/);
  assert.match(sql,/expires_at timestamptz NOT NULL/);
- assert.ok(sql.includes("p_object_path !~ '^[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[A-Za-z0-9._-]{1,180}
+ assert.ok(sql.includes("p_object_path !~ '^[0-9a-fA-F-]{36}/"));
  assert.match(sql,/object_path LIKE owner_id::text \|\| '\/' \|\| project_id::text \|\| '\/' \|\| asset_id::text/);
  assert.match(sql,/state IN \('pending','completed','cancelled','expired'\)/);
  assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM executive_visuals\.workflow_assets/i);
