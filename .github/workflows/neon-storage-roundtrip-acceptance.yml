@@ -1,10 +1,6 @@
 name: Neon private storage round-trip acceptance
 
 on:
-  push:
-    branches:
-      - fix/neon-storage-workflow-branch-gates-batch-286
-      - fix/neon-security-migration-integration-base
   pull_request:
     paths:
       - .github/workflows/neon-storage-roundtrip-acceptance.yml
