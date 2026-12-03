@@ -104,6 +104,8 @@ function benchmarkRecords({alephQuality=80,seedanceQuality=95,alephLatency=5000,
 test("quality routing selects the strongest exact-match human-reviewed benchmark and preserves hard cost limits",()=>{
  const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:benchmarkRecords(),providers:benchmarkProviders(),pricingDate:"2026-12-03"});
  assert.equal(plan.routeDecision.optimizeFor,"quality");
+ assert.equal(plan.request.optimizeFor,"quality");
+ assert.equal(plan.routeDecision.reasonCode,"highest_verified_quality_within_policy");
  assert.equal(plan.selectedRoute?.model,"seedance2_5");
  assert.equal(plan.selectedRoute?.benchmarkEvidence.qualityVerified,true);
  assert.equal(plan.selectedRoute?.executionAllowed,false);
@@ -116,6 +118,8 @@ test("latency routing selects the lowest measured P95 exact-match candidate, not
  assert.equal(plan.selectedRoute?.model,"seedance2_5");
  assert.ok(plan.selectedRoute?.benchmarkEvidence.p95LatencyMs>0);
  assert.equal(plan.routeDecision.optimizeFor,"latency");
+ assert.equal(plan.request.optimizeFor,"latency");
+ assert.equal(plan.routeDecision.reasonCode,"lowest_verified_p95_latency_within_policy");
 });
 
 test("quality and latency objectives fail closed without fresh comparable benchmark evidence",()=>{
@@ -131,6 +135,15 @@ test("quality and latency objectives fail closed without fresh comparable benchm
 test("benchmark resolution and duration must match the exact edit request",()=>{
  const records=benchmarkRecords().map(record=>({...record,resolution:"1080p"}));
  const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:records,providers:benchmarkProviders(),pricingDate:"2026-12-03"});
+ assert.equal(plan.selectedRoute,null);
+ assert.equal(plan.routeDecision.reasonCode,"benchmark_evidence_unavailable");
+});
+
+test("does not apply benchmark evidence unless the provider registry pins the exact model version",()=>{
+ const providers=benchmarkProviders().map(provider=>({
+  ...provider,models:provider.models.map(model=>({...model,constraints:{...model.constraints,benchmarkVersion:"different-version"}}))
+ }));
+ const plan=planVideoEditRoutes({sourceDurationSeconds:8,resolution:"720p",optimizeFor:"quality",benchmarkRecords:benchmarkRecords(),providers,pricingDate:"2026-12-03"});
  assert.equal(plan.selectedRoute,null);
  assert.equal(plan.routeDecision.reasonCode,"benchmark_evidence_unavailable");
 });
