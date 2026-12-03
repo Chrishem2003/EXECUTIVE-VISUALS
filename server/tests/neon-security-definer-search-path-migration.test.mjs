@@ -14,7 +14,7 @@ test("migration appends pg_temp last only to SECURITY DEFINER routines using the
   assert.match(migration, /SECURITY_DEFINER_SEARCH_PATH_MIGRATION_MATCHED_NO_FUNCTIONS/);
   assert.equal((migration.match(/DO \$migration\$/g) || []).length, 1);
   assert.equal((migration.match(/DO \$verification\$/g) || []).length, 1);
-  assert.match(migration, /\$verification\$;\\s*\\n\\s*COMMIT;/);
+  assert.match(migration, /\$verification\$;\s*\n\s*COMMIT;/);
 });
 
 test("migration fails atomically if any SECURITY DEFINER routine remains without a safe explicit path", () => {
