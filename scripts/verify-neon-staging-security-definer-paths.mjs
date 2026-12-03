@@ -75,7 +75,10 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
           WHERE NOT EXISTS (
             SELECT 1
             FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) cfg
-            WHERE cfg LIKE 'search_path=%' AND right(cfg, 7) = 'pg_temp'
+            WHERE cfg IN (
+              'search_path=pg_catalog, executive_visuals, pg_temp',
+              'search_path=pg_catalog, pg_temp'
+            )
           )
         ) AS unsafe_search_path_count,
         (SELECT count(*)::integer FROM privileged p
