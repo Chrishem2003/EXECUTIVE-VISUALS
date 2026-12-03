@@ -12,6 +12,7 @@ export type NeonWorkflowDownloadIntent={assetId:string;downloadUrl:string;expire
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SIGNED_UPLOAD_HEADERS=["content-type","if-none-match","x-amz-meta-owner-id","x-amz-meta-project-id","x-amz-meta-asset-id","x-amz-meta-expected-size"] as const;
+const SUPPORTED_MEDIA_TYPES=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","video/x-matroska","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","application/pdf","text/plain","text/vtt","application/json"]);
 const EXPECTED_SIGNED_HEADER_NAMES=[...SIGNED_UPLOAD_HEADERS,"host"].sort().join(";");
 const STORAGE_HOST=/^[a-z0-9-]+\.storage\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.aws\.neon\.tech$/i;
 const STORAGE_BUCKET="executive-visuals-media";
@@ -113,7 +114,7 @@ export async function getNeonWorkflowAssetDownload({
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId})
  });
  if(!intent||intent.assetId!==assetId||typeof intent.mediaType!=="string"||
-    !SIGNED_UPLOAD_HEADERS.length||!Number.isSafeInteger(intent.byteSize)||intent.byteSize<1||intent.byteSize>262144000||
+    !SUPPORTED_MEDIA_TYPES.has(intent.mediaType)||!Number.isSafeInteger(intent.byteSize)||intent.byteSize<1||intent.byteSize>262144000||
     !Number.isInteger(intent.expiresInSeconds)||intent.expiresInSeconds<30||intent.expiresInSeconds>3600)
   throw fail("WORKFLOW_ASSET_DOWNLOAD_INTENT_INVALID","The private asset download reservation is invalid.");
  validateNeonSignedDownloadUrl(intent.downloadUrl,{projectId,assetId,now,expectedExpiresInSeconds:intent.expiresInSeconds});
