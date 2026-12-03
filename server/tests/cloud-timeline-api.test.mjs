@@ -1339,10 +1339,10 @@ test("revision impact preview rejects missing and cross-project source assets",a
 });
 
 test("revision impact preview returns bounded validation errors instead of server errors",async()=>{
- const f=setup();
+ const f=setup({timelineDocument:{tracks:[{id:"video",kind:"video",clips:[{id:"clip-1",assetId:"asset-1"}]}],markers:[]}});
  const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/revision-impact",ownerId:owner,body:{
   expectedRevision:2,requestId:"revision-invalid",changeRequest:"",changedArtifactIds:["shot:missing"],operation:"local-edit"
  }});
  assert.equal(result.status,422);
- assert.match(result.body.error.code,/REVISION_/);
+ assert.equal(result.body.error.code,"REVISION_REQUEST_TEXT_INVALID");
 });
