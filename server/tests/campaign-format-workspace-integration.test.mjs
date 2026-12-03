@@ -66,3 +66,25 @@ test("campaign variant drafts require an explicit persisted human review before 
   assert.ok(source.includes("recordCampaignVariantPlanReview()"));
   assert.ok(preflightSource.includes("campaign_variants_review_pending"));
 });
+
+test("timeline workspace exposes persisted campaign performance and profit tracking", () => {
+  assert.ok(source.includes("appendCampaignPerformanceSnapshot"));
+  assert.ok(source.includes('id="tl-campaign-performance"'));
+  assert.ok(source.includes('if(form.id==="tl-campaign-performance")'));
+  assert.ok(source.includes("saveCampaignPerformanceFromForm(form)"));
+  assert.ok(source.includes("summarizeCampaignPerformance(snapshots)"));
+});
+test("campaign performance summaries preserve currency and attribution boundaries", () => {
+  const ledger = readFile(new URL("../../src/core/campaign-performance-ledger.ts", import.meta.url), "utf8");
+  return ledger.then(content => {
+    assert.ok(content.includes("item.currency,item.attributionModel,item.attributionWindow"));
+    assert.ok(content.includes("contributionProfitMinor"));
+    assert.ok(content.includes("returnOnAdSpend"));
+    assert.ok(content.includes("parseCampaignMoneyToMinor"));
+  });
+});
+
+test("campaign performance rows must match the linked creative variant channel", () => {
+  assert.ok(source.includes("linkedVariant.channelId!==input.channel"));
+  assert.ok(source.includes("The selected channel does not match this creative variant"));
+});

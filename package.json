@@ -171,7 +171,8 @@
     "verify:video-finishing-output-acceptance": "node --test server/tests/video-finishing-output-acceptance.test.mjs server/tests/video-finishing-pipeline-acceptance.test.mjs",
     "verify:production-budget-governance": "node --test server/tests/neon-workflow-production-policy-guard.test.mjs",
     "test:campaign-brand-guardrails": "node --experimental-strip-types --test server/tests/campaign-brand-guardrails.test.mjs",
-    "test:campaign-variant-planner": "node --experimental-strip-types --test src/core/campaign-variant-planner.test.ts"
+    "test:campaign-variant-planner": "node --experimental-strip-types --test src/core/campaign-variant-planner.test.ts",
+    "test:campaign-performance-ledger": "node --experimental-strip-types --test src/core/campaign-performance-ledger.test.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
