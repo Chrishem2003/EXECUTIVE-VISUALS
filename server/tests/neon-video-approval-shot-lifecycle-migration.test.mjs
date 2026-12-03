@@ -22,6 +22,8 @@ test("job state trigger verifies immutable approval and shot identity before rec
   assert.match(sql, /s\.provider=new\.input->>'provider'/);
   assert.match(sql, /s\.model=new\.input->>'model'/);
   assert.match(sql, /after update of status on executive_visuals\.jobs/i);
+  assert.match(sql, /Backfill already-finished approved shots/);
+  assert.match(sql, /j\.input->>'approvalRequestHash'=a\.request_hash/);
   assert.match(sql, /security definer[\s\S]*?set search_path=''/i);
 });
 
