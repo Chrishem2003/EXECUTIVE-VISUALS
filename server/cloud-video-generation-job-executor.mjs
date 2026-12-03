@@ -103,7 +103,7 @@ export async function executeCloudVideoGenerationJob({
       } catch {
         throw fail("Provider preflight could not establish a safe generation quote; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
       }
-      const reservedAmount = Number(job.estimated_cost?.amount);
+      const reservedAmount = Number(job.estimated_cost?.amount ?? input.estimated_cost?.amount);
       if (!preflightQuote || preflightQuote.billable !== false ||
           typeof preflightQuote.estimatedUsd !== "number" || !Number.isFinite(preflightQuote.estimatedUsd) ||
           preflightQuote.estimatedUsd < 0 || preflightQuote.currency !== job.estimated_cost?.currency ||
@@ -217,7 +217,7 @@ export async function executeCloudVideoGenerationJob({
   try { await ensureLease(); cost = await selectedResolveActualCost({ job, input, task, providerTaskId, submissionMetadata }); }
   catch { throw fail("Actual provider cost could not be verified; budget remains reserved for review.", "VIDEO_BUDGET_COST_UNRESOLVED"); }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
-  const approved = job.estimated_cost;
+  const approved = job.estimated_cost || input.estimated_cost;
   const reservedAmount = Number(approved?.amount);
   if (!cost || typeof cost.amount !== "number" || !Number.isFinite(cost.amount) || cost.amount < 0 ||
       typeof cost.currency !== "string" || cost.currency !== approved?.currency ||
