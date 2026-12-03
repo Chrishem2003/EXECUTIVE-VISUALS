@@ -272,6 +272,7 @@ async function refreshCloudGenerationJobs(showErrors=false){
     if(receipt.approval?.id===approval.id&&Array.isArray(receipt.shots)&&receipt.shots.length===ids.length)shotReceipts=receipt.shots;
    }catch{}
   }
+  if(state.videoApproval?.id!==approval?.id)return;
   const previous=ids.map((id,index)=>approval?.jobStatuses?.find(item=>item.jobId===id)||{jobId:id,shotIndex:index,status:"queued",progress:0});
   const next=results.map((result,index)=>({jobId:result.job.id,shotIndex:previous.find(item=>item.jobId===result.job.id)?.shotIndex??index,status:String(result.job.status||"unknown"),progress:Math.max(0,Math.min(100,Number(result.job.progress)||0))}));
   const allTerminal=next.length>0&&next.every(item=>isCloudJobTerminal(item.status));
