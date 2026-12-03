@@ -27,7 +27,7 @@ export function planVideoEditRoutes({
   if(optional&&value===null)return null;
   if(!Array.isArray(value)||value.length>100)throw fail(field+" must be an array of at most 100 provider/model identifiers.");
   const normalized=value.map(item=>typeof item==="string"?item.trim():"");
-  if(normalized.some(item=>!/^[-a-z0-9_.]+\\/[-a-z0-9_.]+$/i.test(item))||new Set(normalized).size!==normalized.length)
+  if(normalized.some(item=>!/^[-a-z0-9_.]+\/[-a-z0-9_.]+$/i.test(item))||new Set(normalized).size!==normalized.length)
    throw fail(field+" contains an invalid or duplicate provider/model identifier.");
   return normalized;
  };
