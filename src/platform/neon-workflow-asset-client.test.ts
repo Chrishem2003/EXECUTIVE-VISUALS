@@ -10,7 +10,7 @@ const signedHeaders="content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-m
 function makeSignedUploadUrl({host="br-test-branch.storage.c-2.us-east-2.aws.neon.tech",issuedAt=Date.now(),expires=300,signed=signedHeaders,pathAssetId=assetId,duplicateDate=false}:{
  host?:string;issuedAt?:number;expires?:number;signed?:string;pathAssetId?:string;duplicateDate?:boolean
 }={}){
- const date=new Date(issuedAt).toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");
+ const date=new Date(issuedAt).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
  const scopeDate=date.slice(0,8);
  const query=new URLSearchParams({
   "X-Amz-Algorithm":"AWS4-HMAC-SHA256",
