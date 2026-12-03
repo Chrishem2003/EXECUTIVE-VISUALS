@@ -149,7 +149,9 @@ export function createLumaProviderFileService({
   if(!["input","reference"].includes(purpose))throw fail("Luma file purpose must be input or reference.","LUMA_FILE_REQUEST_INVALID",400);
   const {asset,bytes}=await readPrivateAsset({ownerId,projectId,assetId});
   const sourceProbe=probeVideoSource?await probeVideoSourceBytes(bytes,{mimeType:asset.mediaType}):null;
-  if(probeVideoSource&&sourceProbe&&maxFrameIndex!==undefined&&(!Number.isSafeInteger(maxFrameIndex)||maxFrameIndex<0||maxFrameIndex>=sourceProbe.frameCount))
+  if(probeVideoSource&&(!plain(sourceProbe)||!Number.isFinite(sourceProbe.durationSeconds)||sourceProbe.durationSeconds<=0||sourceProbe.durationSeconds>18||!Number.isSafeInteger(sourceProbe.frameCount)||sourceProbe.frameCount<1))
+   throw fail("Luma edit source probe must verify a video no longer than 18 seconds with a positive frame count.","LUMA_SOURCE_VIDEO_INVALID",422);
+  if(probeVideoSource&&maxFrameIndex!==undefined&&(!Number.isSafeInteger(maxFrameIndex)||maxFrameIndex<0||maxFrameIndex>=sourceProbe.frameCount))
    throw fail("Luma edit keyframe index exceeds the verified source video's frame count.","LUMA_FILE_INPUT_INVALID",400);
   const identity={ownerId,projectId:projectId||null,assetId,mimeType:asset.mediaType,byteSize:asset.size,sha256:asset.sha256,purpose};
   const existing=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
