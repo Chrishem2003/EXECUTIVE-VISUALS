@@ -10,7 +10,9 @@ const name="source clip.mp4";
 function fixture({write=true,read=true,registered=false}={}){
  const calls=[];
  const assets={
-  async register(input){calls.push(["register",input]);return{assetId:input.assetId,replayed:false};},
+  async reserveUpload(input){calls.push(["reserve",input]);return{assetId:input.assetId,objectPath:input.objectPath,expiresAt:"2026-12-03T22:00:00.000Z",replayed:false};},
+  async completeUpload(input){calls.push(["complete",input]);return{assetId:input.assetId,replayed:false,state:"ready"};},
+  async cancelUpload(input){calls.push(["cancel",input]);return{assetId:input.assetId,cancelled:!registered,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",state:registered?"completed":"cancelled"};},
   async get(input){calls.push(["get",input]);return registered?{id:assetId,ownerId:actorId,projectId,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",
    mediaType:"video/mp4",byteSize:12,state:"ready"}:null;},
   async quarantine(input){calls.push(["quarantine",input]);return true;}
@@ -43,18 +45,21 @@ test("authorizes project write and issues a short-lived content-type-bound priva
  assert.equal(result.headers["x-amz-meta-expected-size"],"12");
  assert.deepEqual(f.calls[1][4],{ownerId:actorId,projectId,assetId,expectedSize:12});
  assert.equal(result.expiresInSeconds,300);
+ assert.equal(result.expiresAt,"2026-12-03T22:00:00.000Z");
  assert.match(result.uploadUrl,/^https:\/\/private-storage/);
  assert.deepEqual(f.calls[0],["write-auth",{actorId,projectId}]);
- assert.equal(f.calls.some(x=>x[0]==="register"),false);
+ assert.equal(f.calls[1][0],"reserve");
+ assert.equal(f.calls[2][0],"put-url");
+ assert.equal(f.calls.some(x=>x[0]==="complete"),false);
 });
 
 test("finalizes only after the repository verifies stored bytes and registers tenant-scoped metadata",async()=>{
  const f=fixture();
  const result=await f.service.completeUpload({actorId,projectId,assetId,originalName:name,mediaType:"video/mp4",byteSize:12,sha256,metadata:{source:"editor"}});
  assert.deepEqual(result,{assetId,replayed:false,state:"ready"});
- assert.deepEqual(f.calls[1],["register",{assetId,ownerId:actorId,projectId,
+ assert.deepEqual(f.calls[1],["complete",{assetId,ownerId:actorId,projectId,
   objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",mediaType:"video/mp4",byteSize:12,
-  sha256,originalName:name,metadata:{source:"editor"}}]);
+  sha256,originalName:name}]);
 });
 
 test("issues a short-lived download URL only after project read authorization and exact tenant lookup",async()=>{
@@ -69,12 +74,13 @@ test("issues a short-lived download URL only after project read authorization an
 test("aborts an abandoned upload only within the authorized owner/project namespace",async()=>{
  const f=fixture();
  assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId,originalName:name}),{assetId,removed:true});
- assert.deepEqual(f.calls[1],["remove",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"]);
+ assert.deepEqual(f.calls[1],["cancel",{assetId,ownerId:actorId,projectId}]);
+ assert.deepEqual(f.calls[2],["remove",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"]);
 });
 
-test("refuses to abort an asset after its metadata has been registered",async()=>{
+test("refuses to remove a completed asset during upload cancellation",async()=>{
  const f=fixture({registered:true});
- await assert.rejects(f.service.abortUpload({actorId,projectId,assetId,originalName:name}),e=>e.code==="WORKFLOW_ASSET_ALREADY_PUBLISHED");
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId,originalName:name}),{assetId,removed:false,state:"completed"});
  assert.equal(f.calls.some(x=>x[0]==="remove"),false);
 });
 
@@ -84,7 +90,7 @@ test("denies unauthorized upload, completion, download and abort without storage
  await assert.rejects(f.service.completeUpload({actorId,projectId,assetId,originalName:name,mediaType:"video/mp4",byteSize:12,sha256}),e=>e.code==="WORKFLOW_ASSET_PROJECT_FORBIDDEN");
  await assert.rejects(f.service.getDownloadUrl({actorId,projectId,assetId}),e=>e.code==="WORKFLOW_ASSET_PROJECT_FORBIDDEN");
  await assert.rejects(f.service.abortUpload({actorId,projectId,assetId,originalName:name}),e=>e.code==="WORKFLOW_ASSET_PROJECT_FORBIDDEN");
- assert.equal(f.calls.some(x=>["register","get","put-url","get-url","remove"].includes(x[0])),false);
+ assert.equal(f.calls.some(x=>["reserve","complete","cancel","get","put-url","get-url","remove"].includes(x[0])),false);
 });
 
 test("rejects invalid ids, unsafe file metadata, oversized uploads and unsupported MIME types",async()=>{
