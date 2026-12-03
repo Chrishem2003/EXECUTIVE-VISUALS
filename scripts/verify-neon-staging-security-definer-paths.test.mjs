@@ -33,6 +33,9 @@ function fakePool(overrides = {}) {
           assert.match(String(sql), /pg_auth_members/);
           assert.match(String(sql), /rolbypassrls/);
           assert.match(String(sql), /WITH RECURSIVE/);
+          assert.match(String(sql), /inherit_option/);
+          assert.match(String(sql), /set_option/);
+          assert.match(String(sql), /memberships\.can_inherit OR memberships\.can_set/);
           return { rows: [row] };
         },
         release() { state.released = true; }
