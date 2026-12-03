@@ -49,7 +49,8 @@ BEGIN
     OR p_object_path NOT LIKE p_owner_id::text || '/' || p_project_id::text || '/' || p_asset_id::text || '/%'
     OR p_object_path ~ '(^/|//|(^|/)[.][.]?(/|$))'
     OR position(chr(92) in p_object_path)>0
-    OR p_object_path !~ '^[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[A-Za-z0-9._-]{1,180}
+    OR p_object_path !~ '^[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/[A-Za-z0-9._-]{1,180}$'
+    OR p_media_type NOT IN (
       'image/jpeg','image/png','image/webp','image/gif',
       'video/mp4','video/webm','video/quicktime','video/x-matroska',
       'audio/mpeg','audio/wav','audio/x-wav','audio/mp4','audio/ogg',
