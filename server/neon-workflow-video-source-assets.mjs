@@ -6,8 +6,8 @@ const fail=(message,code)=>Object.assign(new Error(message),{code});
 function normalizeWorkflowAsset(asset,{ownerId,projectId,assetId}={}){
  if(!asset||asset.id!==assetId||asset.ownerId!==ownerId||asset.projectId!==projectId||
     asset.state!=="ready"||typeof asset.objectPath!=="string"||
-    !asset.objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||asset.objectPath.includes("\\\\")||
-    asset.objectPath.split("/").some(part=>!part||part==="."||part==="..")||!HASH.test(String(asset.sha256||""))||
+    !asset.objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||asset.objectPath.includes(String.fromCharCode(92))||
+    asset.objectPath.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part))||!HASH.test(String(asset.sha256||""))||
     !Number.isSafeInteger(Number(asset.byteSize))||Number(asset.byteSize)<1||
     typeof asset.mediaType!=="string"||!asset.mediaType.trim()||
     typeof asset.originalName!=="string"||!asset.originalName.trim()){
