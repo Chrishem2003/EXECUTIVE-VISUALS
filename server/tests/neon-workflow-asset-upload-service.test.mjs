@@ -13,6 +13,7 @@ function fixture({write=true,read=true,registered=false}={}){
   async reserveUpload(input){calls.push(["reserve",input]);return{assetId:input.assetId,objectPath:input.objectPath,expiresAt:"2026-12-03T22:00:00.000Z",replayed:false};},
   async completeUpload(input){calls.push(["complete",input]);return{assetId:input.assetId,replayed:false,state:"ready"};},
   async cancelUpload(input){calls.push(["cancel",input]);return{assetId:input.assetId,cancelled:!registered,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",state:registered?"completed":"cancelled"};},
+  async list(input){calls.push(["list",input]);return[];},
   async get(input){calls.push(["get",input]);return registered?{id:assetId,ownerId:actorId,projectId,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",
    mediaType:"video/mp4",byteSize:12,state:"ready"}:null;},
   async quarantine(input){calls.push(["quarantine",input]);return true;}
@@ -112,4 +113,11 @@ test("fails closed when signed upload URL or download URL is not HTTPS",async()=
  });
  await assert.rejects(broken.beginUpload({actorId,projectId,originalName:name,mediaType:"video/mp4",byteSize:12}),e=>e.code==="WORKFLOW_ASSET_UPLOAD_URL_INVALID");
  await assert.rejects(broken.getDownloadUrl({actorId,projectId,assetId}),e=>e.code==="WORKFLOW_ASSET_DOWNLOAD_URL_INVALID");
+});
+
+test("lists ready assets only after project read authorization",async()=>{
+ const f=fixture();
+ const result=await f.service.listAssets({actorId,projectId,limit:20});
+ assert.deepEqual(result,{assets:[],projectId});
+ assert.deepEqual(f.calls,[["read-auth",{actorId,projectId}],["list",{ownerId:actorId,projectId,limit:20}]]);
 });
