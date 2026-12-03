@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNeonVideoWorkerContracts, createNeonCloudVideoWorker } from "../neon-cloud-video-worker.mjs";
+import { createNeonVideoWorkerContracts, createNeonCloudVideoWorker, createNeonApprovedShotInputResolver } from "../neon-cloud-video-worker.mjs";
 
 const jobId = "123e4567-e89b-42d3-a456-426614174000";
 const lease = "223e4567-e89b-42d3-a456-426614174000";
@@ -121,4 +121,72 @@ test("Neon worker fails closed when the deterministic customer-credit quote is a
       assetIds: ["asset-1"], actualAmount: 1.25, actualCredits: 1,
       currency: "USD", costEvidenceReference: "receipt-2" }, actualAmount: 1.25
   }), error => error.code === "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+});
+
+const approvalId = "423e4567-e89b-42d3-a456-426614174000";
+const approvedShot = Object.freeze({
+  id: "storyboard-shot-1", provider: "runway", model: "gen4.5", prompt: "A sunrise over the city",
+  durationSeconds: 5, estimatedCostMicros: 1250000, approvedMaxAmountMicros: 1500000
+});
+test("Neon approved-shot resolver hydrates provider input and cost ceiling from the immutable scoped approval", async () => {
+  const calls = [];
+  const resolve = createNeonApprovedShotInputResolver({ approvals: {
+    async get(id, scope) {
+      calls.push([id, scope]);
+      return { id: approvalId, ownerId: jobId, projectId, status: "processing",
+        currency: "USD", budgetCeilingMicros: 2000000, shots: [approvedShot] };
+    }
+  }});
+  const input = await resolve({
+    job: { id: jobId, owner_id: jobId, project_id: projectId, job_type: "video.generate.shot" },
+    input: { approvalId, shotIndex: 0, provider: "untrusted", prompt: "tampered" }
+  });
+  assert.deepEqual(calls, [[approvalId, { ownerId: jobId, projectId }]]);
+  assert.equal(input.provider, "runway");
+  assert.equal(input.model, "gen4.5");
+  assert.equal(input.prompt, approvedShot.prompt);
+  assert.equal(input.estimated_cost.amount, 1.5);
+  assert.equal(input.estimated_cost.currency, "USD");
+  assert.match(input.requestHash, /^[a-f0-9]{64}$/);
+  assert.equal(input.approvalId, approvalId);
+  assert.equal(input.shotIndex, 0);
+});
+test("Neon approved-shot resolver rejects foreign projects, non-processing approvals and out-of-range shots", async () => {
+  const approvals = { async get(id, scope) {
+    if (scope.projectId !== projectId) throw new Error("unexpected scope");
+    return { id: approvalId, ownerId: jobId, projectId: "523e4567-e89b-42d3-a456-426614174000",
+      status: "processing", currency: "USD", budgetCeilingMicros: 2000000, shots: [approvedShot] };
+  }};
+  const resolve = createNeonApprovedShotInputResolver({ approvals });
+  await assert.rejects(resolve({
+    job: { owner_id: jobId, project_id: projectId, job_type: "video.generate.shot" },
+    input: { approvalId, shotIndex: 0 }
+  }), error => error.code === "VIDEO_APPROVAL_SCOPE_INVALID");
+  const notReady = createNeonApprovedShotInputResolver({ approvals: { async get() {
+    return { id: approvalId, ownerId: jobId, projectId, status: "approved_pending_submission",
+      currency: "USD", budgetCeilingMicros: 2000000, shots: [approvedShot] };
+  }}});
+  await assert.rejects(notReady({
+    job: { owner_id: jobId, project_id: projectId, job_type: "video.generate.shot" },
+    input: { approvalId, shotIndex: 0 }
+  }), error => error.code === "VIDEO_APPROVAL_SCOPE_INVALID");
+  await assert.rejects(resolve({
+    job: { owner_id: jobId, project_id: projectId, job_type: "video.generate.shot" },
+    input: { approvalId, shotIndex: 1 }
+  }), error => error.code === "VIDEO_APPROVAL_SCOPE_INVALID");
+});
+test("Neon worker claims approved shot jobs only when the scoped approval repository is configured", async () => {
+  const f = fixture();
+  const claims = [];
+  f.runtime.approvals = { async get() { return null; } };
+  f.runtime.queue.claim = async (...args) => { claims.push(args); return null; };
+  const env = { NEON_STAGING_RUNTIME_ENABLED: "true", NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+    CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
+  const worker = createNeonCloudVideoWorker({ runtime: f.runtime, workerId, adapters: [{
+    provider: "runway", model: "gen4.5", async submit(){}, async getStatus(){},
+    async ingestOutputs(){ return { assetIds: ["asset-1"] }; },
+    async resolveActualCost(){ return { amount: 1, actualCredits: 10, currency: "USD", evidenceReference: "receipt" }; }
+  }], authorizeJob: async () => true, quoteCustomerCredits: f.quoteCustomerCredits, env });
+  await worker.runCycle({ heartbeatIntervalMs: 1000 });
+  assert.deepEqual(claims[0][2], ["video.generate", "video.generate.shot"]);
 });
