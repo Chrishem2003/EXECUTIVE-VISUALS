@@ -33,8 +33,9 @@ let cloudUploadAbortController:AbortController|null=null;
 let cloudUploadBusy=false;
 let neonWorkflowUploadBusy=false;
 let neonWorkflowUploadAbortController:AbortController|null=null;
-const state:{status:"checking"|"offline"|"auth-required"|"online";authMode:"local"|"supabase";cloudMediaReady:boolean;cloudProjectsDurable:boolean;creativeArtifactsDurable:boolean;cloudMediaStorageProvider:string;cloudMediaJobsEnabled:boolean;cloudMediaJobs:CloudRuntimeJob[];cloudAssets:RuntimeCloudAsset[];neonWorkflowAssets:NeonWorkflowAsset[];neonWorkflowAssetsLoading:boolean;neonWorkflowAssetsError:string;neonWorkflowAssetDownloadUrls:Record<string,string>;neonWorkflowUploadItems:RuntimeCloudUploadItem[];cloudUploadItems:RuntimeCloudUploadItem[];cloudUploadRejected:RuntimeCloudUploadRejection[];cloudProjects:RuntimeCloudProject[];cloudProjectId:string;authView:"login"|"recover"|"reset";recoveryToken:string;dataDirectoryPersistence:"unknown"|"ephemeral"|"unverified"|"operator-confirmed-volume";databaseMode:"unknown"|"sqlite"|"postgres";storageMode:"unknown"|"local-disk"|"object-storage";persistentVolumeRequired:boolean;localAssetUploadsAllowed:boolean;localAssetUploadBlockReason:string;authSessionReady:boolean;authSessionEncrypted:boolean;billingEnabled:boolean;billingProviderConfigured:boolean;billingWebhookConfigured:boolean;billingProviderMode:"unknown"|"sandbox"|"live";cloudVideoWorker:{enabled:boolean;remoteExecutionGates:boolean;modelRouterEnabled:boolean;modelRouterRemoteEnabled:boolean;modelRouterConfigPresent:boolean;providerCredentialConfigured:boolean;outputHostAllowlistConfigured:boolean;supabaseCredentialsConfigured:boolean;directRunwayModelsRequested:boolean;runtimeMode:"separate-process"|"embedded"|"unknown"};user:RuntimeUser|null;projects:RuntimeProject[];assets:RuntimeAsset[];jobs:RuntimeJob[];audit:Array<Record<string,unknown>>;members:Array<{id:string;email:string;role:string;createdAt:string}>;reviews:RuntimeReview[];projectId:string;message:string;ffmpeg:boolean;ffprobe:boolean;textGatewayEnabled:boolean;textGatewayConfigured:boolean;imageGatewayEnabled:boolean;imageGatewayConfigured:boolean;providers:ProviderStatus[];providerMarketplace:Record<string,any>|null;remoteUsage:RemoteUsage|null;c2paInspections:Record<string,C2paInspectionState>;evidenceAssetId:string;evidenceRecords:Array<Record<string,any>>;evidenceLoading:boolean;evidenceError:string;projectEvidenceRecords:Array<any>;creativeGraphWorkspace:Record<string,any>|null;creativeGraphTimelines:Array<any>;creativeGraph:ReturnType<typeof buildCreativeGraph>|null;creativeGraphSnapshot:Record<string,any>|null}={
- status:"checking",authMode:"local",cloudMediaReady:false,cloudProjectsDurable:false,creativeArtifactsDurable:false,cloudMediaStorageProvider:"unknown",cloudMediaJobsEnabled:false,cloudMediaJobs:[],cloudAssets:[],neonWorkflowAssets:[],neonWorkflowAssetsLoading:false,neonWorkflowAssetsError:"",neonWorkflowAssetDownloadUrls:{},neonWorkflowUploadItems:[],cloudUploadItems:[],cloudUploadRejected:[],cloudProjects:[],cloudProjectId:"",authView:"login",recoveryToken:"",dataDirectoryPersistence:"unknown",databaseMode:"unknown",storageMode:"unknown",persistentVolumeRequired:false,localAssetUploadsAllowed:false,localAssetUploadBlockReason:"Checking server storage readiness before enabling local uploads.",authSessionReady:false,authSessionEncrypted:false,billingEnabled:false,billingProviderConfigured:false,billingWebhookConfigured:false,billingProviderMode:"unknown",cloudVideoWorker:{enabled:false,remoteExecutionGates:false,modelRouterEnabled:false,modelRouterRemoteEnabled:false,modelRouterConfigPresent:false,providerCredentialConfigured:false,outputHostAllowlistConfigured:false,supabaseCredentialsConfigured:false,directRunwayModelsRequested:false,runtimeMode:"unknown"},user:null,projects:[],assets:[],jobs:[],audit:[],members:[],reviews:[],projectId:"",message:"",ffmpeg:false,ffprobe:false,textGatewayEnabled:false,textGatewayConfigured:false,imageGatewayEnabled:false,imageGatewayConfigured:false,providers:[],providerMarketplace:null,remoteUsage:null,c2paInspections:{},evidenceAssetId:"",evidenceRecords:[],evidenceLoading:false,evidenceError:"",projectEvidenceRecords:[],creativeGraphWorkspace:null,creativeGraphTimelines:[],creativeGraph:null,creativeGraphSnapshot:null
+let neonWorkflowAssetLoadSequence=0;
+const state:{status:"checking"|"offline"|"auth-required"|"online";authMode:"local"|"supabase";cloudMediaReady:boolean;cloudProjectsDurable:boolean;creativeArtifactsDurable:boolean;cloudMediaStorageProvider:string;cloudMediaJobsEnabled:boolean;cloudMediaJobs:CloudRuntimeJob[];cloudAssets:RuntimeCloudAsset[];neonWorkflowAssets:NeonWorkflowAsset[];neonWorkflowAssetsLoading:boolean;neonWorkflowAssetsError:string;neonWorkflowAssetDownloadUrls:Record<string,string>;neonWorkflowAssetDownloadExpiresAt:Record<string,number>;neonWorkflowAssetSearch:string;neonWorkflowUploadItems:RuntimeCloudUploadItem[];cloudUploadItems:RuntimeCloudUploadItem[];cloudUploadRejected:RuntimeCloudUploadRejection[];cloudProjects:RuntimeCloudProject[];cloudProjectId:string;authView:"login"|"recover"|"reset";recoveryToken:string;dataDirectoryPersistence:"unknown"|"ephemeral"|"unverified"|"operator-confirmed-volume";databaseMode:"unknown"|"sqlite"|"postgres";storageMode:"unknown"|"local-disk"|"object-storage";persistentVolumeRequired:boolean;localAssetUploadsAllowed:boolean;localAssetUploadBlockReason:string;authSessionReady:boolean;authSessionEncrypted:boolean;billingEnabled:boolean;billingProviderConfigured:boolean;billingWebhookConfigured:boolean;billingProviderMode:"unknown"|"sandbox"|"live";cloudVideoWorker:{enabled:boolean;remoteExecutionGates:boolean;modelRouterEnabled:boolean;modelRouterRemoteEnabled:boolean;modelRouterConfigPresent:boolean;providerCredentialConfigured:boolean;outputHostAllowlistConfigured:boolean;supabaseCredentialsConfigured:boolean;directRunwayModelsRequested:boolean;runtimeMode:"separate-process"|"embedded"|"unknown"};user:RuntimeUser|null;projects:RuntimeProject[];assets:RuntimeAsset[];jobs:RuntimeJob[];audit:Array<Record<string,unknown>>;members:Array<{id:string;email:string;role:string;createdAt:string}>;reviews:RuntimeReview[];projectId:string;message:string;ffmpeg:boolean;ffprobe:boolean;textGatewayEnabled:boolean;textGatewayConfigured:boolean;imageGatewayEnabled:boolean;imageGatewayConfigured:boolean;providers:ProviderStatus[];providerMarketplace:Record<string,any>|null;remoteUsage:RemoteUsage|null;c2paInspections:Record<string,C2paInspectionState>;evidenceAssetId:string;evidenceRecords:Array<Record<string,any>>;evidenceLoading:boolean;evidenceError:string;projectEvidenceRecords:Array<any>;creativeGraphWorkspace:Record<string,any>|null;creativeGraphTimelines:Array<any>;creativeGraph:ReturnType<typeof buildCreativeGraph>|null;creativeGraphSnapshot:Record<string,any>|null}={
+ status:"checking",authMode:"local",cloudMediaReady:false,cloudProjectsDurable:false,creativeArtifactsDurable:false,cloudMediaStorageProvider:"unknown",cloudMediaJobsEnabled:false,cloudMediaJobs:[],cloudAssets:[],neonWorkflowAssets:[],neonWorkflowAssetsLoading:false,neonWorkflowAssetsError:"",neonWorkflowAssetDownloadUrls:{},neonWorkflowAssetDownloadExpiresAt:{},neonWorkflowAssetSearch:"",neonWorkflowUploadItems:[],cloudUploadItems:[],cloudUploadRejected:[],cloudProjects:[],cloudProjectId:"",authView:"login",recoveryToken:"",dataDirectoryPersistence:"unknown",databaseMode:"unknown",storageMode:"unknown",persistentVolumeRequired:false,localAssetUploadsAllowed:false,localAssetUploadBlockReason:"Checking server storage readiness before enabling local uploads.",authSessionReady:false,authSessionEncrypted:false,billingEnabled:false,billingProviderConfigured:false,billingWebhookConfigured:false,billingProviderMode:"unknown",cloudVideoWorker:{enabled:false,remoteExecutionGates:false,modelRouterEnabled:false,modelRouterRemoteEnabled:false,modelRouterConfigPresent:false,providerCredentialConfigured:false,outputHostAllowlistConfigured:false,supabaseCredentialsConfigured:false,directRunwayModelsRequested:false,runtimeMode:"unknown"},user:null,projects:[],assets:[],jobs:[],audit:[],members:[],reviews:[],projectId:"",message:"",ffmpeg:false,ffprobe:false,textGatewayEnabled:false,textGatewayConfigured:false,imageGatewayEnabled:false,imageGatewayConfigured:false,providers:[],providerMarketplace:null,remoteUsage:null,c2paInspections:{},evidenceAssetId:"",evidenceRecords:[],evidenceLoading:false,evidenceError:"",projectEvidenceRecords:[],creativeGraphWorkspace:null,creativeGraphTimelines:[],creativeGraph:null,creativeGraphSnapshot:null
 };
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const fmt=(value:string)=>new Date(value).toLocaleString();
@@ -348,20 +349,21 @@ function renderCloudAssetLibrary(){
  return '<section class="panel"><div class="runtime-section-heading"><div><div class="eyebrow">PRIVATE PROJECT MEDIA</div><h3>Cloud project originals</h3></div><span>'+state.cloudAssets.length+' cloud assets</span></div><p>Uploads are stored against the selected cloud project, so the same assets are available in its cloud timeline editor. Local project IDs and local disk assets remain separate.</p>'+projectPicker+upload+'<small>Up to 50 files per batch · three concurrent uploads · 250 MiB maximum per file · server-side signature validation · project-role authorization · short-lived signed downloads</small>'+renderCloudUploadQueue()+renderCloudAssets()+'</section><section class="panel"><div class="runtime-section-heading"><div><div class="eyebrow">CLOUD WORKER QUEUE</div><h3>Private cloud processing</h3></div><div><span id="cloud-media-job-count">'+state.cloudMediaJobs.length+' recent jobs</span> <button type="button" class="secondary" data-ev-cloud-jobs-refresh '+(state.cloudMediaJobsEnabled?'':'disabled')+'>↻ Refresh queue</button></div></div><small id="cloud-media-job-refresh-status">Auto-refreshes every 5 seconds while this library is open.</small><div id="cloud-media-jobs-list">'+renderCloudMediaJobs()+'</div></section>';
 }
 async function loadNeonWorkflowAssets(projectId=state.cloudProjectId){
- if(!projectId){state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="";state.neonWorkflowAssetDownloadUrls={};return;}
+ const sequence=++neonWorkflowAssetLoadSequence;
+ if(!projectId){state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="";state.neonWorkflowAssetDownloadUrls={};state.neonWorkflowAssetDownloadExpiresAt={};state.neonWorkflowAssetsLoading=false;return;}
  const scope=cloudAssetProjectQuery(projectId,100);
- if(!scope){state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="Select a valid cloud project to load its private asset library.";return;}
- state.neonWorkflowAssetsLoading=true;
+ if(!scope){state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="Select a valid cloud project to load its private asset library.";state.neonWorkflowAssetDownloadUrls={};state.neonWorkflowAssetDownloadExpiresAt={};state.neonWorkflowAssetsLoading=false;return;}
+ state.neonWorkflowAssetsLoading=true;state.neonWorkflowAssets=[];state.neonWorkflowAssetDownloadUrls={};state.neonWorkflowAssetDownloadExpiresAt={};
  try{
   const response=await apiRequest<{assets:NeonWorkflowAsset[]}>("/api/cloud/workflow-assets"+scope);
+  if(sequence!==neonWorkflowAssetLoadSequence||projectId!==state.cloudProjectId)return;
   state.neonWorkflowAssets=Array.isArray(response.assets)?response.assets:[];
   state.neonWorkflowAssetsError="";
-  state.neonWorkflowAssetDownloadUrls={};
  }catch(error){
+  if(sequence!==neonWorkflowAssetLoadSequence||projectId!==state.cloudProjectId)return;
   state.neonWorkflowAssets=[];
   state.neonWorkflowAssetsError=error instanceof Error?error.message:"The Neon workflow asset library is not available in this environment.";
-  state.neonWorkflowAssetDownloadUrls={};
- }finally{state.neonWorkflowAssetsLoading=false;}
+ }finally{if(sequence===neonWorkflowAssetLoadSequence)state.neonWorkflowAssetsLoading=false;}
 }
 function renderNeonWorkflowUploadQueue(){
  if(!state.neonWorkflowUploadItems.length)return "";
@@ -377,13 +379,21 @@ function renderNeonWorkflowAssetLibrary(){
  const upload=state.cloudProjectId
   ?'<label class="upload primary">＋ Upload private workflow assets<input id="ev-neon-workflow-upload" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-matroska,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,application/pdf,text/plain,text/vtt,application/json"></label>'
   :'<button class="secondary" disabled>＋ Upload unavailable · select a project</button>';
- const assets=state.neonWorkflowAssets.length?'<div class="asset-grid neon-workflow-asset-grid">'+state.neonWorkflowAssets.map(asset=>{
-  const download=state.neonWorkflowAssetDownloadUrls[asset.id];
-  return '<article class="asset-card neon-workflow-asset-card"><div class="asset-thumb">'+(asset.mediaType.startsWith("image/")?"▧":asset.mediaType.startsWith("video/")?"▷":asset.mediaType.startsWith("audio/")?"♫":"▤")+'</div><b>'+esc(asset.originalName)+'</b><small>'+esc(asset.mediaType)+' · '+(asset.byteSize/1024/1024).toFixed(2)+' MiB</small><small>SHA-256 '+esc(asset.sha256.slice(0,16))+'…</small><small>'+esc(new Date(asset.createdAt).toLocaleString())+'</small>'+(download?'<a class="download-output" href="'+esc(download)+'" target="_blank" rel="noopener noreferrer">Open private file ↗</a>':'<button type="button" class="secondary" data-ev-neon-asset-link="'+esc(asset.id)+'">Get private link</button>')+'</article>';
- }).join("")+'</div>':'<div class="empty-inline">No verified workflow assets in this project yet. Upload a source file to begin.</div>';
+ const search=state.neonWorkflowAssetSearch.trim().toLowerCase();
+ const visibleAssets=state.neonWorkflowAssets.filter(asset=>!search||asset.originalName.toLowerCase().includes(search)||asset.mediaType.toLowerCase().includes(search)||asset.sha256.toLowerCase().includes(search));
+ const assets=visibleAssets.length?'<div class="asset-grid neon-workflow-asset-grid">'+visibleAssets.map(asset=>{
+  const download=state.neonWorkflowAssetDownloadUrls[asset.id],expiresAt=state.neonWorkflowAssetDownloadExpiresAt[asset.id]||0;
+  const linkReady=Boolean(download&&expiresAt>Date.now());
+  let preview='<button type="button" class="secondary" data-ev-neon-asset-link="'+esc(asset.id)+'">'+(download?"Renew private link":"Get private link")+'</button>';
+  if(linkReady&&asset.mediaType.startsWith("image/"))preview='<img class="neon-workflow-preview-image" src="'+esc(download)+'" loading="lazy" alt="'+esc(asset.originalName)+'">';
+  else if(linkReady&&asset.mediaType.startsWith("video/"))preview='<video class="neon-workflow-preview-video" controls preload="none"><source src="'+esc(download)+'" type="'+esc(asset.mediaType)+'"></video>';
+  else if(linkReady&&asset.mediaType.startsWith("audio/"))preview='<audio class="neon-workflow-preview-audio" controls preload="none" src="'+esc(download)+'"></audio>';
+  const open=linkReady?'<a class="download-output" href="'+esc(download)+'" target="_blank" rel="noopener noreferrer">Open private file ↗</a>':"";
+  return '<article class="asset-card neon-workflow-asset-card"><div class="asset-thumb">'+(linkReady?preview:(asset.mediaType.startsWith("image/")?"▧":asset.mediaType.startsWith("video/")?"▷":asset.mediaType.startsWith("audio/")?"♫":"▤"))+'</div><b>'+esc(asset.originalName)+'</b><small>'+esc(asset.mediaType)+' · '+(asset.byteSize/1024/1024).toFixed(2)+' MiB</small><small>SHA-256 '+esc(asset.sha256.slice(0,16))+'…</small><small>'+esc(new Date(asset.createdAt).toLocaleString())+'</small>'+open+(!linkReady?preview:"")+'</article>';
+ }).join("")+'</div>':'<div class="empty-inline">'+(search?"No verified assets match this search.":"No verified workflow assets in this project yet. Upload a source file to begin.")+'</div>';
  const status=state.neonWorkflowAssetsLoading?'<div class="notice">Loading the private project asset library…</div>':state.neonWorkflowAssetsError?'<div class="notice error">'+esc(state.neonWorkflowAssetsError)+'</div>':'';
  const cancel=neonWorkflowUploadBusy?'<button type="button" class="secondary" data-ev-neon-upload-cancel>Cancel upload batch</button>':'';
- return '<section class="panel neon-workflow-asset-library"><div class="runtime-section-heading"><div><div class="eyebrow">NEON · PRIVATE WORKFLOW ASSETS</div><h3>Verified project asset library</h3></div><span>'+state.neonWorkflowAssets.length+' ready assets</span></div><p>Assets are uploaded directly to private object storage, verified by SHA-256 and registered against the selected project. Signed download links are issued only when requested.</p>'+picker+upload+'<div class="neon-workflow-asset-actions"><button type="button" class="secondary" data-ev-neon-assets-refresh '+(state.cloudProjectId?"":"disabled")+'>↻ Refresh assets</button>'+cancel+'</div>'+renderNeonWorkflowUploadQueue()+status+assets+'</section>';
+ return '<section class="panel neon-workflow-asset-library"><div class="runtime-section-heading"><div><div class="eyebrow">NEON · PRIVATE WORKFLOW ASSETS</div><h3>Verified project asset library</h3></div><span>'+visibleAssets.length+' of '+state.neonWorkflowAssets.length+' ready assets</span></div><p>Assets are uploaded directly to private object storage, verified by SHA-256 and registered against the selected project. Previews and download links are issued only on request and expire automatically.</p>'+picker+upload+'<label class="neon-workflow-asset-search">Search this project library<input id="ev-neon-workflow-search" type="search" value="'+esc(state.neonWorkflowAssetSearch)+'" placeholder="Filename, media type or SHA-256"></label><div class="neon-workflow-asset-actions"><button type="button" class="secondary" data-ev-neon-assets-refresh '+(state.cloudProjectId?"":"disabled")+'>↻ Refresh assets</button>'+cancel+'</div>'+renderNeonWorkflowUploadQueue()+status+assets+'</section>';
 }
 async function startNeonWorkflowUploadBatch(items:RuntimeCloudUploadItem[],projectId:string){
  if(neonWorkflowUploadBusy||!items.length)return;
@@ -767,7 +777,15 @@ document.addEventListener("submit",event=>{
 });
 document.addEventListener("input",event=>{
  const target=event.target as HTMLInputElement;
- if(!target.matches("[data-ev-compare-slider]"))return;
+ if(target.id==="ev-neon-workflow-search"){
+   const cursor=target.selectionStart??target.value.length;
+   state.neonWorkflowAssetSearch=target.value;
+   paint();
+   const next=document.querySelector<HTMLInputElement>("#ev-neon-workflow-search");
+   next?.focus();next?.setSelectionRange(cursor,cursor);
+   return;
+  }
+  if(!target.matches("[data-ev-compare-slider]"))return;
  const value=Math.max(0,Math.min(100,Number(target.value)||0));
  const compare=target.closest<HTMLElement>("[data-ev-compare]");
  if(compare)compare.style.setProperty("--ev-compare",value+"%");
@@ -821,20 +839,23 @@ document.addEventListener("click",event=>{
  if(neonUploadCancel){neonWorkflowUploadAbortController?.abort();state.message="Cancelling active and pending Neon uploads. Reserved objects will be handed to the cleanup worker.";paint();return;}
  if(target.closest("[data-ev-neon-assets-refresh]")){void loadNeonWorkflowAssets().then(paint);return;}
  const neonAssetLink=target.closest<HTMLElement>("[data-ev-neon-asset-link]");
- if(neonAssetLink){
-  const assetId=neonAssetLink.dataset.evNeonAssetLink||"";
-  if(!state.cloudProjectId||!assetId)return;
-  neonAssetLink.setAttribute("disabled","true");
-  void apiRequest<{downloadUrl:string}>("/api/cloud/workflow-assets/"+encodeURIComponent(assetId)+"/download-url",{
-   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId:state.cloudProjectId})
-  }).then(result=>{
-   if(!/^https:\/\//i.test(result.downloadUrl))throw new Error("The private download URL is not HTTPS.");
-   state.neonWorkflowAssetDownloadUrls[assetId]=result.downloadUrl;
-  }).catch(error=>{state.neonWorkflowAssetsError=error instanceof Error?error.message:"Could not issue a private download link.";})
-   .finally(paint);
-  return;
- }
- const cloudUploadCancel=target.closest<HTMLElement>("[data-ev-cloud-upload-cancel]");
+  if(neonAssetLink){
+   const assetId=neonAssetLink.dataset.evNeonAssetLink||"",projectId=state.cloudProjectId;
+   if(!projectId||!assetId)return;
+   neonAssetLink.setAttribute("disabled","true");
+   void apiRequest<{downloadUrl:string;expiresInSeconds?:number}>("/api/cloud/workflow-assets/"+encodeURIComponent(assetId)+"/download-url",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId})
+   }).then(result=>{
+    if(state.cloudProjectId!==projectId)return;
+    if(!/^https:\/\//i.test(result.downloadUrl))throw new Error("The private download URL is not HTTPS.");
+    const ttl=Number.isFinite(result.expiresInSeconds)?Math.max(30,Math.min(3600,Number(result.expiresInSeconds))):300;
+    state.neonWorkflowAssetDownloadUrls[assetId]=result.downloadUrl;
+    state.neonWorkflowAssetDownloadExpiresAt[assetId]=Date.now()+ttl*1000;
+   }).catch(error=>{state.neonWorkflowAssetsError=error instanceof Error?error.message:"Could not issue a private download link.";})
+    .finally(paint);
+   return;
+  }
+  const cloudUploadCancel=target.closest<HTMLElement>("[data-ev-cloud-upload-cancel]");
  if(cloudUploadCancel){cloudUploadAbortController?.abort();state.message="Cancelling active upload and marking pending files as cancelled.";updateCloudUploadQueueView();return;}
  const cloudUploadRetry=target.closest<HTMLElement>("[data-ev-cloud-upload-retry]");
  if(cloudUploadRetry){
