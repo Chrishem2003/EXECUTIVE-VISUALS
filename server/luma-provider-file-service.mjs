@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import { spawn } from "node:child_process";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TYPES=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime"]);
@@ -11,6 +15,35 @@ function safeFilename(value){
  const name=String(value||"source").normalize("NFKC").replace(/[\\/\u0000-\u001f\u007f]/g,"_").replace(/[^\p{L}\p{N}._() -]/gu,"_").trim().slice(0,180);
  return name||"source";
 }
+async function probeVideoSource(bytes,{mimeType,ffprobePath=process.env.FFPROBE_PATH||"ffprobe",timeoutMs=15000}={}) {
+ const extensions={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov"};
+ const extension=extensions[String(mimeType||"").toLowerCase()];
+ if(!extension||!bytes||bytes.byteLength<1)throw fail("Luma edit source must be a supported private video asset.","LUMA_FILE_INPUT_INVALID",400);
+ const directory=await mkdtemp(join(tmpdir(),"ev-luma-source-probe-"));
+ const path=join(directory,"source"+extension);
+ try{
+  await writeFile(path,bytes,{flag:"wx"});
+  const output=await new Promise((resolve,reject)=>{
+   const child=spawn(ffprobePath,["-v","error","-count_frames","-select_streams","v:0","-show_entries","stream=nb_read_frames,nb_frames,duration","-show_entries","format=duration","-of","json",path],{stdio:["ignore","pipe","pipe"],windowsHide:true});
+   let stdout="",stderr="",settled=false;
+   const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(value);};
+   const timer=setTimeout(()=>{child.kill("SIGKILL");finish(fail("Luma source video probe timed out.","LUMA_SOURCE_VIDEO_PROBE_FAILED",422));},timeoutMs);
+   child.stdout.on("data",chunk=>{stdout=(stdout+chunk.toString()).slice(-65536);});
+   child.stderr.on("data",chunk=>{stderr=(stderr+chunk.toString()).slice(-8192);});
+   child.on("error",()=>finish(fail("FFprobe is unavailable for Luma source validation.","LUMA_SOURCE_VIDEO_PROBE_FAILED",503)));
+   child.on("close",code=>code===0?finish(null,stdout):finish(fail("FFprobe could not validate the Luma source video.","LUMA_SOURCE_VIDEO_PROBE_FAILED",422)));
+  });
+  let metadata;
+  try{metadata=JSON.parse(output);}catch{throw fail("FFprobe returned invalid source-video metadata.","LUMA_SOURCE_VIDEO_PROBE_FAILED",422);}
+  const stream=Array.isArray(metadata.streams)?metadata.streams[0]:null;
+  const duration=Number(metadata.format?.duration??stream?.duration);
+  const frameCount=Number(stream?.nb_read_frames??stream?.nb_frames);
+  if(!stream||!Number.isFinite(duration)||duration<=0||duration>18||!Number.isSafeInteger(frameCount)||frameCount<1)
+   throw fail("Luma Ray 3.2 source videos must have a verified video stream, a duration no longer than 18 seconds and a readable frame count.","LUMA_SOURCE_VIDEO_INVALID",422);
+  return Object.freeze({durationSeconds:duration,frameCount});
+ }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
+}
+
 function attemptKey(identity){
  return createHash("sha256").update(JSON.stringify({
   provider:"luma-ray32",ownerId:identity.ownerId,projectId:identity.projectId||null,
@@ -20,7 +53,7 @@ function attemptKey(identity){
 }
 
 export function createLumaProviderFileService({
- assets,adapter,repository,fetchImpl=globalThis.fetch,timeoutMs=30000,maxBytes=MAX_BYTES,now=()=>Date.now(),
+ assets,adapter,repository,fetchImpl=globalThis.fetch,timeoutMs=30000,maxBytes=MAX_BYTES,now=()=>Date.now(),probeVideoSourceBytes=probeVideoSource,
  supabaseUrl=process.env.SUPABASE_URL,storageProvider=process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",
  r2AccountId=process.env.R2_ACCOUNT_ID,r2Bucket=process.env.R2_BUCKET||"executive-visuals-media",
  neonEndpoint=process.env.NEON_STORAGE_ENDPOINT,neonBucket=process.env.NEON_STORAGE_BUCKET||"executive-visuals-media"
@@ -28,7 +61,7 @@ export function createLumaProviderFileService({
  if(!assets||typeof assets.get!=="function"||typeof assets.createSignedUrl!=="function")throw new TypeError("Luma file service requires the authorized private asset repository.");
  for(const method of ["createFileUpload","uploadFileBytes","completeFileUpload","getFile","deleteFile"])if(typeof adapter?.[method]!=="function")throw new TypeError("Luma file service requires a complete Files API adapter.");
  for(const method of ["createAttempt","updateAttempt","getFileByAsset","upsertFile"])if(typeof repository?.[method]!=="function")throw new TypeError("Luma file service requires the durable provider-file repository.");
- if(typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>MAX_BYTES||typeof now!=="function")throw new TypeError("Luma file service runtime configuration is invalid.");
+ if(typeof probeVideoSourceBytes!=="function"||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>MAX_BYTES||typeof now!=="function")throw new TypeError("Luma file service runtime configuration is invalid.");
  let expectedOrigin,expectedPathPrefix;
  try{
   if(String(storageProvider).toLowerCase()==="r2"){
@@ -112,14 +145,17 @@ export function createLumaProviderFileService({
   throw Object.assign(fail("Luma is still ingesting the uploaded source file.","VIDEO_PROVIDER_POLL_DEFERRED",409),{retryable:true,retryAfterSeconds:10});
  }
 
- async function prepareAsset({ownerId,projectId=null,assetId,purpose="input"}={}){
+ async function prepareAsset({ownerId,projectId=null,assetId,purpose="input",probeVideoSource=false,maxFrameIndex}={}){
   if(!["input","reference"].includes(purpose))throw fail("Luma file purpose must be input or reference.","LUMA_FILE_REQUEST_INVALID",400);
   const {asset,bytes}=await readPrivateAsset({ownerId,projectId,assetId});
+  const sourceProbe=probeVideoSource?await probeVideoSourceBytes(bytes,{mimeType:asset.mediaType}):null;
+  if(probeVideoSource&&sourceProbe&&maxFrameIndex!==undefined&&(!Number.isSafeInteger(maxFrameIndex)||maxFrameIndex<0||maxFrameIndex>=sourceProbe.frameCount))
+   throw fail("Luma edit keyframe index exceeds the verified source video's frame count.","LUMA_FILE_INPUT_INVALID",400);
   const identity={ownerId,projectId:projectId||null,assetId,mimeType:asset.mediaType,byteSize:asset.size,sha256:asset.sha256,purpose};
   const existing=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
   if(existing&&existing.state==="READY"&&existing.sha256===asset.sha256&&existing.byte_size===asset.size){
    const remote=await adapter.getFile(existing.provider_file_id);
-   if(remote.state==="ready")return Object.freeze({fileId:existing.provider_file_id,state:"ready",assetId,purpose});
+   if(remote.state==="ready")return Object.freeze({fileId:existing.provider_file_id,state:"ready",assetId,purpose,...(sourceProbe?{sourceDurationSeconds:sourceProbe.durationSeconds,sourceFrameCount:sourceProbe.frameCount}:{})});
   }
   const key=attemptKey(identity);
   const attempt=await repository.createAttempt({...identity,attemptKey:key,filename:safeFilename(asset.name)});
@@ -127,12 +163,12 @@ export function createLumaProviderFileService({
    const saved=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
    if(saved?.state==="READY"&&saved.sha256===asset.sha256){
     const remote=await adapter.getFile(saved.provider_file_id);
-    if(remote.state==="ready")return Object.freeze({fileId:saved.provider_file_id,state:"ready",assetId,purpose});
+    if(remote.state==="ready")return Object.freeze({fileId:saved.provider_file_id,state:"ready",assetId,purpose,...(sourceProbe?{sourceDurationSeconds:sourceProbe.durationSeconds,sourceFrameCount:sourceProbe.frameCount}:{})});
     throw fail("The durable Luma provider-file mapping is no longer ready; refusing to reuse a stale file ID.","LUMA_FILE_MAPPING_STALE",409);
    }
    throw fail("Completed Luma upload attempt is missing its durable provider-file mapping.","LUMA_FILE_MAPPING_MISSING",409);
   }
-  if(attempt.state==="PROVIDER_CREATED")return inspectProviderFile(identity,attempt);
+  if(attempt.state==="PROVIDER_CREATED"){const ready=await inspectProviderFile(identity,attempt);return Object.freeze({...ready,...(sourceProbe?{sourceDurationSeconds:sourceProbe.durationSeconds,sourceFrameCount:sourceProbe.frameCount}:{})});}
   if(attempt.state==="UPLOADING"||attempt.state==="OUTCOME_UNKNOWN"){
    await repository.updateAttempt({id:attempt.id,fromStates:[attempt.state],state:"QUARANTINED",patch:{last_error_code:"LUMA_FILE_UPLOAD_OUTCOME_UNKNOWN",reconciled_at:new Date(now()).toISOString()}});
    throw fail("A previous Luma upload has an unknown outcome and was quarantined to prevent duplicate provider files.","LUMA_FILE_RECOVERY_QUARANTINED",409);
@@ -148,7 +184,7 @@ export function createLumaProviderFileService({
    await adapter.uploadFileBytes({upload:receipt.upload,bytes,mimeType:asset.mediaType});
    await adapter.completeFileUpload(receipt.fileId);
    const afterUpload=await repository.updateAttempt({id:attempt.id,fromStates:["PROVIDER_CREATED"],state:"PROVIDER_CREATED",patch:{upload_completed_at:new Date(now()).toISOString(),last_error_code:null}});
-   return inspectProviderFile(identity,afterUpload);
+   const ready=await inspectProviderFile(identity,afterUpload);return Object.freeze({...ready,...(sourceProbe?{sourceDurationSeconds:sourceProbe.durationSeconds,sourceFrameCount:sourceProbe.frameCount}:{})});
   }catch(error){
    if(error?.code==="VIDEO_PROVIDER_POLL_DEFERRED")throw error;
    const fromStates=receipt?["UPLOADING","PROVIDER_CREATED"]:["UPLOADING"];
@@ -196,15 +232,10 @@ export function createLumaProviderFileService({
    if(operation!=="edit"||!Array.isArray(editKeyframeAssetIds)||editKeyframeAssetIds.length<1||editKeyframeAssetIds.length>64||
       !Array.isArray(input.editKeyframeIndexes)||input.editKeyframeIndexes.length!==editKeyframeAssetIds.length||
       editKeyframeAssetIds.some(assetId=>typeof assetId!=="string"||!UUID.test(assetId))||
-      new Set(editKeyframeAssetIds).size!==editKeyframeAssetIds.length||
-      ![5,10].includes(Number(input.durationSeconds)))
+      new Set(editKeyframeAssetIds).size!==editKeyframeAssetIds.length)
     throw fail("Luma edit keyframe assets and indexes must contain 1–64 unique, matching entries for a supported edit duration.","LUMA_FILE_INPUT_INVALID",400);
-   let previous=-1;
-   for(const index of input.editKeyframeIndexes){
-    if(!Number.isSafeInteger(index)||index<0||index>Number(input.durationSeconds)*24||index<=previous)
-     throw fail("Luma edit keyframe indexes must be unique, strictly increasing source-frame positions within the selected duration.","LUMA_FILE_INPUT_INVALID",400);
-    previous=index;
-   }
+   if(input.editKeyframeIndexes.some(index=>!Number.isSafeInteger(index)||index<0)||new Set(input.editKeyframeIndexes).size!==input.editKeyframeIndexes.length)
+    throw fail("Luma edit keyframe indexes must be unique non-negative source-frame positions.","LUMA_FILE_INPUT_INVALID",400);
   }
   const keyframeAssetIds=input.keyframeAssetIds;
   if(keyframeAssetIds!==undefined){
@@ -227,8 +258,10 @@ export function createLumaProviderFileService({
    throw fail("Luma keyframe indexes require matching private keyframe assets.","LUMA_FILE_INPUT_INVALID",400);
   }
   if(input.sourceVideoAssetId){
-   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideoAssetId,purpose:"input"});
+   const maxFrameIndex=Array.isArray(input.editKeyframeIndexes)&&input.editKeyframeIndexes.length?Math.max(...input.editKeyframeIndexes):undefined;
+   const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideoAssetId,purpose:"input",probeVideoSource:operation==="edit",maxFrameIndex});
    resolved.sourceVideo={file_id:file.fileId};
+   if(file.sourceFrameCount!==undefined){resolved.sourceFrameCount=file.sourceFrameCount;resolved.sourceDurationSeconds=file.sourceDurationSeconds;}
   }else if(plain(input.sourceVideo)&&input.sourceVideo.assetId){
    const file=await prepareAsset({ownerId,projectId,assetId:input.sourceVideo.assetId,purpose:"input"});
    resolved.sourceVideo={file_id:file.fileId};
