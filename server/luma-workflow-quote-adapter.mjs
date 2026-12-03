@@ -57,11 +57,18 @@ export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new 
   if(!prepared||prepared.model!=="ray-3.2"||!["video","video_edit","video_reframe"].includes(prepared.type)||!prepared.video)
    throw fail("Luma quote input did not normalize to a supported Ray 3.2 video operation.","VIDEO_WORKFLOW_QUOTE_INVALID");
   const operation=prepared.type;
-  const duration=operation==="video_reframe"
-   ? Math.ceil(Number(sourceMetadata?.durationSeconds))
-   : operation==="video_edit"
-    ? Number(prepared.workflowDurationSeconds)
-    : Number(String(prepared.video.duration||"").replace(/s$/,""));
+  const sourceDurationSeconds=Number(sourceMetadata?.sourceDurationSeconds??sourceMetadata?.durationSeconds);
+  let duration;
+  if(operation==="video_reframe")duration=Math.ceil(sourceDurationSeconds);
+  else if(operation==="video_edit"){
+   if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<=0)
+    throw fail("Luma video edits require a server-verified source duration before pricing.","VIDEO_WORKFLOW_QUOTE_INVALID");
+   if(sourceDurationSeconds>10)
+    throw fail("Luma publishes edit prices only for 5- and 10-second tiers; sources longer than 10 seconds are blocked until an applicable rate is published.","LUMA_EDIT_PRICING_DURATION_UNSUPPORTED");
+   duration=sourceDurationSeconds<=5?5:10;
+   if(Number(prepared.workflowDurationSeconds)!==duration)
+    throw fail("Luma edit quote tier must cover the verified source duration; refusing an underpriced edit.","LUMA_EDIT_QUOTE_DURATION_MISMATCH");
+  }else duration=Number(String(prepared.video.duration||"").replace(/s$/,""));
   const resolution=prepared.video.resolution;
   if(!Number.isFinite(duration)||duration<=0)
    throw fail("Luma operation quote requires a verified source duration.","VIDEO_WORKFLOW_QUOTE_INVALID");
