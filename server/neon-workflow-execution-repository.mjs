@@ -9,6 +9,49 @@ function boundedObject(value,label,maxBytes=1024*1024){
 }
 function requiredId(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
 function requiredText(value,label,max=256){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
+function safePricingEvidence(value){
+  if(value===undefined||value===null)return null;
+  boundedObject(value,"Workflow provider pricing evidence",32*1024);
+  const units=["tokens_per_million","image","video_second","render_second","request","frame","minute","character_block","mixed"];
+  if(typeof value.rateCardVersion!=="string"||!value.rateCardVersion.trim()||value.rateCardVersion.length>80||
+    !units.includes(value.billingUnit)||value.currency!=="USD"||
+    !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
+    !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
+    !HASH.test(String(value.sourceFingerprint||""))||
+    typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+    !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
+    (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
+    !Number.isSafeInteger(value.subtotalMinor)||value.subtotalMinor<0||
+    !Number.isSafeInteger(value.minimumGenerationMinor)||value.minimumGenerationMinor<0||
+    !Number.isSafeInteger(value.totalMinor)||value.totalMinor<1||
+    !Array.isArray(value.lines)||value.lines.length<1||value.lines.length>20||
+    (value.sourceType==="provider_pricing"&&(value.verificationStatus!=="source_linked"||typeof value.sourceUrl!=="string"||!/^https:\/\//i.test(value.sourceUrl)))||
+    (value.sourceType==="provider_contract"&&value.verificationStatus!=="contract_attested")||
+    (value.sourceType==="admin_verified"&&value.verificationStatus!=="admin_attested")){
+    throw new Error("Workflow provider pricing evidence is invalid or unverified.");
+  }
+  const lines=value.lines.map(line=>{
+    if(!object(line)||typeof line.dimension!=="string"||!line.dimension.trim()||line.dimension.length>80||
+      !Number.isFinite(line.quantity)||line.quantity<=0||
+      !Number.isSafeInteger(line.rateMinor)||line.rateMinor<0||
+      !Number.isSafeInteger(line.amountMinor)||line.amountMinor<0){
+      throw new Error("Workflow provider pricing evidence contains an invalid cost line.");
+    }
+    return {dimension:line.dimension,quantity:line.quantity,rateMinor:line.rateMinor,amountMinor:line.amountMinor};
+  });
+  if(lines.reduce((sum,line)=>sum+line.amountMinor,0)!==value.subtotalMinor||
+    Math.max(value.subtotalMinor,value.minimumGenerationMinor)!==value.totalMinor){
+    throw new Error("Workflow provider pricing evidence does not reconcile.");
+  }
+  return Object.freeze({
+    rateCardVersion:value.rateCardVersion,billingUnit:value.billingUnit,sourceType:value.sourceType,
+    verificationStatus:value.verificationStatus,sourceReference:value.sourceReference,sourceUrl:value.sourceUrl||"",
+    sourceCheckedAt:new Date(value.sourceCheckedAt).toISOString(),sourceFingerprint:String(value.sourceFingerprint).toLowerCase(),
+    effectiveFrom:new Date(value.effectiveFrom).toISOString(),effectiveTo:value.effectiveTo?new Date(value.effectiveTo).toISOString():null,
+    currency:value.currency,subtotalMinor:value.subtotalMinor,minimumGenerationMinor:value.minimumGenerationMinor,
+    totalMinor:value.totalMinor,lines
+  });
+}
 
 export function createNeonWorkflowExecutionRepository({pool}={}){
   if(!pool||typeof pool.query!=="function")throw new Error("Neon workflow execution repository requires a pg-compatible pool.");
@@ -72,8 +115,10 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
           throw new Error("Workflow provider reservation amount must be positive and have at most six decimal places.");
         }
         if(line.currency!==quote.currency)throw new Error("Workflow provider reservation currency must match the quote.");
+        const pricing=safePricingEvidence(line.pricingEvidence);
+        if(pricing&&pricing.totalMinor*10_000!==Math.round(amount*1_000_000))throw new Error("Workflow provider pricing evidence does not match its reserved amount.");
         return {nodeId,provider,model,currency:line.currency,requestHash:line.requestHash.toLowerCase(),
-          approvalId:line.approvalId,reservedAmount:amount.toFixed(6)};
+          approvalId:line.approvalId,reservedAmount:amount.toFixed(6),...(pricing?{pricingEvidence:pricing}:{})};
       });
       if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
       if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
