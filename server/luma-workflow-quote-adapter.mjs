@@ -30,6 +30,16 @@ export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new 
    if(typeof input.endFrameAssetId!=="string")throw fail("Luma last-frame asset ID is invalid.","VIDEO_WORKFLOW_CLOUD_ASSET_INVALID");
    prepared.endFrame={file_id:input.endFrameAssetId};
   }
+  if(input.editKeyframeAssetIds!==undefined){
+   if(!Array.isArray(input.editKeyframeAssetIds)||input.editKeyframeAssetIds.length<1||input.editKeyframeAssetIds.length>64||
+      !Array.isArray(input.editKeyframeIndexes)||input.editKeyframeIndexes.length!==input.editKeyframeAssetIds.length)
+    throw fail("Luma edit keyframe assets and indexes must contain 1–64 matching entries.","VIDEO_WORKFLOW_CLOUD_ASSET_INVALID");
+   prepared.editKeyframes=input.editKeyframeAssetIds.map(assetId=>{
+    if(typeof assetId!=="string"||!assetId.trim())throw fail("Luma edit keyframe asset ID is invalid.","VIDEO_WORKFLOW_CLOUD_ASSET_INVALID");
+    return {file_id:assetId};
+   });
+   prepared.editKeyframeIndexes=[...input.editKeyframeIndexes];
+  }
   if(input.keyframeAssetIds!==undefined){
    if(!Array.isArray(input.keyframeAssetIds)||input.keyframeAssetIds.length<1||input.keyframeAssetIds.length>64||
       !Array.isArray(input.keyframeIndexes)||input.keyframeIndexes.length!==input.keyframeAssetIds.length)
