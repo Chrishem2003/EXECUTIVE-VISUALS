@@ -7,7 +7,7 @@ export async function verifyNeonStagingRuntimePrivileges({ pool }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
   const client = await pool.connect();
   try {
-    const result = await client.query(\`
+    const result = await client.query(`
       WITH required_roles(role_name) AS (
         VALUES ('executive_visuals_api_login'), ('executive_visuals_worker_login')
       ),
@@ -48,7 +48,7 @@ export async function verifyNeonStagingRuntimePrivileges({ pool }) {
         (SELECT count FROM default_reads) AS default_select_grants,
         (SELECT count(*) FROM executive_visuals_meta.schema_migrations WHERE version BETWEEN 24 AND 25)::integer AS security_migrations_applied,
         (SELECT max(version) FROM executive_visuals_meta.schema_migrations)::integer AS latest_migration
-    \`);
+    `);
     const row = result.rows?.[0];
     if (!row) throw new Error("Staging privilege verification returned no result.");
     const checks = {
