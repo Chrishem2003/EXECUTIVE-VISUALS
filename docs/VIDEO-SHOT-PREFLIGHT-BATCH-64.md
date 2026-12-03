@@ -34,7 +34,7 @@ The atomic Neon approval enqueue RPC already creates one `video.generate` job pe
 
 The missing lifecycle was after enqueue: the approval-shot ledger stored the job ID but did not persist processing/terminal state, provider task receipt, private output asset IDs, actual spend evidence or storyboard-shot linkage.
 
-Migration `0028_video_approval_shot_lifecycle.sql` adds these fields and a SECURITY DEFINER trigger on durable job status transitions. The trigger verifies the job's owner, project, approval request hash, per-shot request hash, provider/model and linked job ID before updating the matching shot. It runs in the same database transaction as the job status/output update, so a successful worker finalization cannot leave the job terminal while its approval-shot receipt remains stale.
+Migration `0028_video_approval_shot_lifecycle.sql` adds these fields and a SECURITY DEFINER trigger on durable job status transitions. It also backfills already-linked jobs and their existing output receipts before enabling the trigger, so existing completed approvals are not reset to an empty queued state. The trigger verifies the job's owner, project, approval request hash, per-shot request hash, provider/model and linked job ID before updating the matching shot. It runs in the same database transaction as the job status/output update, so a successful worker finalization cannot leave the job terminal while its approval-shot receipt remains stale.
 
 The trigger stores only private asset IDs and provider/cost evidence, never provider download URLs. Parent approval status is derived from all shot outcomes: completed, partial, failed or cancelled. Blocked/needs-input shots remain visible for recovery instead of being misreported as completed.
 
