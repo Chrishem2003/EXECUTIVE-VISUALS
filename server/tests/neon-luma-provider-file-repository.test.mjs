@@ -117,7 +117,7 @@ test("Neon Luma repository upserts a provider file only when the immutable sourc
 
 test("Neon Luma repository rejects replacement of an existing provider file ID even when the source checksum matches", async () => {
   const f = poolWith(async sql => {
-    assert.match(sql, /AND executive_visuals\\.luma_provider_files\\.provider_file_id=EXCLUDED\\.provider_file_id/);
+    assert.match(sql, /AND executive_visuals\.luma_provider_files\.provider_file_id=EXCLUDED\.provider_file_id/);
     return { rows: [] };
   });
   const repo = createNeonLumaProviderFileRepository({ pool: f.pool });
