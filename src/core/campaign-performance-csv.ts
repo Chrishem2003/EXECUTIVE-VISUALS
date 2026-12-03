@@ -6,14 +6,14 @@ const HEADER_ALIASES:Record<string,Column>={
   campaign:"campaignName",campaign_name:"campaignName",campaignname:"campaignName",
   variant_id:"variantId",variant:"variantId",variantid:"variantId",
   channel:"channel",platform_placement:"channel",
-  source:"source",platform:"source",source_record_id:"sourceRecordId",report_row_id:"sourceRecordId",
-  period_start:"periodStart",date_start:"periodStart",start_date:"periodStart",
-  period_end:"periodEnd",date_end:"periodEnd",end_date:"periodEnd",
+  source:"source",platform:"source",source_record_id:"sourceRecordId",sourcerecordid:"sourceRecordId",report_row_id:"sourceRecordId",
+  period_start:"periodStart",periodstart:"periodStart",date_start:"periodStart",start_date:"periodStart",
+  period_end:"periodEnd",periodend:"periodEnd",date_end:"periodEnd",end_date:"periodEnd",
   currency:"currency",impressions:"impressions",clicks:"clicks",destination_clicks:"clicks",
-  conversions:"conversions",ad_spend:"adSpendMinor",spend:"adSpendMinor",
-  production_cost:"productionCostMinor",production_cost_minor:"productionCostMinor",
-  gross_revenue:"grossRevenueMinor",revenue:"grossRevenueMinor",refunds:"refundsMinor",
-  attribution_model:"attributionModel",attribution_window:"attributionWindow"
+  conversions:"conversions",ad_spend:"adSpendMinor",adspend:"adSpendMinor",spend:"adSpendMinor",
+  production_cost:"productionCostMinor",productioncost:"productionCostMinor",production_cost_minor:"productionCostMinor",
+  gross_revenue:"grossRevenueMinor",grossrevenue:"grossRevenueMinor",revenue:"grossRevenueMinor",refunds:"refundsMinor",
+  attribution_model:"attributionModel",attributionmodel:"attributionModel",attribution_window:"attributionWindow",attributionwindow:"attributionWindow"
 };
 function parseCsvGrid(csv:string):string[][] {
   if(typeof csv!=="string"||!csv.trim())throw new Error("The CSV file is empty.");
@@ -51,7 +51,7 @@ function normalizeHeader(value:string):string {
 }
 function readCell(row:string[],columns:Map<Column,number>,key:Column):string {
   const index=columns.get(key);
-  return index===undefined?"":String(row[index]??"").trim();
+  return index===undefined?"":String(row[index]??"").trim().replace(/\\s+/g," ");
 }
 function readCount(value:string,label:string,line:number):number {
   const normalized=value.replace(/,/g,"");
@@ -61,7 +61,7 @@ function readCount(value:string,label:string,line:number):number {
   return number;
 }
 function readMoney(value:string,label:string,currency:string,line:number):number {
-  try{return parseCampaignMoneyToMinor(value||"0",currency);}
+  try{const raw=value||"0";if(raw.includes(",")&&!/^\\d{1,3}(,\\d{3})+(?:\\.\\d+)?$/.test(raw))throw new Error("Use comma thousands separators and a period decimal separator.");return parseCampaignMoneyToMinor(raw.replace(/,/g,""),currency);}
   catch(error){throw new Error("Row "+line+": "+label+": "+(error instanceof Error?error.message:"invalid amount"));}
 }
 export interface CampaignPerformanceCsvDefaults {
