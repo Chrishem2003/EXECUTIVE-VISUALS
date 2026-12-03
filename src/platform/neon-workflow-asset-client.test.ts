@@ -5,7 +5,7 @@ import {uploadNeonWorkflowFile} from "./neon-workflow-asset-client.ts";
 const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
 const file=new File(["private asset bytes"],"clip.txt",{type:"text/plain"});
-const intent={assetId,uploadUrl:"https://private-storage.example/upload",headers:{"content-type":"text/plain","if-none-match":"*"}};
+const intent={assetId,uploadUrl:"https://private-storage.example/upload",headers:{"content-type":"text/plain","if-none-match":"*","x-amz-meta-owner-id":"123e4567-e89b-42d3-a456-426614174000","x-amz-meta-project-id":projectId,"x-amz-meta-asset-id":assetId,"x-amz-meta-expected-size":String(file.size)}};
 
 test("reserves, hashes, uploads directly with signed headers, and completes the Neon asset",async()=>{
  const calls:string[]=[];
@@ -62,5 +62,18 @@ test("cancels a reservation if the user aborts after reservation and before obje
  };
  await assert.rejects(uploadNeonWorkflowFile({file,projectId,signal:controller.signal,request,
   putObject:async()=>{throw new Error("must not upload");}}),error=>(error as Error).name==="AbortError");
+ assert.deepEqual(calls,["/api/cloud/workflow-assets/uploads","/api/cloud/workflow-assets/"+assetId+"/cancel"]);
+});
+
+test("cancels a reservation when signed metadata headers do not bind the requested tenant and file",async()=>{
+ const calls:string[]=[];
+ const request=async<T>(path:string):Promise<T>=>{
+  calls.push(path);
+  if(path.endsWith("/uploads"))return{...intent,headers:{...intent.headers,"authorization":"Bearer unexpected"}} as T;
+  if(path.endsWith("/cancel"))return{assetId,cleanupPending:true} as T;
+  throw new Error("unexpected API call");
+ };
+ await assert.rejects(uploadNeonWorkflowFile({file,projectId,signal:new AbortController().signal,request,
+  putObject:async()=>{throw new Error("must not upload");}}),error=>(error as {code?:string}).code==="WORKFLOW_ASSET_UPLOAD_INTENT_INVALID");
  assert.deepEqual(calls,["/api/cloud/workflow-assets/uploads","/api/cloud/workflow-assets/"+assetId+"/cancel"]);
 });
