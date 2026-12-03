@@ -1,0 +1,88 @@
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+const { Pool } = pg;
+
+export async function verifyNeonStagingRuntimePrivileges({ pool }) {
+  if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
+  const client = await pool.connect();
+  try {
+    const result = await client.query(`
+      WITH required_roles(role_name) AS (
+        VALUES ('executive_visuals_api_login'), ('executive_visuals_worker_login')
+      ),
+      required_tables(table_name) AS (
+        VALUES
+          ('executive_visuals.workflow_asset_upload_intents'),
+          ('executive_visuals.workflow_assets'),
+          ('executive_visuals.workflow_runs'),
+          ('executive_visuals.workflow_node_runs'),
+          ('executive_visuals.workflow_cancellation_requests')
+      ),
+      direct_reads AS (
+        SELECT r.role_name, t.table_name,
+          has_table_privilege(r.role_name, t.table_name, 'SELECT') AS can_select,
+          has_table_privilege(r.role_name, t.table_name, 'DELETE') AS can_delete
+        FROM required_roles r CROSS JOIN required_tables t
+      ),
+      default_reads AS (
+        SELECT count(*)::integer AS count
+        FROM pg_default_acl d
+        JOIN pg_namespace n ON n.oid = d.defaclnamespace
+        CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+        WHERE d.defaclrole = 'executive_visuals_owner'::regrole
+          AND n.nspname = 'executive_visuals'
+          AND d.defaclobjtype = 'r'
+          AND a.grantee IN ('executive_visuals_api_login'::regrole, 'executive_visuals_worker_login'::regrole)
+          AND a.privilege_type = 'SELECT'
+      )
+      SELECT
+        (SELECT count(*) FROM pg_roles WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login'))::integer AS role_count,
+        (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='executive_visuals' AND c.relname IN (
+            'workflow_asset_upload_intents','workflow_assets','workflow_runs',
+            'workflow_node_runs','workflow_cancellation_requests'
+          ) AND c.relkind='r')::integer AS table_count,
+        (SELECT count(*) FROM direct_reads WHERE can_select)::integer AS direct_select_grants,
+        (SELECT count(*) FROM direct_reads WHERE table_name='executive_visuals.workflow_asset_upload_intents' AND can_delete)::integer AS upload_intent_delete_grants,
+        (SELECT count FROM default_reads) AS default_select_grants,
+        (SELECT count(*) FROM executive_visuals_meta.schema_migrations WHERE version BETWEEN 24 AND 25)::integer AS security_migrations_applied,
+        (SELECT max(version) FROM executive_visuals_meta.schema_migrations)::integer AS latest_migration
+    `);
+    const row = result.rows?.[0];
+    if (!row) throw new Error("Staging privilege verification returned no result.");
+    const checks = {
+      roles: Number(row.role_count) === 2,
+      tables: Number(row.table_count) === 5,
+      directSelect: Number(row.direct_select_grants) === 0,
+      uploadIntentDelete: Number(row.upload_intent_delete_grants) === 0,
+      defaultSelect: Number(row.default_select_grants) === 0,
+      securityMigrations: Number(row.security_migrations_applied) === 2,
+      latestMigration: Number(row.latest_migration) === 25
+    };
+    const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+    if (failed.length) throw new Error("Neon staging runtime privilege verification failed: " + failed.join(", ") + ".");
+    return { verified: true, checks };
+  } finally {
+    client.release();
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const connectionString = process.env.NEON_STAGING_DATABASE_URL_UNPOOLED;
+  if (!connectionString) throw new Error("NEON_STAGING_DATABASE_URL_UNPOOLED is required.");
+  const parsed = new URL(connectionString);
+  if (parsed.hostname.includes("-pooler") || parsed.searchParams.get("sslmode") !== "require") {
+    throw new Error("Privilege verification requires the direct TLS staging connection.");
+  }
+  if (parsed.hostname !== process.env.NEON_STAGING_DATABASE_HOST) {
+    throw new Error("Privilege verification target does not match the approved staging host.");
+  }
+  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
+  try {
+    const result = await verifyNeonStagingRuntimePrivileges({ pool });
+    process.stdout.write(JSON.stringify(result) + "\n");
+  } finally {
+    await pool.end();
+  }
+}
