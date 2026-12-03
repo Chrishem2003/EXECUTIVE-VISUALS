@@ -12,6 +12,7 @@ const xml = [
   '<AllowedHeader>content-type</AllowedHeader><AllowedHeader>if-none-match</AllowedHeader>',
   '<AllowedHeader>x-amz-meta-asset-id</AllowedHeader><AllowedHeader>x-amz-meta-expected-size</AllowedHeader>',
   '<AllowedHeader>x-amz-meta-owner-id</AllowedHeader><AllowedHeader>x-amz-meta-project-id</AllowedHeader>',
+  '<ExposeHeader>ETag</ExposeHeader>',
   '<MaxAgeSeconds>300</MaxAgeSeconds>',
   '</CORSRule></CORSConfiguration>'
 ].join("");
