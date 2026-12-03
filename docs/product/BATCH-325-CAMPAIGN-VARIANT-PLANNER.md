@@ -13,6 +13,7 @@ Create a repeatable campaign planning step from one structured product brief int
 - Claim evidence note required whenever a claim is supplied.
 - Brand-kit disclosure and prohibited-claim reminders carried into each channel draft.
 - Timeline-persisted plan and channel draft records.
+- Explicit editor acknowledgement action and a delivery-preflight warning until human review is recorded.
 - Undo/revision-aware saving in the timeline workspace.
 - Explicit draft and human-review-required status; no auto-publishing or model calls.
 - Dedicated focused unit test script.
