@@ -41,6 +41,7 @@ on:
       - "server/cloud-workflows.mjs"
       - "server/tests/cloud-workflows.test.mjs"
       - "scripts/neon-workflow-execution-postgres-integration.sql"
+      - "scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql"
       - "server/neon-staging-storage-compatibility.mjs"
       - "server/index.mjs"
       - "server/neon-staging-identity.mjs"
@@ -95,6 +96,7 @@ on:
       - "server/cloud-workflows.mjs"
       - "server/tests/cloud-workflows.test.mjs"
       - "scripts/neon-workflow-execution-postgres-integration.sql"
+      - "scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql"
       - "server/neon-staging-storage-compatibility.mjs"
       - "server/index.mjs"
       - "server/neon-staging-identity.mjs"
@@ -154,7 +156,7 @@ jobs:
           done
           exit 1
       - name: Create least-privilege login roles required by grants
-        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_owner NOLOGIN; CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN; GRANT executive_visuals_owner TO neon_ci;"
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_owner NOLOGIN; CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN; GRANT executive_visuals_owner, executive_visuals_api_login, executive_visuals_worker_login TO neon_ci;"
       - name: Apply all numbered migrations from an empty database
         run: node scripts/apply-neon-postgres-migrations.mjs
       - name: Verify complete schema, migration ledger and tenant policies
@@ -164,5 +166,7 @@ jobs:
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select c.relname as tablename, c.relrowsecurity as rowsecurity, c.relforcerowsecurity as forcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='executive_visuals' and c.relkind='r' order by c.relname"
       - name: Verify workflow execution creation, fencing, checkpoints and role grants
         run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
+      - name: Verify real workflow asset tenant isolation and runtime ACLs
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql
       - name: Verify idempotent rerun and checksum lock
         run: node scripts/apply-neon-postgres-migrations.mjs
