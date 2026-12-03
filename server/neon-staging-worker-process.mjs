@@ -231,6 +231,7 @@ export async function startNeonStagingWorkerProcess({
     if (runtime && typeof runtime.close === "function") {
       try { await runtime.close(); } catch {}
     }
+    if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
     throw error;
   }
 }
