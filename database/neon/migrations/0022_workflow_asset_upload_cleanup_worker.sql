@@ -67,7 +67,7 @@ BEGIN
     WHERE (
       (i.state='cancelled' AND i.cleanup_state IN ('pending','retry') AND i.cleanup_attempts<100)
       OR (i.state='pending' AND i.expires_at<=clock_timestamp() AND i.cleanup_state IN ('not_required','pending','retry') AND i.cleanup_attempts<100)
-      OR (i.cleanup_state='leased' AND i.cleanup_lease_expires_at<=clock_timestamp() AND i.cleanup_attempts<100)
+      OR (i.cleanup_state='leased' AND i.state IN ('cancelled','expired') AND i.cleanup_lease_expires_at<=clock_timestamp() AND i.cleanup_attempts<100)
     )
     AND NOT EXISTS (
       SELECT 1 FROM executive_visuals.workflow_assets AS a
