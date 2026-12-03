@@ -61,10 +61,15 @@ test("Luma source-video edit and reframe quotes use operation-specific pricing a
  assert.equal(seen[0].editStrength,"reimagine_2");
  assert.deepEqual(seen[0].editKeyframes,[{file_id:assetId},{file_id:"423e4567-e89b-42d3-a456-426614174000"}]);
  assert.deepEqual(seen[0].editKeyframeIndexes,[0,48]);
- const editQuote=await adapter.preflight(edit);
+ const editQuote=await adapter.preflight(edit,{sourceMetadata:{sourceDurationSeconds:5}});
  assert.equal(editQuote.estimatedCredits,estimateLumaRay32Cost({operation:"video_edit",resolution:"720p",durationSeconds:5,pricingDate:"2026-11-15"}).credits);
+ const eightSecondEdit=await adapter.prepareInput({provider:"luma",model:"ray-3.2",operation:"edit",prompt:"Eight second source",durationSeconds:10,resolution:"720p",editStrength:"flex_2",sourceVideoAssetId:assetId},{job:{owner_id:ownerId}});
+ const eightSecondQuote=await adapter.preflight(eightSecondEdit,{sourceMetadata:{sourceDurationSeconds:8}});
+ assert.equal(eightSecondQuote.estimatedCredits,estimateLumaRay32Cost({operation:"video_edit",resolution:"720p",durationSeconds:10,pricingDate:"2026-11-15"}).credits);
+ await assert.rejects(adapter.preflight(edit,{sourceMetadata:{sourceDurationSeconds:8}}),error=>error.code==="LUMA_EDIT_QUOTE_DURATION_MISMATCH");
  const longerEdit=await adapter.prepareInput({provider:"luma",model:"ray-3.2",operation:"edit",prompt:"Long source edit",durationSeconds:18,resolution:"720p",editStrength:"flex_2",sourceVideoAssetId:assetId},{job:{owner_id:ownerId}});
- await assert.rejects(adapter.preflight(longerEdit),error=>error.code==="LUMA_PRICE_INVALID_INPUT");
+ await assert.rejects(adapter.preflight(longerEdit,{sourceMetadata:{sourceDurationSeconds:18}}),error=>error.code==="LUMA_EDIT_PRICING_DURATION_UNSUPPORTED");
+ await assert.rejects(adapter.preflight(edit),error=>error.code==="VIDEO_WORKFLOW_QUOTE_INVALID");
  const reframe=await adapter.prepareInput({
   provider:"luma",model:"ray-3.2",operation:"reframe",prompt:"Recompose vertically",durationSeconds:10,
   resolution:"540p",aspectRatio:"9:16",sourcePosition:{x_norm:0,y_norm:0,w_norm:1,h_norm:1},sourceVideoAssetId:assetId
