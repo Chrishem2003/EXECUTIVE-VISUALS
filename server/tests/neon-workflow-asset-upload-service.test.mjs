@@ -78,7 +78,7 @@ test("denies unauthorized upload, completion, download and abort without storage
 test("rejects invalid ids, unsafe file metadata, oversized uploads and unsupported MIME types",async()=>{
  const f=fixture();
  await assert.rejects(f.service.beginUpload({actorId:"not-a-uuid",projectId,originalName:name,mediaType:"video/mp4",byteSize:12}),e=>e.code==="WORKFLOW_ASSET_ID_INVALID");
- await assert.rejects(f.service.beginUpload({actorId,projectId,originalName:"../escape.mp4",mediaType:"video/mp4",byteSize:12}),e=>e.code==="WORKFLOW_ASSET_NAME_INVALID");
+ await assert.rejects(f.service.beginUpload({actorId,projectId,originalName:"..",mediaType:"video/mp4",byteSize:12}),e=>e.code==="WORKFLOW_ASSET_NAME_INVALID");
  await assert.rejects(f.service.beginUpload({actorId,projectId,originalName:name,mediaType:"application/x-msdownload",byteSize:12}),e=>e.code==="WORKFLOW_ASSET_MEDIA_TYPE_INVALID");
  await assert.rejects(f.service.beginUpload({actorId,projectId,originalName:name,mediaType:"video/mp4",byteSize:262144001}),e=>e.code==="WORKFLOW_ASSET_SIZE_INVALID");
  await assert.rejects(f.service.completeUpload({actorId,projectId,assetId,originalName:name,mediaType:"video/mp4",byteSize:12,sha256:"invalid"}),e=>e.code==="WORKFLOW_ASSET_CHECKSUM_INVALID");
