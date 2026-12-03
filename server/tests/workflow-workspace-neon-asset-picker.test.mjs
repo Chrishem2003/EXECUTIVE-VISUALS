@@ -45,3 +45,14 @@ test("workflow asset upload rejects unsupported files and files above the server
  assert.ok(source.includes('if(!projectId){state.message="Save this workflow into a project before uploading private assets."'));
  assert.ok(source.includes('failure.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"'));
 });
+
+
+test("workflow asset library exposes project-bound private downloads for verified assets",()=>{
+ assert.ok(source.includes('import { uploadNeonWorkflowFile, getNeonWorkflowAssetDownload } from "./neon-workflow-asset-client"'));
+ assert.ok(source.includes('data-wf-action="download-workflow-asset"'));
+ assert.ok(source.includes('data-wf-asset-id="'+esc(asset.id)+'"'));
+ assert.ok(source.includes('getNeonWorkflowAssetDownload({projectId,assetId})'));
+ assert.ok(source.includes('asset.projectId!==projectId'));
+ assert.ok(source.includes('popup.opener=null'));
+ assert.ok(source.includes('popup.location.replace(intent.downloadUrl)'));
+});
