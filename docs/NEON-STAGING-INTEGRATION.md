@@ -503,3 +503,12 @@ The Supabase quote row is marked `consumed` after a successful Neon enqueue. The
 - `server/tests/workflow-cloud-video-bridge.test.mjs` — original workflow request hash validation when the Neon ledger also stores a per-shot hash
 
 This is code-only staging integration. It does not set any Render environment variable, start a worker, apply a database migration, provision storage, or submit a paid provider request.
+
+
+## Batch 271 — tenant asset table read boundary
+
+A live privilege audit on the isolated staging branch found that the API login and worker login both had direct SELECT access to `executive_visuals.workflow_assets`. The asset service does not require direct table reads: it uses the owner/project-scoped SECURITY DEFINER functions for get/list operations. The underlying table has no row-level security policies, so direct SELECT would bypass the application service's tenant filter.
+
+Migration `0025_revoke_workflow_asset_direct_reads.sql` revokes direct SELECT from both runtime roles and asserts the effective privileges are gone. The repository readiness probe now fails closed while either runtime role can directly read the table, preventing uploads, downloads and cleanup from becoming ready until the migration is applied. The existing owner/project-scoped RPC path remains unchanged.
+
+This migration is source-controlled only and has not been applied. It requires separate approval after exact-head CI passes. It does not alter the owner role, table rows, SECURITY DEFINER functions, or any production resource.
