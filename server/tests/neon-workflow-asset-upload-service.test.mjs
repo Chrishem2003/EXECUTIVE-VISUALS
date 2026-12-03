@@ -7,7 +7,7 @@ const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
 const sha256="a".repeat(64);
 const name="source clip.mp4";
-function fixture({write=true,read=true,registered=false}={}){
+function fixture({write=true,read=true,registered=false,includeDelete=true}={}){
  const calls=[];
  const assets={
   async reserveUpload(input){calls.push(["reserve",input]);return{assetId:input.assetId,objectPath:input.objectPath,expiresAt:"2026-12-03T22:00:00.000Z",replayed:false};},
@@ -22,14 +22,14 @@ function fixture({write=true,read=true,registered=false}={}){
   async createSignedUploadUrl(path,type,ttl,metadata){calls.push(["put-url",path,type,ttl,metadata]);return "https://private-storage.example/"+path+"?signature=secret";},
   async createSignedUrl(path,ttl){calls.push(["get-url",path,ttl]);return "https://private-storage.example/"+path+"?signature=secret";},
   async verifyObject(path,options){calls.push(["verify",path,options]);return{path};},
-  async remove(path){calls.push(["remove",path]);return true;}
+  ...(includeDelete?{async remove(path){calls.push(["remove",path]);return true;}}:{})
  };
  const service=createNeonWorkflowAssetUploadService({assets,storage,
   authorizeProjectWrite:async input=>{calls.push(["write-auth",input]);return write;},
   authorizeProjectRead:async input=>{calls.push(["read-auth",input]);return read;},
   uuid:()=>assetId
  });
- return{service,calls};
+ return{service,calls,storage};
 }
 
 test("authorizes project write and issues a short-lived content-type-bound private PUT URL",async()=>{
@@ -72,11 +72,13 @@ test("issues a short-lived download URL only after project read authorization an
  assert.deepEqual(f.calls[1],["get",{assetId,ownerId:actorId,projectId}]);
 });
 
-test("aborts an abandoned upload only within the authorized owner/project namespace",async()=>{
- const f=fixture();
- assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:true,cleanupPending:true,state:"cancelled"});
+test("cancellation records a durable cleanup intent and leaves object deletion to the lease-fenced worker",async()=>{
+ const f=fixture({includeDelete:false});
+ assert.equal(typeof f.storage.remove,"undefined");
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:false,cleanupPending:true,state:"cancelled"});
+ assert.deepEqual(f.calls[0],["write-auth",{actorId,projectId}]);
  assert.deepEqual(f.calls[1],["cancel",{assetId,ownerId:actorId,projectId}]);
- assert.deepEqual(f.calls[2],["remove",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"]);
+ assert.equal(f.calls.some(call=>call[0]==="remove"),false);
 });
 
 test("refuses to remove a completed asset during upload cancellation",async()=>{
