@@ -52,8 +52,9 @@ function approve(db,record,{at=baseTime,actor=reviewerId}={}){
 test("initializes durable owner-scoped registry tables and append-only integrity controls",async t=>{
  const db=await fixture(t);
  assert.deepEqual(initializeModelBenchmarkRegistry(db),{ready:true,storage:"sqlite",appendOnlyEvents:true});
+ const record=submit(db);
  assert.throws(()=>db.prepare("DELETE FROM model_benchmark_registry_events").run(),/BENCHMARK_REGISTRY_EVENTS_APPEND_ONLY/);
- assert.throws(()=>db.prepare("DELETE FROM model_benchmark_scorecards").run(),/BENCHMARK_SCORECARD_APPEND_ONLY/);
+ assert.throws(()=>db.prepare("DELETE FROM model_benchmark_scorecards WHERE id=?").run(record.id),/BENCHMARK_SCORECARD_APPEND_ONLY/);
 });
 
 test("publishes immutable benchmark definitions and records a verifiable event chain",async t=>{
