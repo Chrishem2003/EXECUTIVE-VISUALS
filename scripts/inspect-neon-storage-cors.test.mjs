@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { inspectNeonStorageCors, inspectNeonStorageCorsXml } from "./inspect-neon-storage-cors.mjs";
 
 const origin = "https://staging.example.test";
@@ -87,4 +88,15 @@ test("treats provider 404 as missing policy and propagates other storage errors"
   assert.ok(result.findings.includes("CORS_POLICY_MISSING"));
   const failed = fakeStorage({ error: Object.assign(new Error("denied"), { code: "NEON_STORAGE_HTTP_403", status: 403 }) });
   await assert.rejects(() => inspectNeonStorageCors({ storage: failed, corsOrigin: origin }), /denied/);
+});
+
+
+test("read-only CORS inspection workflow is branch-bound and cannot mutate storage", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/neon-storage-cors-inspect.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /refs\/heads\/fix\/neon-workflow-download-audit-batch-260/);
+  assert.match(workflow, /environment:\s*staging/);
+  assert.match(workflow, /contents:\s*read/);
+  assert.doesNotMatch(workflow, /actions:\s*write|PutBucketCors|configure:neon-storage-cors|putBucketCorsConfiguration/i);
+  assert.doesNotMatch(workflow, /^\s+(?:push|pull_request):/m);
 });
