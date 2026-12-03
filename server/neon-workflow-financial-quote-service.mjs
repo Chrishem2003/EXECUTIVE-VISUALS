@@ -13,6 +13,46 @@ function deepFreeze(value,seen=new WeakSet()){
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 
+function pricingEvidence(value){
+ if(value===undefined||value===null)return null;
+ if(!object(value)||!HASH.test(String(value.sourceFingerprint||""))||
+   !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
+   !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
+   typeof value.rateCardVersion!=="string"||!value.rateCardVersion.trim()||value.rateCardVersion.length>80||
+   value.currency!=="USD"||!Number.isSafeInteger(value.totalMinor)||value.totalMinor<1||
+   !Number.isSafeInteger(value.subtotalMinor)||value.subtotalMinor<0||
+   !Number.isSafeInteger(value.minimumGenerationMinor)||value.minimumGenerationMinor<0||
+   !Array.isArray(value.lines)||value.lines.length<1||value.lines.length>20||
+   typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+   !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
+   (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
+   (value.sourceType==="provider_pricing"&&(value.verificationStatus!=="source_linked"||typeof value.sourceUrl!=="string"||!/^https:\/\//i.test(value.sourceUrl)))||
+   (value.sourceType==="provider_contract"&&value.verificationStatus!=="contract_attested")||
+   (value.sourceType==="admin_verified"&&value.verificationStatus!=="admin_attested")){
+  throw fail("Provider quote adapter returned invalid or unverified rate-card evidence.","WORKFLOW_FINANCIAL_QUOTE_EVIDENCE_INVALID");
+ }
+ const lines=value.lines.map(line=>{
+  if(!object(line)||typeof line.dimension!=="string"||!line.dimension.trim()||
+   !Number.isFinite(line.quantity)||line.quantity<=0||
+   !Number.isSafeInteger(line.rateMinor)||line.rateMinor<0||
+   !Number.isSafeInteger(line.amountMinor)||line.amountMinor<0){
+   throw fail("Provider quote adapter returned an invalid rate-card cost line.","WORKFLOW_FINANCIAL_QUOTE_EVIDENCE_INVALID");
+  }
+  return {dimension:line.dimension,quantity:line.quantity,rateMinor:line.rateMinor,amountMinor:line.amountMinor};
+ });
+ if(lines.reduce((sum,line)=>sum+line.amountMinor,0)!==value.subtotalMinor||
+   Math.max(value.subtotalMinor,value.minimumGenerationMinor)!==value.totalMinor){
+  throw fail("Provider quote rate-card evidence does not reconcile to its estimate.","WORKFLOW_FINANCIAL_QUOTE_EVIDENCE_INVALID");
+ }
+ return deepFreeze({
+  rateCardVersion:value.rateCardVersion,sourceType:value.sourceType,verificationStatus:value.verificationStatus,
+  sourceReference:value.sourceReference,sourceUrl:value.sourceUrl||"",sourceCheckedAt:new Date(value.sourceCheckedAt).toISOString(),
+  sourceFingerprint:String(value.sourceFingerprint).toLowerCase(),effectiveFrom:new Date(value.effectiveFrom).toISOString(),
+  effectiveTo:value.effectiveTo?new Date(value.effectiveTo).toISOString():null,currency:value.currency,
+  subtotalMinor:value.subtotalMinor,minimumGenerationMinor:value.minimumGenerationMinor,totalMinor:value.totalMinor,lines
+ });
+}
+
 function amountMicros(value,label){
  const text=typeof value==="number"&&Number.isFinite(value)?value.toFixed(6):String(value??"").trim();
  if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$/.test(text))throw fail(label+" must be a positive decimal with at most six places.","WORKFLOW_FINANCIAL_AMOUNT_INVALID");
@@ -84,9 +124,11 @@ export function createNeonWorkflowFinancialQuoteService({
    const approvalExpiry=Date.parse(approval.expiresAt);
    if(!Number.isFinite(approvalExpiry)||approvalExpiry<=createdAt.getTime())throw fail("Provider budget approval has expired.","WORKFLOW_PROVIDER_BUDGET_APPROVAL_EXPIRED");
    earliestExpiry=Math.min(earliestExpiry,approvalExpiry);
+   const evidence=pricingEvidence(estimate.pricingEvidence);
+   if(evidence&&evidence.totalMinor*10_000!==lineMicros)throw fail("Provider rate-card evidence does not equal the approved quote amount.","WORKFLOW_FINANCIAL_QUOTE_EVIDENCE_MISMATCH");
    lines.push({
     nodeId,provider,model,currency:"USD",requestHash,approvalId:approval.approvalId,
-    reservedAmount:decimalAmount(lineMicros)
+    reservedAmount:decimalAmount(lineMicros),...(evidence?{pricingEvidence:evidence}:{})
    });
    if(lines.length>500)throw fail("Workflow quote exceeds 500 provider reservations.","WORKFLOW_FINANCIAL_QUOTE_TOO_LARGE");
   }
@@ -97,7 +139,7 @@ export function createNeonWorkflowFinancialQuoteService({
   const quoteSnapshot={
    version:1,runId,workflowId,ownerId,projectId,revision,snapshotHash:snapshotHash.toLowerCase(),
    currency:"USD",totalProviderAmount:decimalAmount(totalMicros),totalProviderAmountMicros:totalMicros,
-   reservedCredits,expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount})=>({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount}))
+   reservedCredits,expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount,pricingEvidence})=>({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount,...(pricingEvidence?{pricingEvidence}:{})}))
   };
   const quoteBase={snapshotHash:snapshotHash.toLowerCase(),currency:"USD",reservedCredits,expiresAt,quoteSnapshot};
   const quote=deepFreeze({...quoteBase,quoteHash:digest(quoteBase)});
