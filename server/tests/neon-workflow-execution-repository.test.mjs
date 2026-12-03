@@ -42,6 +42,27 @@ test("creates one durable Neon execution and validates the database receipt",asy
  assert.deepEqual(call.values,[runId,workflowId,id,projectId,2,hash,JSON.stringify(snapshot),JSON.stringify([{nodeId:"prompt",status:"pending"}]),JSON.stringify(quote),JSON.stringify([{...providerReservations[0],reservedAmount:"1.250000"}]),3]);
 });
 
+test("preserves verified provider rate-card evidence in the durable reservation JSON",async()=>{
+ let call;
+ const evidence={rateCardVersion:"2026-12-02.1",billingUnit:"video_second",sourceType:"provider_pricing",
+  verificationStatus:"source_linked",sourceReference:"Official pricing",sourceUrl:"https://dev.runway.com/pricing",
+  sourceCheckedAt:"2026-12-02T10:00:00.000Z",sourceFingerprint:"d".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,currency:"USD",
+  subtotalMinor:68,minimumGenerationMinor:80,totalMinor:80,
+  lines:[{dimension:"outputVideoSeconds",quantity:1,rateMinor:68,amountMinor:68}]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{
+  call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false,quote_hash:quote.quoteHash,credit_reservation_id:projectId,provider_reservation_count:1,available_credits:"400"}]};
+ }}});
+ await repository.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,
+  nodes:[{nodeId:"prompt"}],quote,providerReservations:[{...providerReservations[0],reservedAmount:"0.800000",pricingEvidence:evidence}]});
+ const stored=JSON.parse(call.values[9])[0];
+ assert.deepEqual(stored.pricingEvidence,evidence);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>{throw new Error("Invalid evidence must not reach the database.");}}});
+ await assert.rejects(invalid.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,
+  nodes:[{nodeId:"prompt"}],quote,providerReservations:[{...providerReservations[0],reservedAmount:"0.800000",
+   pricingEvidence:{...evidence,totalMinor:81}}]}),/does not reconcile/);
+});
+ 
 test("creation enforces UUIDs, hashes, bounded immutable snapshots and unique initial nodes",async()=>{
  let calls=0;const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
  const base={runId,workflowId,ownerId:id,revision:1,snapshotHash:hash,snapshot,nodes:[{nodeId:"n1"}],quote,providerReservations:[{...providerReservations[0],nodeId:"n1"}]};
