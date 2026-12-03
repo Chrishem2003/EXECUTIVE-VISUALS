@@ -170,7 +170,11 @@ test("Neon approved-shot resolver rejects foreign projects, non-processing appro
     job: { owner_id: jobId, project_id: projectId, job_type: "video.generate.shot" },
     input: { approvalId, shotIndex: 0 }
   }), error => error.code === "VIDEO_APPROVAL_SCOPE_INVALID");
-  await assert.rejects(resolve({
+  const validScope = createNeonApprovedShotInputResolver({ approvals: { async get() {
+    return { id: approvalId, ownerId: jobId, projectId, status: "processing",
+      currency: "USD", budgetCeilingMicros: 2000000, shots: [approvedShot] };
+  }}});
+  await assert.rejects(validScope({
     job: { owner_id: jobId, project_id: projectId, job_type: "video.generate.shot" },
     input: { approvalId, shotIndex: 1 }
   }), error => error.code === "VIDEO_APPROVAL_SCOPE_INVALID");
