@@ -41,6 +41,7 @@ function assertRestrictedCors(xml, expectedOrigin) {
   if (origins.length !== 1 || origins[0] !== expectedOrigin ||
       JSON.stringify(methods) !== JSON.stringify(expectedMethods) ||
       JSON.stringify(headers) !== JSON.stringify(expectedHeaders) ||
+      JSON.stringify(values(rule, "ExposeHeader").map(value => value.toLowerCase()).sort()) !== JSON.stringify(["etag"]) ||
       values(rule, "MaxAgeSeconds").length !== 1 || values(rule, "MaxAgeSeconds")[0] !== "300") {
     throw new Error("Neon bucket CORS did not persist the exact staging origin, methods, headers and preflight cache limit.");
   }
