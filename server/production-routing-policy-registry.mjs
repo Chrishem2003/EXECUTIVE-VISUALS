@@ -57,8 +57,8 @@ function ensureSchema(db){
   OLD.denied_routes_json IS NOT NEW.denied_routes_json OR OLD.budgets_json IS NOT NEW.budgets_json OR
   OLD.benchmark_scope_json IS NOT NEW.benchmark_scope_json OR OLD.notes IS NOT NEW.notes OR
   OLD.created_by IS NOT NEW.created_by OR OLD.created_at IS NOT NEW.created_at OR
-  (OLD.status='published' AND NEW.status NOT IN ('published','retired')) OR
-  (OLD.status='retired' AND NEW.status<>'retired') OR
+  (OLD.status='published' AND (NEW.status NOT IN ('published','retired') OR NEW.published_by IS NOT OLD.published_by OR NEW.published_at IS NOT OLD.published_at)) OR
+  (OLD.status='retired' AND (NEW.status<>'retired' OR NEW.published_by IS NOT OLD.published_by OR NEW.published_at IS NOT OLD.published_at)) OR
   (OLD.status='draft' AND NEW.status NOT IN ('draft','published','retired'))
  BEGIN SELECT RAISE(ABORT,'ROUTING_POLICY_IMMUTABLE'); END;
  CREATE TRIGGER IF NOT EXISTS production_routing_policy_events_no_update
@@ -245,7 +245,9 @@ export function verifyProductionRoutingPolicyEventChain(db,{ownerId,expectedHead
 }
 
 export function verifyProductionRoutingDecisionChain(db,{ownerId,expectedHead=null}={}){
- ensureSchema(db);const rows=db.prepare("SELECT * FROM production_routing_decisions WHERE owner_id=? ORDER BY sequence ASC").all(ownerId);
+ ensureSchema(db);const total=db.prepare("SELECT COUNT(*) AS count FROM production_routing_decisions WHERE owner_id=?").get(ownerId)?.count||0;
+ if(total>10000)fail("ROUTING_DECISION_CHAIN_LIMIT_EXCEEDED","Decision history exceeds the 10,000-record verification limit; use a checkpointed verifier.");
+ const rows=db.prepare("SELECT * FROM production_routing_decisions WHERE owner_id=? ORDER BY sequence ASC").all(ownerId);
  let previous=GENESIS,sequence=1,firstBroken=null;
  for(const row of rows){
   const record=JSON.parse(row.plan_json),envelope={decisionId:row.decision_id,ownerId:row.owner_id,actorId:row.actor_id,
