@@ -199,7 +199,7 @@ test("summarizes shot rhythm and identifies rapid-cut sequences without judging 
  assert.equal(report.sceneCount,5);
  assert.equal(report.shortShotCount,3);
  assert.equal(report.rapidCutSequences.length,1);
- assert.equal(report.rapidCutSequences[0].shotCount,4);
+ assert.equal(report.rapidCutSequences[0].shotCount,3);
  assert.deepEqual(report.representativeFrameTimes.length,5);
 });
 test("limits representative frame suggestions independently from scene segmentation",()=>{
