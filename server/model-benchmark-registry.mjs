@@ -183,6 +183,8 @@ export function submitModelBenchmarkScorecard(db,{ownerId,actorId,benchmarkId,ve
   const definition=db.prepare("SELECT status FROM model_benchmark_definitions WHERE owner_id=? AND benchmark_id=? AND version=? AND task_category=? AND task_type=?")
    .get(ownerId,fields.benchmarkId,fields.version,fields.taskCategory,fields.taskType);
   if(!definition||definition.status!=="published")fail("BENCHMARK_REGISTRY_DEFINITION_NOT_PUBLISHED","Scorecards require a published benchmark definition.");
+  if(payload.benchmark.rubricVersion!==definition.rubric_version)
+   fail("BENCHMARK_REGISTRY_RUBRIC_MISMATCH","Scorecard rubric version must exactly match the published benchmark definition.");
   const existing=db.prepare("SELECT * FROM model_benchmark_scorecards WHERE owner_id=? AND submitted_by=? AND idempotency_key=?").get(ownerId,actorId,key);
   if(existing){
    if(existing.payload_sha256!==createHash("sha256").update(digest).digest("hex"))fail("BENCHMARK_REGISTRY_IDEMPOTENCY_CONFLICT","Idempotency key was already used for different scorecard evidence.");
