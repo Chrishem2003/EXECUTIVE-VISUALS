@@ -116,12 +116,13 @@ test("verifies stored object size, media type and SHA-256 by streaming bytes", a
   const storage = createNeonObjectStorage({
     ...config,
     fetchImpl: async () => ({
-      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4", "x-amz-meta-owner-id":owner, "x-amz-meta-project-id":asset, "x-amz-meta-asset-id":asset, "x-amz-meta-expected-size":"12" }),
+      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4", "x-amz-meta-owner-id":owner, "x-amz-meta-project-id":asset, "x-amz-meta-asset-id":asset, "x-amz-meta-expected-size":String(bytes.length) }),
       body: (async function* () { yield bytes.subarray(0, 5); yield bytes.subarray(5); })()
     })
   });
   const receipt = await storage.verifyObject(path, {
-    expectedSize: bytes.length, expectedSha256: digest, contentType: "video/mp4"
+    expectedSize: bytes.length, expectedSha256: digest, contentType: "video/mp4",
+    expectedMetadata:{ownerId:owner,projectId:asset,assetId:asset,expectedSize:bytes.length}
   });
   assert.deepEqual(receipt, {
     bucket: "executive-visuals-media", path, size: bytes.length, sha256: digest, contentType: "video/mp4"
