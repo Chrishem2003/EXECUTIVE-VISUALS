@@ -60,6 +60,7 @@ function readCell(row:string[],columns:Map<Column,number>,key:Column):string {
   return index===undefined?"":String(row[index]??"").trim().replace(/\s+/g," ");
 }
 function readCount(value:string,label:string,line:number):number {
+  if(value.includes(",")&&!/^\d{1,3}(,\d{3})+$/.test(value))throw new Error("Row "+line+": "+label+" must use valid comma thousands separators.");
   const normalized=value.replace(/,/g,"");
   if(!/^\d+$/.test(normalized))throw new Error("Row "+line+": "+label+" must be a whole non-negative number.");
   const number=Number(normalized);
