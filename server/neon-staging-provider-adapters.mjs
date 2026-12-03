@@ -17,10 +17,10 @@ const MAX_FAL_PRIVATE_IMAGE_BYTES = 10 * 1024 * 1024;
 /**
  * Build the production-shaped Neon staging provider registry.
  *
- * FAL uses its exact-model billing ledger. Runway Model Router uses the
- * completed task's realized cost.credits receipt and durably records the
- * selected model in submission metadata. Both share the same owner-scoped
- * private source resolver and hardened output ingestion. Construction performs
+ * FAL uses its exact-model billing ledger. Luma Ray 3.2 uses settled account
+ * credits at an explicitly configured USD rate and durable provider-file
+ * mappings. Runway Model Router uses the completed task's realized cost.credits
+ * receipt. All providers share private output ingestion. Construction performs
  * no provider or storage requests.
  */
 export function createNeonStagingProviderAdapters({
