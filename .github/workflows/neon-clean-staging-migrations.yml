@@ -189,7 +189,7 @@ jobs:
           done
           exit 1
       - name: Create least-privilege login roles required by grants
-        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_owner NOLOGIN; CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN; GRANT executive_visuals_owner, executive_visuals_api_login, executive_visuals_worker_login TO neon_ci;"
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_owner NOLOGIN BYPASSRLS; CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN; GRANT executive_visuals_owner, executive_visuals_api_login, executive_visuals_worker_login TO neon_ci;"
       - name: Apply all numbered migrations from an empty database
         run: node scripts/apply-neon-postgres-migrations.mjs
       - name: Verify complete schema, migration ledger and tenant policies
