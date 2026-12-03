@@ -26,7 +26,8 @@ test("continues polling terminal Neon jobs until durable shot receipts are avail
     jobStatuses: [{ jobId: "job-1", status: "succeeded" }], shotReceipts: []
   };
   assert.equal(shouldPollCloudJobs(approval, true), true);
-  assert.equal(shouldPollCloudJobs({ ...approval, shotReceipts: [{ shotIndex: 0 }] }, true), false);
+  assert.equal(shouldPollCloudJobs({ ...approval, shotReceipts: [{ shotIndex: 0, status: "processing" }] }, true), true);
+  assert.equal(shouldPollCloudJobs({ ...approval, shotReceipts: [{ shotIndex: 0, status: "succeeded" }] }, true), false);
   assert.equal(shouldPollCloudJobs(approval, false), false);
 });
 
