@@ -188,7 +188,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon video worker composition requires explicitly configured private object storage with a readiness probe.");
     }
     const workerRuntime = { backend: "neon-postgres", branch: stagingBranchName,
-      queue, submissions, financials, approvals: videoApprovals?.approvals || null, customerCredits: financials };
+      queue, submissions, financials, customerCredits: financials };
     const videoWorker = workerRequested
       ? createNeonCloudVideoWorker({ runtime: workerRuntime, workerId, adapters: workerAdapters,
           authorizeJob: workerAuthorizeJob, quoteCustomerCredits, env })
@@ -263,8 +263,7 @@ export async function createNeonStagingRuntime({
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          Boolean(videoWorker && workerProcess && storage?.checkReadiness) && storageStatus?.ready === true &&
-          (!videoApprovals || approvalStatus?.ready === true),
+          Boolean(videoWorker && workerProcess && storage?.checkReadiness) && storageStatus?.ready === true,
         queue: queueStatus,
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
