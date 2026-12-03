@@ -79,6 +79,26 @@ test("Luma source-video edit and reframe quotes use operation-specific pricing a
  assert.equal(reframeQuote.estimatedCredits,estimateLumaRay32Cost({operation:"video_reframe",resolution:"540p",durationSeconds:10,pricingDate:"2026-11-15"}).credits);
  assert.equal(reframeQuote.billable,false);
 });
+test("resolves verified private edit source duration before quote without uploading to Luma",async()=>{
+ let resolved=0;
+ const adapter=createLumaWorkflowQuoteAdapter({
+  client:{prepareInput(input){return{model:"ray-3.2",type:"video_edit",video:{resolution:input.resolution}};}},
+  sourceMetadataResolver:async scope=>{
+   resolved++;
+   assert.deepEqual(scope,{ownerId,projectId,assetId});
+   return{sourceDurationSeconds:8,sourceFrameCount:192};
+  },
+  usdPerCredit:"0.003",now:()=>new Date("2026-11-15T12:00:00.000Z")
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"luma",model:"ray-3.2",operation:"edit",prompt:"Edit source",durationSeconds:10,
+  resolution:"720p",sourceVideoAssetId:assetId
+ },{job:{owner_id:ownerId,project_id:projectId}});
+ assert.equal(resolved,1);
+ const quote=await adapter.preflight(prepared);
+ assert.equal(quote.estimatedCredits,estimateLumaRay32Cost({operation:"video_edit",resolution:"720p",durationSeconds:10,pricingDate:"2026-11-15"}).credits);
+});
+
 test("Luma workflow quote rejects missing rates and invalid prepared requests",async()=>{
  assert.throws(()=>createLumaWorkflowQuoteAdapter({client:{prepareInput(){return{};}},usdPerCredit:""}),error=>error.code==="LUMA_BILLING_RATE_REQUIRED");
  const adapter=createLumaWorkflowQuoteAdapter({client:{prepareInput(){return{};}},usdPerCredit:"0.003"});
