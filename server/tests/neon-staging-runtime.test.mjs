@@ -74,11 +74,14 @@ test("does not report browser asset upload ready until the bucket CORS policy is
  const storage={endpoint:"https://private.example",bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
   async createSignedUploadUrl(){return"https://private.example/upload";},async createSignedUrl(){return"https://private.example/download";},
   async verifyObject(){return{};},async remove(){return true;}};
- const runtime=await createNeonStagingRuntime({env,pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const runtime=await createNeonStagingRuntime({env:{...env,
+  NEON_WORKFLOW_ASSET_CORS_VERIFIED:"true",
+  NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED:"true"},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.assetUploadConfigured,true);
  assert.equal(status.workflowExecution.assetUploadReady,false);
  assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED");
+ assert.equal(status.workflowExecution.assetAcceptance.reason,"WORKFLOW_ASSET_ACCEPTANCE_RECEIPT_MISSING");
  assert.equal(status.workflowExecution.assetDownloadReady,false);
  await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
   projectId:"223e4567-e89b-42d3-a456-426614174000",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12}),
