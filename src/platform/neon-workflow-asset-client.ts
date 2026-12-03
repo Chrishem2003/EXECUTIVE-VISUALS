@@ -10,6 +10,7 @@ export type NeonWorkflowUploadIntent={
 export type NeonWorkflowUploadResult={assetId:string;replayed:boolean;state:"ready"};
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SIGNED_UPLOAD_HEADERS=["content-type","if-none-match","x-amz-meta-owner-id","x-amz-meta-project-id","x-amz-meta-asset-id","x-amz-meta-expected-size"] as const;
 const fail=(code:string,message:string)=>Object.assign(new Error(message),{code});
 
 export function putSignedNeonObject(
@@ -67,8 +68,15 @@ export async function uploadNeonWorkflowFile({
   if(!intent||!UUID.test(String(intent.assetId||"")))
    throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid receipt.");
   assetId=intent.assetId;
-  if(typeof intent.uploadUrl!=="string"||!/^https:\/\//i.test(intent.uploadUrl)||!intent.headers||typeof intent.headers!=="object")
-   throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid receipt.");
+  if(typeof intent.uploadUrl!=="string"||!/^https:\/\//i.test(intent.uploadUrl)||!intent.headers||typeof intent.headers!=="object"||
+     Object.keys(intent.headers).length!==SIGNED_UPLOAD_HEADERS.length||
+     SIGNED_UPLOAD_HEADERS.some(name=>typeof intent.headers[name]!=="string"||intent.headers[name].length>2048)||
+     Object.keys(intent.headers).some(name=>!SIGNED_UPLOAD_HEADERS.includes(name as typeof SIGNED_UPLOAD_HEADERS[number]))||
+     intent.headers["content-type"]!==file.type.toLowerCase()||intent.headers["if-none-match"]!=="*"||
+     intent.headers["x-amz-meta-project-id"]!==projectId||intent.headers["x-amz-meta-asset-id"]!==assetId||
+     intent.headers["x-amz-meta-expected-size"]!==String(file.size)||
+     !UUID.test(intent.headers["x-amz-meta-owner-id"]))
+   throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned invalid signed headers or an invalid HTTPS URL.");
   if(signal.aborted)throw Object.assign(new Error("Upload cancelled."),{name:"AbortError"});
   const sha256=await sha256Blob(file,{signal});
   onProgress(0,file.size);
