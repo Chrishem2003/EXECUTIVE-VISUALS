@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../.github/workflows/neon-storage-roundtrip-acceptance.yml", import.meta.url), "utf8");
 const script = await readFile(new URL("./verify-neon-storage-roundtrip.mjs", import.meta.url), "utf8");
+const qualityWorkflow = await readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+
 
 test("live private-storage acceptance requires the exact typed confirmation and staging branch", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -41,4 +43,10 @@ test("acceptance does not run on push or pull requests and cannot target product
   assert.doesNotMatch(workflow, /^\s+(?:push|pull_request):/m);
   assert.doesNotMatch(workflow, /environment:\s*production/i);
   assert.doesNotMatch(workflow, /render\.com|render deploy|production.*database/i);
+});
+
+
+test("quality CI runs the complete Neon storage verification suite", () => {
+  assert.match(qualityWorkflow, /npm run verify:neon-storage/);
+  assert.doesNotMatch(qualityWorkflow, /npm run test:neon-storage-roundtrip/);
 });
