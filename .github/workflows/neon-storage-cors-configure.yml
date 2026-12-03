@@ -19,7 +19,7 @@ concurrency:
 jobs:
   configure-staging-cors:
     name: Restrict isolated staging bucket CORS
-    if: inputs.confirm_replace_bucket_cors == true && github.ref == 'refs/heads/fix/neon-workflow-download-audit-batch-260'
+    if: inputs.confirm_replace_bucket_cors == true && github.ref == 'refs/heads/test/batch-278-secdef-schema-privilege-gates'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: staging
