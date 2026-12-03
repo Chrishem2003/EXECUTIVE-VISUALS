@@ -17,6 +17,8 @@ import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflo
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
+import { createNeonWorkflowAssetMediaRepository } from "./neon-workflow-asset-media-repository.mjs";
+import { createNeonWorkflowAssetMediaWorker } from "./neon-workflow-asset-media-worker.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
@@ -58,7 +60,8 @@ export async function createNeonStagingRuntime({
   workflowAssetBrowserCorsVerified = env.NEON_WORKFLOW_ASSET_CORS_VERIFIED === "true",
   workflowAssetConditionalPutVerified = env.NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED === "true",
   workflowWorkerProcessOptions = {},
-  workflowAssetCleanupWorkerProcessOptions = {}
+  workflowAssetCleanupWorkerProcessOptions = {},
+  workflowAssetMediaWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -105,6 +108,32 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowAssetMediaRepository = createNeonWorkflowAssetMediaRepository({pool,assetsRepository:workflowAssets});
+    const workflowAssetMediaWorkerRequested = env.NEON_WORKFLOW_ASSET_MEDIA_WORKER_ENABLED === "true";
+    if(workflowAssetMediaWorkerRequested && expectedDatabaseRole !== "executive_visuals_worker_login") {
+      throw new Error("Neon workflow asset media worker requires the isolated worker database role.");
+    }
+    if(workflowAssetMediaWorkerRequested && !storage) {
+      throw new Error("Neon workflow asset media worker requires the private Neon object storage adapter.");
+    }
+    const workflowAssetMediaWorker = workflowAssetMediaWorkerRequested
+      ? createNeonWorkflowAssetMediaWorker({
+          workerId:workerId||undefined,repository:workflowAssetMediaRepository,storage,
+          ffmpeg:env.FFMPEG_PATH||"ffmpeg",ffprobe:env.FFPROBE_PATH||"ffprobe",
+          tempRoot:env.MEDIA_TEMP_DIR||undefined,
+          maxBytes:Number(env.NEON_WORKFLOW_ASSET_MEDIA_MAX_BYTES||250*1024*1024),
+          timeoutMs:Number(env.NEON_WORKFLOW_ASSET_MEDIA_TIMEOUT_MS||30*60*1000)
+        })
+      : null;
+    const workflowAssetMediaWorkerProcess = workflowAssetMediaWorker
+      ? createCloudVideoWorkerProcess({
+          idlePollMs:workflowAssetMediaWorkerProcessOptions.idlePollMs||1500,
+          activePollMs:workflowAssetMediaWorkerProcessOptions.activePollMs||250,
+          recoveryIntervalMs:workflowAssetMediaWorkerProcessOptions.recoveryIntervalMs||30000,
+          recoveryLimit:workflowAssetMediaWorkerProcessOptions.recoveryLimit||100,
+          worker:workflowAssetMediaWorker
+        })
+      : null;
     const workflowAssetCleanupWorker = expectedDatabaseRole === "executive_visuals_worker_login" && storage && typeof storage.remove === "function"
       ? createNeonWorkflowAssetCleanupWorker({repository:workflowAssets,storage})
       : null;
@@ -215,7 +244,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, workflowAssetMediaStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -223,7 +252,8 @@ export async function createNeonStagingRuntime({
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
-        workflowAssets.checkReadiness()
+        workflowAssets.checkReadiness(),
+        workflowAssetMediaRepository.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowBlockers = Object.freeze(workflowExecutionStatus.ready !== true
@@ -266,6 +296,10 @@ export async function createNeonStagingRuntime({
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
+          assetMediaApiReady: Boolean(workflowAssetMediaStatus.apiReady === true && workflowAssetStatus.ready === true && storageStatus?.ready === true),
+          assetMediaWorkerReady: Boolean(workflowAssetMediaWorker && workflowAssetMediaWorkerProcess && workflowAssetMediaStatus.workerReady === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true && storageStatus?.ready === true),
+          assetMediaWorkerConfigured: Boolean(workflowAssetMediaWorker),
+          assetMediaStatus: workflowAssetMediaStatus,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
           assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
@@ -287,6 +321,10 @@ export async function createNeonStagingRuntime({
           assets: workflowAssetStatus
         }),
         storage: storageStatus,
+        workflowAssetMediaWorker: Object.freeze({
+          configured:Boolean(workflowAssetMediaWorker),
+          ...(workflowAssetMediaWorkerProcess?.status()||{running:false,cycles:0,claimed:0,finished:0,recovered:0,failures:0,stopRequested:false,lastCycleAt:null,lastRecoveryAt:null,lastErrorCode:null})
+        }),
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -307,6 +345,8 @@ export async function createNeonStagingRuntime({
       workflowAssets,
       workflowAssetUploads,
       workflowAssetCleanupWorker,
+      workflowAssetMediaRepository,
+      workflowAssetMediaWorker,
       workflowQuoteService:resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
@@ -346,6 +386,19 @@ export async function createNeonStagingRuntime({
         if (!workflowAssetCleanupWorkerProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowAssetCleanupWorkerProcess.stop();
       },
+      async startWorkflowAssetMediaWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowAssetMediaWorker || !workflowAssetMediaWorkerProcess) throw new Error("Neon workflow asset media worker is not enabled for this isolated worker process.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.assetMediaWorkerReady !== true) {
+          throw new Error("Neon workflow asset media worker cannot start until media queue/publication RPCs, least-privilege worker grants, cleanup worker and private storage are ready.");
+        }
+        return workflowAssetMediaWorkerProcess.start();
+      },
+      async stopWorkflowAssetMediaWorker() {
+        if (!workflowAssetMediaWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowAssetMediaWorkerProcess.stop();
+      },
       async startWorkflowWorker() {
         if (closed) throw new Error("Neon staging runtime is closed.");
         if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
@@ -365,6 +418,7 @@ export async function createNeonStagingRuntime({
         if (workerProcess) await workerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
         if (workflowAssetCleanupWorkerProcess) await workflowAssetCleanupWorkerProcess.stop();
+        if (workflowAssetMediaWorkerProcess) await workflowAssetMediaWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
