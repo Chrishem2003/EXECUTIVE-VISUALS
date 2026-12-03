@@ -115,7 +115,7 @@ export function createFalCloudVideoAdapter({
         throw fail("FAL private input preparation returned an invalid payload.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
       }
       if (hasPrivateImageInput && (typeof prepared.referenceImageDataUrl !== "string" ||
-          !/^data:image\\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(prepared.referenceImageDataUrl))) {
+          !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(prepared.referenceImageDataUrl))) {
         throw fail("FAL private image resolver did not return a validated image data URL.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
       }
       return prepared;
