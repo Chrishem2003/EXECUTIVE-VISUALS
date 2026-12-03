@@ -1362,7 +1362,7 @@ async function runAction(action:HTMLElement){
  state.message="Saving timeline revision…";paint();
  try{await persist();if(type==="remove")state.message="Clip deleted. Other tracks and clip positions were left unchanged; Undo can restore it.";else if(type==="remove-track")state.message="Track removed from the timeline. Source assets remain in the asset library; Undo restores the track and clips.";else if(type==="move-track")state.message="Track order updated. Undo restores the previous lane order.";}catch(error){state.message=error instanceof Error?error.message:"Save failed.";state.status="offline";}paint();
 }
-document.addEventListener("submit",event=>{
+document.addEventListener("submit",async event=>{
  const form=event.target as HTMLFormElement;
  if(form.id==="tl-revision-impact-form"){
   event.preventDefault();
