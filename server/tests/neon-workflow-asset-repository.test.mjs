@@ -145,3 +145,34 @@ test("lists ready workflow assets only within the requested owner and project",a
  assert.match(call.sql,/list_workflow_assets_v1/);
  assert.deepEqual(call.values,[ownerId,projectId,20]);
 });
+
+test("claims orphan object cleanup with a fenced worker lease",async()=>{
+ const cleanupId="523e4567-e89b-42d3-a456-426614174000";
+ const attemptId="623e4567-e89b-42d3-a456-426614174000";
+ const objectPath=ownerId+"/"+projectId+"/"+assetId+"/attempt-"+attemptId+".mp4";
+ const calls=[];
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  calls.push({sql,values});return{rows:[{id:cleanupId,owner_id:ownerId,project_id:projectId,object_path:objectPath,lease_token:leaseToken,attempt:2}]};
+ }}});
+ const rows=await repository.claimObjectCleanup({workerId:"cleanup-worker",leaseSeconds:120,limit:10});
+ assert.deepEqual(rows,[{id:cleanupId,ownerId,projectId,objectPath,leaseToken,attempt:2}]);
+ assert.match(calls[0].sql,/claim_workflow_asset_object_cleanup_v1/);
+ assert.deepEqual(calls[0].values,["cleanup-worker",120,10]);
+});
+
+test("completes, retries and enqueues orphan object cleanup through worker-only RPCs",async()=>{
+ const cleanupId="523e4567-e89b-42d3-a456-426614174000";
+ const attemptId="623e4567-e89b-42d3-a456-426614174000";
+ const objectPath=ownerId+"/"+projectId+"/"+assetId+"/attempt-"+attemptId+".mp4";
+ const calls=[];
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  calls.push({sql,values});return{rows:[{completed:true,retried:true,queued:true}]};
+ }}});
+ assert.equal(await repository.completeObjectCleanup({id:cleanupId,workerId:"cleanup-worker",leaseToken}),true);
+ assert.equal(await repository.retryObjectCleanup({id:cleanupId,workerId:"cleanup-worker",leaseToken,errorCode:"storage timeout"}),true);
+ assert.equal(await repository.enqueueObjectCleanup({ownerId,projectId,objectPath,reasonCode:"stale attempt"}),true);
+ assert.match(calls[0].sql,/complete_workflow_asset_object_cleanup_v1/);
+ assert.match(calls[1].sql,/retry_workflow_asset_object_cleanup_v1/);
+ assert.deepEqual(calls[1].values,[cleanupId,"cleanup-worker",leaseToken,"STORAGETIMEOUT"]);
+ assert.match(calls[2].sql,/enqueue_workflow_asset_object_cleanup_v1/);
+});
