@@ -288,7 +288,7 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
      limitBytes:snapshot.maxOwnerBytes,remainingBytes:snapshot.remainingOwnerBytes
     }});
    }
-   const finishingPlanMatch=path.match(/^\\/api\\/cloud\\/assets\\/([0-9a-f-]+)\\/finishing-plan$/i);
+   const finishingPlanMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)\/finishing-plan$/i);
    if(finishingPlanMatch&&method==="POST"){
     const assetId=finishingPlanMatch[1],projectId=String(body.projectId||"");
     if(!safeId(assetId)||!safeId(projectId))return response(400,{error:{code:"VIDEO_FINISHING_SOURCE_SCOPE_INVALID",message:"A valid project and source asset are required."}});
