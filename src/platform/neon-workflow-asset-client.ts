@@ -11,7 +11,53 @@ export type NeonWorkflowUploadResult={assetId:string;replayed:boolean;state:"rea
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SIGNED_UPLOAD_HEADERS=["content-type","if-none-match","x-amz-meta-owner-id","x-amz-meta-project-id","x-amz-meta-asset-id","x-amz-meta-expected-size"] as const;
+const EXPECTED_SIGNED_HEADER_NAMES=[...SIGNED_UPLOAD_HEADERS,"host"].sort().join(";");
+const STORAGE_HOST=/^[a-z0-9-]+\\.storage\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.aws\\.neon\\.tech$/i;
+const STORAGE_BUCKET="executive-visuals-media";
 const fail=(code:string,message:string)=>Object.assign(new Error(message),{code});
+
+export function validateNeonSignedUploadUrl(
+ url:string,headers:Record<string,string>,{projectId,assetId,now=Date.now(),expiresAt}:{projectId:string;assetId:string;now?:number;expiresAt?:string} 
+):number{
+ const invalid=()=>{throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned an invalid or expired Neon signed URL.");};
+ let parsed:URL;
+ try{parsed=new URL(url);}catch{invalid();}
+ if(parsed!.protocol!=="https:"||parsed!.username||parsed!.password||parsed!.hash||parsed!.port||
+    !STORAGE_HOST.test(parsed!.hostname)||!Number.isFinite(now))invalid();
+ const parts=parsed!.pathname.split("/").slice(1);
+ let decoded:string[];
+ try{decoded=parts.map(part=>decodeURIComponent(part));}catch{invalid();}
+ if(decoded!.length!==5||decoded![0]!==STORAGE_BUCKET||
+    decoded![1]!==headers["x-amz-meta-owner-id"]||decoded![2]!==projectId||
+    decoded![3]!==assetId||!UUID.test(decoded![1])||!UUID.test(decoded![2])||
+    !UUID.test(decoded![3])||!/^[A-Za-z0-9._-]{1,180}$/.test(decoded![4])||
+    decoded![4]==="."||decoded![4]==="..")invalid();
+ const required=["X-Amz-Algorithm","X-Amz-Credential","X-Amz-Date","X-Amz-Expires","X-Amz-SignedHeaders","X-Amz-Signature"];
+ const keys=[...parsed!.searchParams.keys()];
+ if(keys.length!==required.length||required.some(name=>parsed!.searchParams.getAll(name).length!==1)||
+    keys.some(name=>!required.includes(name)))invalid();
+ const algorithm=parsed!.searchParams.get("X-Amz-Algorithm");
+ const credential=parsed!.searchParams.get("X-Amz-Credential")||"";
+ const date=parsed!.searchParams.get("X-Amz-Date")||"";
+ const expiryText=parsed!.searchParams.get("X-Amz-Expires")||"";
+ const signedHeaders=parsed!.searchParams.get("X-Amz-SignedHeaders");
+ const signature=parsed!.searchParams.get("X-Amz-Signature")||"";
+ const credentialMatch=credential.match(/^([A-Za-z0-9_-]{8,256})\\/(\\d{8})\\/([a-z0-9]+(?:-[a-z0-9]+){2,3})\\/s3\\/aws4_request$/);
+ if(algorithm!=="AWS4-HMAC-SHA256"||!credentialMatch||
+    !/^\\d{8}T\\d{6}Z$/.test(date)||credentialMatch[2]!==date.slice(0,8)||
+    !/^(?:[3-8]\\d|900)$/.test(expiryText)||signedHeaders!==EXPECTED_SIGNED_HEADER_NAMES||
+    !/^[a-f0-9]{64}$/i.test(signature))invalid();
+ const issuedAt=Date.parse(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)+"T"+
+    date.slice(9,11)+":"+date.slice(11,13)+":"+date.slice(13,15)+"Z");
+ const expiresAtMs=issuedAt+Number(expiryText)*1000;
+ if(!Number.isFinite(issuedAt)||issuedAt>now+5*60*1000||expiresAtMs-now<15*1000)invalid();
+ if(expiresAt!==undefined){
+  const reservationExpiry=Date.parse(expiresAt);
+  if(!Number.isFinite(reservationExpiry)||reservationExpiry-now<15*1000||
+     reservationExpiry>expiresAtMs+60*1000)invalid();
+ }
+ return expiresAtMs;
+}
 
 export function putSignedNeonObject(
  url:string,headers:Record<string,string>,file:Blob,signal:AbortSignal,
@@ -77,6 +123,7 @@ export async function uploadNeonWorkflowFile({
      intent.headers["x-amz-meta-expected-size"]!==String(file.size)||
      !UUID.test(intent.headers["x-amz-meta-owner-id"]))
    throw fail("WORKFLOW_ASSET_UPLOAD_INTENT_INVALID","The private upload reservation returned invalid signed headers or an invalid HTTPS URL.");
+  validateNeonSignedUploadUrl(intent.uploadUrl,intent.headers,{projectId,assetId,expiresAt:intent.expiresAt});
   if(signal.aborted)throw Object.assign(new Error("Upload cancelled."),{name:"AbortError"});
   const sha256=await sha256Blob(file,{signal});
   onProgress(0,file.size);
