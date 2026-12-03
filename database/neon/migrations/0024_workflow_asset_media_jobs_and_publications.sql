@@ -80,6 +80,21 @@ CREATE INDEX IF NOT EXISTS workflow_asset_object_cleanup_claim_idx
   ON executive_visuals.workflow_asset_object_cleanup(state,created_at)
   WHERE state IN ('pending','retry','leased');
 
+CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_asset_v1(
+  p_asset_id uuid,p_owner_id uuid,p_project_id uuid
+) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+  SELECT jsonb_build_object(
+    'id',a.id,'ownerId',a.owner_id,'projectId',a.project_id,'objectPath',a.object_path,
+    'mediaType',a.media_type,'byteSize',a.byte_size,'sha256',a.sha256,'originalName',a.original_name,
+    'metadata',a.metadata,'state',a.state,'createdAt',a.created_at,'derivativeOf',a.derivative_of
+  )
+  FROM executive_visuals.workflow_assets a
+  WHERE a.id=p_asset_id AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.state='ready' AND a.deleted_at IS NULL;
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals.enqueue_workflow_asset_media_job_v1(
   p_job_id uuid,p_owner_id uuid,p_project_id uuid,p_source_asset_id uuid,
   p_job_type text,p_input jsonb,p_idempotency_key text
@@ -244,7 +259,8 @@ BEGIN
       error_message=CASE WHEN p_status='failed' THEN left(coalesce(p_error_message,'Media processing failed.'),500) ELSE NULL END,
       lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,completed_at=clock_timestamp(),updated_at=clock_timestamp()
   WHERE id=p_job_id AND state='leased' AND lease_owner=p_worker_id AND lease_token=p_lease_token
-    AND lease_expires_at>clock_timestamp();
+    AND lease_expires_at>clock_timestamp()
+    AND (p_status<>'succeeded' OR cancel_requested_at IS NULL);
   GET DIAGNOSTICS v_count=ROW_COUNT;
   RETURN v_count=1;
 END;
@@ -391,6 +407,8 @@ $function$;
 REVOKE ALL ON executive_visuals.workflow_asset_media_jobs FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON executive_visuals.workflow_asset_media_publications FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON executive_visuals.workflow_asset_object_cleanup FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_asset_v1(uuid,uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_asset_v1(uuid,uuid,uuid) TO executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.enqueue_workflow_asset_media_job_v1(uuid,uuid,uuid,uuid,text,jsonb,text) FROM PUBLIC,executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.list_workflow_asset_media_jobs_v1(uuid,uuid,integer) FROM PUBLIC,executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.list_workflow_asset_media_jobs_v1(uuid,uuid,integer) TO executive_visuals_api_login;
