@@ -154,16 +154,25 @@ test("Luma edit keyframe assets resolve to worker-owned provider file references
  assert.deepEqual(resolved.editKeyframes,[{file_id:fileId}]);
  assert.deepEqual(resolved.editKeyframeIndexes,[0]);
 });
-test("Luma edit keyframes use the probed source frame grid, including sources longer than generation output tiers",async()=>{
- const f=fixture({sourceDurationSeconds:18,sourceFrameCount:432});
+test("Luma edit keyframes use the probed source frame grid and require a quote tier that covers source duration",async()=>{
+ const f=fixture({sourceDurationSeconds:8,sourceFrameCount:192});
  const resolved=await f.service.resolveInput({
-  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:10,resolution:"720p",
   sourceVideoAssetId:assetId,rightsConfirmed:true,
-  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[300]
+  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[150]
  },{job:{owner_id:ownerId,project_id:projectId}});
- assert.equal(resolved.sourceDurationSeconds,18);
- assert.equal(resolved.sourceFrameCount,432);
- assert.deepEqual(resolved.editKeyframeIndexes,[300]);
+ assert.equal(resolved.sourceDurationSeconds,8);
+ assert.equal(resolved.sourceFrameCount,192);
+ assert.deepEqual(resolved.editKeyframeIndexes,[150]);
+});
+test("Luma edit sources above the published 10-second quote ceiling are rejected before provider uploads",async()=>{
+ const f=fixture({sourceDurationSeconds:18,sourceFrameCount:432});
+ await assert.rejects(f.service.resolveInput({
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:10,resolution:"720p",
+  sourceVideoAssetId:assetId,rightsConfirmed:true
+ },{job:{owner_id:ownerId,project_id:projectId}}),error=>error.code==="LUMA_EDIT_DURATION_QUOTE_MISMATCH");
+ assert.equal(f.calls.create,0);
+ assert.equal(f.calls.upload,0);
 });
 test("Luma edit sources longer than the provider's 18-second limit are rejected before provider uploads",async()=>{
  const f=fixture({sourceDurationSeconds:18.01,sourceFrameCount:433});
@@ -175,11 +184,11 @@ test("Luma edit sources longer than the provider's 18-second limit are rejected 
  assert.equal(f.calls.upload,0);
 });
 test("Luma edit keyframe indexes outside the probed source frame count are rejected before provider uploads",async()=>{
- const f=fixture({sourceDurationSeconds:18,sourceFrameCount:432});
+ const f=fixture({sourceDurationSeconds:8,sourceFrameCount:192});
  await assert.rejects(f.service.resolveInput({
-  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:10,resolution:"720p",
   sourceVideoAssetId:assetId,rightsConfirmed:true,
-  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[432]
+  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[192]
  },{job:{owner_id:ownerId,project_id:projectId}}),error=>error.code==="LUMA_FILE_INPUT_INVALID");
  assert.equal(f.calls.create,0);
 });
