@@ -30,7 +30,7 @@ function fixture({resolveProviderEvidence=null,creditsForUsd=async({amountMicros
  });
  return{resolver,calls};
 }
-const base={run:{id:runId,ownerId:owner,projectId},job:{id:jobId,owner_id:owner},financialContext:context(),
+const base={run:{id:runId,ownerId:owner,projectId:project},job:{id:jobId,owner_id:owner},financialContext:context(),
  outputs:{video:{providerTaskId:"task-123"}},checkpoints:[],status:"completed",output:{video:{ok:true}}};
 
 test("reconciles one independently verified provider receipt against its immutable reservation",async()=>{
