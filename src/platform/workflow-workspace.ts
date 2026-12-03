@@ -466,7 +466,7 @@ document.addEventListener("submit",event=>{
   const routerReferenceImageIds=data.getAll("routerReferenceImagePicker").map(value=>String(value).trim()).filter(Boolean);
   const routerReferenceVideoAssetId=String(data.get("routerReferenceVideoPicker")||"").trim();
   const routerReferenceAudioAssetId=String(data.get("routerReferenceAudioPicker")||"").trim();
-  const routerAudioMode=String(data.get("routerAudioMode")||"provider_default");
+  const routerAudioMode=String(data.get("routerAudioMode")||"provider_default") as "provider_default"|"reference";
 
  if(luma){
    delete config.referenceImageAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;delete config.audioMode;
