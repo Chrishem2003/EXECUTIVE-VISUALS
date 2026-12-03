@@ -160,7 +160,8 @@
     "migrate:neon-postgres": "node scripts/apply-neon-postgres-migrations.mjs",
     "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs",
     "verify:neon-workflow-asset-client": "node --experimental-strip-types --test src/platform/neon-workflow-asset-client.test.ts",
-    "test:revision-impact-graph": "node --experimental-strip-types --test src/core/revision-impact-graph.test.ts"
+    "test:revision-impact-graph": "node --experimental-strip-types --test src/core/revision-impact-graph.test.ts",
+    "verify:cloud-timeline-revision-impact": "node --test server/tests/cloud-timeline-api.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
