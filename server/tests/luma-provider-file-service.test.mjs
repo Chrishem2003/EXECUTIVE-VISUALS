@@ -11,7 +11,7 @@ const bytes=new Uint8Array([1,2,3,4]);
 const sha256=createHash("sha256").update(bytes).digest("hex");
 const asset={id:assetId,ownerId,projectId,name:"source.mp4",mediaType:"video/mp4",size:bytes.byteLength,sha256,objectPath:ownerId+"/"+projectId+"/"+assetId+"/original.mp4",storageBucket:"executive-visuals-media"};
 
-function fixture({attemptState="PREPARED",remoteState="ready",assetOwner=ownerId,authorized=true,checksum=sha256,assetSize=bytes.byteLength}={}){
+function fixture({attemptState="PREPARED",remoteState="ready",assetOwner=ownerId,authorized=true,checksum=sha256,assetSize=bytes.byteLength,sourceDurationSeconds=5,sourceFrameCount=121}={}){
  const calls={create:0,upload:0,complete:0,get:0,delete:0,lookups:[]};
  const state={attempt:{id:"523e4567-e89b-42d3-a456-426614174000",attempt_key:"a".repeat(64),asset_id:assetId,owner_id:ownerId,project_id:projectId,purpose:"input",mime_type:"video/mp4",byte_size:4,sha256,state:attemptState,provider_file_id:attemptState==="PREPARED"?null:fileId,upload_expires_at:"2026-11-16T12:00:00.000Z",upload_completed_at:null,last_error_code:null},file:null};
  const assets={
@@ -35,7 +35,7 @@ function fixture({attemptState="PREPARED",remoteState="ready",assetOwner=ownerId
   async deleteFile(){calls.delete++;return{fileId,deleted:true};}
  };
  const fetchImpl=async()=>({ok:true,status:200,headers:{get:name=>name==="content-length"?String(bytes.byteLength):"video/mp4"},body:{getReader(){let sent=false;return{async read(){if(sent)return{done:true};sent=true;return{done:false,value:bytes};},async cancel(){},releaseLock(){}};}}});
- const service=createLumaProviderFileService({assets,adapter,repository,fetchImpl,supabaseUrl:"https://storage.example",now:()=>Date.parse("2026-11-15T12:00:00.000Z")});
+ const service=createLumaProviderFileService({assets,adapter,repository,fetchImpl,supabaseUrl:"https://storage.example",probeVideoSourceBytes:async()=>({durationSeconds:sourceDurationSeconds,frameCount:sourceFrameCount}),now:()=>Date.parse("2026-11-15T12:00:00.000Z")});
  return{service,calls,state,adapter,repository,assets};
 }
 
@@ -154,12 +154,23 @@ test("Luma edit keyframe assets resolve to worker-owned provider file references
  assert.deepEqual(resolved.editKeyframes,[{file_id:fileId}]);
  assert.deepEqual(resolved.editKeyframeIndexes,[0]);
 });
-test("Luma edit keyframe indexes are rejected before provider uploads when missing or unordered",async()=>{
- const f=fixture();
+test("Luma edit keyframes use the probed source frame grid, including sources longer than generation output tiers",async()=>{
+ const f=fixture({sourceDurationSeconds:18,sourceFrameCount:432});
+ const resolved=await f.service.resolveInput({
+  provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
+  sourceVideoAssetId:assetId,rightsConfirmed:true,
+  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[300]
+ },{job:{owner_id:ownerId,project_id:projectId}});
+ assert.equal(resolved.sourceDurationSeconds,18);
+ assert.equal(resolved.sourceFrameCount,432);
+ assert.deepEqual(resolved.editKeyframeIndexes,[300]);
+});
+test("Luma edit keyframe indexes outside the probed source frame count are rejected before provider uploads",async()=>{
+ const f=fixture({sourceDurationSeconds:18,sourceFrameCount:432});
  await assert.rejects(f.service.resolveInput({
   provider:"luma",model:"ray-3.2",operation:"edit",durationSeconds:5,resolution:"720p",
   sourceVideoAssetId:assetId,rightsConfirmed:true,
-  editKeyframeAssetIds:[assetId,"623e4567-e89b-42d3-a456-426614174000"],editKeyframeIndexes:[24,0]
+  editKeyframeAssetIds:[assetId],editKeyframeIndexes:[432]
  },{job:{owner_id:ownerId,project_id:projectId}}),error=>error.code==="LUMA_FILE_INPUT_INVALID");
  assert.equal(f.calls.create,0);
 });
