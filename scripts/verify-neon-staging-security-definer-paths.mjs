@@ -38,16 +38,23 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         ) AS runtime_elevated_role_count,
         (SELECT count(DISTINCT memberships.runtime_role_oid)::integer
           FROM role_memberships memberships
+          WHERE memberships.member_role_oid <> memberships.runtime_role_oid
+            AND (memberships.can_inherit OR memberships.can_set)
+            AND memberships.member_role_oid = (
+              SELECT oid FROM pg_roles WHERE rolname = 'executive_visuals_owner'
+            )
+        ) AS runtime_owner_membership_count,
+        (SELECT count(DISTINCT memberships.runtime_role_oid)::integer
+          FROM role_memberships memberships
           JOIN pg_roles inherited ON inherited.oid = memberships.member_role_oid
-          WHERE (memberships.can_inherit OR memberships.can_set)
+          WHERE memberships.can_set
             AND (
-              inherited.rolname = 'executive_visuals_owner'
-              OR inherited.rolsuper
+              inherited.rolsuper
               OR inherited.rolbypassrls
               OR inherited.rolcreatedb
               OR inherited.rolcreaterole
             )
-        ) AS runtime_elevated_membership_count,
+        ) AS runtime_elevated_attribute_membership_count,
         (SELECT count(*)::integer FROM privileged p
           WHERE NOT EXISTS (
             SELECT 1
@@ -83,7 +90,8 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
       routinesPresent: Number(row.routine_count) > 0,
       runtimeLoginsPresent: Number(row.runtime_login_count) === 2,
       runtimeRolesLeastPrivilege: Number(row.runtime_elevated_role_count) === 0,
-      noElevatedRoleMembership: Number(row.runtime_elevated_membership_count) === 0,
+      noRuntimeOwnerMembership: Number(row.runtime_owner_membership_count) === 0,
+      noSettableElevatedRoleMembership: Number(row.runtime_elevated_attribute_membership_count) === 0,
       safeSearchPaths: Number(row.unsafe_search_path_count) === 0,
       noPublicExecute: Number(row.public_execute_count) === 0,
       expectedOwner: Number(row.unexpected_owner_count) === 0,
