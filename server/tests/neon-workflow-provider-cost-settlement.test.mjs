@@ -21,11 +21,11 @@ function context({reservations=[reservation()],reservedCredits=300}={}){
 function fixture({resolveProviderEvidence=null,creditsForUsd=async({amountMicros})=>Math.ceil(amountMicros/10000)}={}){
  const calls=[];
  const resolver=createNeonWorkflowProviderCostSettlementResolver({
-  resolveProviderEvidence:resolveProviderEvidence||async({reservation:line,quoteLine})=>{
+  resolveProviderEvidence:resolveProviderEvidence||(async({reservation:line,quoteLine})=>{
    calls.push({line,quoteLine});
    return {actualAmount:"1.250000",evidenceType:"provider_task_receipt",
     evidenceReference:"provider://runway/tasks/task-123",evidenceId:"receipt-123",providerTaskId:"task-123"};
-  },
+  }),
   creditsForUsd
  });
  return{resolver,calls};
