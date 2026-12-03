@@ -63,10 +63,16 @@ test("rejects a runtime whose branch identity does not match staging",async()=>{
   assert.equal(runtime.state.closed,true);
 });
 
-test("forwards isolated worker, authorization and storage dependencies without allowing credit-policy override",async()=>{
+test("forwards isolated worker, workflow quote, authorization and audit dependencies without allowing credit-policy override",async()=>{
   const runtime=readyRuntime();
   const workerAdapters=[{provider:"test",model:"test-model"}];
   const authorizeJob=async()=>true;
+  const workflowQuoteService=async()=>({quote:{},providerReservations:[]});
+  const authorizationCalls=[];
+  const authorizeProjectWrite=async input=>{authorizationCalls.push(["write",input]);return true;};
+  const authorizeProjectRead=async input=>{authorizationCalls.push(["read",input]);return true;};
+  const authorizeProjectApproval=async input=>{authorizationCalls.push(["approval",input]);return true;};
+  const audit=async()=>{};
   const storageOptions={endpoint:"https://storage.example.test"};
   let received;
   const createRuntime=async(args)=>{
@@ -75,13 +81,20 @@ test("forwards isolated worker, authorization and storage dependencies without a
   };
   const result=await createNeonStagingApprovalDispatch({
     env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,createRuntime,
-    runtimeOptions:{includeStorage:true,storageOptions,workerAdapters,workerAuthorizeJob:authorizeJob,workerId:"neon-staging-worker"}
+    authorizeProjectWrite,authorizeProjectRead,authorizeProjectApproval,audit,
+    runtimeOptions:{includeStorage:true,storageOptions,workerAdapters,workerAuthorizeJob:authorizeJob,workerId:"neon-staging-worker",workflowQuoteService}
   });
   assert.equal(received.includeStorage,true);
   assert.equal(received.storageOptions,storageOptions);
   assert.equal(received.workerAdapters,workerAdapters);
   assert.equal(received.workerAuthorizeJob,authorizeJob);
   assert.equal(received.workerId,"neon-staging-worker");
+  assert.equal(received.workflowQuoteService,workflowQuoteService);
+  assert.equal(received.workflowAudit,audit);
+  assert.equal(await received.workflowAuthorizeProjectWrite({actorId:"actor",projectId:"project"}),true);
+  assert.equal(await received.workflowAuthorizeProjectRead({actorId:"actor",projectId:"project"}),true);
+  assert.equal(await received.workflowAuthorizeProjectApproval({actorId:"actor",projectId:"project"}),true);
+  assert.deepEqual(authorizationCalls,[["write",{ownerId:"actor",projectId:"project"}],["read",{actorId:"actor",projectId:"project"}],["approval",{actorId:"actor",projectId:"project"}]]);
   assert.equal(typeof received.quoteCustomerCredits,"function");
   await result.close();
 });
