@@ -29,6 +29,8 @@ test("approval parent state aggregates shot outcomes and read RPC exposes output
   const sql = await readFile(migrationPath, "utf8");
   assert.match(sql, /when v_succeeded=v_total then 'completed'/);
   assert.match(sql, /when v_succeeded\+v_partial>0 then 'partial'/);
+  assert.match(sql, /prevent_video_approval_status_regression_v1/);
+  assert.match(sql, /old\.status in \('completed','partial','failed','cancelled'\)/);
   assert.match(sql, /'output_asset_ids',s\.output_asset_ids/);
   assert.match(sql, /'storyboard_shot_id',s\.storyboard_shot_id/);
   assert.match(sql, /'provider_task_id',s\.provider_task_id/);
