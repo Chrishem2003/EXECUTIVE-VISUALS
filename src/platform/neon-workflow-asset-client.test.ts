@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {uploadNeonWorkflowFile} from "./neon-workflow-asset-client.ts";
+import {putSignedNeonObject,uploadNeonWorkflowFile} from "./neon-workflow-asset-client.ts";
 
 const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
@@ -76,4 +76,31 @@ test("cancels a reservation when signed metadata headers do not bind the request
  await assert.rejects(uploadNeonWorkflowFile({file,projectId,signal:new AbortController().signal,request,
   putObject:async()=>{throw new Error("must not upload");}}),error=>(error as {code?:string}).code==="WORKFLOW_ASSET_UPLOAD_INTENT_INVALID");
  assert.deepEqual(calls,["/api/cloud/workflow-assets/uploads","/api/cloud/workflow-assets/"+assetId+"/cancel"]);
+});
+
+test("uses the exact signed PUT headers without forwarding browser credentials",async()=>{
+ let instance:FakeUploadXhr|undefined;
+ class FakeUploadXhr{
+  upload:{onprogress:((event:ProgressEvent)=>void)|null}={onprogress:null};
+  onload:(()=>void)|null=null;onerror:(()=>void)|null=null;onabort:(()=>void)|null=null;
+  status=204;withCredentials=true;method="";url="";body:unknown=null;
+  headers:Record<string,string>={};
+  constructor(){instance=this;}
+  open(method:string,url:string){this.method=method;this.url=url;}
+  setRequestHeader(name:string,value:string){this.headers[name]=value;}
+  send(body:unknown){this.body=body;this.upload.onprogress?.({lengthComputable:true,loaded:file.size,total:file.size} as ProgressEvent);this.onload?.();}
+  abort(){this.onabort?.();}
+ }
+ const previous=globalThis.XMLHttpRequest;
+ globalThis.XMLHttpRequest=FakeUploadXhr as unknown as typeof XMLHttpRequest;
+ const progress:number[]=[];
+ try{
+  await putSignedNeonObject(intent.uploadUrl,{...intent.headers,"x-amz-meta-asset-id":assetId},file,new AbortController().signal,
+   (uploaded,total)=>progress.push(Math.round(uploaded/total*100)));
+ }finally{globalThis.XMLHttpRequest=previous;}
+ assert.ok(instance);
+ assert.equal(instance.method,"PUT");assert.equal(instance.url,intent.uploadUrl);
+ assert.equal(instance.withCredentials,false);assert.equal(instance.body,file);
+ assert.deepEqual(instance.headers,{...intent.headers,"x-amz-meta-asset-id":assetId});
+ assert.deepEqual(progress,[100]);
 });
