@@ -87,8 +87,11 @@ async function adoptLegacyMigrationLedger({ client, files, migrationSources, log
   return adopted;
 }
 
-export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {} }) {
+export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRATIONS_DIR, logger = () => {}, maxVersion = null }) {
   if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
+  if (maxVersion !== null && (!Number.isInteger(maxVersion) || maxVersion < 1)) {
+    throw new Error("maxVersion must be a positive integer when supplied.");
+  }
   const files = (await readdir(migrationsDir))
     .map(name => ({ name, version: migrationVersion(name) }))
     .filter(item => item.version !== null)
@@ -127,6 +130,7 @@ export async function applyNeonMigrations({ pool, migrationsDir = DEFAULT_MIGRAT
 
     const applied = [];
     for (const file of files) {
+      if (maxVersion !== null && file.version > maxVersion) continue;
       const { source, checksum } = migrationSources.get(file.name);
       const existing = await client.query(
         "select filename, checksum_sha256 from executive_visuals_meta.schema_migrations where version=$1",
@@ -183,8 +187,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       assertDirectConnection(connectionString);
       const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
       try {
+        const rawMaxVersion = process.env.NEON_MIGRATION_MAX_VERSION;
+        const maxVersion = rawMaxVersion === undefined || rawMaxVersion === "" ? null : Number(rawMaxVersion);
+        if (maxVersion !== null && (!Number.isInteger(maxVersion) || maxVersion < 1)) {
+          throw new Error("NEON_MIGRATION_MAX_VERSION must be a positive integer.");
+        }
         const results = await applyNeonMigrations({
           pool,
+          maxVersion,
           logger: message => process.stdout.write(message + "\n")
         });
         process.stdout.write(JSON.stringify({ migrationCount: results.length, applied: results.filter(x => x.status === "applied").length }) + "\n");
