@@ -5,6 +5,7 @@ DECLARE
   v_cancelled uuid := '623e4567-e89b-42d3-a456-426614174000';
   v_expired uuid := '723e4567-e89b-42d3-a456-426614174000';
   v_exhausted uuid := 'a23e4567-e89b-42d3-a456-426614174000';
+  v_protected uuid := 'b23e4567-e89b-42d3-a456-426614174000';
   v_worker uuid := '823e4567-e89b-42d3-a456-426614174000';
   v_worker2 uuid := '923e4567-e89b-42d3-a456-426614174000';
   v_path text;
@@ -67,6 +68,17 @@ BEGIN
   END IF;
   SELECT executive_visuals.complete_workflow_asset_upload_cleanup_v1(v_expired,v_worker,v_receipt.lease_token) INTO v_result;
   IF NOT v_result THEN RAISE EXCEPTION 'expired upload cleanup could not complete'; END IF;
+
+  v_path := v_owner::text || '/' || v_project::text || '/' || v_protected::text || '/protected.mp4';
+  PERFORM * FROM executive_visuals.reserve_workflow_asset_upload_v1(
+    v_protected,v_owner,v_project,v_path,'video/mp4',12,'protected.mp4','{}'::jsonb,300
+  );
+  PERFORM * FROM executive_visuals.cancel_workflow_asset_upload_v1(v_protected,v_owner,v_project);
+  INSERT INTO executive_visuals.workflow_assets(id,owner_id,project_id,object_path,media_type,byte_size,sha256,original_name,metadata,state)
+  VALUES(v_protected,v_owner,v_project,v_path,'video/mp4',12,repeat('c',64),'protected.mp4','{}'::jsonb,'ready');
+  SELECT count(*) INTO v_count FROM executive_visuals.claim_workflow_asset_upload_cleanup_v1(v_worker,90,10)
+    WHERE asset_id=v_protected;
+  IF v_count<>0 THEN RAISE EXCEPTION 'registered asset was unexpectedly claimed for cleanup'; END IF;
 
   v_path := v_owner::text || '/' || v_project::text || '/' || v_exhausted::text || '/exhausted.mp4';
   PERFORM * FROM executive_visuals.reserve_workflow_asset_upload_v1(
