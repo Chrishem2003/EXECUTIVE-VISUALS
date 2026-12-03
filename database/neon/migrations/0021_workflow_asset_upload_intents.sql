@@ -106,7 +106,11 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_RESERVATION_MISMATCH' USING ERRCODE='23514';
   END IF;
   IF v_intent.state='completed' THEN
-    IF v_intent.expected_sha256<>p_sha256 THEN
+    IF v_intent.expected_sha256<>p_sha256 OR NOT EXISTS (
+      SELECT 1 FROM executive_visuals.workflow_assets
+      WHERE id=p_asset_id AND owner_id=p_owner_id AND project_id=p_project_id
+        AND object_path=p_object_path AND sha256=p_sha256 AND state='ready'
+    ) THEN
       RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
     END IF;
     RETURN QUERY SELECT p_asset_id,true;
