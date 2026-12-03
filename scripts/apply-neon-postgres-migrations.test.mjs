@@ -160,3 +160,25 @@ test("refuses to adopt legacy history that conflicts with the canonical checksum
   });
   await assert.rejects(() => applyNeonMigrations({ pool, migrationsDir: dir }), /checksum mismatch/);
 });
+
+
+test("applies only through the explicitly approved maximum version while validating the full repository sequence", async t => {
+  const dir = await fixture(t, {
+    "0001_first.sql": "select 1;",
+    "0002_second.sql": "select 2;",
+    "0003_third.sql": "select 3;"
+  });
+  const pool = fakePool();
+  const result = await applyNeonMigrations({ pool, migrationsDir: dir, maxVersion: 2 });
+  assert.deepEqual(result.map(x => x.version), [1, 2]);
+  assert.equal(pool.state.applied.has(1), true);
+  assert.equal(pool.state.applied.has(2), true);
+  assert.equal(pool.state.applied.has(3), false);
+});
+
+test("rejects an invalid migration ceiling before connecting", async t => {
+  const dir = await fixture(t, { "0001_first.sql": "select 1;" });
+  const pool = fakePool();
+  await assert.rejects(() => applyNeonMigrations({ pool, migrationsDir: dir, maxVersion: 0 }), /positive integer/);
+  assert.equal(pool.state.queries.length, 0);
+});
