@@ -197,3 +197,56 @@ test("rejects unsafe object paths before making a request", async () => {
   await assert.rejects(() => storage.upload(path, new Uint8Array([1]), "application/x-msdownload"), /Unsupported/);
   assert.equal(calls, 0);
 });
+
+
+test("Neon adapter signs and persists a single-origin restrictive bucket CORS rule", async () => {
+  const calls = [];
+  const storage = createNeonObjectStorage({
+    ...config,
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url, options });
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return [
+            '<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">',
+            '<CORSRule><AllowedOrigin>https://staging.example.test</AllowedOrigin>',
+            '<AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedMethod>PUT</AllowedMethod>',
+            '<AllowedHeader>content-type</AllowedHeader><AllowedHeader>if-none-match</AllowedHeader>',
+            '<AllowedHeader>x-amz-meta-asset-id</AllowedHeader><AllowedHeader>x-amz-meta-expected-size</AllowedHeader>',
+            '<AllowedHeader>x-amz-meta-owner-id</AllowedHeader><AllowedHeader>x-amz-meta-project-id</AllowedHeader>',
+            '<MaxAgeSeconds>300</MaxAgeSeconds></CORSRule></CORSConfiguration>'
+          ].join("");
+        }
+      };
+    }
+  });
+  const configured = await storage.putBucketCorsConfiguration({ origin: "https://staging.example.test" });
+  const xml = await storage.getBucketCorsConfiguration();
+  assert.deepEqual(configured, { bucket: config.bucket, origin: "https://staging.example.test" });
+  assert.match(xml, /<AllowedOrigin>https:\/\/staging\.example\.test<\/AllowedOrigin>/);
+  assert.doesNotMatch(xml, /<AllowedOrigin>\s*\*<\/AllowedOrigin>/);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].options.method, "PUT");
+  assert.match(calls[0].url, /\?cors=$/);
+  assert.equal(calls[0].options.headers["content-type"], "application/xml");
+  assert.match(calls[0].options.headers.authorization, /Credential=neon_test_key_123/);
+  assert.equal(calls[0].options.headers["x-amz-content-sha256"], createHash("sha256").update(calls[0].options.body).digest("hex"));
+  assert.match(calls[0].options.body, /<AllowedMethod>PUT<\/AllowedMethod>/);
+  assert.match(calls[0].options.body, /<AllowedHeader>if-none-match<\/AllowedHeader>/);
+  assert.equal(calls[1].options.method, "GET");
+  assert.match(calls[1].url, /\?cors=$/);
+  assert.match(calls[1].options.headers.authorization, /Credential=neon_test_key_123/);
+});
+
+test("Neon adapter rejects non-HTTPS or path-bearing CORS origins before sending a request", async () => {
+  let calls = 0;
+  const storage = createNeonObjectStorage({
+    ...config,
+    fetchImpl: async () => { calls += 1; return response(); }
+  });
+  await assert.rejects(() => storage.putBucketCorsConfiguration({ origin: "http://staging.example.test" }), /HTTPS origin/);
+  await assert.rejects(() => storage.putBucketCorsConfiguration({ origin: "https://staging.example.test/app" }), /HTTPS origin/);
+  assert.equal(calls, 0);
+});
