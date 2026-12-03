@@ -30,6 +30,19 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
         (SELECT count(*)::integer FROM privileged p
           WHERE pg_get_userbyid(p.proowner) <> 'executive_visuals_owner'
         ) AS unexpected_owner_count,
+        has_schema_privilege('executive_visuals_owner', 'executive_visuals', 'USAGE') AS owner_schema_usage,
+        has_schema_privilege('executive_visuals_owner', 'executive_visuals', 'CREATE') AS owner_schema_create,
+        (SELECT count(*)::integer FROM (VALUES
+          ('executive_visuals_api_login'), ('executive_visuals_worker_login')
+        ) AS runtime_roles(role_name)
+          WHERE has_schema_privilege(role_name, 'executive_visuals', 'USAGE')
+        ) AS runtime_schema_usage_count,
+        (SELECT count(*)::integer FROM (VALUES
+          ('executive_visuals_api_login'), ('executive_visuals_worker_login')
+        ) AS runtime_roles(role_name)
+          WHERE has_schema_privilege(role_name, 'executive_visuals', 'CREATE')
+        ) AS runtime_schema_create_count,
+        has_schema_privilege('public', 'executive_visuals', 'CREATE') AS public_schema_create,
         (SELECT count(*)::integer FROM executive_visuals_meta.schema_migrations WHERE version = 26) AS migration_26_count,
         (SELECT max(version)::integer FROM executive_visuals_meta.schema_migrations) AS latest_migration
     `);
@@ -40,6 +53,10 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
       safeSearchPaths: Number(row.unsafe_search_path_count) === 0,
       noPublicExecute: Number(row.public_execute_count) === 0,
       expectedOwner: Number(row.unexpected_owner_count) === 0,
+      ownerSchemaAccess: row.owner_schema_usage === true && row.owner_schema_create === true,
+      runtimeSchemaUsage: Number(row.runtime_schema_usage_count) === 2,
+      runtimeSchemaCreateDenied: Number(row.runtime_schema_create_count) === 0,
+      publicSchemaCreateDenied: row.public_schema_create === false,
       migration26Applied: Number(row.migration_26_count) === 1,
       latestMigration: Number(row.latest_migration) === 26
     };
