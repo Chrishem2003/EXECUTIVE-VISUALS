@@ -62,6 +62,15 @@ test("register persists the immutable owner/project-scoped approval through one 
  assert.doesNotMatch(f.calls.map(x=>x.sql).join("\n"),/\b(?:insert\s+into|update|delete\s+from|select\s+\*\s+from)\s+executive_visuals\.(?:video_generation_approvals|video_generation_approval_shots|video_generation_budget_approvals|jobs)\b/i);
 });
 
+test("owner/project-scoped approval lookup returns immutable shot snapshots for the worker",async()=>{
+ const f=fixture();
+ const row=await f.repos.approvals.get(approval,{ownerId:owner,projectId:project});
+ assert.equal(row.id,approval);assert.equal(row.ownerId,owner);assert.equal(row.projectId,project);
+ assert.deepEqual(row.shots,snapshot.shots);
+ assert.equal(row.status,"approved_pending_submission");
+ assert.equal(f.calls.length,1);
+ assert.match(f.calls[0].sql,/get_video_generation_approval_v1/);
+});
 test("enqueue quotes credits server-side and delegates the atomic multi-shot transaction to one scoped RPC",async()=>{
  const f=fixture();const jobs=await f.repos.approvals.enqueue(approval,owner);
  assert.deepEqual(jobs,[{jobId:job,shotIndex:0,status:"queued",idempotentReplay:false}]);
