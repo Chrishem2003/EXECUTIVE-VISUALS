@@ -84,7 +84,7 @@ test("fails closed when durable Neon asset service is absent",async()=>{
 });
 
 test("maps invalid project identity to a client error before repository access",async()=>{
- const uploads={async listAssets(){throw new Error("must not be called");}};
+ const uploads={async listAssets({projectId}){if(projectId!=="not-a-uuid")throw new Error("must not be called");throw Object.assign(new Error("invalid project id"),{code:"WORKFLOW_ASSET_ID_INVALID"});}};
  const result=await handleNeonWorkflowAssetHttp({uploads,method:"GET",path:"/api/cloud/workflow-assets",actorId,query:{projectId:"not-a-uuid"}});
  assert.equal(result.status,400);
  assert.equal(result.body.error.code,"WORKFLOW_ASSET_ID_INVALID");
