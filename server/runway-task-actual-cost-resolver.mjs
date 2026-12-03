@@ -38,7 +38,7 @@ export function createRunwayTaskActualCostResolver({
     throw fail("Runway workspace usage client configuration is invalid.", "RUNWAY_TASK_BILLING_CONFIG_INVALID");
   }
   const rate = Number(usdPerCredit);
-  if (!Number.isFinite(rate) || rate <= 0 || rate > 1 || !/^\\d+(?:\\.\\d{1,6})?$/.test(String(usdPerCredit).trim())) {
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 1 || !/^[0-9]+(?:[.][0-9]{1,6})?$/.test(String(usdPerCredit).trim())) {
     throw fail("Runway settlement requires the verified account USD-per-credit rate.", "RUNWAY_TASK_BILLING_RATE_REQUIRED");
   }
   if (!toolByModel || typeof toolByModel !== "object" || Array.isArray(toolByModel)) {
