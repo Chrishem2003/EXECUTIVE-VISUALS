@@ -47,6 +47,8 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  const actualModel=requiredText(card.model,"Rate-card model",160);
  const actualCurrency=requiredText(card.currency,"Rate-card currency",3).toUpperCase();
  const version=requiredText(card.rateCardVersion??card.version,"Rate-card version",80);
+ const billingUnit=requiredText(card.billingUnit,"Rate-card billing unit",40);
+ if(!["tokens_per_million","image","video_second","render_second","request","frame","minute","character_block","mixed"].includes(billingUnit))fail("WORKFLOW_RATE_CARD_VALUE_INVALID","Rate-card billing unit is unsupported.");
  if(actualProvider!==provider||actualModel!==model||actualCurrency!==currency)fail("WORKFLOW_RATE_CARD_SCOPE_MISMATCH","Resolved rate card does not match the exact provider, model and currency.");
  if(!CURRENCY.test(actualCurrency)||actualCurrency!=="USD")fail("WORKFLOW_RATE_CARD_CURRENCY_UNSUPPORTED","Workflow provider pricing currently requires a USD rate card.");
  const effectiveFrom=timestamp(card.effectiveFrom,"Rate-card effectiveFrom");
