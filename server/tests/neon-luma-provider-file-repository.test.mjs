@@ -115,6 +115,19 @@ test("Neon Luma repository upserts a provider file only when the immutable sourc
   assert.deepEqual(result, fileRow);
 });
 
+test("Neon Luma repository rejects replacement of an existing provider file ID even when the source checksum matches", async () => {
+  const f = poolWith(async sql => {
+    assert.match(sql, /AND executive_visuals\\.luma_provider_files\\.provider_file_id=EXCLUDED\\.provider_file_id/);
+    return { rows: [] };
+  });
+  const repo = createNeonLumaProviderFileRepository({ pool: f.pool });
+  await assert.rejects(repo.upsertFile({
+    ...identity,
+    providerFileId: "723e4567-e89b-42d3-a456-426614174000",
+    state: "READY"
+  }), error => error.code === "LUMA_FILE_RECORD_MISMATCH");
+});
+
 test("Neon Luma repository bounds recovery listing and uses only recoverable states", async () => {
   const f = poolWith(async (sql, values) => {
     assert.match(sql, /state=ANY\(\$1::text\[\]\)/);
