@@ -7,7 +7,7 @@ import {openDatabase} from "../db.mjs";
 import {buildModelBenchmarkScorecard} from "../model-benchmark-scorecard.mjs";
 import {
  initializeModelBenchmarkRegistry,createModelBenchmarkDefinition,publishModelBenchmarkDefinition,retireModelBenchmarkDefinition,
- submitModelBenchmarkScorecard,reviewModelBenchmarkScorecard,listModelBenchmarkScorecards,
+ submitModelBenchmarkScorecard,reviewModelBenchmarkScorecard,listModelBenchmarkScorecards,listModelBenchmarkDefinitions,
  listRoutableModelBenchmarkScorecards,listModelBenchmarkRegistryEvents,verifyModelBenchmarkRegistryChain
 } from "../model-benchmark-registry.mjs";
 import {planVideoEditRoutesFromBenchmarkRegistry} from "../video-edit-route-planner.mjs";
@@ -55,6 +55,15 @@ test("initializes durable owner-scoped registry tables and append-only integrity
  const record=submit(db);
  assert.throws(()=>db.prepare("DELETE FROM model_benchmark_registry_events").run(),/BENCHMARK_REGISTRY_EVENTS_APPEND_ONLY/);
  assert.throws(()=>db.prepare("DELETE FROM model_benchmark_scorecards WHERE id=?").run(record.id),/BENCHMARK_SCORECARD_APPEND_ONLY/);
+});
+
+test("lists benchmark definitions only inside the requested owner scope",async t=>{
+ const db=await fixture(t);
+ const definitions=listModelBenchmarkDefinitions(db,{ownerId,status:"published"});
+ assert.equal(definitions.length,1);
+ assert.equal(definitions[0].benchmarkId,scope.benchmarkId);
+ assert.equal(listModelBenchmarkDefinitions(db,{ownerId:"other-owner"}).length,0);
+ assert.throws(()=>listModelBenchmarkDefinitions(db,{ownerId,status:"unknown"}),{code:"BENCHMARK_REGISTRY_FILTER_INVALID"});
 });
 
 test("publishes immutable benchmark definitions and records a verifiable event chain",async t=>{
