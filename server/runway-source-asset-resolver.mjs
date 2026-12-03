@@ -69,7 +69,7 @@ export function createRunwaySourceAssetResolver({
     if (typeof ownerId !== "string" || !ownerId || typeof assetId !== "string" || !assetId) {
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
-    const asset = await assets.get({ ownerId, assetId });
+    const asset = await assets.get({ ownerId, projectId, assetId });
     if (!asset || asset.id !== assetId || (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
         !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes) {
@@ -77,7 +77,7 @@ export function createRunwaySourceAssetResolver({
     }
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
-    const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
+    const signed = await assets.createSignedUrl({ ownerId, projectId, assetId, expiresIn: 300 });
     if (!signed?.asset || signed.asset.id !== assetId ||
         (signed.asset.projectId || null) !== (asset.projectId || null) ||
         signed.asset.objectPath !== asset.objectPath ||
