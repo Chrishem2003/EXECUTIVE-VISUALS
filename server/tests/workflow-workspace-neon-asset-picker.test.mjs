@@ -28,7 +28,7 @@ test("upload and reference nodes can select verified assets without conflating l
 
 
 test("workflow asset inspector provides a real project-scoped Neon upload flow with progress and cancellation",()=>{
- assert.ok(source.includes('import { uploadNeonWorkflowFile } from "./neon-workflow-asset-client"'));
+ assert.ok(source.includes('import { uploadNeonWorkflowFile, getNeonWorkflowAssetDownload } from "./neon-workflow-asset-client"'));
  assert.ok(source.includes('name="workflowAssetFile"'));
  assert.ok(source.includes('data-wf-action="upload-workflow-asset"'));
  assert.ok(source.includes('uploadNeonWorkflowFile({file,projectId,signal:controller.signal'));
@@ -50,7 +50,7 @@ test("workflow asset upload rejects unsupported files and files above the server
 test("workflow asset library exposes project-bound private downloads for verified assets",()=>{
  assert.ok(source.includes('import { uploadNeonWorkflowFile, getNeonWorkflowAssetDownload } from "./neon-workflow-asset-client"'));
  assert.ok(source.includes('data-wf-action="download-workflow-asset"'));
- assert.ok(source.includes('data-wf-asset-id="'+esc(asset.id)+'"'));
+ assert.ok(source.includes("data-wf-asset-id=\"'+esc(asset.id)+'\""));
  assert.ok(source.includes('getNeonWorkflowAssetDownload({projectId,assetId})'));
  assert.ok(source.includes('asset.projectId!==projectId'));
  assert.ok(source.includes('popup.opener=null'));
