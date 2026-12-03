@@ -647,11 +647,11 @@ async function refresh(){
  if(!state.projectId&&state.projects.length)state.projectId=state.projects[0].id;
  if(previousProjectId!==state.projectId)window.dispatchEvent(new CustomEvent("ev:project-changed",{detail:{projectId:state.projectId}}));
  state.cloudAssets=[];state.cloudProjects=[];
- if(state.cloudMediaReady){
-  try{
-   const projectResponse=await apiRequest<{projects:RuntimeCloudProject[]}>("/api/cloud/projects?limit=100");
-   state.cloudProjects=Array.isArray(projectResponse.projects)?projectResponse.projects.filter(project=>typeof project?.id==="string"&&typeof project?.name==="string"):[];
-   state.cloudProjectId=selectCloudAssetProject(state.cloudProjectId,state.cloudProjects);
+ try{
+  const projectResponse=await apiRequest<{projects:RuntimeCloudProject[]}>("/api/cloud/projects?limit=100");
+  state.cloudProjects=Array.isArray(projectResponse.projects)?projectResponse.projects.filter(project=>typeof project?.id==="string"&&typeof project?.name==="string"):[];
+  state.cloudProjectId=selectCloudAssetProject(state.cloudProjectId,state.cloudProjects);
+  if(state.cloudMediaReady){
    const scope=cloudAssetProjectQuery(state.cloudProjectId);
    if(scope){
     const response=await apiRequest<{assets:RuntimeCloudAsset[]}>("/api/cloud/assets"+scope);
@@ -662,8 +662,10 @@ async function refresh(){
      }catch{return {...asset,downloadUrl:null};}
     }));
    }
-  }catch{state.cloudAssets=[];state.cloudProjects=[];state.cloudProjectId="";}
- }
+  }
+ }catch{state.cloudAssets=[];state.cloudProjects=[];state.cloudProjectId="";}
+ if(state.cloudProjectId)await loadNeonWorkflowAssets(state.cloudProjectId);
+ else{state.neonWorkflowAssets=[];state.neonWorkflowAssetsError="";state.neonWorkflowAssetDownloadUrls={};}
  if(state.cloudMediaJobsEnabled&&state.cloudMediaReady&&state.cloudProjectId){
   try{
    const scope=cloudAssetProjectQuery(state.cloudProjectId);
