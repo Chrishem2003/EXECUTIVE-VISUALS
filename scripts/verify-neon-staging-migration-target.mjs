@@ -16,6 +16,7 @@ export function assertDirectStagingUrl(value, expectedHost) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error("NEON_STAGING_DATABASE_URL_UNPOOLED must be a valid PostgreSQL URL."); }
   if (!["postgres:", "postgresql:"].includes(parsed.protocol)) throw new Error("Staging database URL must use PostgreSQL.");
+  if (!parsed.hostname.endsWith(".neon.tech")) throw new Error("Staging database hostname must be a Neon endpoint.");
   if (parsed.hostname.includes("-pooler")) throw new Error("Staging migrations require a direct, non-pooled Neon connection.");
   if (parsed.hostname !== expectedHost) throw new Error("Staging database hostname does not exactly match the approved staging host.");
   if (parsed.searchParams.get("sslmode") !== "require") throw new Error("Staging database connection must require TLS (sslmode=require).");
@@ -40,6 +41,7 @@ export async function verifyNeonStagingMigrationTarget({
   const files = (await readdir(migrationsDir))
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
+  if (files.length !== expectedTargetVersion) throw new Error("Repository contains migrations outside the approved target version.");
   const targetFiles = files.filter(name => Number(name.slice(0, 4)) <= expectedTargetVersion);
   if (targetFiles.length !== expectedTargetVersion) throw new Error("Repository migration sequence does not contain every version through the approved target.");
   for (let version = 1; version <= expectedTargetVersion; version++) {
@@ -53,10 +55,11 @@ export async function verifyNeonStagingMigrationTarget({
 
   const client = await pool.connect();
   try {
-    const identity = await client.query("select current_database() as database_name, current_user as database_user, inet_server_addr()::text as server_address, current_setting('server_version_num')::integer as server_version_num");
+    const identity = await client.query("select current_database() as database_name, current_user as database_user, inet_server_addr()::text as server_address, current_setting('server_version_num')::integer as server_version_num, pg_has_role(current_user, 'executive_visuals_owner', 'MEMBER') as can_assume_owner");
     const row = identity.rows?.[0];
     if (!row || row.database_name !== expectedDatabase) throw new Error("Connected database name does not match the approved staging database.");
     if (!row.database_user || !row.server_version_num) throw new Error("Could not verify PostgreSQL connection identity.");
+    if (row.can_assume_owner !== true) throw new Error("Migration connection is not a member of executive_visuals_owner.");
     const ledgerExists = await client.query("select to_regclass('executive_visuals_meta.schema_migrations') as ledger");
     if (!ledgerExists.rows?.[0]?.ledger) throw new Error("Canonical Neon migration ledger is missing; refusing to apply migrations.");
     const ledger = await client.query("select version, filename, checksum_sha256 from executive_visuals_meta.schema_migrations order by version");
