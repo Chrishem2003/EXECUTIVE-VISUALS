@@ -13,7 +13,7 @@ concurrency:
 jobs:
   inspect-staging-cors:
     name: Inspect isolated staging CORS without changing it
-    if: github.ref == 'refs/heads/test/batch-278-secdef-schema-privilege-gates'
+    if: github.ref == 'refs/heads/fix/neon-security-migration-integration-base'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: staging
@@ -28,7 +28,7 @@ jobs:
       - name: Check out staging integration branch
         uses: actions/checkout@v4
         with:
-          ref: test/batch-278-secdef-schema-privilege-gates
+          ref: fix/neon-security-migration-integration-base
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
