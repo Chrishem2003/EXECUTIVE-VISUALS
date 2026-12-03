@@ -103,6 +103,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_job executive_visuals.workflow_asset_media_jobs%ROWTYPE;
+DECLARE v_inserted integer;
 BEGIN
   IF p_job_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL OR p_source_asset_id IS NULL
     OR p_job_type NOT IN ('media.probe','media.thumbnail','media.audio_extract','media.proxy','media.transcode')
@@ -118,13 +119,14 @@ BEGIN
   INSERT INTO executive_visuals.workflow_asset_media_jobs(id,owner_id,project_id,source_asset_id,job_type,input,idempotency_key)
   VALUES(p_job_id,p_owner_id,p_project_id,p_source_asset_id,p_job_type,p_input,p_idempotency_key)
   ON CONFLICT(owner_id,idempotency_key) DO NOTHING;
+  GET DIAGNOSTICS v_inserted=ROW_COUNT;
   SELECT * INTO v_job FROM executive_visuals.workflow_asset_media_jobs
     WHERE owner_id=p_owner_id AND idempotency_key=p_idempotency_key FOR UPDATE;
   IF v_job.id IS NULL OR v_job.project_id<>p_project_id OR v_job.source_asset_id<>p_source_asset_id
     OR v_job.job_type<>p_job_type OR v_job.input<>p_input THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
   END IF;
-  IF v_job.id=p_job_id AND (SELECT count(*) FROM executive_visuals.workflow_asset_media_jobs
+  IF v_inserted=1 AND (SELECT count(*) FROM executive_visuals.workflow_asset_media_jobs
       WHERE owner_id=p_owner_id AND state IN ('pending','leased'))>10 THEN
     RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_QUEUE_LIMIT' USING ERRCODE='54000';
   END IF;
@@ -304,6 +306,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_job executive_visuals.workflow_asset_media_jobs%ROWTYPE;
 DECLARE v_pub executive_visuals.workflow_asset_media_publications%ROWTYPE;
+DECLARE v_object_path text;
 BEGIN
   SELECT * INTO v_job FROM executive_visuals.workflow_asset_media_jobs
   WHERE id=p_job_id AND state='leased' AND lease_owner=p_worker_id AND lease_token=p_lease_token
@@ -327,6 +330,9 @@ BEGIN
   SELECT * INTO v_pub FROM executive_visuals.workflow_asset_media_publications
     WHERE job_id=p_job_id AND publication_key=p_publication_key FOR UPDATE;
   IF v_pub.job_id IS NULL THEN
+    IF split_part(p_object_path,'/',3)<>p_candidate_asset_id::text THEN
+      RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_OBJECT_PATH_INVALID' USING ERRCODE='22023';
+    END IF;
     INSERT INTO executive_visuals.workflow_asset_media_publications(
       job_id,publication_key,owner_id,project_id,source_asset_id,asset_id,object_path,
       media_type,byte_size,sha256,original_name,metadata,state,lease_owner,lease_token
@@ -339,12 +345,15 @@ BEGIN
       OR v_pub.original_name<>p_original_name OR v_pub.metadata<>p_metadata THEN
       RAISE EXCEPTION 'WORKFLOW_ASSET_MEDIA_PUBLICATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
     END IF;
-    IF v_pub.state='reserved' AND v_pub.object_path<>p_object_path THEN
-      INSERT INTO executive_visuals.workflow_asset_object_cleanup(owner_id,project_id,object_path,reason_code)
-      VALUES(v_pub.owner_id,v_pub.project_id,v_pub.object_path,'STALE_MEDIA_PUBLICATION_ATTEMPT')
-      ON CONFLICT(object_path) DO NOTHING;
+    IF v_pub.state='reserved' THEN
+      v_object_path:=v_pub.owner_id::text||'/'||v_pub.project_id::text||'/'||v_pub.asset_id::text||'/'||split_part(p_object_path,'/',4);
+      IF v_pub.object_path<>v_object_path THEN
+        INSERT INTO executive_visuals.workflow_asset_object_cleanup(owner_id,project_id,object_path,reason_code)
+        VALUES(v_pub.owner_id,v_pub.project_id,v_pub.object_path,'STALE_MEDIA_PUBLICATION_ATTEMPT')
+        ON CONFLICT(object_path) DO NOTHING;
+      END IF;
       UPDATE executive_visuals.workflow_asset_media_publications
-      SET object_path=p_object_path,lease_owner=p_worker_id,lease_token=p_lease_token,updated_at=clock_timestamp()
+      SET object_path=v_object_path,lease_owner=p_worker_id,lease_token=p_lease_token,updated_at=clock_timestamp()
       WHERE job_id=p_job_id AND publication_key=p_publication_key
       RETURNING * INTO v_pub;
     END IF;
