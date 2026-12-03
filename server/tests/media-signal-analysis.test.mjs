@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck,buildSceneSegments,buildSceneIntelligence} from "../media-signal-analysis.mjs";
+import {parseBlackFrameEvents,parseSilenceEvents,buildMediaSignalFindings,parseAudioMetrics,parseAudioEnergySamples,buildAudioMetricFindings,parseFreezeEvents,parseSceneChangeTimes,parseTemporalLumaSamples,buildTemporalLumaFindings,buildTemporalColorFindings,runOptionalSignalCheck,buildSceneSegments,buildSceneIntelligence,buildShotVisualSignatures} from "../media-signal-analysis.mjs";
 
 test("parses FFmpeg blackdetect intervals",()=>{
  const events=parseBlackFrameEvents("[blackdetect @ 0x1] black_start:0.500 black_end:2.000 black_duration:1.500");
