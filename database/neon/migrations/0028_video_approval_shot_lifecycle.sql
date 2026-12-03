@@ -97,7 +97,7 @@ begin
           storyboard_shot_id=coalesce(nullif(new.input->>'storyboardShotId',''),s.storyboard_shot_id),
           provider_task_id=nullif(new.output->>'providerTaskId',''),
           output_asset_ids=case when jsonb_typeof(new.output->'assetIds')='array' then new.output->'assetIds' else '[]'::jsonb end,
-          actual_amount_micros=case when coalesce(new.output->>'actualAmount','') ~ '^[0-9]+(\\.[0-9]+)?$'
+          actual_amount_micros=case when coalesce(new.output->>'actualAmount','') ~ '^[0-9]+(\.[0-9]+)?$'
             then round((new.output->>'actualAmount')::numeric*1000000)::bigint else null end,
           actual_credits=case when coalesce(new.output->>'actualCredits','') ~ '^[0-9]+$'
             then (new.output->>'actualCredits')::bigint else null end,
