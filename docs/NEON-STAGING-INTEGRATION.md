@@ -556,3 +556,13 @@ Regression tests fail closed for every missing or excessive privilege. The exist
 **Batch 278 live snapshot:** the staging database remains at migration 0023; 34 of 57 SECURITY DEFINER routines still need the migration-0026 path correction; nine protected-table direct SELECT grants and two default SELECT grants remain until migrations 0024–0025 are applied. The canonical storage bucket remains private and empty after prior acceptance cleanup. The read-only CORS inspection workflow has not been dispatched, so live CORS correctness remains unverified. No migrations, bucket policies, objects, credentials, worker services or production resources were changed.
 
 **Render worker deployment audit — Batch 278:** Read-only inspection of the existing Render workspace found only the existing Executive Visuals web staging service and production web service; no dedicated background-worker service exists. The staging web service remains on branch feat/batch-178-179-staging-integration-2026-11-30, with auto-deploy disabled, Free plan, and last live deploy commit 240459efea2e78a006f6332402ba5d322d593dd1 from 30 November. Production remains on main and was not changed. The worker process implementation is present in source, but no worker service was created or started. A dedicated worker deployment still requires a separately reviewed infrastructure/cost plan and explicit approval.
+
+
+
+## Batch 279 — runtime role privilege and membership verification
+
+The SECURITY DEFINER post-migration verifier now checks the API and worker login roles themselves, not only their object grants. It requires both named runtime roles to exist as login-capable roles, rejects direct SUPERUSER, BYPASSRLS, CREATEDB and CREATEROLE attributes, and recursively inspects inherited PostgreSQL role memberships. Membership in the schema owner role or any role carrying one of those elevated attributes fails verification, including indirect membership chains.
+
+These checks complement the Batch 278 schema CREATE boundary: runtime roles must have schema USAGE, must not have schema CREATE, must not inherit owner/admin capabilities, and PUBLIC must not have CREATE. Regression tests cover absent/non-login runtime roles, direct privilege escalation, inherited elevated membership, and the existing schema-grant invariants.
+
+This is repository-side verifier and test work only. It does not alter live role memberships, database grants, migrations, credentials, storage, Render services, or production resources. Exact-head GitHub Actions checks are pending for commit 4efe653a8a46af44c09b133bd32e257a2636c32b.
