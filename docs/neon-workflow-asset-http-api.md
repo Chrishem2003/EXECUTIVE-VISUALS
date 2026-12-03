@@ -35,3 +35,17 @@ The list RPC is a narrow SECURITY DEFINER function. It filters by owner and proj
 - Audit events record upload reservation, verified completion, cancellation and private download-URL issuance. They include the asset ID, project ID, media type, byte size, cleanup status and download-link TTL where applicable, never the signed URL.
 - The route adapter fails closed with 503 when the Neon workflow asset service is unavailable.
 - Migrations 0021, 0022 and 0023 must be applied in order to the isolated staging database before the complete feature can become ready.
+
+
+## Isolated staging acceptance
+
+Run the real storage acceptance only against the dedicated Neon staging branch and its private `executive-visuals-media` bucket:
+
+```sh
+npm run test:neon-storage-roundtrip
+npm run accept:neon-storage-roundtrip
+```
+
+The live command requires `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_REGION`, `NEON_STORAGE_ACCESS_KEY_ID`, `NEON_STORAGE_SECRET_ACCESS_KEY`, `NEON_STORAGE_BUCKET` and `NEON_STORAGE_CORS_ORIGIN`. The origin must be the exact HTTPS origin of the staging application, without a path. Never use production credentials or a production bucket for this test.
+
+The acceptance performs an OPTIONS preflight for the browser's PUT method and signed headers and requires an exact `Access-Control-Allow-Origin` match (wildcard origins are rejected). It then issues a short-lived signed PUT with create-only and owner/project/asset/size metadata headers, verifies anonymous GET is denied with HTTP 401/403, verifies authenticated read-back and metadata/SHA-256, downloads through a short-lived signed GET, and deletes the unique temporary object. The command fails if cleanup is not acknowledged. This proves the storage endpoint's CORS and signed-URL contract; it does not replace a real browser upload test against the deployed staging application.
