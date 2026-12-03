@@ -13,7 +13,7 @@ test("live private-storage acceptance requires exact typed confirmation and the 
   assert.match(workflow, /RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE/);
   assert.match(acceptanceJob, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/fix\/neon-security-migration-integration-base' && inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
   assert.match(acceptanceJob, /environment:\s*staging/);
-  assert.match(acceptanceJob, /cancel-in-progress:\\s*false/);
+  assert.match(acceptanceJob, /cancel-in-progress:\s*false/);
 });
 
 test("acceptance workflow uses only staging storage credentials and uploads a short-lived receipt artifact", () => {
