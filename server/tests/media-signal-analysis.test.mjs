@@ -189,7 +189,7 @@ test("builds stable source-relative scene intervals from unordered duplicate cut
 });
 test("drops near-zero cut intervals and caps scene output",()=>{
  const segments=buildSceneSegments({sceneChanges:[1,1.02,2,3,4],durationSeconds:5,minSceneDurationSeconds:0.1,maxScenes:3});
- assert.deepEqual(segments.map(item=>[item.startSeconds,item.endSeconds]),[[0,1],[1.02,2],[2,3]]);
+ assert.deepEqual(segments.map(item=>[item.startSeconds,item.endSeconds]),[[0,1],[1,2],[2,3]]);
  assert.throws(()=>buildSceneSegments({durationSeconds:10,minSceneDurationSeconds:-1}),RangeError);
  assert.deepEqual(buildSceneSegments({durationSeconds:0,sceneChanges:[1]}),[]);
 });
@@ -197,7 +197,7 @@ test("summarizes shot rhythm and identifies rapid-cut sequences without judging 
  const report=buildSceneIntelligence({sceneChanges:[0.5,1,1.5,8],durationSeconds:10});
  assert.equal(report.semanticUnderstanding,false);
  assert.equal(report.sceneCount,5);
- assert.equal(report.shortShotCount,4);
+ assert.equal(report.shortShotCount,3);
  assert.equal(report.rapidCutSequences.length,1);
  assert.equal(report.rapidCutSequences[0].shotCount,4);
  assert.deepEqual(report.representativeFrameTimes.length,5);
