@@ -295,3 +295,15 @@ test("Neon acceptance requires HTTP 412 rather than treating arbitrary duplicate
   assert.equal(storage.calls.at(-1), "remove");
   assert.equal(storage.objects.size, 0);
 });
+
+
+test("manual staging acceptance workflow supplies the required HTTPS CORS origin", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const workflow = await readFile(new URL("../../.github/workflows/neon-storage-roundtrip-acceptance.yml", import.meta.url), "utf8");
+  assert.match(workflow, /environment:\s*staging/);
+  assert.match(workflow, /NEON_STORAGE_CORS_ORIGIN:\s*\$\{\{\s*vars\.NEON_STORAGE_CORS_ORIGIN\s*\}\}/);
+  assert.match(workflow, /NEON_STORAGE_ENDPOINT:\s*\$\{\{\s*secrets\.NEON_STORAGE_ENDPOINT\s*\}\}/);
+  assert.match(workflow, /NEON_STORAGE_ACCESS_KEY_ID:\s*\$\{\{\s*secrets\.NEON_STORAGE_ACCESS_KEY_ID\s*\}\}/);
+  assert.match(workflow, /NEON_STORAGE_SECRET_ACCESS_KEY:\s*\$\{\{\s*secrets\.NEON_STORAGE_SECRET_ACCESS_KEY\s*\}\}/);
+  assert.match(workflow, /cancel-in-progress:\s*false/);
+});
