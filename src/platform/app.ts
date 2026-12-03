@@ -276,8 +276,12 @@ async function refreshCloudGenerationJobs(showErrors=false){
   const previous=ids.map((id,index)=>approval?.jobStatuses?.find(item=>item.jobId===id)||{jobId:id,shotIndex:index,status:"queued",progress:0});
   const next=results.map((result,index)=>({jobId:result.job.id,shotIndex:previous.find(item=>item.jobId===result.job.id)?.shotIndex??index,status:String(result.job.status||"unknown"),progress:Math.max(0,Math.min(100,Number(result.job.progress)||0))}));
   const allTerminal=next.length>0&&next.every(item=>isCloudJobTerminal(item.status));
-  const allSucceeded=allTerminal&&next.every(item=>["succeeded","completed"].includes(item.status.toLowerCase()));
-  const anyFailed=next.some(item=>item.status.toLowerCase()==="failed");
+  const neonReceiptsReady=approval?.backend!=="neon-postgres"||
+   (shotReceipts.length===ids.length&&shotReceipts.every(item=>["succeeded","partial","completed"].includes(item.status.toLowerCase())&&item.outputAssetIds.length>0));
+  const allSucceeded=allTerminal&&(approval?.backend==="neon-postgres"
+   ?next.every(item=>["succeeded","completed","partial"].includes(item.status.toLowerCase()))&&neonReceiptsReady
+   :next.every(item=>["succeeded","completed"].includes(item.status.toLowerCase())));
+  const anyFailed=next.some(item=>["failed","needs_input","blocked"].includes(item.status.toLowerCase()));
   const allCancelled=allTerminal&&next.every(item=>["cancelled","canceled"].includes(item.status.toLowerCase()));
   const summary=next.map(item=>"Shot "+(item.shotIndex+1)+": "+item.status+" · "+item.progress+"%").join(" | ");
   const receiptSummary=shotReceipts.length?shotReceipts.map(item=>"Shot "+(item.shotIndex+1)+": "+item.outputAssetIds.length+" private output(s)").join(" | "):"";
