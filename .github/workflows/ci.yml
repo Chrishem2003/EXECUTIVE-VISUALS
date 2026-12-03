@@ -44,6 +44,8 @@ jobs:
       - run: npm run build
       - name: Verify Neon workflow provider rate-card estimates and quote evidence
         run: npm run verify:workflow-provider-cost
+      - name: Verify private Neon workflow asset ingestion and authorization
+        run: npm run verify:workflow-assets
       - name: Verify isolated Neon storage round-trip acceptance contract
         run: npm run test:neon-storage-roundtrip
       - name: Verify campaign format compiler
