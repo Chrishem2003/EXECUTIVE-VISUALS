@@ -904,7 +904,7 @@ function renderCampaignBrandGuardrailsPanel(){
 }
 async function saveCampaignBrandKitFromForm(form:HTMLFormElement){
  if(!state.timeline)throw new Error("Open a timeline before saving a campaign brand kit.");
- const data=new FormData(form),splitLines=(value:FormDataEntryValue|null)=>String(value||"").split(/\\r?\n/).map(item=>item.trim()).filter(Boolean);
+ const data=new FormData(form),splitLines=(value:FormDataEntryValue|null)=>String(value||"").split(/\r?\n/).map(item=>item.trim()).filter(Boolean);
  const approvedClaims=splitLines(data.get("approvedClaims")).map(line=>{const index=line.indexOf("|");return {claim:index<0?line:line.slice(0,index).trim(),evidence:index<0?"":line.slice(index+1).trim()};});
  const input={brandName:String(data.get("brandName")||""),logoAssetId:String(data.get("logoAssetId")||""),primaryColor:String(data.get("primaryColor")||""),accentColor:String(data.get("accentColor")||""),typography:String(data.get("typography")||""),voice:String(data.get("voice")||""),requiredDisclosures:splitLines(data.get("requiredDisclosures")),prohibitedClaims:splitLines(data.get("prohibitedClaims")),approvedClaims};
  const previous=structuredClone(state.timeline),previousHistory=state.timelineHistory;
