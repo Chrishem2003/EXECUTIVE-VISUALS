@@ -50,13 +50,13 @@ export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,sourceMetada
    });
    prepared.keyframeIndexes=[...input.keyframeIndexes];
   }
+  const payload=await client.prepareInput(prepared);
   let sourceMetadata=null;
   if(input.operation==="edit"&&typeof sourceMetadataResolver==="function"){
    sourceMetadata=await sourceMetadataResolver({
     ownerId:job?.owner_id,projectId:job?.project_id||null,assetId:input.sourceVideoAssetId
    });
   }
-  const payload=await client.prepareInput(prepared);
   return {...payload,workflowDurationSeconds:input.durationSeconds,...(sourceMetadata?{sourceMetadata}:{})};
  }
  async function preflight(prepared,{sourceMetadata=prepared?.sourceMetadata||null}={}){
