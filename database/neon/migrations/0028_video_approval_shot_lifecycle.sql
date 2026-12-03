@@ -377,7 +377,7 @@ commit;
     updated_at=clock_timestamp()
 from executive_visuals.jobs j
 join executive_visuals.video_generation_approvals a
-  on a.id=(j.input->>'approvalId')::uuid
+  on a.id::text=j.input->>'approvalId'
 where s.job_id=j.id and s.approval_id=a.id
   and s.owner_id=j.owner_id and s.project_id=j.project_id
   and a.owner_id=j.owner_id and a.project_id=j.project_id
