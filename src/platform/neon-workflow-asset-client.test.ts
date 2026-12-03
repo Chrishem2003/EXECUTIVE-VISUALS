@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {uploadNeonWorkflowFile} from "./neon-workflow-asset-client";
+import {uploadNeonWorkflowFile} from "./neon-workflow-asset-client.ts";
 
 const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
