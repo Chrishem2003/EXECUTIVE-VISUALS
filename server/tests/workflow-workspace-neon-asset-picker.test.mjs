@@ -25,3 +25,23 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes('assetSourceLabel(asset)'));
  assert.ok(source.includes("direct Runway models and Luma retain their existing cloud-media source contract"));
 });
+
+
+test("workflow asset inspector provides a real project-scoped Neon upload flow with progress and cancellation",()=>{
+ assert.ok(source.includes('import { uploadNeonWorkflowFile } from "./neon-workflow-asset-client"'));
+ assert.ok(source.includes('name="workflowAssetFile"'));
+ assert.ok(source.includes('data-wf-action="upload-workflow-asset"'));
+ assert.ok(source.includes('uploadNeonWorkflowFile({file,projectId,signal:controller.signal'));
+ assert.ok(source.includes('onProgress:(uploaded,total)=>'));
+ assert.ok(source.includes('id="wf-asset-upload-progress"'));
+ assert.ok(source.includes('data-wf-action="cancel-workflow-asset-upload"'));
+ assert.ok(source.includes('await loadWorkflowAssetLibrary(projectId)'));
+ assert.ok(source.includes('workflowUploadController?.abort()'));
+});
+
+test("workflow asset upload rejects unsupported files and files above the server limit before reserving storage",()=>{
+ assert.ok(source.includes('file.size<1||file.size>262144000'));
+ assert.ok(source.includes('supported.has(file.type.toLowerCase())'));
+ assert.ok(source.includes('if(!projectId){state.message="Save this workflow into a project before uploading private assets."'));
+ assert.ok(source.includes('failure.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"'));
+});
