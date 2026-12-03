@@ -15,6 +15,32 @@ SELECT executive_visuals.issue_workflow_provider_budget_approval_v1(
 ) AS workflow_approval_id \gset
 SELECT clock_timestamp()+interval '1 hour' AS workflow_quote_expires_at \gset
 
+-- The API can resolve only an exact, unconsumed, unexpired approval that
+-- covers the current estimate and remains within its enabled provider policy.
+SET ROLE executive_visuals_api_login;
+SELECT coalesce(bool_or(approval_id=:'workflow_approval_id'::uuid
+  AND approved_max_amount=2.5 AND expires_at>statement_timestamp()),false) AS approval_lookup_valid
+FROM executive_visuals.resolve_workflow_provider_budget_approval_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  'runway','model-router','prompt',repeat('c',64),'USD',1.5
+) \gset
+\if :approval_lookup_valid
+\else
+  \echo 'Exact provider budget approval could not be resolved for its current quote'
+  \quit 1
+\endif
+SELECT count(*)=0 AS approval_lookup_rejects_wrong_request
+FROM executive_visuals.resolve_workflow_provider_budget_approval_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  'runway','model-router','prompt',repeat('d',64),'USD',1.5
+) \gset
+\if :approval_lookup_rejects_wrong_request
+\else
+  \echo 'Provider approval resolver accepted a different request hash'
+  \quit 1
+\endif
+RESET ROLE;
+
 SET ROLE executive_visuals_api_login;
 SELECT * FROM executive_visuals.create_workflow_execution_financial_v1(
   'dddddddd-dddd-4ddd-8ddd-dddddddddddd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -442,6 +468,10 @@ WHERE r.id='33333333-3333-4333-8333-333333333333' \gset
 
 SELECT (
   has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.resolve_workflow_provider_budget_approval_v1(uuid,uuid,text,text,text,text,text,numeric)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.resolve_workflow_provider_budget_approval_v1(uuid,uuid,text,text,text,text,text,numeric)','EXECUTE')
+  AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
