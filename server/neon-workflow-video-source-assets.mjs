@@ -1,10 +1,13 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BUCKET="executive-visuals-media";
+const HASH=/^[a-f0-9]{64}$/i;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 
 function normalizeWorkflowAsset(asset,{ownerId,projectId,assetId}={}){
  if(!asset||asset.id!==assetId||asset.ownerId!==ownerId||asset.projectId!==projectId||
     asset.state!=="ready"||typeof asset.objectPath!=="string"||
+    !asset.objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||asset.objectPath.includes("\\\\")||
+    asset.objectPath.split("/").some(part=>!part||part==="."||part==="..")||!HASH.test(String(asset.sha256||""))||
     !Number.isSafeInteger(Number(asset.byteSize))||Number(asset.byteSize)<1||
     typeof asset.mediaType!=="string"||!asset.mediaType.trim()||
     typeof asset.originalName!=="string"||!asset.originalName.trim()){
