@@ -94,7 +94,7 @@ test("treats provider 404 as missing policy and propagates other storage errors"
 test("read-only CORS inspection workflow is branch-bound and cannot mutate storage", async () => {
   const workflow = await readFile(new URL("../.github/workflows/neon-storage-cors-inspect.yml", import.meta.url), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /refs\/heads\/test\/batch-278-secdef-schema-privilege-gates/);
+  assert.match(workflow, /refs\/heads\/fix\/neon-security-migration-integration-base/);
   assert.match(workflow, /environment:\s*staging/);
   assert.match(workflow, /contents:\s*read/);
   assert.doesNotMatch(workflow, /actions:\s*write|PutBucketCors|configure:neon-storage-cors|putBucketCorsConfiguration/i);
