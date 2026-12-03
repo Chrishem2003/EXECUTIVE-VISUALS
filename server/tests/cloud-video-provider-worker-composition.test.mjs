@@ -209,7 +209,8 @@ test("Veo worker composition creates the exact-task Enterprise billing resolver 
       RUNWAY_VIDEO_MODELS: "veo3.1,veo3.1_fast",
       RUNWAY_API_KEY: "runway-test-key",
       RUNWAY_VIDEO_ALLOW_REMOTE: "false",
-      RUNWAY_WORKSPACE_USAGE_ENABLED: "true"
+      RUNWAY_WORKSPACE_USAGE_ENABLED: "true",
+      RUNWAY_USD_PER_CREDIT: "0.01"
     }
   });
   assert.deepEqual(worker.listSupported(), [
