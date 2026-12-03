@@ -35,3 +35,14 @@ Planning only. No source asset is fetched, no timeline is mutated, no provider t
 - npm run verify:video-edit-session-planner
 - npm run verify:video-model-advisor (includes authenticated edit-session API test)
 - Standard CI build, typecheck and safety suites.
+## Batch 306 workspace integration
+
+The cloud timeline workspace now exposes the planning engine as an Intelligent Editing Room panel:
+
+- Select one or multiple saved video clips from the active authorized cloud timeline.
+- Choose a localized edit intent, shared source-time window, output resolution and maximum USD provider-estimate budget.
+- Submit the authenticated planning-only endpoint and display per-shot provider/model estimates and aggregate budget status.
+- Reject invalid clip selections, source ranges outside any selected clip, and stale responses when the saved timeline revision changes during planning.
+- Re-render the panel with the existing workspace; local timelines remain unchanged.
+
+The UI is deliberately preview-only. It does not submit a provider job, reserve customer credits, mutate the timeline, or grant execution approval.
