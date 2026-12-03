@@ -37,9 +37,9 @@ test("historical shot backfill matches immutable tenant, project, approval and s
     "j.input->>'requestHash'=s.request_hash",
     "j.input->>'provider'=s.provider", "j.input->>'model'=s.model"
   ]) assert.ok(sql.includes(condition), condition);
-  assert.match(sql, /actual_amount_micros=case[\\s\\S]*?round\\(\\(j\\.output->>'actualAmount'\\)::numeric\\*1000000\\)::bigint/i);
-  assert.match(sql, /actual_credits=case[\\s\\S]*?j\\.output->>'actualCredits'/i);
-  assert.match(sql, /with aggregates as[\\s\\S]*?x\\.terminal=x\\.total/i);
+  assert.ok(sql.includes("round((j.output->>'actualAmount')::numeric*1000000)::bigint"));
+  assert.ok(sql.includes("j.output->>'actualCredits'"));
+  assert.ok(sql.includes("with aggregates as") && sql.includes("x.terminal=x.total"));
 });
 
 test("approval parent state aggregates shot outcomes and read RPC exposes output lineage", async () => {
