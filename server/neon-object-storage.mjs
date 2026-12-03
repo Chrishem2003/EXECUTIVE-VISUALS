@@ -16,6 +16,31 @@ function awsEncode(value) {
   return encodeURIComponent(String(value)).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16).toUpperCase());
 }
 
+function matchesMediaSignature(contentType, bytes) {
+  const starts = (...values) => values.every((value, index) => bytes[index] === value);
+  const ascii = (offset, value) => bytes.subarray(offset, offset + value.length).toString("ascii") === value;
+  switch (contentType) {
+    case "image/jpeg": return starts(0xff, 0xd8, 0xff);
+    case "image/png": return starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case "image/webp": return bytes.length >= 12 && ascii(0, "RIFF") && ascii(8, "WEBP");
+    case "image/gif": return ascii(0, "GIF87a") || ascii(0, "GIF89a");
+    case "video/mp4":
+    case "video/quicktime":
+    case "audio/mp4": return bytes.length >= 8 && ascii(4, "ftyp");
+    case "video/webm":
+    case "video/x-matroska": return starts(0x1a, 0x45, 0xdf, 0xa3);
+    case "audio/wav":
+    case "audio/x-wav": return bytes.length >= 12 && ascii(0, "RIFF") && ascii(8, "WAVE");
+    case "audio/ogg": return ascii(0, "OggS");
+    case "audio/mpeg": return ascii(0, "ID3") || (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+    case "application/pdf": return ascii(0, "%PDF-");
+    case "text/vtt": return ascii(0, "WEBVTT");
+    case "text/plain": return bytes.length > 0 && !bytes.includes(0);
+    case "application/json": return bytes.length > 0 && (bytes.toString("utf8").trimStart().startsWith("{") || bytes.toString("utf8").trimStart().startsWith("["));
+    default: return false;
+  }
+}
+
 function safeObjectPath(value) {
   if (typeof value !== "string" || value.length > 1024 || value.startsWith("/") || value.includes("\\")) {
     throw new Error("Neon object path is invalid.");
@@ -309,14 +334,25 @@ export function createNeonObjectStorage({
         throw Object.assign(new Error("Neon object media type does not match the upload reservation."), { code: "NEON_OBJECT_MEDIA_TYPE_MISMATCH" });
       }
       const digest = createHash("sha256");
+      const prefix = [];
+      let prefixBytes = 0;
       let size = 0;
       if (!response.body) throw new Error("Neon object verification response has no body.");
       for await (const chunk of response.body) {
-        size += chunk.length;
+        const part = Buffer.from(chunk);
+        if (prefixBytes < 32) {
+          const take = part.subarray(0, 32 - prefixBytes);
+          prefix.push(take);
+          prefixBytes += take.length;
+        }
+        size += part.length;
         if (size > expectedSize || size > maxBytes) throw Object.assign(new Error("Neon object exceeds the expected size."), { code: "NEON_OBJECT_SIZE_MISMATCH" });
-        digest.update(chunk);
+        digest.update(part);
       }
       if (size !== expectedSize) throw Object.assign(new Error("Neon object size does not match the upload receipt."), { code: "NEON_OBJECT_SIZE_MISMATCH" });
+      if (contentType && !matchesMediaSignature(contentType, Buffer.concat(prefix))) {
+        throw Object.assign(new Error("Neon object bytes do not match the declared media type."), { code: "NEON_OBJECT_CONTENT_SIGNATURE_MISMATCH" });
+      }
       const sha256 = digest.digest("hex");
       if (sha256 !== expectedSha256.toLowerCase()) throw Object.assign(new Error("Neon object SHA-256 does not match the upload receipt."), { code: "NEON_OBJECT_SHA256_MISMATCH" });
       return { bucket: bucketName, path, size, sha256, contentType: actualType };
