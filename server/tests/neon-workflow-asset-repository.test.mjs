@@ -84,7 +84,7 @@ test("rejects cross-tenant or malformed database receipts",async()=>{
 });
 
 test("reports the registry schema and required RPC readiness",async()=>{
- const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true,claim_cleanup_ready:true,complete_cleanup_ready:true,retry_cleanup_ready:true,list_assets_ready:true,cleanup_worker_privileges_ready:true,cleanup_worker_table_access:false}]};}}});
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true,claim_cleanup_ready:true,complete_cleanup_ready:true,retry_cleanup_ready:true,list_assets_ready:true,cleanup_worker_privileges_ready:true,cleanup_worker_table_access:false,api_workflow_table_access:false,worker_workflow_table_access:false,workflow_default_table_access:false}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
 });
 
@@ -152,10 +152,27 @@ test("keeps the asset registry ready but disables cleanup worker readiness while
   table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,
   complete_upload_ready:true,cancel_upload_ready:true,claim_cleanup_ready:true,complete_cleanup_ready:true,
   retry_cleanup_ready:true,list_assets_ready:true,cleanup_worker_privileges_ready:true,
-  cleanup_worker_table_access:true
+  cleanup_worker_table_access:true,api_workflow_table_access:false,worker_workflow_table_access:false,workflow_default_table_access:false
  }]};}}});
  const readiness=await repository.checkReadiness();
  assert.equal(readiness.ready,true);
  assert.equal(readiness.schemaReady,true);
  assert.equal(readiness.cleanupWorkerReady,false);
+});
+
+
+test("fails asset registry readiness while API or worker can directly read internal workflow tables",async()=>{
+ for(const roleField of ["api_workflow_table_access","worker_workflow_table_access","workflow_default_table_access"]){
+  const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{
+   table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,
+   complete_upload_ready:true,cancel_upload_ready:true,claim_cleanup_ready:true,complete_cleanup_ready:true,
+   retry_cleanup_ready:true,list_assets_ready:true,cleanup_worker_privileges_ready:true,
+   cleanup_worker_table_access:false,api_workflow_table_access:roleField==="api_workflow_table_access",
+   worker_workflow_table_access:roleField==="worker_workflow_table_access",workflow_default_table_access:roleField==="workflow_default_table_access"
+  }]};}}});
+  const readiness=await repository.checkReadiness();
+  assert.equal(readiness.ready,false,roleField+" must block registry readiness");
+  assert.equal(readiness.schemaReady,false,roleField+" must block schema readiness");
+  assert.equal(readiness.cleanupWorkerReady,false,roleField+" must block cleanup worker readiness");
+ }
 });
