@@ -1586,3 +1586,9 @@ body{
 .wf-private-asset-picker select,.wf-private-asset-picker input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line,#d8dce5);border-radius:7px;background:var(--panel,#fff);color:inherit;font:inherit}
 .wf-private-asset-picker select:focus-visible,.wf-private-asset-picker input:focus-visible{outline:2px solid var(--accent,#7655d8);outline-offset:2px}
 .wf-private-asset-picker p,.wf-asset-library-empty{margin:0;color:var(--muted,#727782);font-size:.82rem;line-height:1.45}
+
+
+/* Runway Model Router accepts project-scoped multi-role references. */
+[data-router-reference-images] select[multiple]{min-height:112px}
+[data-router-reference-images][hidden],[data-router-reference-video][hidden],[data-router-reference-audio][hidden]{display:none!important}
+[data-router-reference-images], [data-router-reference-video], [data-router-reference-audio]{margin:10px 0}
