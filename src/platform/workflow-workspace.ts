@@ -468,7 +468,13 @@ document.addEventListener("submit",event=>{
  const startFrameAssetId=String(data.get("startFrameAssetPicker")||data.get("startFrameAssetId")||"").trim(),endFrameAssetId=String(data.get("endFrameAssetId")||"").trim();
  const pickedKeyframeIds=data.getAll("keyframeAssetPicker").map(value=>String(value).trim()).filter(Boolean);
  const assetText=(pickedKeyframeIds.length?pickedKeyframeIds.join(","):String(data.get("keyframeAssetIds")||"").trim()),indexText=String(data.get("keyframeIndexes")||"").trim();
+  const routerReferenceImageIds=data.getAll("routerReferenceImagePicker").map(value=>String(value).trim()).filter(Boolean);
+  const routerReferenceVideoAssetId=String(data.get("routerReferenceVideoPicker")||"").trim();
+  const routerReferenceAudioAssetId=String(data.get("routerReferenceAudioPicker")||"").trim();
+  const routerAudioMode=String(data.get("routerAudioMode")||"provider_default");
+
  if(luma){
+   delete config.referenceImageAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;delete config.audioMode;
   if(operation==="generate"){
    if(sourceVideoAssetId)throw new Error("Clear the source-video asset ID when generating a new video.");
    if(durationSeconds===10&&(startFrameAssetId||endFrameAssetId))throw new Error("Luma 10-second clips require multi-keyframe mode rather than single first/last anchors.");
@@ -503,6 +509,7 @@ document.addEventListener("submit",event=>{
    }
   }
  }else if(directRunway){
+   delete config.referenceImageAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;delete config.audioMode;
   if(operation==="video-to-video"){
    if(!sourceVideoAssetId)throw new Error("Choose a private source-video asset from this project.");
    if(config.rightsConfirmed!==true)throw new Error("Confirm rights to use the source video before saving this operation.");
@@ -530,24 +537,45 @@ document.addEventListener("submit",event=>{
   delete config.editStrength;delete config.sourcePosition;
  }else if(routerRunway){
   if(operation==="image-to-video"){
-   if(sourceVideoAssetId)throw new Error("Clear the source-video asset when generating from a first frame.");
-   if(!startFrameAssetId)throw new Error("Choose a private first-frame image from this project.");
-   if(config.rightsConfirmed!==true)throw new Error("Confirm rights to use the first-frame image before saving.");
-   config.startFrameAssetId=startFrameAssetId;delete config.sourceVideoAssetId;
+   if(sourceVideoAssetId)throw new Error("Clear the source-video asset when generating from a first frame or image references.");
+   if(routerReferenceVideoAssetId)throw new Error("Reference videos require the video-to-video operation.");
+   const validated=validateRunwayRouterImageSourceInput({
+    startFrameAssetId,referenceImageAssetIds:routerReferenceImageIds,
+    referenceAudioAssetIds:routerReferenceAudioAssetId?[routerReferenceAudioAssetId]:[],
+    audioMode:routerAudioMode,rightsConfirmed:config.rightsConfirmed===true
+   });
+   if(validated.startFrameAssetId)config.startFrameAssetId=validated.startFrameAssetId;else delete config.startFrameAssetId;
+   if(validated.referenceImageAssetIds.length)config.referenceImageAssetIds=validated.referenceImageAssetIds;else delete config.referenceImageAssetIds;
+   if(validated.referenceAudioAssetIds.length)config.referenceAudioAssetIds=validated.referenceAudioAssetIds;else delete config.referenceAudioAssetIds;
+   config.audioMode=validated.audioMode;
+   delete config.sourceVideoAssetId;delete config.referenceVideoAssetIds;
   }else if(operation==="video-to-video"){
    config.sourceVideoAssetId=validateRunwayRouterVideoSourceInput({
     sourceVideoAssetId,rightsConfirmed:config.rightsConfirmed===true,startFrameAssetId,endFrameAssetId,
-    referenceImageAssetIds:assetText.split(",").map(value=>value.trim()).filter(Boolean),
-    keyframeIndexes:indexText.split(",").map(value=>value.trim()).filter(Boolean)
+    referenceImageAssetIds:routerReferenceImageIds,
+    referenceVideoAssetIds:routerReferenceVideoAssetId?[routerReferenceVideoAssetId]:[],
+    referenceAudioAssetIds:routerReferenceAudioAssetId?[routerReferenceAudioAssetId]:[],
+    audioMode:routerAudioMode,keyframeIndexes:[]
    });
-   delete config.startFrameAssetId;
+   if(routerReferenceImageIds.length)config.referenceImageAssetIds=routerReferenceImageIds;else delete config.referenceImageAssetIds;
+   if(routerReferenceVideoAssetId)config.referenceVideoAssetIds=[routerReferenceVideoAssetId];else delete config.referenceVideoAssetIds;
+   if(routerReferenceAudioAssetId)config.referenceAudioAssetIds=[routerReferenceAudioAssetId];else delete config.referenceAudioAssetIds;
+   config.audioMode=routerAudioMode;
+   delete config.startFrameAssetId;delete config.endFrameAssetId;
   }else if(operation==="text-to-video"){
-   if(sourceVideoAssetId||startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("Clear source and reference assets when generating from text.");
-   delete config.sourceVideoAssetId;delete config.startFrameAssetId;
+   if(sourceVideoAssetId||startFrameAssetId||endFrameAssetId||routerReferenceImageIds.length||routerReferenceVideoAssetId)throw new Error("Clear image and video source references when generating from text.");
+   const audio=validateRunwayRouterAudioReferenceInput({
+    referenceAudioAssetIds:routerReferenceAudioAssetId?[routerReferenceAudioAssetId]:[],audioMode:routerAudioMode
+   });
+   if(audio.referenceAudioAssetIds.length&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use the reference audio before saving.");
+   if(audio.referenceAudioAssetIds.length)config.referenceAudioAssetIds=audio.referenceAudioAssetIds;else delete config.referenceAudioAssetIds;
+   config.audioMode=audio.audioMode;
+   delete config.sourceVideoAssetId;delete config.startFrameAssetId;delete config.referenceImageAssetIds;delete config.referenceVideoAssetIds;
   }
   delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;delete config.draft;delete config.draftTargetResolution;
- }else{
-  if(sourceVideoAssetId||startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("This provider/model does not accept these source asset roles.");
+}else{
+   delete config.referenceImageAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;delete config.audioMode;
+   if(sourceVideoAssetId||startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("This provider/model does not accept these source asset roles.");
   delete config.sourceVideoAssetId;delete config.startFrameAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;delete config.draft;delete config.draftTargetResolution;
  }
  }node.label=String(data.get("label")||node.label).trim().slice(0,120);node.config=config;state.costEstimate=null;state.graph={...state.graph,revision:state.graph.revision+1};state.plan="";void persist().then(paint).catch(error=>{state.message=error.message;paint();});}
@@ -598,6 +626,21 @@ document.addEventListener("change",event=>{
   const draftPanel=form?.querySelector<HTMLElement>("[data-wf-draft-enhancement]");
   if(draftPanel){draftPanel.hidden=activeOperation!=="draft-enhancement";const draftInput=draftPanel.querySelector<HTMLInputElement>('[name="sourceDraftJobId"]');if(draftInput)draftInput.disabled=activeOperation!=="draft-enhancement";}
   if(videoMode)videoMode.disabled=!supportsVideoMode||activeOperation!=="video-to-video";
+   const referenceImages=form?.querySelector<HTMLSelectElement>('[name="routerReferenceImagePicker"]');
+   const referenceVideo=form?.querySelector<HTMLSelectElement>('[name="routerReferenceVideoPicker"]');
+   const referenceAudio=form?.querySelector<HTMLSelectElement>('[name="routerReferenceAudioPicker"]');
+   const routerAudioModeSelect=form?.querySelector<HTMLSelectElement>('[name="routerAudioMode"]');
+   const referenceImageEnabled=routerRunway&&["image-to-video","video-to-video"].includes(activeOperation);
+   const referenceVideoEnabled=routerRunway&&activeOperation==="video-to-video";
+   if(referenceImages)referenceImages.disabled=!referenceImageEnabled;
+   if(referenceVideo)referenceVideo.disabled=!referenceVideoEnabled;
+   if(referenceAudio)referenceAudio.disabled=!routerRunway;
+   if(routerAudioModeSelect)routerAudioModeSelect.disabled=!routerRunway;
+   if(!referenceImageEnabled&&referenceImages)Array.from(referenceImages.options).forEach(option=>option.selected=false);
+   if(!referenceVideoEnabled&&referenceVideo)referenceVideo.value="";
+   if(!routerRunway&&referenceAudio)referenceAudio.value="";
+   if(!routerRunway&&routerAudioModeSelect)routerAudioModeSelect.value="provider_default";
+
   const sourceVideoEnabled=luma&&activeOperation!=="generate"||directVideoEdit&&activeOperation==="video-to-video"||routerRunway&&activeOperation==="video-to-video";
   const startFrameEnabled=luma&&activeOperation==="generate"||directRunway&&activeOperation==="generate"||routerRunway&&activeOperation==="image-to-video";
   if(!sourceVideoEnabled){
