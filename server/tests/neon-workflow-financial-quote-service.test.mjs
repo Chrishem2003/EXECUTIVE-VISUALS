@@ -19,11 +19,11 @@ const now=()=>new Date("2026-12-01T12:00:00.000Z");
 function fixture({resolveApprovedBudget=null,quoteNode=null,creditsForUsd=async({amountMicros})=>Math.ceil(amountMicros/10000)}={}){
  const calls=[];
  const service=createNeonWorkflowFinancialQuoteService({
-  quoteNode:quoteNode||async({nodeId})=>nodeId==="prompt"?null:{
+  quoteNode:quoteNode||(async({nodeId})=>nodeId==="prompt"?null:{
    provider:nodeId==="image"?"google":"runway",model:nodeId==="image"?"nano-banana-2":"seedance-2.5",
    currency:"USD",estimatedAmount:nodeId==="image"?"0.125":"1.250000",
    request:{prompt:"A cinematic scene",durationSeconds:5}
-  },
+  }),
   resolveApprovedBudget:resolveApprovedBudget||async input=>{
    calls.push(input);
    return{approvalId:input.nodeId==="image"?approvalA:approvalB,approvedMaxAmount:"2.000000",expiresAt:"2026-12-01T12:20:00.000Z"};
@@ -48,6 +48,12 @@ test("quotes every billable provider node against a matching explicit approval a
  assert.match(result.quote.quoteHash,/^[a-f0-9]{64}$/);
  assert.equal(result.quote.quoteSnapshot.totalProviderAmount,"1.375000");
  assert.equal(result.quote.quoteSnapshot.providerLines[0].approvalId,approvalA);
+ assert.ok(Object.isFrozen(result.quote));
+ assert.ok(Object.isFrozen(result.quote.quoteSnapshot));
+ assert.ok(Object.isFrozen(result.quote.quoteSnapshot.providerLines));
+ assert.ok(Object.isFrozen(result.quote.quoteSnapshot.providerLines[0]));
+ assert.throws(()=>{result.quote.quoteSnapshot.providerLines[0].reservedAmount="99.000000";},TypeError);
+ assert.equal(result.quote.quoteSnapshot.providerLines[0].reservedAmount,"0.125000");
 });
 
 test("does not invent or issue provider budget approvals",async()=>{
