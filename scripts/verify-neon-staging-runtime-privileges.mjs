@@ -55,6 +55,21 @@ export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestM
       )
       SELECT
         (SELECT count(*) FROM pg_roles WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login'))::integer AS role_count,
+        (SELECT count(*)::integer FROM pg_roles
+          WHERE rolname IN ('executive_visuals_api_login','executive_visuals_worker_login')
+            AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)) AS elevated_runtime_role_count,
+        (SELECT count(*)::integer FROM pg_auth_members m
+          WHERE pg_get_userbyid(m.member) IN ('executive_visuals_api_login','executive_visuals_worker_login')) AS runtime_membership_count,
+        (SELECT count(*)::integer FROM pg_auth_members m
+          WHERE (pg_get_userbyid(m.member)='executive_visuals_api_login'
+                 AND pg_get_userbyid(m.roleid)<>'executive_visuals_api')
+             OR (pg_get_userbyid(m.member)='executive_visuals_worker_login'
+                 AND pg_get_userbyid(m.roleid)<>'executive_visuals_worker')
+             OR (pg_get_userbyid(m.member) IN ('executive_visuals_api_login','executive_visuals_worker_login')
+                 AND (m.admin_option OR NOT m.inherit_option OR NOT m.set_option))) AS invalid_runtime_membership_count,
+        (SELECT count(*)::integer FROM pg_roles r
+          WHERE r.rolname IN ('executive_visuals_api_login','executive_visuals_worker_login')
+            AND has_schema_privilege(r.rolname,'executive_visuals','CREATE')) AS runtime_schema_create_grants,
         (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE n.nspname='executive_visuals' AND c.relname IN (
             'workflow_asset_upload_intents','workflow_assets','workflow_runs',
@@ -80,6 +95,9 @@ export async function verifyNeonStagingRuntimePrivileges({ pool, expectedLatestM
     if (!row) throw new Error("Staging privilege verification returned no result.");
     const checks = {
       roles: Number(row.role_count) === 2,
+      leastPrivilegeRoles: Number(row.elevated_runtime_role_count) === 0,
+      expectedRoleMemberships: Number(row.runtime_membership_count) === 2 && Number(row.invalid_runtime_membership_count) === 0,
+      noRuntimeSchemaCreate: Number(row.runtime_schema_create_grants) === 0,
       tables: Number(row.table_count) === 5,
       directSelect: Number(row.direct_select_grants) === 0,
       uploadIntentDelete: Number(row.upload_intent_delete_grants) === 0,
