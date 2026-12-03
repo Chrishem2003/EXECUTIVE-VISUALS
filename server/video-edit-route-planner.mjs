@@ -135,10 +135,12 @@ export function planVideoEditRoutes({
  const selected=withinBudget[0]||null;
  const routeDecision=Object.freeze({
   status:selected?(selected.providerReady?"candidate-selected":"candidate-selected-provider-disabled"):"no-eligible-route",
-  reasonCode:selected?(selected.providerReady?"lowest_cost_within_policy":"lowest_cost_but_provider_disabled"):
+  reasonCode:selected?(optimizeFor==="quality"?"highest_verified_quality_within_policy":optimizeFor==="latency"?"lowest_verified_p95_latency_within_policy":selected.providerReady?"lowest_cost_within_policy":"lowest_cost_but_provider_disabled"):
    routes.length?"price_cap_exceeded":benchmarkRejectedCount?"benchmark_evidence_unavailable":allow&&excluded.length?"no_allowlisted_eligible_route":
    deny.length&&excluded.length?"all_candidates_filtered_by_policy":"no_priced_implemented_route",
   explanation:selected?
+   optimizeFor==="quality"?"Selected the highest-scoring exact-match, human-reviewed benchmark within the hard cost ceiling and routing policy.":
+   optimizeFor==="latency"?"Selected the lowest measured P95 latency from fresh, exact-match benchmark evidence within the hard cost ceiling and routing policy.":
    "Selected the lowest locally priced, registry-backed edit route that satisfies the request, allow/deny policy and hard cost ceiling. This is a recommendation only.":
    routes.length?
     "No priced route satisfies the hard cost ceiling; the planner will not silently exceed the customer's maximum.":
@@ -156,14 +158,14 @@ export function planVideoEditRoutes({
  });
  return Object.freeze({
   version:1,planningOnly:true,generatedAt:new Date().toISOString(),
-  request:Object.freeze({sourceDurationSeconds,resolution,operation,referenceImageCount,referenceVideoSeconds,includeAudio,maxEstimatedUsd,optimizeFor:"cost",allowedRoutes:allow?Object.freeze(allow):null,deniedRoutes:Object.freeze(deny)}),
+  request:Object.freeze({sourceDurationSeconds,resolution,operation,referenceImageCount,referenceVideoSeconds,includeAudio,maxEstimatedUsd,optimizeFor,allowedRoutes:allow?Object.freeze(allow):null,deniedRoutes:Object.freeze(deny)}),
   routeDecision,
   selectedRoute:selected,
   routes:Object.freeze(routes),
   excluded:Object.freeze(excluded),
   summary:Object.freeze({
    pricedRoutes:routes.length,withinBudget:withinBudget.length,excludedCandidates:excluded.length,
-   lowestEstimatedProviderCostUsd:routes[0]?.estimatedProviderCostUsd??null,
+   lowestEstimatedProviderCostUsd:routes.length?Math.min(...routes.map(route=>route.estimatedProviderCostUsd)):null,
    decisionReasonCode:routeDecision.reasonCode,
    executionAllowed:false,providerRequestsSubmitted:false,creditsReserved:false
   }),
