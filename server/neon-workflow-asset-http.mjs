@@ -6,6 +6,8 @@ const statusForCode=code=>{
  if(code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"||code==="WORKFLOW_ASSET_DOWNLOAD_NOT_READY"||
     code==="NEON_WORKFLOW_ASSET_DATABASE_ERROR")return 503;
  if(code==="WORKFLOW_ASSET_SIZE_INVALID")return 413;
+ if(code==="NEON_OBJECT_STORAGE_REQUEST_FAILED"||String(code||"").startsWith("NEON_OBJECT_STORAGE_")||code==="NEON_WORKFLOW_ASSET_DATABASE_ERROR")return 503;
+ if(String(code||"").startsWith("NEON_OBJECT_"))return 422;
  if(code==="WORKFLOW_ASSET_MEDIA_TYPE_INVALID")return 415;
  if(String(code||"").includes("INVALID")||code==="WORKFLOW_ASSET_CHECKSUM_INVALID")return 400;
  return 500;
