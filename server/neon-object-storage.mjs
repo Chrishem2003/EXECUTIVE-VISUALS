@@ -129,7 +129,7 @@ export function createNeonObjectStorage({
     return bucketPath + "/" + safeObjectPath(value);
   }
 
-  function signedHeaders({ method, path, query = new Map(), payloadHash, contentType = null }) {
+  function signedHeaders({ method, path, query = new Map(), payloadHash, contentType = null, extraHeaders = {} }) {
     const { amzDate, date } = timestamp();
     const headers = {
       host,
@@ -137,6 +137,13 @@ export function createNeonObjectStorage({
       "x-amz-date": amzDate
     };
     if (contentType) headers["content-type"] = contentType;
+    for (const [name, value] of Object.entries(extraHeaders)) {
+      const normalizedName = String(name).toLowerCase();
+      if (!/^[a-z0-9-]+$/.test(normalizedName) || typeof value !== "string" || !value.trim()) {
+        throw new Error("Neon Object Storage request contains an invalid additional signed header.");
+      }
+      headers[normalizedName] = value.trim();
+    }
     const canonicalHeaders = Object.keys(headers).sort().map(name => name + ":" + headers[name].trim() + "\n").join("");
     const signedHeaderNames = Object.keys(headers).sort().join(";");
     const canonicalRequest = [
@@ -161,14 +168,14 @@ export function createNeonObjectStorage({
   }
 
   async function request(method, path, {
-    query = new Map(), payloadHash = EMPTY_SHA256, contentType = null, body = null, contentLength = null,
+    query = new Map(), payloadHash = EMPTY_SHA256, contentType = null, extraHeaders = {}, body = null, contentLength = null,
     signal = null, acceptNotFound = false
   } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const combinedSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
     try {
-      const signed = signedHeaders({ method, path, query, payloadHash, contentType });
+      const signed = signedHeaders({ method, path, query, payloadHash, contentType, extraHeaders });
       if (contentLength !== null) signed.headers["content-length"] = String(contentLength);
       const queryString = query.size ? "?" + canonicalQuery(query) : "";
       const response = await fetchImpl(base + path + queryString, {
@@ -262,10 +269,12 @@ export function createNeonObjectStorage({
         '</CORSConfiguration>'
       ].join("\n");
       const payloadHash = createHash("sha256").update(xml).digest("hex");
+      const contentMd5 = createHash("md5").update(xml).digest("base64");
       await request("PUT", bucketPath, {
         query: new Map([["cors", ""]]),
         payloadHash,
         contentType: "application/xml",
+        extraHeaders: { "content-md5": contentMd5 },
         body: xml,
         contentLength: Buffer.byteLength(xml)
       });
