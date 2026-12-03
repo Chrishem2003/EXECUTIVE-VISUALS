@@ -38,7 +38,7 @@ set status=case
     provider_task_id=nullif(j.output->>'providerTaskId',''),
     output_asset_ids=case when jsonb_typeof(j.output->'assetIds')='array' then j.output->'assetIds' else '[]'::jsonb end,
     actual_amount_micros=case
-      when coalesce(j.output->>'actualAmount','') ~ '^[0-9]+(\\.[0-9]+)?$'
+      when coalesce(j.output->>'actualAmount','') ~ '^[0-9]+(\.[0-9]+)?$'
        and (j.output->>'actualAmount')::numeric between 0 and 9223372036854.775807
       then round((j.output->>'actualAmount')::numeric*1000000)::bigint
       else null
