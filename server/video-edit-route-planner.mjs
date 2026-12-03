@@ -41,7 +41,9 @@ export function planVideoEditRoutes({
     throw fail("Matching benchmark scorecards must use schema v1 and have unique provider/model identities.","VIDEO_EDIT_ROUTE_BENCHMARK_INVALID");
    const sample=scorecard.sample||{},quality=scorecard.quality||{},latency=scorecard.latency||{},economics=scorecard.economics||{};
    if(readiness.eligible!==true||!Number.isSafeInteger(sample.attemptCount)||sample.attemptCount<20||
-      !finite(quality.meanComposite,1,5)||!finite(latency.p95,1,86400000)||
+      !finite(sample.usableRate,0,1)||
+      !finite(quality.meanComposite,1,5)||quality.reviewMethod!=="versioned-human-review"||
+      !finite(latency.p95,1,86400000)||
       !finite(economics.costPerUsableOutputUsd,0,1000000)||
       economics.costEvidenceComplete!==true||quality.reviewMethod!=="versioned-human-review")
     throw fail("Matching benchmark scorecards need at least 20 attempts, complete verified costs and human-reviewed quality evidence.","VIDEO_EDIT_ROUTE_BENCHMARK_NOT_READY");
@@ -163,7 +165,9 @@ export function planVideoEditRoutes({
  const selected=withinBudget[0]||null;
  const routeDecision=Object.freeze({
   status:selected?(selected.providerReady?"candidate-selected":"candidate-selected-provider-disabled"):"no-eligible-route",
-  reasonCode:selected?(selected.providerReady?"lowest_cost_within_policy":"lowest_cost_but_provider_disabled"):
+  reasonCode:selected?(selected.providerReady?
+   (optimizeFor==="quality"?"highest_benchmarked_quality":optimizeFor==="latency"?"lowest_benchmarked_p95_latency":"lowest_cost_within_policy"):
+   (optimizeFor==="quality"?"highest_quality_candidate_provider_disabled":optimizeFor==="latency"?"lowest_latency_candidate_provider_disabled":"lowest_cost_but_provider_disabled")):
    routes.length?"price_cap_exceeded":optimizeFor!=="cost"?"no_benchmark_eligible_route":allow&&excluded.length?"no_allowlisted_eligible_route":
    deny.length&&excluded.length?"all_candidates_filtered_by_policy":"no_priced_implemented_route",
   explanation:selected?
