@@ -15,7 +15,7 @@
     "verify:workload-economics": "node --test server/tests/ai-workload-economics.test.mjs",
     "verify:workload-variance": "node --test server/tests/workload-cost-variance.test.mjs",
     "verify:provider-rate-cards": "node --test server/tests/provider-rate-cards.test.mjs",
-    "verify:workflow-assets": "node --test server/tests/neon-object-storage.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-upload-service.test.mjs server/tests/neon-workflow-asset-upload-migration.test.mjs server/tests/neon-staging-runtime.test.mjs",
+    "verify:workflow-assets": "node --test server/tests/neon-object-storage.test.mjs server/tests/neon-workflow-asset-repository.test.mjs server/tests/neon-workflow-asset-upload-service.test.mjs server/tests/neon-workflow-asset-upload-migration.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-workflow-asset-cleanup-worker.test.mjs",
     "verify:workflow-provider-cost": "node --experimental-strip-types --test server/tests/neon-workflow-provider-cost-estimator.test.mjs server/tests/neon-workflow-provider-cost-settlement.test.mjs server/tests/neon-workflow-financial-quote-service.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-staging-runtime.test.mjs",
     "verify:workload-telemetry": "node --test server/tests/ai-workload-telemetry.test.mjs",
     "verify:subscription-economics": "node --test server/tests/subscription-customer-economics.test.mjs",
