@@ -28,3 +28,11 @@ test("workflow does not target production, change Render, or provision paid infr
   assert.doesNotMatch(workflow, /environment:\s*production/i);
   assert.doesNotMatch(workflow, /render\.com|render deploy|neon projects create|create-branch-action/i);
 });
+
+
+test("first approved staging migration batch is capped at version 25 and runs as the schema owner", () => {
+  assert.match(workflow, /NEON_STAGING_EXPECTED_CURRENT_VERSION:\s*"23"/);
+  assert.match(workflow, /NEON_STAGING_EXPECTED_TARGET_VERSION:\s*"25"/);
+  assert.match(workflow, /NEON_MIGRATION_MAX_VERSION:\s*"25"/);
+  assert.match(workflow, /NEON_MIGRATION_SET_ROLE:\s*executive_visuals_owner/);
+});
