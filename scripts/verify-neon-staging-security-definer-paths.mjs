@@ -107,6 +107,7 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
       runtimeRolesLeastPrivilege: Number(row.runtime_elevated_role_count) === 0,
       noRuntimeOwnerMembership: Number(row.runtime_owner_membership_count) === 0,
       noSettableElevatedRoleMembership: Number(row.runtime_elevated_attribute_membership_count) === 0,
+      noDelegatedPrivilegedRoleAdministration: Number(row.runtime_admin_option_membership_count) === 0,
       safeSearchPaths: Number(row.unsafe_search_path_count) === 0,
       noPublicExecute: Number(row.public_execute_count) === 0,
       expectedOwner: Number(row.unexpected_owner_count) === 0,
