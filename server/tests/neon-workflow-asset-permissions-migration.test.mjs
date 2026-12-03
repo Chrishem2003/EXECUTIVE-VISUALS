@@ -11,6 +11,8 @@ test("revokes direct workflow table reads from both runtime roles", () => {
   assert.match(sql, /REVOKE SELECT ON TABLE\s+executive_visuals\.workflow_assets/);
   assert.match(sql, /FROM executive_visuals_api_login, executive_visuals_worker_login/);
   assert.match(sql, /has_table_privilege\(/);
+  assert.match(sql, /ALTER DEFAULT PRIVILEGES FOR ROLE executive_visuals_owner IN SCHEMA executive_visuals/);
+  assert.match(sql, /WORKFLOW_DEFAULT_TABLE_READ_NOT_REVOKED/);
   assert.match(sql, /WORKFLOW_INTERNAL_TABLE_READ_NOT_REVOKED/);
   assert.match(sql, /'SELECT'/);
   assert.doesNotMatch(sql, /DROP TABLE|TRUNCATE|DELETE FROM/i);
