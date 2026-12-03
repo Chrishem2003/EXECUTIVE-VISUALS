@@ -182,14 +182,16 @@ export function buildSceneSegments({sceneChanges=[],durationSeconds,minSceneDura
  if(!Number.isFinite(durationSeconds)||durationSeconds<=0) return [];
  if(!Number.isFinite(minSceneDurationSeconds)||minSceneDurationSeconds<0||minSceneDurationSeconds>10) throw new RangeError("minSceneDurationSeconds must be between 0 and 10");
  if(!Number.isInteger(maxScenes)||maxScenes<1||maxScenes>10000) throw new RangeError("maxScenes must be an integer between 1 and 10000");
- const cuts=[...new Set((Array.isArray(sceneChanges)?sceneChanges:[])
+ const candidates=[...new Set((Array.isArray(sceneChanges)?sceneChanges:[])
   .filter(value=>Number.isFinite(value)&&value>0&&value<durationSeconds)
   .map(value=>Number(value.toFixed(4))))].sort((a,b)=>a-b);
+ const cuts=[];
+ for(const cut of candidates){if(!cuts.length||cut-cuts[cuts.length-1]>=minSceneDurationSeconds)cuts.push(cut);}
  const boundaries=[0,...cuts,durationSeconds],segments=[];
  for(let index=1;index<boundaries.length;index++){
   const startSeconds=boundaries[index-1],endSeconds=boundaries[index],duration=endSeconds-startSeconds;
   if(duration<minSceneDurationSeconds) continue;
-  segments.push({index:segments.length+1,startSeconds,endSeconds,durationSeconds:Number(duration.toFixed(4)),representativeFrameSeconds:Number(((startSeconds+endSeconds)/2).toFixed(4)),shortShot:duration<1});
+  segments.push({index:segments.length+1,startSeconds,endSeconds,durationSeconds:Number(duration.toFixed(4)),representativeFrameSeconds:Number(((startSeconds+endSeconds)/2).toFixed(4)),shortShot:duration<=1.2});
   if(segments.length>=maxScenes) break;
  }
  return segments;
