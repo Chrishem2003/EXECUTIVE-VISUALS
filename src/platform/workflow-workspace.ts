@@ -136,7 +136,8 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
  const selectedKeyframeAssetIds=operation==="edit"&&Array.isArray(config.editKeyframeAssetIds)?config.editKeyframeAssetIds:Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds:[];
  const keyframeAssetIds=selectedKeyframeAssetIds.join(", ");
- const keyframeIndexes=Array.isArray(config.keyframeIndexes)?config.keyframeIndexes.join(", "):"";
+ const selectedKeyframeIndexes=operation==="edit"&&Array.isArray(config.editKeyframeIndexes)?config.editKeyframeIndexes:Array.isArray(config.keyframeIndexes)?config.keyframeIndexes:[];
+ const keyframeIndexes=selectedKeyframeIndexes.join(", ");
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
  const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()):state.assets;
  const neonAssetIds=new Set(state.workflowAssets.map(asset=>asset.id));
