@@ -64,6 +64,46 @@ test("routes private input resolution, private ingestion and authoritative cost 
   assert.deepEqual(calls, ["prepare", ["ingest", "fal", model], ["cost", "fal", model]]);
 });
 
+test("private image references require one resolved data URL and a configured model input field", async () => {
+  const fake = client();
+  const adapter = createFalCloudVideoAdapter({
+    ...gates, client: fake, imageInputField: "image_url",
+    prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
+  });
+  const prepared = await adapter.prepareInput({ ...jobInput, referenceImageAssetIds: ["private-image-1"] }, {
+    job: { owner_id: "owner-1", project_id: "project-1" }
+  });
+  await adapter.submit(prepared);
+  assert.equal(fake.calls[0][1].referenceImageDataUrl, "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(fake.calls[0][1].imageInputField, "image_url");
+});
+
+test("FAL rejects multiple private images and unsupported video/audio references", async () => {
+  const adapter = createFalCloudVideoAdapter({
+    ...gates, client: client(), imageInputField: "image_url",
+    prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
+  });
+  await assert.rejects(
+    () => adapter.prepareInput({ ...jobInput, referenceAssetIds: ["image-1", "image-2"] }, {}),
+    error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
+  );
+  await assert.rejects(
+    () => adapter.prepareInput({ ...jobInput, referenceVideoAssetIds: ["video-1"] }, {}),
+    error => error.code === "VIDEO_INPUT_ASSET_TYPE_INVALID"
+  );
+});
+
+test("FAL private image input fails before resolution when its model field is not configured", async () => {
+  const adapter = createFalCloudVideoAdapter({
+    ...gates, client: client(),
+    prepareInput: async input => ({ ...input, referenceImageDataUrl: "data:image/png;base64,iVBORw0KGgo=" })
+  });
+  await assert.rejects(
+    () => adapter.prepareInput({ ...jobInput, referenceAssetIds: ["image-1"] }, {}),
+    error => error.code === "VIDEO_GATEWAY_IMAGE_INPUT_UNCONFIGURED"
+  );
+});
+
 test("rejects wrong provider/model identity before provider submission", async () => {
   const fake = client();
   const adapter = createFalCloudVideoAdapter({ ...gates, client: fake });
