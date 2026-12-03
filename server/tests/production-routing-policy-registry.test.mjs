@@ -63,6 +63,7 @@ test("creates and publishes immutable owner-scoped policy versions",async t=>{
 test("rejects invalid budgets, overlapping allow/deny routes and incomplete benchmark scopes",async t=>{
  const db=await fixture(t);
  assert.throws(()=>createProductionRoutingPolicy(db,{...policyInput({budgets:{...budgets(),video:{enabled:true,maxPerGenerationUsd:0,monthlySpendLimitUsd:100,maxConcurrentJobs:2}}}),now:clock(baseTime)}),{code:"ROUTING_POLICY_BUDGETS_INVALID"});
+ assert.throws(()=>createProductionRoutingPolicy(db,{...policyInput({budgets:{...budgets(),video:{enabled:true,maxPerGenerationUsd:101,monthlySpendLimitUsd:100,maxConcurrentJobs:2}}}),now:clock(baseTime)}),{code:"ROUTING_POLICY_BUDGETS_INVALID"});
  assert.throws(()=>createProductionRoutingPolicy(db,{...policyInput({deniedRoutes:["runway/aleph2"]}),now:clock(baseTime)}),{code:"ROUTING_POLICY_CONFLICTING_ROUTES"});
  assert.throws(()=>createProductionRoutingPolicy(db,{...policyInput({objective:"quality"}),now:clock(baseTime)}),{code:"ROUTING_POLICY_BENCHMARK_SCOPE_REQUIRED"});
 });
