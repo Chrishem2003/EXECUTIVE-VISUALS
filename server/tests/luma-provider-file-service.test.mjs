@@ -9,14 +9,14 @@ const assetId="323e4567-e89b-42d3-a456-426614174000";
 const fileId="423e4567-e89b-42d3-a456-426614174000";
 const bytes=new Uint8Array([1,2,3,4]);
 const sha256=createHash("sha256").update(bytes).digest("hex");
-const asset={id:assetId,ownerId,projectId,name:"source.mp4",mediaType:"video/mp4",size:bytes.byteLength,sha256};
+const asset={id:assetId,ownerId,projectId,name:"source.mp4",mediaType:"video/mp4",size:bytes.byteLength,sha256,objectPath:ownerId+"/"+projectId+"/"+assetId+"/original.mp4",storageBucket:"executive-visuals-media"};
 
 function fixture({attemptState="PREPARED",remoteState="ready",assetOwner=ownerId,authorized=true,checksum=sha256,assetSize=bytes.byteLength}={}){
  const calls={create:0,upload:0,complete:0,get:0,delete:0};
  const state={attempt:{id:"523e4567-e89b-42d3-a456-426614174000",attempt_key:"a".repeat(64),asset_id:assetId,owner_id:ownerId,project_id:projectId,purpose:"input",mime_type:"video/mp4",byte_size:4,sha256,state:attemptState,provider_file_id:attemptState==="PREPARED"?null:fileId,upload_expires_at:"2026-11-16T12:00:00.000Z",upload_completed_at:null,last_error_code:null},file:null};
  const assets={
-  async get({ownerId:requested,assetId:requestedAsset}){return authorized&&requested===ownerId&&requestedAsset===assetId?{...asset,ownerId:assetOwner,size:assetSize,sha256:checksum}:null;},
-  async createSignedUrl({ownerId:requested,assetId:requestedAsset}){return{asset:{id:requestedAsset,ownerId:assetOwner,projectId},url:"https://storage.example/storage/v1/object/sign/private/source.mp4?token=opaque"};}
+  async get({ownerId:requested,projectId:requestedProject,assetId:requestedAsset}){return authorized&&requested===ownerId&&requestedProject===projectId&&requestedAsset===assetId?{...asset,ownerId:assetOwner,size:assetSize,sha256:checksum}:null;},
+  async createSignedUrl({ownerId:requested,projectId:requestedProject,assetId:requestedAsset}){return{asset:{...asset,id:requestedAsset,ownerId:assetOwner,projectId:requestedProject},url:"https://storage.example/storage/v1/object/sign/private/source.mp4?token=opaque"};}
  };
  const repository={
   async getFileByAsset(){return state.file;},
@@ -214,7 +214,7 @@ test("Luma source resolver accepts path-style signed Neon private object URLs", 
  const f=fixture();
  const endpoint="https://br-staging.storage.c-9.us-east-2.aws.neon.tech";
  f.assets.createSignedUrl=async()=>({
-  asset:{id:assetId,ownerId,projectId},
+  asset:{...asset},
   url:endpoint+"/executive-visuals-media/"+projectId+"/"+assetId+"/original.mp4?X-Amz-Signature=private"
  });
  let fetched=null;
