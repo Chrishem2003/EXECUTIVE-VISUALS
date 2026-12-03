@@ -79,6 +79,22 @@ test("private source ownership and project scope are checked before provider upl
  assert.equal(f.calls.create,0);
 });
 
+test("project-scoped source lookup still verifies the exact asset owner",async()=>{
+ const f=fixture({assetOwner:"another-owner"});
+ await assert.rejects(f.service.prepareAsset({ownerId,projectId,assetId}),error=>error.code==="LUMA_FILE_ASSET_NOT_FOUND");
+ assert.equal(f.calls.create,0);
+});
+
+test("signed Luma source metadata must preserve the original checksum and object identity",async()=>{
+ const f=fixture();
+ f.assets.createSignedUrl=async()=>({
+  asset:{...asset,sha256:"0".repeat(64)},
+  url:"https://storage.example/storage/v1/object/sign/private/source.mp4?token=opaque"
+ });
+ await assert.rejects(f.service.prepareAsset({ownerId,projectId,assetId}),error=>error.code==="LUMA_FILE_SIGNED_URL_INVALID");
+ assert.equal(f.calls.create,0);
+});
+
 test("private source checksum is verified before provider upload",async()=>{
  const f=fixture({checksum:"0".repeat(64)});
  await assert.rejects(f.service.prepareAsset({ownerId,projectId,assetId}),error=>error.code==="LUMA_FILE_ASSET_CHECKSUM_MISMATCH");
