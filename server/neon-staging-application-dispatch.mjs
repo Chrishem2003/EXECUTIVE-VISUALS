@@ -155,7 +155,7 @@ export function createNeonStagingApplicationDispatch({
           currency:approval.currency,quotedAmountMicros:approval.quotedAmountMicros,budgetCeilingMicros:approval.budgetCeilingMicros,
           shotCount:approval.shots.length},
         shots:approval.shots.map((shot,index)=>({
-          shotIndex:index,shotId:typeof shot.id==="string"?shot.id:null,
+          approvalId:approval.id,shotIndex:index,shotId:typeof shot.id==="string"?shot.id:null,
           storyboardShotId:shot.storyboardShotId||null,provider:shot.provider,model:shot.model,
           jobId:shot.jobId||null,status:shot.status,providerTaskId:shot.providerTaskId||null,
           outputAssetIds:Array.isArray(shot.outputAssetIds)?shot.outputAssetIds:[],
