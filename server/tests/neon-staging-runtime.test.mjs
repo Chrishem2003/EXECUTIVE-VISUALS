@@ -64,6 +64,13 @@ test("does not report browser asset upload ready until the bucket CORS policy is
  assert.equal(status.workflowExecution.assetUploadConfigured,true);
  assert.equal(status.workflowExecution.assetUploadReady,false);
  assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED");
+ assert.equal(status.workflowExecution.assetDownloadReady,false);
+ await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12}),
+  error=>error.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY");
+ await assert.rejects(runtime.workflowAssetUploads.getDownloadUrl({actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",assetId:"323e4567-e89b-42d3-a456-426614174000"}),
+  error=>error.code==="WORKFLOW_ASSET_DOWNLOAD_NOT_READY");
  await runtime.close();
 });
 
@@ -83,6 +90,9 @@ test("keeps asset upload readiness blocked until hosted conditional PUT semantic
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.assetUploadReady,false);
  assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_CONDITIONAL_PUT_NOT_VERIFIED");
+ await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12}),
+  error=>error.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY");
  await runtime.close();
 });
 
