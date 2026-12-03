@@ -20,7 +20,7 @@ test("Neon worker login receives fenced queue, submission and settlement RPCs",(
   "retry_video_generation_submission_v1","settle_video_generation_customer_credits_v1",
   "finish_video_generation_job_v1"
  ]){
-  assert.match(migration,new RegExp("grant execute on function executive_visuals\\."+fn+"\\([^)]*\\)\s+to executive_visuals_worker_login","i"),fn+" must be granted to worker");
+  assert.match(migration,new RegExp("grant execute on function executive_visuals\\."+fn+"\\([^)]*\\)\\s+to executive_visuals_worker_login","i"),fn+" must be granted to worker");
  }
 });
 
