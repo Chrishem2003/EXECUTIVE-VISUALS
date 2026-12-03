@@ -17,6 +17,10 @@ begin
    'executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)','execute') then
    raise exception 'NEON_API_CANNOT_READ_SHOT_RECEIPTS';
  end if;
+ if has_function_privilege('public',
+   'executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)','execute') then
+   raise exception 'NEON_SHOT_RECEIPT_RPC_PUBLIC_EXECUTE';
+ end if;
  if has_function_privilege('public',trigger_fn,'execute') then
    raise exception 'NEON_APPROVAL_TRIGGER_PUBLIC_EXECUTE';
  end if;
