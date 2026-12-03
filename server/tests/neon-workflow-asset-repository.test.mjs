@@ -95,3 +95,39 @@ test("refuses to register an object unless private byte verification is configur
   byteSize:12,sha256,originalName:"source.png"}),error=>error.code==="NEON_WORKFLOW_ASSET_STORAGE_NOT_CONFIGURED");
  assert.equal(called,false);
 });
+
+test("claims cleanup intents through the worker-only lease RPC and validates exact tenant path",async()=>{
+ let call;
+ const workerId="823e4567-e89b-42d3-a456-426614174000";
+ const leaseToken="423e4567-e89b-42d3-a456-426614174000";
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  call={sql,values};return{rows:[{asset_id:assetId,owner_id:ownerId,project_id:projectId,
+   object_path:asset.objectPath,upload_state:"cancelled",lease_token:leaseToken,attempt:2}]};
+ }}});
+ const rows=await repository.claimCleanup({workerId,leaseSeconds:90,limit:10});
+ assert.deepEqual(rows,[{assetId,ownerId,projectId,objectPath:asset.objectPath,uploadState:"cancelled",leaseToken,attempt:2}]);
+ assert.match(call.sql,/claim_workflow_asset_upload_cleanup_v1/);
+ assert.deepEqual(call.values,[workerId,90,10]);
+});
+
+test("rejects cleanup claim paths that cross the owner/project/asset boundary",async()=>{
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{
+  asset_id:assetId,owner_id:ownerId,project_id:projectId,object_path:"other/"+projectId+"/"+assetId+"/source.png",
+  upload_state:"cancelled",lease_token:"423e4567-e89b-42d3-a456-426614174000",attempt:1
+ }]};}}});
+ await assert.rejects(repository.claimCleanup({workerId:"823e4567-e89b-42d3-a456-426614174000"}),
+  error=>error.code==="NEON_WORKFLOW_ASSET_CLEANUP_INVALID_PATH");
+});
+
+test("completes and retries cleanup only through lease-token RPCs",async()=>{
+ const calls=[];
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(sql,values){
+  calls.push({sql,values});return{rows:[{completed:true,retried:true}]};
+ }}});
+ const workerId="823e4567-e89b-42d3-a456-426614174000",leaseToken="423e4567-e89b-42d3-a456-426614174000";
+ assert.equal(await repository.completeCleanup({assetId,workerId,leaseToken}),true);
+ assert.equal(await repository.retryCleanup({assetId,workerId,leaseToken,errorCode:"storage timeout"}),true);
+ assert.match(calls[0].sql,/complete_workflow_asset_upload_cleanup_v1/);
+ assert.match(calls[1].sql,/retry_workflow_asset_upload_cleanup_v1/);
+ assert.deepEqual(calls[1].values,[assetId,workerId,leaseToken,"STORAGETIMEOUT"]);
+});
