@@ -16,7 +16,8 @@ test("composes private workflow asset upload, verification, registration and dow
  const pool={async query(sql,values){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
-  if(sql.includes("register_workflow_asset_v1")){calls.push(["register",values]);return{rows:[{asset_id:assetId,replayed:false}]};}
+  if(sql.includes("reserve_workflow_asset_upload_v1")){calls.push(["reserve",values]);return{rows:[{asset_id:assetId,object_path:actorId+"/"+projectId+"/"+assetId+"/clip.mp4",expires_at:"2026-12-03T22:00:00.000Z",replayed:false}]};}
+  if(sql.includes("complete_workflow_asset_upload_v1")){calls.push(["complete",values]);return{rows:[{asset_id:assetId,replayed:false}]};}
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
