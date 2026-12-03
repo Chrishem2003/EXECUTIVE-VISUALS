@@ -1,5 +1,6 @@
 import { listVideoProviders } from "./video-provider-registry.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
+import { summarizeVideoModelBenchmarks } from "./video-model-benchmark.mjs";
 
 const fail=(message,code="VIDEO_EDIT_ROUTE_INPUT_INVALID")=>Object.assign(new Error(message),{code});
 const finite=(value,min,max)=>typeof value==="number"&&Number.isFinite(value)&&value>=min&&value<=max;
@@ -14,7 +15,7 @@ export function planVideoEditRoutes({
  sourceDurationSeconds,resolution="720p",operation="localized-edit",
  referenceImageCount=0,referenceVideoSeconds=0,includeAudio=false,
  maxEstimatedUsd=100,allowedRoutes=null,deniedRoutes=[],optimizeFor="cost",
- providers=listVideoProviders(),pricingDate
+ benchmarkRecords=[],providers=listVideoProviders(),pricingDate
 }={}){
  if(!finite(sourceDurationSeconds,0.1,30))throw fail("Source duration must be between 0.1 and 30 seconds.");
  if(typeof resolution!=="string"||!resolution.trim())throw fail("A target resolution is required.");
@@ -22,7 +23,10 @@ export function planVideoEditRoutes({
  if(!Number.isSafeInteger(referenceImageCount)||referenceImageCount<0||referenceImageCount>30)throw fail("Reference image count must be an integer from 0 to 30.");
  if(!finite(referenceVideoSeconds,0,30))throw fail("Reference video duration must be between zero and the source duration.");
  if(typeof includeAudio!=="boolean"||!finite(maxEstimatedUsd,0.01,100000))throw fail("Audio and budget settings are invalid.");
- if(optimizeFor!=="cost")throw fail("Quality and latency routing require a verified internal benchmark registry; only cost optimization is currently supported.","VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
+ if(!["cost","quality","latency"].includes(optimizeFor))throw fail("Optimization must be cost, quality or latency.","VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
+ if(!Array.isArray(benchmarkRecords)||benchmarkRecords.length>5000)throw fail("Benchmark evidence must be an array containing at most 5,000 records.");
+ const benchmarkReport=summarizeVideoModelBenchmarks(benchmarkRecords,{now:new Date()});
+ let benchmarkRejectedCount=0;
  const normalizeRouteList=(value,field,optional=false)=>{
   if(optional&&value===null)return null;
   if(!Array.isArray(value)||value.length>100)throw fail(field+" must be an array of at most 100 provider/model identifiers.");
@@ -89,6 +93,20 @@ export function planVideoEditRoutes({
     excluded.push({provider:provider.id,model:model.id,reason:"Pricing evidence is not a non-billable estimate."});
     continue;
    }
+   const benchmark=benchmarkReport.summaries.find(item=>
+    item.provider===provider.id&&item.model===model.id&&item.taskType==="video-edit"&&
+    item.resolution===resolution&&item.durationSeconds===sourceDurationSeconds
+   )||null;
+   if(optimizeFor==="quality"&&benchmark?.qualityVerified!==true){
+    benchmarkRejectedCount++;
+    excluded.push({provider:provider.id,model:model.id,reason:"No fresh, sufficiently sampled, human-reviewed quality benchmark matches this exact task, resolution and duration.",reasonCode:"benchmark_evidence_unavailable"});
+    continue;
+   }
+   if(optimizeFor==="latency"&&benchmark?.latencyVerified!==true){
+    benchmarkRejectedCount++;
+    excluded.push({provider:provider.id,model:model.id,reason:"No fresh, sufficiently sampled successful latency benchmark matches this exact task, resolution and duration.",reasonCode:"benchmark_evidence_unavailable"});
+    continue;
+   }
    const providerReady=provider.availability==="enabled"&&model.availability==="enabled";
    routes.push(Object.freeze({
     provider:provider.id,providerName:provider.name,model:model.id,modelName:model.name,
@@ -98,7 +116,7 @@ export function planVideoEditRoutes({
     pricingDate:estimate.pricingDate||pricingDate||null,
     pricingBasis:estimate.basis||estimate.formula||null,
     providerAvailability:provider.availability,modelAvailability:model.availability,
-    providerReady,executionAllowed:false,
+    providerReady,benchmarkEvidence:benchmark,executionAllowed:false,
     executionBlockers:Object.freeze([
      ...(!providerReady?["Provider/model are not enabled in the release registry."]:[]),
      "A fresh server-side quote, request-bound approval, spend reservation and durable worker preflight are still required."
@@ -107,21 +125,27 @@ export function planVideoEditRoutes({
    }));
   }
  }
- routes.sort((a,b)=>a.estimatedProviderCostUsd-b.estimatedProviderCostUsd||a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model));
+ const tieByCost=(a,b)=>a.estimatedProviderCostUsd-b.estimatedProviderCostUsd||a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model);
+ if(optimizeFor==="quality")routes.sort((a,b)=>b.benchmarkEvidence.qualityScore-a.benchmarkEvidence.qualityScore||
+  a.benchmarkEvidence.p95LatencyMs-b.benchmarkEvidence.p95LatencyMs||tieByCost(a,b));
+ else if(optimizeFor==="latency")routes.sort((a,b)=>a.benchmarkEvidence.p95LatencyMs-b.benchmarkEvidence.p95LatencyMs||
+  (b.benchmarkEvidence.qualityScore??-1)-(a.benchmarkEvidence.qualityScore??-1)||tieByCost(a,b));
+ else routes.sort(tieByCost);
  const withinBudget=routes.filter(route=>route.estimatedProviderCostUsd<=maxEstimatedUsd);
  const selected=withinBudget[0]||null;
  const routeDecision=Object.freeze({
   status:selected?(selected.providerReady?"candidate-selected":"candidate-selected-provider-disabled"):"no-eligible-route",
   reasonCode:selected?(selected.providerReady?"lowest_cost_within_policy":"lowest_cost_but_provider_disabled"):
-   routes.length?"price_cap_exceeded":allow&&excluded.length?"no_allowlisted_eligible_route":
+   routes.length?"price_cap_exceeded":benchmarkRejectedCount?"benchmark_evidence_unavailable":allow&&excluded.length?"no_allowlisted_eligible_route":
    deny.length&&excluded.length?"all_candidates_filtered_by_policy":"no_priced_implemented_route",
   explanation:selected?
    "Selected the lowest locally priced, registry-backed edit route that satisfies the request, allow/deny policy and hard cost ceiling. This is a recommendation only.":
    routes.length?
     "No priced route satisfies the hard cost ceiling; the planner will not silently exceed the customer's maximum.":
+    benchmarkRejectedCount?"No route has fresh, comparable benchmark evidence for the requested optimization objective. No fallback to cost-only selection is performed.":
     "No route survived adapter, capability, pricing and routing-policy checks.",
   selectedRouteId:selected?selected.provider+"/"+selected.model:null,
-  optimizeFor:"cost",maxEstimatedUsd,
+  optimizeFor,maxEstimatedUsd,
   eligibleRouteCount:withinBudget.length,
   pricedRouteCount:routes.length,
   excludedRouteCount:excluded.length,
@@ -143,6 +167,7 @@ export function planVideoEditRoutes({
    decisionReasonCode:routeDecision.reasonCode,
    executionAllowed:false,providerRequestsSubmitted:false,creditsReserved:false
   }),
-  disclaimer:"Planning estimate only. No provider request was submitted and no credits were reserved. Provider availability, live quote, user approval, budget reservation, worker readiness and private output ingestion must all be revalidated before execution."
+  benchmarkSummary:Object.freeze({suiteCount:benchmarkReport.summaries.length,invalidRecordCount:benchmarkReport.invalidRecords.length,rejectedForObjective:benchmarkRejectedCount}),
+  disclaimer:"Planning estimate only. Quality and latency objectives require fresh, exact-match benchmark evidence. Benchmarks are not compared across suites, versions, tasks, resolutions or durations. No provider request was submitted and no credits were reserved. Provider availability, live quote, user approval, budget reservation, worker readiness and private output ingestion must all be revalidated before execution."
  });
 }
