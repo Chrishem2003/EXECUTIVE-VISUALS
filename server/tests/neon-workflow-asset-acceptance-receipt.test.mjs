@@ -13,7 +13,7 @@ const base={
 };
 function validate(receipt=base,overrides={}) {
  return validateNeonWorkflowAssetAcceptanceReceipt({
-  value:JSON.stringify(receipt),endpoint:base.endpoint,bucket:base.bucket,
+  value:typeof receipt==="string"?receipt:JSON.stringify(receipt),endpoint:base.endpoint,bucket:base.bucket,
   corsOrigin:base.corsOrigin,now,...overrides
  });
 }
