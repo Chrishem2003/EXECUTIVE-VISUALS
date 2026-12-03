@@ -62,6 +62,55 @@ test("downloads only from allowlisted HTTPS hosts, validates, and registers priv
   assert.equal(calls[0].address.address, "93.184.216.34");
 });
 
+test("stamps immutable approved shot lineage on private generated-video asset metadata", async () => {
+  const assets = assetRepo();
+  const ingest = createPrivateVideoOutputIngestor({ ...config, assets });
+  const result = await ingest.ingest({
+    job: { id: "job-1", owner_id: ownerId, project_id: projectId },
+    task,
+    input: {
+      provider: "runway", model: "gen4.5",
+      approvalId: "423e4567-e89b-42d3-a456-426614174000",
+      shotIndex: 2,
+      approvalRequestHash: "a".repeat(64),
+      requestHash: "b".repeat(64),
+      storyboardShotId: "episode-1-shot-3"
+    }
+  });
+  assert.equal(result.assetIds.length, 1);
+  assert.deepEqual({
+    operation: assets.created[0].value.metadata.operation,
+    approvalId: assets.created[0].value.metadata.approvalId,
+    shotIndex: assets.created[0].value.metadata.shotIndex,
+    approvalRequestHash: assets.created[0].value.metadata.approvalRequestHash,
+    requestHash: assets.created[0].value.metadata.requestHash,
+    storyboardShotId: assets.created[0].value.metadata.storyboardShotId
+  }, {
+    operation: "video.generate",
+    approvalId: "423e4567-e89b-42d3-a456-426614174000",
+    shotIndex: 2,
+    approvalRequestHash: "a".repeat(64),
+    requestHash: "b".repeat(64),
+    storyboardShotId: "episode-1-shot-3"
+  });
+});
+
+test("rejects malformed approved-shot lineage before downloading or registering output", async () => {
+  const assets = assetRepo();
+  let downloads = 0;
+  const ingest = createPrivateVideoOutputIngestor({
+    ...config, assets,
+    download: async () => { downloads++; return { size: 1024, contentType: "video/mp4" }; }
+  });
+  await assert.rejects(ingest.ingest({
+    job: { id: "job-1", owner_id: ownerId, project_id: projectId },
+    task,
+    input: { provider: "runway", model: "gen4.5", approvalId: "not-a-uuid", shotIndex: 0 }
+  }), error => error.code === "VIDEO_APPROVAL_SHOT_INPUT_INVALID");
+  assert.equal(downloads, 0);
+  assert.equal(assets.created.length, 0);
+});
+
 test("reuses the existing private asset for a repeated provider task and output index", async () => {
   const assets = assetRepo();
   const ingest = createPrivateVideoOutputIngestor({ ...config, assets });
