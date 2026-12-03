@@ -35,6 +35,39 @@ test("planner validates duration, references, resolution and operation inputs",(
  assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,operation:"delete-account"}),e=>e.code==="VIDEO_EDIT_ROUTE_INPUT_INVALID");
 });
 
+test("cost routing honors exact allowlists and explicit denylists",()=>{
+ const allow=planVideoEditRoutes({sourceDurationSeconds:8,allowedRoutes:["runway/aleph2"],pricingDate:"2026-12-03"});
+ assert.ok(allow.routes.length>0);
+ assert.ok(allow.routes.every(route=>route.provider+"/"+route.model==="runway/aleph2"));
+ assert.equal(allow.request.allowedRoutes[0],"runway/aleph2");
+ assert.ok(allow.excluded.some(route=>route.reasonCode==="not_allowlisted"));
+ const denied=planVideoEditRoutes({sourceDurationSeconds:8,deniedRoutes:["runway/aleph2"],pricingDate:"2026-12-03"});
+ assert.ok(!denied.routes.some(route=>route.provider==="runway"&&route.model==="aleph2"));
+ assert.ok(denied.excluded.some(route=>route.provider==="runway"&&route.model==="aleph2"&&route.reasonCode==="route_denied"));
+});
+
+test("routing decision explains selected candidates and hard cost-cap failures without execution",()=>{
+ const selected=planVideoEditRoutes({sourceDurationSeconds:8,pricingDate:"2026-12-03"});
+ assert.equal(selected.routeDecision.dryRun,true);
+ assert.equal(selected.routeDecision.optimizeFor,"cost");
+ assert.equal(selected.routeDecision.status,"candidate-selected-provider-disabled");
+ assert.equal(selected.routeDecision.reasonCode,"lowest_cost_but_provider_disabled");
+ assert.equal(selected.routeDecision.executionAllowed,false);
+ assert.equal(selected.routeDecision.providerRequestsSubmitted,false);
+ assert.equal(selected.routeDecision.creditsReserved,false);
+ const capped=planVideoEditRoutes({sourceDurationSeconds:8,maxEstimatedUsd:0.01,pricingDate:"2026-12-03"});
+ assert.equal(capped.routeDecision.status,"no-eligible-route");
+ assert.equal(capped.routeDecision.reasonCode,"price_cap_exceeded");
+ assert.equal(capped.selectedRoute,null);
+});
+
+test("routing rejects malformed or contradictory policies and unsupported unbenchmarked objectives",()=>{
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,allowedRoutes:["runway"],pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_INPUT_INVALID");
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,deniedRoutes:["runway/aleph2","runway/aleph2"],pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_INPUT_INVALID");
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"quality",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
+ assert.throws(()=>planVideoEditRoutes({sourceDurationSeconds:8,optimizeFor:"latency",pricingDate:"2026-12-03"}),e=>e.code==="VIDEO_EDIT_ROUTE_OBJECTIVE_UNAVAILABLE");
+});
+
 test("registry model capability metadata remains authoritative",()=>{
  const aleph=getVideoProviderModel("runway","aleph2");
  assert.equal(aleph.capabilities.videoEdit,true);
