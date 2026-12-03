@@ -20,10 +20,12 @@ test("rejects invalid dates, impossible click counts, invalid currencies and ref
 test("calculates campaign economics without mixing attribution models or currencies",()=>{
  const first=appendCampaignPerformanceSnapshot({},row,{createdAt:"2026-12-04T10:00:00.000Z",idFactory:()=>"a"});
  const second=appendCampaignPerformanceSnapshot(first,{...row,sourceRecordId:"meta-row-002",variantId:"variant-tiktok-b",adSpendMinor:25000,productionCostMinor:5000,grossRevenueMinor:120000,refundsMinor:0},{createdAt:"2026-12-04T10:01:00.000Z",idFactory:()=>"b"});
- const third=appendCampaignPerformanceSnapshot(second,{...row,sourceRecordId:"tt-row-001",source:"tiktok",currency:"UGX",adSpendMinor:100000,grossRevenueMinor:500000,refundsMinor:0,attributionModel:"last_click"},{createdAt:"2026-12-04T10:02:00.000Z",idFactory:()=>"c"});
- const groups=summarizeCampaignPerformance(readCampaignPerformanceLedger(third));
- assert.equal(groups.length,2);
- const usd=groups.find(g=>g.currency==="USD");
+ const third=appendCampaignPerformanceSnapshot(second,{...row,sourceRecordId:"tt-row-001",source:"tiktok",currency:"USD",adSpendMinor:100000,grossRevenueMinor:500000,refundsMinor:0,attributionModel:"last_click"},{createdAt:"2026-12-04T10:02:00.000Z",idFactory:()=>"c"});
+ const fourth=appendCampaignPerformanceSnapshot(third,{...row,sourceRecordId:"meta-row-ugx",currency:"UGX",adSpendMinor:100000,grossRevenueMinor:500000,refundsMinor:0},{createdAt:"2026-12-04T10:03:00.000Z",idFactory:()=>"d"});
+ const groups=summarizeCampaignPerformance(readCampaignPerformanceLedger(fourth));
+ assert.equal(groups.length,3);
+ const usd=groups.find(g=>g.currency==="USD"&&g.source==="meta");
+ assert.equal(groups.some(g=>g.currency==="USD"&&g.source==="tiktok"),true);assert.equal(groups.some(g=>g.currency==="UGX"&&g.source==="meta"),true);
  assert.equal(usd.snapshotCount,2);assert.equal(usd.impressions,20000);assert.equal(usd.clicks,900);assert.equal(usd.conversions,60);
  assert.equal(usd.netRevenueMinor,350000);assert.equal(usd.totalCostMinor,95000);assert.equal(usd.contributionProfitMinor,255000);
  assert.equal(usd.returnOnAdSpend,350000/75000);assert.equal(usd.clickThroughRatePercent,4.5);
