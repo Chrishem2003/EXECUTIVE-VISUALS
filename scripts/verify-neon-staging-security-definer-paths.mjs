@@ -8,15 +8,40 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
   const client = await pool.connect();
   try {
     const result = await client.query(`
-      WITH privileged AS (
+      WITH RECURSIVE privileged AS (
         SELECT p.oid, p.proconfig, p.proowner
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'executive_visuals'
           AND p.prosecdef
       )
+      , runtime_roles AS (
+        SELECT oid, rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole
+        FROM pg_roles
+        WHERE rolname IN ('executive_visuals_api_login', 'executive_visuals_worker_login')
+      ),
+      role_memberships(runtime_role_oid, member_role_oid) AS (
+        SELECT oid, oid FROM runtime_roles
+        UNION
+        SELECT memberships.runtime_role_oid, grants.roleid
+        FROM role_memberships memberships
+        JOIN pg_auth_members grants ON grants.member = memberships.member_role_oid
+      )
       SELECT
         (SELECT count(*)::integer FROM privileged) AS routine_count,
+        (SELECT count(*)::integer FROM runtime_roles WHERE rolcanlogin) AS runtime_login_count,
+        (SELECT count(*)::integer FROM runtime_roles
+          WHERE rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
+        ) AS runtime_elevated_role_count,
+        (SELECT count(DISTINCT memberships.runtime_role_oid)::integer
+          FROM role_memberships memberships
+          JOIN pg_roles inherited ON inherited.oid = memberships.member_role_oid
+          WHERE inherited.rolname = 'executive_visuals_owner'
+             OR inherited.rolsuper
+             OR inherited.rolbypassrls
+             OR inherited.rolcreatedb
+             OR inherited.rolcreaterole
+        ) AS runtime_elevated_membership_count,
         (SELECT count(*)::integer FROM privileged p
           WHERE NOT EXISTS (
             SELECT 1
@@ -50,6 +75,9 @@ export async function verifyNeonStagingSecurityDefinerPaths({ pool }) {
     if (!row) throw new Error("Security-definer verification returned no result.");
     const checks = {
       routinesPresent: Number(row.routine_count) > 0,
+      runtimeLoginsPresent: Number(row.runtime_login_count) === 2,
+      runtimeRolesLeastPrivilege: Number(row.runtime_elevated_role_count) === 0,
+      noElevatedRoleMembership: Number(row.runtime_elevated_membership_count) === 0,
       safeSearchPaths: Number(row.unsafe_search_path_count) === 0,
       noPublicExecute: Number(row.public_execute_count) === 0,
       expectedOwner: Number(row.unexpected_owner_count) === 0,
