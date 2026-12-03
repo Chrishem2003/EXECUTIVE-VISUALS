@@ -134,7 +134,8 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const draftEnabled=provider==="runway"&&model==="seedance2_5"&&operation==="generate";
  const durationMin=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model.startsWith("kling3.0_")?3:2;
  const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
- const keyframeAssetIds=Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.join(", "):"";
+ const selectedKeyframeAssetIds=operation==="edit"&&Array.isArray(config.editKeyframeAssetIds)?config.editKeyframeAssetIds:Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds:[];
+ const keyframeAssetIds=selectedKeyframeAssetIds.join(", ");
  const keyframeIndexes=Array.isArray(config.keyframeIndexes)?config.keyframeIndexes.join(", "):"";
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
  const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()):state.assets;
@@ -142,7 +143,7 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const assetSourceLabel=(asset:WorkflowAsset)=>neonAssetIds.has(asset.id)?"Neon private":"Cloud private";
  const videoAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
  const imageAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
- const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
+ const selectedKeyframes=new Set(selectedKeyframeAssetIds.map(String));
  const selectedSource=String(config.sourceVideoAssetId||"");
  return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
@@ -159,9 +160,9 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  '<label>Choose first-frame image from this project<select name="startFrameAssetPicker" '+(!startFrameEnabled?"disabled ":"")+'><option value="">No first frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.startFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
  '<label>Or enter private first-frame asset ID<input name="startFrameAssetId" '+(!startFrameEnabled?"disabled ":"")+'value="'+esc(config.startFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
  '<label>Choose last-frame image from this project · Generate only<select name="endFrameAssetId" '+(!luma||operation!=="generate"?"disabled ":"")+'><option value="">No last frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.endFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
- '<label>Choose keyframe images from this project · asset-library order<select name="keyframeAssetPicker" multiple size="5" '+(!luma||operation!=="generate"?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedKeyframes.has(asset.id)?"selected":"")+ '>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
- '<label>Or enter private keyframe asset IDs<input name="keyframeAssetIds" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(keyframeAssetIds)+'" maxlength="12000" placeholder="Paste project image asset IDs, comma-separated"></label>'+
- '<label>Output-frame indexes · match selected asset-library order<input name="keyframeIndexes" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(keyframeIndexes)+'" maxlength="1200" placeholder="e.g. 0, 72, 120"></label>'+
+ '<label>Choose keyframe images from this project · asset-library order<select name="keyframeAssetPicker" multiple size="5" '+(!luma||(operation!=="generate"&&operation!=="edit")?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedKeyframes.has(asset.id)?"selected":"")+ '>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
+ '<label>Or enter private keyframe asset IDs<input name="keyframeAssetIds" '+(!luma||(operation!=="generate"&&operation!=="edit")?"disabled ":"")+'value="'+esc(keyframeAssetIds)+'" maxlength="12000" placeholder="Paste project image asset IDs, comma-separated"></label>'+
+ '<label>Output-frame indexes · match selected asset-library order<input name="keyframeIndexes" '+(!luma||(operation!=="generate"&&operation!=="edit")?"disabled ":"")+'value="'+esc(keyframeIndexes)+'" maxlength="1200" placeholder="e.g. 0, 72, 120"></label>'+
  '<label class="wf-rights-confirm"><input type="checkbox" name="videoDraft" '+(config.draft===true?'checked':'')+(draftEnabled?'':' disabled')+'> Seedance 2.5 draft preview · fixed 480p, enhance to 1080p (4K requires a full generation)</label>'+
  '<p>Direct Runway models execute through the owner-approved cloud queue. Text, private first-frame and source-video operations are validated against each model profile; Seedance draft previews are billed at 480p. Luma retains its separate generate/edit/reframe contract. Runway Model Router and Luma Ray 3.2 can use verified Neon workflow assets; direct Runway models retain their existing cloud-media source contract. Every selected source is revalidated before quote, approval and provider upload.</p>'+
  '<label class="wf-rights-confirm"><input type="checkbox" name="rightsConfirmed" '+(config.rightsConfirmed===true?'checked':'')+'> I confirm I have the rights to use every connected source/reference asset.</label>';
@@ -514,17 +515,28 @@ document.addEventListener("submit",event=>{
     if(config.rightsConfirmed!==true)throw new Error("Confirm source-media rights before saving multi-keyframe inputs.");
     config.keyframeAssetIds=assetIds;config.keyframeIndexes=indexes;
    }else{delete config.keyframeAssetIds;delete config.keyframeIndexes;}
-   delete config.sourceVideoAssetId;delete config.sourcePosition;delete config.editStrength;
+   delete config.sourceVideoAssetId;delete config.sourcePosition;delete config.editStrength;delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;
   }else{
    if(!sourceVideoAssetId)throw new Error("Edit and Reframe require a private source-video asset ID from this project.");
    if(config.rightsConfirmed!==true)throw new Error("Confirm source-media rights before saving an Edit or Reframe operation.");
-   if(startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("Source-video Edit/Reframe cannot be combined with generation frame anchors.");
+   if(startFrameAssetId||endFrameAssetId)throw new Error("Source-video Edit/Reframe cannot be combined with generation first/last-frame anchors.");
    if(operation==="edit"&&![5,10].includes(durationSeconds))throw new Error("Luma Edit quotes currently support the published 5- or 10-second pricing tiers.");
+   if(operation==="reframe"&&(assetText||indexText))throw new Error("Luma Reframe does not accept edit keyframe inputs.");
    if(operation==="reframe"&&config.resolution==="1080p")throw new Error("Luma 1080p Reframe is not enabled until provider account capability is verified.");
    config.sourceVideoAssetId=sourceVideoAssetId;
    delete config.startFrameAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
-   if(operation==="edit"){config.editStrength=String(data.get("editStrength")||"flex_2");delete config.sourcePosition;}
-   else{
+   if(operation==="edit"){
+    config.editStrength=String(data.get("editStrength")||"flex_2");delete config.sourcePosition;
+    if(assetText||indexText){
+     const assetIds=assetText.split(",").map(value=>value.trim()).filter(Boolean);
+     const indexes=indexText.split(",").map(value=>value.trim()).filter(Boolean).map(Number);
+     if(assetIds.length<1||assetIds.length>64||new Set(assetIds).size!==assetIds.length||indexes.length!==assetIds.length||indexes.some(value=>!Number.isSafeInteger(value)))throw new Error("Enter 1–64 unique private edit-keyframe asset IDs and the same number of integer source-frame indexes.");
+     let previous=-1;
+     for(const index of indexes){if(index<0||index>durationSeconds*24||index<=previous)throw new Error("Edit keyframe indexes must be strictly increasing source-frame positions within the selected source duration.");previous=index;}
+     config.editKeyframeAssetIds=assetIds;config.editKeyframeIndexes=indexes;
+    }else{delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;}
+   }
+   else{delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;
     delete config.editStrength;
     const sourcePosition={x_norm:Number(data.get("sourcePositionX")||0),y_norm:Number(data.get("sourcePositionY")||0),w_norm:Number(data.get("sourcePositionW")||1),h_norm:Number(data.get("sourcePositionH")||1)};
     if(!Number.isFinite(sourcePosition.x_norm)||sourcePosition.x_norm< -2||sourcePosition.x_norm>2||!Number.isFinite(sourcePosition.y_norm)||sourcePosition.y_norm< -2||sourcePosition.y_norm>2||!Number.isFinite(sourcePosition.w_norm)||sourcePosition.w_norm<=0||sourcePosition.w_norm>2||!Number.isFinite(sourcePosition.h_norm)||sourcePosition.h_norm<=0||sourcePosition.h_norm>2)throw new Error("Reframe crop coordinates must be normalized and within the supported bounds.");
@@ -641,7 +653,8 @@ document.addEventListener("change",event=>{
   for(const name of ["editStrength"]) {const input=form?.querySelector<HTMLSelectElement>('[name="'+name+'"]');if(input)input.disabled=!luma||activeOperation!=="edit";}
   for(const name of ["sourcePositionX","sourcePositionY","sourcePositionW","sourcePositionH"]) {const input=form?.querySelector<HTMLInputElement>('[name="'+name+'"]');if(input)input.disabled=!luma||activeOperation!=="reframe";}
   for(const name of ["startFrameAssetPicker","startFrameAssetId"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!startFrameEnabled;}
-  for(const name of ["endFrameAssetId","keyframeAssetPicker","keyframeAssetIds","keyframeIndexes"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||activeOperation!=="generate";}
+  for(const name of ["endFrameAssetId"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||activeOperation!=="generate";}
+  for(const name of ["keyframeAssetPicker","keyframeAssetIds","keyframeIndexes"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||(activeOperation!=="generate"&&activeOperation!=="edit");}
   const draft=form?.querySelector<HTMLInputElement>('[name="videoDraft"]');if(draft)draft.disabled=!(provider==="runway"&&modelValue==="seedance2_5");
   const values=luma?(activeOperation==="reframe"?["360p","540p","720p"]:["360p","540p","720p","1080p"]):
    modelValue==="model-router"?["provider_default"]:modelValue==="seedance2_5"?["480p","720p","1080p","4k"]:modelValue==="kling_4"?["720p","1080p"]:
