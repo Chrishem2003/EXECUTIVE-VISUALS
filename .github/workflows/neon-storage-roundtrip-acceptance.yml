@@ -15,7 +15,7 @@ permissions:
 jobs:
   neon-storage-roundtrip:
     name: Verify isolated Neon private storage
-    if: github.ref == 'refs/heads/fix/neon-workflow-download-audit-batch-260' && inputs.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'
+    if: github.ref == 'refs/heads/test/batch-278-secdef-schema-privilege-gates' && inputs.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: staging
