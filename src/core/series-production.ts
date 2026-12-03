@@ -122,7 +122,6 @@ export function matchGeneratedStoryboardAssets<T extends GeneratedStoryboardAsse
   if(!receipt)continue;
   if(receipt.approvalId!==undefined&&receipt.approvalId!==approvalId)throw new Error("A shot receipt belongs to a different approved production.");
   if(receipt.shotId&&receipt.shotId!==shots[shotIndex].id)throw new Error("A shot receipt does not match its storyboard shot identity.");
-  if(receipt.storyboardShotId&&receipt.storyboardShotId!==shots[shotIndex].id)throw new Error("A shot receipt references a different storyboard shot.");
   if(!["succeeded","partial","completed"].includes(String(receipt.status||"").toLowerCase()))continue;
   const assetId=Array.isArray(receipt.outputAssetIds)?receipt.outputAssetIds[0]:undefined;
   if(typeof assetId!=="string"||!assetId.trim())continue;
