@@ -11,6 +11,7 @@ Batch 254 adds a bounded, lease-fenced cleanup loop for cancelled uploads and up
 - Expired leases are reclaimed by the next atomic claim. Every completion or retry is fenced by the exact worker ID and lease token.
 - A registered asset ID is excluded from cleanup both at claim time and again when cleanup completion is committed.
 - Object deletion is idempotent. Storage failures are recorded as retryable state; an object is never marked cleaned before storage acknowledges deletion. Retries are capped at 100 attempts; exhausted intents remain visible in a terminal `exhausted` state.
+- The authenticated API cancellation route only transitions an uncompleted upload intent to durable `cancelled`/`pending` cleanup state. It never deletes the object inline; only a worker holding the current lease token may remove the object and acknowledge completion.
 - The worker logs asset IDs and bounded error codes, not signed URLs, credentials, or object paths.
 
 ## Required migration order
