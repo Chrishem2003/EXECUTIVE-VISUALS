@@ -60,6 +60,8 @@ jobs:
         run: npm run test:campaign-brand-guardrails
       - name: Verify intelligent campaign brief planner and evidence review
         run: npm run test:campaign-brief-planner
+      - name: Verify campaign experiment budgets and performance metrics
+        run: npm run test:campaign-experiment
       - name: Verify evidence-based multi-model video advisor
         run: npm run verify:video-model-advisor
       - name: Verify campaign format editor integration
