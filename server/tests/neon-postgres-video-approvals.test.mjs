@@ -75,6 +75,7 @@ test("register persists the immutable owner/project-scoped approval through one 
 
 test("owner/project-scoped approval lookup joins durable shot execution receipts to the immutable snapshot",async()=>{
  const f=fixture();
+ await f.repos.approvals.register(base);
  const row=await f.repos.approvals.get(approval,{ownerId:owner,projectId:project});
  assert.equal(row.id,approval);assert.equal(row.ownerId,owner);assert.equal(row.projectId,project);
  assert.equal(row.shots.length,1);
@@ -84,12 +85,13 @@ test("owner/project-scoped approval lookup joins durable shot execution receipts
  assert.equal(row.shots[0].jobId,null);
  assert.deepEqual(row.shots[0].outputAssetIds,[]);
  assert.equal(row.status,"approved_pending_submission");
- assert.equal(f.calls.length,2);
- assert.match(f.calls[0].sql,/get_video_generation_approval_v1/);
- assert.match(f.calls[1].sql,/get_video_generation_approval_for_enqueue_v1/);
+ assert.equal(f.calls.length,3);
+ assert.match(f.calls[1].sql,/get_video_generation_approval_v1/);
+ assert.match(f.calls[2].sql,/get_video_generation_approval_for_enqueue_v1/);
 });
 test("approval lookup exposes only completed private asset IDs and evidence from the matching shot ledger",async()=>{
  const f=fixture({shotStatus:"succeeded",shotJobId:job,outputAssetIds:["asset-private-1"]});
+ await f.repos.approvals.register(base);
  const row=await f.repos.approvals.get(approval,{ownerId:owner,projectId:project});
  assert.equal(row.shots[0].status,"succeeded");
  assert.equal(row.shots[0].jobId,job);
