@@ -36,7 +36,7 @@ test("billing readiness verifies linked linked workspace access before generatio
 
 test("billing readiness blocks Veo generation if linked workspace usage is not authorized", async () => {
   const resolve = createRunwayTaskActualCostResolver({
-    apiKey: "server-test-key", enabled: true, now: () => current,
+    apiKey: "server-test-key", enabled: true, usdPerCredit: 0.01, now: () => current,
     fetchImpl: async () => response({ error: "enterprise required" }, 403)
   });
   await assert.rejects(() => resolve.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_LINK_REQUIRED");
