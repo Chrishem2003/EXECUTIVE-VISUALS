@@ -88,21 +88,22 @@ test("Neon Luma repository rejects stale attempt updates instead of overwriting 
   }), error => error.code === "LUMA_FILE_ATTEMPT_CONFLICT");
 });
 
-test("Neon Luma repository only looks up provider files by exact asset, owner and purpose", async () => {
+test("Neon Luma repository only looks up provider files by exact asset, owner, project and purpose", async () => {
   const f = poolWith(async (sql, values) => {
     assert.match(sql, /provider='luma-ray32'/);
-    assert.match(sql, /asset_id=\$1 AND owner_id=\$2 AND purpose=\$3/);
-    assert.deepEqual(values, [assetId, ownerId, "input"]);
+    assert.match(sql, /asset_id=\$1 AND owner_id=\$2 AND purpose=\$3 AND project_id IS NOT DISTINCT FROM \$4::uuid/);
+    assert.deepEqual(values, [assetId, ownerId, "input", projectId]);
     return { rows: [fileRow] };
   });
   const repo = createNeonLumaProviderFileRepository({ pool: f.pool });
-  assert.deepEqual(await repo.getFileByAsset({ assetId, ownerId, purpose: "input" }), fileRow);
+  assert.deepEqual(await repo.getFileByAsset({ assetId, ownerId, projectId, purpose: "input" }), fileRow);
 });
 
 test("Neon Luma repository upserts a provider file only when the immutable source checksum matches", async () => {
   const f = poolWith(async (sql, values) => {
     assert.match(sql, /ON CONFLICT \(provider,asset_id,owner_id,purpose\) DO UPDATE/);
     assert.match(sql, /WHERE executive_visuals\.luma_provider_files\.sha256=EXCLUDED\.sha256/);
+    assert.match(sql, /AND executive_visuals\.luma_provider_files\.provider_file_id=EXCLUDED\.provider_file_id/);
     assert.equal(values[0], fileId);
     assert.equal(values[7], sha256);
     return { rows: [fileRow] };
