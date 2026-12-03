@@ -70,6 +70,7 @@ test("persists verified rate-card source and cost evidence inside the immutable 
  const result=await f.service(input);
  const line=result.quote.quoteSnapshot.providerLines[0];
  assert.equal(line.pricingEvidence.rateCardVersion,"2026-12-02.1");
+ assert.equal(line.pricingEvidence.billingUnit,"video_second");
  assert.equal(line.pricingEvidence.sourceFingerprint,"a".repeat(64));
  assert.equal(line.pricingEvidence.totalMinor,80);
  assert.ok(Object.isFrozen(line.pricingEvidence));
