@@ -13,7 +13,7 @@ function service(){
   async completeUpload(input){calls.push(["complete",input]);return{assetId,replayed:false,state:"ready"};},
   async abortUpload(input){calls.push(["cancel",input]);return{assetId,removed:true,cleanupPending:true,state:"cancelled"};},
   async getDownloadUrl(input){calls.push(["download",input]);return{assetId,downloadUrl:"https://private.example/download",expiresInSeconds:300};}
- }}};
+ }};
 }
 
 test("lists only through the authorized project-scoped service",async()=>{
