@@ -37,3 +37,10 @@ The workflow editor merges the Neon workflow asset list into the Runway Model Ro
 ## Integrity binding
 
 Neon-backed source assets are not eligible for provider delivery when their stored SHA-256 is absent or malformed. The signed lookup must describe the same object metadata as the initial authorized lookup (object path, bucket, media type, byte size and checksum); a changed receipt fails before the storage URL is fetched. The downloaded bytes are hashed again and must match the stored digest. This closes the gap where a Neon asset with missing checksum metadata could previously skip the final digest comparison.
+
+
+## FAL private image-to-video input
+
+The Neon staging FAL adapter supports one owner/project-scoped private image reference when the selected exact FAL model has an explicitly configured `FAL_VIDEO_IMAGE_INPUT_FIELD` (`image_url`, `start_image_url` or `first_frame_image_url`). The worker resolves the asset from the durable Neon workflow registry (with the authorized cloud-asset fallback), validates the owner/project, object path, media type, byte size and SHA-256, fetches the private object through its short-lived signed URL, and converts the verified bytes into a bounded image data URL for the configured FAL model input field.
+
+FAL staging rejects multiple image references, source-video references, reference-audio inputs and client-supplied image data URLs. Those operations require separate model-specific adapters and are not advertised by this integration. If the exact model's image input field is not configured, the job fails before provider submission. FAL's exact-model billing resolver and private output ingestor remain mandatory.
