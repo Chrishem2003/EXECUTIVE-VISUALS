@@ -64,12 +64,12 @@ test("creates short-lived presigned GET URLs without exposing credentials in the
 
 test("creates a short-lived content-type-bound presigned PUT URL",async()=>{
  const storage=createNeonObjectStorage(config);
- const url=new URL(await storage.createSignedUploadUrl(path,"video/mp4",300));
+ const url=new URL(await storage.createSignedUploadUrl(path,"video/mp4",300,{ownerId:owner,projectId:asset,assetId:asset,expectedSize:12}));
  assert.equal(url.origin,config.endpoint);
  assert.equal(url.pathname,"/executive-visuals-media/"+path);
  assert.equal(url.searchParams.get("X-Amz-Algorithm"),"AWS4-HMAC-SHA256");
  assert.equal(url.searchParams.get("X-Amz-Expires"),"300");
- assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-type;host;if-none-match");
+ assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id");
  assert.match(url.searchParams.get("X-Amz-Signature"),/^[a-f0-9]{64}$/);
  assert.equal(url.searchParams.has("X-Amz-Credential"),true);
  await assert.rejects(()=>storage.createSignedUploadUrl(path,"application/x-msdownload"),/Unsupported/);
@@ -110,7 +110,7 @@ test("verifies stored object size, media type and SHA-256 by streaming bytes", a
   const storage = createNeonObjectStorage({
     ...config,
     fetchImpl: async () => ({
-      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4" }),
+      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4", "x-amz-meta-owner-id":owner, "x-amz-meta-project-id":asset, "x-amz-meta-asset-id":asset, "x-amz-meta-expected-size":"12" }),
       body: (async function* () { yield bytes.subarray(0, 5); yield bytes.subarray(5); })()
     })
   });
