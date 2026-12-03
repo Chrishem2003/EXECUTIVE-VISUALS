@@ -31,7 +31,7 @@ Run `npm run verify:neon-postgres`. The suite covers source repository mapping, 
 
 ## Workflow editor integration
 
-The workflow editor merges the Neon workflow asset list into the Runway Model Router source-video and first-frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models remain on their existing cloud-media asset contract. Luma's worker-side source resolver now uses the Neon workflow asset repository and private storage adapter, but the editor's Luma-specific asset selectors must remain hidden until their workflow node schemas and end-to-end tests expose the supported frame/source fields.
+The workflow editor merges the Neon workflow asset list into the Runway Model Router and Luma Ray 3.2 source-video and frame selectors. Each option is labelled as Neon private or legacy cloud private. Direct Runway models remain on their existing cloud-media asset contract. Luma's worker-side source resolver and provider-file service use the Neon workflow asset repository and private storage adapter; the editor now exposes the matching project-scoped video, first/last-frame and keyframe selectors. The server still rechecks ownership, project, ready state, media type, object metadata and SHA-256 before uploading source bytes to Luma.
 
 
 ## Integrity binding
