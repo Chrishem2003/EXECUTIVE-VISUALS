@@ -19,7 +19,7 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes("state.workflowAssets.filter"));
  assert.ok(source.includes("config.assetId=sourceAssetId"));
  assert.ok(source.includes("selectedAsset.projectId!==state.graph.projectId"));
- assert.ok(source.includes("const providerAssets=routerRunway?Array.from(new Map([...state.assets,...state.workflowAssets]"));
+ assert.ok(source.includes("const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets]"));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"))'));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"))'));
  assert.ok(source.includes('assetSourceLabel(asset)'));
@@ -36,6 +36,7 @@ test("Luma source, first-frame and keyframe pickers include only the current pro
  assert.ok(source.includes('const startFrameEnabled=luma&&operation==="generate"'));
  assert.ok(source.includes('name="keyframeAssetPicker"'));
  assert.ok(source.includes('name="endFrameAssetId"'));
+ assert.ok(source.includes('<label>Choose last-frame image from this project · Generate only<select name="endFrameAssetId"'));
  assert.ok(source.includes('const selectedAsset=state.workflowAssets.find(asset=>asset.id===sourceAssetId)'));
  assert.ok(source.includes("asset.projectId===projectId&&(!asset.state||asset.state===\"ready\")"));
 });
