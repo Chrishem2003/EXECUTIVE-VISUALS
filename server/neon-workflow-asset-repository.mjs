@@ -24,10 +24,20 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
     to_regprocedure('executive_visuals.cancel_workflow_asset_upload_v1(uuid,uuid,uuid)') is not null as cancel_upload_ready,
     to_regprocedure('executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)') is not null as claim_cleanup_ready,
     to_regprocedure('executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)') is not null as complete_cleanup_ready,
-    to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)') is not null as retry_cleanup_ready`);
+    to_regprocedure('executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)') is not null as retry_cleanup_ready,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
+      THEN has_schema_privilege('executive_visuals_worker_login','executive_visuals','USAGE')
+       AND has_function_privilege('executive_visuals_worker_login','executive_visuals.claim_workflow_asset_upload_cleanup_v1(uuid,integer,integer)'::regprocedure,'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login','executive_visuals.complete_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid)'::regprocedure,'EXECUTE')
+       AND has_function_privilege('executive_visuals_worker_login','executive_visuals.retry_workflow_asset_upload_cleanup_v1(uuid,uuid,uuid,text)'::regprocedure,'EXECUTE')
+      ELSE false END AS cleanup_worker_privileges_ready,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='executive_visuals_worker_login')
+      THEN has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','SELECT')
+       OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','DELETE')
+      ELSE true END AS cleanup_worker_table_access`);
    const row=result.rows?.[0]||{};
    const schemaReady=row.table_ready===true&&row.register_ready===true&&row.get_ready===true&&row.quarantine_ready===true&&row.reserve_upload_ready===true&&row.complete_upload_ready===true&&row.cancel_upload_ready===true&&row.claim_cleanup_ready===true&&row.complete_cleanup_ready===true&&row.retry_cleanup_ready===true;
-   return Object.freeze({configured:true,ready:schemaReady,schemaReady,roleKind:"rpc"});
+   return Object.freeze({configured:true,ready:schemaReady,schemaReady,cleanupWorkerReady:schemaReady&&row.cleanup_worker_privileges_ready===true&&row.cleanup_worker_table_access===false,roleKind:"rpc"});
   },
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
