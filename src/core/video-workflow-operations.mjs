@@ -21,7 +21,7 @@ export function getVideoWorkflowOperationOptions(provider, model) {
     { id: "video-to-video", label: "Transform source video" }
   ];
   if (model === "seedance2_5") return [GENERATE, VIDEO_EDIT, DRAFT_ENHANCE].map(value => ({ ...value }));
-  if (["kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(model)) {
+  if (["kling_4", "kling_4_flash", "gemini_omni_flash_1.2", "aleph2"].includes(model)) {
     return [GENERATE, VIDEO_EDIT].map(value => ({ ...value }));
   }
   return [{ id: "generate", label: "Generate new video" }];
