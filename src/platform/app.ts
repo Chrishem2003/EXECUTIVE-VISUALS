@@ -101,7 +101,7 @@ async function loadAdminOperationsWorkspace():Promise<void>{
  await adminOperations.loadAdminOperationsWorkspace();
 }
 type Tab="home"|"explore"|"cloud"|"knowledge"|"series"|"director"|"canvas"|"characters"|"cinema"|"images"|"video"|"voice"|"enhance"|"campaigns"|"library"|"engines"|"provenance"|"settings"|"capabilities"|"runtime"|"readiness"|"billing"|"finance"|"admin";
-type Shot={id:string;scene:string;action:string;camera:string;lens:string;movement:string;lighting:string;duration:number};
+type Shot={id:string;scene:string;action:string;camera:string;lens:string;movement:string;lighting:string;duration:number;framing?:string;angle?:string;cameraBody?:string;focalLength?:string;aperture?:string;colorGrade?:string};
 type Character={id:string;name:string;description:string;voice:string;consent:{kind:"fictional"|"authorized"|"not-granted";scopes:string[];evidenceReference:string;expiresAt:string}};
 type Asset={id:string;name:string;type:string;size:number};
 type Task={id:string;name:string;category:string;status:"planned"|"needs-engine";created:string;detail:string};
@@ -568,7 +568,36 @@ function buildWorkflowGraph():WorkflowGraph{
 }
 function canvas(){return header("VISUAL WORKFLOW DESIGNER","Workflow canvas","Build typed production graphs, connect media and AI stages, validate dependencies, save revisions and preview partial execution plans.",'<span class="count-pill">TYPED GRAPH</span>')+renderWorkflowWorkspacePanel();}
 function characters(){return header("IDENTITY & CONTINUITY","Characters & voices","Reusable character bibles, presenter profiles, wardrobe references and authorized voice identities.",'<button class="primary" data-action="character">＋ Add character</button>')+'<div class="notice">Real-person likeness, voice cloning and identity transfer require documented permission. A checkbox alone is not proof of consent.</div>'+(state.characters.length?'<div class="project-grid">'+state.characters.map(c=>'<article class="project"><small>CHARACTER PROFILE</small><b>'+esc(c.name)+'</b><p>'+esc(c.description)+'</p><span>Voice: '+esc(c.voice)+' · Permission: '+(c.consent?.kind==="fictional"?"Fictional":c.consent?.kind==="authorized"?"Documented · "+esc(c.consent.scopes.join(", ")):"Not authorized")+'</span></article>').join("")+'</div>':'<div class="empty">No reusable profiles. Add original characters or identities you are authorized to use.</div>')+panel("Continuity data","<p>Appearance, wardrobe, personality, voice, pronunciation, reference images, age range, camera blocking and per-scene continuity notes.</p>");}
-function cinema(){return header("SCENE DESIGN & CAMERA LANGUAGE","Cinematic studio","Plan shot-by-shot framing, lens, camera height, movement, lighting, blocking and continuity.",'<button class="primary" data-action="shot">＋ Add shot</button>')+'<div class="shot-grid">'+(state.shots.length?state.shots.map((s,i)=>'<article class="shot"><div class="shot-art"><span>SHOT '+(i+1)+'</span><b>'+esc(s.camera)+'</b></div><div class="shot-body"><b>'+esc(s.scene)+'</b><p>'+esc(s.action)+'</p><small>'+esc(s.lens)+' · '+esc(s.movement)+' · '+s.duration+' sec</small><button class="quiet" data-edit="'+s.id+'">Edit shot ↗</button></div></article>').join(""):'<div class="empty">Storyboard is empty. Add a shot to start directing.</div>')+'</div>'+panel("Camera controls","<p>Shot size · lens · focal length · camera height · movement · subject blocking · eyeline · key/fill/rim lighting · time of day · depth of field · motion intensity · first/last frame · reference strength · continuity.</p>");}
+function cinema(){
+ const totalSeconds=state.shots.reduce((sum,shot)=>sum+Math.max(0,Number(shot.duration)||0),0);
+ const selectField=(shot:Shot,label:string,key:keyof Shot,values:string[],fallback:string)=>{
+  const current=String(shot[key]||fallback);
+  return '<label>'+label+'<select data-cinema-shot-field="'+String(key)+'" data-shot-id="'+esc(shot.id)+'">'+values.map(value=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label>';
+ };
+ const textField=(shot:Shot,label:string,key:keyof Shot,value:string,wide=false)=>{
+  return '<label class="'+(wide?'cinema-field-wide':'')+'">'+label+(wide?'<textarea rows="2"':'<input type="text"')+' data-cinema-shot-field="'+String(key)+'" data-shot-id="'+esc(shot.id)+'" value="'+esc(String(shot[key]||value))+'" maxlength="600" placeholder="'+esc(value)+'">'+(wide?'</textarea>':'')+'</label>';
+ };
+ const cards=state.shots.length?state.shots.map((shot,index)=>
+  '<article class="cinema-shot-card"><div class="cinema-shot-heading"><div><span class="eyebrow">SHOT '+String(index+1).padStart(2,'0')+'</span><h3>'+esc(shot.scene||'Untitled scene')+'</h3><p>'+esc(shot.camera||'Camera direction pending')+' · '+esc(shot.lens||'Lens pending')+' · '+shot.duration+' sec</p></div><button class="quiet" data-cinema-shot-delete="'+esc(shot.id)+'" aria-label="Remove shot '+(index+1)+'">Remove</button></div><div class="cinema-shot-fields">'+
+  textField(shot,'Scene / setup','scene','Describe the scene')+
+  selectField(shot,'Camera system','cameraBody',['Digital cinema','35mm film','65mm large format','IMAX','16mm film','Documentary handheld','Virtual camera'],'Digital cinema')+
+  selectField(shot,'Shot size','framing',['Extreme wide','Wide','Medium wide','Medium','Medium close-up','Close-up','Extreme close-up','Macro'],'Medium')+
+  selectField(shot,'Camera angle','angle',['Eye level','Low angle','High angle','Overhead','Dutch tilt','Point of view','Over the shoulder'],'Eye level')+
+  selectField(shot,'Lens','lens',['18mm wide','24mm wide','35mm prime','50mm standard','85mm portrait','100mm macro','35mm anamorphic','50mm anamorphic','Vintage 40mm'],'50mm standard')+
+  selectField(shot,'Focal length','focalLength',['18mm','24mm','28mm','35mm','50mm','65mm','85mm','100mm'],'50mm')+
+  selectField(shot,'Aperture','aperture',['f/1.4','f/2','f/2.8','f/4','f/5.6','f/8'],'f/2.8')+
+  selectField(shot,'Camera movement','movement',['Locked-off','Slow push-in','Pull-back','Dolly left','Dolly right','Tracking shot','Orbit','Crane up','Handheld','Whip pan','Steadicam'],'Slow push-in')+
+  selectField(shot,'Lighting','lighting',['Soft natural key','Golden-hour backlight','Hard directional key','Low-key chiaroscuro','High-key studio','Neon practicals','Overcast diffuse','Silhouette / rim light'],'Soft key / natural fill')+
+  selectField(shot,'Color treatment','colorGrade',['Natural filmic','Warm highlights / cool shadows','Neutral commercial','Bleach bypass','Vintage 35mm','High contrast noir','Pastel soft','Monochrome'],'Natural filmic')+
+  '<label>Duration (seconds)<input type="number" min="1" max="60" step="1" data-cinema-shot-field="duration" data-shot-id="'+esc(shot.id)+'" value="'+shot.duration+'"></label>'+
+  textField(shot,'Action & blocking','action','Describe subject movement and blocking',true)+
+  '</div><p class="cinema-shot-footnote">Direction is saved with this project. Actual camera, lens and duration support depends on the selected generation provider; unsupported settings must be adapted before execution.</p></article>'
+ ).join(''):'<div class="empty">Your shot list is empty. Add a shot to start building a directed production.</div>';
+ return header("SCENE DESIGN & CAMERA LANGUAGE","Cinematic studio","A real shot-planning workspace: define the camera system, framing, lens, movement, lighting, grade and subject action for every shot.",'<button class="primary" data-action="shot">＋ Add shot</button>')+
+ '<section class="panel cinema-director-summary"><div><span class="eyebrow">DIRECTOR’S SHOT LIST</span><h2>'+state.shots.length+' planned shots</h2><p class="muted">'+totalSeconds+' seconds of planned screen time · editable direction saved with your workspace</p></div><div class="cinema-summary-stat"><b>'+new Set(state.shots.map(shot=>shot.cameraBody||'Digital cinema')).size+'</b><small>CAMERA SYSTEMS</small></div><div class="cinema-summary-stat"><b>'+new Set(state.shots.map(shot=>shot.lens||'Unspecified')).size+'</b><small>LENS CHOICES</small></div></section>'+
+ '<div class="cinema-shot-list">'+cards+'</div>'+
+ '<section class="panel cinema-capability-note"><b>Production-aware direction</b><p>These controls describe creative intent; they do not claim that every model physically simulates a real camera. Provider capability checks and cost approval remain separate prerequisites before paid generation.</p><button class="secondary" data-tab="director">Open AI Director →</button> <button class="secondary" data-tab="video">Open Video Studio →</button></section>';
+}
 async function queueVoiceWorkflow(script:string,config:Record<string,unknown>){
  const approvalId=uid(),voiceId=uid(),projectId=getCurrentProjectId()||"";
  const approvalNode={id:approvalId,kind:"approval",label:"Human approval · voice generation",inputs:[{id:"input",label:"Narration request",type:"any",required:true}],outputs:[{id:"result",label:"Approved narration",type:"any"},{id:"approved",label:"Approval record",type:"structured-data"}],config:{input:script},position:{x:30,y:40}};
@@ -1424,6 +1453,22 @@ function action(a:string){if(a==="publish-brief-cloud"){void publishBriefToCloud
  state.characters.push({id:uid(),name:n,description:d,voice:"Not assigned",consent});save();render();
 }if(a==="clip"){const n=prompt("Timeline clip label");if(n)task(n,"Timeline","Timeline record created; source media and render engine required.");}if(a==="clear"&&confirm("Clear browser planning drafts? API-backed projects, assets and jobs will not be deleted.")){localStorage.removeItem(KEY);location.reload();}}
 
+document.addEventListener("click",e=>{
+ const target=e.target as HTMLElement;
+ const removeShot=target.closest<HTMLElement>("[data-cinema-shot-delete]");
+ if(removeShot){const id=removeShot.dataset.cinemaShotDelete||"";state.shots=state.shots.filter(shot=>shot.id!==id);save();render();return;}
+});
+document.addEventListener("change",e=>{
+ const target=e.target as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement;
+ if(!target.matches("[data-cinema-shot-field]"))return;
+ const shot=state.shots.find(item=>item.id===target.dataset.shotId);
+ const field=target.dataset.cinemaShotField||"";
+ const allowed=["scene","action","camera","lens","movement","lighting","duration","framing","angle","cameraBody","focalLength","aperture","colorGrade"];
+ if(!shot||!allowed.includes(field))return;
+ if(field==="duration"){const value=Number(target.value);if(!Number.isInteger(value)||value<1||value>60){target.value=String(shot.duration);return;}shot.duration=value;}
+ else (shot as unknown as Record<string,string>)[field]=target.value.slice(0,600);
+ save();
+});
 document.addEventListener("click",e=>{
  const t=e.target as HTMLElement,action=t.closest<HTMLElement>("[data-google-drive-action]");
  const geminiButton=t.closest<HTMLElement>("[data-cloud-gemini-asset]");
