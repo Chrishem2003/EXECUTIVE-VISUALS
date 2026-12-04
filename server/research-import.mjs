@@ -84,12 +84,13 @@ function readMetaTags(source){
  return result;
 }
 const boundedText=(value,max)=>decodeEntities(String(value||"").replace(/<[^>]+>/g," ")).replace(/[\\u0000-\\u001f\\u007f]/g," ").replace(/\\s+/g," ").trim().slice(0,max);
-function productObjects(value,out=[]){
- if(Array.isArray(value)){for(const item of value)productObjects(item,out);return out;}
+function productObjects(value,out=[],depth=0){
+ if(depth>12)return out;
+ if(Array.isArray(value)){for(const item of value)productObjects(item,out,depth+1);return out;}
  if(!value||typeof value!=="object")return out;
  const types=Array.isArray(value["@type"])?value["@type"]:[value["@type"]];
- if(types.some(type=>["product","productgroup"].includes(String(type||"").toLowerCase())))out.push(value);
- if(value["@graph"])productObjects(value["@graph"],out);
+ if(types.some(type=>["product","productgroup"].includes(String(type||"").split(/[\\/#]/).pop().toLowerCase())))out.push(value);
+ for(const [key,child] of Object.entries(value)){if(key!=="@context"&&key!=="@type")productObjects(child,out,depth+1);}
  return out;
 }
 const SENSITIVE_URL_PARAMS=/^(?:access_token|token|api[_-]?key|key|signature|sig|password|passwd|authorization|auth|session|code)$/i;
