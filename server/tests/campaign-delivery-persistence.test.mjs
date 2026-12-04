@@ -20,10 +20,10 @@ const pack=(overrides={})=>({
  status:"planning_only_requires_human_review",
  campaign:{product:"Solar workshop service",promise:"Clearer maintenance decisions",audience:"Small businesses",...overrides.campaign},
  brand:{name:"Northstar",voice:"Direct and helpful",...overrides.brand},
- claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation"}],
+ claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation",note:"Evidence must be independently reviewed."}],
  complianceChecks:["Verify product claims","Confirm media rights"],
  outputs:[{template:{name:"Vertical short",channel:"TikTok",aspectRatio:"9:16",width:1080,height:1920},targetDurationSeconds:30,
- hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],
+ hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],captionDraft:"A clear draft caption",
  scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}],
  ...overrides
 });
