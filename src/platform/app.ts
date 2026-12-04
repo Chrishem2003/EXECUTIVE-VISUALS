@@ -697,8 +697,22 @@ async function loadCampaignProductResearch(apiProjectId:string){
  return {title:String(source.title||record.title||"Imported product research"),url:String(source.url||""),author:String(source.author||""),publishedAt:String(source.publishedAt||""),text:String(record.content||"").slice(0,6000),characterCount:String(record.content||"").length};
 }
 function renderCampaignProductResearchPanel(){
- return '<section class="panel campaign-product-intelligence"><div class="eyebrow">PRODUCT INTELLIGENCE · SOURCE-GROUNDED</div><h3>Start with the real product</h3><p class="muted">Import a public product page over HTTPS. Extracted text is stored in the project research library; promotional claims are not treated as independently verified facts.</p><div class="form-grid"><label>Product page URL<input id="campaign-product-url" type="url" inputmode="url" placeholder="https://your-store.com/products/item" maxlength="2048"></label><button type="button" class="secondary" data-campaign-product-import '+(campaignProductResearchBusy?'disabled':'')+'>'+(campaignProductResearchBusy?'Importing source…':'Import product research ↗')+'</button></div><p class="muted" role="status">'+esc(campaignProductResearchMessage||"Public HTTPS only · owner/editor permission required · human verification required.")+'</p>'+(campaignProductResearch?'<div class="campaign-source-result"><b>'+esc(campaignProductResearch.title)+'</b><a href="'+esc(campaignProductResearch.url)+'" target="_blank" rel="noopener noreferrer">'+esc(new URL(campaignProductResearch.url).hostname)+'</a><small>'+campaignProductResearch.characterCount+' source characters · '+esc(campaignProductResearch.author||"Author not identified")+' · '+esc(campaignProductResearch.publishedAt||"Publication date not identified")+'</small><p>'+esc(campaignProductResearch.text.slice(0,1200))+(campaignProductResearch.text.length>1200?'…':'')+'</p><span class="status">Imported · verification required</span></div>':'')+'</section>';
+ const activeProject=state.projects.find(item=>item.id===state.activeProject);
+ const activeApiProjectId=activeProject?.apiProjectId||"";
+ if(activeApiProjectId&&campaignProductResearchProjectId!==activeApiProjectId&&!campaignProductResearchBusy){
+  campaignProductResearchBusy=true;
+  void loadCampaignProductResearch(activeApiProjectId).then(result=>{
+   if(state.projects.find(item=>item.id===state.activeProject)?.apiProjectId===activeApiProjectId){
+    campaignProductResearch=result;
+    campaignProductResearchProjectId=activeApiProjectId;
+    campaignProductResearchMessage=result?"Restored source research from this project's private knowledge library.":"No product page has been imported into this project yet.";
+   }
+  }).catch(()=>{}).finally(()=>{campaignProductResearchBusy=false;render();});
+ }
+ const visibleResearch=campaignProductResearchProjectId===activeApiProjectId?campaignProductResearch:null;
+ return '<section class="panel campaign-product-intelligence"><div class="eyebrow">PRODUCT INTELLIGENCE · SOURCE-GROUNDED</div><h3>Start with the real product</h3><p class="muted">Import a public product page over HTTPS. Extracted text is stored in the project research library; promotional claims are not treated as independently verified facts.</p><div class="form-grid"><label>Product page URL<input id="campaign-product-url" type="url" inputmode="url" placeholder="https://your-store.com/products/item" maxlength="2048"></label><button type="button" class="secondary" data-campaign-product-import '+(campaignProductResearchBusy?'disabled':'')+'>'+(campaignProductResearchBusy?'Importing source…':'Import product research ↗')+'</button></div><p class="muted" role="status">'+esc(campaignProductResearchMessage||"Public HTTPS only · owner/editor permission required · human verification required.")+'</p>'+(visibleResearch?'<div class="campaign-source-result"><b>'+esc(visibleResearch.title)+'</b><a href="'+esc(visibleResearch.url)+'" target="_blank" rel="noopener noreferrer">'+esc(new URL(visibleResearch.url).hostname)+'</a><small>'+visibleResearch.characterCount+' source characters · '+esc(visibleResearch.author||"Author not identified")+' · '+esc(visibleResearch.publishedAt||"Publication date not identified")+'</small><p>'+esc(visibleResearch.text.slice(0,1200))+(visibleResearch.text.length>1200?'…':'')+'</p><span class="status">Imported · verification required</span></div>':'')+'</section>';
 }
+
 function campaigns(){
  const brand=state.brandKit,templates=state.campaignTemplates;
  const colorField=(key:string,label:string)=>'<label>'+label+'<input name="'+key+'" type="color" value="'+esc(brand.colors[key as keyof BrandKit["colors"]])+'"></label>';
