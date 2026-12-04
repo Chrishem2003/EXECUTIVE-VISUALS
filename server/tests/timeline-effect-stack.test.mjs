@@ -10,6 +10,7 @@ test("effect presets create bounded, named and independently enabled layers",()=
  assert.equal(layer.id,"layer-warm");
  assert.equal(layer.name,"Warm film");
  assert.equal(layer.enabled,true);
+ assert.equal(layer.intensity,1);
  assert.equal(layer.brightness,0.02);
  assert.equal(layer.preset,"warm-film");
  assert.deepEqual(normalizeTimelineEffectLayers([layer]),[layer]);
@@ -43,6 +44,9 @@ test("effect stack rejects malformed identities, presets, state and out-of-range
   {...layer,name:""},
   {...layer,preset:"invented"},
   {...layer,enabled:"yes"},
+  {...layer,intensity:-0.1},
+  {...layer,intensity:1.1},
+  {...layer,intensity:"0.5"},
   {...layer,brightness:1},
   {...layer,contrast:3},
   {...layer,saturation:-1},
@@ -73,4 +77,11 @@ test("effect stack reorders layers without changing their identities or settings
  assert.deepEqual(moveTimelineEffectLayer(moved,"warm","up").map(layer=>layer.id),["warm","clean","mono"]);
  assert.deepEqual(moveTimelineEffectLayer(moved,"mono","down").map(layer=>layer.id),["warm","clean","mono"]);
  assert.throws(()=>moveTimelineEffectLayer(moved,"missing","up"),/not found/i);
+});
+
+test("legacy saved effect layers default to full strength without losing settings",()=>{
+ const legacy={...createTimelineEffectLayer("legacy","warm-film")};delete legacy.intensity;
+ const normalized=normalizeTimelineEffectLayers([legacy]);
+ assert.equal(normalized[0].intensity,1);
+ assert.equal(normalized[0].brightness,legacy.brightness);
 });
