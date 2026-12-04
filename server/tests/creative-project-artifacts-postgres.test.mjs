@@ -40,7 +40,7 @@ function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRo
   else if(path.startsWith("projects?")&&options.method==="POST")rows=[{...JSON.parse(options.body),archived_at:null}];
   else if(path.startsWith("project_members?"))rows=membershipRows;
   else if(path.startsWith("campaign_delivery_packs?"))rows=campaignRows.filter(row=>{
-   const projectMatch=path.match(/[?&]project_id=eq\\.([^&]+)/),idMatch=path.match(/[?&]id=eq\\.([^&]+)/);
+   const projectMatch=path.match(/[?&]project_id=eq\.([^&]+)/),idMatch=path.match(/[?&]id=eq\.([^&]+)/);
    return (!projectMatch||row.project_id===decodeURIComponent(projectMatch[1]))&&(!idMatch||row.id===decodeURIComponent(idMatch[1]));
   });
   else if(path==="rpc/append_campaign_delivery_pack"){
