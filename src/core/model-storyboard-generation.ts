@@ -10,6 +10,15 @@ export type ModelStoryboardGenerationInput = {
     framing?: string;
     angle?: string;
     movement?: string;
+    lens?: string;
+    cameraBody?: string;
+    aperture?: string;
+    cameraHeight?: string;
+    focusTarget?: string;
+    depthOfField?: string;
+    composition?: string;
+    movementPath?: string;
+    colorGrade?: string;
     lighting?: string;
     continuityIn?: string;
     continuityOut?: string;
@@ -84,7 +93,16 @@ export function buildModelStoryboardGenerationShots(
       shot.framing && "FRAMING: " + shot.framing,
       shot.angle && "CAMERA ANGLE: " + shot.angle,
       shot.movement && "CAMERA MOVEMENT: " + shot.movement,
+      shot.cameraBody && "CAMERA BODY / FORMAT: " + shot.cameraBody,
+      shot.lens && "LENS / FOCAL LENGTH: " + shot.lens,
+      shot.aperture && "APERTURE: " + shot.aperture,
+      shot.cameraHeight && "CAMERA HEIGHT: " + shot.cameraHeight,
+      shot.focusTarget && "FOCUS TARGET: " + shot.focusTarget,
+      shot.depthOfField && "DEPTH OF FIELD: " + shot.depthOfField,
+      shot.composition && "COMPOSITION: " + shot.composition,
+      shot.movementPath && "CAMERA MOVEMENT PATH: " + shot.movementPath,
       shot.lighting && "LIGHTING: " + shot.lighting,
+      shot.colorGrade && "COLOR GRADE: " + shot.colorGrade,
       shot.continuityIn && "CONTINUITY IN: " + shot.continuityIn,
       shot.continuityOut && "CONTINUITY OUT: " + shot.continuityOut
     ].filter(Boolean).join("\n\n").trim();

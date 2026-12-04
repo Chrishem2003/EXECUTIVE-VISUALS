@@ -25,6 +25,14 @@ const shot = (durationSeconds, name, characterId = null) => ({
   angle: "Eye level",
   movement: "Slow push-in",
   lens: "50mm",
+  cameraBody: "Large-format cinema camera",
+  aperture: "T2.8",
+  cameraHeight: "Eye level, 1.5m",
+  focusTarget: "Ada hands and the vessel rim",
+  depthOfField: "Shallow, controlled falloff",
+  composition: "Rule of thirds with clean negative space",
+  movementPath: "Slow dolly from screen-left toward center",
+  colorGrade: "Warm highlights, neutral shadows",
   action: "Show the work clearly and hold long enough to understand the action.",
   dialogue: "",
   narration: "",
@@ -80,6 +88,8 @@ test("compiles a structured editable storyboard with scene, shot and character l
   assert.equal(request.maxTokens, 4096);
   assert.match(request.systemPrompt, /untrusted data/);
   assert.match(request.systemPrompt, /do not generate images or video/);
+  assert.match(request.systemPrompt, /camera body\/format, lens\/focal length, aperture/);
+  assert.match(request.prompt, /"movementPath":"string"/);
   assert.match(request.prompt, /character-ada/);
   assert.equal(result.storyboard.source, "model");
   assert.ok(result.storyboard.id);
@@ -89,6 +99,9 @@ test("compiles a structured editable storyboard with scene, shot and character l
   assert.equal(result.storyboard.durationSeconds, 30);
   assert.equal(result.storyboard.scenes[0].durationSeconds, 20);
   assert.equal(result.storyboard.scenes[0].shots[0].characterRefs[0].characterId, "character-ada");
+  assert.equal(result.storyboard.scenes[0].shots[0].cameraBody, "Large-format cinema camera");
+  assert.equal(result.storyboard.scenes[0].shots[0].aperture, "T2.8");
+  assert.equal(result.storyboard.scenes[0].shots[0].movementPath, "Slow dolly from screen-left toward center");
   assert.equal(result.storyboard.scenes[0].shots[1].characterRefs[0].name, "Mika");
   assert.ok(result.storyboard.scenes[0].id);
   assert.ok(result.storyboard.scenes[0].shots[0].id);

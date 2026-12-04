@@ -131,6 +131,14 @@ function validateStoryboard(raw, input) {
         angle: requiredText(shot, "angle", 120),
         movement: requiredText(shot, "movement", 160),
         lens: clean(shot.lens, 100),
+        cameraBody: clean(shot.cameraBody, 120),
+        aperture: clean(shot.aperture, 40),
+        cameraHeight: clean(shot.cameraHeight, 120),
+        focusTarget: clean(shot.focusTarget, 160),
+        depthOfField: clean(shot.depthOfField, 160),
+        composition: clean(shot.composition, 240),
+        movementPath: clean(shot.movementPath, 240),
+        colorGrade: clean(shot.colorGrade, 160),
         action: requiredText(shot, "action", 600),
         dialogue: clean(shot.dialogue, 500),
         narration: clean(shot.narration, 500),
@@ -185,7 +193,7 @@ Preserve the supplied creative direction, character identity, visual grammar, as
 If a new character is needed, suggest an original fictional character and mark fictional=true. Never invent a real person's identity, likeness, voice permission or consent.
 Do not invent factual proof, statistics, product capabilities, testimonials, rights, locations or access. Mark unverified details as questions or assumptions.
 Visual prompts and motion prompts must be provider-neutral and editable. Do not use proprietary model syntax or claim an image/video has been generated.
-Durations must add up to the requested target runtime within five percent. Each shot must be between one and sixty seconds.
+Every shot must include a deliberate camera body/format, lens/focal length, aperture, camera height, focus target, depth of field, composition, movement path, lighting setup and color grade. Keep camera choices physically plausible and motivated by the story; vary coverage intentionally rather than randomly. Durations must add up to the requested target runtime within five percent. Each shot must be between one and sixty seconds.
 This is a planning task only: do not generate images or video, invoke providers, submit jobs, modify a timeline, export or publish anything.`;
 
 function buildPrompt(input) {
@@ -196,7 +204,7 @@ function buildPrompt(input) {
     ' "logline":"string",',
     ' "globalContinuityRules":["3-10 rules"],',
     ' "characterSuggestions":[{"fictional":true,"name":"string","role":"string","description":"string","appearance":"string","wardrobe":"string","voiceDirection":"string","continuityRules":["one or more"]}],',
-    ' "scenes":[{"title":"string","slugline":"INT./EXT. PLACE - TIME","purpose":"string","storyBeat":"string","location":"string","timeOfDay":"string","shots":[{"shotType":"string","framing":"string","angle":"string","movement":"string","lens":"string","action":"string","dialogue":"string","narration":"string","visualPrompt":"string","motionPrompt":"string","negativePrompt":"string","lighting":"string","soundCue":"string","continuityIn":"string","continuityOut":"string","proofReference":"string","transitionOut":"cut|match_cut|dissolve|fade|sound_bridge|whip_pan|none","durationSeconds":5,"characterRefs":[{"name":"existing or suggested character name","characterId":"exact supplied ID or null","role":"string","action":"string","continuityNotes":"string"}]}]}]',
+    ' "scenes":[{"title":"string","slugline":"INT./EXT. PLACE - TIME","purpose":"string","storyBeat":"string","location":"string","timeOfDay":"string","shots":[{"shotType":"string","framing":"string","angle":"string","movement":"string","lens":"string","cameraBody":"string","aperture":"string","cameraHeight":"string","focusTarget":"string","depthOfField":"string","composition":"string","movementPath":"string","colorGrade":"string","action":"string","dialogue":"string","narration":"string","visualPrompt":"string","motionPrompt":"string","negativePrompt":"string","lighting":"string","soundCue":"string","continuityIn":"string","continuityOut":"string","proofReference":"string","transitionOut":"cut|match_cut|dissolve|fade|sound_bridge|whip_pan|none","durationSeconds":5,"characterRefs":[{"name":"existing or suggested character name","characterId":"exact supplied ID or null","role":"string","action":"string","continuityNotes":"string"}]}]}]',
     "}",
     "Create 2-12 scenes, 1-8 shots per scene, and no more than 60 shots total. Each shot is 1-60 seconds. Total shot duration should equal " + input.targetDurationSeconds + " seconds (within five percent).",
     "Target aspect ratio: " + input.aspectRatio + ". Frame rate: " + input.frameRate + ".",
