@@ -1536,7 +1536,7 @@ export function createAppServer() {
         if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         send(res,200,{projectId,records:listEvidenceRecords(db,{projectId})},cors);return;
       }
-      const campaignPackMatch=path.match(/^\\/api\\/projects\\/([0-9a-f-]+)\\/campaign-packs(?:\\/([0-9a-f-]+))?$/i);
+      const campaignPackMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/campaign-packs(?:\/([0-9a-f-]+))?$/i);
       if(campaignPackMatch){
         const projectId=campaignPackMatch[1],packId=campaignPackMatch[2]||null;
         if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
