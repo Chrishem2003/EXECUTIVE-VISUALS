@@ -20,7 +20,7 @@ import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
-const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2"]);
+const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
 const DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["kling_4_flash","gemini_omni_flash_1.2"]);
 const isDisabledDirectRunwayWorkflowModel=model=>DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS.has(String(model||""));
 const directRunwayConfigId=model=>"runway-direct-"+String(model).replace(/[^a-z0-9]+/gi,"-").toLowerCase();
@@ -441,7 +441,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       const priced=estimateVideoGenerationCost({
        provider:"runway",model:workflowRequest.model,operation:workflowRequest.operation,
        durationSeconds:workflowRequest.operation==="video-to-video"&&(
-        workflowRequest.model==="kling_4"||
+        workflowRequest.model==="kling_4"||workflowRequest.model==="aleph2"||
         ["seedance2_5","gemini_omni_flash_1.2"].includes(workflowRequest.model)&&input.mode==="edit"
        )?Math.ceil(sourceMetadata.durationSeconds):input.durationSeconds,outputFormat:"mp4",resolution:input.resolution,
        audio:input.audio,inputVideoSeconds:sourceMetadata?.durationSeconds||0,
