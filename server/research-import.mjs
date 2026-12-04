@@ -125,7 +125,7 @@ export function extractProductPageProfile(body,type="text/html",sourceUrl="https
  const sku=boundedText(product.sku||product.productID||meta["product:retailer_item_id"],100);
  const availability=boundedText(offer.availability||meta["product:availability"],120);
  if(!name&&!description)throw Object.assign(new Error("The product page did not expose a readable product name or description."),{code:"PRODUCT_PROFILE_EMPTY",status:422});
- return {schemaVersion:1,name:name||"Unlabelled product",brand:boundedText(brand,120),description,sku,price:priceValid?Number(price):null,currency:/^[A-Z]{3}$/.test(currency)?currency:"",availability,images,sourceUrl:String(sourceUrl),extraction:"structured_data_and_open_graph",reviewRequired:true,approvedClaims:[],rightsReviewRequired:true};
+ return {schemaVersion:1,name:name||"Unlabelled product",brand:boundedText(brand,120),description,sku,price:priceValid?Number(price):null,currency:/^[A-Z]{3}$/.test(currency)?currency:"",availability,images,sourceUrl:safePublicReference(sourceUrl,sourceUrl,{skipSensitive:false})||"https://example.invalid/",extraction:"structured_data_and_open_graph",reviewRequired:true,approvedClaims:[],rightsReviewRequired:true};
 }
 export async function importProductPage(value){
  let current=String(value||"");
