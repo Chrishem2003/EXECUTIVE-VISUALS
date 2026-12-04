@@ -1691,3 +1691,20 @@ body{
 .campaign-economics-break-even{grid-column:1/-1;margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;font-size:12px}
 @media(max-width:760px){.campaign-economics-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:440px){.campaign-economics-results{grid-template-columns:1fr}}
+
+/* Campaign Creative Variant Matrix — Batch 306 */
+.campaign-variant-matrix{display:grid;gap:14px}
+.campaign-variant-matrix h3{margin:0}
+.campaign-variant-matrix .variant-format-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.campaign-variant-matrix .variant-format-options label{display:flex;align-items:center;gap:8px;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#121620);font-size:11px}
+.campaign-variant-matrix .variant-format-options input{accent-color:var(--gold)}
+.campaign-variant-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.campaign-variant-card{display:grid;align-content:start;gap:9px;min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,#171522,#11151d)}
+.campaign-variant-card header{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.campaign-variant-card header b{font-size:13px}
+.campaign-variant-card header small,.campaign-variant-card p,.campaign-variant-card li{font-size:11px;line-height:1.55;color:var(--muted,#a39bb8)}
+.campaign-variant-card h4{font-size:14px;line-height:1.45;margin:0;color:#fff}
+.campaign-variant-card ul{margin:0;padding-left:18px;display:grid;gap:5px}
+.campaign-variant-review{font-size:10px;color:#f2c879;border:1px solid #8b6a32;border-radius:7px;padding:7px 9px}
+.campaign-variant-notes{padding:12px;border:1px dashed var(--line);border-radius:9px;font-size:11px;color:var(--muted,#a39bb8)}
+@media(max-width:760px){.campaign-variant-matrix .variant-format-options{grid-template-columns:repeat(2,minmax(0,1fr))}.campaign-variant-results{grid-template-columns:1fr}}
