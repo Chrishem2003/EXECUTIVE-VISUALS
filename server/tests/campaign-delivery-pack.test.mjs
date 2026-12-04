@@ -21,7 +21,7 @@ test("builds channel-specific delivery outputs and keeps claims explicitly unver
   const pack = buildCampaignDeliveryPack({
     campaign, templates,
     brandKit: { name: "Northstar", voice: "Direct and helpful", prohibitedTerms: ["guaranteed"], legalFooter: "Terms apply" },
-    researchSource: { title: "Product page", url: "https://example.com/product" },
+    researchSource: { title: "Product page", url: "https://example.com/product", excerpt: "A short source excerpt that still requires review." },
     now: () => "2026-12-04T10:00:00.000Z"
   });
   assert.equal(pack.schemaVersion, 1);
@@ -35,6 +35,7 @@ test("builds channel-specific delivery outputs and keeps claims explicitly unver
   assert.equal(pack.claimReview[0].status, "requires_substantiation");
   assert.equal(pack.claimReview[1].status, "unverified_user_supplied_evidence");
   assert.equal(pack.researchSource.status, "unverified_source_material");
+  assert.match(pack.researchSource.excerpt, /still requires review/);
   assert.deepEqual(pack.brand.prohibitedTerms, ["guaranteed"]);
   assert.ok(pack.outputs[0].captionDraft.includes("Terms apply"));
 });
