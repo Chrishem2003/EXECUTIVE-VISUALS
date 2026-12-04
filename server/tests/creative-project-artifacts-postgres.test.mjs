@@ -31,7 +31,7 @@ const parentRow={id:artifactId,project_id:project,created_by:owner,artifact_type
  input_hash:inputHash,content_hash:contentHash(storyboard()),input,content:storyboard(),model:"test-model",usage:{totalTokens:80},created_at:"2026-11-19T09:00:00Z"};
 
 function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRows=[{role:"editor"}],rpcRows=null}={}){
- const calls=[];
+ const calls=[],campaignRows=[];
  const fetchImpl=async(url,options)=>{
   calls.push({url,options});
   const path=url.split("/rest/v1/")[1]||"";
@@ -39,6 +39,15 @@ function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRo
   if(path.startsWith("projects?")&&options.method==="GET")rows=projectRows;
   else if(path.startsWith("projects?")&&options.method==="POST")rows=[{...JSON.parse(options.body),archived_at:null}];
   else if(path.startsWith("project_members?"))rows=membershipRows;
+  else if(path.startsWith("campaign_delivery_packs?"))rows=campaignRows.filter(row=>{
+   const projectMatch=path.match(/[?&]project_id=eq\.([^&]+)/),idMatch=path.match(/[?&]id=eq\.([^&]+)/);
+   return (!projectMatch||row.project_id===decodeURIComponent(projectMatch[1]))&&(!idMatch||row.id===decodeURIComponent(idMatch[1]));
+  });
+  else if(path==="rpc/append_campaign_delivery_pack"){
+   const body=JSON.parse(options.body),revision=campaignRows.filter(row=>row.project_id===body.p_project_id).reduce((max,row)=>Math.max(max,Number(row.revision)),0)+1;
+   const row={id:body.p_id,project_id:body.p_project_id,created_by:body.p_created_by,revision,input_hash:body.p_input_hash,content_hash:body.p_content_hash,input:body.p_input,content:body.p_content,created_at:"2026-12-04T10:00:00Z"};
+   campaignRows.push(row);rows=[row];
+  }
   else if(path.startsWith("creative_project_artifacts?"))rows=artifactRows.filter(row=>{
    const projectMatch=path.match(/[?&]project_id=eq\.([^&]+)/),idMatch=path.match(/[?&]id=eq\.([^&]+)/),typeMatch=path.match(/[?&]artifact_type=eq\.([^&]+)/);
    return (!projectMatch||row.project_id===decodeURIComponent(projectMatch[1]))&&(!idMatch||row.id===decodeURIComponent(idMatch[1]))&&(!typeMatch||row.artifact_type===decodeURIComponent(typeMatch[1]));
@@ -50,7 +59,7 @@ function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRo
   }
   return {ok:true,status:200,async text(){return JSON.stringify(rows);}};
  };
- return {calls,artifactRows,repository:createCloudCreativeProjectArtifactRepository({url:"https://example.supabase.co",serviceRoleKey:"test-secret",fetchImpl})};
+ return {calls,artifactRows,campaignRows,repository:createCloudCreativeProjectArtifactRepository({url:"https://example.supabase.co",serviceRoleKey:"test-secret",fetchImpl})};
 }
 
 test("persists a new creative artifact through an atomic Postgres append RPC",async()=>{
@@ -83,8 +92,24 @@ test("reports Postgres artifact storage ready only after a successful table quer
  const result=await f.repository.checkReadiness();
  assert.deepEqual(result,{backend:"supabase-postgres",configured:true,ready:true,durableAcrossDeploys:true});
  assert.ok(f.calls.some(call=>call.url.includes("creative_project_artifacts?select=id&limit=0")));
+ assert.ok(f.calls.some(call=>call.url.includes("campaign_delivery_packs?select=id&limit=0")));
 });
 
+test("persists and retrieves immutable campaign delivery revisions through the cloud append RPC",async()=>{
+ const f=fixture();
+ const pack={schemaVersion:1,packType:"executive_visuals_campaign_delivery",createdAt:"2026-12-04T10:00:00.000Z",status:"planning_only_requires_human_review",
+  campaign:{product:"Solar workshop",promise:"Clearer maintenance decisions"},brand:{name:"Northstar"},
+  claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation",note:"Review evidence."}],complianceChecks:["Verify claims"],
+  outputs:[{template:{name:"Vertical short",channel:"TikTok",aspectRatio:"9:16",width:1080,height:1920},targetDurationSeconds:30,
+   hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],captionDraft:"Draft caption",
+   scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}]};
+ const saved=await f.repository.saveCampaignPack({projectId:project,ownerId:owner,createdBy:owner,pack});
+ assert.equal(saved.revision,1);assert.equal(saved.pack.campaign.product,"Solar workshop");
+ assert.ok(f.calls.some(call=>call.url.includes("/rpc/append_campaign_delivery_pack")));
+ const loaded=await f.repository.getCampaignPack({projectId:project,packId:saved.id});
+ const history=await f.repository.listCampaignPacks({projectId:project,limit:10});
+ assert.equal(loaded.contentHash,saved.contentHash);assert.equal(history[0].id,saved.id);
+});
 test("lists and retrieves artifacts scoped to one project",async()=>{
  const f=fixture();
  const item=await f.repository.get({projectId:project,artifactId});
@@ -137,6 +162,14 @@ test("Postgres bootstrap enforces private access, immutable rows and serialized 
  assert.match(sql,/unique\(project_id,artifact_type,revision\)/i);
  assert.match(sql,/security invoker/i);
  assert.match(sql,/revoke all on function executive_visuals\.append_creative_project_artifact/i);
+ assert.match(sql,/create table if not exists executive_visuals\\.campaign_delivery_packs/i);
+ assert.match(sql,/before update or delete on executive_visuals\\.campaign_delivery_packs/i);
+ assert.match(sql,/append_campaign_delivery_pack/i);
+ const migration=readFileSync(new URL("../../supabase/migrations/20261204150000_campaign_delivery_pack_revisions.sql",import.meta.url),"utf8");
+ assert.match(migration,/enable row level security/i);
+ assert.match(migration,/revoke all on table executive_visuals\\.campaign_delivery_packs from public,anon,authenticated/i);
+ assert.match(migration,/prevent_campaign_delivery_pack_mutation/i);
+ assert.match(migration,/append_campaign_delivery_pack/i);
 });
 
 

@@ -214,6 +214,24 @@ export function openDatabase(filename) {
     );
     CREATE INDEX IF NOT EXISTS evidence_record_events_evidence_idx ON evidence_record_events(evidence_id,id);
 
+    CREATE TABLE IF NOT EXISTS campaign_delivery_packs (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      created_by TEXT NOT NULL REFERENCES users(id),
+      revision INTEGER NOT NULL CHECK(revision > 0),
+      input_hash TEXT NOT NULL CHECK(length(input_hash)=64),
+      content_hash TEXT NOT NULL CHECK(length(content_hash)=64),
+      input_json TEXT NOT NULL,
+      content_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      UNIQUE(project_id,revision)
+    );
+    CREATE INDEX IF NOT EXISTS campaign_delivery_packs_project_idx ON campaign_delivery_packs(project_id,revision DESC);
+    CREATE INDEX IF NOT EXISTS campaign_delivery_packs_creator_idx ON campaign_delivery_packs(created_by,created_at DESC);
+    CREATE TRIGGER IF NOT EXISTS campaign_delivery_packs_no_update
+      BEFORE UPDATE ON campaign_delivery_packs BEGIN SELECT RAISE(ABORT,'CAMPAIGN_DELIVERY_PACKS_IMMUTABLE'); END;
+    CREATE TRIGGER IF NOT EXISTS campaign_delivery_packs_no_delete
+      BEFORE DELETE ON campaign_delivery_packs BEGIN SELECT RAISE(ABORT,'CAMPAIGN_DELIVERY_PACKS_IMMUTABLE'); END;
     CREATE TABLE IF NOT EXISTS creative_project_artifacts (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

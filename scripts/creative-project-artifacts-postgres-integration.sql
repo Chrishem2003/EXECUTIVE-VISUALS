@@ -98,3 +98,50 @@ END;
 $immutable$;
 
 SELECT 'creative artifact Postgres integration passed' AS result;
+
+-- Campaign delivery revisions use the same owner/editor boundary and immutable append model.
+DO $checks$
+DECLARE rls boolean;
+BEGIN
+ SELECT c.relrowsecurity INTO rls FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='executive_visuals' AND c.relname='campaign_delivery_packs';
+ IF rls IS DISTINCT FROM true THEN RAISE EXCEPTION 'campaign delivery packs must have RLS enabled'; END IF;
+ IF has_table_privilege('anon','executive_visuals.campaign_delivery_packs','SELECT')
+    OR has_table_privilege('authenticated','executive_visuals.campaign_delivery_packs','SELECT')
+    OR NOT has_table_privilege('service_role','executive_visuals.campaign_delivery_packs','SELECT')
+    OR NOT has_table_privilege('service_role','executive_visuals.campaign_delivery_packs','INSERT')
+    OR has_table_privilege('service_role','executive_visuals.campaign_delivery_packs','UPDATE')
+    OR has_table_privilege('service_role','executive_visuals.campaign_delivery_packs','DELETE')
+    OR has_function_privilege('anon','executive_visuals.append_campaign_delivery_pack(uuid,uuid,uuid,text,text,jsonb,jsonb)','EXECUTE')
+    OR has_function_privilege('authenticated','executive_visuals.append_campaign_delivery_pack(uuid,uuid,uuid,text,text,jsonb,jsonb)','EXECUTE')
+    OR NOT has_function_privilege('service_role','executive_visuals.append_campaign_delivery_pack(uuid,uuid,uuid,text,text,jsonb,jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'campaign pack privileges are not service-role-only'; END IF;
+END;
+$checks$;
+SET ROLE service_role;
+SELECT revision FROM executive_visuals.append_campaign_delivery_pack(
+ '923e4567-e89b-42d3-a456-426614174000','423e4567-e89b-42d3-a456-426614174000',
+ '123e4567-e89b-42d3-a456-426614174000',repeat('a',64),repeat('b',64),
+ '{"campaign":{"product":"Solar service"},"brand":{}}'::jsonb,
+ '{"schemaVersion":1,"packType":"executive_visuals_campaign_delivery","status":"planning_only_requires_human_review","campaign":{"product":"Solar service","promise":"Clearer maintenance decisions"},"brand":{},"createdAt":"2026-12-04T10:00:00.000Z","claimReview":[],"complianceChecks":[],"outputs":[{"template":{},"hooks":[],"scriptBeats":[],"productionNotes":[],"targetDurationSeconds":30}]}'::jsonb
+);
+SELECT revision FROM executive_visuals.append_campaign_delivery_pack(
+ 'a23e4567-e89b-42d3-a456-426614174000','423e4567-e89b-42d3-a456-426614174000',
+ '223e4567-e89b-42d3-a456-426614174000',repeat('a',64),repeat('c',64),
+ '{"campaign":{"product":"Solar service"},"brand":{}}'::jsonb,
+ '{"schemaVersion":1,"packType":"executive_visuals_campaign_delivery","status":"planning_only_requires_human_review","campaign":{"product":"Solar service","promise":"Clearer maintenance decisions"},"brand":{},"createdAt":"2026-12-04T10:00:00.000Z","claimReview":[],"complianceChecks":[],"outputs":[{"template":{},"hooks":[],"scriptBeats":[],"productionNotes":[],"targetDurationSeconds":30}]}'::jsonb
+);
+RESET ROLE;
+DO $history$
+DECLARE first_revision integer; second_revision integer;
+BEGIN
+ SELECT revision INTO first_revision FROM executive_visuals.campaign_delivery_packs WHERE id='923e4567-e89b-42d3-a456-426614174000';
+ SELECT revision INTO second_revision FROM executive_visuals.campaign_delivery_packs WHERE id='a23e4567-e89b-42d3-a456-426614174000';
+ IF first_revision<>1 OR second_revision<>2 THEN RAISE EXCEPTION 'campaign pack revisions must be sequential'; END IF;
+ BEGIN
+  UPDATE executive_visuals.campaign_delivery_packs SET content='{}'::jsonb WHERE id='923e4567-e89b-42d3-a456-426614174000';
+  RAISE EXCEPTION 'campaign pack update unexpectedly succeeded';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
+END;
+$history$;
+SELECT 'campaign delivery pack Postgres integration passed' AS result;
