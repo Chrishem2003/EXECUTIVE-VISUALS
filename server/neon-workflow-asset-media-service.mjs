@@ -37,11 +37,11 @@ export function createNeonWorkflowAssetMediaService({repository,authorizeProject
   async enqueue({actorId,projectId,sourceAssetId,jobType,input={},idempotencyKey}={}){
    requiredId(sourceAssetId,"Source asset ID");
    if(!TYPES.has(jobType))fail("WORKFLOW_ASSET_MEDIA_OPERATION_UNSUPPORTED","This media operation is not enabled.");
+   const normalized=normalizeInput(jobType,input);
    await authorize(authorizeProjectWrite,actorId,projectId);
    const source=await repository.getAsset({ownerId:actorId,projectId,assetId:sourceAssetId});
    if(!source||source.state!=="ready"||source.ownerId!==actorId||source.projectId!==projectId)
     fail("WORKFLOW_ASSET_MEDIA_SOURCE_NOT_FOUND","Source asset not found in this project.");
-   const normalized=normalizeInput(jobType,input);
    const result=await repository.enqueueJob({ownerId:actorId,projectId,sourceAssetId,jobType,input:normalized,idempotencyKey});
    return Object.freeze({...result,sourceAssetId,projectId});
   },
