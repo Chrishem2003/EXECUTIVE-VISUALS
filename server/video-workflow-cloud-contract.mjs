@@ -29,7 +29,7 @@ function assetList(value, label, maximum) {
   return ids;
 }
 
-const DIRECT_RUNWAY_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2"]);
+const DIRECT_RUNWAY_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
 function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,model}){
  const draftEnhancement=config.operation==="draft-enhancement";
  const prompt=draftEnhancement?"Enhance approved Seedance 2.5 preview to 1080p":firstString(values.prompt,values.text,values.input,config.prompt);
@@ -78,7 +78,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  }else if(model==="kling_4"&&operation==="video-to-video"){
   durationSeconds=30;
  }else{
-  const limits=model==="seedance2_5"?[4,30]:model==="kling_4"?[3,30]:model==="kling_4_flash"?[3,20]:model==="gemini_omni_flash_1.2"?[3,15]:model.startsWith("kling3.0_")?[3,15]:[2,10];
+  const limits=model==="seedance2_5"?[4,30]:model==="kling_4"||model==="aleph2"?[2,30]:model==="kling_4_flash"?[3,20]:model==="gemini_omni_flash_1.2"?[3,15]:model.startsWith("kling3.0_")?[3,15]:[2,10];
   if(!Number.isInteger(durationSeconds)||durationSeconds<limits[0]||durationSeconds>limits[1])throw fail("Duration is outside the selected Runway model range.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  }
  const aspectRatio=String(config.aspectRatio||"16:9");
@@ -102,7 +102,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
   // Extend and edit keep the source framing and do not accept a ratio or output resolution.
  }else if(operation==="image-to-video"){
   buildRunwayImageToVideoPayload({model,prompt,promptImage:"data:image/png;base64,AA==",durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
- }else if(!(["kling_4","kling_4_flash"].includes(model)&&operation==="video-to-video")){
+ }else if(!(["aleph2","kling_4","kling_4_flash"].includes(model)&&operation==="video-to-video")){
   buildRunwayVideoPayload({model,prompt,durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
  }
  const audioMode=model==="kling_4"?"provider_default":audio===false?"none":audio===true?"generated":"provider_default";
