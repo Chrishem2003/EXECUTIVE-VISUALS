@@ -86,6 +86,21 @@ test("reports Postgres artifact storage ready only after a successful table quer
  assert.ok(f.calls.some(call=>call.url.includes("campaign_delivery_packs?select=id&limit=0")));
 });
 
+test("persists and retrieves immutable campaign delivery revisions through the cloud append RPC",async()=>{
+ const f=fixture();
+ const pack={schemaVersion:1,packType:"executive_visuals_campaign_delivery",createdAt:"2026-12-04T10:00:00.000Z",status:"planning_only_requires_human_review",
+  campaign:{product:"Solar workshop",promise:"Clearer maintenance decisions"},brand:{name:"Northstar"},
+  claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation",note:"Review evidence."}],complianceChecks:["Verify claims"],
+  outputs:[{template:{name:"Vertical short",channel:"TikTok",aspectRatio:"9:16",width:1080,height:1920},targetDurationSeconds:30,
+   hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],captionDraft:"Draft caption",
+   scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}]};
+ const saved=await f.repository.saveCampaignPack({projectId:project,ownerId:owner,createdBy:owner,pack});
+ assert.equal(saved.revision,1);assert.equal(saved.pack.campaign.product,"Solar workshop");
+ assert.ok(f.calls.some(call=>call.url.includes("/rpc/append_campaign_delivery_pack")));
+ const loaded=await f.repository.getCampaignPack({projectId:project,packId:saved.id});
+ const history=await f.repository.listCampaignPacks({projectId:project,limit:10});
+ assert.equal(loaded.contentHash,saved.contentHash);assert.equal(history[0].id,saved.id);
+});
 test("lists and retrieves artifacts scoped to one project",async()=>{
  const f=fixture();
  const item=await f.repository.get({projectId:project,artifactId});
