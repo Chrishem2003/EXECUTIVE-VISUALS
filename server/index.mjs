@@ -34,6 +34,7 @@ import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
+import { buildTransformationReadinessEvidence } from "./transformation-readiness.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { resolveCloudMediaMaxUploadBytes } from "./cloud-upload-limits.mjs";
 import { buildCloudMediaHealth } from "./cloud-media-health.mjs";
@@ -280,7 +281,8 @@ const cloudTimelineApi = cloudTimelineApiEnabled ? createCloudTimelineApi({
  workflowNodeDispatch:input=>neonWorkflowNodeDispatch?neonWorkflowNodeDispatch(input):null,
  workflowNodeDispatchEnabled:()=>typeof neonWorkflowNodeDispatch==="function",
  workflowJobLookup:input=>neonWorkflowJobLookup?neonWorkflowJobLookup(input):null,
- workflowJobCancel:input=>neonWorkflowJobCancel?neonWorkflowJobCancel(input):null
+ workflowJobCancel:input=>neonWorkflowJobCancel?neonWorkflowJobCancel(input):null,
+ transformationReadiness:async()=>buildTransformationReadinessEvidence({cloudTimelineReadiness})
 }) : null;
 const cloudTimelineReadiness = cloudTimelineApi ? await cloudTimelineApi.checkReadiness() : { ready:false, storage:"disabled" };
 const cloudMediaReadinessBlockers=[];
