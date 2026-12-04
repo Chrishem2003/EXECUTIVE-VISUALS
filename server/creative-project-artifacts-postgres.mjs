@@ -148,6 +148,8 @@ export function createCloudCreativeProjectArtifactRepository({
   async checkReadiness(){
    const rows=await request("creative_project_artifacts?select=id&limit=0");
    if(!Array.isArray(rows))throw fail("Creative artifact readiness query returned an invalid result.","CREATIVE_ARTIFACT_DATABASE_INVALID_RESPONSE");
+   const campaignRows=await request("campaign_delivery_packs?select=id&limit=0");
+   if(!Array.isArray(campaignRows))throw fail("Campaign delivery persistence readiness query returned an invalid result.","CAMPAIGN_PACK_DATABASE_INVALID_RESPONSE");
    return {backend:"supabase-postgres",configured:true,ready:true,durableAcrossDeploys:true};
   },
   async assertWriter({projectId,ownerId,createdBy,projectName,projectDescription=""}={}){
