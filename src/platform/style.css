@@ -1553,3 +1553,30 @@ body{
 .review-version-state.changed{color:#f6bd70}
 .review-version-state.unavailable{color:#f39a9a}
 .review-version-state.unbound{color:#a9a2b7}
+
+/* Batch 297 — guided customer production journeys */
+.home-journeys{margin:34px 0 28px}
+.home-section-heading{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:16px}
+.home-section-heading h2{font:700 clamp(20px,2.2vw,27px)/1.2 Manrope;margin:7px 0 6px;letter-spacing:-.7px;color:#f4f2fa}
+.home-section-heading p{font-size:11px;line-height:1.65;color:#a39bb8;margin:0}
+.home-section-note{flex:0 0 auto;border:1px solid #38334a;border-radius:30px;padding:8px 11px;color:#b9add6;font-size:9px;letter-spacing:.4px}
+.home-journey-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.home-journey{position:relative;min-height:190px;display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:0;padding:17px 16px 15px;background:linear-gradient(155deg,#171d29 0%,#111722 78%);border:1px solid #303747;border-radius:11px;color:#f2f3f6;transition:transform .18s ease,border-color .18s ease,background .18s ease;overflow:hidden}
+.home-journey:focus-visible{outline:2px solid #c4b5fd;outline-offset:3px}
+.home-journey:hover{transform:translateY(-3px);border-color:#8b72c9;background:linear-gradient(155deg,#211d32 0%,#121824 78%)}
+.home-journey.is-featured{border-color:#6f58a0;background:radial-gradient(ellipse at 100% 0%,#7553b533,transparent 48%),linear-gradient(155deg,#211d32,#121824)}
+.home-journey-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}
+.home-journey-top small{font-size:8px;letter-spacing:1.2px;color:#b9a9e0;font-weight:700}
+.home-journey-top i{font-style:normal;color:#c4b5fd;font-size:15px}
+.home-journey>b{font:700 14px/1.35 Manrope;letter-spacing:-.2px;max-width:220px}
+.home-journey>p{font-size:10px;line-height:1.65;color:#aab2c0;margin:8px 0 18px}
+.home-journey-action{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:11px;border-top:1px solid #303747;color:#d6c9f3;font-size:9px;font-weight:700}
+.home-journey-action i{font-style:normal;font-size:13px}
+.home-production-flow{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:16px;padding:13px 16px;border:1px solid #282f3b;border-radius:9px;background:#0e131c}
+.home-production-flow span{display:flex;align-items:center;gap:8px;color:#c6cbd5;font-size:9px;font-weight:600;letter-spacing:.5px;text-transform:uppercase}
+.home-production-flow span i{font-style:normal;color:#a78bfa;font-size:8px}
+.home-production-flow>b{color:#656e7e;font-size:11px;font-weight:400}
+@media(max-width:1100px){.home-journey-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.home-section-heading{align-items:start;flex-direction:column}.home-section-note{display:none}.home-journey-grid{grid-template-columns:1fr 1fr}.home-journey{min-height:180px;padding:14px}.home-journey>b{font-size:12px}.home-production-flow{gap:8px;padding:12px 8px}.home-production-flow span{gap:5px;font-size:8px}}
+@media(max-width:420px){.home-journey-grid{grid-template-columns:1fr}.home-journey{min-height:150px}.home-journey-top{margin-bottom:15px}.home-production-flow{justify-content:space-between}.home-production-flow>b{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.home-journey{transition:none}.home-journey:hover{transform:none}}
