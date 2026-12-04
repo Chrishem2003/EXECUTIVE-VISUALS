@@ -730,15 +730,15 @@ function renderProductionSnapshot(){
  const timeline=state.timeline;
  const tracks=timeline?.tracks??[];
  const enabledTracks=tracks.filter(track=>track.enabled!==false);
- const videoClips=enabledTracks.filter(track=>track.kind==="video").reduce((count,track)=>count+track.clips.length,0);
- const audioClips=enabledTracks.filter(track=>track.kind==="audio").reduce((count,track)=>count+track.clips.length,0);
+ const videoClips=enabledTracks.filter(track=>track.kind==="video").reduce((count,track)=>count+track.clips.filter(clip=>clip.enabled!==false).length,0);
+ const audioClips=enabledTracks.filter(track=>track.kind==="audio").reduce((count,track)=>count+track.clips.filter(clip=>clip.enabled!==false).length,0);
  const durationSeconds=timeline?Math.max(0,maxEnd()/fps()):0;
  const durationLabel=durationSeconds>0?Math.floor(durationSeconds/60)+":"+String(Math.floor(durationSeconds%60)).padStart(2,"0"):"—";
  const findings=analyzeTimelineQuality(timeline,state.assets);
  const blockers=findings.filter(item=>item.severity==="error").length;
  const warnings=findings.filter(item=>item.severity==="warning").length;
- const healthLabel=blockers>0?blockers+" blocking issue"+(blockers===1?"":"s"):warnings>0?warnings+" review item"+(warnings===1?"":"s"):"No blocking structural findings";
- const healthClass=blockers>0?"is-blocked":warnings>0?"is-review":"is-clear";
+ const healthLabel=!timeline?"Create a sequence to run structural checks":blockers>0?blockers+" blocking issue"+(blockers===1?"":"s"):warnings>0?warnings+" review item"+(warnings===1?"":"s"):"No blocking structural findings";
+ const healthClass=!timeline||blockers>0||warnings>0?"is-review":"is-clear";
  const format=timeline?timeline.width+" × "+timeline.height+" · "+(timeline.frameRate.numerator/timeline.frameRate.denominator).toFixed(2)+" fps":"Create a sequence to begin";
  return '<section class="timeline-production-snapshot" aria-label="Production snapshot"><div class="timeline-snapshot-heading"><div><div class="eyebrow">PRODUCTION SNAPSHOT</div><h3>'+(timeline?esc(timeline.name):"Your production workspace")+'</h3><p>'+esc(format)+'</p></div><span class="timeline-snapshot-mode">'+(state.mode==="cloud"?"CLOUD PROJECT":"LOCAL WORKSPACE")+'</span></div><div class="timeline-snapshot-stats"><div><span>EDIT LENGTH</span><strong>'+durationLabel+'</strong><small>Current sequence</small></div><div><span>VIDEO SHOTS</span><strong>'+videoClips+'</strong><small>Enabled video tracks</small></div><div><span>AUDIO CLIPS</span><strong>'+audioClips+'</strong><small>Enabled audio tracks</small></div><div><span>TRACKS</span><strong>'+enabledTracks.length+'</strong><small>'+tracks.length+' total · '+(timeline?.markers.length??0)+' markers</small></div><div><span>LIBRARY ASSETS</span><strong>'+state.assets.length+'</strong><small>Available in this workspace</small></div></div><div class="timeline-snapshot-health '+healthClass+'"><span class="timeline-snapshot-health-dot" aria-hidden="true"></span><div><strong>Structural review</strong><p>'+esc(healthLabel)+'</p></div><small>'+blockers+' blockers · '+warnings+' warnings · '+findings.filter(item=>item.severity==="info").length+' notes</small></div><p class="timeline-snapshot-footnote">Live counts from the loaded sequence and accessible asset library. Structural checks do not replace final playback, rights, audio and delivery review.</p></section>';
 }
