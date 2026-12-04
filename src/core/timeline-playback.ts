@@ -129,9 +129,12 @@ export function timelineClipPreviewEffectValues(clip:Pick<TimelineClip,"metadata
   let contrast=bounded(effects.contrast,1,0.5,2);
   let saturation=bounded(effects.saturation,1,0,2);
   for(const layer of normalizeTimelineEffectLayers(effects.layers).filter(item=>item.enabled)){
-    brightness=brightness*layer.contrast+layer.brightness;
-    contrast*=layer.contrast;
-    saturation*=layer.saturation;
+    const strength=bounded(layer.intensity,1,0,1);
+    const layerContrast=1+(layer.contrast-1)*strength;
+    const layerSaturation=1+(layer.saturation-1)*strength;
+    brightness=brightness*layerContrast+layer.brightness*strength;
+    contrast*=layerContrast;
+    saturation*=layerSaturation;
   }
   brightness=Math.max(-0.5,Math.min(0.5,brightness));
   contrast=Math.max(0.5,Math.min(2,contrast));
