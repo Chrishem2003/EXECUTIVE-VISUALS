@@ -575,7 +575,10 @@ function cinema(){
   return '<label>'+label+'<select data-cinema-shot-field="'+String(key)+'" data-shot-id="'+esc(shot.id)+'">'+values.map(value=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label>';
  };
  const textField=(shot:Shot,label:string,key:keyof Shot,value:string,wide=false)=>{
-  return '<label class="'+(wide?'cinema-field-wide':'')+'">'+label+(wide?'<textarea rows="2"':'<input type="text"')+' data-cinema-shot-field="'+String(key)+'" data-shot-id="'+esc(shot.id)+'" value="'+esc(String(shot[key]||value))+'" maxlength="600" placeholder="'+esc(value)+'">'+(wide?'</textarea>':'')+'</label>';
+  const content=String(shot[key]||"");
+  return wide
+   ? '<label class="cinema-field-wide">'+label+'<textarea rows="2" data-cinema-shot-field="'+String(key)+'" data-shot-id="'+esc(shot.id)+'" maxlength="600" placeholder="'+esc(value)+'">'+esc(content)+'</textarea></label>'
+   : '<label>'+label+'<input type="text" data-cinema-shot-field="'+String(key)+'" data-shot-id="'+esc(shot.id)+'" value="'+esc(content||value)+'" maxlength="600" placeholder="'+esc(value)+'"></label>';
  };
  const cards=state.shots.length?state.shots.map((shot,index)=>
   '<article class="cinema-shot-card"><div class="cinema-shot-heading"><div><span class="eyebrow">SHOT '+String(index+1).padStart(2,'0')+'</span><h3>'+esc(shot.scene||'Untitled scene')+'</h3><p>'+esc(shot.camera||'Camera direction pending')+' · '+esc(shot.lens||'Lens pending')+' · '+shot.duration+' sec</p></div><button class="quiet" data-cinema-shot-delete="'+esc(shot.id)+'" aria-label="Remove shot '+(index+1)+'">Remove</button></div><div class="cinema-shot-fields">'+
