@@ -47,7 +47,7 @@ export function auditCampaignCopy(pack:CopyPack):CampaignCopyAudit{
    if(match)add({code:"substantiation_sensitive_claim",severity:"warning",title:"Substantiation-sensitive wording",detail:"Review this absolute or regulated-sounding statement and attach evidence or rewrite it as a qualified, supportable claim.",term:match[0],...meta});
   }
  };
- const campaignText=["product","promise","proof","callToAction"].map(k=>text(campaign[k])).filter(Boolean);
+ const campaignText=[text(campaign.product),text(campaign.promise),text(campaign.proof),text(campaign.callToAction)];
  campaignText.forEach((v,i)=>scan(v,{location:["Product / offer","Core promise","Evidence supplied","Call to action"][i]}));
  outputs.forEach((output,index)=>{
   const template=record(output.template)?output.template:{};
