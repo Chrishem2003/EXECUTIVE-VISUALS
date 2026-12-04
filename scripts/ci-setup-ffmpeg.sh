@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned FFmpeg build release and SHA-256 digest.
+# Pinned FFmpeg build release and published SHA-256 digest.
 # Verify upstream fix ancestry and published release checksum before changing these pins.
-release_tag="latest"
-asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
-expected_sha256="abb2950f134a03719b56f9372badd3b9550d6d3cf2de2d1c2648d479999d3b2e"
+release_tag="autobuild-2026-12-02-15-56"
+asset_name="ffmpeg-N-129461-ga2c031c450-linux64-gpl.tar.xz"
+expected_sha256="80dd8d02de9b21326423488b3462cb670025a3d55cf20cdec9d8766c88780da8"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
