@@ -62,3 +62,17 @@ test("exports a readable markdown production handoff with review gates", () => {
   assert.match(markdown, /Required approvals/);
   assert.match(markdown, /Planning draft only/);
 });
+
+test("allocates the complete output duration across script beats", () => {
+  for (const maxDurationSeconds of [5, 6, 15, 30, 60]) {
+    const pack = buildCampaignDeliveryPack({ campaign, templates: [{ ...templates[0], maxDurationSeconds }] });
+    const beats = pack.outputs[0].scriptBeats;
+    assert.equal(beats.reduce((sum, beat) => sum + beat.seconds, 0), Math.min(30, maxDurationSeconds));
+    assert.ok(beats.every(beat => beat.seconds >= 1));
+  }
+});
+
+test("permits an audience to be left for human discovery without inventing one", () => {
+  const pack = buildCampaignDeliveryPack({ campaign: { ...campaign, audience: "" }, templates: [templates[0]] });
+  assert.match(pack.outputs[0].scriptBeats.find(x => x.beat === "Context").direction, /to be defined and validated/);
+});
