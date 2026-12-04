@@ -1,5 +1,5 @@
 const LIMITS = Object.freeze({ product: 180, audience: 500, promise: 1200, proof: 1200, callToAction: 240, tone: 80, channels: 240 });
-const clean = (value, max) => typeof value === "string" ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, max) : "";
+const clean = (value, max) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 const fail = message => Object.assign(new Error(message), { code: "CAMPAIGN_PACK_INVALID" });
 const record = value => value && typeof value === "object" && !Array.isArray(value);
 
