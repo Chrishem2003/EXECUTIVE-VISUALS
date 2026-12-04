@@ -31,7 +31,7 @@ const parentRow={id:artifactId,project_id:project,created_by:owner,artifact_type
  input_hash:inputHash,content_hash:contentHash(storyboard()),input,content:storyboard(),model:"test-model",usage:{totalTokens:80},created_at:"2026-11-19T09:00:00Z"};
 
 function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRows=[{role:"editor"}],rpcRows=null}={}){
- const calls=[];
+ const calls=[],campaignRows=[];
  const fetchImpl=async(url,options)=>{
   calls.push({url,options});
   const path=url.split("/rest/v1/")[1]||"";
@@ -39,6 +39,15 @@ function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRo
   if(path.startsWith("projects?")&&options.method==="GET")rows=projectRows;
   else if(path.startsWith("projects?")&&options.method==="POST")rows=[{...JSON.parse(options.body),archived_at:null}];
   else if(path.startsWith("project_members?"))rows=membershipRows;
+  else if(path.startsWith("campaign_delivery_packs?"))rows=campaignRows.filter(row=>{
+   const projectMatch=path.match(/[?&]project_id=eq\\.([^&]+)/),idMatch=path.match(/[?&]id=eq\\.([^&]+)/);
+   return (!projectMatch||row.project_id===decodeURIComponent(projectMatch[1]))&&(!idMatch||row.id===decodeURIComponent(idMatch[1]));
+  });
+  else if(path==="rpc/append_campaign_delivery_pack"){
+   const body=JSON.parse(options.body),revision=campaignRows.filter(row=>row.project_id===body.p_project_id).reduce((max,row)=>Math.max(max,Number(row.revision)),0)+1;
+   const row={id:body.p_id,project_id:body.p_project_id,created_by:body.p_created_by,revision,input_hash:body.p_input_hash,content_hash:body.p_content_hash,input:body.p_input,content:body.p_content,created_at:"2026-12-04T10:00:00Z"};
+   campaignRows.push(row);rows=[row];
+  }
   else if(path.startsWith("creative_project_artifacts?"))rows=artifactRows.filter(row=>{
    const projectMatch=path.match(/[?&]project_id=eq\.([^&]+)/),idMatch=path.match(/[?&]id=eq\.([^&]+)/),typeMatch=path.match(/[?&]artifact_type=eq\.([^&]+)/);
    return (!projectMatch||row.project_id===decodeURIComponent(projectMatch[1]))&&(!idMatch||row.id===decodeURIComponent(idMatch[1]))&&(!typeMatch||row.artifact_type===decodeURIComponent(typeMatch[1]));
@@ -50,7 +59,7 @@ function fixture({projectRows=[projectRow],artifactRows=[parentRow],membershipRo
   }
   return {ok:true,status:200,async text(){return JSON.stringify(rows);}};
  };
- return {calls,artifactRows,repository:createCloudCreativeProjectArtifactRepository({url:"https://example.supabase.co",serviceRoleKey:"test-secret",fetchImpl})};
+ return {calls,artifactRows,campaignRows,repository:createCloudCreativeProjectArtifactRepository({url:"https://example.supabase.co",serviceRoleKey:"test-secret",fetchImpl})};
 }
 
 test("persists a new creative artifact through an atomic Postgres append RPC",async()=>{
