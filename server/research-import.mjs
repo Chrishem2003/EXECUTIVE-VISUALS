@@ -76,20 +76,20 @@ export async function importResearchUrl(value){
 
 function readMetaTags(source){
  const result={};
- for(const tag of source.match(/<meta\\b[^>]*>/gi)||[]){
-  const attrs=Object.fromEntries([...tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)].map(match=>[match[1].toLowerCase(),match[2]??match[3]??match[4]??""]));
+ for(const tag of source.match(/<meta\b[^>]*>/gi)||[]){
+  const attrs=Object.fromEntries([...tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map(match=>[match[1].toLowerCase(),match[2]??match[3]??match[4]??""]));
   const key=String(attrs.property||attrs.name||"").toLowerCase(),value=decodeEntities(attrs.content||"").trim();
   if(key&&value&&!result[key])result[key]=value;
  }
  return result;
 }
-const boundedText=(value,max)=>decodeEntities(String(value||"").replace(/<[^>]+>/g," ")).replace(/[\\u0000-\\u001f\\u007f]/g," ").replace(/\\s+/g," ").trim().slice(0,max);
+const boundedText=(value,max)=>decodeEntities(String(value||"").replace(/<[^>]+>/g," ")).replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
 function productObjects(value,out=[],depth=0){
  if(depth>12)return out;
  if(Array.isArray(value)){for(const item of value)productObjects(item,out,depth+1);return out;}
  if(!value||typeof value!=="object")return out;
  const types=Array.isArray(value["@type"])?value["@type"]:[value["@type"]];
- if(types.some(type=>["product","productgroup"].includes(String(type||"").split(/[\\/#]/).pop().toLowerCase())))out.push(value);
+ if(types.some(type=>["product","productgroup"].includes(String(type||"").split(/[\/#]/).pop().toLowerCase())))out.push(value);
  for(const [key,child] of Object.entries(value)){if(key!=="@context"&&key!=="@type")productObjects(child,out,depth+1);}
  return out;
 }
@@ -110,18 +110,18 @@ function productImageUrls(value,baseUrl){
 export function extractProductPageProfile(body,type="text/html",sourceUrl="https://example.invalid/"){
  if(type!=="text/html"&&type!=="application/xhtml+xml")throw Object.assign(new Error("Product-page import requires an HTML product page."),{code:"UNSUPPORTED_PRODUCT_CONTENT",status:415});
  const source=String(body||""),meta=readMetaTags(source),structured=[];
- for(const match of source.matchAll(/<script\\b[^>]*type\\s*=\\s*(?:"application\\/ld\\+json"|'application\\/ld\\+json'|application\\/ld\\+json)[^>]*>([\\s\\S]*?)<\\/script>/gi)){
-  try{productObjects(JSON.parse(match[1].replace(/^\\uFEFF/,"")),structured);}catch{}
+ for(const match of source.matchAll(/<script\b[^>]*type\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json)[^>]*>([\s\S]*?)<\/script>/gi)){
+  try{productObjects(JSON.parse(match[1].replace(/^\uFEFF/,"")),structured);}catch{}
  }
  const product=structured.find(item=>boundedText(item.name,180))||structured[0]||{};
  const offerList=Array.isArray(product.offers)?product.offers:[product.offers||{}],offer=offerList.find(item=>item&&typeof item==="object"&&(item.price!==undefined||item.lowPrice!==undefined))||{};
  const brandValue=product.brand,brand=typeof brandValue==="string"?brandValue:brandValue&&typeof brandValue==="object"?brandValue.name||brandValue["@id"]:"";
- const name=boundedText(product.name||meta["og:title"]||meta["twitter:title"]||(source.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)||[])[1],180);
+ const name=boundedText(product.name||meta["og:title"]||meta["twitter:title"]||(source.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1],180);
  const description=boundedText(product.description||meta["og:description"]||meta.description,1200);
  const rawPrice=offer.price??offer.lowPrice??meta["product:price:amount"]??meta["og:price:amount"]??"";
  const price=String(rawPrice).trim();
  const currency=String(offer.priceCurrency||meta["product:price:currency"]||meta["og:price:currency"]||"").toUpperCase();
- const priceValid=/^\\d+(?:\\.\\d{1,4})?$/.test(price)&&Number.isFinite(Number(price));
+ const priceValid=/^\d+(?:\.\d{1,4})?$/.test(price)&&Number.isFinite(Number(price));
  const images=productImageUrls(product.image||meta["og:image"]||meta["twitter:image"],sourceUrl);
  const sku=boundedText(product.sku||product.productID||meta["product:retailer_item_id"],100);
  const availability=boundedText(offer.availability||meta["product:availability"],120);
