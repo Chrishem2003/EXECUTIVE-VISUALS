@@ -162,12 +162,12 @@ test("Postgres bootstrap enforces private access, immutable rows and serialized 
  assert.match(sql,/unique\(project_id,artifact_type,revision\)/i);
  assert.match(sql,/security invoker/i);
  assert.match(sql,/revoke all on function executive_visuals\.append_creative_project_artifact/i);
- assert.match(sql,/create table if not exists executive_visuals\\.campaign_delivery_packs/i);
- assert.match(sql,/before update or delete on executive_visuals\\.campaign_delivery_packs/i);
+ assert.match(sql,/create table if not exists executive_visuals\.campaign_delivery_packs/i);
+ assert.match(sql,/before update or delete on executive_visuals\.campaign_delivery_packs/i);
  assert.match(sql,/append_campaign_delivery_pack/i);
  const migration=readFileSync(new URL("../../supabase/migrations/20261204150000_campaign_delivery_pack_revisions.sql",import.meta.url),"utf8");
  assert.match(migration,/enable row level security/i);
- assert.match(migration,/revoke all on table executive_visuals\\.campaign_delivery_packs from public,anon,authenticated/i);
+ assert.match(migration,/revoke all on table executive_visuals\.campaign_delivery_packs from public,anon,authenticated/i);
  assert.match(migration,/prevent_campaign_delivery_pack_mutation/i);
  assert.match(migration,/append_campaign_delivery_pack/i);
 });
