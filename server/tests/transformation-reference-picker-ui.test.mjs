@@ -19,6 +19,7 @@ test("reference picker enforces four unique selections and clears on project swi
   assert.ok(app.includes('transformationReferenceSelection.add(i.value)'));
   assert.ok(app.includes('transformationReferenceSelection.delete(i.value)'));
   assert.ok(app.includes('transformationReferenceSelection.clear()'));
+  assert.ok(app.includes('if(!imageAssets.some(asset=>asset.id===id))transformationReferenceSelection.delete(id)'));
   assert.ok(app.includes('new Set(referenceAssetIds).size!==referenceAssetIds.length'));
 });
 
