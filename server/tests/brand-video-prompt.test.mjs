@@ -38,3 +38,10 @@ test("prompt and brand fields are bounded and control characters are normalized"
  assert.ok(prompt.length<1600);
  assert.throws(()=>buildBrandDirectedVideoPrompt("  ",{name:"Northstar"}),/prompt is required/i);
 });
+
+
+test("brand composition fails clearly instead of exceeding the provider prompt contract",()=>{
+ const kit={name:"Northstar",visualStyle:"Premium cinematic",colors:{primary:"#112233"}};
+ assert.throws(()=>buildBrandDirectedVideoPrompt("x".repeat(12001),kit),/12,000 characters/i);
+ assert.throws(()=>buildBrandDirectedVideoPrompt("x".repeat(11500),kit),/exceeds 12,000 characters/i);
+});
