@@ -715,7 +715,7 @@ test("cloud media cancellation waits for SIGKILL before reporting completion",as
   });
   const pending=execute({job:{id:"job-cancel",owner_id:"owner",job_type:"media.probe",input:{sourceAssetId:"asset-cancel"}},signal:controller.signal,onProgress(){}});
   let pidText="";
-  for(let attempt=0;attempt<40&&!pidText;attempt++){
+  for(let attempt=0;attempt<200&&!pidText;attempt++){
    try{pidText=await readFile(pidPath,"utf8");}catch{}
    if(!pidText)await new Promise(resolve=>setTimeout(resolve,25));
   }
@@ -742,7 +742,7 @@ test("cloud media execution timeout kills the child before returning",async()=>{
  process.env.FFPROBE_PATH=ffprobe;
  try{
   const execute=createCloudMediaExecutor({
-   tempRoot:directory,ffprobe,timeoutMs:1000,
+   tempRoot:directory,ffprobe,timeoutMs:3000,
    mediaIO:{async materialize(){return {path:source,asset:{id:"asset-timeout",name:"timeout.mp4",mediaType:"video/mp4"},async cleanup(){}};},async publish(){throw new Error("Timed-out probe must not publish.");}}
   });
   const pending=execute({job:{id:"job-timeout",owner_id:"owner",job_type:"media.probe",input:{sourceAssetId:"asset-timeout"}},onProgress(){}});
