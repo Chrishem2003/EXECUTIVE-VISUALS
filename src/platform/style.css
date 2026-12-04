@@ -1580,3 +1580,9 @@ body{
 @media(max-width:760px){.home-section-heading{align-items:start;flex-direction:column}.home-section-note{display:none}.home-journey-grid{grid-template-columns:1fr 1fr}.home-journey{min-height:180px;padding:14px}.home-journey>b{font-size:12px}.home-production-flow{gap:8px;padding:12px 8px}.home-production-flow span{gap:5px;font-size:8px}}
 @media(max-width:420px){.home-journey-grid{grid-template-columns:1fr}.home-journey{min-height:150px}.home-journey-top{margin-bottom:15px}.home-production-flow{justify-content:space-between}.home-production-flow>b{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.home-journey{transition:none}.home-journey:hover{transform:none}}
+
+/* Batch 298 — campaign strategy actions */
+.campaign-ai-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.campaign-ai-actions .wide{margin-top:0;min-width:0}
+.campaign-ai-actions button{min-height:42px}
+@media(max-width:600px){.campaign-ai-actions{grid-template-columns:1fr}}
