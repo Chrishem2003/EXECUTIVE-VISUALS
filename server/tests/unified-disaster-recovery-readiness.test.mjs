@@ -83,6 +83,7 @@ test("unified audit environment requires both read-only Neon and private R2 conf
     NEON_RECOVERY_BRANCH_ID: "br-rapid-cherry-bemy096c",
     NEON_RECOVERY_REGION: "aws-us-east-2",
     NEON_API_KEY: "public-test-placeholder",
+    EXECUTIVE_VISUALS_RECOVERY_AUDIT_HOLD_LIFTED: "true",
     R2_ACCOUNT_ID: "73fcbb668f329e8ee333d6df4fdb078c",
     R2_ACCESS_KEY_ID: "public-test-id",
     R2_SECRET_ACCESS_KEY: "public-test-secret",
@@ -94,6 +95,7 @@ test("unified audit environment requires both read-only Neon and private R2 conf
   };
   assert.equal(validateUnifiedDisasterRecoveryEnvironment(env), true);
   assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...env, NEON_RECOVERY_AUDIT_ENABLED: "false" }), /explicit read-only staging confirmation/);
+  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...env, EXECUTIVE_VISUALS_RECOVERY_AUDIT_HOLD_LIFTED: "false" }), /issue #953 recovery safety hold/);
   assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup audit settings/);
 });
 
@@ -102,6 +104,8 @@ test("unified recovery workflow is manual, staging-protected, and read-only", as
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /confirm_run_unified_readiness_audit:/);
   assert.match(workflow, /confirm_backup_bucket_is_private:/);
+  assert.match(workflow, /confirm_recovery_cutover_hold_lifted:/);
+  assert.match(workflow, /confirm_full_object_readback:/);
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
   assert.match(workflow, /NEON_RECOVERY_BRANCH_ID: br-rapid-cherry-bemy096c/);
   assert.match(workflow, /R2_BACKUP_BUCKET: executive-visuals-backups/);
