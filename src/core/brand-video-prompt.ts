@@ -16,6 +16,7 @@ export function hasBrandVisualDirection(kit:VideoBrandDirection|null|undefined):
 export function buildBrandDirectedVideoPrompt(prompt:string,kit:VideoBrandDirection):string{
  const base=clean(prompt,26000);
  if(!base)throw new Error("A video prompt is required before applying brand direction.");
+ if(base.length>12000)throw new Error("Video prompts must not exceed 12,000 characters.");
  if(!hasBrandVisualDirection(kit))return base;
  const lines:string[]=[];
  const name=clean(kit.name,100),style=clean(kit.visualStyle,600);
@@ -24,7 +25,9 @@ export function buildBrandDirectedVideoPrompt(prompt:string,kit:VideoBrandDirect
  const palette=[["Primary",color(kit.colors?.primary)],["Secondary",color(kit.colors?.secondary)],["Accent",color(kit.colors?.accent)],["Background",color(kit.colors?.background)]].filter((item):item is [string,string]=>Boolean(item[1]));
  if(palette.length)lines.push("Brand palette: "+palette.map(([label,value])=>label+" "+value).join(", "));
  if(!lines.length)return base;
- return base+"\n\nBRAND VISUAL DIRECTION (creative guidance; preserve the requested scene):\n"+
+ const directed=base+"\n\nBRAND VISUAL DIRECTION (creative guidance; preserve the requested scene):\n"+
   lines.join("\n")+"\n"+
   "Use these colors naturally in set dressing, wardrobe, props and lighting accents where appropriate. Preserve natural skin tones and scene readability. Do not invent logos, slogans, product labels or readable brand text. Use only supplied, authorized reference assets for exact logo or product identity. Keep the requested subject, action, framing and story intact.";
+ if(directed.length>12000)throw new Error("The prompt plus brand direction exceeds 12,000 characters. Shorten the prompt or disable brand direction.");
+ return directed;
 }
