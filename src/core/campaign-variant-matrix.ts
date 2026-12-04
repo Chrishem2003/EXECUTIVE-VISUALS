@@ -20,9 +20,10 @@ export interface CampaignCreativeVariant {
   hook: string;
   narrativeBeats: string[];
   proofDirection: string;
+  evidenceSupplied: boolean;
   callToAction: string;
   direction: string;
-  reviewRequired: boolean;
+  reviewRequired: true;
 }
 export interface CampaignVariantMatrix {
   schemaVersion: 1;
@@ -54,7 +55,7 @@ export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):Cam
   if(!product||!audience||!promise||!cta)throw new TypeError("Product, audience, promise and call to action are required.");
   if(!Array.isArray(input.formats)||input.formats.length===0)throw new RangeError("Choose at least one delivery format.");
   const formats=[...new Set(input.formats)];
-  if(formats.some(format=>!(format in FORMAT)))throw new RangeError("A selected delivery format is not supported.");
+  if(formats.some(format=>!Object.prototype.hasOwnProperty.call(FORMAT,format)))throw new RangeError("A selected delivery format is not supported.");
   const variants=formats.flatMap(format=>ANGLES.map(angle=>{
     const spec=FORMAT[format];
     const hook=angle.id==="curiosity"? "What if "+audience.toLowerCase()+" could "+promise.charAt(0).toLowerCase()+promise.slice(1)+"?"
@@ -71,9 +72,9 @@ export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):Cam
       :["State the most relevant buyer hesitation without exaggeration","Answer using the supplied promise and verifiable proof","Show the product in a realistic context","Close with one clear action: "+cta];
     return {
       id:format+"-"+angle.id,format,formatLabel:spec.label,aspectRatio:spec.ratio,targetDurationSeconds:spec.seconds,
-      angle:angle.id,angleLabel:angle.label,hook,narrativeBeats,proofDirection,callToAction:cta,
+      angle:angle.id,angleLabel:angle.label,hook,narrativeBeats,proofDirection,evidenceSupplied:Boolean(proof),callToAction:cta,
       direction:"Tone: "+tone+". Audience: "+audience+". Keep product identity, brand rules and visual continuity consistent. Adapt framing and pacing for "+spec.channel+".",
-      reviewRequired:!proof
+      reviewRequired:true
     };
   }));
   return {
