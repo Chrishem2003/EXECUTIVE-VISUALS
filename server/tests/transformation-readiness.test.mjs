@@ -33,3 +33,28 @@ test("transformation readiness opens only when all eight release gates pass", ()
   assert.equal(report.canSubmit, true);
   assert.deepEqual(report.missing, []);
 });
+
+test("live cloud readiness verifies only private storage and keeps unverified execution gates closed", async () => {
+  const { buildTransformationReadinessEvidence } = await import("../transformation-readiness.mjs");
+  const evidence = buildTransformationReadinessEvidence({
+    cloudTimelineReadiness: { ready: true, storage: "private", schema: "executive_visuals" }
+  });
+  assert.equal(evidence.privateStorageVerified, true);
+  for (const key of ["adapterVerified", "workerAvailable", "durableCheckpointsAvailable", "costPolicyVerified", "consentVerifierAvailable", "visualQaAvailable", "cloudSchemaApplied"]) {
+    assert.equal(evidence[key], false, key + " must remain closed without dedicated verification");
+  }
+  const report = buildTransformationReadinessReport(evidence);
+  assert.equal(report.status, "blocked");
+  assert.equal(report.canSubmit, false);
+  assert.deepEqual(report.missing.map(item => item.key), [
+    "adapterVerified", "workerAvailable", "durableCheckpointsAvailable", "costPolicyVerified",
+    "consentVerifierAvailable", "visualQaAvailable", "cloudSchemaApplied"
+  ]);
+});
+
+test("cloud storage readiness cannot be inferred from incomplete or public storage probes", async () => {
+  const { buildTransformationReadinessEvidence } = await import("../transformation-readiness.mjs");
+  assert.equal(buildTransformationReadinessEvidence({ cloudTimelineReadiness: { ready: false, storage: "private" } }).privateStorageVerified, false);
+  assert.equal(buildTransformationReadinessEvidence({ cloudTimelineReadiness: { ready: true, storage: "public" } }).privateStorageVerified, false);
+  assert.equal(buildTransformationReadinessEvidence({}).privateStorageVerified, false);
+});
