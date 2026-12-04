@@ -48,13 +48,19 @@ export function createLumaProviderFileService({
 
  async function readPrivateAsset({ownerId,projectId,assetId}){
   if(!UUID.test(ownerId||"")||!UUID.test(assetId||"")||(projectId!==null&&projectId!==undefined&&!UUID.test(projectId)))throw fail("Authenticated owner, project and asset identifiers are required.","LUMA_FILE_SCOPE_INVALID",400);
-  const asset=await assets.get({ownerId,assetId});
+  const asset=await assets.get({ownerId,projectId,assetId});
   if(!asset||asset.id!==assetId||(asset.projectId||null)!==(projectId||null)||(!projectId&&asset.ownerId!==ownerId))throw fail("Private asset is not available in the requested owner/project scope.","LUMA_FILE_ASSET_NOT_FOUND",404);
   if(!TYPES.has(asset.mediaType)||!Number.isSafeInteger(asset.size)||asset.size<1||!/^[a-f0-9]{64}$/i.test(asset.sha256||""))throw fail("Private asset type, size or checksum is not supported by Luma Files API.","LUMA_FILE_ASSET_UNSUPPORTED",415);
   const assetLimit=asset.mediaType.startsWith("video/")?Math.min(maxBytes,MAX_VIDEO_BYTES):maxBytes;
   if(asset.size>assetLimit)throw fail(asset.mediaType.startsWith("video/")?"Luma source video exceeds the 200 MB provider limit.":"Luma source asset exceeds the configured upload limit.","LUMA_FILE_SIZE_INVALID",413);
-  const signed=await assets.createSignedUrl({ownerId,assetId,expiresIn:300});
-  if(!signed||signed.asset?.id!==assetId||signed.asset.ownerId!==asset.ownerId||(signed.asset.projectId||null)!==(asset.projectId||null)||typeof signed.url!=="string")throw fail("Private asset gateway did not return a matching owner/project-scoped signed download.","LUMA_FILE_SIGNED_URL_INVALID",502);
+  const signed=await assets.createSignedUrl({ownerId,projectId,assetId,expiresIn:300});
+  if(!signed||signed.asset?.id!==assetId||signed.asset.ownerId!==asset.ownerId||
+     (signed.asset.projectId||null)!==(asset.projectId||null)||
+     signed.asset.objectPath!==asset.objectPath||signed.asset.storageBucket!==asset.storageBucket||
+     signed.asset.mediaType!==asset.mediaType||signed.asset.size!==asset.size||
+     signed.asset.sha256!==asset.sha256||typeof signed.url!=="string") {
+   throw fail("Private asset gateway did not return a matching owner/project-scoped signed download.","LUMA_FILE_SIGNED_URL_INVALID",502);
+  }
   let url;try{url=new URL(signed.url);}catch{throw fail("Private asset gateway returned an invalid signed URL.","LUMA_FILE_SIGNED_URL_INVALID",502);}
   if(url.origin!==expectedOrigin||!url.pathname.startsWith(expectedPathPrefix)||url.username||url.password||url.hash)throw fail("Private asset signed URL does not match the configured private-storage origin.","LUMA_FILE_SIGNED_URL_INVALID",502);
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -110,7 +116,7 @@ export function createLumaProviderFileService({
   if(!["input","reference"].includes(purpose))throw fail("Luma file purpose must be input or reference.","LUMA_FILE_REQUEST_INVALID",400);
   const {asset,bytes}=await readPrivateAsset({ownerId,projectId,assetId});
   const identity={ownerId,projectId:projectId||null,assetId,mimeType:asset.mediaType,byteSize:asset.size,sha256:asset.sha256,purpose};
-  const existing=await repository.getFileByAsset({assetId,ownerId,purpose});
+  const existing=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
   if(existing&&existing.state==="READY"&&existing.sha256===asset.sha256&&existing.byte_size===asset.size){
    const remote=await adapter.getFile(existing.provider_file_id);
    if(remote.state==="ready")return Object.freeze({fileId:existing.provider_file_id,state:"ready",assetId,purpose});
@@ -118,7 +124,7 @@ export function createLumaProviderFileService({
   const key=attemptKey(identity);
   const attempt=await repository.createAttempt({...identity,attemptKey:key,filename:safeFilename(asset.name)});
   if(attempt.state==="COMPLETED"){
-   const saved=await repository.getFileByAsset({assetId,ownerId,purpose});
+   const saved=await repository.getFileByAsset({assetId,ownerId,projectId,purpose});
    if(saved?.state==="READY"&&saved.sha256===asset.sha256){
     const remote=await adapter.getFile(saved.provider_file_id);
     if(remote.state==="ready")return Object.freeze({fileId:saved.provider_file_id,state:"ready",assetId,purpose});
@@ -237,8 +243,8 @@ export function createLumaProviderFileService({
   return resolved;
  }
 
- async function deleteAsset({ownerId,assetId,purpose="input"}={}){
-  const record=await repository.getFileByAsset({ownerId,assetId,purpose});
+ async function deleteAsset({ownerId,projectId=null,assetId,purpose="input"}={}){
+  const record=await repository.getFileByAsset({ownerId,projectId,assetId,purpose});
   if(!record)return {deleted:false,reason:"not_found"};
   if(record.state==="DELETED")return {deleted:true,fileId:record.provider_file_id};
   await adapter.deleteFile(record.provider_file_id);

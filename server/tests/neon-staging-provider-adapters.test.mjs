@@ -138,6 +138,122 @@ test("FAL Neon source preparation rejects cross-project workflow assets", async 
   );
 });
 
+test("composes Luma Ray 3.2 with Neon private-input resolution and settled-credit billing", async () => {
+  const ownerId = "123e4567-e89b-42d3-a456-426614174000";
+  const projectId = "223e4567-e89b-42d3-a456-426614174000";
+  const assetId = "323e4567-e89b-42d3-a456-426614174000";
+  const taskId = "423e4567-e89b-42d3-a456-426614174000";
+  const lumaEnv = {
+    ...env,
+    LUMA_VIDEO_ENABLED: "true",
+    LUMA_VIDEO_ALLOW_REMOTE: "true",
+    LUMA_AGENTS_API_KEY: "luma-test-key",
+    LUMA_USD_PER_CREDIT: "0.003",
+    LUMA_OUTPUT_HOSTS: "cdn.lumalabs.ai"
+  };
+  delete lumaEnv.FAL_VIDEO_MODEL;
+  delete lumaEnv.FAL_KEY;
+  delete lumaEnv.FAL_BILLING_KEY;
+  const calls = [];
+  const lumaClient = {
+    minimumPollIntervalMs: 7000,
+    async prepareInput(input) {
+      calls.push(["prepare", input.user_id]);
+      return { prompt: input.prompt, model: "ray-3.2", start_frame: input.startFrame };
+    },
+    async submit(payload) {
+      calls.push(["submit", payload.model]);
+      return { taskId, status: "queued" };
+    },
+    async getStatus(id) {
+      calls.push(["status", id]);
+      return { taskId: id, providerGenerationId: id, status: "succeeded", usage: { credits_charged: 100 } };
+    }
+  };
+  const lumaFileService = {
+    async resolveInput(input, context) {
+      calls.push(["resolve", context.job.owner_id, context.job.project_id]);
+      return { ...input, startFrame: { file_id: "423e4567-e89b-42d3-a456-426614174000" } };
+    }
+  };
+  const storage = createNeonObjectStorage({
+    endpoint: env.NEON_STORAGE_ENDPOINT, region: env.NEON_STORAGE_REGION,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
+    bucket: env.NEON_STORAGE_BUCKET,
+    fetchImpl: async () => { throw new Error("provider composition must not perform storage I/O"); }
+  });
+  const result = createNeonStagingProviderAdapters({
+    env: lumaEnv,
+    fetchImpl: async () => { throw new Error("provider composition must not perform network I/O"); },
+    storage,
+    providerDependencies: { lumaClient, lumaFileService }
+  });
+  const adapter = result.adapters[0];
+  assert.equal(adapter.provider, "luma");
+  assert.equal(adapter.model, "ray-3.2");
+  assert.equal(adapter.minimumPollIntervalMs, 7000);
+  assert.equal(result.readiness.billing, "luma-settled-credits-at-configured-usd-rate");
+  const prepared = await adapter.prepareInput({
+    provider: "luma", model: "ray-3.2", prompt: "Animate the approved frame",
+    startFrameAssetId: assetId, rightsConfirmed: true
+  }, { job: { owner_id: ownerId, project_id: projectId } });
+  assert.deepEqual(prepared.payload.start_frame, { file_id: "423e4567-e89b-42d3-a456-426614174000" });
+  const submitted = await adapter.submit(prepared);
+  assert.deepEqual(submitted, { taskId, status: "queued" });
+  const task = await adapter.getStatus(taskId);
+  const cost = await adapter.resolveActualCost({ providerTaskId: taskId, task, model: "ray-3.2" });
+  assert.equal(cost.amount, 0.3);
+  assert.equal(cost.currency, "USD");
+  assert.match(cost.evidenceReference, /^luma-generation-usage:/);
+  assert.deepEqual(calls, [
+    ["resolve", ownerId, projectId], ["prepare", ownerId], ["submit", "ray-3.2"], ["status", taskId]
+  ]);
+});
+
+test("Luma staging refuses Supabase-backed provider-file metadata when no Neon repository is supplied", () => {
+  const lumaEnv = {
+    ...env,
+    LUMA_VIDEO_ENABLED: "true",
+    LUMA_VIDEO_ALLOW_REMOTE: "true",
+    LUMA_AGENTS_API_KEY: "luma-test-key",
+    LUMA_USD_PER_CREDIT: "0.003",
+    LUMA_OUTPUT_HOSTS: "cdn.lumalabs.ai"
+  };
+  delete lumaEnv.FAL_VIDEO_MODEL;
+  delete lumaEnv.FAL_KEY;
+  delete lumaEnv.FAL_BILLING_KEY;
+  assert.throws(
+    () => createNeonStagingProviderAdapters({ env: lumaEnv }),
+    /worker-pool-backed Neon provider-file repository/
+  );
+});
+
+test("Luma Neon registration requires its explicit output-host allowlist", () => {
+  const lumaEnv = {
+    ...env,
+    LUMA_VIDEO_ENABLED: "true",
+    LUMA_VIDEO_ALLOW_REMOTE: "true",
+    LUMA_AGENTS_API_KEY: "luma-test-key",
+    LUMA_USD_PER_CREDIT: "0.003",
+    LUMA_OUTPUT_HOSTS: ""
+  };
+  delete lumaEnv.FAL_VIDEO_MODEL;
+  delete lumaEnv.FAL_KEY;
+  delete lumaEnv.FAL_BILLING_KEY;
+  const storage = createNeonObjectStorage({
+    endpoint: env.NEON_STORAGE_ENDPOINT, region: env.NEON_STORAGE_REGION,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
+    bucket: env.NEON_STORAGE_BUCKET,
+    fetchImpl: async () => { throw new Error("not called"); }
+  });
+  assert.throws(
+    () => createNeonStagingProviderAdapters({ env: lumaEnv, storage }),
+    /LUMA_OUTPUT_HOSTS/
+  );
+});
+
 test("Neon provider registry refuses incomplete remote execution and storage gates", () => {
   assert.throws(() => createNeonStagingProviderAdapters({
     env: { ...env, VIDEO_GATEWAY_ALLOW_REMOTE: "false" },
