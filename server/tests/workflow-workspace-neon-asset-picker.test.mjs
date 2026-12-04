@@ -68,4 +68,11 @@ test("Video Studio keyframe composer loads only ready private images for the act
  assert.ok(appSource.includes('data-luma-keyframe-composer'));
  assert.ok(appSource.includes('No verified private project images available'));
  assert.ok(appSource.includes('data-luma-keyframe-count>0 / 64 anchors selected'));
+ assert.ok(appSource.includes("videoWorkflowAssetsRequestId"));
+ assert.ok(appSource.includes("async function loadVideoWorkflowAssets(projectId:string,force=false)"));
+ assert.ok(appSource.includes("requestId!==videoWorkflowAssetsRequestId"));
+ assert.ok(appSource.includes('asset.state==="ready"'));
+ assert.ok(appSource.includes("loadVideoWorkflowAssets(projectId,true)"));
+ assert.ok(appSource.includes("data-refresh-luma-assets"));
+
 });
