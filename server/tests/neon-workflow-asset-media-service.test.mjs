@@ -6,10 +6,10 @@ const actorId="123e4567-e89b-42d3-a456-426614174000";
 const projectId="223e4567-e89b-42d3-a456-426614174000";
 const sourceAssetId="323e4567-e89b-42d3-a456-426614174000";
 const jobId="423e4567-e89b-42d3-a456-426614174000";
-function fixture({read=true,write=true}={}){
+function fixture({read=true,write=true,source={id:sourceAssetId,ownerId:actorId,projectId,state:"ready"}}={}){
  const calls=[];
  const repository={
-  async getAsset(input){calls.push(["asset",input]);return{id:sourceAssetId,ownerId:actorId,projectId,state:"ready"};},
+  async getAsset(input){calls.push(["asset",input]);return source;},
   async enqueueJob(input){calls.push(["enqueue",input]);return{id:jobId,state:"pending",jobType:input.jobType,replayed:false};},
   async listJobs(input){calls.push(["list",input]);return[{id:jobId,state:"pending"}];},
   async cancelJob(input){calls.push(["cancel",input]);return true;}
@@ -41,6 +41,19 @@ test("requires an authorized ready source asset and project write access",async(
  const f=fixture({write:false});
  await assert.rejects(f.service.enqueue({actorId,projectId,sourceAssetId,jobType:"media.probe",idempotencyKey:"probe"}),error=>error.code==="WORKFLOW_ASSET_PROJECT_FORBIDDEN");
  assert.equal(f.calls.length,1);
+});
+
+
+test("rejects malformed asset identifiers before authorization or repository access",async()=>{
+ const f=fixture();
+ await assert.rejects(f.service.enqueue({actorId,projectId,sourceAssetId:"not-a-uuid",jobType:"media.probe",idempotencyKey:"bad-id"}),error=>error.code==="WORKFLOW_ASSET_MEDIA_ID_INVALID");
+ assert.equal(f.calls.length,0);
+});
+
+test("rejects a ready asset owned by a different user or project before enqueue",async()=>{
+ const f=fixture({source:{id:sourceAssetId,ownerId:"523e4567-e89b-42d3-a456-426614174000",projectId,state:"ready"}});
+ await assert.rejects(f.service.enqueue({actorId,projectId,sourceAssetId,jobType:"media.probe",idempotencyKey:"wrong-owner"}),error=>error.code==="WORKFLOW_ASSET_MEDIA_SOURCE_NOT_FOUND");
+ assert.equal(f.calls.filter(item=>item[0]==="enqueue").length,0);
 });
 
 test("lists media jobs after project read authorization and cancels only through project write authorization",async()=>{
