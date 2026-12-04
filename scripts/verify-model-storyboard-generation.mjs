@@ -51,7 +51,7 @@ test("rejects empty, oversized, duplicate and invalid storyboard shot sets", () 
   assert.throws(() => buildModelStoryboardGenerationShots({ ...storyboard, scenes: [{ shots: [{ ...storyboard.scenes[0].shots[0], durationSeconds: 0 }] }] }, {
     provider: "runway", model: "seedance2_5", resolution: "720p"
   }), /duration/);
-  assert.throws(() => buildModelStoryboardGenerationShots({ ...storyboard, scenes: [{ shots: [{ ...storyboard.scenes[0].shots[0], action: "", visualPrompt: "", motionPrompt: "", framing: "", angle: "", movement: "", lighting: "", continuityIn: "", continuityOut: "" }] }] }, {
+  assert.throws(() => buildModelStoryboardGenerationShots({ ...storyboard, scenes: [{ shots: [{ ...storyboard.scenes[0].shots[0], action: "", visualPrompt: "", motionPrompt: "", framing: "", angle: "", movement: "", cameraBody: "", lens: "", aperture: "", cameraHeight: "", focusTarget: "", depthOfField: "", composition: "", movementPath: "", lighting: "", colorGrade: "", continuityIn: "", continuityOut: "" }] }] }, {
     provider: "runway", model: "seedance2_5", resolution: "720p"
   }), /non-empty generation prompt/);
 });
