@@ -101,7 +101,10 @@ SELECT 'creative artifact Postgres integration passed' AS result;
 
 -- Campaign delivery revisions use the same owner/editor boundary and immutable append model.
 DO $checks$
+DECLARE rls boolean;
 BEGIN
+ SELECT c.relrowsecurity INTO rls FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='executive_visuals' AND c.relname='campaign_delivery_packs';
+ IF rls IS DISTINCT FROM true THEN RAISE EXCEPTION 'campaign delivery packs must have RLS enabled'; END IF;
  IF has_table_privilege('anon','executive_visuals.campaign_delivery_packs','SELECT')
     OR has_table_privilege('authenticated','executive_visuals.campaign_delivery_packs','SELECT')
     OR NOT has_table_privilege('service_role','executive_visuals.campaign_delivery_packs','SELECT')
