@@ -1671,3 +1671,12 @@ body{
 .campaign-delivery-output details{padding-top:8px;border-top:1px solid var(--line)}
 .campaign-delivery-output summary{cursor:pointer;font-size:12px;font-weight:650}
 @media(max-width:760px){.campaign-delivery-outputs{grid-template-columns:1fr}.campaign-delivery-heading{flex-direction:column}.campaign-delivery-actions{display:grid;grid-template-columns:1fr}.campaign-delivery-claim{grid-template-columns:1fr}.campaign-delivery-claim small{grid-column:1}}
+
+.campaign-pack-persistence{display:grid;gap:11px;margin:14px 0;padding:15px;border:1px solid var(--line);border-radius:11px;background:linear-gradient(145deg,#171522,#121620)}
+.campaign-pack-persistence-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.campaign-pack-persistence-head b,.campaign-pack-persistence-head small{display:block}
+.campaign-pack-persistence-head small{margin-top:4px;color:var(--muted,#a39bb8);font-size:11px}
+.campaign-pack-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
+.campaign-pack-history-row select{min-width:0}
+.campaign-pack-persistence [role=status]{margin:0;line-height:1.5}
+@media(max-width:620px){.campaign-pack-history-row{grid-template-columns:1fr}.campaign-pack-persistence-head{align-items:flex-start;flex-direction:column}}
