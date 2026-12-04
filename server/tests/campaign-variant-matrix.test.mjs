@@ -8,7 +8,8 @@ test("builds a complete multi-angle, multi-format creative matrix without execut
  assert.deepEqual(result.formats,["vertical_short","landscape"]);
  assert.equal(result.variants[0].aspectRatio,"9:16");
  assert.equal(result.variants[4].aspectRatio,"16:9");
- assert.equal(result.variants[0].reviewRequired,false);
+ assert.equal(result.variants[0].reviewRequired,true);
+ assert.equal(result.variants[0].evidenceSupplied,true);
  assert.equal(result.planningOnly,true);
  assert.equal(result.providerSubmitted,false);
  assert.equal(result.mediaRendered,false);
@@ -17,6 +18,7 @@ test("builds a complete multi-angle, multi-format creative matrix without execut
 test("fails closed when evidence is absent and tells the user what must be reviewed",()=>{
  const result=buildCampaignVariantMatrix({...base,proof:""});
  assert.ok(result.variants.every(item=>item.reviewRequired));
+ assert.ok(result.variants.every(item=>!item.evidenceSupplied));
  assert.ok(result.reviewNotes.some(note=>note.includes("Proof is missing")));
  assert.ok(result.variants.every(item=>item.proofDirection.includes("Do not invent")));
 });
@@ -30,6 +32,7 @@ test("rejects missing required fields and empty or unknown formats",()=>{
  assert.throws(()=>buildCampaignVariantMatrix({...base,product:""}),TypeError);
  assert.throws(()=>buildCampaignVariantMatrix({...base,formats:[]}),RangeError);
  assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["vertical_short","unknown"]}),RangeError);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["toString"]}),RangeError);
 });
 test("creates distinct story structures for all four strategic angles",()=>{
  const result=buildCampaignVariantMatrix({...base,formats:["square"]});
