@@ -189,6 +189,7 @@ let creativeArtifactHistory:CreativeProjectArtifact[]=[];
 let creativeArtifactHistoryProjectId="";
 let campaignProductResearch:{title:string;url:string;author:string;publishedAt:string;text:string;characterCount:number}|null=null;
 let campaignProductResearchBusy=false;
+let campaignProductResearchProjectId="";
 let campaignProductResearchMessage="";
 type BillingPlan={plan_code:string;name:string;description:string;billing_interval:string;amount_minor:number;currency:string;included_credits:number};
 type BillingSubscription={id:string;provider:string|null;plan_code:string;status:string;billing_interval:string;amount_minor:number;currency:string;current_period_start:string;current_period_end:string|null;grace_until:string|null;cancel_at_period_end:boolean;cancelled_at:string|null;scheduled_plan_code:string|null;scheduled_amount_minor:number|null;scheduled_currency:string|null;scheduled_plan_at:string|null};
@@ -1725,7 +1726,7 @@ document.addEventListener("click",e=>{
   );
  }).then(result=>{
   const record=result.record as Record<string,unknown>,source=result.source as Record<string,unknown>;
-  campaignProductResearch={title:String(source.title||record.title||"Imported product page"),url:String(source.url||url),author:String(source.author||""),publishedAt:String(source.publishedAt||""),text:String(record.content||"").slice(0,6000),characterCount:result.extracted.characterCount};
+  campaignProductResearch={title:String(source.title||record.title||"Imported product page"),url:String(source.url||url),author:String(source.author||""),publishedAt:String(source.publishedAt||""),text:String(record.content||"").slice(0,6000),characterCount:result.extracted.characterCount};campaignProductResearchProjectId=project.apiProjectId||"";
   const productField=form?.elements.namedItem("product") as HTMLInputElement|null;
   if(productField&&!productField.value.trim())productField.value=campaignProductResearch.title;
   campaignProductResearchMessage="Source imported into the private project knowledge library. Claims still require verification.";
@@ -1767,8 +1768,12 @@ document.addEventListener("click",e=>{
  if(!confirm("Send this campaign brief to the configured text model for strategy, hooks, visual direction and distribution planning? This is text-only; it does not generate media. Provider usage charges may apply."))return;
  const creativeDNA=compileCreativeIntent(input);
  const storyboard=compileCreativeStoryboard(creativeDNA,30);
- const project:Project={id:uid(),name:product,brief:input.brief,audience,style:input.style,created:new Date().toISOString(),creativeDNA,storyboard,creativeBriefInput:input};
- state.projects.unshift(project);state.activeProject=project.id;state.prompt=project.brief;state.plan=formatCreativeIntent(creativeDNA);
+ const activeProject=state.projects.find(item=>item.id===state.activeProject);
+ const reuseResearchProject=Boolean(activeProject?.apiProjectId&&campaignProductResearchProjectId===activeProject.apiProjectId);
+ const project:Project=reuseResearchProject&&activeProject?activeProject:{id:uid(),name:product,brief:input.brief,audience,style:input.style,created:new Date().toISOString(),creativeDNA,storyboard,creativeBriefInput:input};
+ if(reuseResearchProject){project.name=product;project.brief=input.brief;project.audience=audience;project.style=input.style;project.creativeDNA=creativeDNA;project.storyboard=storyboard;project.creativeBriefInput=input;}
+ else{state.projects.unshift(project);state.activeProject=project.id;}
+ state.prompt=project.brief;state.plan=formatCreativeIntent(creativeDNA);
  state.directorAiBusy=true;state.directorAiMessage="Preparing the campaign brief for model-backed creative direction…";
  save();render();
  void ensureApiProject(project).then(async apiProjectId=>{
