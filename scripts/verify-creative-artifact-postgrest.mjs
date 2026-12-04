@@ -67,10 +67,10 @@ const campaignPack={
  status:"planning_only_requires_human_review",
  campaign:{product:"Community solar workshop",promise:"Clearer maintenance decisions",audience:"Small businesses"},
  brand:{name:"Northstar",voice:"Direct and evidence-led"},
- claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation"}],
+ claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation",note:"Evidence must be independently reviewed."}],
  complianceChecks:["Verify product claims","Confirm media rights"],
  outputs:[{template:{name:"Vertical short",channel:"TikTok",aspectRatio:"9:16",width:1080,height:1920},targetDurationSeconds:30,
-  hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],
+  hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],captionDraft:"A clear draft caption",
   scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}]
 };
 const campaignOne=await repository.saveCampaignPack({projectId,ownerId:owner,createdBy:owner,pack:campaignPack});
