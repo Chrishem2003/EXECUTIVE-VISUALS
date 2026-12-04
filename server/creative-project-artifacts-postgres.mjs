@@ -116,7 +116,10 @@ export function createCloudCreativeProjectArtifactRepository({
  async function saveCampaignPack({id=null,projectId,ownerId,createdBy,pack}={}){
   if(!UUID.test(String(projectId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(createdBy||"")))throw fail("Project, owner and creator UUIDs are required.","CAMPAIGN_PACK_PROJECT_REQUIRED");
   if(id!==null&&!UUID.test(String(id)))throw fail("Campaign pack ID must be a UUID.","CAMPAIGN_PACK_INVALID");
-  if(!isObject(pack)||pack.schemaVersion!==1||pack.packType!=="executive_visuals_campaign_delivery"||!isObject(pack.campaign)||!isObject(pack.brand)||!Array.isArray(pack.outputs)||pack.outputs.length<1||pack.outputs.length>40||!Array.isArray(pack.claimReview)||!Array.isArray(pack.complianceChecks)||pack.status!=="planning_only_requires_human_review"||!Number.isFinite(Date.parse(pack.createdAt)))throw fail("Campaign delivery pack schema or review status is invalid.","CAMPAIGN_PACK_INVALID");
+  if(!isObject(pack)||pack.schemaVersion!==1||pack.packType!=="executive_visuals_campaign_delivery"||!isObject(pack.campaign)||typeof pack.campaign.product!=="string"||!pack.campaign.product.trim()||typeof pack.campaign.promise!=="string"||!pack.campaign.promise.trim()||!isObject(pack.brand)||!Array.isArray(pack.outputs)||pack.outputs.length<1||pack.outputs.length>40||!Array.isArray(pack.claimReview)||!Array.isArray(pack.complianceChecks)||pack.status!=="planning_only_requires_human_review"||!Number.isFinite(Date.parse(pack.createdAt)))throw fail("Campaign delivery pack schema or review status is invalid.","CAMPAIGN_PACK_INVALID");
+  for(const output of pack.outputs){
+   if(!isObject(output)||!isObject(output.template)||!Array.isArray(output.hooks)||output.hooks.length!==3||!Array.isArray(output.scriptBeats)||!Array.isArray(output.productionNotes)||!Number.isInteger(output.targetDurationSeconds)||output.targetDurationSeconds<1||output.targetDurationSeconds>3600)throw fail("Campaign delivery output is incomplete or invalid.","CAMPAIGN_PACK_INVALID");
+  }
   boundedObject(pack,"Campaign delivery pack");
   await verifyProject({projectId,ownerId});
   const input={campaign:pack.campaign,brand:pack.brand,createdAt:pack.createdAt};
