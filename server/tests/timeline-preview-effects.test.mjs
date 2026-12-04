@@ -20,3 +20,19 @@ test("invalid and out-of-range effect values are clamped before preview",()=>{
  assert.equal(values.saturation,1);
  assert.equal(values.intercept,0.75);
 });
+
+
+test("live clip preview composes enabled named effect layers and ignores disabled layers",()=>{
+ const values=timelineClipPreviewEffectValues({metadata:{timelineEffects:{layers:[
+  {id:"warm",name:"Warm film",preset:"warm-film",enabled:true,brightness:0.02,contrast:1.08,saturation:1.12,denoise:0,sharpen:0.12},
+  {id:"off",name:"Disabled",preset:"clean-detail",enabled:false,brightness:0,contrast:1,saturation:1,denoise:2,sharpen:0.4},
+  {id:"mono",name:"Monochrome",preset:"monochrome",enabled:true,brightness:0,contrast:1.1,saturation:0,denoise:0,sharpen:0}
+ ]}}});
+ assert.ok(Math.abs(values.brightness-0.022)<1e-12);
+ assert.ok(Math.abs(values.contrast-1.188)<1e-12);
+ assert.equal(values.saturation,0);
+ assert.ok(Math.abs(values.intercept-(-0.072))<1e-12);
+ assert.equal(timelineClipPreviewFilter({metadata:{timelineEffects:{layers:[
+  {id:"off",name:"Disabled",preset:"warm-film",enabled:false,brightness:0,contrast:1,saturation:1,denoise:0,sharpen:0}
+ ]}}}),"none");
+});
