@@ -68,3 +68,18 @@ test("disabled effect layers do not add filters and an empty stack remains rende
  ]}});
  assert.deepEqual(result,{preScale:[],postScale:[],enabled:false});
 });
+
+
+test("effect layer strength blends presets toward neutral FFmpeg settings",()=>{
+ const result=buildTimelineClipEffects({timelineEffects:{layers:[
+  {id:"warm-half",name:"Warm film",preset:"warm-film",enabled:true,intensity:0.5,brightness:0.2,contrast:1.4,saturation:1.6,denoise:2,sharpen:0.8}
+ ]}});
+ assert.deepEqual(result.preScale,[
+  "eq=brightness=0.100:contrast=1.200:saturation=1.300",
+  "hqdn3d=1.00:1.00:4.00:4.00"
+ ]);
+ assert.deepEqual(result.postScale,["unsharp=5:5:0.40:3:3:0"]);
+ assert.throws(()=>buildTimelineClipEffects({timelineEffects:{layers:[
+  {id:"bad",name:"Bad",preset:"warm-film",enabled:true,intensity:2,brightness:0,contrast:1,saturation:1,denoise:0,sharpen:0}
+ ]}}),error=>error.code==="INVALID_TIMELINE_EFFECT_STACK");
+});
