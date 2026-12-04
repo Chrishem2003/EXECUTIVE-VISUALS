@@ -77,7 +77,7 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
     let url;
     try { url = new URL(String(researchSource.url || "")); } catch { throw fail("Research source URL must be valid HTTPS."); }
     if (url.protocol !== "https:" || url.username || url.password) throw fail("Research source URL must be valid HTTPS and contain no embedded credentials.");
-    source = { title: clean(researchSource.title, 180), url: url.toString(), status: "unverified_source_material", note: "Imported source text is a research lead, not independent substantiation. A reviewer must verify each claim." };
+    source = { title: clean(researchSource.title, 180), url: url.toString(), excerpt: clean(researchSource.excerpt, 1600), status: "unverified_source_material", note: "Imported source text is a research lead, not independent substantiation. A reviewer must verify each claim." };
   }
   const prohibitedTerms = Array.isArray(brandKit.prohibitedTerms) ? brandKit.prohibitedTerms.map(x => clean(x, 120)).filter(Boolean).slice(0, 80) : [];
   const pack = {
@@ -132,7 +132,7 @@ export function formatCampaignDeliveryPackMarkdown(pack) {
     "",
     "## Claim and source review",
     ...pack.claimReview.map(item => "- [" + item.status + "] " + (item.claim || "Evidence missing") + " — " + item.note),
-    ...(pack.researchSource ? ["- Research source: " + pack.researchSource.title + " (" + pack.researchSource.url + ") — unverified"] : []),
+    ...(pack.researchSource ? ["- Research source: " + pack.researchSource.title + " (" + pack.researchSource.url + ") — unverified", ...(pack.researchSource.excerpt ? ["- Unverified source excerpt: " + pack.researchSource.excerpt] : [])] : []),
     "",
     "## Channel deliverables"
   ];
