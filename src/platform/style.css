@@ -1580,3 +1580,15 @@ body{
 @media(max-width:760px){.home-section-heading{align-items:start;flex-direction:column}.home-section-note{display:none}.home-journey-grid{grid-template-columns:1fr 1fr}.home-journey{min-height:180px;padding:14px}.home-journey>b{font-size:12px}.home-production-flow{gap:8px;padding:12px 8px}.home-production-flow span{gap:5px;font-size:8px}}
 @media(max-width:420px){.home-journey-grid{grid-template-columns:1fr}.home-journey{min-height:150px}.home-journey-top{margin-bottom:15px}.home-production-flow{justify-content:space-between}.home-production-flow>b{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.home-journey{transition:none}.home-journey:hover{transform:none}}
+
+/* Batch 299 — model-backed episodic content factory */
+.episode-ai-pack{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,#f8f8fb)}
+.episode-ai-pack h4{margin:0;font-size:15px}
+.episode-ai-pack details{display:grid;gap:10px}
+.episode-ai-pack summary{cursor:pointer;font-weight:650}
+.episode-ai-scene{padding:12px 0;border-top:1px solid var(--line)}
+.episode-ai-scene>b{display:block;margin:5px 0}
+.episode-ai-shot{margin:10px 0 0 12px;padding:10px;border-left:2px solid var(--accent,#7c5cfc);background:var(--surface,#fff);border-radius:0 8px 8px 0}
+.episode-ai-shot p{margin:6px 0;line-height:1.5}
+.episode-ai-shot small,.episode-ai-scene small{color:var(--muted,#6b7280);font-size:10px;letter-spacing:.04em;text-transform:uppercase}
+.episode-ai-continuity{padding:10px;background:var(--surface,#fff);border-radius:8px}
