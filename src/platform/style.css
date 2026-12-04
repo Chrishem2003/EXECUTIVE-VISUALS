@@ -1680,3 +1680,14 @@ body{
 .campaign-pack-history-row select{min-width:0}
 .campaign-pack-persistence [role=status]{margin:0;line-height:1.5}
 @media(max-width:620px){.campaign-pack-history-row{grid-template-columns:1fr}.campaign-pack-persistence-head{align-items:flex-start;flex-direction:column}}
+
+
+.campaign-economics{display:grid;gap:12px}
+.campaign-economics h3{margin:0}
+.campaign-economics-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.campaign-economics-results article{display:grid;gap:5px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff)}
+.campaign-economics-results article small,.campaign-economics-results article span{color:var(--muted,#6b7280);font-size:11px;line-height:1.45}
+.campaign-economics-results article strong{font-size:20px;overflow-wrap:anywhere}
+.campaign-economics-break-even{grid-column:1/-1;margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;font-size:12px}
+@media(max-width:760px){.campaign-economics-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.campaign-economics-results{grid-template-columns:1fr}}
