@@ -10,21 +10,43 @@ const encode=(value,label)=>{
  if(Buffer.byteLength(json,"utf8")>512*1024)throw fail(label+" exceeds the 512 KiB limit.","CAMPAIGN_PACK_TOO_LARGE");
  return json;
 };
-function validatePack(pack){
+export function validateCampaignDeliveryPack(pack){
+ const text=(value,max)=>typeof value==="string"&&value.length<=max;
+ const required=(value,max)=>text(value,max)&&value.trim().length>0;
  if(!isObject(pack)||pack.schemaVersion!==1||pack.packType!=="executive_visuals_campaign_delivery"||
-    !isObject(pack.campaign)||typeof pack.campaign.product!=="string"||!pack.campaign.product.trim()||
-    typeof pack.campaign.promise!=="string"||!pack.campaign.promise.trim()||
+    !isObject(pack.campaign)||!required(pack.campaign.product,180)||!required(pack.campaign.promise,1200)||
     !isObject(pack.brand)||!Array.isArray(pack.outputs)||pack.outputs.length<1||pack.outputs.length>40||
-    !Array.isArray(pack.claimReview)||!Array.isArray(pack.complianceChecks)||
+    !Array.isArray(pack.claimReview)||pack.claimReview.length>100||
+    !Array.isArray(pack.complianceChecks)||pack.complianceChecks.length>40||
     !Number.isFinite(Date.parse(pack.createdAt))||pack.status!=="planning_only_requires_human_review"){
   throw fail("Campaign delivery pack schema or review status is invalid.","CAMPAIGN_PACK_INVALID");
  }
+ for(const item of pack.claimReview){
+  if(!isObject(item)||!text(item.claim,1200)||!required(item.status,100)||!text(item.note,800))
+   throw fail("Campaign claim review metadata is invalid.","CAMPAIGN_PACK_INVALID");
+ }
+ if(pack.complianceChecks.some(item=>!required(item,500)))throw fail("Campaign compliance checklist is invalid.","CAMPAIGN_PACK_INVALID");
  for(const output of pack.outputs){
-  if(!isObject(output)||!isObject(output.template)||!Array.isArray(output.hooks)||output.hooks.length!==3||
-     !Array.isArray(output.scriptBeats)||!Array.isArray(output.productionNotes)||
+  const template=output?.template;
+  if(!isObject(output)||!isObject(template)||!required(template.name,120)||!required(template.channel,100)||
+     !["9:16","16:9","1:1","4:5","3:4","2:3","21:9","4:3"].includes(template.aspectRatio)||
+     !Number.isInteger(template.width)||template.width<1||template.width>8192||
+     !Number.isInteger(template.height)||template.height<1||template.height>8192||
+     !Array.isArray(output.hooks)||output.hooks.length!==3||
+     output.hooks.some(hook=>!isObject(hook)||!required(hook.label,80)||!required(hook.copy,1200))||
+     !text(output.captionDraft,1600)||!Array.isArray(output.scriptBeats)||output.scriptBeats.length>10||
+     output.scriptBeats.some(beat=>!isObject(beat)||!required(beat.beat,80)||!required(beat.direction,1200)||!Number.isInteger(beat.seconds)||beat.seconds<1||beat.seconds>3600)||
+     !Array.isArray(output.productionNotes)||output.productionNotes.length>30||
+     output.productionNotes.some(note=>!required(note,500))||
      !Number.isInteger(output.targetDurationSeconds)||output.targetDurationSeconds<1||output.targetDurationSeconds>3600){
    throw fail("Campaign delivery output is incomplete or invalid.","CAMPAIGN_PACK_INVALID");
   }
+ }
+ if(pack.researchSource!==null&&pack.researchSource!==undefined){
+  if(!isObject(pack.researchSource)||!required(pack.researchSource.url,2048))throw fail("Campaign research source is invalid.","CAMPAIGN_PACK_INVALID");
+  let url;try{url=new URL(pack.researchSource.url);}catch{}
+  if(!url||url.protocol!=="https:"||url.username||url.password||!text(pack.researchSource.title,180)||!text(pack.researchSource.excerpt,1600))
+   throw fail("Campaign research source must be HTTPS and contain no embedded credentials.","CAMPAIGN_PACK_INVALID");
  }
  return pack;
 }
@@ -36,7 +58,7 @@ function map(row){
 export function saveCampaignDeliveryPack(db,{projectId,createdBy,pack}={}){
  if(!db||typeof db.prepare!=="function"||typeof db.exec!=="function")throw new TypeError("A SQLite-compatible database is required.");
  if(typeof projectId!=="string"||!projectId||typeof createdBy!=="string"||!createdBy)throw fail("A project and authenticated creator are required.","CAMPAIGN_PACK_PROJECT_REQUIRED");
- validatePack(pack);
+ validateCampaignDeliveryPack(pack);
  if(!db.prepare("SELECT id FROM projects WHERE id=?").get(projectId))throw fail("Project not found.","PROJECT_NOT_FOUND");
  const input={campaign:pack.campaign,brand:pack.brand,createdAt:pack.createdAt};
  const inputJson=encode(input,"Campaign pack input"),contentJson=encode(pack,"Campaign pack");
