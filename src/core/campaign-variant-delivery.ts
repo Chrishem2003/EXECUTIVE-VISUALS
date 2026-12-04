@@ -1,5 +1,5 @@
 import {buildCampaignDeliveryPack} from "./campaign-delivery-pack.mjs";
-import {buildCampaignVariantMatrix,type CampaignVariantMatrix,type CampaignVariantMatrixInput} from "./campaign-variant-matrix";
+import {buildCampaignVariantMatrix,type CampaignVariantMatrix,type CampaignVariantMatrixInput} from "./campaign-variant-matrix.ts";
 export interface CampaignDeliveryTemplate {id?:string;name:string;channel:string;aspectRatio:string;width:number;height:number;maxDurationSeconds:number;safeArea?:Record<string,number>;subtitleSafeArea?:boolean;enabled?:boolean}
 export interface CampaignVariantDeliveryInput extends CampaignVariantMatrixInput {brandKit?:object;templates:CampaignDeliveryTemplate[];researchSource?:{title?:string;url:string;excerpt?:string}|null}
 export interface CampaignVariantDeliveryResult {matrix:CampaignVariantMatrix;deliveryPack:ReturnType<typeof buildCampaignDeliveryPack>;selectedTemplateCount:number}
