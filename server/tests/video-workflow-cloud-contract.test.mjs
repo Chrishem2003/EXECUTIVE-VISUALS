@@ -562,7 +562,7 @@ test("rejects Seedance draft enhancement targets other than 1080p",()=>{
 test("exposes Aleph 2.0 as a governed video-editing option and builds source-video requests",()=>{
  const options=getVideoWorkflowModelOptions("runway");
  assert.ok(options.some(item=>item.id==="aleph2"&&item.disabled===false));
- assert.deepEqual(getVideoWorkflowOperationOptions("runway","aleph2").map(item=>item.id),["generate","video-to-video"]);
+ assert.deepEqual(getVideoWorkflowOperationOptions("runway","aleph2").map(item=>item.id),["video-to-video"]);
  const request=createVideoWorkflowCloudRequest({
   node:{kind:"video.generate",config:{provider:"runway",model:"aleph2",operation:"video-to-video",durationSeconds:12,rightsConfirmed:true}},
   projectId:"project-1",requestId:"runway-aleph2-edit-001",
@@ -577,5 +577,6 @@ test("exposes Aleph 2.0 as a governed video-editing option and builds source-vid
 test("Aleph 2.0 editing requires source rights and rejects unsupported clip lengths",()=>{
  const base={node:{kind:"video.generate",config:{provider:"runway",model:"aleph2",operation:"video-to-video",durationSeconds:12}},projectId:"project-1",requestId:"aleph2-rights",values:{prompt:"Change the lighting",sourceVideoAssetId:"private-source-video"}};
  assert.throws(()=>createVideoWorkflowCloudRequest(base),error=>error.code==="MEDIA_RIGHTS_REQUIRED");
+ assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,operation:"generate",rightsConfirmed:true}},requestId:"aleph2-no-generate",values:{prompt:"A cinematic product reveal"}}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,durationSeconds:31,rightsConfirmed:true}},requestId:"aleph2-too-long"}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
 });
