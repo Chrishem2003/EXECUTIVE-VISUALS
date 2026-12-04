@@ -741,7 +741,9 @@ function activeCampaignApiProjectId():string{
 }
 async function loadCampaignPackHistory(force=false):Promise<void>{
  const projectId=activeCampaignApiProjectId();
- if(!projectId||state.campaignPackHistoryLoading||(!force&&state.campaignPackHistoryProjectId===projectId))return;
+ if(!projectId){state.campaignPackHistory=[];state.campaignPackHistoryProjectId="";state.campaignPackRecord=null;return;}
+ if(state.campaignPackHistoryProjectId!==projectId){state.campaignPackHistory=[];state.campaignPackRecord=null;}
+ if(state.campaignPackHistoryLoading||(!force&&state.campaignPackHistoryProjectId===projectId))return;
  state.campaignPackHistoryLoading=true;state.campaignPackHistoryProjectId=projectId;
  try{
   const result=await apiRequest<{packs:CampaignDeliveryRevision[]}>("/api/projects/"+encodeURIComponent(projectId)+"/campaign-packs?limit=50");
