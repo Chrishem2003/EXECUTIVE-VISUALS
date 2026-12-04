@@ -79,7 +79,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  }else if(model==="kling_4"&&operation==="video-to-video"){
   durationSeconds=30;
  }else{
-  const limits=model==="seedance2_5"?[4,30]:model==="kling_4"||model==="aleph2"?[2,30]:model==="kling_4_flash"?[3,20]:model==="gemini_omni_flash_1.2"?[3,15]:model.startsWith("kling3.0_")?[3,15]:[2,10];
+  const limits=model==="seedance2_5"?[4,30]:model==="kling_4"?[3,30]:model==="aleph2"?[2,30]:model==="kling_4_flash"?[3,20]:model==="gemini_omni_flash_1.2"?[3,15]:model.startsWith("kling3.0_")?[3,15]:[2,10];
   if(!Number.isInteger(durationSeconds)||durationSeconds<limits[0]||durationSeconds>limits[1])throw fail("Duration is outside the selected Runway model range.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  }
  const aspectRatio=String(config.aspectRatio||"16:9");
