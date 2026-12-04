@@ -9,10 +9,11 @@ export const CINEMATIC_SHOT_FIELDS = Object.freeze([
   { key: "movementPath", label: "Movement path" },
   { key: "lighting", label: "Lighting setup" },
   { key: "colorGrade", label: "Color grade" }
-]);
-const clean = value => typeof value === "string" ? value.trim() : "";
+ ] as const);
+type CinematicShot = { number?: number; [key: string]: unknown };
+const clean = (value: unknown): string => typeof value === "string" ? value.trim() : "";
 /** Deterministic camera metadata coverage only; no pixel inspection or model calls. */
-export function auditCinematicShotDesign(shots = []) {
+export function auditCinematicShotDesign(shots: CinematicShot[] = []) {
   if (!Array.isArray(shots)) throw new TypeError("shots must be an array");
   if (shots.length > 60) throw new RangeError("cinematic shot design audit is limited to 60 shots");
   if (shots.some(shot => !shot || typeof shot !== "object" || Array.isArray(shot))) throw new TypeError("each cinematic shot must be an object");
