@@ -27,12 +27,20 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
   if (!record(campaign)) throw fail("Campaign brief is required.");
   const normalized = Object.fromEntries(Object.entries(LIMITS).map(([key, max]) => [key, clean(campaign[key], max)]));
   if (!normalized.product || !normalized.promise) throw fail("Product and core promise are required before building a delivery pack.");
-  if (!normalized.audience) throw fail("Audience and pain point are required before building a delivery pack.");
+  if (!normalized.audience) normalized.audience = "Audience pain point to be defined and validated before production.";
   const enabled = templates.filter(item => item && item.enabled !== false);
   if (!enabled.length || enabled.length > 40) throw fail("At least one and no more than 40 enabled delivery templates are required.");
   const outputs = enabled.map(raw => {
     const template = normalizeTemplate(raw);
-    const duration = Math.min(30, template.maxDurationSeconds);
+    const duration = Math.max(5, Math.min(30, template.maxDurationSeconds));
+    if (template.maxDurationSeconds < 5) throw fail("Enabled delivery templates must allow at least five seconds.");
+    const beatWeights = [0.15, 0.2, 0.35, 0.2, 0.1];
+    let allocatedSeconds = 0;
+    const beatSeconds = beatWeights.map((weight, index) => {
+      const seconds = index === beatWeights.length - 1 ? duration - allocatedSeconds : Math.max(1, Math.floor(duration * weight));
+      allocatedSeconds += seconds;
+      return seconds;
+    });
     const proofBeat = normalized.proof
       ? "Show the supplied proof material: " + normalized.proof + " (human verification required)."
       : "Proof gap: capture or obtain verifiable evidence before making the promise a factual claim.";
@@ -48,11 +56,11 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
       ],
       captionDraft: captionParts.join(" · "),
       scriptBeats: [
-        { beat: "Hook", seconds: Math.min(3, duration), direction: "Open with one specific audience question; avoid unsupported superlatives." },
-        { beat: "Context", seconds: Math.min(6, Math.max(1, duration - 3)), direction: "Show the real audience need: " + normalized.audience },
-        { beat: "Demonstration", seconds: Math.max(1, duration - Math.min(3, duration) - Math.min(6, Math.max(1, duration - 3)) - Math.min(4, Math.max(1, duration - 10))), direction: proofBeat },
-        { beat: "Offer", seconds: Math.min(4, Math.max(1, duration - 1)), direction: "Explain the supplied core promise without adding unverified product capabilities: " + normalized.promise },
-        { beat: "Action", seconds: 1, direction: normalized.callToAction ? "Close with the supplied action: " + normalized.callToAction : "Select and validate one measurable audience action before publication." }
+        { beat: "Hook", seconds: beatSeconds[0], direction: "Open with one specific audience question; avoid unsupported superlatives." },
+        { beat: "Context", seconds: beatSeconds[1], direction: "Show the real audience need: " + normalized.audience },
+        { beat: "Demonstration", seconds: beatSeconds[2], direction: proofBeat },
+        { beat: "Offer", seconds: beatSeconds[3], direction: "Explain the supplied core promise without adding unverified product capabilities: " + normalized.promise },
+        { beat: "Action", seconds: beatSeconds[4], direction: normalized.callToAction ? "Close with the supplied action: " + normalized.callToAction : "Select and validate one measurable audience action before publication." }
       ],
       productionNotes: [
         "Compose for " + template.aspectRatio + " at " + template.width + " × " + template.height + ".",
