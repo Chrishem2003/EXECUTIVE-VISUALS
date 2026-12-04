@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildCampaignVariantMatrix } from "../../src/core/campaign-variant-matrix.ts";
+const base={product:"Northstar Bottle",audience:"busy commuters",promise:"stay hydrated throughout the day",proof:"A verified 750 ml capacity and stainless-steel construction",callToAction:"Explore the bottle",tone:"Premium and optimistic",formats:["vertical_short","landscape"]};
+test("builds a complete multi-angle, multi-format creative matrix without executing providers",()=>{
+ const result=buildCampaignVariantMatrix(base);
+ assert.equal(result.variants.length,8);
+ assert.deepEqual(result.formats,["vertical_short","landscape"]);
+ assert.equal(result.variants[0].aspectRatio,"9:16");
+ assert.equal(result.variants[4].aspectRatio,"16:9");
+ assert.equal(result.variants[0].reviewRequired,true);
+ assert.equal(result.variants[0].evidenceSupplied,true);
+ assert.equal(result.planningOnly,true);
+ assert.equal(result.providerSubmitted,false);
+ assert.equal(result.mediaRendered,false);
+ assert.equal(result.publicationApproved,false);
+});
+test("fails closed when evidence is absent and tells the user what must be reviewed",()=>{
+ const result=buildCampaignVariantMatrix({...base,proof:""});
+ assert.ok(result.variants.every(item=>item.reviewRequired));
+ assert.ok(result.variants.every(item=>!item.evidenceSupplied));
+ assert.ok(result.reviewNotes.some(note=>note.includes("Proof is missing")));
+ assert.ok(result.variants.every(item=>item.proofDirection.includes("Do not invent")));
+});
+test("deduplicates selected formats and bounds all user-provided text",()=>{
+ const result=buildCampaignVariantMatrix({...base,product:"  "+ "x".repeat(300)+"  ",formats:["square","square"]});
+ assert.equal(result.variants.length,4);
+ assert.equal(result.variants[0].formatLabel,"Square social");
+ assert.ok(result.variants[0].direction.length<1000);
+});
+test("rejects missing required fields and empty or unknown formats",()=>{
+ assert.throws(()=>buildCampaignVariantMatrix({...base,product:""}),TypeError);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,formats:[]}),RangeError);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["vertical_short","unknown"]}),RangeError);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["toString"]}),RangeError);
+});
+test("creates distinct story structures for all four strategic angles",()=>{
+ const result=buildCampaignVariantMatrix({...base,formats:["square"]});
+ assert.deepEqual(result.variants.map(item=>item.angle),["curiosity","problem_solution","demonstration","objection"]);
+ assert.equal(new Set(result.variants.map(item=>item.hook)).size,4);
+});
