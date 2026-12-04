@@ -83,6 +83,7 @@ test("reports Postgres artifact storage ready only after a successful table quer
  const result=await f.repository.checkReadiness();
  assert.deepEqual(result,{backend:"supabase-postgres",configured:true,ready:true,durableAcrossDeploys:true});
  assert.ok(f.calls.some(call=>call.url.includes("creative_project_artifacts?select=id&limit=0")));
+ assert.ok(f.calls.some(call=>call.url.includes("campaign_delivery_packs?select=id&limit=0")));
 });
 
 test("lists and retrieves artifacts scoped to one project",async()=>{
@@ -137,6 +138,9 @@ test("Postgres bootstrap enforces private access, immutable rows and serialized 
  assert.match(sql,/unique\(project_id,artifact_type,revision\)/i);
  assert.match(sql,/security invoker/i);
  assert.match(sql,/revoke all on function executive_visuals\.append_creative_project_artifact/i);
+ assert.match(sql,/create table if not exists executive_visuals\\.campaign_delivery_packs/i);
+ assert.match(sql,/before update or delete on executive_visuals\\.campaign_delivery_packs/i);
+ assert.match(sql,/append_campaign_delivery_pack/i);
 });
 
 
