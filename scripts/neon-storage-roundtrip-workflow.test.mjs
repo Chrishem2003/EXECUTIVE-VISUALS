@@ -11,7 +11,7 @@ test("live private-storage acceptance requires exact typed confirmation and the 
   const acceptanceJob = workflow.slice(workflow.indexOf("  neon-storage-roundtrip:"));
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE/);
-  assert.match(acceptanceJob, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/fix\/neon-security-migration-integration-base' && inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
+  assert.match(acceptanceJob, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/feat\/batch-178-179-staging-integration-2026-11-30' && inputs\.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'/);
   assert.match(acceptanceJob, /environment:\s*staging/);
   assert.match(acceptanceJob, /cancel-in-progress:\s*false/);
 });
