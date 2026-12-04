@@ -22,6 +22,7 @@ import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
 import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
 import { createLumaProviderFileService } from "./luma-provider-file-service.mjs";
+import { createAdditionalGovernedVideoAdapters } from "./additional-governed-video-adapters.mjs";
 
 /**
  * Build the provider-aware worker against the existing Supabase queue,
@@ -329,6 +330,10 @@ export function createProviderAwareCloudVideoWorkerComposition({
         timeoutMs: Math.min(timeoutMs, 30000)
       }));
     }
+    adapters.push(...createAdditionalGovernedVideoAdapters({
+      env: providerEnv, fetchImpl: providerFetch, ingestOutputs: ingest,
+      providerDependencies, timeoutMs
+    }));
     return adapters;
   });
   const adapters = [...adapterFactory({

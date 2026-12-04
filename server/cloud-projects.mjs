@@ -28,6 +28,114 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
   finally{clearTimeout(timer);}
  }
  async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const e=new Error("Cloud project access denied.");e.code="CLOUD_PROJECT_ACCESS_DENIED";throw e;}}
+ async function getAuthUserById(userId){
+  validId(userId,"User ID");
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const headers={apikey:serviceRoleKey,accept:"application/json"};
+   if(!String(serviceRoleKey).startsWith("sb_secret_"))headers.authorization="Bearer "+serviceRoleKey;
+   const response=await fetchImpl(base+"/auth/v1/admin/users/"+encodeURIComponent(userId),{headers,signal:controller.signal});
+   const raw=await response.text();let data=null;
+   if(raw){try{data=JSON.parse(raw);}catch{throw new Error("Supabase Auth returned invalid user data.");}}
+   if(response.status===404)return null;
+   if(!response.ok){const error=new Error("Supabase Auth user lookup failed (HTTP "+response.status+").");error.code="CLOUD_PROJECT_AUTH_USER_LOOKUP_FAILED";throw error;}
+   const user=data?.user||data;
+   if(!user||user.id!==userId)throw new Error("Supabase Auth user lookup returned an invalid identity.");
+   return {id:user.id,email:typeof user.email==="string"?user.email:null};
+  }catch(error){if(error?.name==="AbortError"){const timeout=new Error("Supabase Auth user lookup timed out.");timeout.code="CLOUD_PROJECT_TIMEOUT";throw timeout;}throw error;}
+  finally{clearTimeout(timer);}
+ }
+ async function listMembers({ownerId,projectId}={}){
+  const access=await getAccess({ownerId,projectId});
+  if(!access){const error=new Error("Cloud project not found or not accessible.");error.code="CLOUD_PROJECT_ACCESS_DENIED";throw error;}
+  const rows=await request("project_members?select=member_id,role,created_at&project_id=eq."+encodeURIComponent(projectId)+"&order=created_at.asc");
+  const [owner,members]=await Promise.all([
+   getAuthUserById(access.ownerId),
+   Promise.all((Array.isArray(rows)?rows:[]).map(async row=>{
+    const user=await getAuthUserById(row.member_id);
+    if(!user){const error=new Error("A project membership references a missing Supabase Auth user.");error.code="CLOUD_PROJECT_MEMBERSHIP_IDENTITY_MISSING";throw error;}
+    return {...user,role:row.role,createdAt:row.created_at};
+   }))
+  ]);
+  if(!owner){const error=new Error("The project owner is missing from Supabase Auth.");error.code="CLOUD_PROJECT_MEMBERSHIP_IDENTITY_MISSING";throw error;}
+  return {owner,members};
+ }
+ async function findAuthUserByEmail(email){
+  const normalized=String(email||"").trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))throw Object.assign(new Error("Enter a valid account email address."),{code:"INVALID_MEMBER_EMAIL"});
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const headers={apikey:serviceRoleKey,accept:"application/json"};
+   if(!String(serviceRoleKey).startsWith("sb_secret_"))headers.authorization="Bearer "+serviceRoleKey;
+   const query=new URLSearchParams({filter:normalized,page:"1",per_page:"1000"});
+   const response=await fetchImpl(base+"/auth/v1/admin/users?"+query.toString(),{headers,signal:controller.signal});
+   const raw=await response.text();let data=null;
+   if(raw){try{data=JSON.parse(raw);}catch{throw new Error("Supabase Auth returned invalid user data.");}}
+   if(!response.ok){const error=new Error("Supabase Auth user search failed (HTTP "+response.status+").");error.code="CLOUD_PROJECT_AUTH_USER_LOOKUP_FAILED";throw error;}
+   const users=Array.isArray(data)?data:Array.isArray(data?.users)?data.users:[];
+   const matches=users.filter(user=>typeof user.email==="string"&&user.email.trim().toLowerCase()===normalized);
+   if(matches.length>1)throw Object.assign(new Error("More than one account matched this email; membership was not changed."),{code:"CLOUD_PROJECT_MEMBER_AMBIGUOUS"});
+   return matches[0]?{id:validId(matches[0].id,"Member ID"),email:matches[0].email}:null;
+  }catch(error){if(error?.name==="AbortError"){const timeout=new Error("Supabase Auth user search timed out.");timeout.code="CLOUD_PROJECT_TIMEOUT";throw timeout;}throw error;}
+  finally{clearTimeout(timer);}
+ }
+ async function getWorkspaceDocument({ownerId,projectId}={}){
+  const access=await getAccess({ownerId,projectId});
+  if(!access)return null;
+  const rows=await request("project_workspace_documents?select=project_id,revision,document,updated_at&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
+  const row=Array.isArray(rows)?rows[0]:null;
+  return row?{projectId:row.project_id,revision:Number(row.revision),document:row.document||{},updatedAt:row.updated_at}: {projectId,revision:0,document:{},updatedAt:null};
+ }
+ async function saveWorkspaceDocument({ownerId,projectId,expectedRevision,document}={}){
+  const access=await getAccess({ownerId,projectId});
+  if(!access)throw Object.assign(new Error("Project not found or not accessible."),{code:"CLOUD_PROJECT_ACCESS_DENIED"});
+  if(!["owner","editor"].includes(access.accessRole))throw Object.assign(new Error("Owner or editor access is required to save project workspace data."),{code:"CLOUD_PROJECT_ACCESS_DENIED"});
+  if(!Number.isInteger(expectedRevision)||expectedRevision<0||expectedRevision>2147483646)throw Object.assign(new Error("Workspace revision is invalid."),{code:"CLOUD_WORKSPACE_REVISION_INVALID"});
+  if(!document||typeof document!=="object"||Array.isArray(document))throw Object.assign(new Error("Workspace document must be a JSON object."),{code:"INVALID_WORKSPACE_DOCUMENT"});
+  const current=await getWorkspaceDocument({ownerId,projectId});
+  if(!current||current.revision!==expectedRevision)throw Object.assign(new Error("Creative workspace changed since it was loaded. Refresh and retry."),{code:"CLOUD_WORKSPACE_REVISION_CONFLICT"});
+  const nextRevision=expectedRevision+1,updatedAt=new Date().toISOString();
+  let rows;
+  try{
+   if(expectedRevision===0){
+    rows=await request("project_workspace_documents",{method:"POST",body:{project_id:projectId,revision:nextRevision,document,updated_at:updatedAt}});
+   }else{
+    rows=await request("project_workspace_documents?project_id=eq."+encodeURIComponent(projectId)+"&revision=eq."+expectedRevision,{method:"PATCH",body:{revision:nextRevision,document,updated_at:updatedAt}});
+   }
+  }catch(error){
+   if(error?.status===409||error?.status===412)throw Object.assign(new Error("Creative workspace changed while saving. Refresh and retry."),{code:"CLOUD_WORKSPACE_REVISION_CONFLICT"});
+   throw error;
+  }
+  if(!Array.isArray(rows)||rows.length!==1)throw Object.assign(new Error("Creative workspace changed while saving. Refresh and retry."),{code:"CLOUD_WORKSPACE_REVISION_CONFLICT"});
+  return {projectId,revision:nextRevision,document,updatedAt:rows[0].updated_at||updatedAt};
+ }
+ async function recordAudit({ownerId,projectId,eventType,subjectType="project",subjectId,details={}}={}){
+  validId(ownerId,"Audit owner ID");if(projectId!==null&&projectId!==undefined)validId(projectId,"Audit project ID");
+  if(typeof eventType!=="string"||!/^[a-z][a-z0-9_.-]{2,95}$/.test(eventType))throw new Error("Audit event type is invalid.");
+  if(typeof subjectType!=="string"||!subjectType.trim()||subjectType.length>80)throw new Error("Audit subject type is invalid.");
+  if(typeof subjectId!=="string"||!subjectId.trim()||subjectId.length>180)throw new Error("Audit subject ID is invalid.");
+  if(!details||typeof details!=="object"||Array.isArray(details))throw new Error("Audit details must be an object.");
+  await request("audit_events",{method:"POST",body:{owner_id:ownerId,project_id:projectId||null,event_type:eventType,subject_type:subjectType,subject_id:subjectId,details}});
+ }
+ async function mutateMembership({actorId,projectId,memberId,role=null,action}={}){
+  validId(actorId,"Actor ID");validId(projectId,"Project ID");validId(memberId,"Member ID");
+  if(!["upsert","remove"].includes(action))throw new Error("Membership action is invalid.");
+  if(action==="upsert"&&!["editor","reviewer","viewer"].includes(role))throw Object.assign(new Error("Choose editor, reviewer or viewer."),{code:"INVALID_ROLE"});
+  const result=await request("rpc/manage_project_membership",{method:"POST",body:{p_actor_id:actorId,p_project_id:projectId,p_member_id:memberId,p_role:role,p_action:action}});
+  const value=Array.isArray(result)?result[0]:result;
+  if(!value||typeof value!=="object"||value.ok!==true)throw Object.assign(new Error("Durable project membership change was not confirmed."),{code:"CLOUD_PROJECT_MEMBERSHIP_WRITE_FAILED"});
+  return value;
+ }
+ async function getAccess({ownerId,projectId}={}){
+  validId(ownerId,"Owner ID");validId(projectId,"Project ID");
+  const rows=await request("projects?select=id,owner_id&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");
+  const project=Array.isArray(rows)?rows[0]:null;if(!project)return null;
+  if(project.owner_id===ownerId)return {projectId,ownerId:project.owner_id,accessRole:"owner"};
+  const memberships=await request("project_members?select=role&project_id=eq."+encodeURIComponent(projectId)+"&member_id=eq."+encodeURIComponent(ownerId)+"&limit=1");
+  const role=Array.isArray(memberships)?memberships[0]?.role:null;
+  if(!["owner","editor","reviewer","viewer"].includes(role))return null;
+  return {projectId,ownerId:project.owner_id,accessRole:role};
+ }
  async function get({ownerId,projectId}){validId(ownerId,"Owner ID");validId(projectId,"Project ID");const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");const row=Array.isArray(rows)?rows[0]:null;if(!row)return null;if(row.owner_id!==ownerId)await allowed(ownerId,projectId,"read");return map(row);}
  return Object.freeze({
   async checkReadiness(){
@@ -67,7 +175,7 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    validId(ownerId,"Owner ID");limit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:50));offset=Math.max(0,Math.min(100000,Number.isInteger(offset)?offset:0));
    const [owned,memberships]=await Promise.all([
     request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&owner_id=eq."+encodeURIComponent(ownerId)+"&archived_at=is.null&order=updated_at.desc&limit="+limit+"&offset="+offset),
-    request("project_members?select=project_id&member_id=eq."+encodeURIComponent(ownerId)+"&order=created_at.desc&limit="+limit+"&offset="+offset)
+    request("project_members?select=project_id,role&member_id=eq."+encodeURIComponent(ownerId)+"&order=created_at.desc&limit="+limit+"&offset="+offset)
    ]);
    const ids=[...new Set((Array.isArray(memberships)?memberships:[]).map(x=>x.project_id).filter(x=>UUID.test(x)))];
    let shared=[];
@@ -77,9 +185,17 @@ export function createCloudProjectRepository({url=process.env.SUPABASE_URL,servi
    // Service-role queries are scoped to projects owned by ownerId or project IDs
    // present in that same user's membership rows. A local SQLite auth row here
    // would prevent recovery after a local database replacement.
-   return unique.map(map);
+   const roleByProject=new Map((Array.isArray(memberships)?memberships:[]).map(row=>[row.project_id,row.role]));
+   return unique.map(row=>({...map(row),accessRole:row.owner_id===ownerId?"owner":roleByProject.get(row.id)||null}));
   },
   get,
+  getAccess,
+  listMembers,
+  findAuthUserByEmail,
+  mutateMembership,
+  recordAudit,
+  getWorkspaceDocument,
+  saveWorkspaceDocument,
   async update({ownerId,projectId,expectedRevision,name,description,settings}={}){
    const current=await get({ownerId,projectId});if(!current){const e=new Error("Cloud project not found.");e.code="CLOUD_PROJECT_NOT_FOUND";throw e;}
    await allowed(ownerId,projectId,"write");if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision){const e=new Error("Cloud project revision changed.");e.code="CLOUD_PROJECT_REVISION_CONFLICT";throw e;}

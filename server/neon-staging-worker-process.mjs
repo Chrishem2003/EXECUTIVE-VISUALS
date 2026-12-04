@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNeonStagingRuntime } from "./neon-staging-runtime.mjs";
+import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
+import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { createNeonLumaProviderFileRepository } from "./neon-luma-provider-file-repository.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
@@ -27,6 +30,8 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
+  providerDependencies = {},
+  createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
   createRuntime = createNeonStagingRuntime
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
@@ -86,19 +91,65 @@ export async function startNeonStagingWorkerProcess({
   });
   resolveNeonStagingIdentity({ env: workerEnv });
 
-  const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
-  if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
-      !provider.storage || typeof provider.authorizeJob !== "function") {
-    throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
+  let activeWorkflowAssets = null;
+  const workflowAssetsProxy = Object.freeze({
+    async get(args = {}) {
+      if (typeof activeWorkflowAssets?.get !== "function") {
+        throw new Error("Neon workflow asset repository is not ready in this worker runtime.");
+      }
+      return activeWorkflowAssets.get(args);
+    }
+  });
+  if (!providerDependencies || typeof providerDependencies !== "object" || Array.isArray(providerDependencies)) {
+    throw new Error("Neon staging worker provider dependencies must be an object.");
   }
+  let resolvedProviderDependencies = { ...providerDependencies };
+  let providerDatabasePool = null;
+  let provider = null;
+  let providerReadiness = null;
   let runtime = null;
   let closed = false;
   let shutdownPromise = null;
   const listeners = [];
   try {
+    const lumaRequested = workerEnv.LUMA_VIDEO_ENABLED === "true" && workerEnv.LUMA_VIDEO_ALLOW_REMOTE === "true";
+    const hasInjectedLumaRepository = resolvedProviderDependencies.lumaFileRepository ||
+      resolvedProviderDependencies.lumaFileService || resolvedProviderDependencies.lumaPrepareInput;
+    if (lumaRequested && !hasInjectedLumaRepository) {
+      providerDatabasePool = await createNeonPostgresPool({
+        connectionString: workerEnv.NEON_DATABASE_URL,
+        Pool,
+        max: boundedInteger(workerEnv.NEON_POSTGRES_POOL_MAX, 3, 1, 10, "NEON_POSTGRES_POOL_MAX"),
+        applicationName: "executive-visuals-neon-luma-provider-files"
+      });
+      resolvedProviderDependencies.lumaFileRepository = createNeonLumaProviderFileRepository({
+        pool: providerDatabasePool
+      });
+    }
+    provider = createProviderAdapters({
+      env: workerEnv, fetchImpl, workflowAssets: workflowAssetsProxy,
+      providerDependencies: resolvedProviderDependencies
+    });
+    if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
+        !provider.storage || typeof provider.authorizeJob !== "function") {
+      throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
+    }
+    providerReadiness = typeof provider.checkReadiness === "function"
+      ? await provider.checkReadiness()
+      : Object.freeze({ ready: true });
+    if (providerReadiness?.ready !== true) {
+      throw new Error("Neon staging provider-file metadata is not ready on the isolated worker database.");
+    }
+    const quoteCustomerCredits = createNeonCustomerCreditQuotePolicy({ env: workerEnv });
+    if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof createWorkflowNodeExecutor !== "function") {
+      throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor factory; no workflow jobs will be claimed.");
+    }
     runtime = await createRuntime({
-      env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
-      quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env: workerEnv }),
+      env: workerEnv, Pool, pool: providerDatabasePool || undefined, storage: provider.storage, includeStorage: true,
+      createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
+        ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
+        : null,
+      quoteCustomerCredits,
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
@@ -107,8 +158,15 @@ export async function startNeonStagingWorkerProcess({
         activePollMs: boundedInteger(env.NEON_WORKER_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_WORKER_ACTIVE_POLL_MS"),
         recoveryIntervalMs: boundedInteger(env.NEON_WORKER_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKER_RECOVERY_INTERVAL_MS"),
         recoveryLimit: boundedInteger(env.NEON_WORKER_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKER_RECOVERY_LIMIT")
+      },
+      workflowAssetCleanupWorkerProcessOptions: {
+        idlePollMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_IDLE_POLL_MS, 60000, 1000, 3600000, "NEON_WORKFLOW_ASSET_CLEANUP_IDLE_POLL_MS"),
+        activePollMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_ACTIVE_POLL_MS, 500, 100, 10000, "NEON_WORKFLOW_ASSET_CLEANUP_ACTIVE_POLL_MS"),
+        recoveryIntervalMs: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_INTERVAL_MS"),
+        recoveryLimit: boundedInteger(env.NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKFLOW_ASSET_CLEANUP_RECOVERY_LIMIT")
       }
     });
+    activeWorkflowAssets = runtime.workflowAssets || null;
     const readiness = await runtime.checkReadiness();
     if (readiness?.workerReady !== true || readiness?.storage?.ready !== true) {
       throw new Error("Neon staging worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
@@ -117,13 +175,39 @@ export async function startNeonStagingWorkerProcess({
     if (started?.started !== true && started?.reason !== "already_running") {
       throw new Error("Neon staging worker process did not confirm startup.");
     }
+    let workflowStarted = null;
+    let assetCleanupStarted = null;
+    if (env.NEON_WORKFLOW_ASSET_CLEANUP_WORKER_ENABLED === "true") {
+      if (readiness.workflowExecution?.assetCleanupReady !== true ||
+          typeof runtime.startWorkflowAssetCleanupWorker !== "function") {
+        throw new Error("Neon workflow asset cleanup startup blocked: cleanup migration, worker-only RPC privileges and private storage are not ready.");
+      }
+      assetCleanupStarted = await runtime.startWorkflowAssetCleanupWorker();
+      if (assetCleanupStarted?.started !== true && assetCleanupStarted?.reason !== "already_running") {
+        throw new Error("Neon workflow asset cleanup worker process did not confirm startup.");
+      }
+    }
+    if (env.NEON_WORKFLOW_WORKER_ENABLED === "true") {
+      if (readiness.workflowExecution?.runtimeReady !== true || typeof runtime.startWorkflowWorker !== "function") {
+        throw new Error("Neon workflow worker startup blocked: durable workflow repository and registered node executor are not ready.");
+      }
+      workflowStarted = await runtime.startWorkflowWorker();
+      if (workflowStarted?.started !== true && workflowStarted?.reason !== "already_running") {
+        throw new Error("Neon workflow worker process did not confirm startup.");
+      }
+    }
 
     const close = () => {
       if (shutdownPromise) return shutdownPromise;
       closed = true;
       shutdownPromise = (async () => {
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
-        await runtime.close();
+        try {
+          await runtime.close();
+        } finally {
+          if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
+          activeWorkflowAssets = null;
+        }
       })();
       return shutdownPromise;
     };
@@ -140,13 +224,17 @@ export async function startNeonStagingWorkerProcess({
       }
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
-      workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model)
+      workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
+      providerReadiness,
+      workflowWorker: workflowStarted ? "started" : "disabled",
+      workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled"
     }) + "\n");
-    return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
+    return Object.freeze({ runtime, readiness, providerReadiness, workerId, close, isClosed: () => closed });
   } catch (error) {
     if (runtime && typeof runtime.close === "function") {
       try { await runtime.close(); } catch {}
     }
+    if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
     throw error;
   }
 }

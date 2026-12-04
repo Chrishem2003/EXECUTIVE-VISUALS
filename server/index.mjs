@@ -24,7 +24,7 @@ import { resumeCompletedCloudVideoWorkflows } from "./workflow-cloud-video-resum
 import { claimNextJob, completeJob, recoverExpiredJobs, renewJobLease } from "./queue.mjs";
 import { createCloudQueue } from "./cloud-queue.mjs";
 import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
-import { importResearchUrl } from "./research-import.mjs";
+import { importResearchUrl, importProductPage } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
 import { buildCreativeProviderMarketplace } from "./creative-provider-marketplace.mjs";
 import { resolveFalModelPricing } from "./fal-model-pricing.mjs";
@@ -33,6 +33,10 @@ import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { adviseVideoModels } from "./video-model-advisor.mjs";
+import { planVideoEditRoutes } from "./video-edit-route-planner.mjs";
+import { initializeProductionRoutingPolicyRegistry,createProductionRoutingPolicy,publishProductionRoutingPolicy,retireProductionRoutingPolicy,listProductionRoutingPolicies,planVideoEditWithProductionPolicy,listProductionRoutingDecisions,listProductionRoutingPolicyEvents } from "./production-routing-policy-registry.mjs";
+import { planVideoEditSession } from "./video-edit-session-planner.mjs";
+import { planVideoFinishingWorkflow } from "./video-finishing-workflow-planner.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
@@ -44,6 +48,10 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { listNeonWorkflowRuns, getNeonWorkflowRun, approveNeonWorkflowRun, cancelNeonWorkflowRun } from "./neon-workflow-execution-http.mjs";
+import { handleNeonWorkflowAssetHttp } from "./neon-workflow-asset-http.mjs";
+import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
+import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
 import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
@@ -79,8 +87,9 @@ import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEv
 import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./creative-graph-snapshots.mjs";
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
+import { resolveDurableCreativeArtifactProject } from "./creative-artifact-project-access.mjs";
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
-import { createCloudProjectMirror } from "./cloud-project-mirror.mjs";
+import { createCloudWorkflowRepository } from "./cloud-workflows.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -124,7 +133,7 @@ const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.tra
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
 const cloudProjectsPostgresEnabled=process.env.CLOUD_PROJECTS_POSTGRES_ENABLED==="true";
-let cloudProjectRepository=null,cloudProjectMirror=null;
+let cloudProjectRepository=null;
 let cloudProjectsPostgresBlocker=!cloudProjectsPostgresEnabled?"CLOUD_PROJECTS_POSTGRES_DISABLED":AUTH_MODE!=="supabase"?"SUPABASE_AUTH_MODE_REQUIRED":!process.env.SUPABASE_URL?"SUPABASE_URL_REQUIRED":!SUPABASE_SERVER_KEY?"SUPABASE_SERVER_KEY_REQUIRED":null;
 if(cloudProjectsPostgresEnabled){
  if(cloudProjectsPostgresBlocker)throw new Error("CLOUD_PROJECTS_POSTGRES_ENABLED requires verified Supabase staging configuration: "+cloudProjectsPostgresBlocker);
@@ -132,17 +141,38 @@ if(cloudProjectsPostgresEnabled){
   cloudProjectRepository=createCloudProjectRepository({
    url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
    authorize:async({ownerId,projectId,action})=>{
-    const access=getProjectAccess(db,ownerId,projectId);
+    const access=await cloudProjectRepository.getAccess({ownerId,projectId});
     if(!access)return false;
-    return action==="read"||["owner","editor"].includes(access.access_role);
+    return action==="read"||["owner","editor"].includes(access.accessRole);
    }
   });
   const projectDbReadiness=await cloudProjectRepository.checkReadiness();
   if(projectDbReadiness?.ready!==true)throw new Error("Cloud project Postgres readiness did not pass.");
-  cloudProjectMirror=createCloudProjectMirror({db,repository:cloudProjectRepository});
  }catch(error){
   cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";
   throw new Error("Durable cloud projects were explicitly enabled but Postgres verification failed. Startup is blocked rather than falling back to SQLite.");
+ }
+}
+const cloudWorkflowsPostgresEnabled=process.env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true";
+let cloudWorkflowRepository=null;
+let cloudWorkflowPostgresBlocker=!cloudWorkflowsPostgresEnabled?"CLOUD_WORKFLOWS_POSTGRES_DISABLED":!cloudProjectRepository?"CLOUD_PROJECT_REPOSITORY_REQUIRED":null;
+if(cloudWorkflowsPostgresEnabled){
+ if(cloudWorkflowPostgresBlocker)throw new Error("Durable workflow definitions require the verified Supabase project repository: "+cloudWorkflowPostgresBlocker);
+ try{
+  cloudWorkflowRepository=createCloudWorkflowRepository({
+   url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
+   authorize:async({actorId,ownerId,projectId,action})=>{
+    if(!projectId)return actorId===ownerId;
+    const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+    if(!access)return false;
+    return action==="read"||["owner","editor"].includes(access.accessRole);
+   }
+  });
+  const workflowDbReadiness=await cloudWorkflowRepository.checkReadiness();
+  if(workflowDbReadiness?.ready!==true)throw new Error("Cloud workflow Postgres readiness did not pass.");
+ }catch(error){
+  cloudWorkflowPostgresBlocker="CLOUD_WORKFLOW_POSTGRES_CONFIG_INVALID";
+  throw new Error("Durable workflow definitions were explicitly enabled but Supabase verification failed. Startup is blocked rather than falling back to SQLite.");
  }
 }
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
@@ -285,31 +315,53 @@ const creativeArtifactPersistence=()=>creativeArtifactsPostgres
  ?{backend:"supabase-postgres",runtimeStorage:"supabase-postgres",durableAcrossDeploys:true}
  :{backend:"sqlite",runtimeStorage:DATA_DIR_PERSISTENCE,durableAcrossDeploys:false};
 const creativeArtifactBackfillProjects=new Set();
-async function ensureCreativeArtifactBackfill(projectId){
+async function resolveCreativeArtifactProject(projectId,actorId,{write=false}={}){
+ if(cloudProjectsPostgresEnabled)return resolveDurableCreativeArtifactProject({projectId,actorId,repository:cloudProjectRepository,write});
+ const project=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
+ if(!project||!getProjectAccess(db,actorId,projectId))throw Object.assign(new Error("Project not found or not accessible."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
+ if(write&&!canWriteProject(db,actorId,projectId))throw Object.assign(new Error("Owner or editor access is required."),{code:"CREATIVE_ARTIFACT_EDITOR_REQUIRED"});
+ return project;
+}
+async function ensureCreativeArtifactBackfill(projectId,actorId,projectContext=null){
+ if(cloudProjectsPostgresEnabled&&!creativeArtifactsPostgres)throw Object.assign(new Error("Durable cloud projects require the PostgreSQL creative-artifact store; SQLite fallback is disabled."),{code:"CREATIVE_ARTIFACT_POSTGRES_REQUIRED"});
  if(!creativeArtifactsPostgres||creativeArtifactBackfillProjects.has(projectId))return;
  await creativeArtifactsPostgres.checkReadiness();
- const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
- if(!localProject)throw Object.assign(new Error("Local project was not found for creative artifact backfill."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
- const legacyArtifacts=listCreativeProjectArtifactsForMigration(db,{projectId});
- await creativeArtifactsPostgres.importLegacyArtifacts({projectId,ownerId:localProject.owner_id,projectName:localProject.name,projectDescription:localProject.description,artifacts:legacyArtifacts});
+ const project=projectContext||await resolveCreativeArtifactProject(projectId,actorId);
+ const localProject=db.prepare("SELECT id,owner_id FROM projects WHERE id=?").get(projectId);
+ const legacyArtifacts=localProject&&localProject.owner_id===project.owner_id
+  ?listCreativeProjectArtifactsForMigration(db,{projectId}):[];
+ await creativeArtifactsPostgres.importLegacyArtifacts({projectId,ownerId:project.owner_id,projectName:project.name,projectDescription:project.description,artifacts:legacyArtifacts});
  creativeArtifactBackfillProjects.add(projectId);
 }
 async function ensureCreativeArtifactWriter(projectId,createdBy){
- if(!creativeArtifactsPostgres)return;
- const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
- if(!localProject)throw Object.assign(new Error("Local project was not found for creative artifact persistence."),{code:"CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"});
- await creativeArtifactsPostgres.assertWriter({projectId,ownerId:localProject.owner_id,createdBy,projectName:localProject.name,projectDescription:localProject.description});
+ if(cloudProjectsPostgresEnabled&&!creativeArtifactsPostgres)throw Object.assign(new Error("Durable cloud projects require the PostgreSQL creative-artifact store; SQLite fallback is disabled."),{code:"CREATIVE_ARTIFACT_POSTGRES_REQUIRED"});
+ const project=await resolveCreativeArtifactProject(projectId,createdBy,{write:true});
+ if(creativeArtifactsPostgres)await creativeArtifactsPostgres.assertWriter({projectId,ownerId:project.owner_id,createdBy,projectName:project.name,projectDescription:project.description});
+ return project;
+}
+async function recordCreativeArtifactAudit({actorId,projectId,projectContext,eventType,subjectType,subjectId,details}={}){
+ if(cloudProjectRepository&&projectContext){
+  return cloudProjectRepository.recordAudit({ownerId:projectContext.owner_id,projectId,eventType,subjectType,subjectId,details});
+ }
+ return audit(db,actorId,eventType,subjectType,subjectId,details,projectId);
 }
 let neonWorkflowNodeDispatch=null;
 let neonWorkflowJobLookup=null;
 let neonWorkflowJobCancel=null;
 const cloudTimelineApiEnabled = process.env.CLOUD_TIMELINE_API_ENABLED === "true";
+assertNeonStagingStorageCompatibility(process.env);
 const cloudMediaJobsApiEnabled = process.env.CLOUD_MEDIA_JOBS_API_ENABLED === "true";
 if (cloudTimelineApiEnabled && AUTH_MODE !== "supabase") throw new Error("Cloud timeline API requires verified Supabase authentication.");
 if (cloudMediaJobsApiEnabled && (!cloudTimelineApiEnabled || AUTH_MODE !== "supabase")) throw new Error("Cloud media job submission requires the verified cloud timeline API and Supabase authentication.");
 const cloudTimelineApi = cloudTimelineApiEnabled ? createCloudTimelineApi({
  url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,
  fetchImpl:globalThis.fetch,maxUploadBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,env:process.env,mediaJobsEnabled:cloudMediaJobsApiEnabled,
+ projectRepository:cloudProjectRepository||undefined,
+ authorize:cloudProjectRepository?async({ownerId,projectId,action})=>{
+  const access=await cloudProjectRepository.getAccess({ownerId,projectId});
+  if(!access)return false;
+  return action==="read"||["owner","editor"].includes(access.accessRole);
+ }:undefined,
  workflowNodeDispatch:input=>neonWorkflowNodeDispatch?neonWorkflowNodeDispatch(input):null,
  workflowNodeDispatchEnabled:()=>typeof neonWorkflowNodeDispatch==="function",
  workflowJobLookup:input=>neonWorkflowJobLookup?neonWorkflowJobLookup(input):null,
@@ -372,7 +424,36 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
 }):null;
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
- audit:(ownerId,...args)=>audit(db,ownerId,...args),
+ authorizeProjectWrite:async({ownerId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId,projectId});
+   return ["owner","editor"].includes(access?.accessRole);
+  }
+  return canWriteProject(db,ownerId,projectId);
+ },
+ authorizeProjectRead:async({actorId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+   return ["owner","editor","reviewer","viewer"].includes(access?.accessRole);
+  }
+  return Boolean(getProjectAccess(db,actorId,projectId)?.access_role);
+ },
+ authorizeProjectApproval:async({actorId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+   return ["owner","editor","reviewer"].includes(access?.accessRole);
+  }
+  return ["owner","editor","reviewer"].includes(getProjectAccess(db,actorId,projectId)?.access_role||"");
+ },
+ audit:async(ownerId,eventType,subjectType,subjectId,details,projectId)=>{
+  if(cloudProjectsPostgresEnabled&&cloudProjectRepository&&projectId){
+   return cloudProjectRepository.recordAudit({ownerId,projectId,eventType,subjectType,subjectId,details});
+  }
+  return audit(db,ownerId,eventType,subjectType,subjectId,details,projectId);
+ },
  runtimeOptions:{
   includeStorage:true,
   storageOptions:{
@@ -384,6 +465,16 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const neonStagingReadinessProbe=await createNeonStagingReadinessProbe({env:process.env});
+const neonStagingPersistenceReadiness=neonStagingReadinessProbe.enabled
+ ?await neonStagingReadinessProbe.checkReadiness().catch(error=>({
+   enabled:true,ready:false,errorCode:error?.code||"NEON_STAGING_READINESS_FAILED"
+  }))
+ :neonStagingApprovalRuntime.enabled
+  ?Object.freeze({enabled:true,ready:neonStagingApprovalRuntime.readiness?.applicationDispatchReady===true,
+    backend:"neon-postgres",branch:neonStagingApprovalRuntime.readiness?.branch||null,
+    checks:{applicationDispatch:neonStagingApprovalRuntime.readiness?.applicationDispatchReady===true}})
+  :Object.freeze({enabled:false,ready:false,reason:"NEON_STAGING_RUNTIME_NOT_ENABLED"});
 const embeddedNeonStagingWorker=process.env.NODE_ENV==="test"
  ?null
  :await startEmbeddedNeonStagingWorker({env:process.env});
@@ -756,8 +847,8 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
-    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
+    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":path.startsWith("/api/cloud/workflow-assets")?"/workflow-assets":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"||ratePath==="/workflow-assets"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
         const decoded=decodeURIComponent(path);
@@ -792,7 +883,9 @@ export function createAppServer() {
           textGatewayEnabled:process.env.AI_GATEWAY_ENABLED==="true",
           textGatewayConfigured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()
         });
-        send(res,readiness.ready?200:503,readiness,cors);return;
+        const neonReady=!neonStagingReadinessProbe.enabled||neonStagingPersistenceReadiness.ready===true;
+        const combinedReadiness={...readiness,neonStagingPersistence:neonStagingPersistenceReadiness,ready:readiness.ready&&neonReady,status:readiness.ready&&neonReady?"ready":"not_ready"};
+        send(res,combinedReadiness.ready?200:503,combinedReadiness,cors);return;
       }
       if(path==="/api/health"&&req.method==="GET"){
         const localAssetUploadPolicy=evaluateLocalAssetUploadPolicy({nodeEnv:process.env.NODE_ENV,dataDirPersistence:DATA_DIR_PERSISTENCE,requirePersistentDataDir:REQUIRE_PERSISTENT_DATA_DIR});
@@ -802,7 +895,10 @@ export function createAppServer() {
         const cloudProjectsHealth=cloudProjectRepository
           ?await cloudProjectRepository.checkReadiness().catch(error=>({backend:"supabase-postgres",configured:true,ready:false,durableAcrossDeploys:false,errorCode:error.code||"CLOUD_PROJECT_DATABASE_UNAVAILABLE"}))
           :{backend:"sqlite",configured:false,ready:false,durableAcrossDeploys:false,blocker:cloudProjectsPostgresBlocker};
-        send(res,200,{status:"ok",localAssetUploads:{enabled:localAssetUploadPolicy.allowed,code:localAssetUploadPolicy.code,message:localAssetUploadPolicy.message},staging:{d1WorkspaceEnabled:Boolean(String(process.env.D1_STAGING_WORKER_URL||"").trim()),localAuthEnabled:stagingLocalAuthPolicy.enabled},storage:"local-disk",database:"sqlite",persistence:{dataDirectory:DATA_DIR_PERSISTENCE,persistentVolumeRequired:REQUIRE_PERSISTENT_DATA_DIR},cloudProjects:cloudProjectsHealth,creativeArtifacts:creativeArtifactsHealth,media:{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe")},imageGateway:{enabled:process.env.IMAGE_GATEWAY_ENABLED==="true",configured:(()=>{const provider=String(process.env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();if(provider==="gemini")return Boolean(process.env.GEMINI_API_KEY&&process.env.GEMINI_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");if(provider==="fal")return Boolean(process.env.FAL_KEY&&process.env.FAL_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");try{const url=new URL(process.env.IMAGE_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.IMAGE_GATEWAY_MODEL&&(local||process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},textGateway:{enabled:process.env.AI_GATEWAY_ENABLED==="true",configured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},authMode:AUTH_MODE,authSession:{opaqueCookie:true,encryptedServerTokens:Boolean(supabaseSessionStore),configurationReady:AUTH_MODE!=="supabase"||Boolean(supabaseSessionStore)},googleDriveOAuth:{enabled:googleDriveOAuthEnabled,configured:Boolean(googleDriveOAuth),exportRecoveryConfigured:Boolean(googleDriveExportAttemptStore)},cloudMedia:buildCloudMediaHealth({enabled:Boolean(cloudTimelineApi),readiness:cloudTimelineReadiness,storageProvider:process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",uploadLimitBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,blockers:cloudMediaReadinessBlockers}),cloudMediaJobsApi:{enabled:cloudMediaJobsApiEnabled&&Boolean(cloudTimelineApi),blockers:cloudMediaJobsApiEnabled?[]:["CLOUD_MEDIA_JOBS_API_ENABLED"]},billing:{enabled:financialApiEnabled,refundsEnabled:financialApiEnabled&&process.env.FLW_REFUNDS_ENABLED==="true",provider:process.env.FLW_API_BASE_URL==="https://f4bexperience.flutterwave.com"?"live":"sandbox",providerKeyConfigured:Boolean(process.env.FLW_CLIENT_ID&&process.env.FLW_CLIENT_SECRET),webhookSecretConfigured:Boolean(process.env.FLW_SECRET_HASH),paddlePesapal:providerSubscriptionBillingReadiness},cloudVideoWorker:{enabled:process.env.CLOUD_WORKER_ENABLED==="true"&&process.env.CLOUD_VIDEO_WORKER_ENABLED==="true",remoteExecutionGates:process.env.VIDEO_GATEWAY_ENABLED==="true"&&process.env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",falAdapterConfigured:Boolean(process.env.FAL_VIDEO_MODEL&&process.env.FAL_KEY&&process.env.FAL_BILLING_KEY),lumaAdapterConfigured:process.env.LUMA_VIDEO_ENABLED==="true"&&process.env.LUMA_VIDEO_ALLOW_REMOTE==="true"&&Boolean(process.env.LUMA_AGENTS_API_KEY)&&Number.isFinite(Number(process.env.LUMA_USD_PER_CREDIT))&&Number(process.env.LUMA_USD_PER_CREDIT)>0&&Number(process.env.LUMA_USD_PER_CREDIT)<=1000,modelRouterEnabled:process.env.RUNWAY_MODEL_ROUTER_ENABLED==="true",modelRouterRemoteEnabled:process.env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",modelRouterConfigPresent:/^[a-z][a-z0-9_-]{0,63}$/.test(String(process.env.RUNWAY_VIDEO_ROUTER_CONFIG||"")),providerCredentialConfigured:Boolean(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET),outputHostAllowlistConfigured:(()=>{const hosts=String(process.env.CLOUD_VIDEO_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));})(),supabaseCredentialsConfigured:Boolean(process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY),directRunwayModelsRequested:Boolean(String(process.env.RUNWAY_VIDEO_MODELS||"").trim()),runtimeMode:embeddedCloudWorkerSupervisor?"embedded-api-process":"separate-process",inProcessSupervisorActive:Boolean(embeddedCloudWorkerSupervisor)},version:"0.1.0"},cors);return;
+        const cloudWorkflowsHealth=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.checkReadiness().catch(error=>({backend:"supabase-postgres",configured:true,ready:false,durableAcrossDeploys:false,errorCode:error.code||"CLOUD_WORKFLOW_DATABASE_UNAVAILABLE"}))
+          :{backend:"sqlite",configured:false,ready:false,durableAcrossDeploys:false,blocker:cloudWorkflowPostgresBlocker};
+        send(res,200,{status:"ok",neonStagingPersistence:neonStagingPersistenceReadiness,localAssetUploads:{enabled:localAssetUploadPolicy.allowed,code:localAssetUploadPolicy.code,message:localAssetUploadPolicy.message},staging:{d1WorkspaceEnabled:Boolean(String(process.env.D1_STAGING_WORKER_URL||"").trim()),localAuthEnabled:stagingLocalAuthPolicy.enabled},storage:"local-disk",database:"sqlite",persistence:{dataDirectory:DATA_DIR_PERSISTENCE,persistentVolumeRequired:REQUIRE_PERSISTENT_DATA_DIR},cloudProjects:cloudProjectsHealth,cloudWorkflowDefinitions:{...cloudWorkflowsHealth,enabled:cloudWorkflowsPostgresEnabled},creativeArtifacts:creativeArtifactsHealth,media:{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe")},imageGateway:{enabled:process.env.IMAGE_GATEWAY_ENABLED==="true",configured:(()=>{const provider=String(process.env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();if(provider==="gemini")return Boolean(process.env.GEMINI_API_KEY&&process.env.GEMINI_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");if(provider==="fal")return Boolean(process.env.FAL_KEY&&process.env.FAL_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");try{const url=new URL(process.env.IMAGE_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.IMAGE_GATEWAY_MODEL&&(local||process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},textGateway:{enabled:process.env.AI_GATEWAY_ENABLED==="true",configured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},authMode:AUTH_MODE,authSession:{opaqueCookie:true,encryptedServerTokens:Boolean(supabaseSessionStore),configurationReady:AUTH_MODE!=="supabase"||Boolean(supabaseSessionStore)},googleDriveOAuth:{enabled:googleDriveOAuthEnabled,configured:Boolean(googleDriveOAuth),exportRecoveryConfigured:Boolean(googleDriveExportAttemptStore)},cloudMedia:buildCloudMediaHealth({enabled:Boolean(cloudTimelineApi),readiness:cloudTimelineReadiness,storageProvider:process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",uploadLimitBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,blockers:cloudMediaReadinessBlockers}),cloudMediaJobsApi:{enabled:cloudMediaJobsApiEnabled&&Boolean(cloudTimelineApi),blockers:cloudMediaJobsApiEnabled?[]:["CLOUD_MEDIA_JOBS_API_ENABLED"]},billing:{enabled:financialApiEnabled,refundsEnabled:financialApiEnabled&&process.env.FLW_REFUNDS_ENABLED==="true",provider:process.env.FLW_API_BASE_URL==="https://f4bexperience.flutterwave.com"?"live":"sandbox",providerKeyConfigured:Boolean(process.env.FLW_CLIENT_ID&&process.env.FLW_CLIENT_SECRET),webhookSecretConfigured:Boolean(process.env.FLW_SECRET_HASH),paddlePesapal:providerSubscriptionBillingReadiness},cloudVideoWorker:{enabled:process.env.CLOUD_WORKER_ENABLED==="true"&&process.env.CLOUD_VIDEO_WORKER_ENABLED==="true",remoteExecutionGates:process.env.VIDEO_GATEWAY_ENABLED==="true"&&process.env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",falAdapterConfigured:Boolean(process.env.FAL_VIDEO_MODEL&&process.env.FAL_KEY&&process.env.FAL_BILLING_KEY),lumaAdapterConfigured:process.env.LUMA_VIDEO_ENABLED==="true"&&process.env.LUMA_VIDEO_ALLOW_REMOTE==="true"&&Boolean(process.env.LUMA_AGENTS_API_KEY)&&Number.isFinite(Number(process.env.LUMA_USD_PER_CREDIT))&&Number(process.env.LUMA_USD_PER_CREDIT)>0&&Number(process.env.LUMA_USD_PER_CREDIT)<=1000,modelRouterEnabled:process.env.RUNWAY_MODEL_ROUTER_ENABLED==="true",modelRouterRemoteEnabled:process.env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",modelRouterConfigPresent:/^[a-z][a-z0-9_-]{0,63}$/.test(String(process.env.RUNWAY_VIDEO_ROUTER_CONFIG||"")),providerCredentialConfigured:Boolean(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET),outputHostAllowlistConfigured:(()=>{const hosts=String(process.env.CLOUD_VIDEO_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));})(),supabaseCredentialsConfigured:Boolean(process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY),directRunwayModelsRequested:Boolean(String(process.env.RUNWAY_VIDEO_MODELS||"").trim()),runtimeMode:embeddedCloudWorkerSupervisor?"embedded-api-process":"separate-process",inProcessSupervisorActive:Boolean(embeddedCloudWorkerSupervisor)},version:"0.1.0"},cors);return;
       }
       if(path==="/api/auth/recover"&&req.method==="POST"){
         if(AUTH_MODE!=="supabase"){fail(res,501,"PASSWORD_RECOVERY_UNAVAILABLE","Password recovery is available only when Supabase authentication is configured.");return;}const publicAppUrl=String(process.env.PUBLIC_APP_URL||"").trim();if(!publicAppUrl){fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","Password recovery needs PUBLIC_APP_URL and an exact matching Supabase Auth redirect URL.");return;}let redirect;try{redirect=new URL(publicAppUrl);}catch{fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","PUBLIC_APP_URL is not a valid absolute URL.");return;}const localRedirect=process.env.NODE_ENV!=="production"&&["localhost","127.0.0.1","::1"].includes(redirect.hostname);if((redirect.protocol!=="https:"&&!localRedirect)||redirect.username||redirect.password||redirect.search||redirect.hash||redirect.pathname!=="/"){fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","PUBLIC_APP_URL must be an HTTPS site origin ending in /, without credentials, query parameters or fragments.");return;}const body=await readJson(req);await requestSupabasePasswordRecovery({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,email:String(body.email||""),redirectTo:redirect.origin+"/"});send(res,200,{ok:true,message:"If an account exists for that address, a password recovery email has been sent."},cors);return;
@@ -1117,25 +1213,26 @@ export function createAppServer() {
       if(path==="/api/creative/director"&&req.method==="POST"){
         const body=await readJson(req,16*1024);
         const projectId=String(body.projectId||"").trim()||null;
-        if(projectId){
+        if(projectId&&!cloudProjectsPostgresEnabled){
           const access=getProjectAccess(db,user.id,projectId);
           if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
           if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to request project creative direction.");return;}
         }
         try{
-          if(projectId){await ensureCreativeArtifactWriter(projectId,user.id);await ensureCreativeArtifactBackfill(projectId);}
+          const projectContext=projectId?await ensureCreativeArtifactWriter(projectId,user.id):null;
+          if(projectId)await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
           const result=await generateCreativeDirection({input:body.input});
-          const localProject=projectId?db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId):null;
+          const localProject=projectContext;
           const artifact=projectId?(creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.save({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,createdBy:user.id,type:"creative_direction",input:body.input,content:result.plan,inputHash:result.plan.inputHash,model:result.model,usage:result.usage})
             :saveCreativeProjectArtifact(db,{projectId,createdBy:user.id,type:"creative_direction",input:body.input,content:result.plan,inputHash:result.plan.inputHash,model:result.model,usage:result.usage})):null;
           const recordId=artifact?.id||randomUUID();
-          audit(db,user.id,"creative.director.generated","creative_plan",recordId,{
+          await recordCreativeArtifactAudit({actorId:user.id,projectId,projectContext,eventType:"creative.director.generated",subjectType:"creative_plan",subjectId:recordId,details:{
             model:result.model,inputHash:result.plan.inputHash,
             promptTokens:result.usage?.promptTokens??null,completionTokens:result.usage?.completionTokens??null,
             totalTokens:result.usage?.totalTokens??null,outputSchemaVersion:result.plan.schemaVersion,
             ...(artifact?{artifactRevision:artifact.revision,contentHash:artifact.contentHash}:{})
-          },projectId);
+          }});
           send(res,200,{...result,recordId,persistence:artifact
             ?{saved:true,artifactId:artifact.id,revision:artifact.revision,contentHash:artifact.contentHash,...creativeArtifactPersistence()}
             :{saved:false,reason:"project_required",...creativeArtifactPersistence()}},cors);return;
@@ -1149,20 +1246,21 @@ export function createAppServer() {
       if(path==="/api/creative/storyboard"&&req.method==="POST"){
         const body=await readJson(req,48*1024);
         const projectId=String(body.projectId||"").trim()||null;
-        if(projectId){
+        if(projectId&&!cloudProjectsPostgresEnabled){
           const access=getProjectAccess(db,user.id,projectId);
           if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
           if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to request a project storyboard.");return;}
         }
         try{
-          if(projectId){await ensureCreativeArtifactWriter(projectId,user.id);await ensureCreativeArtifactBackfill(projectId);}
+          const projectContext=projectId?await ensureCreativeArtifactWriter(projectId,user.id):null;
+          if(projectId)await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
           const result=await generateStoryboard({input:body.input});
-          const localProject=projectId?db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId):null;
+          const localProject=projectContext;
           const artifact=projectId?(creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.save({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,createdBy:user.id,type:"storyboard",input:body.input,content:result.storyboard,inputHash:result.storyboard.inputHash,model:result.model,usage:result.usage})
             :saveCreativeProjectArtifact(db,{projectId,createdBy:user.id,type:"storyboard",input:body.input,content:result.storyboard,inputHash:result.storyboard.inputHash,model:result.model,usage:result.usage})):null;
           const recordId=artifact?.id||randomUUID();
-          audit(db,user.id,"creative.storyboard.generated","storyboard",recordId,{
+          await recordCreativeArtifactAudit({actorId:user.id,projectId,projectContext,eventType:"creative.storyboard.generated",subjectType:"storyboard",subjectId:recordId,details:{
             model:result.model,inputHash:result.storyboard.inputHash,
             promptTokens:result.usage?.promptTokens??null,completionTokens:result.usage?.completionTokens??null,
             totalTokens:result.usage?.totalTokens??null,outputSchemaVersion:result.storyboard.schemaVersion,
@@ -1170,7 +1268,7 @@ export function createAppServer() {
             shotCount:result.storyboard.scenes.reduce((sum,scene)=>sum+scene.shots.length,0),
             durationSeconds:result.storyboard.durationSeconds,
             ...(artifact?{artifactRevision:artifact.revision,contentHash:artifact.contentHash}:{})
-          },projectId);
+          }});
           send(res,200,{...result,recordId,persistence:artifact
             ?{saved:true,artifactId:artifact.id,revision:artifact.revision,contentHash:artifact.contentHash,...creativeArtifactPersistence()}
             :{saved:false,reason:"project_required",...creativeArtifactPersistence()}},cors);return;
@@ -1370,6 +1468,28 @@ export function createAppServer() {
         });
         if(auditResult){send(res,auditResult.status,auditResult.body,cors);return;}
       }
+      if(path.startsWith("/api/cloud/workflow-assets")){
+        const parsedBody=["POST","PUT","PATCH"].includes(req.method)?await readJson(req,32*1024):undefined;
+        const requestBody=parsedBody&&typeof parsedBody==="object"&&!Array.isArray(parsedBody)?parsedBody:parsedBody;
+        const result=await handleNeonWorkflowAssetHttp({
+          uploads:neonStagingApprovalRuntime?.runtime?.workflowAssetUploads||null,
+          method:req.method,path,actorId:user.id,body:requestBody,
+          query:Object.fromEntries(url.searchParams.entries())
+        });
+        if(result.status<300&&result.body?.assetId){
+          const projectId=requestBody?.projectId||url.searchParams.get("projectId")||null;
+          const action=path.endsWith("/complete")?"workflow_asset.upload_completed"
+            :path.endsWith("/cancel")?"workflow_asset.upload_cancelled"
+            :path.endsWith("/download-url")?"workflow_asset.download_url_issued":"workflow_asset.upload_started";
+          audit(db,user.id,action,"asset",result.body.assetId,
+            {projectId,
+             byteSize:result.body.byteSize??requestBody?.byteSize??null,
+             mediaType:result.body.mediaType??requestBody?.mediaType??null,
+             expiresInSeconds:path.endsWith("/download-url")?(result.body.expiresInSeconds??null):null,
+             cleanupPending:result.body.cleanupPending===true},projectId);
+        }
+        send(res,result.status,result.body,cors);return;
+      }
       if(path==="/api/cloud/uploads/status"&&req.method==="GET"){
         send(res,200,{enabled:Boolean(b2MultipartUploadApi),maxBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,minimumMultipartBytes:5000000,partSize:Number(process.env.B2_MULTIPART_PART_BYTES||64*1024*1024)},cors);return;
       }
@@ -1417,7 +1537,7 @@ export function createAppServer() {
         send(res,uploadResult.status,uploadResult.body,cors);return;
       }
       if(cloudTimelineApi && (path.startsWith("/api/cloud/timelines")||path.startsWith("/api/cloud/jobs")||path.startsWith("/api/cloud/assets")||path.startsWith("/api/cloud/projects")||path.startsWith("/api/cloud/transformations")||path.startsWith("/api/cloud/workflows")||path.startsWith("/api/cloud/reviews"))){
-        const isCloudMutation=(path.startsWith("/api/cloud/reviews")&&(req.method==="POST"||req.method==="PATCH"))||(path.startsWith("/api/cloud/workflows")&&req.method==="POST")||(path.startsWith("/api/cloud/transformations")&&(req.method==="POST"||path.endsWith("/approve")&&req.method==="POST"||path.endsWith("/submit")&&req.method==="POST"))||(path.startsWith("/api/cloud/timelines")&&(req.method==="POST"||req.method==="PUT"))||(path.startsWith("/api/cloud/assets/")&&path.endsWith("/media-jobs")&&req.method==="POST")||(path==="/api/cloud/projects"&&req.method==="POST")||(path.startsWith("/api/cloud/projects/")&&(req.method==="PATCH"||req.method==="DELETE"));
+        const isCloudMutation=(path.startsWith("/api/cloud/reviews")&&(req.method==="POST"||req.method==="PATCH"))||(path.startsWith("/api/cloud/workflows")&&req.method==="POST")||(path.startsWith("/api/cloud/transformations")&&(req.method==="POST"||path.endsWith("/approve")&&req.method==="POST"||path.endsWith("/submit")&&req.method==="POST"))||(path.startsWith("/api/cloud/timelines")&&(req.method==="POST"||req.method==="PUT"))||(path.startsWith("/api/cloud/assets/")&&(path.endsWith("/media-jobs")||path.endsWith("/finishing-plan"))&&req.method==="POST")||(path==="/api/cloud/projects"&&req.method==="POST")||(path.startsWith("/api/cloud/projects/")&&(req.method==="PATCH"||req.method==="DELETE"));
         const body=isCloudMutation?await readJson(req,5*1024*1024):{};
         const cloudResult=await cloudTimelineApi.handle({
           method:req.method,path,ownerId:user.id,body,query:Object.fromEntries(url.searchParams.entries()),
@@ -1509,6 +1629,107 @@ export function createAppServer() {
           fail(res,400,error.code||"VIDEO_MODEL_ADVISOR_INPUT_INVALID",error.message||"Model recommendations could not be calculated.");return;
         }
       }
+      if(path==="/api/video-edit-route-advisor"&&req.method==="POST"){
+        if(!rateAllowed("video-edit-route-advisor:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many video edit route planning requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        try{
+          const result=planVideoEditRoutes({
+            sourceDurationSeconds:body.sourceDurationSeconds,
+            resolution:body.resolution||"720p",
+            operation:body.operation||"localized-edit",
+            referenceImageCount:body.referenceImageCount??0,
+            referenceVideoSeconds:body.referenceVideoSeconds??0,
+            includeAudio:body.includeAudio===true,
+            maxEstimatedUsd:body.maxEstimatedUsd??100
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_EDIT_ROUTE_INPUT_INVALID",error.message||"Video edit routes could not be planned.");return;
+        }
+      }
+      if(path==="/api/production-routing/policies"&&req.method==="GET"){
+        try{
+          const items=listProductionRoutingPolicies(db,{ownerId:user.id,status:url.searchParams.get("status")||null,limit:Number(url.searchParams.get("limit")||100)});
+          send(res,200,{policies:items},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_LIST_FAILED",error.message||"Routing policies could not be listed.");return;}
+      }
+      if(path==="/api/production-routing/policies"&&req.method==="POST"){
+        if(!rateAllowed("production-routing-policy-create:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many routing policy changes. Try again shortly.");return;}
+        const body=await readJson(req,32*1024);
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          const policy=createProductionRoutingPolicy(db,{...body,ownerId:user.id,actorId:user.id});
+          send(res,201,{policy},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_CREATE_FAILED",error.message||"Routing policy could not be created.");return;}
+      }
+      const productionPolicyAction=path.match(/^\/api\/production-routing\/policies\/([A-Za-z0-9._:-]{1,160})\/([A-Za-z0-9._:-]{1,160})\/(publish|retire)$/);
+      if(productionPolicyAction&&req.method==="POST"){
+        if(!rateAllowed("production-routing-policy-lifecycle:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many routing policy changes. Try again shortly.");return;}
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          const input={ownerId:user.id,actorId:user.id,policyId:productionPolicyAction[1],version:productionPolicyAction[2]};
+          const policy=productionPolicyAction[3]==="publish"?publishProductionRoutingPolicy(db,input):retireProductionRoutingPolicy(db,input);
+          send(res,200,{policy},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_LIFECYCLE_FAILED",error.message||"Routing policy lifecycle action failed.");return;}
+      }
+      if(path==="/api/production-routing/video-edit-plan"&&req.method==="POST"){
+        if(!rateAllowed("production-routing-video-plan:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many production route planning requests. Try again shortly.");return;}
+        const body=await readJson(req,128*1024);
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          const result=planVideoEditWithProductionPolicy(db,{ownerId:user.id,actorId:user.id,policyId:body.policyId,version:body.version,request:body.request||{}});
+          send(res,200,result,cors);return;
+        }catch(error){fail(res,400,error.code||"PRODUCTION_ROUTING_PLAN_FAILED",error.message||"Production routes could not be planned.");return;}
+      }
+      if(path==="/api/production-routing/decisions"&&req.method==="GET"){
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          send(res,200,{decisions:listProductionRoutingDecisions(db,{ownerId:user.id,limit:Number(url.searchParams.get("limit")||100)})},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_DECISIONS_LIST_FAILED",error.message||"Routing decisions could not be listed.");return;}
+      }
+      if(path==="/api/production-routing/events"&&req.method==="GET"){
+        try{
+          initializeProductionRoutingPolicyRegistry(db);
+          send(res,200,{events:listProductionRoutingPolicyEvents(db,{ownerId:user.id,limit:Number(url.searchParams.get("limit")||100)})},cors);return;
+        }catch(error){fail(res,400,error.code||"ROUTING_POLICY_EVENTS_LIST_FAILED",error.message||"Routing policy events could not be listed.");return;}
+      }
+      if(path==="/api/video-finishing-plan"&&req.method==="POST"){
+        if(!rateAllowed("video-finishing-plan:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many video finishing plan requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        try{
+          const result=planVideoFinishingWorkflow({
+            sourceDurationSeconds:body.sourceDurationSeconds,
+            sourceWidth:body.sourceWidth,
+            sourceHeight:body.sourceHeight,
+            sourceFrameRate:body.sourceFrameRate,
+            sourceDynamicRange:body.sourceDynamicRange,
+            steps:body.steps,
+            resolution:body.resolution,
+            targetFrameRate:body.targetFrameRate,
+            maxEstimatedUsd:body.maxEstimatedUsd??100,
+            pricingDate:body.pricingDate
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_FINISHING_PLAN_INVALID",error.message||"The finishing workflow could not be planned.");return;
+        }
+      }
+      if(path==="/api/video-edit-session-plan"&&req.method==="POST"){
+        if(!rateAllowed("video-edit-session-plan:"+user.id,12,60000)){fail(res,429,"RATE_LIMITED","Too many edit-session planning requests. Try again shortly.");return;}
+        const body=await readJson(req,128*1024);
+        try{
+          const result=planVideoEditSession({
+            sourceDurationSeconds:body.sourceDurationSeconds,
+            edits:body.edits,
+            resolution:body.resolution||"720p",
+            maxEstimatedUsd:body.maxEstimatedUsd??100,
+            pricingDate:body.pricingDate
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_EDIT_SESSION_INVALID",error.message||"The edit session could not be planned.");return;
+        }
+      }
       if(path==="/api/video-cost-estimate"&&req.method==="POST"){
         if(!rateAllowed("video-cost-estimate:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many cost estimate requests. Try again shortly.");return;}
         const body=await readJson(req,16*1024);
@@ -1560,6 +1781,17 @@ export function createAppServer() {
           ?db.prepare("SELECT id,project_id,request_hash,currency,quoted_amount_micros,budget_ceiling_micros,status,created_at,updated_at FROM video_generation_approvals WHERE owner_id=? AND project_id=? ORDER BY created_at DESC LIMIT 100").all(user.id,projectId)
           :db.prepare("SELECT id,project_id,request_hash,currency,quoted_amount_micros,budget_ceiling_micros,status,created_at,updated_at FROM video_generation_approvals WHERE owner_id=? ORDER BY created_at DESC LIMIT 100").all(user.id);
         send(res,200,{approvals:rows.map(row=>({...row,quoted_amount:row.quoted_amount_micros/1000000,budget_ceiling:row.budget_ceiling_micros/1000000}))},cors);return;
+      }
+      const neonApprovalStatusMatch=path.match(/^\/api\/neon-staging\/video-production-approvals\/([0-9a-f-]{36})$/i);
+      if(neonApprovalStatusMatch&&req.method==="GET"){
+        if(!neonStagingApprovalRuntime.enabled||typeof neonStagingApprovalRuntime.dispatch?.getApprovalStatus!=="function"){
+          fail(res,503,"NEON_STAGING_APPROVAL_STATUS_DISABLED","Neon staging approval status is not enabled.");return;
+        }
+        if(!rateAllowed("neon-approval-status:"+user.id,60,60000)){
+          fail(res,429,"RATE_LIMITED","Too many approval status requests. Try again shortly.");return;
+        }
+        const result=await neonStagingApprovalRuntime.dispatch.getApprovalStatus({approvalId:neonApprovalStatusMatch[1],ownerId:user.id});
+        send(res,result.status,result.body,cors);return;
       }
       const videoSubmitMatch=path.match(/^\/api\/video-production-approvals\/([0-9a-f-]{36})\/submit$/i);
       if(videoSubmitMatch&&req.method==="POST"){
@@ -1681,11 +1913,9 @@ export function createAppServer() {
       }
 
       if(path==="/api/projects"&&req.method==="GET"){
-        if(cloudProjectMirror){
-          const owned=await cloudProjectMirror.list({ownerId:user.id,limit:100,offset:0});
-          const shared=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,m.role AS access_role FROM projects p JOIN project_members m ON m.project_id=p.id WHERE m.member_id=? AND p.owner_id<>? AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id);
-          const durable=owned.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:"owner",settings:p.settings}));
-          send(res,200,{projects:[...durable,...shared.map(x=>({...x,settings:parseJson(x.settings_json)}))]},cors);return;
+        if(cloudProjectRepository){
+          const projects=await cloudProjectRepository.list({ownerId:user.id,limit:100,offset:0});
+          send(res,200,{projects:projects.map(p=>({id:p.id,owner_id:p.ownerId,name:p.name,description:p.description,settings_json:JSON.stringify(p.settings),revision:p.revision,created_at:p.createdAt,updated_at:p.updatedAt,access_role:p.accessRole||"owner",settings:p.settings,persistence:"supabase-postgres"}))},cors);return;
         }
         const rows=db.prepare("SELECT DISTINCT p.id,p.name,p.description,p.settings_json,p.revision,p.created_at,p.updated_at,CASE WHEN p.owner_id=? THEN 'owner' ELSE m.role END AS access_role FROM projects p LEFT JOIN project_members m ON m.project_id=p.id AND m.member_id=? WHERE (p.owner_id=? OR m.member_id=?) AND p.archived_at IS NULL ORDER BY p.updated_at DESC").all(user.id,user.id,user.id,user.id);
         send(res,200,{projects:rows.map(x=>({...x,settings:parseJson(x.settings_json)}))},cors);return;
@@ -1693,21 +1923,47 @@ export function createAppServer() {
       if(path==="/api/projects"&&req.method==="POST"){
         const body=await readJson(req);const name=String(body.name||"").trim().slice(0,160);
         if(!name){fail(res,400,"PROJECT_NAME_REQUIRED","Project name is required.");return;}
-        if(cloudProjectMirror){
-          const project=await cloudProjectMirror.create({ownerId:user.id,name,description:String(body.description||"").slice(0,4000),settings:body.settings||{}});
-          audit(db,user.id,"project.created","project",project.id,{name,durable:true});
+        const description=String(body.description||"").slice(0,4000),settings=body.settings??{};
+        if(cloudProjectRepository){
+          const project=await cloudProjectRepository.create({ownerId:user.id,name,description,settings});
+          await cloudProjectRepository.recordAudit({ownerId:user.id,projectId:project.id,eventType:"project.created",subjectType:"project",subjectId:project.id,details:{name,durable:true}});
           send(res,201,{project:{id:project.id,name:project.name,description:project.description,settings:project.settings,revision:project.revision,persistence:"supabase-postgres"}},cors);return;
         }
-        const id=randomUUID();db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json) VALUES(?,?,?,?,?)").run(id,user.id,name,String(body.description||"").slice(0,4000),json(body.settings));
-        audit(db,user.id,"project.created","project",id,{name});send(res,201,{project:{id,name,description:body.description||"",revision:1}},cors);return;
+        const id=randomUUID();db.prepare("INSERT INTO projects(id,owner_id,name,description,settings_json) VALUES(?,?,?,?,?)").run(id,user.id,name,description,json(settings));
+        audit(db,user.id,"project.created","project",id,{name});send(res,201,{project:{id,name,description,revision:1}},cors);return;
       }
       const membersMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
       if(membersMatch){
-        const projectId=membersMatch[1],access=getProjectAccess(db,user.id,projectId);
+        const projectId=membersMatch[1];
+        const durableAccess=cloudProjectRepository?await cloudProjectRepository.getAccess({ownerId:user.id,projectId}):null;
+        const access=cloudProjectRepository
+          ?durableAccess?{owner_id:durableAccess.ownerId,access_role:durableAccess.accessRole}:null
+          :getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(req.method==="GET"){
+          if(cloudProjectRepository){
+            try{const result=await cloudProjectRepository.listMembers({ownerId:user.id,projectId});send(res,200,result,cors);return;}
+            catch(error){fail(res,503,error.code||"PROJECT_MEMBERS_UNAVAILABLE",error.message||"Project membership could not be loaded.");return;}
+          }
           const members=db.prepare("SELECT u.id,u.email,m.role,m.created_at FROM project_members m JOIN users u ON u.id=m.member_id WHERE m.project_id=? ORDER BY m.created_at").all(projectId);
           send(res,200,{owner:{id:access.owner_id},members:members.map(m=>({id:m.id,email:m.email,role:m.role,createdAt:m.created_at}))},cors);return;
+        }
+        if(cloudProjectRepository){
+          if(access.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can manage membership.");return;}
+          if(req.method==="POST"&&!membersMatch[2]){
+            const body=await readJson(req),email=String(body.email||"").trim().toLowerCase(),role=String(body.role||"viewer");
+            if(!["editor","reviewer","viewer"].includes(role)){fail(res,400,"INVALID_ROLE","Choose editor, reviewer or viewer.");return;}
+            const member=await cloudProjectRepository.findAuthUserByEmail(email);
+            if(!member){fail(res,404,"USER_NOT_FOUND","This email has no registered account. Ask the person to register first.");return;}
+            if(member.id===access.owner_id){fail(res,409,"OWNER_MEMBERSHIP","The owner already has full access.");return;}
+            const result=await cloudProjectRepository.mutateMembership({actorId:user.id,projectId,memberId:member.id,role,action:"upsert"});
+            send(res,201,{member:{id:member.id,email:member.email,role,changed:result.changed}},cors);return;
+          }
+          if(req.method==="DELETE"&&membersMatch[2]){
+            const result=await cloudProjectRepository.mutateMembership({actorId:user.id,projectId,memberId:membersMatch[2],action:"remove"});
+            send(res,200,{ok:true,changed:result.changed},cors);return;
+          }
+          fail(res,405,"METHOD_NOT_ALLOWED","Unsupported project membership operation.");return;
         }
         if(access.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can manage membership.");return;}
         if(req.method==="POST"&&!membersMatch[2]){
@@ -1730,36 +1986,94 @@ export function createAppServer() {
       const projectMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)$/i);
       if(projectMatch){
         const id=projectMatch[1];
-        if(req.method==="GET"&&cloudProjectMirror)await cloudProjectMirror.get({ownerId:user.id,projectId:id});
+        if(cloudProjectRepository){
+          const access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId:id});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          const project=await cloudProjectRepository.get({ownerId:user.id,projectId:id});
+          if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(req.method==="GET"){send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:project.settings,revision:project.revision,accessRole:access.accessRole,persistence:"supabase-postgres"}},cors);return;}
+          if(req.method==="PUT"){
+            if(access.accessRole!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can change project settings.");return;}
+            const body=await readJson(req);
+            if(Number(body.revision)!==project.revision){fail(res,409,"REVISION_CONFLICT","Project changed since it was loaded. Refresh and retry.");return;}
+            const name=String(body.name??project.name).trim().slice(0,160);
+            const description=String(body.description??project.description).slice(0,4000);
+            const settings=body.settings??project.settings;
+            const updated=await cloudProjectRepository.update({ownerId:user.id,projectId:id,expectedRevision:project.revision,name,description,settings});
+            await cloudProjectRepository.recordAudit({ownerId:user.id,projectId:id,eventType:"project.updated",subjectType:"project",subjectId:id,details:{revision:updated.revision,durable:true}});
+            send(res,200,{ok:true,revision:updated.revision,persistence:"supabase-postgres"},cors);return;
+          }
+          if(req.method==="DELETE"){
+            if(access.accessRole!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can archive this project.");return;}
+            const result=await cloudProjectRepository.archive({ownerId:user.id,projectId:id,expectedRevision:project.revision});
+            await cloudProjectRepository.recordAudit({ownerId:user.id,projectId:id,eventType:"project.archived",subjectType:"project",subjectId:id,details:{durable:true,revision:result.revision}});
+            send(res,200,{ok:true,persistence:"supabase-postgres"},cors);return;
+          }
+        }
+        if(req.method==="GET"){
+          const project=getProjectAccess(db,user.id,id);if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:parseJson(project.settings_json),revision:project.revision,accessRole:project.access_role,persistence:"local"}},cors);return;
+        }
         const project=getProjectAccess(db,user.id,id);if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        if(req.method==="GET"){send(res,200,{project:{id:project.id,name:project.name,description:project.description,settings:parseJson(project.settings_json),revision:project.revision,accessRole:project.access_role,persistence:cloudProjectMirror&&project.access_role==="owner"?"supabase-postgres":"local"}},cors);return;}
         if(req.method==="PUT"){
           if(project.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can change project settings.");return;}
           const body=await readJson(req);if(Number(body.revision)!==project.revision){fail(res,409,"REVISION_CONFLICT","Project changed since it was loaded. Refresh and retry.");return;}
           const name=String(body.name||project.name).trim().slice(0,160);
           const description=String(body.description??project.description).slice(0,4000);
           const settings=body.settings??parseJson(project.settings_json);
-          if(cloudProjectMirror){
-            const updated=await cloudProjectMirror.update({ownerId:user.id,projectId:id,expectedRevision:project.revision,name,description,settings});
-            audit(db,user.id,"project.updated","project",id,{revision:updated.revision,durable:true});send(res,200,{ok:true,revision:updated.revision,persistence:"supabase-postgres"},cors);return;
-          }
-          db.prepare("UPDATE projects SET name=?,description=?,settings_json=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?")
-            .run(name,description,json(settings),now(),id,user.id);
+          db.prepare("UPDATE projects SET name=?,description=?,settings_json=?,revision=revision+1,updated_at=? WHERE id=? AND owner_id=?").run(name,description,json(settings),now(),id,user.id);
           audit(db,user.id,"project.updated","project",id,{revision:project.revision+1});send(res,200,{ok:true,revision:project.revision+1},cors);return;
         }
         if(req.method==="DELETE"){
           if(project.access_role!=="owner"){fail(res,403,"OWNER_REQUIRED","Only the project owner can archive this project.");return;}
-          if(cloudProjectMirror){
-            const result=await cloudProjectMirror.archive({ownerId:user.id,projectId:id,expectedRevision:project.revision});
-            audit(db,user.id,"project.archived","project",id,{durable:true,revision:result.revision});send(res,200,{ok:true,persistence:"supabase-postgres"},cors);return;
-          }
           db.prepare("UPDATE projects SET archived_at=?,updated_at=? WHERE id=? AND owner_id=?").run(now(),now(),id,user.id);
           audit(db,user.id,"project.archived","project",id,{});send(res,200,{ok:true},cors);return;
         }
       }
 
+      const campaignProductImportMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/campaign-product/preview$","i"));
+      if(campaignProductImportMatch&&req.method==="POST"){
+        const projectId=campaignProductImportMatch[1];
+        if(cloudProjectRepository){
+          const access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to inspect a campaign product source.");return;}
+          const body=await readJson(req,16*1024),sourceUrl=typeof body.url==="string"?body.url.trim():"";
+          if(!sourceUrl||sourceUrl.length>2048){fail(res,400,"INVALID_PRODUCT_SOURCE_URL","A product URL of at most 2048 characters is required.");return;}
+          const profile=await importProductPage(sourceUrl);
+          await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"campaign.product_source_previewed",subjectType:"project",subjectId:projectId,details:{host:new URL(profile.sourceUrl).hostname,images:profile.images.length,hasPrice:profile.price!==null,structuredData:profile.extraction==="structured_data_and_open_graph"}});
+          send(res,200,{ok:true,profile},cors);return;
+        }
+        const access=getProjectAccess(db,user.id,projectId);
+        if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to inspect a campaign product source.");return;}
+        const body=await readJson(req,16*1024),sourceUrl=typeof body.url==="string"?body.url.trim():"";
+        if(!sourceUrl||sourceUrl.length>2048){fail(res,400,"INVALID_PRODUCT_SOURCE_URL","A product URL of at most 2048 characters is required.");return;}
+        const profile=await importProductPage(sourceUrl);
+        audit(db,user.id,"campaign.product_source_previewed","project",projectId,{host:new URL(profile.sourceUrl).hostname,images:profile.images.length,hasPrice:profile.price!==null,structuredData:profile.extraction==="structured_data_and_open_graph"},projectId);
+        send(res,200,{ok:true,profile},cors);return;
+      }
+
       const researchImportMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/research/import$","i"));
       if(researchImportMatch&&req.method==="POST"){
+        if(cloudProjectRepository){
+          const projectId=researchImportMatch[1],access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to import research.");return;}
+          const body=await readJson(req,16*1024),current=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId});
+          const expected=Number(body.revision);
+          if(!Number.isInteger(expected)||expected!==current.revision){fail(res,409,"REVISION_CONFLICT","Project knowledge changed since it was loaded. Refresh before importing.");return;}
+          const extracted=await importResearchUrl(body.url),timestamp=now(),sourceId=randomUUID(),recordId=randomUUID();
+          const prior=current.document||{};
+          const source={id:sourceId,title:extracted.title,url:extracted.url,sourceType:"Web article",author:extracted.author,publishedAt:extracted.publishedAt,accessedAt:extracted.fetchedAt,summary:"Imported "+extracted.characterCount+" source characters ("+extracted.contentType+").",rights:"Imported public webpage; verify copyright and licensing before reuse.",createdAt:timestamp};
+          const record={id:recordId,title:extracted.title+" — extracted source text",content:extracted.text,tags:["imported-source","needs-review"],sourceIds:[sourceId],kind:"Source extract",status:"Needs verification",createdAt:timestamp,updatedAt:timestamp};
+          let document;
+          try{document=sanitizeCreativeWorkspaceDocument({...prior,researchSources:[...(prior.researchSources||[]),source],knowledgeRecords:[...(prior.knowledgeRecords||[]),record]});}
+          catch(error){fail(res,400,error.code||"INVALID_WORKSPACE_DOCUMENT",error.message);return;}
+          const saved=await cloudProjectRepository.saveWorkspaceDocument({ownerId:user.id,projectId,expectedRevision:expected,document});
+          await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"workspace.research_imported",subjectType:"project_workspace",subjectId:projectId,details:{sourceId,recordId,host:new URL(extracted.url).hostname,characters:extracted.text.length,revision:saved.revision}});
+          send(res,201,{ok:true,revision:saved.revision,source,record,extracted:{contentType:extracted.contentType,characterCount:extracted.characterCount}},cors);return;
+        }
         const projectId=researchImportMatch[1],access=getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to import research.");return;}
@@ -1786,6 +2100,26 @@ export function createAppServer() {
 
       const workspaceMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/workspace$","i"));
       if(workspaceMatch){
+        if(cloudProjectRepository){
+          const projectId=workspaceMatch[1],access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(req.method==="GET"){
+            const row=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId});
+            send(res,200,{document:row.document,revision:row.revision,updatedAt:row.updatedAt,persistence:"supabase-postgres"},cors);return;
+          }
+          if(req.method==="PUT"){
+            if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save creative workspace data.");return;}
+            const body=await readJson(req,3*1024*1024),current=await cloudProjectRepository.getWorkspaceDocument({ownerId:user.id,projectId});
+            const expected=Number(body.revision);
+            if(!Number.isInteger(expected)||expected!==current.revision){fail(res,409,"REVISION_CONFLICT","Creative workspace changed since it was loaded. Refresh before saving again.");return;}
+            let document;
+            try{document=sanitizeCreativeWorkspaceDocument({...current.document,...(body.document||{})});}
+            catch(error){fail(res,400,error.code||"INVALID_WORKSPACE_DOCUMENT",error.message);return;}
+            const saved=await cloudProjectRepository.saveWorkspaceDocument({ownerId:user.id,projectId,expectedRevision:expected,document});
+            await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"workspace.document_saved",subjectType:"project_workspace",subjectId:projectId,details:{revision:saved.revision}});
+            send(res,200,{ok:true,revision:saved.revision,updatedAt:saved.updatedAt,persistence:"supabase-postgres"},cors);return;
+          }
+        }
         const projectId=workspaceMatch[1],access=getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(req.method==="GET"){
@@ -1868,17 +2202,19 @@ export function createAppServer() {
       const creativeArtifactRevisionMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/creative-artifacts\/([0-9a-f-]+)\/revisions$/i);
       if(creativeArtifactRevisionMatch&&req.method==="POST"){
         const projectId=creativeArtifactRevisionMatch[1],artifactId=creativeArtifactRevisionMatch[2];
-        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save a storyboard revision.");return;}
+        if(!cloudProjectsPostgresEnabled){
+          if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save a storyboard revision.");return;}
+        }
         try{
-          await ensureCreativeArtifactWriter(projectId,user.id);
-          await ensureCreativeArtifactBackfill(projectId);
+          const projectContext=await ensureCreativeArtifactWriter(projectId,user.id);
+          await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
           const body=await readJson(req,1024*1024);
-          const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
+          const localProject=projectContext;
           const artifact=creativeArtifactsPostgres
             ?await creativeArtifactsPostgres.appendRevision({projectId,ownerId:localProject?.owner_id,projectName:localProject?.name,projectDescription:localProject?.description,artifactId,createdBy:user.id,content:body.content})
             :appendCreativeProjectArtifactRevision(db,{projectId,artifactId,createdBy:user.id,content:body.content});
-          audit(db,user.id,"creative.storyboard.revision_saved","storyboard",artifact.id,{revision:artifact.revision,parentArtifactId:artifactId,inputHash:artifact.inputHash,contentHash:artifact.contentHash},projectId);
+          await recordCreativeArtifactAudit({actorId:user.id,projectId,projectContext,eventType:"creative.storyboard.revision_saved",subjectType:"storyboard",subjectId:artifact.id,details:{revision:artifact.revision,parentArtifactId:artifactId,inputHash:artifact.inputHash,contentHash:artifact.contentHash}});
           send(res,artifact.unchanged?200:201,{artifact,unchanged:artifact.unchanged===true,persistence:creativeArtifactPersistence()},cors);return;
         }catch(error){
           const code=error.code||"CREATIVE_ARTIFACT_REVISION_FAILED";
@@ -1888,16 +2224,20 @@ export function createAppServer() {
             ["CREATIVE_ARTIFACT_TYPE_INVALID","CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH","CREATIVE_ARTIFACT_IMPORT_CONFLICT"].includes(code)?409:
             code==="CREATIVE_ARTIFACT_IMPORT_INVALID"?400:
             code==="CREATIVE_ARTIFACT_EDITOR_REQUIRED"?403:
-            code.startsWith("CREATIVE_ARTIFACT_DATABASE")||code==="CREATIVE_ARTIFACT_PERSISTENCE_FAILED"?503:500;
+            code.startsWith("CREATIVE_ARTIFACT_DATABASE")||code==="CREATIVE_ARTIFACT_PERSISTENCE_FAILED"||code==="CREATIVE_ARTIFACT_POSTGRES_REQUIRED"?503:500;
           fail(res,status,code,error.message||"Storyboard revision could not be saved.");return;
         }
       }
       const creativeArtifactMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/creative-artifacts(?:\/([0-9a-f-]+))?$/i);
       if(creativeArtifactMatch){
         const projectId=creativeArtifactMatch[1],artifactId=creativeArtifactMatch[2]||null;
-        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        if(!cloudProjectsPostgresEnabled&&!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(req.method==="GET"){
-          try{await ensureCreativeArtifactBackfill(projectId);}catch(error){
+          let projectContext=null;
+          try{
+            projectContext=await resolveCreativeArtifactProject(projectId,user.id);
+            await ensureCreativeArtifactBackfill(projectId,user.id,projectContext);
+          }catch(error){
             const code=error.code||"CREATIVE_ARTIFACT_IMPORT_FAILED";
             fail(res,code==="CREATIVE_ARTIFACT_PROJECT_NOT_FOUND"?404:["CREATIVE_ARTIFACT_IMPORT_CONFLICT","CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH"].includes(code)?409:code==="CREATIVE_ARTIFACT_IMPORT_INVALID"?400:503,code,error.message||"Creative artifact cloud backfill failed.");return;
           }
@@ -1972,6 +2312,12 @@ export function createAppServer() {
       }
 
       if(path==="/api/workflows"&&req.method==="GET"){
+        if(cloudWorkflowRepository){
+          const projects=await cloudProjectRepository.list({ownerId:user.id,limit:100});
+          const rows=await cloudWorkflowRepository.list({actorId:user.id,projectIds:projects.map(project=>project.id)});
+          send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,
+            graph:x.graph,graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at,backend:"supabase-postgres"}))},cors);return;
+        }
         const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
         send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
       }
@@ -1980,8 +2326,13 @@ export function createAppServer() {
         if(!graph||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
         const validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
-        if(body.projectId&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
+        if(body.projectId&&!cloudWorkflowRepository&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
         const id=randomUUID(),projectId=body.projectId||null,persistedGraph={...graph,id,projectId:projectId||""},graphJson=json(persistedGraph),graphHash=hash(graphJson);
+        if(cloudWorkflowRepository){
+          const saved=await cloudWorkflowRepository.create({actorId:user.id,workflowId:id,ownerId:user.id,projectId,name,graph:persistedGraph,graphHash});
+          send(res,201,{workflow:{id:saved.id,projectId:saved.project_id,name:saved.name,revision:saved.revision,
+            graphHash:saved.graph_hash,graph:saved.graph,createdAt:saved.created_at,updatedAt:saved.updated_at,backend:"supabase-postgres"}},cors);return;
+        }
         db.prepare("INSERT INTO workflows(id,owner_id,project_id,name,graph_json,graph_hash) VALUES(?,?,?,?,?,?)").run(id,user.id,projectId,name,graphJson,graphHash);
         audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
       }
@@ -2049,10 +2400,23 @@ export function createAppServer() {
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-          .get(workflowRunMatch[1],user.id,user.id,user.id);
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&(!cloudWorkflowRepository||!cloudProjectRepository||!cloudProjectsPostgresEnabled)){
+          fail(res,503,"DURABLE_WORKFLOW_PROJECT_CONTEXT_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition and project-membership repositories. No SQLite fallback was attempted.");return;
+        }
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+            .get(workflowRunMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
-        if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
+        if(cloudWorkflowRepository){
+          const access=workflow.project_id?await cloudProjectRepository.getAccess({ownerId:user.id,projectId:workflow.project_id}):{accessRole:workflow.owner_id===user.id?"owner":null};
+          if(!["owner","editor"].includes(access?.accessRole||"")){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
+        }else if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){
+          fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;
+        }
+        if(cloudWorkflowRepository&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED!=="true"){
+          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","This workflow definition is stored durably in Supabase, but execution remains disabled until Neon worker, executor and billing integration pass staging acceptance.");return;
+        }
         const graph=parseJson(workflow.graph_json),validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
         const body=await readJson(req),target=body.target||{kind:"all"},plan=planWorkflowTarget(graph,target);
@@ -2065,7 +2429,21 @@ export function createAppServer() {
         }
         const runId=randomUUID(),jobId=randomUUID();
         const snapshot={...graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
-        const snapshotJson=json(snapshot),snapshotHash=hash(snapshotJson);
+        const snapshotJson=json(snapshot),snapshotHash=hash(stableJson(snapshot));
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          if(!cloudWorkflowRepository){fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition repository. No SQLite definition was dispatched.");return;}
+          const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+          if(!durable){fail(res,503,"NEON_WORKFLOW_DISPATCH_UNAVAILABLE","The durable workflow application boundary is not configured. No workflow was queued.");return;}
+          const executionOrder=new Set(plan.executionOrder);
+          const checkpointOrder=[...plan.executionOrder,...plan.includedNodeIds.filter(nodeId=>!executionOrder.has(nodeId))];
+          const initialNodes=checkpointOrder.map(nodeId=>{
+            const node=graph.nodes.find(item=>item.id===nodeId),reused=plan.reusedNodeIds.includes(nodeId);
+            return {nodeId,status:reused?"skipped":"pending",...(reused?{output:{lockedOutputIds:node?.lockedOutputIds||[]}}:{})};
+          });
+          const result=await durable.create({runId,workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id,
+            revision:workflow.revision,snapshotHash,snapshot,nodes:initialNodes});
+          send(res,result.status,result.body,cors);return;
+        }
         db.prepare("INSERT INTO workflow_runs(id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id) VALUES(?,?,?,?,?,?,?,'queued',?)")
           .run(runId,workflow.id,user.id,workflow.project_id,workflow.revision,snapshotHash,snapshotJson,jobId);
         for(const nodeId of plan.includedNodeIds){
@@ -2081,17 +2459,80 @@ export function createAppServer() {
       }
       const workflowRunsMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/runs$/i);
       if(workflowRunsMatch&&req.method==="GET"){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-          .get(workflowRunsMatch[1],user.id,user.id,user.id);
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&(!cloudWorkflowRepository||!cloudProjectRepository||!cloudProjectsPostgresEnabled)){
+          fail(res,503,"DURABLE_WORKFLOW_PROJECT_CONTEXT_REQUIRED","Neon workflow history requires the verified Supabase workflow-definition and project-membership repositories. No SQLite fallback was attempted.");return;
+        }
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunsMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+            .get(workflowRunsMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          const result=await listNeonWorkflowRuns({
+            durable:neonStagingApprovalRuntime.dispatch?.workflowExecutions,
+            workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id
+          });
+          send(res,result.status,result.body,cors);return;
+        }
         const runs=db.prepare("SELECT id,workflow_id,workflow_revision,snapshot_hash,status,job_id,error_json,created_at,updated_at,completed_at FROM workflow_runs WHERE workflow_id=? ORDER BY created_at DESC LIMIT 50").all(workflow.id);
-        send(res,200,{runs:runs.map(run=>({...run,error:parseJson(run.error_json,null)}))},cors);return;
+        const responseRuns=runs.map(run=>({...run,error:parseJson(run.error_json,null)}));
+        send(res,200,{runs:responseRuns},cors);return;
       }
-      const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve))?$/i);
+      const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve|cancel))?$/i);
       if(workflowRunDetail){
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          if(!cloudProjectRepository||!cloudProjectsPostgresEnabled){
+            fail(res,503,"DURABLE_WORKFLOW_PROJECT_CONTEXT_REQUIRED","Neon workflow history and approvals require the verified Supabase project-membership repository. No SQLite fallback was attempted.");return;
+          }
+          const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+          if(!durable){
+            fail(res,503,"NEON_WORKFLOW_API_UNAVAILABLE","The durable Neon workflow application boundary is unavailable. No SQLite fallback was attempted.");return;
+          }
+          if(req.method==="GET"&&!workflowRunDetail[2]){
+            const result=await getNeonWorkflowRun({durable,runId:workflowRunDetail[1],actorId:user.id});
+            send(res,result.status,result.body,cors);return;
+          }
+          if(req.method==="POST"&&workflowRunDetail[2]==="approve"){
+            if(!rateAllowed("neon-workflow-approve:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many workflow approval requests. Try again shortly.");return;}
+            const approvalBody=await readJson(req,32*1024);
+            const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||hash("workflow-approval:"+workflowRunDetail[1]+":"+user.id));
+            const result=await approveNeonWorkflowRun({durable,runId:workflowRunDetail[1],actorId:user.id,approvalKey});
+            send(res,result.status,result.body,cors);return;
+          }
+          if(req.method==="POST"&&workflowRunDetail[2]==="cancel"){
+            if(!rateAllowed("neon-workflow-cancel:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many workflow cancellation requests. Try again shortly.");return;}
+            const cancellationBody=await readJson(req,32*1024);
+            const cancellationKey=String(req.headers["idempotency-key"]||cancellationBody.idempotencyKey||hash("workflow-cancel:"+workflowRunDetail[1]+":"+user.id));
+            const result=await cancelNeonWorkflowRun({durable,runId:workflowRunDetail[1],actorId:user.id,cancellationKey});
+            send(res,result.status,result.body,cors);return;
+          }
+          fail(res,405,"WORKFLOW_RUN_METHOD_NOT_ALLOWED","This durable workflow run endpoint does not support the requested method.");return;
+        }
+        if(req.method==="POST"&&workflowRunDetail[2]==="cancel"){
+          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","Durable workflow cancellation is not enabled. No local SQLite fallback was attempted.");return;
+        }
         const run=db.prepare("SELECT * FROM workflow_runs WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
           .get(workflowRunDetail[1],user.id,user.id,user.id);
-        if(!run){fail(res,404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");return;}
+        if(!run){
+          if(req.method==="GET"&&!workflowRunDetail[2]&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+            const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+            if(durable){
+              const result=await durable.get({runId:workflowRunDetail[1],actorId:user.id});
+              if(result.status===200){
+                const execution=result.body,record=execution.run,snapshot=record.snapshot||{};
+                send(res,200,{run:{id:record.id,workflowId:record.workflowId,revision:record.revision,status:record.status,
+                  snapshotHash:record.snapshotHash,target:snapshot.runPlan?.target||{kind:"all"},
+                  executionOrder:snapshot.runPlan?.executionOrder||[],error:record.error||null,
+                  createdAt:record.createdAt,updatedAt:record.updatedAt,completedAt:record.completedAt},
+                  nodes:execution.nodes.map(node=>({node_id:node.nodeId,node_index:node.nodeIndex,status:node.status,
+                    attempt:node.attempt,input:node.input||{},output:node.output??null,error:node.error??null,
+                    started_at:node.startedAt,completed_at:node.completedAt}))},cors);return;
+              }
+              if(result.status!==404){send(res,result.status,result.body,cors);return;}
+            }
+          }
+          fail(res,404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");return;
+        }
         const access=run.project_id?getProjectAccess(db,user.id,run.project_id):{access_role:run.owner_id===user.id?"owner":null};
         if(req.method==="GET"&&!workflowRunDetail[2]){
           const nodes=db.prepare("SELECT node_id,status,attempt,input_json,output_json,error_json,started_at,completed_at FROM workflow_node_runs WHERE run_id=? ORDER BY rowid").all(run.id);
@@ -2100,6 +2541,27 @@ export function createAppServer() {
         }
         if(req.method==="POST"&&workflowRunDetail[2]==="approve"){
           if(!["owner","editor","reviewer"].includes(access?.access_role||"")){fail(res,403,"REVIEWER_REQUIRED","Reviewer permission is required to approve this step.");return;}
+          const durableApplication=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?neonStagingApprovalRuntime.dispatch?.workflowExecutions:null;
+          const durableRepository=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?neonStagingApprovalRuntime.runtime?.workflowExecutions:null;
+          if(durableApplication&&durableRepository){
+            let durableExecution=null;
+            try{durableExecution=await durableRepository.get({runId:run.id,ownerId:run.owner_id});}
+            catch{fail(res,503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");return;}
+            if(durableExecution){
+              const waitingNode=durableExecution.nodes.find(node=>node.status==="awaiting_approval");
+              if(!waitingNode){fail(res,409,"APPROVAL_NODE_NOT_FOUND","The durable workflow has no pending approval checkpoint.");return;}
+              const graph=durableExecution.run.snapshot||{};
+              const node=graph.nodes?.find(item=>item.id===waitingNode.nodeId);
+              if(node?.kind==="video.generate"){
+                fail(res,503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");return;
+              }
+              const approvalBody=await readJson(req,32*1024);
+              const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||hash("workflow-approval:"+run.id+":"+waitingNode.nodeId+":"+user.id));
+              const result=await durableApplication.approve({runId:run.id,actorId:user.id,ownerId:run.owner_id,
+                projectId:run.project_id,nodeId:waitingNode.nodeId,approvalKey});
+              send(res,result.status,result.body,cors);return;
+            }
+          }
           if(run.status!=="awaiting_approval"){fail(res,409,"APPROVAL_NOT_PENDING","This workflow is not waiting for approval.");return;}
           const waiting=db.prepare("SELECT * FROM workflow_node_runs WHERE run_id=? AND status='awaiting_approval' ORDER BY rowid LIMIT 1").get(run.id);
           if(!waiting){fail(res,409,"APPROVAL_NODE_NOT_FOUND","No approval node is waiting.");return;}
@@ -2162,19 +2624,27 @@ export function createAppServer() {
       }
       const workflowMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)$/i);
       if(workflowMatch){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))").get(workflowMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))").get(workflowMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         if(req.method==="GET"){
-          send(res,200,{workflow:{id:workflow.id,projectId:workflow.project_id,name:workflow.name,revision:workflow.revision,graph:parseJson(workflow.graph_json),graphHash:workflow.graph_hash,createdAt:workflow.created_at,updatedAt:workflow.updated_at}},cors);return;
+          send(res,200,{workflow:{id:workflow.id,projectId:workflow.project_id,name:workflow.name,revision:workflow.revision,
+            graph:workflow.graph||parseJson(workflow.graph_json),graphHash:workflow.graph_hash,createdAt:workflow.created_at,
+            updatedAt:workflow.updated_at,...(cloudWorkflowRepository?{backend:"supabase-postgres"}:{})}},cors);return;
         }
         if(req.method==="PUT"){
-          if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to change this workflow.");return;}
+          if(!cloudWorkflowRepository&&(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id)){fail(res,403,"EDITOR_REQUIRED","Editor access is required to change this workflow.");return;}
           const body=await readJson(req);
           if(Number(body.revision)!==workflow.revision){fail(res,409,"REVISION_CONFLICT","Workflow changed since it was loaded. Refresh and retry.");return;}
           if(!body.graph||!Array.isArray(body.graph.nodes)||!Array.isArray(body.graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
           const validation=validateWorkflowGraph(body.graph);
           if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
           const graphJson=json(body.graph),graphHash=hash(graphJson),name=String(body.name||workflow.name).trim().slice(0,160);
+          if(cloudWorkflowRepository){
+            const updated=await cloudWorkflowRepository.update({actorId:user.id,workflowId:workflow.id,expectedRevision:workflow.revision,name,graph:body.graph});
+            send(res,200,{ok:true,revision:updated.revision,graphHash:updated.graph_hash,backend:"supabase-postgres"},cors);return;
+          }
           const changed=db.prepare("UPDATE workflows SET name=?,graph_json=?,graph_hash=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?")
             .run(name,graphJson,graphHash,now(),workflow.id,workflow.revision);
           if(changed.changes!==1){fail(res,409,"REVISION_CONFLICT","Workflow changed while saving. Refresh and retry.");return;}
@@ -2542,6 +3012,6 @@ if (process.env.NODE_ENV!=="test") {
   const server=createAppServer();
   server.listen(PORT,HOST,()=>process.stdout.write(`Executive Visuals API listening on http://${HOST}:${PORT}\n`));
   let shuttingDown=false;
-  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}if(embeddedNeonStagingWorker){try{await embeddedNeonStagingWorker.stop();}catch(error){process.stderr.write("Embedded Neon staging worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
+  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}if(embeddedNeonStagingWorker){try{await embeddedNeonStagingWorker.stop();}catch(error){process.stderr.write("Embedded Neon staging worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingReadinessProbe.close();}catch(error){process.stderr.write("Neon staging probe shutdown failed: "+String(error?.message||error)+"\\n");}try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
   process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
 }

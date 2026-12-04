@@ -177,3 +177,18 @@ test("validates project inputs before creating a cloud record",async()=>{
  await assert.rejects(()=>mirror.create({ownerId:owner,name:" "}),error=>error.code==="PROJECT_NAME_REQUIRED");
  assert.equal(cloud.rows.size,0);
 });
+
+test("includes shared durable projects without hydrating them into the local owner mirror",async()=>{
+ const sharedId="523e4567-e89b-42d3-a456-426614174000";
+ const db=database(),cloud=cloudRepo([row(id),row(sharedId,{ownerId:other,name:"Shared campaign"})]);
+ const originalList=cloud.list.bind(cloud);
+ cloud.list=async({ownerId})=>[
+  ...(await originalList({ownerId})),
+  {...cloud.rows.get(sharedId),accessRole:"editor"}
+ ];
+ const mirror=createCloudProjectMirror({db,repository:cloud});
+ const result=await mirror.list({ownerId:owner});
+ assert.deepEqual(result.map(x=>x.id).sort(),[id,sharedId].sort());
+ assert.equal(result.find(x=>x.id===sharedId).ownerId,other);
+ assert.equal(db.rows.has(sharedId),false);
+});

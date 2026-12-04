@@ -3,43 +3,67 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../../src/platform/timeline-workspace.ts", import.meta.url), "utf8");
+const handoff = await readFile(new URL("../../src/core/campaign-production-handoff.ts", import.meta.url), "utf8");
+const planner = await readFile(new URL("../../src/core/campaign-variant-planner.ts", import.meta.url), "utf8");
+const preflight = await readFile(new URL("../../src/core/campaign-delivery-preflight.ts", import.meta.url), "utf8");
 
-test("timeline workspace exposes the campaign format compiler action", () => {
-  assert.ok(source.includes('import { compileCampaignFormatVariants } from "../core/campaign-format-compiler";'));
-  assert.ok(source.includes('data-tl-action="compile-campaign-formats"'));
-  assert.ok(source.includes('if(type==="compile-campaign-formats")'));
+test("timeline workspace exposes the reviewed, resumable campaign production handoff", () => {
+  assert.ok(source.includes('import { compileCampaignProductionSet, markCampaignProductionVariantCreated, readCampaignProductionSet }'));
+  assert.ok(source.includes('data-tl-action="create-campaign-production-set"'));
+  assert.ok(source.includes('if(type==="create-campaign-production-set")'));
+  assert.ok(source.includes("async function createCampaignProductionSet()"));
+  assert.ok(source.includes("compileCampaignProductionSet(structuredClone(currentTimeline)"));
+  assert.ok(source.includes("markCampaignProductionVariantCreated"));
+  assert.ok(source.includes("readCampaignProductionSet"));
 });
 
-test("campaign format action persists independent variants in both local and cloud workspaces", () => {
-  const start = source.indexOf("async function createCampaignFormatSet()");
+test("campaign handoff persists local and cloud timelines and can resume partial saves", () => {
+  const start = source.indexOf("async function createCampaignProductionSet()");
   const end = source.indexOf("function creativeTraceabilityPanel()", start);
   const action = source.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.ok(action.includes("compileCampaignFormatVariants({sourceTimeline"));
   assert.ok(action.includes('"/api/cloud/timelines"'));
   assert.ok(action.includes('"/api/timelines"'));
   assert.ok(action.includes("state.cloudTimelines=[result.timeline"));
   assert.ok(action.includes("state.timelines=[result.timeline"));
-  assert.ok(action.includes("const currentTimeline=state.timeline"));
-  assert.ok(action.includes("structuredClone(currentTimeline)"));
+  assert.ok(action.includes("You can resume the handoff without recreating timelines already recorded."));
 });
 
-test("campaign delivery clearly keeps reframe review and export approval with the editor", () => {
-  assert.ok(source.includes("Each requires manual reframing and review before export"));
-  assert.ok(source.includes("no automatic crop or render was performed"));
-  assert.ok(source.includes("The original timeline remains unchanged."));
+test("handoff requires a persisted human review and groups compatible channel formats", () => {
+  assert.ok(handoff.includes("readCampaignVariantPlan(metadata)"));
+  assert.ok(handoff.includes('metadata.campaignVariantReview.status!=="reviewed"'));
+  assert.ok(handoff.includes("new Map<CampaignFormatId"));
+  assert.ok(handoff.includes("sourceFingerprint"));
+  assert.ok(handoff.includes('status:"pending"'));
+  assert.ok(handoff.includes("channels:channels.map(item=>item.channelId)"));
+});
+
+test("production timelines retain channel copy, evidence, disclosures and pending export review", () => {
+  assert.ok(handoff.includes("campaignChannelProduction"));
+  assert.ok(handoff.includes("requiredDisclosures"));
+  assert.ok(handoff.includes("prohibitedClaimsToCheck"));
+  assert.ok(handoff.includes("evidenceNote"));
+  assert.ok(handoff.includes('review:{required:true,status:"pending"}'));
+  assert.ok(handoff.includes("renderReady:false"));
+});
+
+test("stale source fingerprints and duplicate completion are guarded", () => {
+  assert.ok(handoff.includes("source timeline changed after the production handoff was prepared"));
+  assert.ok(handoff.includes('existing.status==="complete"'));
+  assert.ok(handoff.includes("This production timeline has already been recorded."));
+});
+
+test("campaign delivery still requires framing approval before render", () => {
   assert.ok(source.includes("function campaignDeliveryPanel()"));
   assert.ok(source.includes("CAMPAIGN FORMAT REVIEW"));
-  assert.ok(source.includes("Export ready:"));
+  assert.ok(source.includes('data-tl-action="approve-campaign-framing"'));
+  assert.ok(preflight.includes("campaign_variants_review_pending"));
+  assert.ok(preflight.includes("canApprove"));
 });
 
-test("campaign delivery preflight gates framing approval and persists an undoable review decision", () => {
-  assert.ok(source.includes('import { assessCampaignDeliveryPreflight } from "../core/campaign-delivery-preflight";'));
-  assert.ok(source.includes("assessCampaignDeliveryPreflight(state.timeline)"));
-  assert.ok(source.includes('data-tl-action="approve-campaign-framing"'));
-  assert.ok(source.includes('if(type==="approve-campaign-framing")'));
-  assert.ok(source.includes('commitUndo("Approve campaign framing")'));
-  assert.ok(source.includes('status:"approved",approvedAt:new Date().toISOString()'));
-  assert.ok(source.includes('renderReady:false,status:"ready_to_render"'));
-  assert.ok(source.includes("Framing approval saved."));
+test("campaign variant planner keeps brand disclosure and prohibited-claim reminders on every channel", () => {
+  assert.ok(planner.includes("requiredDisclosures"));
+  assert.ok(planner.includes("prohibitedClaimsToCheck"));
+  assert.ok(planner.includes("humanReviewRequired"));
+  assert.ok(source.includes("nothing is published or generated by a model"));
 });

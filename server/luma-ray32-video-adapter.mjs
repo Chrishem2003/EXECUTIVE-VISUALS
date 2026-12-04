@@ -52,8 +52,10 @@ function validateInput(input) {
   if (aspectRatio !== undefined && !allowedRatios.has(aspectRatio)) throw fail("Ray 3.2 aspect ratio is unsupported.", "LUMA_VIDEO_INPUT_INVALID");
 
   if (operation !== "generate") {
+    const hasEditKeyframes = input.editKeyframes !== undefined || input.editKeyframeIndexes !== undefined;
     if (input.hdr === true || input.exrExport === true || input.loop === true || input.keyframes !== undefined ||
-        input.keyframeIndexes !== undefined || input.startFrame !== undefined || input.endFrame !== undefined) {
+        input.keyframeIndexes !== undefined || input.startFrame !== undefined || input.endFrame !== undefined ||
+        (hasEditKeyframes && operation !== "edit")) {
       throw fail("Generation-only controls cannot be combined with edit, reframe or extend operations.", "LUMA_VIDEO_INPUT_INVALID");
     }
     if (operation === "edit" || operation === "reframe") {
@@ -93,7 +95,33 @@ function validateInput(input) {
         if (!["adhere_1", "adhere_2", "adhere_3", "flex_1", "flex_2", "flex_3", "reimagine_1", "reimagine_2", "reimagine_3"].includes(strength)) {
           throw fail("Luma editStrength is not a supported Ray 3.2 strength.", "LUMA_VIDEO_INPUT_INVALID");
         }
-        payload.video.edit = { strength };
+        const hasEditFrames = input.editKeyframes !== undefined || input.editKeyframeIndexes !== undefined;
+        if (hasEditFrames) {
+          if (!Array.isArray(input.editKeyframes) || input.editKeyframes.length < 1 || input.editKeyframes.length > 64 ||
+              !Array.isArray(input.editKeyframeIndexes) || input.editKeyframeIndexes.length !== input.editKeyframes.length) {
+            throw fail("Ray 3.2 edit keyframes require 1–64 images and an equal number of source-frame indexes.", "LUMA_VIDEO_INPUT_INVALID");
+          }
+          const indexes = new Set();
+          const sourceFrameCount = input.sourceFrameCount;
+          if (sourceFrameCount !== undefined && (!Number.isSafeInteger(sourceFrameCount) || sourceFrameCount < 1)) {
+            throw fail("Ray 3.2 edit source frame count must be a verified positive integer.", "LUMA_VIDEO_INPUT_INVALID");
+          }
+          const keyframes = input.editKeyframes.map((frame, index) => safeImageRef(frame, "edit keyframe " + (index + 1)));
+          const keyframeIndexes = input.editKeyframeIndexes.map(value => {
+            if (!Number.isSafeInteger(value) || value < 0 || indexes.has(value) ||
+                (sourceFrameCount !== undefined && value >= sourceFrameCount)) {
+              throw fail("Ray 3.2 edit keyframe indexes must be unique, non-negative source-frame positions within the verified source video.", "LUMA_VIDEO_INPUT_INVALID");
+            }
+            indexes.add(value);
+            return value;
+          });
+          payload.video.edit = { strength, keyframes, keyframe_indexes: keyframeIndexes };
+        } else {
+          if (input.editKeyframes !== undefined || input.editKeyframeIndexes !== undefined) {
+            throw fail("Ray 3.2 edit keyframe images and indexes must be supplied together.", "LUMA_VIDEO_INPUT_INVALID");
+          }
+          payload.video.edit = { strength };
+        }
       } else {
         if (aspectRatio === undefined) throw fail("Luma video reframe requires a target aspectRatio.", "LUMA_VIDEO_INPUT_INVALID");
         payload.aspect_ratio = aspectRatio;

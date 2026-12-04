@@ -21,6 +21,25 @@ function validateApproval(input){
   if(!shot||typeof shot!=="object"||Array.isArray(shot)||typeof shot.provider!=="string"||!shot.provider.trim()||typeof shot.model!=="string"||!shot.model.trim()||!Number.isSafeInteger(shot.estimatedCostMicros)||shot.estimatedCostMicros<1)throw new Error("Neon approval shot "+index+" is missing its provider, model or verified price.");
   const approvedMax=shot.approvedMaxAmountMicros===undefined?shot.estimatedCostMicros:shot.approvedMaxAmountMicros;
   if(!Number.isSafeInteger(approvedMax)||approvedMax<shot.estimatedCostMicros)throw new Error("Neon approval shot "+index+" has an invalid approved spending ceiling.");
+  const governedProviders=new Set(["replicate","google-veo","heygen","elevenlabs"]);
+  if(governedProviders.has(shot.provider)){
+   const policy=shot.commercialPolicySnapshot;
+   if(!policy||typeof policy!=="object"||Array.isArray(policy)||
+      policy.provider!==shot.provider||policy.model!==shot.model||
+      typeof policy.operation!=="string"||!policy.operation.trim()||
+      typeof policy.policyVersion!=="string"||!policy.policyVersion.trim()||
+      typeof policy.pricingVersion!=="string"||!policy.pricingVersion.trim()||
+      typeof policy.sourceUrl!=="string"||!policy.sourceUrl.startsWith("https://")||
+      !Number.isFinite(policy.targetGrossMargin)||policy.targetGrossMargin<0||policy.targetGrossMargin>0.9||
+      !Number.isFinite(policy.paymentFeeRate)||policy.paymentFeeRate<0||policy.paymentFeeRate>0.2||policy.targetGrossMargin+policy.paymentFeeRate>=0.95||
+      !Number.isFinite(policy.paymentFeeFixedUsd)||policy.paymentFeeFixedUsd<0||
+      !Number.isFinite(policy.operatingCostUsd)||policy.operatingCostUsd<0||
+      !Number.isFinite(policy.minimumMarkup)||policy.minimumMarkup<0||policy.minimumMarkup>10||
+      !Number.isSafeInteger(policy.creditsPerUsd)||policy.creditsPerUsd<1||policy.creditsPerUsd>1000000||
+      Buffer.byteLength(JSON.stringify(policy),"utf8")>8192){
+    throw new Error("Neon approval shot "+index+" requires a complete, bounded immutable commercial policy and rate-card snapshot.");
+   }
+  }
   return shot;
  });
  if(shots.reduce((sum,shot)=>sum+shot.estimatedCostMicros,0)!==input.quotedAmountMicros)throw new Error("Neon approval shot prices do not sum to the approved quote.");
@@ -41,8 +60,10 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
 
  function approvalRow(row){
   if(!row)return null;
+  const snapshot=typeof row.snapshot_json==="string"?JSON.parse(row.snapshot_json):row.snapshot_json;
   return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,requestHash:row.request_hash,
-   snapshotJson:row.snapshot_json,currency:row.currency,quotedAmountMicros:Number(row.quoted_amount_micros),
+   snapshotJson:snapshot,shots:Array.isArray(snapshot?.shots)?snapshot.shots:[],
+   currency:row.currency,quotedAmountMicros:Number(row.quoted_amount_micros),
    budgetCeilingMicros:Number(row.budget_ceiling_micros),status:row.status};
  }
  const approvals=Object.freeze({
@@ -62,12 +83,40 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
    async get(id,{ownerId,projectId}={}){
     if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Neon approval lookup requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
     const result=await pool.query("select * from executive_visuals.get_video_generation_approval_v1($1::uuid,$2::uuid,$3::uuid)",[id,ownerId,projectId]);
-    return approvalRow(result.rows?.[0]||null);
+    const approval=approvalRow(result.rows?.[0]||null);
+    if(!approval)return null;
+    const detail=await pool.query("select * from executive_visuals.get_video_generation_approval_for_enqueue_v1($1::uuid,$2::uuid)",[id,ownerId]);
+    const rawShots=detail.rows?.[0]?.shots;
+    const shotRows=typeof rawShots==="string"?JSON.parse(rawShots):rawShots;
+    if(!Array.isArray(shotRows)||shotRows.length!==approval.shots.length)throw fail("Neon approval shot receipt ledger is incomplete.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
+    const shots=approval.shots.map((shot,index)=>{
+     const row=shotRows[index];
+     const outputAssetIds=typeof row?.output_asset_ids==="string"?JSON.parse(row.output_asset_ids):row?.output_asset_ids;
+     const actualAmountMicros=row?.actual_amount_micros===null?null:Number(row?.actual_amount_micros);
+     const actualCredits=row?.actual_credits===null?null:Number(row?.actual_credits);
+     const currency=row?.currency||null;
+     const validStatuses=new Set(["queued","processing","succeeded","partial","failed","cancelled","blocked","needs_input"]);
+     if(!row||Number(row.shot_index)!==index||row.approval_id!==id||row.owner_id!==ownerId||row.project_id!==projectId||
+        row.provider!==shot.provider||row.model!==shot.model||row.request_hash!==digest({approvalId:id,shotIndex:index,shot})||
+        !validStatuses.has(row.status)||!Array.isArray(outputAssetIds)||outputAssetIds.some(assetId=>typeof assetId!=="string"||!UUID.test(assetId))||
+        (row.job_id!==null&&!UUID.test(String(row.job_id||"")))||
+        actualAmountMicros!==null&&!Number.isSafeInteger(actualAmountMicros)||actualCredits!==null&&!Number.isSafeInteger(actualCredits)||
+        currency!==null&&!/^[A-Z]{3}$/.test(currency)||
+        (row.error_json!==null&&(!row.error_json||typeof row.error_json!=="object"||Array.isArray(row.error_json)))){
+      throw fail("Neon approval shot receipt does not match its immutable owner/project-scoped snapshot.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
+     }
+     return Object.freeze({...shot,shotIndex:index,jobId:row.job_id,status:row.status,
+      storyboardShotId:row.storyboard_shot_id||null,providerTaskId:row.provider_task_id||null,
+      outputAssetIds:Object.freeze([...outputAssetIds]),
+      actualAmountMicros,actualCredits,currency,costEvidenceReference:row.cost_evidence_reference||null,
+      error:row.error_json||null,startedAt:row.started_at||null,completedAt:row.completed_at||null});
+    });
+    return Object.freeze({...approval,shots:Object.freeze(shots)});
    },
    async checkReadiness(){
-    const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready");
+    const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready,to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)') is not null as approval_read_rpc_ready,case when to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)') is null then false else has_function_privilege(current_user,to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)'),'EXECUTE') end as approval_read_allowed,to_regprocedure('executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)') is not null as approval_shot_read_rpc_ready,case when to_regprocedure('executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)') is null then false else has_function_privilege(current_user,to_regprocedure('executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)'),'EXECUTE') end as approval_shot_read_allowed,exists(select 1 from pg_catalog.pg_attribute where attrelid=to_regclass('executive_visuals.video_generation_approval_shots') and attname='status' and not attisdropped) and exists(select 1 from pg_catalog.pg_attribute where attrelid=to_regclass('executive_visuals.video_generation_approval_shots') and attname='output_asset_ids' and not attisdropped) and exists(select 1 from pg_catalog.pg_attribute where attrelid=to_regclass('executive_visuals.video_generation_approval_shots') and attname='storyboard_shot_id' and not attisdropped) as shot_lifecycle_ready");
     const row=result.rows?.[0];
-    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true});
+    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true&&row?.approval_read_rpc_ready===true&&row?.approval_read_allowed===true&&row?.approval_shot_read_rpc_ready===true&&row?.approval_shot_read_allowed===true&&row?.shot_lifecycle_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true,approvalReadRpcReady:row?.approval_read_rpc_ready===true,approvalReadAllowed:row?.approval_read_allowed===true,approvalShotReadRpcReady:row?.approval_shot_read_rpc_ready===true,approvalShotReadAllowed:row?.approval_shot_read_allowed===true,shotLifecycleReady:row?.shot_lifecycle_ready===true});
    },
    async enqueue(id,ownerId){
     if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||"")))throw fail("Neon approval enqueue requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
@@ -82,6 +131,11 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
      const shot=snapshot.shots[Number(row.shot_index)];
      if(!shot||shot.provider!==row.provider||shot.model!==row.model||shot.estimatedCostMicros!==Number(row.estimated_cost_micros)||!HASH.test(row.request_hash)){
       throw fail("Neon shot ledger does not match the immutable approval.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
+     }
+     if(["replicate","google-veo","heygen","elevenlabs"].includes(shot.provider) &&
+        (!Number.isSafeInteger(quoteCustomerCredits.creditsPerUsd) ||
+         shot.commercialPolicySnapshot?.creditsPerUsd!==quoteCustomerCredits.creditsPerUsd)){
+      throw fail("Commercial policy credit conversion does not match the server-side reservation policy.","VIDEO_COMMERCIAL_CREDIT_POLICY_MISMATCH");
      }
      const approvedMaxAmountMicros=Number.isSafeInteger(shot.approvedMaxAmountMicros)?shot.approvedMaxAmountMicros:Number(row.estimated_cost_micros);
      if(approvedMaxAmountMicros<Number(row.estimated_cost_micros)||approvedMaxAmountMicros>Number(approvalRecord.budget_ceiling_micros)){
@@ -98,7 +152,8 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
      }else if(!UUID.test(String(row.budget_approval_id||""))){
       throw fail("Persisted per-shot budget approval is invalid.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
      }
-     reservations.push({shotIndex:Number(row.shot_index),requestHash:row.request_hash,reservedCredits});
+     reservations.push({shotIndex:Number(row.shot_index),requestHash:row.request_hash,reservedCredits,
+      ...(shot.commercialPolicySnapshot?{commercialPolicySnapshot:shot.commercialPolicySnapshot}:{})});
     }
     const result=await pool.query(
      "select executive_visuals.enqueue_approved_video_generation_v1($1::uuid,$2::uuid,$3::jsonb,$4::integer) as receipts",

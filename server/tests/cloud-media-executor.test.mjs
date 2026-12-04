@@ -152,7 +152,7 @@ test("cloud media probe uses the leased owner and cleans up its materialized sou
   await writeFile(source, "fixture");
   const ffprobe = await executable(directory, "ffprobe", String.raw`printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":640,"height":360}],"format":{"duration":"1.25"}}'`);
   process.env.FFPROBE_PATH = ffprobe;
-  const ffmpeg = await executable(directory, "ffmpeg", String.raw`if [ "$1" = "-version" ]; then exit 0; fi; printf "%s\n" "[Parsed_showinfo] n: 1 pts_time: 0.500" "[Parsed_showinfo] n: 2 pts_time: 1.000" "[freezedetect] freeze_start: 0.500" "[freezedetect] freeze_end: 1.000 | freeze_duration: 0.500" >&2`);
+  const ffmpeg = await executable(directory, "ffmpeg", String.raw`if [ "$1" = "-version" ]; then exit 0; fi; case "$*" in *signalstats*) printf "%s\n" "frame: 1 pts: 1 pts_time: 0.250" "lavfi.signalstats.YAVG=80" "lavfi.signalstats.SATAVG=60" "lavfi.signalstats.UAVG=110" "lavfi.signalstats.VAVG=130" "lavfi.signalstats.YMIN=10" "lavfi.signalstats.YMAX=180" "frame: 2 pts: 2 pts_time: 0.750" "lavfi.signalstats.YAVG=82" "lavfi.signalstats.SATAVG=62" "lavfi.signalstats.UAVG=111" "lavfi.signalstats.VAVG=129" "lavfi.signalstats.YMIN=12" "lavfi.signalstats.YMAX=182" >&2 ;; *) printf "%s\n" "[Parsed_showinfo] n: 1 pts_time: 0.500" "[Parsed_showinfo] n: 2 pts_time: 1.000" "[freezedetect] freeze_start: 0.500" "[freezedetect] freeze_end: 1.000 | freeze_duration: 0.500" >&2 ;; esac`);
   process.env.FFMPEG_PATH = ffmpeg;
   let materializedArgs, cleaned = false;
   try {
@@ -179,6 +179,8 @@ test("cloud media probe uses the leased owner and cleans up its materialized sou
     assert.deepEqual(result.metadata.signalAnalysis.sceneChanges,[0.5,1]);
     assert.deepEqual(result.metadata.signalAnalysis.freezes,[{startSeconds:0.5,endSeconds:1,durationSeconds:0.5}]);
     assert.equal(result.metadata.qualityReport.schemaVersion,2);
+    assert.equal(result.metadata.signalAnalysis.temporalLumaSamples.length,2);
+    assert.equal(result.metadata.qualityReport.signalAnalysis.sceneIntelligence.visualContinuity.signatureCount,2);
     assert.equal(result.metadata.qualityReport.status,"review","sub-HD cloud video should be flagged for delivery review");
     assert.ok(result.metadata.qualityReport.findings.some(item=>item.code==="BELOW_HD"));
     assert.equal(result.sourceAssetId, "asset-1");
