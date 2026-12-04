@@ -37,3 +37,11 @@ The `video_generation_approvals` table is created by the normal database bootstr
 ## Verification
 
 `npm run verify:video-generation-approval` tests explicit confirmation, passing preflight, current quote, currency, budget ceiling, deterministic request hashing, and shot-count boundaries. The check is part of the main build gate.
+
+## Batch 303 — worker-side approval integrity
+
+Before a reserved shot can enter the provider-submission transition, the worker now verifies the live queue lease and the exact price evidence embedded in that approved shot. The source must be HTTPS without embedded credentials, the observation timestamp cannot be future-dated, and the quote must remain unexpired at the worker's current clock. The same checks run again immediately before the provider POST. Expired or invalid quotes fail the reserved task without submitting to a provider; the customer must create a new approval from a fresh preflight.
+
+The worker receives the queue's live lease-verification callback from the worker cycle and fails closed if it is missing or cannot be confirmed. This prevents a stale worker attempt from reaching a provider after losing its lease.
+
+Verification: `node --test server/tests/cloud-video-generation-executor-budget.test.mjs` covers missing/lost leases, expired and future-dated price evidence, unsafe pricing URLs, and a fresh-price successful submission path.
