@@ -1569,7 +1569,7 @@ export function createAppServer() {
             const code=error.code||"CAMPAIGN_PACK_SAVE_FAILED";
             const status=code==="CAMPAIGN_PACK_INVALID"?400:code==="CAMPAIGN_PACK_TOO_LARGE"?413:
               code==="CAMPAIGN_PACK_PROJECT_REQUIRED"||code==="PROJECT_NOT_FOUND"||code==="CAMPAIGN_PACK_PROJECT_NOT_FOUND"?404:
-              code==="CREATIVE_ARTIFACT_EDITOR_REQUIRED"?403:
+              (code==="CREATIVE_ARTIFACT_EDITOR_REQUIRED"||code==="CAMPAIGN_PACK_EDITOR_REQUIRED")?403:
               code==="CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH"?409:
               code.startsWith("CAMPAIGN_PACK_DATABASE")||code==="CAMPAIGN_PACK_PERSISTENCE_FAILED"?503:500;
             fail(res,status,code,error.message||"Campaign delivery revision could not be saved.");return;
