@@ -43,4 +43,5 @@ if [[ "$campaign_source_signature" != "$campaign_restored_signature" || "$campai
   exit 1
 fi
 
-echo "Creative artifact backup/restore passed: $source_signature"\necho "Campaign delivery backup/restore passed: $campaign_source_signature"
+echo "Creative artifact backup/restore passed: $source_signature"
+echo "Campaign delivery backup/restore passed: $campaign_source_signature"
