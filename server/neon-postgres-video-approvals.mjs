@@ -60,8 +60,10 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
 
  function approvalRow(row){
   if(!row)return null;
+  const snapshot=typeof row.snapshot_json==="string"?JSON.parse(row.snapshot_json):row.snapshot_json;
   return {id:row.id,ownerId:row.owner_id,projectId:row.project_id,requestHash:row.request_hash,
-   snapshotJson:row.snapshot_json,currency:row.currency,quotedAmountMicros:Number(row.quoted_amount_micros),
+   snapshotJson:snapshot,shots:Array.isArray(snapshot?.shots)?snapshot.shots:[],
+   currency:row.currency,quotedAmountMicros:Number(row.quoted_amount_micros),
    budgetCeilingMicros:Number(row.budget_ceiling_micros),status:row.status};
  }
  const approvals=Object.freeze({
@@ -81,12 +83,40 @@ export function createNeonVideoGenerationRepositories({pool,quoteCustomerCredits
    async get(id,{ownerId,projectId}={}){
     if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Neon approval lookup requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
     const result=await pool.query("select * from executive_visuals.get_video_generation_approval_v1($1::uuid,$2::uuid,$3::uuid)",[id,ownerId,projectId]);
-    return approvalRow(result.rows?.[0]||null);
+    const approval=approvalRow(result.rows?.[0]||null);
+    if(!approval)return null;
+    const detail=await pool.query("select * from executive_visuals.get_video_generation_approval_for_enqueue_v1($1::uuid,$2::uuid)",[id,ownerId]);
+    const rawShots=detail.rows?.[0]?.shots;
+    const shotRows=typeof rawShots==="string"?JSON.parse(rawShots):rawShots;
+    if(!Array.isArray(shotRows)||shotRows.length!==approval.shots.length)throw fail("Neon approval shot receipt ledger is incomplete.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
+    const shots=approval.shots.map((shot,index)=>{
+     const row=shotRows[index];
+     const outputAssetIds=typeof row?.output_asset_ids==="string"?JSON.parse(row.output_asset_ids):row?.output_asset_ids;
+     const actualAmountMicros=row?.actual_amount_micros===null?null:Number(row?.actual_amount_micros);
+     const actualCredits=row?.actual_credits===null?null:Number(row?.actual_credits);
+     const currency=row?.currency||null;
+     const validStatuses=new Set(["queued","processing","succeeded","partial","failed","cancelled","blocked","needs_input"]);
+     if(!row||Number(row.shot_index)!==index||row.approval_id!==id||row.owner_id!==ownerId||row.project_id!==projectId||
+        row.provider!==shot.provider||row.model!==shot.model||row.request_hash!==digest({approvalId:id,shotIndex:index,shot})||
+        !validStatuses.has(row.status)||!Array.isArray(outputAssetIds)||outputAssetIds.some(assetId=>typeof assetId!=="string"||!UUID.test(assetId))||
+        (row.job_id!==null&&!UUID.test(String(row.job_id||"")))||
+        actualAmountMicros!==null&&!Number.isSafeInteger(actualAmountMicros)||actualCredits!==null&&!Number.isSafeInteger(actualCredits)||
+        currency!==null&&!/^[A-Z]{3}$/.test(currency)||
+        (row.error_json!==null&&(!row.error_json||typeof row.error_json!=="object"||Array.isArray(row.error_json)))){
+      throw fail("Neon approval shot receipt does not match its immutable owner/project-scoped snapshot.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
+     }
+     return Object.freeze({...shot,shotIndex:index,jobId:row.job_id,status:row.status,
+      storyboardShotId:row.storyboard_shot_id||null,providerTaskId:row.provider_task_id||null,
+      outputAssetIds:Object.freeze([...outputAssetIds]),
+      actualAmountMicros,actualCredits,currency,costEvidenceReference:row.cost_evidence_reference||null,
+      error:row.error_json||null,startedAt:row.started_at||null,completedAt:row.completed_at||null});
+    });
+    return Object.freeze({...approval,shots:Object.freeze(shots)});
    },
    async checkReadiness(){
-    const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready");
+    const result=await pool.query("select to_regclass('executive_visuals.video_generation_approvals') is not null as approvals_ready,to_regclass('executive_visuals.video_generation_approval_shots') is not null as shots_ready,to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)') is not null as approval_read_rpc_ready,case when to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)') is null then false else has_function_privilege(current_user,to_regprocedure('executive_visuals.get_video_generation_approval_v1(uuid,uuid,uuid)'),'EXECUTE') end as approval_read_allowed,to_regprocedure('executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)') is not null as approval_shot_read_rpc_ready,case when to_regprocedure('executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)') is null then false else has_function_privilege(current_user,to_regprocedure('executive_visuals.get_video_generation_approval_for_enqueue_v1(uuid,uuid)'),'EXECUTE') end as approval_shot_read_allowed,exists(select 1 from pg_catalog.pg_attribute where attrelid=to_regclass('executive_visuals.video_generation_approval_shots') and attname='status' and not attisdropped) and exists(select 1 from pg_catalog.pg_attribute where attrelid=to_regclass('executive_visuals.video_generation_approval_shots') and attname='output_asset_ids' and not attisdropped) and exists(select 1 from pg_catalog.pg_attribute where attrelid=to_regclass('executive_visuals.video_generation_approval_shots') and attname='storyboard_shot_id' and not attisdropped) as shot_lifecycle_ready");
     const row=result.rows?.[0];
-    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true});
+    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true&&row?.approval_read_rpc_ready===true&&row?.approval_read_allowed===true&&row?.approval_shot_read_rpc_ready===true&&row?.approval_shot_read_allowed===true&&row?.shot_lifecycle_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true,approvalReadRpcReady:row?.approval_read_rpc_ready===true,approvalReadAllowed:row?.approval_read_allowed===true,approvalShotReadRpcReady:row?.approval_shot_read_rpc_ready===true,approvalShotReadAllowed:row?.approval_shot_read_allowed===true,shotLifecycleReady:row?.shot_lifecycle_ready===true});
    },
    async enqueue(id,ownerId){
     if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||"")))throw fail("Neon approval enqueue requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");

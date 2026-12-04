@@ -72,3 +72,69 @@ export async function importResearchUrl(value){
  }
  throw Object.assign(new Error("The source could not be imported."),{code:"RESEARCH_IMPORT_FAILED",status:422});
 }
+
+
+function readMetaTags(source){
+ const result={};
+ for(const tag of source.match(/<meta\b[^>]*>/gi)||[]){
+  const attrs=Object.fromEntries([...tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map(match=>[match[1].toLowerCase(),match[2]??match[3]??match[4]??""]));
+  const key=String(attrs.property||attrs.name||"").toLowerCase(),value=decodeEntities(attrs.content||"").trim();
+  if(key&&value&&!result[key])result[key]=value;
+ }
+ return result;
+}
+const boundedText=(value,max)=>decodeEntities(String(value||"").replace(/<[^>]+>/g," ")).replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
+function productObjects(value,out=[],depth=0){
+ if(depth>12)return out;
+ if(Array.isArray(value)){for(const item of value)productObjects(item,out,depth+1);return out;}
+ if(!value||typeof value!=="object")return out;
+ const types=Array.isArray(value["@type"])?value["@type"]:[value["@type"]];
+ if(types.some(type=>["product","productgroup"].includes(String(type||"").split(/[\/#]/).pop().toLowerCase())))out.push(value);
+ for(const [key,child] of Object.entries(value)){if(key!=="@context"&&key!=="@type")productObjects(child,out,depth+1);}
+ return out;
+}
+const SENSITIVE_URL_PARAMS=/^(?:access_token|token|api[_-]?key|key|signature|sig|password|passwd|authorization|auth|session|code)$/i;
+function safePublicReference(value,baseUrl,{skipSensitive=true}={}){
+ try{const url=new URL(String(value),baseUrl);if(url.protocol!=="https:")return "";if([...url.searchParams.keys()].some(key=>SENSITIVE_URL_PARAMS.test(key))){if(skipSensitive)return "";for(const key of [...url.searchParams.keys()])if(SENSITIVE_URL_PARAMS.test(key))url.searchParams.delete(key);}url.hash="";return url.toString();}catch{return "";}
+}
+function productImageUrls(value,baseUrl){
+ const values=Array.isArray(value)?value:[value],result=[];
+ for(const item of values){
+  const raw=typeof item==="string"?item:item&&typeof item==="object"?(item.url||item.contentUrl||item["@id"]):"";
+  if(!raw)continue;
+  const safe=safePublicReference(raw,baseUrl);if(safe&&!result.includes(safe))result.push(safe);
+  if(result.length>=12)break;
+ }
+ return result;
+}
+export function extractProductPageProfile(body,type="text/html",sourceUrl="https://example.invalid/"){
+ if(type!=="text/html"&&type!=="application/xhtml+xml")throw Object.assign(new Error("Product-page import requires an HTML product page."),{code:"UNSUPPORTED_PRODUCT_CONTENT",status:415});
+ const source=String(body||""),meta=readMetaTags(source),structured=[];
+ for(const match of source.matchAll(/<script\b[^>]*type\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json)[^>]*>([\s\S]*?)<\/script>/gi)){
+  try{productObjects(JSON.parse(match[1].replace(/^\uFEFF/,"")),structured);}catch{}
+ }
+ const product=structured.find(item=>boundedText(item.name,180))||structured[0]||{};
+ const offerList=Array.isArray(product.offers)?product.offers:[product.offers||{}],offer=offerList.find(item=>item&&typeof item==="object"&&(item.price!==undefined||item.lowPrice!==undefined))||{};
+ const brandValue=product.brand,brand=typeof brandValue==="string"?brandValue:brandValue&&typeof brandValue==="object"?brandValue.name||brandValue["@id"]:"";
+ const name=boundedText(product.name||meta["og:title"]||meta["twitter:title"]||(source.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1],180);
+ const description=boundedText(product.description||meta["og:description"]||meta.description,1200);
+ const rawPrice=offer.price??offer.lowPrice??meta["product:price:amount"]??meta["og:price:amount"]??"";
+ const price=String(rawPrice).trim();
+ const currency=String(offer.priceCurrency||meta["product:price:currency"]||meta["og:price:currency"]||"").toUpperCase();
+ const priceValid=/^\d+(?:\.\d{1,4})?$/.test(price)&&Number.isFinite(Number(price));
+ const images=productImageUrls(product.image||meta["og:image"]||meta["twitter:image"],sourceUrl);
+ const sku=boundedText(product.sku||product.productID||meta["product:retailer_item_id"],100);
+ const availability=boundedText(offer.availability||meta["product:availability"],120);
+ if(!name&&!description)throw Object.assign(new Error("The product page did not expose a readable product name or description."),{code:"PRODUCT_PROFILE_EMPTY",status:422});
+ return {schemaVersion:1,name:name||"Unlabelled product",brand:boundedText(brand,120),description,sku,price:priceValid?Number(price):null,currency:/^[A-Z]{3}$/.test(currency)?currency:"",availability,images,sourceUrl:safePublicReference(sourceUrl,sourceUrl,{skipSensitive:false})||"https://example.invalid/",extraction:"structured_data_and_open_graph",reviewRequired:true,approvedClaims:[],rightsReviewRequired:true};
+}
+export async function importProductPage(value){
+ let current=String(value||"");
+ for(let redirects=0;redirects<=3;redirects++){
+  const {url,addresses}=await resolvePublicHttpsUrl(current),response=await requestPinned(url,addresses);
+  if(!response.redirect)return {...extractProductPageProfile(response.body,response.type,safePublicReference(url.toString(),url.origin,{skipSensitive:false})),fetchedAt:new Date().toISOString(),contentType:response.type};
+  if(redirects===3)throw Object.assign(new Error("The product page redirected too many times."),{code:"RESEARCH_REDIRECT_LIMIT",status:422});
+  current=new URL(response.redirect,url).toString();
+ }
+ throw Object.assign(new Error("The product page could not be imported."),{code:"PRODUCT_IMPORT_FAILED",status:422});
+}

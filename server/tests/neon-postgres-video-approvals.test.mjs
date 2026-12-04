@@ -8,7 +8,7 @@ const approval="323e4567-e89b-42d3-a456-426614174000";
 const job="523e4567-e89b-42d3-a456-426614174000";
 const snapshot={shots:[{id:"shot-1",provider:"runway",model:"gen4.5",prompt:"Sunrise",estimatedCostMicros:1250000}]};
 const base={id:approval,ownerId:owner,projectId:project,idempotencyKey:"approval-key-001",requestHash:"a".repeat(64),snapshotJson:snapshot,currency:"USD",quotedAmountMicros:1250000,budgetCeilingMicros:2000000};
-function fixture({failAt=null,quoteCustomerCredits=()=>150}={}){
+function fixture({failAt=null,quoteCustomerCredits=()=>150,shotStatus="queued",outputAssetIds=[],shotJobId=null}={}){
  const calls=[];let storedApproval=null;let storedShots=[];
  const parent=()=>storedApproval||{id:approval,owner_id:owner,project_id:project,idempotency_key:base.idempotencyKey,
   request_hash:base.requestHash,snapshot_json:snapshot,currency:"USD",quoted_amount_micros:"1250000",
@@ -23,20 +23,31 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150}={}){
    storedShots=storedApproval.snapshot_json.shots.map((shot,index)=>({approval_id:values[0],shot_index:index,
     owner_id:values[1],project_id:values[2],provider:shot.provider,model:shot.model,
     request_hash:hashes[index],estimated_cost_micros:String(shot.estimatedCostMicros),
-    reserved_credits:null,budget_approval_id:null,job_id:null}));
+    reserved_credits:null,budget_approval_id:null,job_id:shotJobId,status:shotStatus,storyboard_shot_id:shotStatus==="succeeded"?"storyboard-shot-1":null,
+    provider_task_id:shotStatus==="succeeded"?"provider-task-1":null,output_asset_ids:outputAssetIds,
+    actual_amount_micros:shotStatus==="succeeded"?"1250000":null,actual_credits:shotStatus==="succeeded"?"125":null,
+    currency:shotStatus==="succeeded"?"USD":null,cost_evidence_reference:shotStatus==="succeeded"?"receipt-1":null,
+    error_json:null,started_at:shotStatus==="queued"?null:"2026-12-03T17:00:00.000Z",
+    completed_at:shotStatus==="succeeded"?"2026-12-03T17:01:00.000Z":null}));
    return{rows:[parent()]};
   }
-  if(sql.includes("get_video_generation_approval_v1")){
-   const p=parent();
-   return{rows:p.id===values[0]&&p.owner_id===values[1]&&p.project_id===values[2]?[p]:[]};
+  if(sql.startsWith("select * from executive_visuals.get_video_generation_approval_v1")){
+   const p=storedApproval;
+   return{rows:p&&p.id===values[0]&&p.owner_id===values[1]&&p.project_id===values[2]?[p]:[]};
   }
   if(sql.includes("to_regclass")){
-   return{rows:[{approvals_ready:true,shots_ready:true}]};
+   return{rows:[{approvals_ready:true,shots_ready:true,approval_read_rpc_ready:true,approval_read_allowed:true,approval_shot_read_rpc_ready:true,approval_shot_read_allowed:true,shot_lifecycle_ready:true}]};
   }
   if(sql.includes("get_video_generation_approval_for_enqueue_v1")){
    return{rows:[{approval:parent(),shots:storedShots.length?storedShots:[{
     approval_id:approval,shot_index:0,owner_id:owner,project_id:project,provider:"runway",model:"gen4.5",
-    request_hash:"b".repeat(64),estimated_cost_micros:"1250000",reserved_credits:null,budget_approval_id:null,job_id:null
+    request_hash:"b".repeat(64),estimated_cost_micros:"1250000",reserved_credits:null,budget_approval_id:null,job_id:shotJobId,
+    status:shotStatus,storyboard_shot_id:shotStatus==="succeeded"?"storyboard-shot-1":null,
+    provider_task_id:shotStatus==="succeeded"?"provider-task-1":null,output_asset_ids:outputAssetIds,
+    actual_amount_micros:shotStatus==="succeeded"?"1250000":null,actual_credits:shotStatus==="succeeded"?"125":null,
+    currency:shotStatus==="succeeded"?"USD":null,cost_evidence_reference:shotStatus==="succeeded"?"receipt-1":null,
+    error_json:null,started_at:shotStatus==="queued"?null:"2026-12-03T17:00:00.000Z",
+    completed_at:shotStatus==="succeeded"?"2026-12-03T17:01:00.000Z":null
    }]}]};
   }
   if(sql.includes("enqueue_approved_video_generation_v1")){
@@ -62,6 +73,35 @@ test("register persists the immutable owner/project-scoped approval through one 
  assert.doesNotMatch(f.calls.map(x=>x.sql).join("\n"),/\b(?:insert\s+into|update|delete\s+from|select\s+\*\s+from)\s+executive_visuals\.(?:video_generation_approvals|video_generation_approval_shots|video_generation_budget_approvals|jobs)\b/i);
 });
 
+test("owner/project-scoped approval lookup joins durable shot execution receipts to the immutable snapshot",async()=>{
+ const f=fixture();
+ await f.repos.approvals.register(base);
+ const row=await f.repos.approvals.get(approval,{ownerId:owner,projectId:project});
+ assert.equal(row.id,approval);assert.equal(row.ownerId,owner);assert.equal(row.projectId,project);
+ assert.equal(row.shots.length,1);
+ assert.equal(row.shots[0].id,"shot-1");
+ assert.equal(row.shots[0].shotIndex,0);
+ assert.equal(row.shots[0].status,"queued");
+ assert.equal(row.shots[0].jobId,null);
+ assert.deepEqual(row.shots[0].outputAssetIds,[]);
+ assert.equal(row.status,"approved_pending_submission");
+ assert.equal(f.calls.length,3);
+ assert.match(f.calls[1].sql,/get_video_generation_approval_v1/);
+ assert.match(f.calls[2].sql,/get_video_generation_approval_for_enqueue_v1/);
+});
+test("approval lookup exposes only completed private asset IDs and evidence from the matching shot ledger",async()=>{
+ const f=fixture({shotStatus:"succeeded",shotJobId:job,outputAssetIds:["b5555555-5555-4555-8555-555555555555"]});
+ await f.repos.approvals.register(base);
+ const row=await f.repos.approvals.get(approval,{ownerId:owner,projectId:project});
+ assert.equal(row.shots[0].status,"succeeded");
+ assert.equal(row.shots[0].jobId,job);
+ assert.equal(row.shots[0].storyboardShotId,"storyboard-shot-1");
+ assert.equal(row.shots[0].providerTaskId,"provider-task-1");
+ assert.deepEqual(row.shots[0].outputAssetIds,["b5555555-5555-4555-8555-555555555555"]);
+ assert.equal(row.shots[0].actualAmountMicros,1250000);
+ assert.equal(row.shots[0].actualCredits,125);
+ assert.equal(row.shots[0].costEvidenceReference,"receipt-1");
+});
 test("enqueue quotes credits server-side and delegates the atomic multi-shot transaction to one scoped RPC",async()=>{
  const f=fixture();const jobs=await f.repos.approvals.enqueue(approval,owner);
  assert.deepEqual(jobs,[{jobId:job,shotIndex:0,status:"queued",idempotentReplay:false}]);

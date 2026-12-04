@@ -8,7 +8,7 @@ const RATE=/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,9})?$/;
  * contract locally and estimates published credits at the account's configured
  * USD-per-credit rate. It never uploads files or calls Luma's network API.
  */
-export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new Date()}={}){
+export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,sourceMetadataResolver=null,now=()=>new Date()}={}){
  if(!client||typeof client.prepareInput!=="function")throw new TypeError("Luma workflow quote adapter requires a Ray 3.2 request validator.");
  const rateText=String(usdPerCredit??"").trim();
  if(!RATE.test(rateText)||Number(rateText)<=0||Number(rateText)>1000)throw fail("LUMA_USD_PER_CREDIT must be an explicit positive account/contract rate.","LUMA_BILLING_RATE_REQUIRED");
@@ -30,6 +30,16 @@ export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new 
    if(typeof input.endFrameAssetId!=="string")throw fail("Luma last-frame asset ID is invalid.","VIDEO_WORKFLOW_CLOUD_ASSET_INVALID");
    prepared.endFrame={file_id:input.endFrameAssetId};
   }
+  if(input.editKeyframeAssetIds!==undefined){
+   if(!Array.isArray(input.editKeyframeAssetIds)||input.editKeyframeAssetIds.length<1||input.editKeyframeAssetIds.length>64||
+      !Array.isArray(input.editKeyframeIndexes)||input.editKeyframeIndexes.length!==input.editKeyframeAssetIds.length)
+    throw fail("Luma edit keyframe assets and indexes must contain 1–64 matching entries.","VIDEO_WORKFLOW_CLOUD_ASSET_INVALID");
+   prepared.editKeyframes=input.editKeyframeAssetIds.map(assetId=>{
+    if(typeof assetId!=="string"||!assetId.trim())throw fail("Luma edit keyframe asset ID is invalid.","VIDEO_WORKFLOW_CLOUD_ASSET_INVALID");
+    return {file_id:assetId};
+   });
+   prepared.editKeyframeIndexes=[...input.editKeyframeIndexes];
+  }
   if(input.keyframeAssetIds!==undefined){
    if(!Array.isArray(input.keyframeAssetIds)||input.keyframeAssetIds.length<1||input.keyframeAssetIds.length>64||
       !Array.isArray(input.keyframeIndexes)||input.keyframeIndexes.length!==input.keyframeAssetIds.length)
@@ -41,17 +51,30 @@ export function createLumaWorkflowQuoteAdapter({client,usdPerCredit,now=()=>new 
    prepared.keyframeIndexes=[...input.keyframeIndexes];
   }
   const payload=await client.prepareInput(prepared);
-  return {...payload,workflowDurationSeconds:input.durationSeconds};
+  let sourceMetadata=null;
+  if(input.operation==="edit"&&typeof sourceMetadataResolver==="function"){
+   sourceMetadata=await sourceMetadataResolver({
+    ownerId:job?.owner_id,projectId:job?.project_id||null,assetId:input.sourceVideoAssetId
+   });
+  }
+  return {...payload,workflowDurationSeconds:input.durationSeconds,...(sourceMetadata?{sourceMetadata}:{})};
  }
- async function preflight(prepared,{sourceMetadata=null}={}){
+ async function preflight(prepared,{sourceMetadata=prepared?.sourceMetadata||null}={}){
   if(!prepared||prepared.model!=="ray-3.2"||!["video","video_edit","video_reframe"].includes(prepared.type)||!prepared.video)
    throw fail("Luma quote input did not normalize to a supported Ray 3.2 video operation.","VIDEO_WORKFLOW_QUOTE_INVALID");
   const operation=prepared.type;
-  const duration=operation==="video_reframe"
-   ? Math.ceil(Number(sourceMetadata?.durationSeconds))
-   : operation==="video_edit"
-    ? Number(prepared.workflowDurationSeconds)
-    : Number(String(prepared.video.duration||"").replace(/s$/,""));
+  const sourceDurationSeconds=Number(sourceMetadata?.sourceDurationSeconds??sourceMetadata?.durationSeconds);
+  let duration;
+  if(operation==="video_reframe")duration=Math.ceil(sourceDurationSeconds);
+  else if(operation==="video_edit"){
+   if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<=0)
+    throw fail("Luma video edits require a server-verified source duration before pricing.","VIDEO_WORKFLOW_QUOTE_INVALID");
+   if(sourceDurationSeconds>10)
+    throw fail("Luma publishes edit prices only for 5- and 10-second tiers; sources longer than 10 seconds are blocked until an applicable rate is published.","LUMA_EDIT_PRICING_DURATION_UNSUPPORTED");
+   duration=sourceDurationSeconds<=5?5:10;
+   if(Number(prepared.workflowDurationSeconds)!==duration)
+    throw fail("Luma edit quote tier must cover the verified source duration; refusing an underpriced edit.","LUMA_EDIT_QUOTE_DURATION_MISMATCH");
+  }else duration=Number(String(prepared.video.duration||"").replace(/s$/,""));
   const resolution=prepared.video.resolution;
   if(!Number.isFinite(duration)||duration<=0)
    throw fail("Luma operation quote requires a verified source duration.","VIDEO_WORKFLOW_QUOTE_INVALID");

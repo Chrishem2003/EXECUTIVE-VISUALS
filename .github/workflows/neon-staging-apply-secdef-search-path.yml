@@ -1,0 +1,60 @@
+name: Apply approved SECURITY DEFINER search-path hardening
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type APPLY-0026-TO-STAGING to approve only migration 0026 on isolated staging."
+        required: true
+        type: string
+      target:
+        description: "The only permitted target is the existing staging branch."
+        required: true
+        type: choice
+        options:
+          - staging
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: executive-visuals-neon-staging-migration-0026
+  cancel-in-progress: false
+
+jobs:
+  apply-staging-only:
+    if: github.ref == 'refs/heads/fix/neon-workflow-download-audit-batch-260' && inputs.confirmation == 'APPLY-0026-TO-STAGING' && inputs.target == 'staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    env:
+      NEON_STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
+      NEON_STAGING_DATABASE_HOST: ${{ vars.NEON_STAGING_DATABASE_HOST }}
+      NEON_STAGING_DATABASE_NAME: ${{ vars.NEON_STAGING_DATABASE_NAME }}
+      DATABASE_URL_UNPOOLED: ${{ secrets.NEON_STAGING_DATABASE_URL_UNPOOLED }}
+      NEON_MIGRATION_SET_ROLE: executive_visuals_owner
+      NEON_STAGING_EXPECTED_CURRENT_VERSION: "25"
+      NEON_STAGING_EXPECTED_TARGET_VERSION: "26"
+      NEON_STAGING_EXPECTED_LATEST_MIGRATION: "26"
+      NEON_MIGRATION_MAX_VERSION: "26"
+    steps:
+      - name: Check out the approved staging integration branch
+        uses: actions/checkout@v7
+        with:
+          ref: fix/neon-workflow-download-audit-batch-260
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Verify exact staging target and ledger at 0025
+        run: node scripts/verify-neon-staging-migration-target.mjs
+      - name: Apply only migration 0026
+        run: node scripts/apply-neon-postgres-migrations.mjs
+      - name: Verify runtime table privileges and default grants remain revoked
+        run: node scripts/verify-neon-staging-runtime-privileges.mjs
+      - name: Verify SECURITY DEFINER search paths, ownership and PUBLIC execution
+        run: node scripts/verify-neon-staging-security-definer-paths.mjs
