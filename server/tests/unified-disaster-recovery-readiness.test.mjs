@@ -92,9 +92,11 @@ test("unified audit environment requires both read-only Neon and private R2 conf
     MEDIA_BACKUP_AUDIT_CONFIRMATION: "RUN_READ_ONLY_MEDIA_BACKUP_AUDIT",
     MEDIA_BACKUP_AUDIT_VERIFY_OBJECTS: "false"
   };
-  assert.equal(validateUnifiedDisasterRecoveryEnvironment(env), true);
-  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...env, NEON_RECOVERY_AUDIT_ENABLED: "false" }), /explicit read-only staging confirmation/);
-  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup audit settings/);
+  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment(env), /issue #953 recovery safety hold must be explicitly lifted/);
+  const explicitlyApprovedTestEnv = { ...env, EXECUTIVE_VISUALS_RECOVERY_AUDIT_HOLD_LIFTED: "true" };
+  assert.equal(validateUnifiedDisasterRecoveryEnvironment(explicitlyApprovedTestEnv), true);
+  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...explicitlyApprovedTestEnv, NEON_RECOVERY_AUDIT_ENABLED: "false" }), /explicit read-only staging confirmation/);
+  assert.throws(() => validateUnifiedDisasterRecoveryEnvironment({ ...explicitlyApprovedTestEnv, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup audit settings/);
 });
 
 test("unified recovery workflow is manual, staging-protected, and read-only", async () => {
