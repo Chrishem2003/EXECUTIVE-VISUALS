@@ -38,7 +38,7 @@ jobs:
 
   neon-storage-roundtrip:
     name: Verify isolated Neon private storage
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/neon-security-migration-integration-base' && inputs.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/batch-178-179-staging-integration-2026-11-30' && inputs.confirmation == 'RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: staging
