@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,authorizeProjectRead=null,workflowExecutionApplication=null,registerError=null,jobs=null,branch="executive-visuals-staging",cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -26,7 +26,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
     {jobId:job,shotIndex:0,status:"queued"},
     {jobId:"523e4567-e89b-42d3-a456-426614174000",shotIndex:1,status:"queued"}
   ];
-  const runtime={backend:"neon-postgres",branch:"executive-visuals-staging",
+  const runtime={backend:"neon-postgres",branch,workflowExecutionApplication,
    queue:{
     async getOwnedJob(id,ownerId){calls.push(["getOwnedJob",id,ownerId]);return id===job&&ownerId===owner?{id,ownerId,projectId:project,jobType:"video.generate",status:jobStatus}:null;},
     async cancelQueuedVideoJob(id,ownerId){calls.push(["cancelQueuedVideoJob",id,ownerId]);return cancelReceipt;}
@@ -38,11 +38,20 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       budgetCeilingMicros:input.budgetCeilingMicros,status:"approved_pending_submission"
     };},
     async enqueue(id,ownerId){calls.push(["enqueue",id,ownerId]);return receipts;},
+    async get(id,scope){calls.push(["getApproval",id,scope]);return{
+      id,ownerId:scope.ownerId,projectId:scope.projectId,status:"completed",requestHash:local.request_hash,
+      currency:"USD",quotedAmountMicros:2000000,budgetCeilingMicros:2500000,
+      shots:snapshot.shots.map((shot,index)=>({...shot,shotIndex:index,jobId:receipts[index]?.jobId||null,
+        status:"succeeded",storyboardShotId:shot.id,providerTaskId:"provider-task-"+index,
+        outputAssetIds:["private-asset-"+index],actualAmountMicros:1250000,actualCredits:125,
+        currency:"USD",costEvidenceReference:"receipt-"+index,error:null,
+        startedAt:"2026-12-03T17:00:00.000Z",completedAt:"2026-12-03T17:01:00.000Z"}))
+    };},
     async enqueueWorkflowNode(input){calls.push(["enqueueWorkflowNode",input]);return{
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
   }}};
-  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,audit:(...args)=>calls.push(["audit",...args])});
+  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,authorizeProjectWrite,authorizeProjectRead,audit:(...args)=>calls.push(["audit",...args])});
   return{dispatch,calls,row};
 }
 
@@ -93,6 +102,43 @@ test("does not consume a local approval unless every approved shot has a durable
 
 test("fails closed on invalid Neon runtime composition",()=>{
  assert.throws(()=>createNeonStagingApplicationDispatch({db:{prepare(){}},runtime:{backend:"supabase"}}),/Neon staging dispatch requires/);
+});
+
+test("accepts the actual isolated Neon staging branch name",async()=>{
+ const f=fixture({branch:"staging"});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);
+ assert.equal(result.body.backend,"neon-postgres");
+});
+
+test("returns owner-authorized shot completion and private asset receipts without provider execution",async()=>{
+ const f=fixture({authorizeProjectRead:async()=>true});
+ const result=await f.dispatch.getApprovalStatus({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,200);
+ assert.equal(result.body.backend,"neon-postgres");
+ assert.equal(result.body.approval.status,"completed");
+ assert.equal(result.body.approval.shotCount,2);
+ assert.equal(result.body.shots[0].shotIndex,0);
+ assert.equal(result.body.shots[0].storyboardShotId,"shot-1");
+ assert.equal(result.body.shots[0].status,"succeeded");
+ assert.deepEqual(result.body.shots[0].outputAssetIds,["private-asset-0"]);
+ assert.equal(result.body.shots[0].providerTaskId,"provider-task-0");
+ assert.equal(result.body.shots[0].costEvidenceReference,"receipt-0");
+ assert.equal(result.body.readOnly,true);
+ assert.equal("providerRequestsSubmitted" in result.body,false);
+ assert.ok(f.calls.some(x=>x[0]==="getApproval"));
+});
+test("denies shot receipt reads without project read access",async()=>{
+ const f=fixture({authorizeProjectRead:async()=>false});
+ const result=await f.dispatch.getApprovalStatus({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,404);
+ assert.equal(f.calls.some(x=>x[0]==="getApproval"),false);
+});
+test("does not expose shot receipts for missing or unowned approvals",async()=>{
+ const f=fixture();
+ assert.equal((await f.dispatch.getApprovalStatus({approvalId:"bad",ownerId:owner})).status,400);
+ assert.equal((await f.dispatch.getApprovalStatus({approvalId:approval,ownerId:"523e4567-e89b-42d3-a456-426614174000"})).status,404);
+ assert.equal(f.calls.some(x=>x[0]==="getApproval"),false);
 });
 
 test("cancels only an owned project-authorized Neon job after the database proves no provider submission",async()=>{
@@ -159,4 +205,35 @@ test("workflow-node dispatch rejects unauthorized projects before contacting the
  const result=await f.dispatch.submitWorkflowNode({quoteId:approval,ownerId:owner,projectId:project});
  assert.equal(result.status,404);
  assert.equal(f.calls.some(x=>x[0]==="enqueueWorkflowNode"),false);
+});
+
+test("awaits canonical asynchronous project membership before registering an approval",async()=>{
+ const authorizationCalls=[];
+ const f=fixture({authorizeProjectWrite:async input=>{authorizationCalls.push(input);return true;}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);
+ assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
+ assert.ok(f.calls.some(x=>x[0]==="register"));
+});
+test("fails closed when canonical asynchronous project authorization rejects access",async()=>{
+ let registered=false;
+ const f=fixture({authorizeProjectWrite:async()=>false});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ registered=f.calls.some(x=>x[0]==="register");
+ assert.equal(result.status,404);
+ assert.equal(registered,false);
+});
+test("awaits canonical asynchronous project membership before queued cancellation",async()=>{
+ const authorizationCalls=[];
+ const f=fixture({authorizeProjectWrite:async input=>{authorizationCalls.push(input);return true;}});
+ const result=await f.dispatch.cancelJob({jobId:job,ownerId:owner});
+ assert.equal(result.status,200);
+ assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
+ assert.ok(f.calls.some(x=>x[0]==="cancelQueuedVideoJob"));
+});
+
+test("reuses the single workflow application composed by the isolated runtime",async()=>{
+ const workflowExecutionApplication=Object.freeze({create:async()=>({status:202,body:{runId:"workflow-run"}})});
+ const f=fixture({workflowExecutionApplication});
+ assert.equal(f.dispatch.workflowExecutions,workflowExecutionApplication);
 });

@@ -1715,3 +1715,55 @@ test("subscription cancellation reconciliation keeps ambiguous provider identity
  assert.equal(result.body.error.code,"SUBSCRIPTION_RECONCILIATION_REQUIRES_REVIEW");
  assert.equal(result.body.reconciliation.reviewRequired,true);
 });
+
+test("recent owner AAL2 can access financial administration without a separate platform_admins row",async()=>{
+ const calls=[];
+ const service=api(async(url,options={})=>{
+  const target=String(url);calls.push(target);
+  if(target.endsWith("/rpc/financial_cashflow_forecast_overview"))return json({scenarios:[],items:[],positions:[]});
+  if(target.includes("/platform_admins?"))return json([]);
+  throw new Error("Unexpected request: "+target);
+ });
+ const ownerResult=await service.handle({method:"GET",path:"/api/admin/finance/cashflow-forecast",ownerId:owner,ownerAdmin:true});
+ assert.equal(ownerResult.status,200);
+ assert.deepEqual(ownerResult.body.cashflowForecast,{scenarios:[],items:[],positions:[]});
+ const ordinaryResult=await service.handle({method:"GET",path:"/api/admin/finance/cashflow-forecast",ownerId:owner,ownerAdmin:false});
+ assert.equal(ordinaryResult.status,403);
+ assert.equal(calls.some(target=>target.includes("/platform_admins?")),true);
+});
+
+ 
+test("new Supabase secret keys authenticate financial database requests without Bearer",async()=>{
+ let headers;
+ const key="sb_"+"secret_"+"fixture";
+ const service=api(async(url,options={})=>{headers=options.headers;return json([]);},{serviceRoleKey:key});
+ const result=await service.handle({method:"GET",path:"/api/billing/plans",ownerId:owner});
+ assert.equal(result.status,200);
+ assert.equal(headers.apikey,key);
+ assert.equal(headers.authorization,undefined);
+});
+
+ 
+test("complimentary Free plan grants require owner AAL2 and use the audited subscription RPC",async()=>{
+ const customer="44444444-4444-4444-8444-444444444444";
+ const periodStart="2026-11-29T00:00:00.000Z";
+ const periodEnd="2026-12-29T00:00:00.000Z";
+ const body={customerId:customer,planCode:"free",periodStart,periodEnd,reason:"Approved launch trial"};
+ let rpcBody;
+ const denied=api(async url=>{if(String(url).includes("/platform_admins?"))return json([]);throw new Error("Denied owner must not reach grant RPC.");});
+ const deniedResult=await denied.handle({method:"POST",path:"/api/admin/subscriptions/grant",ownerId:owner,ownerAdmin:false,body});
+ assert.equal(deniedResult.status,403);
+ const allowed=api(async(url,options={})=>{
+  const target=String(url);
+  if(target.includes("/platform_admins?"))return json([{role:"owner"}]);
+  if(target.endsWith("/rpc/grant_customer_subscription")){rpcBody=JSON.parse(options.body);return json({grant_customer_subscription:"55555555-5555-4555-8555-555555555555"});}
+  throw new Error("Unexpected request: "+target);
+ });
+ const result=await allowed.handle({method:"POST",path:"/api/admin/subscriptions/grant",ownerId:owner,ownerAdmin:true,body});
+ assert.equal(result.status,201);
+ assert.equal(result.body.subscription.planCode,"free");
+ assert.equal(rpcBody.p_actor_id,owner);
+ assert.equal(rpcBody.p_owner_id,customer);
+ assert.equal(rpcBody.p_plan_code,"free");
+ assert.equal(rpcBody.p_reason,"Approved launch trial");
+});

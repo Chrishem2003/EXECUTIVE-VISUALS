@@ -42,6 +42,54 @@ jobs:
           node --input-type=module -e "import('@contentauth/c2pa-node').then(({ Reader }) => { if (typeof Reader?.fromAsset !== 'function') process.exit(1); console.log('Official CAI Node SDK and native binary are installed.'); })"
       - run: npm run typecheck
       - run: npm run build
+      - name: Verify Neon workflow provider rate-card estimates and quote evidence
+        run: npm run verify:workflow-provider-cost
+      - name: Verify private Neon workflow asset ingestion and authorization
+        run: npm run verify:workflow-assets
+      - name: Verify legacy Neon migration ledger adoption and drift rejection
+        run: npm run test:neon-migration-runner
+      - name: Verify browser Neon workflow asset upload lifecycle
+        run: npm run verify:neon-workflow-asset-client
+      - name: Verify isolated Neon storage round-trip acceptance contract
+        run: npm run verify:neon-storage
+      - name: Verify campaign format compiler
+        run: npm run test:campaign-format-compiler
+      - name: Verify campaign delivery preflight and editor approval gate
+        run: npm run test:campaign-delivery-preflight
+      - name: Verify evidence-based multi-model video advisor
+        run: npm run verify:video-model-advisor
+      - name: Verify campaign brand guardrails
+        run: npm run test:campaign-brand-guardrails
+      - name: Verify campaign variant planner and evidence rules
+        run: npm run test:campaign-variant-planner
+      - name: Verify campaign performance and profit ledger math
+        run: npm run test:campaign-performance-ledger
+      - name: Verify campaign performance CSV import
+        run: npm run test:campaign-performance-csv
+      - name: Verify reviewed campaign channel-to-production handoff
+        run: npm run test:campaign-production-handoff
+      - name: Verify campaign format editor integration
+        run: npm run test:campaign-format-workspace
+      - name: Verify campaign product page intelligence
+        run: npm run test:campaign-product-page
+      - name: Verify cloud asset tenant isolation acceptance
+        run: npm run test:asset-tenant-isolation
+      - name: Verify Neon worker release gate for video approval dispatch
+        run: npm run test:video-approval-dispatch-selection
+      - name: Verify opt-in embedded Neon staging worker lifecycle
+        run: npm run test:embedded-neon-staging-worker
+      - name: Verify durable owner project metadata mirror and tenant boundaries
+        run: npm run verify:project-mirror
+      - name: Verify authenticated cloud timeline revision impact preview
+        run: npm run verify:cloud-timeline-revision-impact
+      - name: Verify capability-aware and price-aware video edit route planning
+        run: npm run verify:video-edit-route-planner
+      - name: Verify multi-shot edit session planning and cost gates
+        run: npm run verify:video-edit-session-planner
+      - name: Verify source-bound, project-scoped video finishing plans and pricing
+        run: npm run verify:video-finishing-workflow-planner
+      - name: Verify finishing derivative integrity, quality and lineage acceptance
+        run: npm run verify:video-finishing-output-acceptance
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
@@ -168,6 +216,20 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261120100000_timeline_revision_history.sql
       - name: Verify timeline revision capture, immutability and RLS
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/timeline-revision-history-postgres-integration.sql
+      - name: Bootstrap isolated Neon workflow asset upload schema
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-upload-postgres-bootstrap.sql
+      - name: Apply Neon workflow asset upload intent migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_asset_upload_intents.sql
+      - name: Apply lease-fenced Neon workflow asset cleanup migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_workflow_asset_upload_cleanup_worker.sql
+      - name: Apply private Neon workflow asset library migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f database/neon/migrations/0023_workflow_asset_library_list.sql
+      - name: Verify Neon upload reservation, completion, cancellation and role privileges
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-upload-postgres-integration.sql
+      - name: Verify lease-fenced cleanup claims, retry, expiry and worker-only privileges
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-cleanup-postgres-integration.sql
+      - name: Verify private Neon workflow asset library tenant and state filters
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-library-postgres-integration.sql
 
   cloud-video-postgres:
     runs-on: ubuntu-latest
