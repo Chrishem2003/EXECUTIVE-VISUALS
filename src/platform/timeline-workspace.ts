@@ -947,7 +947,7 @@ type CampaignProductSourceProfile={schemaVersion:1;name:string;brand:string;desc
 function renderCampaignProductSourcePanel(){
  const profile=state.timeline?.metadata?.campaignProductSource as CampaignProductSourceProfile|undefined;
  const projectId=state.mode==="cloud"?state.cloudProjectId:state.timeline?.projectId;
- const enabled=!!state.timeline&&!!projectId&&!campaignProductImportBusy;
+ const enabled=!!state.timeline&&!!projectId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId)&&!campaignProductImportBusy;
  const price=profile?.price===null||profile?.price===undefined?"":(profile.currency?profile.currency+" ":"")+profile.price.toFixed(2);
  return '<section class="timeline-campaign-product-source" style="margin-top:18px;padding:14px;border:1px solid var(--border);border-radius:12px"><div class="eyebrow">PRODUCT PAGE INTELLIGENCE · BATCH 329</div><h3>Build from a real product source</h3><p class="muted">Import a public product page to extract its name, brand, description, SKU, listed price and public image references. Facts stay linked to their source and are never automatically treated as approved advertising claims.</p><form id="tl-campaign-product-source"><label>Public product page URL</label><div class="row" style="gap:8px"><input name="url" type="url" required maxlength="2048" placeholder="https://store.example.com/products/your-product" '+(!enabled?'disabled':'')+'><button class="secondary" type="submit" '+(!enabled?'disabled':'')+'>'+(campaignProductImportBusy?'Importing…':'Import product facts')+'</button></div></form>'+
  (profile?'<div class="timeline-quality-item review" style="margin-top:12px"><div class="row" style="justify-content:space-between;gap:8px"><b>'+esc(profile.name)+'</b><span class="muted">Source facts · review required</span></div>'+(profile.brand?'<p><b>Brand:</b> '+esc(profile.brand)+'</p>':'')+(profile.sku?'<p><b>SKU:</b> '+esc(profile.sku)+'</p>':'')+(profile.description?'<p>'+esc(profile.description)+'</p>':'')+(price?'<p><b>Listed price:</b> '+esc(price)+'</p>':'')+(profile.availability?'<p><b>Availability:</b> '+esc(profile.availability.split("/").pop()||profile.availability)+'</p>':'')+(profile.images.length?'<p><b>Public image references:</b> '+profile.images.map((url,index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Image '+(index+1)+'</a>').join(" · ")+'</p>':'')+'<p><a href="'+esc(profile.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Open source product page</a> · Imported '+esc(new Date(profile.fetchedAt).toLocaleString())+'</p><small class="muted">No images were downloaded. Verify product facts, claims, image rights and current pricing before using them in advertising.</small></div>':'<p class="muted">No product source imported yet. Start with a public product page; pages that block automated access or expose no structured product data may need manual entry.</p>')+
@@ -956,7 +956,7 @@ function renderCampaignProductSourcePanel(){
 async function importCampaignProductSourceFromForm(form:HTMLFormElement){
  if(campaignProductImportBusy)throw new Error("A product page import is already running.");
  const current=state.timeline,projectId=state.mode==="cloud"?state.cloudProjectId:current?.projectId;
- if(!current||!projectId)throw new Error("Open a project timeline before importing a product page.");
+ if(!current||!projectId||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId))throw new Error("Select a saved project timeline before importing a product page.");
  const url=String(new FormData(form).get("url")||"").trim();
  if(!url)throw new Error("Enter a public product page URL.");
  campaignProductImportBusy=true;paint();
@@ -969,7 +969,7 @@ async function importCampaignProductSourceFromForm(form:HTMLFormElement){
    state.timeline={...state.timeline,metadata:{...(state.timeline.metadata||{}),campaignProductSource:result.profile}};
    commitUndo("Import campaign product source facts");
    await persist();
-   state.message="Imported product facts from "+new URL(result.profile.sourceUrl).hostname+". The source remains unverified for advertising claims; review it before building campaign copy.";
+   state.message="Imported product facts from "+new URL(result.profile.sourceUrl).hostname+". The source remains unverified for advertising claims; review it before building campaign copy. Your existing campaign plan was not changed.";
   }catch(error){state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();throw error;}
  }finally{campaignProductImportBusy=false;paint();}
 }
