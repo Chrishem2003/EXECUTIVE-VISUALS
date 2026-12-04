@@ -1610,3 +1610,20 @@ body{
 .campaign-source-result>small{color:var(--muted,#6b7280);font-size:11px}
 .campaign-source-result>p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:13px}
 @media(max-width:640px){.campaign-product-intelligence .form-grid{grid-template-columns:1fr}.campaign-product-intelligence .form-grid button{width:100%}}
+
+/* Batch 303 — campaign-to-production handoff */
+.campaign-direction-handoff{display:grid;gap:16px;margin:0 0 18px;border-color:color-mix(in srgb,var(--accent,#8b5cf6) 32%,var(--line));background:linear-gradient(145deg,var(--surface,#151923),color-mix(in srgb,var(--accent,#8b5cf6) 7%,var(--surface,#151923)))}
+.campaign-direction-handoff>.eyebrow{color:var(--accent,#a78bfa)}
+.campaign-direction-handoff .section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
+.campaign-direction-handoff .section-title h3{margin:5px 0 0;font-size:17px}
+.campaign-direction-handoff>p{margin:0;max-width:900px;line-height:1.65}
+.campaign-direction-handoff .campaign-direction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.campaign-direction-handoff .campaign-direction-grid>div{min-width:0;padding:13px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--surface,#151923) 88%,transparent)}
+.campaign-direction-handoff .campaign-direction-grid small{display:block;margin-bottom:7px;color:var(--muted,#98a2b3);font-size:9px;font-weight:700;letter-spacing:.09em}
+.campaign-direction-handoff .campaign-direction-grid p{margin:0;color:var(--text,#e5e7eb);font-size:12px;line-height:1.6}
+.campaign-direction-handoff .campaign-direction-grid b{font-size:11px}
+.campaign-direction-handoff .campaign-direction-grid ul{margin:8px 0 0;padding-left:17px}
+.campaign-direction-handoff .campaign-direction-grid li{margin:3px 0;color:var(--muted,#aab2c0);font-size:11px;line-height:1.55}
+.campaign-direction-handoff .action-row{display:flex;flex-wrap:wrap;gap:9px}
+.campaign-direction-handoff .action-row button{min-height:42px}
+@media(max-width:680px){.campaign-direction-handoff .campaign-direction-grid{grid-template-columns:1fr}.campaign-direction-handoff .section-title{align-items:flex-start;flex-direction:column}.campaign-direction-handoff .action-row{display:grid;grid-template-columns:1fr}.campaign-direction-handoff .action-row button{width:100%}}
