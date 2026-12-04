@@ -71,6 +71,7 @@ import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEv
 import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./creative-graph-snapshots.mjs";
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
+import { saveCampaignDeliveryPack, listCampaignDeliveryPacks, getCampaignDeliveryPack } from "./campaign-delivery-persistence.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -1534,6 +1535,47 @@ export function createAppServer() {
         const projectId=url.searchParams.get("projectId")||"";
         if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         send(res,200,{projectId,records:listEvidenceRecords(db,{projectId})},cors);return;
+      }
+      const campaignPackMatch=path.match(/^\\/api\\/projects\\/([0-9a-f-]+)\\/campaign-packs(?:\\/([0-9a-f-]+))?$/i);
+      if(campaignPackMatch){
+        const projectId=campaignPackMatch[1],packId=campaignPackMatch[2]||null;
+        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        if(req.method==="GET"){
+          try{
+            if(packId){
+              const pack=creativeArtifactsPostgres?await creativeArtifactsPostgres.getCampaignPack({projectId,packId}):getCampaignDeliveryPack(db,{projectId,packId});
+              if(!pack){fail(res,404,"CAMPAIGN_PACK_NOT_FOUND","Campaign delivery revision not found.");return;}
+              send(res,200,{pack,persistence:creativeArtifactPersistence()},cors);return;
+            }
+            const limit=Number(url.searchParams.get("limit")||20);
+            const packs=creativeArtifactsPostgres?await creativeArtifactsPostgres.listCampaignPacks({projectId,limit}):listCampaignDeliveryPacks(db,{projectId,limit});
+            send(res,200,{projectId,packs,persistence:creativeArtifactPersistence()},cors);return;
+          }catch(error){
+            const code=error.code||"CAMPAIGN_PACK_QUERY_FAILED";
+            fail(res,code==="CAMPAIGN_PACK_QUERY_INVALID"?400:503,code,error.message||"Campaign delivery history is unavailable.");return;
+          }
+        }
+        if(req.method==="POST"){
+          if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save campaign delivery revisions.");return;}
+          try{
+            const body=await readJson(req,1024*1024);
+            const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
+            const saved=creativeArtifactsPostgres
+              ?await (async()=>{await ensureCreativeArtifactWriter(projectId,user.id);return creativeArtifactsPostgres.saveCampaignPack({projectId,ownerId:localProject?.owner_id,createdBy:user.id,pack:body.pack});})()
+              :saveCampaignDeliveryPack(db,{projectId,createdBy:user.id,pack:body.pack});
+            audit(db,user.id,"campaign.delivery_pack.saved","campaign_delivery_pack",saved.id,{revision:saved.revision,inputHash:saved.inputHash,contentHash:saved.contentHash},projectId);
+            send(res,201,{pack:saved,persistence:creativeArtifactPersistence()},cors);return;
+          }catch(error){
+            const code=error.code||"CAMPAIGN_PACK_SAVE_FAILED";
+            const status=code==="CAMPAIGN_PACK_INVALID"?400:code==="CAMPAIGN_PACK_TOO_LARGE"?413:
+              code==="CAMPAIGN_PACK_PROJECT_REQUIRED"||code==="PROJECT_NOT_FOUND"||code==="CAMPAIGN_PACK_PROJECT_NOT_FOUND"?404:
+              code==="CREATIVE_ARTIFACT_EDITOR_REQUIRED"?403:
+              code==="CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH"?409:
+              code.startsWith("CAMPAIGN_PACK_DATABASE")||code==="CAMPAIGN_PACK_PERSISTENCE_FAILED"?503:500;
+            fail(res,status,code,error.message||"Campaign delivery revision could not be saved.");return;
+          }
+        }
+        fail(res,405,"METHOD_NOT_ALLOWED","Method not allowed for this campaign delivery resource.");return;
       }
       const creativeArtifactRevisionMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/creative-artifacts\/([0-9a-f-]+)\/revisions$/i);
       if(creativeArtifactRevisionMatch&&req.method==="POST"){
