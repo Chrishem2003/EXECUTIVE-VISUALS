@@ -2038,15 +2038,18 @@ export function createAppServer() {
           const access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
           if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
           if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to inspect a campaign product source.");return;}
-          const body=await readJson(req,16*1024);
-          const profile=await importProductPage(body.url);
+          const body=await readJson(req,16*1024),sourceUrl=typeof body.url==="string"?body.url.trim():"";
+          if(!sourceUrl||sourceUrl.length>2048){fail(res,400,"INVALID_PRODUCT_SOURCE_URL","A product URL of at most 2048 characters is required.");return;}
+          const profile=await importProductPage(sourceUrl);
           await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"campaign.product_source_previewed",subjectType:"project",subjectId:projectId,details:{host:new URL(profile.sourceUrl).hostname,images:profile.images.length,hasPrice:profile.price!==null,structuredData:profile.extraction==="structured_data_and_open_graph"}});
           send(res,200,{ok:true,profile},cors);return;
         }
         const access=getProjectAccess(db,user.id,projectId);
         if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to inspect a campaign product source.");return;}
-        const body=await readJson(req,16*1024),profile=await importProductPage(body.url);
+        const body=await readJson(req,16*1024),sourceUrl=typeof body.url==="string"?body.url.trim():"";
+        if(!sourceUrl||sourceUrl.length>2048){fail(res,400,"INVALID_PRODUCT_SOURCE_URL","A product URL of at most 2048 characters is required.");return;}
+        const profile=await importProductPage(sourceUrl);
         audit(db,user.id,"campaign.product_source_previewed","project",projectId,{host:new URL(profile.sourceUrl).hostname,images:profile.images.length,hasPrice:profile.price!==null,structuredData:profile.extraction==="structured_data_and_open_graph"},projectId);
         send(res,200,{ok:true,profile},cors);return;
       }
