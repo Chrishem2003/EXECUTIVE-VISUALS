@@ -13,5 +13,8 @@ test("CI pins a retained monthly Linux FFmpeg build and its published SHA-256 di
   assert.match(script, /--retry 5 --retry-all-errors --retry-delay 2/);
   assert.match(script, /--connect-timeout 20 --max-time 600/);
   assert.match(script, /N-129410-g7deb6639f9/);
+  assert.match(script, /install -m 0755 "\$ffmpeg_source" "\$bin_dir\/ffmpeg"/);
+  assert.match(script, /install -m 0755 "\$ffprobe_source" "\$bin_dir\/ffprobe"/);
+  assert.match(script, /echo "\$bin_dir" >> "\$GITHUB_PATH"/);
   assert.doesNotMatch(script, /master-latest|latest-linux64/);
 });
