@@ -99,14 +99,14 @@ jobs:
           fi
 
       - name: Deploy production Worker and freshly built static assets
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true && steps.cloudflare-token.outputs.available == 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true && steps.cloudflare-token.outputs.available == 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4.160.0 deploy --config wrangler.production.jsonc
 
       - name: Explain why production deployment was not performed
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.confirm_production_deploy != true || steps.cloudflare-token.outputs.available != 'true' }}
+        if: ${{ github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || inputs.confirm_production_deploy != true || steps.cloudflare-token.outputs.available != 'true' }}
         shell: bash
         run: |
           echo "Build verification completed without a production deployment."
-          echo "Production requires a manual workflow_dispatch run, confirm_production_deploy=true, and a configured Cloudflare token."
+          echo "Production requires a manual workflow_dispatch run from main, confirm_production_deploy=true, and a configured Cloudflare token."
