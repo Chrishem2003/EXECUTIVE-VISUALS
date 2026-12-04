@@ -24,7 +24,7 @@ export function auditCinematicShotDesign(shots: CinematicShot[] = []) {
   });
   const findings = shots.flatMap((shot, index) => {
     const missing = CINEMATIC_SHOT_FIELDS.filter(field => !clean(shot[field.key])).map(field => field.label);
-    return missing.length ? [{ shotNumber: Number.isInteger(shot.number) && shot.number > 0 ? shot.number : index + 1, missing }] : [];
+    return missing.length ? [{ shotNumber: typeof shot.number === "number" && Number.isInteger(shot.number) && shot.number > 0 ? shot.number : index + 1, missing }] : [];
   });
   const declared = fieldCoverage.reduce((sum, field) => sum + field.complete, 0);
   const overallScore = shots.length ? Math.round(declared / (shots.length * totalFields) * 100) : 0;
