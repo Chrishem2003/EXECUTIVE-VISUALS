@@ -14,7 +14,8 @@ test("campaign product preview route is project-scoped and requires editor autho
  assert.ok(route.includes('["owner","editor"].includes(access.accessRole)'));
  assert.ok(route.includes('getProjectAccess(db,user.id,projectId)'));
  assert.ok(route.includes('canWriteProject(db,user.id,projectId)'));
- assert.ok(route.includes("importProductPage(body.url)"));
+ assert.ok(route.includes("importProductPage(sourceUrl)"));
+ assert.ok(route.includes("sourceUrl.length>2048"));
  assert.ok(route.includes("campaign.product_source_previewed"));
 });
 test("campaign product preview returns extracted facts and never silently approves claims or downloads source images",()=>{
