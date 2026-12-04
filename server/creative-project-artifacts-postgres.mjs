@@ -113,9 +113,38 @@ export function createCloudCreativeProjectArtifactRepository({
   if(!Array.isArray(rows)||rows.length!==1)throw fail("Atomic creative artifact append was not confirmed.","CREATIVE_ARTIFACT_PERSISTENCE_FAILED");
   return map(rows[0]);
  }
+ async function saveCampaignPack({id=null,projectId,ownerId,createdBy,pack}={}){
+  if(!UUID.test(String(projectId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(createdBy||"")))throw fail("Project, owner and creator UUIDs are required.","CAMPAIGN_PACK_PROJECT_REQUIRED");
+  if(id!==null&&!UUID.test(String(id)))throw fail("Campaign pack ID must be a UUID.","CAMPAIGN_PACK_INVALID");
+  if(!isObject(pack)||pack.schemaVersion!==1||pack.packType!=="executive_visuals_campaign_delivery"||!isObject(pack.campaign)||!isObject(pack.brand)||!Array.isArray(pack.outputs)||pack.outputs.length<1||pack.outputs.length>40||!Array.isArray(pack.claimReview)||!Array.isArray(pack.complianceChecks)||pack.status!=="planning_only_requires_human_review"||!Number.isFinite(Date.parse(pack.createdAt)))throw fail("Campaign delivery pack schema or review status is invalid.","CAMPAIGN_PACK_INVALID");
+  boundedObject(pack,"Campaign delivery pack");
+  await verifyProject({projectId,ownerId});
+  const input={campaign:pack.campaign,brand:pack.brand,createdAt:pack.createdAt};
+  const rows=await request("rpc/append_campaign_delivery_pack",{method:"POST",body:{
+   p_id:id||randomUUID(),p_project_id:projectId,p_created_by:createdBy,
+   p_input_hash:hash(stable(input)),p_content_hash:hash(stable(pack)),p_input:input,p_content:pack
+  }});
+  if(!Array.isArray(rows)||rows.length!==1)throw fail("Atomic campaign delivery pack append was not confirmed.","CAMPAIGN_PACK_PERSISTENCE_FAILED");
+  const row=rows[0];
+  return {id:row.id,projectId:row.project_id,createdBy:row.created_by,revision:Number(row.revision),inputHash:row.input_hash,contentHash:row.content_hash,input:row.input||{},pack:row.content||{},createdAt:row.created_at};
+ }
+ async function getCampaignPack({projectId,packId}={}){
+  if(!UUID.test(String(projectId||""))||!UUID.test(String(packId||"")))return null;
+  const rows=await request("campaign_delivery_packs?select=*&project_id=eq."+encodeURIComponent(projectId)+"&id=eq."+encodeURIComponent(packId)+"&limit=1");
+  if(!Array.isArray(rows)||rows.length>1)throw fail("Campaign pack lookup returned an invalid result.","CAMPAIGN_PACK_DATABASE_INVALID_RESPONSE");
+  const row=rows[0];return row?{id:row.id,projectId:row.project_id,createdBy:row.created_by,revision:Number(row.revision),inputHash:row.input_hash,contentHash:row.content_hash,input:row.input||{},pack:row.content||{},createdAt:row.created_at}:null;
+ }
+ async function listCampaignPacks({projectId,limit=20}={}){
+  if(!UUID.test(String(projectId||"")))throw fail("A valid project ID is required.","CAMPAIGN_PACK_QUERY_INVALID");
+  const bounded=Math.max(1,Math.min(100,Number.isInteger(Number(limit))?Number(limit):20));
+  const rows=await request("campaign_delivery_packs?select=*&project_id=eq."+encodeURIComponent(projectId)+"&order=revision.desc&limit="+bounded);
+  if(!Array.isArray(rows))throw fail("Campaign pack list returned an invalid result.","CAMPAIGN_PACK_DATABASE_INVALID_RESPONSE");
+  return rows.map(row=>({id:row.id,projectId:row.project_id,createdBy:row.created_by,revision:Number(row.revision),inputHash:row.input_hash,contentHash:row.content_hash,input:row.input||{},pack:row.content||{},createdAt:row.created_at}));
+ }
  return Object.freeze({
   save:append,
   get,list,
+  saveCampaignPack,getCampaignPack,listCampaignPacks,
   async checkReadiness(){
    const rows=await request("creative_project_artifacts?select=id&limit=0");
    if(!Array.isArray(rows))throw fail("Creative artifact readiness query returned an invalid result.","CREATIVE_ARTIFACT_DATABASE_INVALID_RESPONSE");
