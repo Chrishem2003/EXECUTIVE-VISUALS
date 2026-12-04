@@ -974,7 +974,8 @@ async function importCampaignProductSourceFromForm(form:HTMLFormElement){
  }finally{campaignProductImportBusy=false;paint();}
 }
 function renderCampaignVariantPlannerPanel(){
- const plan=readCampaignVariantPlan(state.timeline?.metadata),productionSet=readCampaignProductionSet(state.timeline?.metadata);\n const productSource=state.timeline?.metadata?.campaignProductSource as CampaignProductSourceProfile|undefined;
+ const plan=readCampaignVariantPlan(state.timeline?.metadata),productionSet=readCampaignProductionSet(state.timeline?.metadata);
+ const productSource=state.timeline?.metadata?.campaignProductSource as CampaignProductSourceProfile|undefined;
  const channels:[string,string,string][]=[["instagram_reels","Instagram Reels","9:16"],["tiktok","TikTok","9:16"],["youtube_shorts","YouTube Shorts","9:16"],["instagram_feed","Instagram Feed","4:5"],["youtube_landscape","YouTube","16:9"]];
  const selected=plan?.brief.channels||["instagram_reels","tiktok","youtube_shorts"];
  const reviewStatus=(state.timeline?.metadata?.campaignVariantReview as {status?:string}|undefined)?.status;
@@ -1712,7 +1713,8 @@ document.addEventListener("submit",async event=>{
  if(form.dataset.tlAttachStoryboardShot){event.preventDefault();void attachStoryboardAssetToShot(form);return;}
  if(form.dataset.tlStoryboardShot){event.preventDefault();void updateStoryboardTimelineShot(form);return;}
  if(form.id==="tl-campaign-performance-csv"){event.preventDefault();void importCampaignPerformanceCsvFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Campaign performance CSV import failed.";paint();});return;}
- if(form.id==="tl-campaign-product-source"){event.preventDefault();void importCampaignProductSourceFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Product page import failed.";paint();});return;}\n if(form.id==="tl-campaign-performance"){event.preventDefault();void saveCampaignPerformanceFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Campaign performance could not be saved.";paint();});return;}
+ if(form.id==="tl-campaign-product-source"){event.preventDefault();void importCampaignProductSourceFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Product page import failed.";paint();});return;}
+ if(form.id==="tl-campaign-performance"){event.preventDefault();void saveCampaignPerformanceFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Campaign performance could not be saved.";paint();});return;}
  if(form.id==="tl-campaign-variant-review"){event.preventDefault();void recordCampaignVariantPlanReview().catch(error=>{state.message=error instanceof Error?error.message:"Campaign review could not be saved.";paint();});return;}
  if(form.id==="tl-campaign-variant-plan"){event.preventDefault();void saveCampaignVariantPlanFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Campaign variant plan could not be saved.";paint();});return;}
  if(form.id==="tl-campaign-brand-kit"){event.preventDefault();void saveCampaignBrandKitFromForm(form).catch(error=>{state.message=error instanceof Error?error.message:"Campaign brand kit could not be saved.";paint();});return;}
