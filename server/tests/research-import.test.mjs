@@ -55,3 +55,10 @@ test("rejects product pages with no usable product identity or description",()=>
 test("product extraction rejects plain-text and binary content types",()=>{
  assert.throws(()=>extractProductPageProfile("name: item","text/plain","https://example.test/"),error=>error.code==="UNSUPPORTED_PRODUCT_CONTENT");
 });
+
+test("product source references redact tokenized query parameters and skip signed image URLs",()=>{
+ const html='<html><head><meta property="og:title" content="Safe Product"><meta property="og:description" content="A useful product description for the campaign."><meta property="og:image" content="https://cdn.example.test/image.webp?signature=secret"></head></html>';
+ const profile=extractProductPageProfile(html,"text/html","https://shop.example.test/products/item?variant=blue&access_token=secret#details");
+ assert.equal(profile.sourceUrl,"https://shop.example.test/products/item?variant=blue");
+ assert.deepEqual(profile.images,[]);
+});
