@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const source=await readFile(new URL("../../src/platform/workflow-workspace.ts",import.meta.url),"utf8");
+const appSource=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
 
 test("workflow inspector loads the durable Neon asset library within the selected workflow project",()=>{
  assert.ok(source.includes("/api/cloud/workflow-assets?projectId="));
@@ -58,4 +59,13 @@ test("workflow asset upload rejects unsupported files and files above the server
  assert.ok(source.includes('supported.has(file.type.toLowerCase())'));
  assert.ok(source.includes('if(!projectId){state.message="Save this workflow into a project before uploading private assets."'));
  assert.ok(source.includes('failure.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"'));
+});
+
+test("Video Studio keyframe composer loads only ready private images for the active project",()=>{
+ assert.ok(appSource.includes('"/api/cloud/workflow-assets?projectId="+encodeURIComponent(projectId)+"&limit=100"'));
+ assert.ok(appSource.includes('asset.projectId===projectId&&(!asset.state||asset.state==="ready")'));
+ assert.ok(appSource.includes('videoWorkflowAssets.filter(asset=>asset.projectId===projectId&&asset.mediaType.toLowerCase().startsWith("image/"))'));
+ assert.ok(appSource.includes('data-luma-keyframe-composer'));
+ assert.ok(appSource.includes('No verified private project images available'));
+ assert.ok(appSource.includes('data-luma-keyframe-count>0 / 64 anchors selected'));
 });
