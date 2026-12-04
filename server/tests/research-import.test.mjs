@@ -62,3 +62,10 @@ test("product source references redact tokenized query parameters and skip signe
  assert.equal(profile.sourceUrl,"https://shop.example.test/products/item?variant=blue");
  assert.deepEqual(profile.images,[]);
 });
+
+test("finds nested schema.org product types expressed as full vocabulary URLs",()=>{
+ const html='<html><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","mainEntity":{"@type":"https://schema.org/Product","name":"Nested Product","description":"A nested product description with enough detail."}}</script></html>';
+ const profile=extractProductPageProfile(html,"text/html","https://shop.example.test/nested");
+ assert.equal(profile.name,"Nested Product");
+ assert.match(profile.description,/nested product description/);
+});
