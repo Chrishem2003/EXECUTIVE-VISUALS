@@ -12,7 +12,8 @@ import { planWorkflowExecution, validateWorkflow, type WorkflowGraph } from "../
 import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard, resolveCreativeDurationSeconds, type CreativeIntentPlan, type CreativeStoryboard } from "../core/creative-intent";
 import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from "../core/campaign-delivery-pack.mjs";
 import { estimateCampaignEconomics } from "../core/campaign-economics.ts";
-import { buildCampaignVariantMatrix, type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
+import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
+import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditSeriesContinuity, type SeriesContinuityAudit } from "../core/series-continuity-audit";
 import { createStoryboardTimeline } from "../core/storyboard-timeline";
 import { getVideoWorkflowOperationOptions } from "../core/video-workflow-operations.mjs";
@@ -807,7 +808,7 @@ function renderCampaignDeliveryPackPanel(){
 }
 let campaignVariantMatrixExportText="";
 function renderCampaignVariantMatrixPlanner(){
- return '<section class="panel campaign-variant-matrix"><div class="eyebrow">CREATIVE MULTIPLIER · ONE BRIEF, MANY TESTABLE ROUTES</div><h3>Build a channel-aware creative matrix</h3><p class="muted">Create four distinct creative angles for each selected format. Review hooks, narrative beats and evidence direction before handing concepts to production.</p><form id="campaign-variant-matrix" class="form-grid"><label>Product / offer<input name="product" maxlength="160" required placeholder="What are we promoting?"></label><label>Target audience<input name="audience" maxlength="500" required placeholder="Who is this for, and what matters to them?"></label><label>Core promise<textarea name="promise" rows="2" maxlength="700" required placeholder="What meaningful outcome can you substantiate?"></textarea></label><label>Proof / evidence<textarea name="proof" rows="2" maxlength="700" placeholder="Verified demonstration, source, product detail or approved evidence"></textarea></label><label>One call to action<input name="callToAction" maxlength="240" required placeholder="Explore the product, book a demo…"></label><label>Voice / tone<input name="tone" maxlength="120" placeholder="Premium, warm, direct, playful…"></label><fieldset class="variant-format-options"><legend>Delivery formats · select one or more</legend><label><input type="checkbox" name="formats" value="vertical_short" checked> Vertical 9:16</label><label><input type="checkbox" name="formats" value="portrait_feed" checked> Portrait 4:5</label><label><input type="checkbox" name="formats" value="landscape"> Landscape 16:9</label><label><input type="checkbox" name="formats" value="square"> Square 1:1</label></fieldset><button class="primary wide">Compile creative matrix →</button></form><div id="campaign-variant-matrix-result" aria-live="polite"><div class="empty">Your creative matrix will appear here. Planning only: no provider jobs or credits are used.</div></div></section>';
+ return '<section class="panel campaign-variant-matrix"><div class="eyebrow">CREATIVE MULTIPLIER · ONE BRIEF, MANY TESTABLE ROUTES</div><h3>Build a channel-aware creative matrix</h3><p class="muted">Create four distinct creative angles per selected format and compile the matching channel delivery pack, with scripts, captions, technical specs and review gates.</p><form id="campaign-variant-matrix" class="form-grid"><label>Product / offer<input name="product" maxlength="160" required placeholder="What are we promoting?"></label><label>Target audience<input name="audience" maxlength="500" required placeholder="Who is this for, and what matters to them?"></label><label>Core promise<textarea name="promise" rows="2" maxlength="700" required placeholder="What meaningful outcome can you substantiate?"></textarea></label><label>Proof / evidence<textarea name="proof" rows="2" maxlength="700" placeholder="Verified demonstration, source, product detail or approved evidence"></textarea></label><label>One call to action<input name="callToAction" maxlength="240" required placeholder="Explore the product, book a demo…"></label><label>Voice / tone<input name="tone" maxlength="120" placeholder="Premium, warm, direct, playful…"></label><fieldset class="variant-format-options"><legend>Delivery formats · select one or more</legend><label><input type="checkbox" name="formats" value="vertical_short" checked> Vertical 9:16</label><label><input type="checkbox" name="formats" value="portrait_feed" checked> Portrait 4:5</label><label><input type="checkbox" name="formats" value="landscape"> Landscape 16:9</label><label><input type="checkbox" name="formats" value="square"> Square 1:1</label></fieldset><button class="primary wide">Compile campaign + production handoff →</button></form><div id="campaign-variant-matrix-result" aria-live="polite"><div class="empty">Your creative matrix will appear here. Planning only: no provider jobs or credits are used.</div></div></section>';
 }
 function renderCampaignVariantMatrix(matrix:CampaignVariantMatrix){
  const cards=matrix.variants.map(item=>'<article class="campaign-variant-card"><header><div><b>'+esc(item.angleLabel)+'</b><small>'+esc(item.formatLabel)+' · '+item.aspectRatio+' · '+item.targetDurationSeconds+'s</small></div><span class="status">'+(item.evidenceSupplied?'Evidence supplied · verify':'Evidence missing')+'</span></header><h4>'+esc(item.hook)+'</h4><ul>'+item.narrativeBeats.map(beat=>'<li>'+esc(beat)+'</li>').join('')+'</ul><p><b>Proof direction:</b> '+esc(item.proofDirection)+'</p><p>'+esc(item.direction)+'</p>'+'<div class="campaign-variant-review">Human review required before production. '+(item.evidenceSupplied?'Verify the supplied evidence and claim wording.':'Add verifiable evidence before this concept advances.')+'</div>'+'</article>').join('');
@@ -2384,14 +2385,22 @@ document.addEventListener("submit",event=>{
  const result=document.getElementById("campaign-variant-matrix-result");
  if(!result)return;
  try{
-  const matrix=buildCampaignVariantMatrix({
+  const compiled=buildCampaignVariantDelivery({
    product:String(data.get("product")||""),audience:String(data.get("audience")||""),
    promise:String(data.get("promise")||""),proof:String(data.get("proof")||""),
    callToAction:String(data.get("callToAction")||""),tone:String(data.get("tone")||""),
-   formats:data.getAll("formats").map(String) as Array<"vertical_short"|"portrait_feed"|"landscape"|"square">
+   formats:data.getAll("formats").map(String) as Array<"vertical_short"|"portrait_feed"|"landscape"|"square">,
+   brandKit:state.brandKit,templates:state.campaignTemplates,
+   researchSource:campaignProductResearch&&campaignProductResearchProjectId===(state.projects.find(item=>item.id===state.activeProject)?.apiProjectId||"")?{title:campaignProductResearch.title,url:campaignProductResearch.url,excerpt:campaignProductResearch.text.slice(0,1600)}:null
   });
+  const matrix=compiled.matrix;
+  state.campaignDeliveryPack=compiled.deliveryPack;
+  state.campaignPackRecord=null;
+  state.campaignPackMessage="Creative matrix and "+compiled.selectedTemplateCount+" channel deliverable(s) compiled together. Review and save a project revision when ready.";
+  save();
   campaignVariantMatrixExportText=["# Executive Visuals · Campaign Creative Matrix","",...matrix.variants.flatMap(item=>["## "+item.angleLabel+" — "+item.formatLabel,"Format: "+item.aspectRatio+" · "+item.targetDurationSeconds+" seconds","Hook: "+item.hook,...item.narrativeBeats.map((beat,index)=>(index+1)+". "+beat),"Proof: "+item.proofDirection,"Direction: "+item.direction,"Review required: "+(item.reviewRequired?"Yes":"No"),""]), "## Review notes",...matrix.reviewNotes.map(note=>"- "+note),"","Planning only — no generation, credits or publication."].join("\n");
-  result.innerHTML=renderCampaignVariantMatrix(matrix);
+  campaignVariantMatrixExportText+="\n\n"+formatCampaignDeliveryPackMarkdown(compiled.deliveryPack);
+  result.innerHTML=renderCampaignVariantMatrix(matrix)+renderCampaignDeliveryPackPanel();
  }catch(error){result.textContent=error instanceof Error?error.message:"The creative matrix could not be compiled.";}
 });
 document.addEventListener("click",async event=>{
