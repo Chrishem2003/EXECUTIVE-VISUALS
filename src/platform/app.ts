@@ -1457,7 +1457,8 @@ if(aiEpisodeButton){
  if(runtime>300){alert("Model-backed episode storyboards currently support up to five minutes per request. Set this episode runtime to five minutes or less, then generate its production pack. Longer episodes can be built as linked parts.");return;}
  if(!confirm("Generate a model-backed episode direction and storyboard for "+episode.title+"? This sends two text-only requests to the configured AI gateway and may incur model usage charges. It does not generate images/video, reserve credits, or submit provider jobs. Regenerating replaces this episode's current scene and shot plan."))return;
  const updateEpisode=(patch:Partial<SeriesEpisode>)=>{
-  const next:SeriesProductionPlan={...series,updatedAt:new Date().toISOString(),seasons:series.seasons.map(season=>({...season,episodes:season.episodes.map(item=>item.id===episode.id?{...item,...patch}:item)}))};
+  const currentSeries=state.seriesPlans.find(item=>item.id===series.id)||series;
+  const next:SeriesProductionPlan={...currentSeries,updatedAt:new Date().toISOString(),seasons:currentSeries.seasons.map(season=>({...season,episodes:season.episodes.map(item=>item.id===episode.id?{...item,...patch}:item)}))};
   state.seriesPlans=state.seriesPlans.map(item=>item.id===series.id?next:item);
   return next.seasons.flatMap(season=>season.episodes).find(item=>item.id===episode.id)!;
  };
@@ -1516,7 +1517,7 @@ if(aiEpisodeButton){
   const storyboardResult=await apiRequest<{storyboard:ModelStoryboard;model:string;usage:{promptTokens:number;completionTokens:number;totalTokens:number}|null;recordId:string;persistence?:{saved:boolean;artifactId?:string;revision?:number;durableAcrossDeploys?:boolean;backend?:string}}>(
    "/api/creative/storyboard",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
     projectId:apiProjectId,
-    input:{creativeDirection:directionResult.plan,targetDurationSeconds:runtime,aspectRatio:episode.overrides?.aspectRatio||series.defaults.aspectRatio,frameRate:episode.overrides?.frameRate||series.defaults.frameRate,constraints:constraints.slice(0,1200)+" Individual generated clips must not exceed 30 seconds.",characters}
+    input:{creativeDirection:directionResult.plan,targetDurationSeconds:runtime,aspectRatio:episode.overrides?.aspectRatio||series.defaults.aspectRatio,frameRate:episode.overrides?.frameRate||series.defaults.frameRate,constraints:constraints.slice(0,1080)+" Individual generated clips must not exceed 30 seconds.",characters}
    })}
   );
   const board=storyboardResult.storyboard;
