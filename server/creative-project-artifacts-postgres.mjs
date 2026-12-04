@@ -120,6 +120,10 @@ export function createCloudCreativeProjectArtifactRepository({
   validateCampaignDeliveryPack(pack);
   boundedObject(pack,"Campaign delivery pack");
   await verifyProject({projectId,ownerId});
+  if(createdBy!==ownerId){
+   const members=await request("project_members?select=role&project_id=eq."+encodeURIComponent(projectId)+"&member_id=eq."+encodeURIComponent(createdBy)+"&limit=1");
+   if(!Array.isArray(members)||members.length!==1||members[0].role!=="editor")throw fail("The cloud project does not grant this user editor access.","CAMPAIGN_PACK_EDITOR_REQUIRED");
+  }
   const input={campaign:pack.campaign,brand:pack.brand,createdAt:pack.createdAt};
   const rows=await request("rpc/append_campaign_delivery_pack",{method:"POST",body:{
    p_id:id||randomUUID(),p_project_id:projectId,p_created_by:createdBy,
