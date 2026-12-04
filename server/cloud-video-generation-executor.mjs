@@ -39,7 +39,7 @@ function safeFileName(value){return String(value||"generated-shot").replace(/[^a
 export function createCloudVideoGenerationExecutor({
  approvals,tasks,mediaIO,
  submitTask=submitRunwayVideoTask,getTask=getRunwayVideoTask,downloadOutput=downloadRunwayVideoTaskOutput,
- providerAdapters=PROVIDER_ADAPTERS,sleepImpl=sleep,pollIntervalMs=5000,maxOutputBytes=250*1024*1024,tempRoot=tmpdir()
+ providerAdapters=PROVIDER_ADAPTERS,sleepImpl=sleep,pollIntervalMs=5000,maxOutputBytes=250*1024*1024,tempRoot=tmpdir(),now=()=>Date.now()
 }={}){
  if(typeof approvals?.get!=="function"||typeof tasks?.reserveSubmission!=="function"||
     typeof tasks?.markSubmitting!=="function"||typeof tasks?.markSubmitted!=="function"||
@@ -51,12 +51,30 @@ export function createCloudVideoGenerationExecutor({
  if(!Number.isInteger(pollIntervalMs)||pollIntervalMs<5000||pollIntervalMs>60000)throw new Error("Provider polling interval must be between 5 and 60 seconds.");
  if(!Number.isInteger(maxOutputBytes)||maxOutputBytes<1024||maxOutputBytes>1024*1024*1024)throw new Error("Generated output size limit is invalid.");
 
- return async function execute({job,signal,onProgress=()=>{}}={}){
+ return async function execute({job,signal,onProgress=()=>{},assertLease}={}){
   if(!job||typeof job.id!=="string"||typeof job.owner_id!=="string"||!job.project_id)throw fail("Video generation job is missing its database-scoped owner or project.","VIDEO_JOB_SCOPE_INVALID");
   if(typeof job.lease_token!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(job.lease_token)||
      typeof job.lease_owner!=="string"||!job.lease_owner)throw fail("Video generation job is missing its worker fencing lease.","CLOUD_WORKER_LEASE_LOST");
+  if(typeof assertLease!=="function")throw fail("Video generation execution requires the live queue lease verifier.","CLOUD_WORKER_LEASE_LOST");
   const leaseContext=Object.freeze({jobId:job.id,workerId:job.lease_owner,leaseToken:job.lease_token});
-  const assertCurrentLease=async()=>{if(await assertLease()!==true)throw fail("Video generation worker lease was lost.","CLOUD_WORKER_LEASE_LOST");return true;};
+  const assertCurrentLease=async()=>{try{if(await assertLease()!==true)throw new Error("Lease rejected");return true;}catch{throw fail("Video generation worker lease could not be verified; side effects are blocked.","CLOUD_WORKER_LEASE_LOST");}};
+  const assertApprovedPriceCurrent=shot=>{
+   const pricing=shot?.estimatedCost?.pricing;
+   let current;
+   try{current=new Date(typeof now==="function"?now():now).getTime();}catch{}
+   if(!Number.isFinite(current)||!pricing||typeof pricing!=="object"||
+      typeof pricing.sourceUrl!=="string"||!/^https:\/\//i.test(pricing.sourceUrl)||
+      !Number.isFinite(Date.parse(pricing.observedAt))||!Number.isFinite(Date.parse(pricing.expiresAt))||
+      Date.parse(pricing.observedAt)>current||Date.parse(pricing.expiresAt)<=current||
+      Date.parse(pricing.expiresAt)<=Date.parse(pricing.observedAt)){
+    throw fail("The approved provider price is missing, expired or invalid. Create a new approval with a fresh verified quote before generation.","VIDEO_APPROVED_PRICE_EXPIRED");
+   }
+   let source;
+   try{source=new URL(pricing.sourceUrl);}catch{}
+   if(!source||source.protocol!=="https:"||source.username||source.password)
+    throw fail("The approved provider pricing source is invalid. Create a new approval with a verified HTTPS source.","VIDEO_APPROVED_PRICE_INVALID");
+   return true;
+  };
   const ensureLease=async()=>{if(signal?.aborted)throw fail("Video generation job was cancelled.","JOB_CANCELLED");await assertCurrentLease();};
   await ensureLease();
   const input=parseObject(job.input??job.input_json,"Video generation job input");
@@ -128,10 +146,15 @@ export function createCloudVideoGenerationExecutor({
     throw fail("A prior provider submission has an unknown outcome. Reconcile it before any new POST.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
    if(task.state!=="reserved")throw fail("Task ledger is not in a safe state for provider submission.","VIDEO_TASK_STATE_CONFLICT");
    await ensureLease();
+   try{assertApprovedPriceCurrent(shot);}catch(error){
+    await assertCurrentLease();
+    await tasks.markFailed(task.id,{code:error.code,message:error.message},leaseContext);
+    throw error;
+   }
    await tasks.markSubmitting(task.id,leaseContext);
    onProgress(5);
    let submitted;
-   try{await ensureLease();submitted=await adapter.submit({model:shot.model,prompt:shot.prompt,durationSeconds:shot.durationSeconds,duration:shot.durationSeconds,aspectRatio:shot.aspectRatio,resolution:shot.resolution,referenceImageDataUrl:shot.referenceImageDataUrl||"",signal});}
+   try{await ensureLease();assertApprovedPriceCurrent(shot);submitted=await adapter.submit({model:shot.model,prompt:shot.prompt,durationSeconds:shot.durationSeconds,duration:shot.durationSeconds,aspectRatio:shot.aspectRatio,resolution:shot.resolution,referenceImageDataUrl:shot.referenceImageDataUrl||"",signal});}
    catch(error){
     if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR"].includes(error?.code)){
      await assertCurrentLease();
