@@ -37,3 +37,16 @@ Run:
 `node --test server/tests/campaign-delivery-pack.test.mjs`
 
 The test is included automatically in the existing server test shards. Coverage includes output generation, multi-channel technical constraints, proof gaps, HTTPS source validation, template bounds, exact script timing and Markdown export.
+
+
+## Batch 304 — immutable project campaign delivery history
+
+Campaign delivery packs can now be explicitly saved as project-scoped revisions through `POST /api/projects/:projectId/campaign-packs`. Owners and editors may append revisions; project members may list and retrieve history. Each revision stores the original campaign and brand inputs, complete channel outputs, claim-review statuses, compliance checks, canonical SHA-256 input/content hashes, creator and timestamp. Revisions are append-only; loading an earlier revision does not mutate it, and saving after edits creates a new revision.
+
+The Campaign Factory now exposes **Save immutable project revision**, **Refresh history**, and **Load revision** controls. The UI reports the actual storage backend and does not claim cross-deploy durability when the API is using SQLite.
+
+SQLite runtime: a dedicated immutable table is created on application startup. It is project-scoped and revision allocation runs inside `BEGIN IMMEDIATE`.
+
+Supabase Postgres staging: the optional cloud repository writes to `executive_visuals.campaign_delivery_packs` through a serialized append RPC. RLS is enabled; direct access is denied to anon/authenticated and the server service role receives select/insert only. The table is protected by an immutable update/delete trigger. The staging/bootstrap SQL and disposable Postgres integration checks include this table and RPC.
+
+The existing `CREATIVE_ARTIFACTS_POSTGRES_ENABLED` feature flag controls cloud persistence. It remains off by default. The new table must be applied and verified on a separately isolated staging database before enabling the flag. No production migration, environment variable, provider execution, billing, or paid infrastructure is changed by this batch.
