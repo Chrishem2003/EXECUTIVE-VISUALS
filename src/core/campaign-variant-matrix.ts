@@ -74,7 +74,7 @@ export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):Cam
       id:format+"-"+angle.id,format,formatLabel:spec.label,aspectRatio:spec.ratio,targetDurationSeconds:spec.seconds,
       angle:angle.id,angleLabel:angle.label,hook,narrativeBeats,proofDirection,evidenceSupplied:Boolean(proof),callToAction:cta,
       direction:"Tone: "+tone+". Audience: "+audience+". Keep product identity, brand rules and visual continuity consistent. Adapt framing and pacing for "+spec.channel+".",
-      reviewRequired:true
+      reviewRequired:true as const
     };
   }));
   return {
