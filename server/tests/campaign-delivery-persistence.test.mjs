@@ -53,6 +53,9 @@ test("campaign pack writes reject invalid, incomplete, or oversized packs",async
  assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:pack({outputs:[]})}),error=>error.code==="CAMPAIGN_PACK_INVALID");
  assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:pack({campaign:{product:"",promise:"x"}})}),error=>error.code==="CAMPAIGN_PACK_INVALID");
  assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"missing",createdBy:"owner",pack:pack()}),error=>error.code==="PROJECT_NOT_FOUND");
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:pack({researchSource:{url:"javascript:alert(1)",title:"Unsafe",excerpt:""}})}),error=>error.code==="CAMPAIGN_PACK_INVALID");
+ const malformed=pack();malformed.outputs[0].hooks[0]=null;
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:malformed}),error=>error.code==="CAMPAIGN_PACK_INVALID");
 });
 test("campaign pack revision sequence is isolated per project",async t=>{
  const db=await fixture(t);
