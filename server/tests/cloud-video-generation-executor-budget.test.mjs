@@ -35,7 +35,7 @@ function fixture({pricing=freshPricing,lease=true,now=()=>fixedNow}={}){
   downloadOutput:async()=>{const bytes=Buffer.alloc(16);bytes.write("ftyp",4,"ascii");return bytes;},
   now
  });
- return{calls,execute:args=>executor({job:baseJob,...args,assertLease:async()=>lease})};
+ return{calls,execute:args=>executor({job:baseJob,assertLease:async()=>lease,...args})};
 }
 test("video executor receives and verifies the queue lease before any database or provider side effect",async()=>{
  const f=fixture({lease:false});
