@@ -3,9 +3,9 @@ set -euo pipefail
 
 # Pinned FFmpeg build release and published SHA-256 digest.
 # Verify the published release checksum and exact binary revision before changing these pins.
-release_tag="autobuild-2026-12-02-15-56"
-asset_name="ffmpeg-N-129461-ga2c031c450-linux64-gpl.tar.xz"
-expected_sha256="80dd8d02de9b21326423488b3462cb670025a3d55cf20cdec9d8766c88780da8"
+release_tag="autobuild-2026-12-04-12-45"
+asset_name="ffmpeg-N-129501-g48f73e9288-linux64-gpl.tar.xz"
+expected_sha256="0907430ea01f1f18dfda073c2c8aef8b43899828ecae9795324a8a97a4ee11bb"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
@@ -37,6 +37,6 @@ install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129461-ga2c031c450" <<< "$ffmpeg_version"
-grep -Fq "N-129461-ga2c031c450" <<< "$ffprobe_version"
+grep -Fq "N-129501-g48f73e9288" <<< "$ffmpeg_version"
+grep -Fq "N-129501-g48f73e9288" <<< "$ffprobe_version"
 echo "$bin_dir" >> "$GITHUB_PATH"
