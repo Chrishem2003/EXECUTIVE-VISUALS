@@ -77,4 +77,4 @@ The live audit requires the protected GitHub Environment secret `RENDER_API_KEY`
 
 ## 2026-12-04 staging integration boundary
 
-This change is being validated on `staging/release-integration-2026-12-04`, not merged to `main`. This keeps the current production auto-deploy and SQLite-to-PostgreSQL cutover hold intact. The dormant audit workflows remain manual-only and must not be run until their documented owner confirmations and safety conditions are satisfied.
+This change is being validated on `feat/release-staging-2026-12-04`, not merged to `main`. This keeps the current production auto-deploy and SQLite-to-PostgreSQL cutover hold intact. The dormant audit workflows remain manual-only and must not be run until their documented owner confirmations and safety conditions are satisfied.
