@@ -30,3 +30,22 @@ export function buildTransformationReadinessReport(readiness = {}) {
     missing: missing.map(({ key, label }) => ({ key, label }))
   });
 }
+
+/**
+ * Convert live cloud storage evidence into transformation release evidence.
+ * Only private storage is inferable from the cloud timeline readiness probe.
+ * All execution, worker, cost, consent, QA and schema gates remain closed until
+ * their own dedicated verification paths are connected.
+ */
+export function buildTransformationReadinessEvidence({ cloudTimelineReadiness } = {}) {
+  return Object.freeze({
+    adapterVerified: false,
+    workerAvailable: false,
+    privateStorageVerified: cloudTimelineReadiness?.ready === true && cloudTimelineReadiness?.storage === "private",
+    durableCheckpointsAvailable: false,
+    costPolicyVerified: false,
+    consentVerifierAvailable: false,
+    visualQaAvailable: false,
+    cloudSchemaApplied: false
+  });
+}
