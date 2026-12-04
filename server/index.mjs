@@ -24,7 +24,7 @@ import { resumeCompletedCloudVideoWorkflows } from "./workflow-cloud-video-resum
 import { claimNextJob, completeJob, recoverExpiredJobs, renewJobLease } from "./queue.mjs";
 import { createCloudQueue } from "./cloud-queue.mjs";
 import { sanitizeCreativeWorkspaceDocument } from "./workspace-documents.mjs";
-import { importResearchUrl } from "./research-import.mjs";
+import { importResearchUrl, importProductPage } from "./research-import.mjs";
 import { getProviderCatalog } from "./provider-registry.mjs";
 import { buildCreativeProviderMarketplace } from "./creative-provider-marketplace.mjs";
 import { resolveFalModelPricing } from "./fal-model-pricing.mjs";
@@ -2029,6 +2029,29 @@ export function createAppServer() {
           db.prepare("UPDATE projects SET archived_at=?,updated_at=? WHERE id=? AND owner_id=?").run(now(),now(),id,user.id);
           audit(db,user.id,"project.archived","project",id,{});send(res,200,{ok:true},cors);return;
         }
+      }
+
+      const campaignProductImportMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/campaign-product/preview$","i"));
+      if(campaignProductImportMatch&&req.method==="POST"){
+        const projectId=campaignProductImportMatch[1];
+        if(cloudProjectRepository){
+          const access=await cloudProjectRepository.getAccess({ownerId:user.id,projectId});
+          if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+          if(!["owner","editor"].includes(access.accessRole)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to inspect a campaign product source.");return;}
+          const body=await readJson(req,16*1024),sourceUrl=typeof body.url==="string"?body.url.trim():"";
+          if(!sourceUrl||sourceUrl.length>2048){fail(res,400,"INVALID_PRODUCT_SOURCE_URL","A product URL of at most 2048 characters is required.");return;}
+          const profile=await importProductPage(sourceUrl);
+          await cloudProjectRepository.recordAudit({ownerId:access.ownerId,projectId,eventType:"campaign.product_source_previewed",subjectType:"project",subjectId:projectId,details:{host:new URL(profile.sourceUrl).hostname,images:profile.images.length,hasPrice:profile.price!==null,structuredData:profile.extraction==="structured_data_and_open_graph"}});
+          send(res,200,{ok:true,profile},cors);return;
+        }
+        const access=getProjectAccess(db,user.id,projectId);
+        if(!access){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+        if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to inspect a campaign product source.");return;}
+        const body=await readJson(req,16*1024),sourceUrl=typeof body.url==="string"?body.url.trim():"";
+        if(!sourceUrl||sourceUrl.length>2048){fail(res,400,"INVALID_PRODUCT_SOURCE_URL","A product URL of at most 2048 characters is required.");return;}
+        const profile=await importProductPage(sourceUrl);
+        audit(db,user.id,"campaign.product_source_previewed","project",projectId,{host:new URL(profile.sourceUrl).hostname,images:profile.images.length,hasPrice:profile.price!==null,structuredData:profile.extraction==="structured_data_and_open_graph"},projectId);
+        send(res,200,{ok:true,profile},cors);return;
       }
 
       const researchImportMatch=path.match(new RegExp("^/api/projects/([0-9a-f-]+)/research/import$","i"));

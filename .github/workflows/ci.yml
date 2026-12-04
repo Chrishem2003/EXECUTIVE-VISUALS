@@ -70,6 +70,8 @@ jobs:
         run: npm run test:campaign-production-handoff
       - name: Verify campaign format editor integration
         run: npm run test:campaign-format-workspace
+      - name: Verify campaign product page intelligence
+        run: npm run test:campaign-product-page
       - name: Verify cloud asset tenant isolation acceptance
         run: npm run test:asset-tenant-isolation
       - name: Verify Neon worker release gate for video approval dispatch
