@@ -12,7 +12,8 @@ Turn one approved campaign brief into a structured set of channel-aware creative
 
 ## Safety and truthfulness
 - This is a deterministic planning compiler, not an AI generation claim.
-- Missing proof is explicitly flagged and each affected variant requires review.
+- Every variant remains behind human review; supplied proof is not treated as independently verified.
+- Missing proof is explicitly flagged and blocks advancement until verifiable evidence is added.
 - It never submits a provider job, spends credits, renders media or publishes an ad.
 - Rights, claims, platform policy and final creative approval remain human review gates.
 - The planner does not claim projected performance or profitability. Use the Campaign Economics Planner for explicit assumption-based scenario modelling.
