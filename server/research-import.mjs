@@ -92,12 +92,16 @@ function productObjects(value,out=[]){
  if(value["@graph"])productObjects(value["@graph"],out);
  return out;
 }
+const SENSITIVE_URL_PARAMS=/^(?:access_token|token|api[_-]?key|key|signature|sig|password|passwd|authorization|auth|session|code)$/i;
+function safePublicReference(value,baseUrl,{skipSensitive=true}={}){
+ try{const url=new URL(String(value),baseUrl);if(url.protocol!=="https:")return "";if([...url.searchParams.keys()].some(key=>SENSITIVE_URL_PARAMS.test(key))){if(skipSensitive)return "";for(const key of [...url.searchParams.keys()])if(SENSITIVE_URL_PARAMS.test(key))url.searchParams.delete(key);}url.hash="";return url.toString();}catch{return "";}
+}
 function productImageUrls(value,baseUrl){
  const values=Array.isArray(value)?value:[value],result=[];
  for(const item of values){
   const raw=typeof item==="string"?item:item&&typeof item==="object"?(item.url||item.contentUrl||item["@id"]):"";
   if(!raw)continue;
-  try{const url=new URL(String(raw),baseUrl);if(url.protocol==="https:"&&!result.includes(url.toString()))result.push(url.toString());}catch{}
+  const safe=safePublicReference(raw,baseUrl);if(safe&&!result.includes(safe))result.push(safe);
   if(result.length>=12)break;
  }
  return result;
@@ -127,7 +131,7 @@ export async function importProductPage(value){
  let current=String(value||"");
  for(let redirects=0;redirects<=3;redirects++){
   const {url,addresses}=await resolvePublicHttpsUrl(current),response=await requestPinned(url,addresses);
-  if(!response.redirect)return {...extractProductPageProfile(response.body,response.type,url.toString()),fetchedAt:new Date().toISOString(),contentType:response.type};
+  if(!response.redirect)return {...extractProductPageProfile(response.body,response.type,safePublicReference(url.toString(),url.origin,{skipSensitive:false})),fetchedAt:new Date().toISOString(),contentType:response.type};
   if(redirects===3)throw Object.assign(new Error("The product page redirected too many times."),{code:"RESEARCH_REDIRECT_LIMIT",status:422});
   current=new URL(response.redirect,url).toString();
  }
