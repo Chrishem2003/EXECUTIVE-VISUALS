@@ -63,7 +63,7 @@ test("workflow asset upload rejects unsupported files and files above the server
 
 test("Video Studio keyframe composer loads only ready private images for the active project",()=>{
  assert.ok(appSource.includes('"/api/cloud/workflow-assets?projectId="+encodeURIComponent(projectId)+"&limit=100"'));
- assert.ok(appSource.includes('asset.projectId===projectId&&(!asset.state||asset.state==="ready")'));
+ assert.ok(appSource.includes('asset.projectId===projectId&&asset.state==="ready"'));
  assert.ok(appSource.includes('videoWorkflowAssets.filter(asset=>asset.projectId===projectId&&asset.mediaType.toLowerCase().startsWith("image/"))'));
  assert.ok(appSource.includes('data-luma-keyframe-composer'));
  assert.ok(appSource.includes('No verified private project images available'));
