@@ -26,6 +26,11 @@ test("acceptance workflow uses only staging storage credentials and uploads a sh
   assert.match(workflow, /retention-days:\s*7/);
   assert.match(workflow, /if-no-files-found:\s*error/);
   assert.match(workflow, /NEON_STORAGE_ACCEPTANCE_RECEIPT_PATH/);
+  const acceptanceJob = workflow.slice(workflow.indexOf("  neon-storage-roundtrip:"));
+  const jobEnv = acceptanceJob.slice(acceptanceJob.indexOf("    env:"), acceptanceJob.indexOf("    steps:"));
+  assert.doesNotMatch(jobEnv, /runner\.temp/);
+  const roundTripStep = acceptanceJob.slice(acceptanceJob.indexOf("      - name: Run isolated storage round-trip"), acceptanceJob.indexOf("      - name: Publish non-secret staging acceptance receipt"));
+  assert.match(roundTripStep, /NEON_STORAGE_ACCEPTANCE_RECEIPT_PATH: \$\{\{ runner\.temp \}\}/);
 });
 
 test("receipt output is created atomically with restrictive local permissions and excludes storage credentials", () => {

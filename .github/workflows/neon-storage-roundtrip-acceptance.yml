@@ -52,7 +52,6 @@ jobs:
       NEON_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
       NEON_STORAGE_BUCKET: ${{ vars.NEON_STORAGE_BUCKET }}
       NEON_STORAGE_CORS_ORIGIN: ${{ vars.NEON_STORAGE_CORS_ORIGIN }}
-      NEON_STORAGE_ACCEPTANCE_RECEIPT_PATH: ${{ runner.temp }}/neon-storage-acceptance-receipt.json
     steps:
       - name: Check out selected staging branch
         uses: actions/checkout@v4
@@ -61,6 +60,8 @@ jobs:
         with:
           node-version: "22.23.4"
       - name: Run isolated storage round-trip
+        env:
+          NEON_STORAGE_ACCEPTANCE_RECEIPT_PATH: ${{ runner.temp }}/neon-storage-acceptance-receipt.json
         run: npm run accept:neon-storage-roundtrip
       - name: Publish non-secret staging acceptance receipt
         uses: actions/upload-artifact@v4
