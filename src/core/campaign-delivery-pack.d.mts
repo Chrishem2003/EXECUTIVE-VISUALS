@@ -31,7 +31,7 @@ export interface CampaignDeliveryPackInput {
     legalFooter?: string;
   };
   templates: CampaignDeliveryTemplate[];
-  researchSource?: { title?: string; url: string } | null;
+  researchSource?: { title?: string; url: string; excerpt?: string } | null;
   now?: () => string;
 }
 export interface CampaignDeliveryPack {
@@ -41,7 +41,7 @@ export interface CampaignDeliveryPack {
   status: "planning_only_requires_human_review";
   campaign: { product: string; audience: string; promise: string; proof: string; callToAction: string; tone: string; channels: string };
   brand: { name: string; tagline: string; voice: string; visualStyle: string; colors: Record<string, unknown>; typography: Record<string, unknown>; prohibitedTerms: string[]; legalFooter: string };
-  researchSource: { title: string; url: string; status: "unverified_source_material"; note: string } | null;
+  researchSource: { title: string; url: string; excerpt: string; status: "unverified_source_material"; note: string } | null;
   claimReview: Array<{ claim: string; status: string; evidenceProvided: boolean; note: string }>;
   complianceChecks: string[];
   outputs: Array<{
