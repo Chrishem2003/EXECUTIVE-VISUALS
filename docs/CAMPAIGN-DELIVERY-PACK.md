@@ -22,7 +22,7 @@ The pack also carries the source campaign brief, project brand rules, imported p
 The compiler does not treat a user-supplied promise, proof statement or imported product page as independently verified fact:
 - The core promise is marked as requiring substantiation.
 - User-supplied proof is marked unverified.
-- Imported research is retained as an unverified source lead with its HTTPS URL.
+- Imported research is retained as an unverified source lead with its HTTPS URL and a bounded source excerpt for human review.
 - Missing proof generates an explicit evidence gap instead of an invented testimonial, statistic or capability.
 - Prohibited brand terms and required legal footer are carried into the pack.
 
