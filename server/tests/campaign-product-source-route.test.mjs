@@ -18,7 +18,7 @@ test("campaign product preview route is project-scoped and requires editor autho
  assert.ok(route.includes("sourceUrl.length>2048"));
  assert.ok(route.includes("campaign.product_source_previewed"));
 });
-test("campaign product preview returns extracted facts and never silently approves claims or downloads source images",()=>{
+test("campaign product preview returns extracted facts and never silently approves claims or downloads source images",async()=>{
  const start=source.indexOf('const campaignProductImportMatch=path.match');
  const end=source.indexOf('const researchImportMatch=path.match',start);
  const route=source.slice(start,end);
