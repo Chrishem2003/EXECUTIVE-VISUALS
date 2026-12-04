@@ -32,18 +32,25 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
   if (!enabled.length || enabled.length > 40) throw fail("At least one and no more than 40 enabled delivery templates are required.");
   const outputs = enabled.map(raw => {
     const template = normalizeTemplate(raw);
-    const duration = Math.max(5, Math.min(30, template.maxDurationSeconds));
-    if (template.maxDurationSeconds < 5) throw fail("Enabled delivery templates must allow at least five seconds.");
-    const beatWeights = [0.15, 0.2, 0.35, 0.2, 0.1];
-    let allocatedSeconds = 0;
-    const beatSeconds = beatWeights.map((weight, index) => {
-      const seconds = index === beatWeights.length - 1 ? duration - allocatedSeconds : Math.max(1, Math.floor(duration * weight));
-      allocatedSeconds += seconds;
-      return seconds;
-    });
+    const duration = Math.min(30, template.maxDurationSeconds);
     const proofBeat = normalized.proof
       ? "Show the supplied proof material: " + normalized.proof + " (human verification required)."
       : "Proof gap: capture or obtain verifiable evidence before making the promise a factual claim.";
+    const beatDefinitions = [
+      { beat: "Hook", direction: "Open with one specific audience question; avoid unsupported superlatives." },
+      { beat: "Context", direction: "Show the real audience need: " + normalized.audience },
+      { beat: "Demonstration", direction: proofBeat },
+      { beat: "Offer", direction: "Explain the supplied core promise without adding unverified product capabilities: " + normalized.promise },
+      { beat: "Action", direction: normalized.callToAction ? "Close with the supplied action: " + normalized.callToAction : "Select and validate one measurable audience action before publication." }
+    ];
+    const activeBeatIndices = duration >= 5 ? [0, 1, 2, 3, 4] : duration === 1 ? [0] : duration === 2 ? [0, 4] : duration === 3 ? [0, 2, 4] : [0, 1, 2, 4];
+    const beatWeights = [0.15, 0.2, 0.35, 0.2, 0.1];
+    let allocatedSeconds = 0;
+    const beatSeconds = duration < 5 ? activeBeatIndices.map(() => 1) : activeBeatIndices.map((_, index) => {
+      const seconds = index === activeBeatIndices.length - 1 ? duration - allocatedSeconds : Math.max(1, Math.floor(duration * beatWeights[index]));
+      allocatedSeconds += seconds;
+      return seconds;
+    });
     const captionParts = [normalized.promise, normalized.callToAction].filter(Boolean);
     if (clean(brandKit.legalFooter, 600)) captionParts.push(clean(brandKit.legalFooter, 600));
     return {
@@ -55,13 +62,7 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
         { id: "promise", label: "Promise-led", copy: "Explore how " + normalized.product + " is intended to support: " + normalized.promise }
       ],
       captionDraft: captionParts.join(" · "),
-      scriptBeats: [
-        { beat: "Hook", seconds: beatSeconds[0], direction: "Open with one specific audience question; avoid unsupported superlatives." },
-        { beat: "Context", seconds: beatSeconds[1], direction: "Show the real audience need: " + normalized.audience },
-        { beat: "Demonstration", seconds: beatSeconds[2], direction: proofBeat },
-        { beat: "Offer", seconds: beatSeconds[3], direction: "Explain the supplied core promise without adding unverified product capabilities: " + normalized.promise },
-        { beat: "Action", seconds: beatSeconds[4], direction: normalized.callToAction ? "Close with the supplied action: " + normalized.callToAction : "Select and validate one measurable audience action before publication." }
-      ],
+      scriptBeats: activeBeatIndices.map((beatIndex, index) => ({ ...beatDefinitions[beatIndex], seconds: beatSeconds[index] })),
       productionNotes: [
         "Compose for " + template.aspectRatio + " at " + template.width + " × " + template.height + ".",
         "Keep essential text and faces within the configured safe areas.",
@@ -75,7 +76,7 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
   if (researchSource) {
     let url;
     try { url = new URL(String(researchSource.url || "")); } catch { throw fail("Research source URL must be valid HTTPS."); }
-    if (url.protocol !== "https:") throw fail("Research source URL must be valid HTTPS.");
+    if (url.protocol !== "https:" || url.username || url.password) throw fail("Research source URL must be valid HTTPS and contain no embedded credentials.");
     source = { title: clean(researchSource.title, 180), url: url.toString(), status: "unverified_source_material", note: "Imported source text is a research lead, not independent substantiation. A reviewer must verify each claim." };
   }
   const prohibitedTerms = Array.isArray(brandKit.prohibitedTerms) ? brandKit.prohibitedTerms.map(x => clean(x, 120)).filter(Boolean).slice(0, 80) : [];
