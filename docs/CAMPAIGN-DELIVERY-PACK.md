@@ -12,7 +12,7 @@ Each channel output includes:
 - Exact aspect ratio, pixel dimensions, maximum duration and safe-area guidance.
 - Three distinct hook approaches: problem-led, proof-led and promise-led.
 - A caption draft that carries the supplied promise, call to action and required legal footer.
-- A five-beat script outline whose beat durations sum exactly to the selected output duration.
+- A timed script outline whose beat durations sum exactly to the selected output duration (with compact beats for very short formats).
 - Production notes for subtitles, brand voice and visual direction.
 
 The pack also carries the source campaign brief, project brand rules, imported product-research source metadata, claim-review states and mandatory human approval checks. It can be exported as readable Markdown or structured JSON.
