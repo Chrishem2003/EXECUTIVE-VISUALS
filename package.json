@@ -174,7 +174,8 @@
     "test:campaign-variant-planner": "node --experimental-strip-types --test src/core/campaign-variant-planner.test.ts",
     "test:campaign-performance-ledger": "node --experimental-strip-types --test src/core/campaign-performance-ledger.test.ts",
     "test:campaign-performance-csv": "node --experimental-strip-types --test src/core/campaign-performance-csv.test.ts",
-    "test:campaign-production-handoff": "node --experimental-strip-types --test src/core/campaign-production-handoff.test.ts"
+    "test:campaign-production-handoff": "node --experimental-strip-types --test src/core/campaign-production-handoff.test.ts",
+    "test:campaign-product-page": "node --test server/tests/research-import.test.mjs server/tests/campaign-product-source-route.test.mjs server/tests/campaign-product-source-workspace.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
