@@ -10,7 +10,10 @@ const storyboard = {
     id: "shot-1", action: "A craftsperson shapes a clay vessel",
     visualPrompt: "Warm documentary close-up", motionPrompt: "Slow lateral camera move",
     framing: "Close-up", angle: "Eye level", movement: "Slow track",
-    lighting: "Soft window light", continuityIn: "Hands enter frame",
+    cameraBody: "Large-format cinema camera", lens: "35mm anamorphic", aperture: "T2.8",
+    cameraHeight: "Eye level", focusTarget: "Subject eyes", depthOfField: "Shallow",
+    composition: "Rule of thirds", movementPath: "Slow dolly toward subject",
+    lighting: "Soft window light", colorGrade: "Warm highlights, neutral shadows", continuityIn: "Hands enter frame",
     continuityOut: "Vessel turns toward camera", durationSeconds: 8
   }] }]
 };
@@ -28,6 +31,11 @@ test("maps reviewed model storyboard shots into a non-billable preflight contrac
   assert.equal(shot.referenceImageCount, 0);
   assert.match(shot.prompt, /ACTION: A craftsperson/);
   assert.match(shot.prompt, /MOTION: Slow lateral/);
+  assert.match(shot.prompt, /CAMERA BODY \/ FORMAT: Large-format cinema camera/);
+  assert.match(shot.prompt, /LENS \/ FOCAL LENGTH: 35mm anamorphic/);
+  assert.match(shot.prompt, /APERTURE: T2.8/);
+  assert.match(shot.prompt, /CAMERA MOVEMENT PATH: Slow dolly toward subject/);
+  assert.match(shot.prompt, /COLOR GRADE: Warm highlights/);
 });
 
 test("rejects empty, oversized, duplicate and invalid storyboard shot sets", () => {
