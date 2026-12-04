@@ -62,8 +62,30 @@ assert.equal(noOp.unchanged,true);
 assert.equal(noOp.id,revision.id);
 const fetched=await repository.get({projectId,artifactId:revision.id});
 assert.equal(fetched.contentHash,revision.contentHash);
+const campaignPack={
+ schemaVersion:1,packType:"executive_visuals_campaign_delivery",createdAt:"2026-12-04T10:00:00.000Z",
+ status:"planning_only_requires_human_review",
+ campaign:{product:"Community solar workshop",promise:"Clearer maintenance decisions",audience:"Small businesses"},
+ brand:{name:"Northstar",voice:"Direct and evidence-led"},
+ claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation"}],
+ complianceChecks:["Verify product claims","Confirm media rights"],
+ outputs:[{template:{name:"Vertical short",channel:"TikTok",aspectRatio:"9:16",width:1080,height:1920},targetDurationSeconds:30,
+  hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],
+  scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}]
+};
+const campaignOne=await repository.saveCampaignPack({projectId,ownerId:owner,createdBy:owner,pack:campaignPack});
+assert.equal(campaignOne.revision,1);
+const campaignEdited={...campaignPack,campaign:{...campaignPack.campaign,promise:"A more useful maintenance plan"}};
+const campaignTwo=await repository.saveCampaignPack({projectId,ownerId:owner,createdBy:editor,pack:campaignEdited});
+assert.equal(campaignTwo.revision,2);
+const campaignHistory=await repository.listCampaignPacks({projectId,limit:10});
+assert.deepEqual(campaignHistory.map(item=>item.revision),[2,1]);
+const campaignFetched=await repository.getCampaignPack({projectId,packId:campaignOne.id});
+assert.equal(campaignFetched.contentHash,campaignOne.contentHash);
+assert.equal(campaignFetched.pack.campaign.promise,"Clearer maintenance decisions");
+await assert.rejects(()=>repository.saveCampaignPack({projectId,ownerId:owner,createdBy:reviewer,pack:campaignPack}),error=>error.code==="CAMPAIGN_PACK_EDITOR_REQUIRED");
 const boards=await repository.list({projectId,type:"storyboard",limit:10});
 assert.deepEqual(boards.map(item=>item.revision).sort((a,b)=>a-b),[1,2]);
 const all=await repository.list({projectId,limit:10});
 assert.equal(all.length,3);
-console.log("PostgREST creative artifact HTTP integration passed: service-role auth, schema profile, project scope, owner/editor permissions, immutable revisions and reads.");
+console.log("PostgREST creative artifact and campaign pack HTTP integration passed: service-role auth, schema profile, owner/editor permissions, durable campaign revisions, immutable history and reads.");
