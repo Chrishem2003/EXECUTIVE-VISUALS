@@ -65,10 +65,19 @@ test("Luma adapter supports first/last anchors and up to 64 indexed keyframes", 
     prompt: "Out of range frame index", durationSeconds: 5,
     keyframes: [{ file_id: "frame-a" }], keyframeIndexes: [121]
   }), error => error.code === "LUMA_VIDEO_INPUT_INVALID");
-  await assert.rejects(adapter.prepareInput({
+  const hdrMulti = await adapter.prepareInput({
     prompt: "Ten second HDR multi-keyframe sequence", durationSeconds: 10,
-    resolution: "1080p", hdr: true, keyframes: [{ file_id: "hdr-frame-1" }],
-    keyframeIndexes: [0]
+    resolution: "1080p", hdr: true, exrExport: true,
+    keyframes: [{ file_id: "hdr-frame-1" }, { file_id: "hdr-frame-2" }],
+    keyframeIndexes: [0, 240]
+  });
+  assert.equal(hdrMulti.video.duration, "10s");
+  assert.equal(hdrMulti.video.hdr, true);
+  assert.equal(hdrMulti.video.exr_export, true);
+  assert.deepEqual(hdrMulti.video.keyframe_indexes, [0, 240]);
+  await assert.rejects(adapter.prepareInput({
+    prompt: "Ten second HDR without keyframes", durationSeconds: 10,
+    resolution: "1080p", hdr: true
   }), error => error.code === "LUMA_VIDEO_INPUT_INVALID");
 });
 
