@@ -36,3 +36,13 @@ test("live clip preview composes enabled named effect layers and ignores disable
   {id:"off",name:"Disabled",preset:"warm-film",enabled:false,brightness:0,contrast:1,saturation:1,denoise:0,sharpen:0}
  ]}}}),"none");
 });
+
+
+test("live preview blends effect layers toward neutral at selected strength",()=>{
+ const values=timelineClipPreviewEffectValues({metadata:{timelineEffects:{layers:[
+  {id:"half",name:"Half warm",preset:"warm-film",enabled:true,intensity:0.5,brightness:0.2,contrast:1.4,saturation:1.6,denoise:0,sharpen:0}
+ ]}}});
+ assert.ok(Math.abs(values.brightness-0.1)<1e-12);
+ assert.ok(Math.abs(values.contrast-1.2)<1e-12);
+ assert.ok(Math.abs(values.saturation-1.3)<1e-12);
+});

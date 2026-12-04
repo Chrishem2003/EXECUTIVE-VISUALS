@@ -2,12 +2,13 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(Number(va
 const fail=(message)=>Object.assign(new Error(message),{code:"INVALID_TIMELINE_EFFECT_STACK"});
 const PRESETS=new Set(["warm-film","cool-cinema","monochrome","soft-highlight","clean-detail","night-scene"]);
 
-function compileLayer(effects,preScale,postScale,label){
- const brightness=clamp(effects.brightness??0,-0.5,0.5);
- const contrast=clamp(effects.contrast??1,0.5,2);
- const saturation=clamp(effects.saturation??1,0,2);
- const denoise=clamp(effects.denoise??0,0,10);
- const sharpen=clamp(effects.sharpen??0,0,1);
+function compileLayer(effects,preScale,postScale,label,strength=1){
+ const amount=clamp(strength,0,1);
+ const brightness=clamp(effects.brightness??0,-0.5,0.5)*amount;
+ const contrast=1+(clamp(effects.contrast??1,0.5,2)-1)*amount;
+ const saturation=1+(clamp(effects.saturation??1,0,2)-1)*amount;
+ const denoise=clamp(effects.denoise??0,0,10)*amount;
+ const sharpen=clamp(effects.sharpen??0,0,1)*amount;
  if(brightness!==0||contrast!==1||saturation!==1)
   preScale.push("eq=brightness="+brightness.toFixed(3)+":contrast="+contrast.toFixed(3)+":saturation="+saturation.toFixed(3));
  if(denoise>0)
@@ -36,7 +37,9 @@ export function buildTimelineClipEffects(metadata={}){
    for(const [key,min,max] of [["brightness",-0.5,0.5],["contrast",0.5,2],["saturation",0,2],["denoise",0,10],["sharpen",0,1]]){
     if(typeof layer[key]!=="number"||!Number.isFinite(layer[key])||layer[key]<min||layer[key]>max)throw fail("Timeline effect layer "+key+" is outside its supported range.");
    }
-   if(layer.enabled)compileLayer(layer,preScale,postScale,layer.name);
+   const intensity=layer.intensity===undefined?1:layer.intensity;
+   if(typeof intensity!=="number"||!Number.isFinite(intensity)||intensity<0||intensity>1)throw fail("Timeline effect layer intensity is outside its supported range.");
+   if(layer.enabled)compileLayer(layer,preScale,postScale,layer.name,intensity);
   }
  }
  return Object.freeze({

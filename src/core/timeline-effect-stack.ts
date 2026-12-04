@@ -5,6 +5,7 @@ export interface TimelineEffectLayer {
   name: string;
   preset: TimelineEffectPreset;
   enabled: boolean;
+  intensity: number;
   brightness: number;
   contrast: number;
   saturation: number;
@@ -13,12 +14,12 @@ export interface TimelineEffectLayer {
 }
 
 const PRESETS: Record<TimelineEffectPreset, Omit<TimelineEffectLayer, "id" | "enabled">> = {
-  "warm-film": { name: "Warm film", preset: "warm-film", brightness: 0.02, contrast: 1.08, saturation: 1.12, denoise: 0, sharpen: 0.12 },
-  "cool-cinema": { name: "Cool cinema", preset: "cool-cinema", brightness: -0.02, contrast: 1.12, saturation: 0.86, denoise: 0, sharpen: 0.08 },
-  monochrome: { name: "Monochrome", preset: "monochrome", brightness: 0, contrast: 1.1, saturation: 0, denoise: 0, sharpen: 0.08 },
-  "soft-highlight": { name: "Soft highlight", preset: "soft-highlight", brightness: 0.04, contrast: 0.94, saturation: 1.04, denoise: 0, sharpen: 0 },
-  "clean-detail": { name: "Clean detail", preset: "clean-detail", brightness: 0, contrast: 1, saturation: 1, denoise: 1.5, sharpen: 0.3 },
-  "night-scene": { name: "Night scene", preset: "night-scene", brightness: -0.12, contrast: 1.22, saturation: 0.82, denoise: 1, sharpen: 0.05 },
+  "warm-film": { name: "Warm film", preset: "warm-film", intensity: 1, brightness: 0.02, contrast: 1.08, saturation: 1.12, denoise: 0, sharpen: 0.12 },
+  "cool-cinema": { name: "Cool cinema", preset: "cool-cinema", intensity: 1, brightness: -0.02, contrast: 1.12, saturation: 0.86, denoise: 0, sharpen: 0.08 },
+  monochrome: { name: "Monochrome", preset: "monochrome", intensity: 1, brightness: 0, contrast: 1.1, saturation: 0, denoise: 0, sharpen: 0.08 },
+  "soft-highlight": { name: "Soft highlight", preset: "soft-highlight", intensity: 1, brightness: 0.04, contrast: 0.94, saturation: 1.04, denoise: 0, sharpen: 0 },
+  "clean-detail": { name: "Clean detail", preset: "clean-detail", intensity: 1, brightness: 0, contrast: 1, saturation: 1, denoise: 1.5, sharpen: 0.3 },
+  "night-scene": { name: "Night scene", preset: "night-scene", intensity: 1, brightness: -0.12, contrast: 1.22, saturation: 0.82, denoise: 1, sharpen: 0.05 },
 };
 
 const bounded = (value: unknown, min: number, max: number, label: string): number => {
@@ -42,11 +43,13 @@ export function normalizeTimelineEffectLayers(value: unknown): TimelineEffectLay
     if (typeof layer.name !== "string" || !layer.name.trim() || layer.name.length > 80) throw new Error("Effect layer names must contain 1–80 characters.");
     if (!(typeof layer.preset === "string" && Object.prototype.hasOwnProperty.call(PRESETS, layer.preset))) throw new Error("Effect layer preset is unsupported.");
     if (typeof layer.enabled !== "boolean") throw new Error("Effect layer enabled state must be boolean.");
+    const intensity = layer.intensity === undefined ? 1 : bounded(layer.intensity, 0, 1, "intensity");
     return {
       id: layer.id,
       name: layer.name.trim(),
       preset: layer.preset as TimelineEffectPreset,
       enabled: layer.enabled,
+      intensity,
       brightness: bounded(layer.brightness, -0.5, 0.5, "brightness"),
       contrast: bounded(layer.contrast, 0.5, 2, "contrast"),
       saturation: bounded(layer.saturation, 0, 2, "saturation"),
@@ -60,7 +63,7 @@ export function createTimelineEffectLayer(id: string, preset: TimelineEffectPres
   if (typeof id !== "string" || !id.trim() || id.length > 160) throw new Error("A unique effect layer ID is required.");
   const definition = PRESETS[preset];
   if (!definition) throw new Error("Choose a supported effect preset.");
-  return { id: id.trim(), ...definition, enabled: true };
+  return { id: id.trim(), ...definition, enabled: true, intensity: 1 };
 }
 
 export function appendTimelineEffectLayer(current: unknown, layer: TimelineEffectLayer): TimelineEffectLayer[] {
