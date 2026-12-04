@@ -1756,6 +1756,7 @@ document.addEventListener("click",e=>{
  const form=document.querySelector<HTMLFormElement>("#campaign");
  if(!form||!form.reportValidity())return;
  if(state.directorAiBusy)return;
+ if(campaignProductResearchBusy){alert("Wait for product research import or restoration to finish before generating campaign direction.");return;}
  const d=new FormData(form),product=String(d.get("product")||"").trim();
  const tone=String(d.get("tone")||"Premium"),channels=String(d.get("channels")||"");
  const audience=String(d.get("audience")||"").trim(),promise=String(d.get("promise")||"").trim();
