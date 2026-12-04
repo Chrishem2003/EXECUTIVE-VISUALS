@@ -3,9 +3,9 @@ set -euo pipefail
 
 # Pinned FFmpeg build release and SHA-256 digest.
 # The published SHA-256 and exact binary revision pin accepted contents; a moved upstream alias fails closed.
-release_tag="latest"
-asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
-expected_sha256="eb455e0536bf11d205e62b677a932ddcf8e04b4d1b7c85315cc77de022a4900b"
+release_tag="autobuild-2026-12-04-12-45"
+asset_name="ffmpeg-N-129501-g48f73e9288-linux64-gpl.tar.xz"
+expected_sha256="0907430ea01f1f18dfda073c2c8aef8b43899828ecae9795324a8a97a4ee11bb"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
@@ -36,6 +36,6 @@ install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129410-g7deb6639f9" <<< "$ffmpeg_version"
-grep -Fq "N-129410-g7deb6639f9" <<< "$ffprobe_version"
+grep -Fq "N-129501-g48f73e9288" <<< "$ffmpeg_version"
+grep -Fq "N-129501-g48f73e9288" <<< "$ffprobe_version"
 echo "$bin_dir" >> "$GITHUB_PATH"
