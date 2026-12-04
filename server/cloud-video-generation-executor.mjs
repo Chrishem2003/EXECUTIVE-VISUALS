@@ -146,11 +146,6 @@ export function createCloudVideoGenerationExecutor({
     throw fail("A prior provider submission has an unknown outcome. Reconcile it before any new POST.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
    if(task.state!=="reserved")throw fail("Task ledger is not in a safe state for provider submission.","VIDEO_TASK_STATE_CONFLICT");
    await ensureLease();
-   try{assertApprovedPriceCurrent(shot);}catch(error){
-    await assertCurrentLease();
-    await tasks.markFailed(task.id,{code:error.code,message:error.message},leaseContext);
-    throw error;
-   }
    await tasks.markSubmitting(task.id,leaseContext);
    onProgress(5);
    let submitted;
