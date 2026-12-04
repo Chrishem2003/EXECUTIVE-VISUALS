@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set -x
 
 # Pinned FFmpeg build release and published SHA-256 digest.
 # Verify upstream fix ancestry and published release checksum before changing these pins.
@@ -24,11 +25,14 @@ printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum --check --strict || 
   exit 1
 }
 
+echo "Extracting verified FFmpeg archive"
 tar -xJf "$archive" -C "$extract_dir"
+echo "Extracted archive entries: $(find "$extract_dir" -maxdepth 2 -type d -print | head -20)"
 ffmpeg_source="$(find "$extract_dir" -type f -path '*/bin/ffmpeg' -print -quit)"
 ffprobe_source="$(find "$extract_dir" -type f -path '*/bin/ffprobe' -print -quit)"
 [[ -n "$ffmpeg_source" && -n "$ffprobe_source" ]] || {
   echo "Pinned FFmpeg archive did not contain both ffmpeg and ffprobe binaries" >&2
+  find "$extract_dir" -maxdepth 4 -type f -print | head -60 >&2
   exit 1
 }
 
