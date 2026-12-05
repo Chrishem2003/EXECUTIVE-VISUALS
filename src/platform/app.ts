@@ -14,6 +14,7 @@ import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from ".
 import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/brand-video-prompt.ts";
 import { estimateCampaignEconomics } from "../core/campaign-economics.ts";
 import { buildCampaignSensitivityScenarios } from "../core/campaign-sensitivity.ts";
+import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
@@ -902,12 +903,38 @@ function renderCampaignDeliveryPackPanel(){
 let campaignVariantMatrixExportText="";
 let campaignTrackingLinks:CampaignTrackingLink[]=[];
 let campaignTrackingPackCreatedAt="";
+let campaignPerformanceImport:CampaignPerformanceImport|null=null;
 function renderCampaignVariantMatrixPlanner(){
  return '<section class="panel campaign-variant-matrix"><div class="eyebrow">CREATIVE MULTIPLIER · ONE BRIEF, MANY TESTABLE ROUTES</div><h3>Build a channel-aware creative matrix</h3><p class="muted">Create four distinct creative angles per selected format and compile the matching channel delivery pack, with scripts, captions, technical specs and review gates.</p><form id="campaign-variant-matrix" class="form-grid"><label>Product / offer<input name="product" maxlength="160" required placeholder="What are we promoting?"></label><label>Target audience<input name="audience" maxlength="500" required placeholder="Who is this for, and what matters to them?"></label><label>Core promise<textarea name="promise" rows="2" maxlength="700" required placeholder="What meaningful outcome can you substantiate?"></textarea></label><label>Proof / evidence<textarea name="proof" rows="2" maxlength="700" placeholder="Verified demonstration, source, product detail or approved evidence"></textarea></label><label>One call to action<input name="callToAction" maxlength="240" required placeholder="Explore the product, book a demo…"></label><label>Voice / tone<input name="tone" maxlength="120" placeholder="Premium, warm, direct, playful…"></label><fieldset class="variant-format-options"><legend>Delivery formats · select one or more</legend><label><input type="checkbox" name="formats" value="vertical_short" checked> Vertical 9:16</label><label><input type="checkbox" name="formats" value="portrait_feed" checked> Portrait 4:5</label><label><input type="checkbox" name="formats" value="landscape"> Landscape 16:9</label><label><input type="checkbox" name="formats" value="square"> Square 1:1</label></fieldset><button class="primary wide">Compile campaign + production handoff →</button></form><div id="campaign-variant-matrix-result" aria-live="polite"><div class="empty">Your creative matrix will appear here. Planning only: no provider jobs or credits are used.</div></div></section>';
 }
 function renderCampaignVariantMatrix(matrix:CampaignVariantMatrix){
  const cards=matrix.variants.map(item=>'<article class="campaign-variant-card"><header><div><b>'+esc(item.angleLabel)+'</b><small>'+esc(item.formatLabel)+' · '+item.aspectRatio+' · '+item.targetDurationSeconds+'s</small></div><span class="status">'+(item.evidenceSupplied?'Evidence supplied · verify':'Evidence missing')+'</span></header><h4>'+esc(item.hook)+'</h4><ul>'+item.narrativeBeats.map(beat=>'<li>'+esc(beat)+'</li>').join('')+'</ul><p><b>Proof direction:</b> '+esc(item.proofDirection)+'</p><p>'+esc(item.direction)+'</p>'+'<div class="campaign-variant-review">Human review required before production. '+(item.evidenceSupplied?'Verify the supplied evidence and claim wording.':'Add verifiable evidence before this concept advances.')+'</div>'+'</article>').join('');
  return '<div class="section-title"><div><div class="eyebrow">CREATIVE MATRIX</div><h3>'+matrix.variants.length+' planned variants · '+matrix.formats.length+' formats · '+matrix.angleCount+' creative angles</h3></div><button type="button" class="secondary" data-campaign-matrix-copy>Copy matrix</button></div><div class="campaign-variant-results">'+cards+'</div><div class="campaign-variant-notes"><b>Review gates</b><ul>'+matrix.reviewNotes.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul><p>Planning artifact only. No media was generated, no provider was contacted, no credits were spent and no campaign was published.</p><p id="campaign-variant-matrix-copy-status" role="status"></p></div>';
+}
+
+function renderCampaignPerformanceImportPanel():string{
+ const imported=campaignPerformanceImport,totals=imported?.totals;
+ const money=(value:number|null)=>{
+  if(value===null)return "—";
+  const formatted=new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+  if(!totals?.currency)return formatted+" · currency not supplied";
+  try{return new Intl.NumberFormat(undefined,{style:"currency",currency:totals.currency,maximumFractionDigits:2}).format(value);}
+  catch{return formatted+" "+totals.currency;}
+ };
+ const number=(value:number|null,digits=2)=>value===null?"—":new Intl.NumberFormat(undefined,{maximumFractionDigits:digits}).format(value);
+ const metric=(label:string,value:string,note:string)=>'<article class="campaign-performance-metric"><small>'+label+'</small><strong>'+value+'</strong><span>'+note+'</span></article>';
+ const results=totals?'<div class="campaign-performance-meta">Imported '+totals.rows+' report row(s) · '+esc(new Date(imported!.importedAt).toLocaleString())+' · '+(totals.currency?esc(totals.currency):"Currency not supplied")+'</div><div class="campaign-performance-grid">'+
+  metric("Ad spend",money(totals.spend),"Platform-reported spend")+
+  metric("Attributed revenue",money(totals.revenue),"Platform-reported conversion value")+
+  metric("ROAS",totals.returnOnAdSpend===null?"—":number(totals.returnOnAdSpend)+"×","Revenue ÷ ad spend")+
+  metric("Conversions",number(totals.conversions),"Imported conversion count")+
+  metric("Cost per acquisition",money(totals.costPerAcquisition),"Spend ÷ conversions")+
+  metric("Revenue after media spend",money(totals.revenueAfterMediaSpend),"Not contribution profit")+
+  metric("Impressions",number(totals.impressions,0),"Reported delivery")+
+  metric("Clicks",number(totals.clicks,0),number(totals.clickThroughRatePercent)+"% click-through rate")+
+  metric("Cost per click",money(totals.costPerClick),"Spend ÷ clicks")+
+  '</div><div class="campaign-performance-warnings"><b>Measurement notes</b><ul>'+imported!.warnings.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul></div><button type="button" class="secondary" data-campaign-performance-clear>Clear imported report</button>':'<div class="empty">No performance report imported. Upload a CSV export to summarize actual platform-reported spend, clicks, conversions, revenue and ROAS.</div>';
+ return '<section class="panel campaign-performance-import"><div class="eyebrow">CAMPAIGN INTELLIGENCE · ACTUAL RESULTS</div><h3>Compare campaign reality with your plan</h3><p class="muted">Import an ad-platform CSV to summarize actual reported results. The file is processed in this browser session only; it is not uploaded or saved to your account.</p><label class="campaign-performance-upload">Campaign report CSV<input type="file" accept=".csv,text/csv" data-campaign-performance-file></label><p class="muted" id="campaign-performance-status" role="status">CSV up to 5 MB and 10,000 rows. Include impressions, clicks, spend, and at least conversions or revenue.</p>'+results+'<p class="campaign-performance-boundary">Platform-reported attribution varies by provider and attribution window. ROAS is not profit; contribution margin requires product, refund, fulfilment, tax and other cost inputs. No ad account is connected and no campaign is changed.</p></section>';
 }
 
 function renderCampaignEconomicsPlanner(){
@@ -927,6 +954,7 @@ function campaigns(){
  '<div class="two-col"><section class="panel"><div class="eyebrow">CAMPAIGN BRIEF</div><form id="campaign"><label>Product / offer</label><input name="product" required placeholder="What are we promoting?"><label>Audience & pain point</label><textarea name="audience" rows="3"></textarea><label>Core promise</label><textarea name="promise" rows="2" maxlength="1200" required placeholder="What meaningful outcome does the product deliver?"></textarea><label>Evidence / proof</label><textarea name="proof" rows="2" maxlength="1200" placeholder="What can the campaign demonstrate or substantiate?"></textarea><label>Call to action</label><input name="callToAction" maxlength="240" placeholder="What should the audience do next?"><div class="form-grid"><div><label>Tone</label><select name="tone">'+options(["Premium","Relatable UGC","Bold","Educational","Emotional"])+'</select></div><div><label>Channels</label><select name="channels">'+options(["TikTok + Reels + Shorts","YouTube + Instagram","Facebook + Instagram","All social channels"])+'</select></div></div><div class="campaign-ai-actions"><button class="primary wide" type="submit">Create planning variants →</button><button class="secondary wide" type="button" data-campaign-ai>Generate AI campaign direction ↗</button></div><p class="muted">Planning variants are local. AI direction uses the configured text gateway only after confirmation; it does not generate or publish media.</p></form></section>'+panel("Campaign variants",state.variants.length?'<ul>'+state.variants.map(v=>'<li>'+esc(v)+'</li>').join("")+'</ul>':'<div class="empty">Campaign concepts and variations will appear here.</div>')+'</div>'+
  renderCampaignDeliveryPackPanel()+
  renderCampaignEconomicsPlanner()+
+ renderCampaignPerformanceImportPanel()+
  '<section class="panel"><div class="eyebrow">CHANNEL TEMPLATE PRESETS</div><p class="muted">Reusable export targets with dimensions, duration ceilings and safe areas for captions and platform controls.</p><div class="task-list">'+templates.map(t=>'<div class="task"><div><b>'+esc(t.name)+'</b><small>'+esc(t.channel)+' · '+esc(t.aspectRatio)+' · '+t.width+' × '+t.height+' · max '+t.maxDurationSeconds+'s · safe area '+t.safeArea.top+'/'+t.safeArea.right+'/'+t.safeArea.bottom+'/'+t.safeArea.left+'%</small></div><span class="status">'+(t.enabled?"Enabled":"Disabled")+'</span></div>').join("")+'</div><form id="campaign-template" class="form-grid"><label>Template name<input name="name" required maxlength="120"></label><label>Channel / destination<input name="channel" required maxlength="80" placeholder="e.g. LinkedIn"></label><label>Aspect ratio<select name="aspectRatio">'+options(["9:16","16:9","1:1","4:5","3:4","2:3"])+'</select></label><label>Maximum duration (seconds)<input name="maxDurationSeconds" type="number" min="1" max="3600" value="60"></label><label>Width<input name="width" type="number" min="1" max="8192" value="1080"></label><label>Height<input name="height" type="number" min="1" max="8192" value="1920"></label><label>Top safe area (%)<input name="safeTop" type="number" min="0" max="40" value="10"></label><label>Bottom safe area (%)<input name="safeBottom" type="number" min="0" max="40" value="18"></label><label><input name="subtitleSafeArea" type="checkbox" checked> Reserve subtitle safe area</label><button class="primary">Add channel template</button></form></section>'+modelCreativeDirectionPanel();
 }
 
@@ -2001,6 +2029,21 @@ if(t.closest("[data-finance-executive-print]")){
  if(t.closest("[data-finance-refund-reconcile]")){void apiRequest("/api/admin/finance/reconcile",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({})}).then(()=>loadFinanceWorkspace()).catch(error=>{financeState.error=error instanceof Error?error.message:"Refund reconciliation failed.";render();});return;}
  if(t.closest("[data-finance-audit]")){void apiRequest<{events:Array<Record<string,unknown>>}>("/api/admin/finance/audit").then(result=>{const target=$<HTMLElement>("#finance-audit-results");if(target)target.innerHTML='<pre class="finance-json">'+esc(JSON.stringify(result.events||[],null,2))+'</pre>';}).catch(error=>{financeState.error=error instanceof Error?error.message:"Audit trail unavailable.";render();});return;}
  if(t.closest("[data-billing-refresh]")){void loadBillingWorkspace();return;}const tab=t.closest<HTMLElement>("[data-tab]");if(tab){const id=tab.dataset.tab as Tab;if(tabs.some(x=>x.id===id)){state.tab=id;trackCustomerSuccessEvent(id==="billing"?"billing_viewed":"workspace_opened");render();if(id==="cloud"||id==="series")void loadCloudWorkspace();if(id==="billing")void loadBillingWorkspace();if(id==="admin")void loadAdminOperationsWorkspace();if(id==="finance"){void loadFinanceWorkspace();startFinanceAutoRefresh();}else stopFinanceAutoRefresh();}return;}const a=t.closest<HTMLElement>("[data-action]");if(a){action(a.dataset.action||"");return;}const op=t.closest<HTMLElement>("[data-operation]");if(op)task(op.dataset.operation||"Enhancement","Enhancement","Source media and a connected enhancement provider are required.");const rm=t.closest<HTMLElement>("[data-remove]");if(rm){state.graph.splice(Number(rm.dataset.remove),1);save();render();}const ed=t.closest<HTMLElement>("[data-edit]");if(ed){const s=state.shots.find(x=>x.id===ed.dataset.edit);if(s){const n=prompt("Shot title",s.scene);if(n!==null)s.scene=n;const d=prompt("Action and blocking",s.action);if(d!==null)s.action=d;save();render();}}});
+
+document.addEventListener("change",async event=>{
+ const input=(event.target as HTMLElement).closest<HTMLInputElement>("[data-campaign-performance-file]");
+ if(!input)return;
+ const file=input.files?.[0];if(!file)return;
+ const status=document.getElementById("campaign-performance-status");
+ if(file.size>5*1024*1024){if(status)status.textContent="CSV exceeds the 5 MB import limit.";input.value="";return;}
+ if(status)status.textContent="Reading and validating the report locally…";
+ try{campaignPerformanceImport=parseCampaignPerformanceCsv(await file.text());render();}
+ catch(error){if(status)status.textContent=error instanceof Error?error.message:"The campaign report could not be imported.";input.value="";}
+});
+document.addEventListener("click",event=>{
+ if(!(event.target as HTMLElement).closest("[data-campaign-performance-clear]"))return;
+ campaignPerformanceImport=null;render();
+});
 
 document.addEventListener("submit",event=>{
  const form=event.target as HTMLFormElement;

@@ -152,7 +152,8 @@
     "verify:campaign-tracking-links": "node --experimental-strip-types --test server/tests/campaign-tracking-links.test.mjs",
     "verify:cinematic-shot-design": "node --experimental-strip-types --test server/tests/cinematic-shot-design.test.mjs",
     "verify:series-production-preflight": "node --experimental-strip-types --test server/tests/series-production-preflight.test.mjs",
-    "verify:campaign-sensitivity": "node --experimental-strip-types --test server/tests/campaign-sensitivity.test.mjs"
+    "verify:campaign-sensitivity": "node --experimental-strip-types --test server/tests/campaign-sensitivity.test.mjs",
+    "verify:campaign-performance-import": "node --experimental-strip-types --test server/tests/campaign-performance-import.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
