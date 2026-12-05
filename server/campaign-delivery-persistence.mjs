@@ -12,7 +12,7 @@ const encode=(value,label)=>{
 };
 function validatePerformanceSnapshot(snapshot){
  const text=(value,max)=>typeof value==="string"&&value.length<=max;
- const date=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00.000Z"));
+ const date=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00.000Z"))&&new Date(value+"T00:00:00.000Z").toISOString().slice(0,10)===value;
  const numeric=value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=1e15;
  const nonNegative=value=>numeric(value)&&value>=0;
  const optionalMetric=(value,allowNegative=false)=>value===null||(allowNegative?numeric(value):nonNegative(value));
