@@ -21,6 +21,16 @@ console.log("Episode timeline verification passed: scene and shot markers, track
 
 const withBible=upsertStoryBibleEntry(plan,{kind:"character",name:"Host One",description:"Recurring presenter",visualRules:"Keep jacket and hairstyle consistent.",tags:["host","presenter"],referenceAssetIds:[]});
 assert.equal(withBible.storyBible.entries.length,1);assert.equal(withBible.storyBible.entries[0].kind,"character");
+const globalRulesPlan=setSeriesStoryBibleGlobalRules(withBible,"Keep the lead character's face, hairstyle and signature jacket identical across every episode.");
+assert.equal(globalRulesPlan.storyBible.globalRules,"Keep the lead character's face, hairstyle and signature jacket identical across every episode.");
+assert.equal(globalRulesPlan.storyBible.entries.length,withBible.storyBible.entries.length);
+assert.equal(withBible.storyBible.globalRules||"","");
+assert.notEqual(globalRulesPlan.updatedAt,undefined);
+assert.throws(()=>setSeriesStoryBibleGlobalRules(withBible,"x".repeat(4001)),/4000 characters/);
+const clearedGlobalRules=setSeriesStoryBibleGlobalRules(globalRulesPlan,"   ");
+assert.equal(clearedGlobalRules.storyBible.globalRules,"");
+console.log("Global story-world rules verification passed: immutable update, existing-entry preservation, bounded text and clear operation.");
+
 const withPlace=upsertStoryBibleEntry(withBible,{kind:"location",name:"Studio A",description:"Main interview set",visualRules:"Warm key light.",tags:["interior"],referenceAssetIds:[]});
 assert.equal(withPlace.storyBible.entries.length,2);
 const target=withPlace.seasons[0].episodes[0];
