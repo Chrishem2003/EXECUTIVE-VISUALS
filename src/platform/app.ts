@@ -13,6 +13,7 @@ import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard,
 import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from "../core/campaign-delivery-pack.mjs";
 import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/brand-video-prompt.ts";
 import { estimateCampaignEconomics } from "../core/campaign-economics.ts";
+import { buildCampaignSensitivityScenarios } from "../core/campaign-sensitivity.ts";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
@@ -2010,7 +2011,7 @@ document.addEventListener("submit",event=>{
  const result=document.getElementById("campaign-economics-result");
  if(!result)return;
  try{
-  const estimate=estimateCampaignEconomics({
+  const assumptions={
    budget:Number(data.get("budget")),
    cpm:Number(data.get("cpm")),
    clickThroughRatePercent:Number(data.get("clickThroughRatePercent")),
@@ -2022,7 +2023,9 @@ document.addEventListener("submit",event=>{
    refundRatePercent:Number(data.get("refundRatePercent")||0),
    productionCost:Number(data.get("productionCost")||0),
    otherFixedCosts:Number(data.get("otherFixedCosts")||0)
-  });
+  };
+  const estimate=estimateCampaignEconomics(assumptions);
+  const sensitivity=buildCampaignSensitivityScenarios(assumptions);
   const allowed=["USD","UGX","EUR","GBP","KES","NGN"];
   const currency=String(data.get("currency")||"USD");
   const unit=allowed.includes(currency)?currency:"USD";
@@ -2040,7 +2043,8 @@ document.addEventListener("submit",event=>{
    metric("Net ROAS",decimal(estimate.netRoas)+"×","Net revenue ÷ media budget")+
    metric("Total campaign costs",money(estimate.totalCosts),"Media + production + variable + other fixed costs")+
    metric("Cost per acquisition",money(estimate.costPerAcquisition),"Media spend ÷ estimated purchases")+
-   '<p class="campaign-economics-break-even">Break-even conversion rate after entered variable and fixed costs: <b>'+(estimate.breakEvenConversionRatePercent===null?"Not enough data":decimal(estimate.breakEvenConversionRatePercent)+"%")+'</b>. Excludes taxes and costs not entered above.</p>';
+   '<p class="campaign-economics-break-even">Break-even conversion rate after entered variable and fixed costs: <b>'+(estimate.breakEvenConversionRatePercent===null?"Not enough data":decimal(estimate.breakEvenConversionRatePercent)+"%")+'</b>. Excludes taxes and costs not entered above.</p>'+
+   '<section class="campaign-sensitivity"><div><b>Response-rate sensitivity</b><p>Compare conservative, entered and upside assumptions. These are stress-test scenarios, not forecasts.</p></div><div class="campaign-sensitivity-grid">'+sensitivity.map(scenario=>'<article class="campaign-sensitivity-card"><div><b>'+esc(scenario.label)+'</b><small>'+esc(scenario.assumption)+'</small></div><strong>'+money(scenario.economics.contributionProfit)+'</strong><span>Contribution profit</span><p>'+decimal(scenario.economics.conversions)+' purchases · '+decimal(scenario.economics.netRoas)+'× net ROAS</p></article>').join('')+'</div></section>';
  }catch(error){
   result.textContent=error instanceof Error?error.message:"The campaign scenario could not be calculated.";
  }
