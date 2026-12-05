@@ -357,8 +357,8 @@ function renderStoryBibleReferencePicker(selectedIds:string[]=[]):string{
 }
 
 function renderStoryBibleReferenceAudit(plan:SeriesProductionPlan):string{
- const count=(plan.storyBible?.entries||[]).reduce((total,entry)=>total+entry.referenceAssetIds.length,0);
- if(state.cloudMediaReady!==true)return '<div class="story-bible-reference-audit review"><b>Reference integrity · pending</b><p>Private project storage is not available for verification in this runtime. Existing references are retained, but cannot be confirmed against a live project asset catalogue.</p></div>';
+ const count=new Set((plan.storyBible?.entries||[]).flatMap(entry=>entry.referenceAssetIds)).size;
+ if(state.cloudMediaReady!==true||!state.cloudProjectId)return '<div class="story-bible-reference-audit review"><b>Reference integrity · pending</b><p>Private project storage is not available for verification in this runtime. Existing references are retained, but cannot be confirmed against a live project asset catalogue.</p></div>';
  const audit=auditStoryBibleReferenceAssets(plan,state.cloudAssets,state.cloudProjectId||undefined);
  const problems=audit.missingAssetIds.length+audit.nonImageAssetIds.length+audit.crossProjectAssetIds.length;
  const status=problems?"review":"verified";
