@@ -2107,7 +2107,7 @@ document.addEventListener("submit",event=>{
  try{
   const lines=String(data.get("deliverables")||"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   if(lines.length>20)throw new Error("Add no more than 20 deliverables.");
-  const deliverables=lines.map((line,index)=>{
+  const deliverables=lines.map(line=>{
    const [name,channel,dueDate]=line.split("|").map(value=>value.trim());
    if(!name)throw new Error("Each deliverable needs a name.");
    return {id:uid(),name,channel:channel||"",dueDate:dueDate||"",status:"planned",revisionAllowance:2,revisionsUsed:0};
