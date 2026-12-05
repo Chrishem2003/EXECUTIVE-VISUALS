@@ -46,6 +46,10 @@ jobs:
         run: npm run verify:campaign-performance-import
       - name: Verify campaign response-rate sensitivity scenarios
         run: npm run verify:campaign-sensitivity
+      - name: Verify agency engagement normalization and commercial calculations
+        run: npm run verify:agency-engagements
+      - name: Verify agency business intelligence action plan
+        run: npm run verify:agency-action-plan
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
