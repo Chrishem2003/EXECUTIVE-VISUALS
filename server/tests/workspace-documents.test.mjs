@@ -92,3 +92,20 @@ test("workspace sanitizer rejects invalid and duplicate saved brand-kit presets"
  assert.throws(()=>sanitizeCreativeWorkspaceDocument({brandKits:[{id:"one",name:"Broken",brandKit:{colors:{primary:"not-a-color"}}}]}),error=>error.code==="INVALID_BRAND_COLOR");
 });
 
+
+test("workspace sanitizer persists bounded client engagement, deliverables and commercial status",()=>{
+ const document=sanitizeCreativeWorkspaceDocument({agencyEngagements:[{
+  id:"eng-1",clientName:"Northstar Foods",engagementName:"Holiday launch",contactEmail:"marketing@example.com",
+  currency:"UGX",quotedFee:5000000,productionBudget:1800000,actualCosts:1200000,paidToDate:2500000,
+  dueDate:"2026-12-20",stage:"active",invoiceStatus:"part-paid",scope:"Three films and six cutdowns.",
+  deliverables:[{id:"d1",name:"Hero film",channel:"YouTube",dueDate:"2026-12-15",status:"in-review",revisionAllowance:2,revisionsUsed:1}]
+ }]});
+ assert.equal(document.agencyEngagements.length,1);
+ assert.equal(document.agencyEngagements[0].clientName,"Northstar Foods");
+ assert.equal(document.agencyEngagements[0].deliverables[0].status,"in-review");
+});
+test("workspace sanitizer rejects malformed client engagements and preserves old documents",()=>{
+ const legacy=sanitizeCreativeWorkspaceDocument({creativeProjects:[]});
+ assert.deepEqual(legacy.agencyEngagements,[]);
+ assert.throws(()=>sanitizeCreativeWorkspaceDocument({agencyEngagements:[{id:"bad",clientName:"",engagementName:"Missing client"}]}),error=>error.code==="AGENCY_ENGAGEMENT_INVALID");
+});
