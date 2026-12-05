@@ -2031,3 +2031,14 @@ body{
 .campaign-performance-persistence.saved{justify-content:flex-start}
 .campaign-performance-persistence .status{white-space:nowrap}
 @media(max-width:620px){.campaign-performance-persistence{align-items:flex-start;flex-direction:column}.campaign-performance-persistence button{width:100%}}
+
+
+/* Objective-aware Campaign Factory strategy */
+.campaign-variant-matrix #campaign-variant-matrix>label:first-child{grid-column:1/-1;max-width:520px}
+.campaign-variant-matrix #campaign-variant-matrix>label:first-child small{display:block;margin-top:7px;color:var(--muted,#a39bb8);font-size:10px;line-height:1.55}
+.campaign-objective-strategy{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr);gap:14px;margin:14px 0 18px;padding:16px 18px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:12px;background:linear-gradient(135deg,rgba(132,95,220,.10),rgba(255,255,255,.02))}
+.campaign-objective-strategy>div{display:grid;align-content:start;gap:7px}
+.campaign-objective-strategy small{font-size:9px;font-weight:750;letter-spacing:.11em;color:var(--muted,#a39bb8)}
+.campaign-objective-strategy p,.campaign-objective-strategy b{margin:0;font-size:12px;line-height:1.65}
+.campaign-objective-strategy b{font-weight:650}
+@media(max-width:680px){.campaign-objective-strategy{grid-template-columns:1fr}.campaign-variant-matrix #campaign-variant-matrix>label:first-child{max-width:none}}
