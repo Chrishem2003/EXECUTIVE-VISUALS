@@ -33,7 +33,7 @@ test("supports operator-defined targets and minimum sample sizes", () => {
     targetClickThroughRatePercent: 2.5,
     targetReturnOnAdSpend: 4,
     minimumImpressions: 5000,
-    minimumClicks: 100
+    minimumClicks: 50
   });
   assert.equal(plan.thresholds.targetClickThroughRatePercent, 2.5);
   assert.equal(plan.items.find(item => item.campaignId === "a")?.statusLabel, "Below CTR target");
