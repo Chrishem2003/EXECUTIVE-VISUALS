@@ -15,6 +15,7 @@ import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/
 import { estimateCampaignEconomics } from "../core/campaign-economics.ts";
 import { buildCampaignSensitivityScenarios } from "../core/campaign-sensitivity.ts";
 import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
+import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyPortfolio } from "../core/agency-engagements.mjs";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
@@ -123,6 +124,8 @@ type BrandKit={name:string;tagline:string;voice:string;visualStyle:string;colors
 type SavedBrandKitPreset={id:string;name:string;brandKit:BrandKit;createdAt:string;updatedAt:string};
 type CampaignTemplate={id:string;name:string;channel:string;aspectRatio:string;width:number;height:number;maxDurationSeconds:number;safeArea:{top:number;right:number;bottom:number;left:number};subtitleSafeArea:boolean;enabled:boolean};
 type CampaignDeliveryRevision={id:string;projectId:string;createdBy:string;revision:number;inputHash:string;contentHash:string;input:Record<string,unknown>;pack:ReturnType<typeof buildCampaignDeliveryPack>;createdAt:string};
+type AgencyDeliverable={id:string;name:string;channel:string;dueDate:string;status:"planned"|"in-progress"|"in-review"|"approved"|"delivered";revisionAllowance:number;revisionsUsed:number};
+type AgencyEngagement={id:string;clientName:string;engagementName:string;contactEmail:string;currency:string;quotedFee:number;productionBudget:number;actualCosts:number;paidToDate:number;dueDate:string;stage:"lead"|"proposal"|"active"|"in-review"|"delivered"|"closed"|"on-hold";invoiceStatus:"not-issued"|"draft"|"sent"|"part-paid"|"paid"|"overdue";scope:string;deliverables:AgencyDeliverable[];createdAt:string;updatedAt:string};
 type TransformationReadiness={status:"ready"|"blocked";canSubmit:boolean;gates:Array<{key:string;label:string;detail:string;ready:boolean}>;missing:Array<{key:string;label:string}>};
 type TransformationDraft={id:string;projectId:string;sourceAssetId:string;sourceName:string;operation:string;targetDescription:string;prompt:string;durationSeconds:number;referenceAssetIds:string[];preserve:string[];rightsConfirmed:true;subjectConsentConfirmed:boolean;createdAt:string;status?:"draft"|"approved"|"queued"|"running"|"succeeded"|"failed"|"cancelled";execution:{mode:"draft";submitted:false;requiresApproval:true}};
 const KEY="executive-visuals:unified:v1";
@@ -130,7 +133,7 @@ const tabs:{id:Tab;label:string;group:string;icon:string}[]=[
 {id:"home",label:"Overview",group:"Workspace",icon:"⌂"},{id:"explore",label:"Explore",group:"Explore",icon:"✧"},{id:"cloud",label:"Cloud projects",group:"Workspace",icon:"☁"},{id:"knowledge",label:"Research & knowledge",group:"Workspace",icon:"⌕"},{id:"series",label:"Series producer",group:"Plan & direct",icon:"▦"},{id:"director",label:"AI Director",group:"Plan & direct",icon:"✳"},{id:"canvas",label:"Workflow canvas",group:"Plan & direct",icon:"⌘"},{id:"characters",label:"Characters & voices",group:"Plan & direct",icon:"◉"},{id:"cinema",label:"Cinematic studio",group:"Create",icon:"▣"},{id:"images",label:"Image studio",group:"Create",icon:"▧"},{id:"video",label:"Video editor",group:"Create",icon:"▷"},{id:"voice",label:"Voice & localization",group:"Create",icon:"♫"},{id:"enhance",label:"Enhancement lab",group:"Refine",icon:"✧"},{id:"campaigns",label:"Campaign factory",group:"Refine",icon:"◇"},{id:"library",label:"Asset library",group:"Manage",icon:"▤"},{id:"engines",label:"Creative engines",group:"Manage",icon:"⛭"},{id:"settings",label:"Project settings",group:"Manage",icon:"⚙"},{id:"capabilities",label:"Capability atlas",group:"Manage",icon:"◈"},{id:"provenance",label:"Trust & provenance",group:"Manage",icon:"◇"},{id:"runtime",label:"Runtime console",group:"Manage",icon:"◉"},{id:"readiness",label:"Release readiness",group:"Manage",icon:"✓"},
 {id:"billing",label:"Billing & plan",group:"Manage",icon:"＄"},{id:"finance",label:"Financial command centre",group:"Manage",icon:"▥"},{id:"admin",label:"Administrator",group:"Manage",icon:"⚑"}];
 const baseGraph=["Creative brief","Character reference","Image generation","Video generation","Edit & captions","Enhancement","Export"];
-const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],campaignDeliveryPack:null as ReturnType<typeof buildCampaignDeliveryPack>|null,campaignPackRecord:null as CampaignDeliveryRevision|null,campaignPackHistory:[] as CampaignDeliveryRevision[],campaignPackHistoryProjectId:"",campaignPackHistoryLoading:false,campaignPackSaving:false,campaignPackMessage:"",brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
+const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],campaignDeliveryPack:null as ReturnType<typeof buildCampaignDeliveryPack>|null,campaignPackRecord:null as CampaignDeliveryRevision|null,campaignPackHistory:[] as CampaignDeliveryRevision[],campaignPackHistoryProjectId:"",campaignPackHistoryLoading:false,campaignPackSaving:false,campaignPackMessage:"",agencyEngagements:[] as AgencyEngagement[],brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
 
 let googleDriveConnection:{connected:boolean;email:string|null;grantedScopes:string[]}|null=null;
 let googleDriveStatusLoaded=false,googleDriveStatusLoading=false,googleDriveStatusError="",googleDriveStatusMessage="";
@@ -222,7 +225,7 @@ function save(){
  localStorage.setItem(KEY,JSON.stringify({...persistedState,tab:"home"}));
  window.dispatchEvent(new CustomEvent("ev:save-creative-draft",{detail:{
   creativeProjects:state.projects,tasks:state.tasks,shots:state.shots,characters:state.characters,
-  prompt:state.prompt,plan:state.plan,script:state.script,variants:state.variants,campaignDeliveryPack:state.campaignDeliveryPack,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates
+  prompt:state.prompt,plan:state.plan,script:state.script,variants:state.variants,campaignDeliveryPack:state.campaignDeliveryPack,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates,agencyEngagements:state.agencyEngagements
  }}));
 }
 async function ensureApiProject(project:Project):Promise<string>{
@@ -943,11 +946,37 @@ function renderCampaignEconomicsPlanner(){
  return '<section class="panel campaign-economics"><div class="eyebrow">CAMPAIGN TEST PLANNER · ASSUMPTION-DRIVEN</div><h3>Model the economics before spending</h3><p class="muted">Enter your own media and sales assumptions to estimate a scenario. Use the same currency for budget and average order value.</p><form id="campaign-economics" class="form-grid"><label>Test budget<input name="budget" type="number" min="0.01" max="1000000000" step="0.01" value="100" required></label><label>CPM · cost per 1,000 impressions<input name="cpm" type="number" min="0.01" max="1000000" step="0.01" value="8" required></label><label>Click-through rate (%)<input name="clickThroughRatePercent" type="number" min="0" max="100" step="0.01" value="1.5" required></label><label>Click-to-purchase conversion (%)<input name="conversionRatePercent" type="number" min="0" max="100" step="0.01" value="2" required></label><label>Average order value<input name="averageOrderValue" type="number" min="0" max="1000000000" step="0.01" value="50" required></label><label>Cost of goods (%)<input name="costOfGoodsPercent" type="number" min="0" max="100" step="0.01" value="30"></label><label>Fulfilment cost per order<input name="fulfillmentCostPerOrder" type="number" min="0" max="1000000000" step="0.01" value="0"></label><label>Payment / platform fees (%)<input name="platformFeePercent" type="number" min="0" max="100" step="0.01" value="3"></label><label>Refund rate (%)<input name="refundRatePercent" type="number" min="0" max="100" step="0.01" value="0"></label><label>Creative production cost<input name="productionCost" type="number" min="0" max="1000000000" step="0.01" value="0"></label><label>Other fixed costs<input name="otherFixedCosts" type="number" min="0" max="1000000000" step="0.01" value="0"></label><label>Currency<select name="currency"><option value="USD">USD</option><option value="UGX">UGX</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="KES">KES</option><option value="NGN">NGN</option></select></label><button class="primary">Calculate scenario →</button></form><div id="campaign-economics-result" class="campaign-economics-results" role="status" aria-live="polite"><p class="muted">Your scenario results will appear here. No money is spent and no ad platform is contacted.</p></div><p class="muted">Estimates are arithmetic scenarios, not forecasts or guarantees. Enter cost of goods, fulfilment, platform fees, refunds and production costs to estimate contribution profit. Tax, attribution, working capital and costs you do not enter remain excluded; this is a scenario tool, not a forecast.</p></section>';
 }
 
+
+function renderAgencyClientDesk(){
+ const canSave=Boolean(getCurrentProjectId()&&canEditCurrentProject());
+ const money=(value:number,currency:string)=>{try{return new Intl.NumberFormat(undefined,{style:"currency",currency,maximumFractionDigits:2}).format(value);}catch{return value.toLocaleString()+" "+currency;}};
+ const portfolio=summarizeAgencyPortfolio(state.agencyEngagements);
+ const portfolioMarkup=portfolio.length?'<div class="agency-portfolio-summary">'+portfolio.map(item=>'<article><small>'+esc(item.currency)+' · '+item.engagements+' engagement(s)</small><strong>'+money(item.quotedFee,item.currency)+'</strong><span>Quoted fees</span><div><span>Collected '+money(item.paidToDate,item.currency)+'</span><span>Outstanding '+money(item.outstanding,item.currency)+'</span></div><div><span>Actual costs '+money(item.actualCosts,item.currency)+'</span><span>Est. margin '+money(item.estimatedMargin,item.currency)+'</span></div></article>').join('')+'</div>':'<div class="empty">No client engagements yet. Create the first client scope below to start tracking delivery and commercial health.</div>';
+ const stageOptions=(current:string)=>["lead","proposal","active","in-review","delivered","closed","on-hold"].map(value=>'<option value="'+value+'" '+(current===value?'selected':'')+'>'+value.replace(/-/g," ")+'</option>').join('');
+ const invoiceOptions=(current:string)=>["not-issued","draft","sent","part-paid","paid","overdue"].map(value=>'<option value="'+value+'" '+(current===value?'selected':'')+'>'+value.replace(/-/g," ")+'</option>').join('');
+ const entries=state.agencyEngagements.map(item=>{
+  const summary=summarizeAgencyEngagement(item),fmt=(value:number)=>money(value,item.currency);
+  return '<article class="agency-engagement-card"><div class="agency-engagement-head"><div><small>'+esc(item.clientName)+'</small><h4>'+esc(item.engagementName)+'</h4><span>'+esc(item.contactEmail||"No client email")+(item.dueDate?' · Due '+esc(item.dueDate):'')+'</span></div><div class="agency-engagement-stage"><label>Stage<select data-agency-stage="'+esc(item.id)+'">'+stageOptions(item.stage)+'</select></label></div></div>'+
+   '<div class="agency-engagement-metrics"><div><small>Quoted fee</small><b>'+fmt(item.quotedFee)+'</b></div><div><small>Collected</small><b>'+fmt(summary.paidToDate)+'</b></div><div><small>Outstanding</small><b>'+fmt(summary.outstanding)+'</b></div><div><small>Est. margin</small><b>'+fmt(summary.estimatedMargin)+'</b></div></div>'+
+   '<div class="agency-engagement-controls"><label>Invoice status<select data-agency-invoice="'+esc(item.id)+'">'+invoiceOptions(item.invoiceStatus)+'</select></label><label>Actual costs ('+esc(item.currency)+')<input type="number" min="0" step="0.01" max="1000000000000" value="'+item.actualCosts+'" data-agency-cost="'+esc(item.id)+'"></label><label>Paid to date ('+esc(item.currency)+')<input type="number" min="0" step="0.01" max="1000000000000" value="'+item.paidToDate+'" data-agency-paid="'+esc(item.id)+'"></label></div>'+
+   '<div class="agency-engagement-foot"><span>Production budget '+fmt(item.productionBudget)+' · '+(summary.budgetOverrun>0?'<b class="agency-overrun">Over budget '+fmt(summary.budgetOverrun)+'</b>':'Remaining '+fmt(summary.remainingProductionBudget))+'</span><span>'+item.deliverables.length+' deliverable(s) · '+summary.revisionsRemaining+' revision(s) remaining</span></div>'+
+   (item.scope?'<p class="agency-scope">'+esc(item.scope)+'</p>':'')+
+   (item.deliverables.length?'<div class="agency-deliverables">'+item.deliverables.map(d=>'<div><span><b>'+esc(d.name)+'</b><small>'+esc(d.channel||"Unassigned channel")+(d.dueDate?' · '+esc(d.dueDate):'')+'</small></span><select aria-label="Deliverable status" data-agency-deliverable="'+esc(item.id)+'" data-deliverable-id="'+esc(d.id)+'">'+["planned","in-progress","in-review","approved","delivered"].map(v=>'<option value="'+v+'" '+(d.status===v?'selected':'')+'>'+v.replace(/-/g," ")+'</option>').join('')+'</select><small>'+d.revisionsUsed+'/'+d.revisionAllowance+' revisions used</small></div>').join('')+'</div>':'')+
+  '</article>';
+ }).join('');
+ return '<section class="panel agency-client-desk"><div class="eyebrow">AGENCY OPERATIONS · CLIENT PROFITABILITY</div><div class="agency-desk-heading"><div><h3>Client engagement desk</h3><p>Track client scope, delivery, quoted fees, collected payments and production costs in the current project workspace.</p></div><span class="status">'+(canSave?'Project sync available':'Read-only · select an owner/editor project')+'</span></div>'+
+ portfolioMarkup+
+ '<details class="agency-create-details" '+(state.agencyEngagements.length?'':'open')+'><summary>Create client engagement</summary><form id="agency-engagement-create" class="agency-create-form"><div class="agency-form-grid"><label>Client / organization<input name="clientName" required maxlength="120" placeholder="Client name"></label><label>Engagement / campaign<input name="engagementName" required maxlength="180" placeholder="Campaign or production name"></label><label>Client email (optional)<input name="contactEmail" type="email" maxlength="254" placeholder="client@example.com"></label><label>Delivery due date<input name="dueDate" type="date"></label><label>Currency<select name="currency">'+["USD","UGX","EUR","GBP","KES","NGN"].map(v=>'<option value="'+v+'" '+(v==="UGX"?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Quoted fee<input name="quotedFee" type="number" min="0" max="1000000000000" step="0.01" value="0" required></label><label>Production budget<input name="productionBudget" type="number" min="0" max="1000000000000" step="0.01" value="0" required></label><label>Actual costs to date<input name="actualCosts" type="number" min="0" max="1000000000000" step="0.01" value="0" required></label><label>Paid to date<input name="paidToDate" type="number" min="0" max="1000000000000" step="0.01" value="0" required></label><label>Engagement stage<select name="stage">'+stageOptions("proposal")+'</select></label><label>Invoice status<select name="invoiceStatus">'+invoiceOptions("not-issued")+'</select></label><label class="agency-wide">Scope / agreed work<textarea name="scope" rows="2" maxlength="4000" placeholder="Summarize the agreed scope, boundaries and assumptions"></textarea></label><label class="agency-wide">Deliverables (one per line)<textarea name="deliverables" rows="3" maxlength="3000" placeholder="Hero film | YouTube | 2026-12-15\nThree vertical cutdowns | Reels | 2026-12-18"></textarea><small>Format: deliverable name | channel | optional due date. Up to 20.</small></label></div><button class="primary" type="submit" '+(canSave?'':'disabled')+'>Save client engagement</button></form></details>'+
+ (entries?'<div class="agency-engagement-list">'+entries+'</div>':'')+
+ '<p class="agency-disclaimer">Commercial planning and internal receivables tracking only. This does not create a legal contract, issue an invoice, collect payment or verify bank settlement. Figures are project-entered and are not accounting advice.</p></section>';
+}
+
 function campaigns(){
  const brand=state.brandKit,templates=state.campaignTemplates;
  if(activeCampaignApiProjectId())void loadCampaignPackHistory();
  const colorField=(key:string,label:string)=>'<label>'+label+'<input name="'+key+'" type="color" value="'+esc(brand.colors[key as keyof BrandKit["colors"]])+'"></label>';
  return header("MULTI-CHANNEL CREATIVE PRODUCTION","Campaign factory","Build reusable brand rules, channel-ready creative templates and consistent campaign variants.",'<button class="secondary" data-action="export">Export campaign</button>')+
+ renderAgencyClientDesk()+
  renderCampaignProductResearchPanel()+
  renderCampaignDirectionHandoff()+
  renderCampaignVariantMatrixPlanner()+
@@ -1525,6 +1554,27 @@ document.addEventListener("click",e=>{
  const removeShot=target.closest<HTMLElement>("[data-cinema-shot-delete]");
  if(removeShot){const id=removeShot.dataset.cinemaShotDelete||"";state.shots=state.shots.filter(shot=>shot.id!==id);save();render();return;}
 });
+document.addEventListener("change",event=>{
+ const target=event.target as HTMLInputElement|HTMLSelectElement;
+ const stageId=target.dataset.agencyStage||target.dataset.agencyInvoice||target.dataset.agencyCost||target.dataset.agencyPaid||target.dataset.agencyDeliverable||"";
+ if(!stageId)return;
+ const item=state.agencyEngagements.find(entry=>entry.id===stageId);
+ if(!item)return;
+ try{
+  if(target.dataset.agencyStage){item.stage=String(target.value) as AgencyEngagement["stage"];}
+  else if(target.dataset.agencyInvoice){item.invoiceStatus=String(target.value) as AgencyEngagement["invoiceStatus"];}
+  else if(target.dataset.agencyCost){item.actualCosts=Number(target.value);}
+  else if(target.dataset.agencyPaid){item.paidToDate=Number(target.value);}
+  else if(target.dataset.agencyDeliverable){
+   const deliverable=item.deliverables.find(entry=>entry.id===target.dataset.deliverableId);
+   if(!deliverable)return;
+   deliverable.status=String(target.value) as AgencyDeliverable["status"];
+  }
+  state.agencyEngagements=normalizeAgencyEngagements(state.agencyEngagements) as AgencyEngagement[];
+  item.updatedAt=new Date().toISOString();
+  save();render();
+ }catch(error){alert(error instanceof Error?error.message:"Engagement update was rejected.");render();}
+});
 document.addEventListener("change",e=>{
  const target=e.target as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement;
  if(!target.matches("[data-cinema-shot-field]"))return;
@@ -2049,6 +2099,34 @@ document.addEventListener("click",event=>{
 
 document.addEventListener("submit",event=>{
  const form=event.target as HTMLFormElement;
+ if(form.id!=="agency-engagement-create")return;
+ event.preventDefault();
+ if(!form.reportValidity())return;
+ if(!getCurrentProjectId()||!canEditCurrentProject()){alert("Select a project where you have owner or editor access before saving client records.");return;}
+ const data=new FormData(form);
+ try{
+  const lines=String(data.get("deliverables")||"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  if(lines.length>20)throw new Error("Add no more than 20 deliverables.");
+  const deliverables=lines.map((line,index)=>{
+   const [name,channel,dueDate]=line.split("|").map(value=>value.trim());
+   if(!name)throw new Error("Each deliverable needs a name.");
+   return {id:uid(),name,channel:channel||"",dueDate:dueDate||"",status:"planned",revisionAllowance:2,revisionsUsed:0};
+  });
+  const now=new Date().toISOString();
+  const item=normalizeAgencyEngagements([{
+   id:uid(),clientName:String(data.get("clientName")||""),engagementName:String(data.get("engagementName")||""),
+   contactEmail:String(data.get("contactEmail")||""),dueDate:String(data.get("dueDate")||""),currency:String(data.get("currency")||"UGX"),
+   quotedFee:Number(data.get("quotedFee")),productionBudget:Number(data.get("productionBudget")),
+   actualCosts:Number(data.get("actualCosts")),paidToDate:Number(data.get("paidToDate")),
+   stage:String(data.get("stage")||"proposal"),invoiceStatus:String(data.get("invoiceStatus")||"not-issued"),
+   scope:String(data.get("scope")||""),deliverables,createdAt:now,updatedAt:now
+  }])[0] as AgencyEngagement;
+  state.agencyEngagements=[...state.agencyEngagements,item];
+  save();render();
+ }catch(error){alert(error instanceof Error?error.message:"Client engagement could not be saved.");}
+});
+document.addEventListener("submit",event=>{
+ const form=event.target as HTMLFormElement;
  if(form.id!=="campaign-economics")return;
  event.preventDefault();
  if(!form.reportValidity())return;
@@ -2300,11 +2378,12 @@ window.addEventListener("ev:project-changed",async event=>{
    state.brandKit=doc.brandKit&&typeof doc.brandKit==="object"?doc.brandKit as BrandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""};
    state.savedBrandKits=Array.isArray(doc.brandKits)?doc.brandKits as SavedBrandKitPreset[]:[];
    state.activeBrandKitPresetId=state.savedBrandKits.some(item=>item.id===doc.activeBrandKitPresetId)?String(doc.activeBrandKitPresetId):"";
+   state.agencyEngagements=Array.isArray(doc.agencyEngagements)?normalizeAgencyEngagements(doc.agencyEngagements) as AgencyEngagement[]:[];
    state.campaignTemplates=Array.isArray(doc.campaignTemplates)?doc.campaignTemplates as CampaignTemplate[]:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}];
   }else if(state.apiProjectId&&state.apiProjectId!==projectId){
    state.projects=[];state.tasks=[];state.shots=[];state.characters=[];state.prompt="";state.plan="";state.script="";state.variants=[];
    state.brandKit={name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""};
-   state.savedBrandKits=[];state.activeBrandKitPresetId="";
+   state.savedBrandKits=[];state.activeBrandKitPresetId="";state.agencyEngagements=[];
    state.campaignTemplates=[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}];
   }else if(!hasLocal){
    state.projects=[];state.tasks=[];state.shots=[];state.characters=[];state.prompt="";state.plan="";state.script="";state.variants=[];
