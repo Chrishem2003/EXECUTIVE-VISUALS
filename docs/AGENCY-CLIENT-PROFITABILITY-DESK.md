@@ -33,7 +33,7 @@ This is not an invoice generator, payment processor, accounting ledger, signed c
 ## Verification
 
 - `npm run verify:agency-engagements`
-- `npm run verify:workspace-documents` (existing workspace sanitizer tests)
+- `node --test server/tests/workspace-documents.test.mjs` (existing workspace sanitizer tests)
 - `npm run typecheck`
 - `npm run build`
 - Full required pull-request CI on the exact head SHA.
