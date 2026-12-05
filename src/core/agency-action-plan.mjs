@@ -4,7 +4,7 @@ const PRIORITY_ORDER = Object.freeze({ critical: 0, warning: 1, info: 2 });
 const OPEN_DELIVERABLE_STATES = new Set(["planned", "in-progress", "in-review", "approved"]);
 
 function validDate(value, label = "Date") {
-  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw Object.assign(new Error(label + " must use YYYY-MM-DD."), { code: "AGENCY_ACTION_DATE_INVALID" });
   }
   const parsed = new Date(value + "T00:00:00.000Z");
@@ -193,7 +193,7 @@ export function buildAgencyActionPlan(engagements, asOfDate = localDateString())
 
 function csvCell(value, protectFormula = true) {
   let text = String(value ?? "");
-  if (protectFormula && /^[\\s]*[=+@-]/.test(text)) text = "'" + text;
+  if (protectFormula && /^[\s]*[=+@-]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
