@@ -943,7 +943,7 @@ async function saveCampaignPerformanceSnapshot():Promise<void>{
 }
 function renderCampaignPerformanceImportPanel():string{
  const imported=campaignPerformanceImport;
- const savedPack=state.campaignPackRecord?.pack||state.campaignPackHistory[0]?.pack;
+ const savedPack=state.campaignPackRecord?.pack||(!state.campaignDeliveryPack?state.campaignPackHistory[0]?.pack:undefined);
  const persistedSnapshot=(savedPack as CampaignDeliveryPackWithPerformance|undefined)?.performanceSnapshot||null;
  const report=imported||persistedSnapshot?.report||null,totals=report?.totals;
  const targets=imported?campaignPerformanceExperimentTargets:persistedSnapshot?.experimentThresholds||campaignPerformanceExperimentTargets;
