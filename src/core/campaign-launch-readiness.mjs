@@ -11,7 +11,7 @@ const validTrackingLink = item => {
     return url.protocol === "https:" && !url.username && !url.password;
   } catch { return false; }
 };
-const key = item => clean(item.channel).toLowerCase() + "\\u0000" + clean(item.template).toLowerCase();
+const key = item => JSON.stringify([clean(item.channel).toLowerCase(), clean(item.template).toLowerCase()]);
 
 /**
  * Produces an advisory campaign pre-flight checklist.
