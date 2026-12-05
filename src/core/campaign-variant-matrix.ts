@@ -1,4 +1,5 @@
 import { resolveCampaignObjectivePlaybook, type CampaignObjective, type CampaignObjectivePlaybook } from "./campaign-objective-playbook.ts";
+import { resolveCampaignCreativeRecipe, type CampaignCreativeRecipe, type CampaignCreativeRecipeId } from "./campaign-creative-recipes.ts";
 export type CampaignVariantFormat = "vertical_short" | "portrait_feed" | "landscape" | "square";
 export type CampaignVariantAngle = "curiosity" | "problem_solution" | "demonstration" | "objection";
 export interface CampaignVariantMatrixInput {
@@ -10,6 +11,7 @@ export interface CampaignVariantMatrixInput {
   tone?: string;
   formats: CampaignVariantFormat[];
   objective?: CampaignObjective;
+  recipeId?: CampaignCreativeRecipeId;
 }
 export interface CampaignCreativeVariant {
   id: string;
@@ -17,6 +19,7 @@ export interface CampaignCreativeVariant {
   formatLabel: string;
   aspectRatio: "9:16" | "4:5" | "16:9" | "1:1";
   targetDurationSeconds: number;
+  productionSequence: string[];
   angle: CampaignVariantAngle;
   angleLabel: string;
   hook: string;
@@ -31,6 +34,7 @@ export interface CampaignVariantMatrix {
   schemaVersion: 1;
   objective: CampaignObjective;
   strategy: CampaignObjectivePlaybook;
+  recipe: CampaignCreativeRecipe;
   variants: CampaignCreativeVariant[];
   formats: CampaignVariantFormat[];
   angleCount: number;
@@ -56,7 +60,8 @@ const clean=(value:unknown,max:number)=>typeof value==="string"?value.trim().rep
 export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):CampaignVariantMatrix{
   const product=clean(input.product,160),audience=clean(input.audience,500),promise=clean(input.promise,700);
   const proof=clean(input.proof,700),cta=clean(input.callToAction,240),tone=clean(input.tone,120)||"Clear, confident and audience-first";
-  const strategy=resolveCampaignObjectivePlaybook(input.objective);
+  const recipe=resolveCampaignCreativeRecipe(input.recipeId);
+  const strategy=resolveCampaignObjectivePlaybook(input.objective || recipe.objective);
   if(!product||!audience||!promise||!cta)throw new TypeError("Product, audience, promise and call to action are required.");
   if(!Array.isArray(input.formats)||input.formats.length===0)throw new RangeError("Choose at least one delivery format.");
   const formats=[...new Set(input.formats)];
@@ -79,16 +84,18 @@ export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):Cam
       :["State the most relevant buyer hesitation without exaggeration","Answer using the supplied promise and verifiable proof","Show the product in a realistic context","Close with one clear action: "+cta];
     return {
       id:format+"-"+angle.id,format,formatLabel:spec.label,aspectRatio:spec.ratio,targetDurationSeconds:spec.seconds,
+      productionSequence:[...recipe.sequence],
       angle:angle.id,angleLabel:angle.label,hook,narrativeBeats,proofDirection,evidenceSupplied:Boolean(proof),callToAction:cta,
       direction:"Tone: "+tone+". Audience: "+audience+". Keep product identity, brand rules and visual continuity consistent. Adapt framing and pacing for "+spec.channel+".",
       reviewRequired:true as const
     };
   }));
   return {
-    schemaVersion:1,objective:strategy.objective,strategy,variants,formats,angleCount:ANGLES.length,planningOnly:true,providerSubmitted:false,mediaRendered:false,publicationApproved:false,
+    schemaVersion:1,objective:strategy.objective,strategy,recipe,variants,formats,angleCount:ANGLES.length,planningOnly:true,providerSubmitted:false,mediaRendered:false,publicationApproved:false,
     reviewNotes:[
       "Campaign objective: "+strategy.label+". Primary readout: "+strategy.primaryKpi+". "+strategy.hypothesis,
       ...strategy.guardrails,
+      ...recipe.reviewNotes,
       ...(proof?[]:["Proof is missing: every factual, comparative, performance and testimonial claim needs evidence before production or publication."]),
       "Confirm product rights, likeness and voice permissions, music licensing and required disclosures.",
       "Review each cut against current destination-platform specifications and advertising policies.",
