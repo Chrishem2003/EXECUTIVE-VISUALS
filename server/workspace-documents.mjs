@@ -1,3 +1,4 @@
+import { normalizeAgencyEngagements } from "../src/core/agency-engagements.mjs";
 const text=(value,max)=>String(value??"").slice(0,max);
 const records=(value,limit,fields)=>Array.isArray(value)?value.slice(0,limit).filter(item=>item&&typeof item==="object"&&!Array.isArray(item)).map(item=>Object.fromEntries(fields.map(([key,max])=>[key,text(item[key],max)]))):[];
 const stringList=(value,limit=30,max=240)=>Array.isArray(value)?[...new Set(value.slice(0,limit).map(item=>text(item,max).trim()).filter(Boolean))]:[];
@@ -77,8 +78,10 @@ export function sanitizeCreativeWorkspaceDocument(input){
   const safe=value=>Math.max(0,Math.min(40,Number(value)||0));
   return {id:text(item.id,80),name:text(item.name,120).trim(),channel:text(item.channel,80).trim(),aspectRatio,width,height,maxDurationSeconds:Math.max(1,Math.min(3600,Math.trunc(Number(item.maxDurationSeconds)||60))),safeArea:{top:safe(item.safeArea?.top),right:safe(item.safeArea?.right),bottom:safe(item.safeArea?.bottom),left:safe(item.safeArea?.left)},subtitleSafeArea:Boolean(item.subtitleSafeArea),enabled:item.enabled!==false};
  });
+ const agencyEngagements=normalizeAgencyEngagements(input.agencyEngagements);
  const document={
   schemaVersion:1,
+  agencyEngagements,
   creativeProjects:creativeProjects(input.creativeProjects),
   tasks:records(input.tasks,500,[["id",80],["name",200],["category",120],["status",40],["created",40],["detail",4000]]),
   shots:records(input.shots,500,[["id",80],["scene",200],["action",4000],["camera",300],["lens",120],["movement",300],["lighting",500]]).map((item,index)=>({
