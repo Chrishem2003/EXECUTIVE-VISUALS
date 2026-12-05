@@ -28,7 +28,7 @@ const makePlan = () => buildSeriesProductionPlan({
 
 test("preflight never claims a complete production from planning data alone", () => {
   const result = buildSeriesProductionPreflight(makePlan());
-  assert.equal(result.report.decision, "review_required");
+  assert.equal(result.report.decision, "blocked");
   assert.equal(result.report.counts.notRun, 5);
   assert.equal(result.report.policy.humanApprovalGranted, false);
   assert.equal(result.providerSubmitted, false);
