@@ -37,7 +37,6 @@ export function buildSeriesProductionPreflight(plan: SeriesProductionPlan): Seri
     sequenceIssues = [error instanceof Error ? error.message : "Series structure could not be validated."];
   }
 
-  const checks: ProductionReadinessReport["checks"] = [];
   const evidence: Record<string, ProductionCheckEvidence> = {
     sequence: sequenceValid
       ? { status: "passed", summary: "Series, episode, scene and shot structure passed validation." }
