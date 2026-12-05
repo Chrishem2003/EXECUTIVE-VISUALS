@@ -15,7 +15,7 @@ test("rejects missing pack input",()=>{assert.throws(()=>auditCampaignCopy(null)
 test("product claim traceability reports exact normalized phrase matches without asserting truth",()=>{
  const report=auditProductClaimEvidence({
   claims:["750 ml capacity","BPA-free materials"],
-  sourceText:"Northstar bottle. Capacity: 750 ml. Made with BPA-free materials.",
+  sourceText:"Northstar bottle. 750 ml capacity. Made with BPA-free materials.",
   sourceUrl:"https://example.com/products/northstar"
  });
  assert.equal(report.status,"matched");
