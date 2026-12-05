@@ -101,6 +101,14 @@ export function assessAgencyEngagement(engagement, asOfDate = localDateString())
   }
 
   for (const deliverable of engagement.deliverables || []) {
+    if (deliverable.revisionsUsed > deliverable.revisionAllowance) {
+      addAction(actions, engagement, {
+        code: "revision-overrun", priority: "warning", title: "Revision allowance exceeded: " + deliverable.name,
+        detail: deliverable.revisionsUsed + " revisions used against an allowance of " + deliverable.revisionAllowance + ".",
+        recommendation: "Document the additional revision request and agree whether it is billable before continuing.",
+        deliverableId: deliverable.id
+      });
+    }
     if (!deliverable.dueDate || !OPEN_DELIVERABLE_STATES.has(deliverable.status)) continue;
     const deliverableDue = validDate(deliverable.dueDate, "Deliverable due date");
     if (deliverableDue.getTime() < asOf.getTime()) {
@@ -122,14 +130,6 @@ export function assessAgencyEngagement(engagement, asOfDate = localDateString())
           dueDate: deliverable.dueDate, daysUntilDue, deliverableId: deliverable.id
         });
       }
-    }
-    if (deliverable.revisionsUsed > deliverable.revisionAllowance) {
-      addAction(actions, engagement, {
-        code: "revision-overrun", priority: "warning", title: "Revision allowance exceeded: " + deliverable.name,
-        detail: deliverable.revisionsUsed + " revisions used against an allowance of " + deliverable.revisionAllowance + ".",
-        recommendation: "Document the additional revision request and agree whether it is billable before continuing.",
-        deliverableId: deliverable.id
-      });
     }
   }
 
