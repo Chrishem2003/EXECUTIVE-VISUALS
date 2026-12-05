@@ -14,7 +14,8 @@ const csv = [
 
 test("creates bounded experiments from imported campaign rows, not invented outcomes", () => {
   const imported = parseCampaignPerformanceCsv(csv, "2026-12-05T10:00:00.000Z");
-  const plan = buildCampaignExperimentPlan(imported.campaigns);
+  const rows = imported.campaigns.map(item => item.campaignId === "c" ? { ...item, conversions: null, revenue: null, returnOnAdSpend: null, costPerAcquisition: null } : item);
+  const plan = buildCampaignExperimentPlan(rows);
   assert.equal(plan.items.length, 5);
   assert.equal(plan.items.find(item => item.campaignId === "a")?.statusLabel, "Below CTR target");
   assert.equal(plan.items.find(item => item.campaignId === "b")?.statusLabel, "No reported conversions");
