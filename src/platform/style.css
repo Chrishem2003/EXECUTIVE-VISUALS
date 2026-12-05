@@ -1885,3 +1885,19 @@ body{
 .campaign-performance-table td:first-child{white-space:normal;min-width:150px}
 .campaign-performance-table td:first-child small{display:block;margin-top:3px;font-size:9px;color:var(--muted,#a39bb8)}
 .campaign-performance-table tbody tr:last-child td{border-bottom:0}
+
+
+/* Product claim source traceability */
+.campaign-claim-evidence{display:grid;gap:12px}
+.campaign-claim-evidence .action-row{align-items:center;flex-wrap:wrap}
+.claim-evidence-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;background:var(--panel-soft,rgba(255,255,255,.025))}
+.claim-evidence-summary b{font-size:12px}
+.claim-evidence-summary span,.campaign-claim-limitation{font-size:10px;color:var(--muted,#a39bb8);line-height:1.6}
+.claim-evidence-list{display:grid;gap:8px}
+.claim-evidence-row{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:start;gap:12px;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:9px}
+.claim-evidence-row p{margin:0;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.claim-evidence-state{font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.claim-evidence-state.is-mentioned{color:var(--success,#69c99a)}
+.claim-evidence-state.is-unlocated{color:var(--warning,#e5b66a)}
+.campaign-claim-limitation{margin:0;padding-top:10px;border-top:1px solid var(--line,rgba(255,255,255,.1))}
+@media(max-width:560px){.claim-evidence-summary{align-items:flex-start;flex-direction:column}.claim-evidence-row{grid-template-columns:1fr;gap:5px}}
