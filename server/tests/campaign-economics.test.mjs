@@ -31,10 +31,10 @@ test("calculates net revenue and contribution economics after variable and fixed
   assert.equal(result.netRevenue, 240);
   assert.equal(result.costOfGoods, 72);
   assert.equal(result.fulfillmentCosts, 20);
-  assert.equal(result.platformFees, 7.2);
+  assert.ok(Math.abs(result.platformFees - 7.2) < 1e-9);
   assert.equal(result.totalCosts, 224.2);
-  assert.equal(result.contributionProfit, 15.8);
-  assert.equal(result.contributionMarginPercent, 15.8 / 240 * 100);
+  assert.ok(Math.abs(result.contributionProfit - 15.8) < 1e-9);
+  assert.ok(Math.abs(result.contributionMarginPercent - (15.8 / 240 * 100)) < 1e-9);
   assert.equal(result.netRoas, 2.4);
   assert.ok(result.breakEvenConversionRatePercent > 0);
 });
