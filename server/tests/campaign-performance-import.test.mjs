@@ -32,10 +32,12 @@ test("groups campaign rows by stable ID and exposes ISO report coverage", () => 
     "c2,Autumn,2026-11-01,2026-11-14,300,30,40,4,200,USD\n"
   );
   assert.equal(result.campaigns.length, 2);
-  assert.equal(result.campaigns[0].campaignId, "c2");
-  assert.equal(result.campaigns[0].spend, 40);
-  assert.equal(result.campaigns[1].rows, 2);
-  assert.equal(result.campaigns[1].conversions, 5);
+  assert.equal(result.campaigns[0].campaignId, "c1");
+  assert.equal(result.campaigns[0].spend, 50);
+  assert.equal(result.campaigns[0].rows, 2);
+  assert.equal(result.campaigns[0].conversions, 5);
+  assert.equal(result.campaigns[1].campaignId, "c2");
+  assert.equal(result.campaigns[1].spend, 40);
   assert.equal(result.periodStart, "2026-11-01");
   assert.equal(result.periodEnd, "2026-11-14");
 });
