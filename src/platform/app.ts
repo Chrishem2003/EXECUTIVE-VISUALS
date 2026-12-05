@@ -2306,8 +2306,8 @@ document.addEventListener("click",e=>{
  if(!button)return;
  const form=document.querySelector<HTMLFormElement>("#campaign");
  const values=form?new FormData(form):null;
- const raw=[String(values?.get("promise")||""),String(values?.get("proof")||"")].join("\\n");
- const claims=raw.split(/[\\n.!?;]+/).map(value=>value.trim()).filter(value=>value.length>=8).slice(0,12);
+ const raw=[String(values?.get("promise")||""),String(values?.get("proof")||"")].join("\n");
+ const claims=raw.split(/[\n.!?;]+/).map(value=>value.trim()).filter(value=>value.length>=8).slice(0,12);
  const project=state.projects.find(item=>item.id===state.activeProject);
  const activeApiProjectId=project?.apiProjectId||"";
  const research=activeApiProjectId&&campaignProductResearchProjectId===activeApiProjectId?campaignProductResearch:null;
