@@ -1,7 +1,7 @@
-import { validateSeriesProductionPlan, type SeriesProductionPlan } from "./series-production";
-import { auditSeriesContinuity, type SeriesContinuityAudit } from "./series-continuity-audit";
-import { auditSeriesShotReadiness, type SeriesShotReadinessAudit } from "./series-shot-readiness-audit";
-import { buildProductionReadinessReport, type ProductionReadinessReport, type ProductionCheckEvidence } from "./production-readiness";
+import { validateSeriesProductionPlan, type SeriesProductionPlan } from "./series-production.ts";
+import { auditSeriesContinuity, type SeriesContinuityAudit } from "./series-continuity-audit.ts";
+import { auditSeriesShotReadiness, type SeriesShotReadinessAudit } from "./series-shot-readiness-audit.ts";
+import { buildProductionReadinessReport, type ProductionReadinessReport, type ProductionCheckEvidence } from "./production-readiness.ts";
 
 export type SeriesProductionPreflight = {
   schemaVersion: 1;
