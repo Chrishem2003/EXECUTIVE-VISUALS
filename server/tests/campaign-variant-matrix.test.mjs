@@ -53,3 +53,17 @@ test("includes objective-specific guardrails in the production review notes",()=
  assert.ok(result.reviewNotes.some(note=>note.includes("consented")));
  assert.ok(result.reviewNotes.some(note=>note.includes("incrementality")));
 });
+
+test("attaches the selected reusable production recipe to every planned variant",()=>{
+ const result=buildCampaignVariantMatrix({...base,recipeId:"creator_walkthrough",objective:"consideration",formats:["vertical_short"]});
+ assert.equal(result.recipe.id,"creator_walkthrough");
+ assert.equal(result.recipe.label,"Creator-style walkthrough");
+ assert.equal(result.variants.length,4);
+ assert.ok(result.variants.every(item=>item.productionSequence.length===4));
+ assert.ok(result.reviewNotes.some(note=>note.includes("never fabricate a testimonial")));
+});
+test("recipe defaults supply the campaign objective when the operator has not overridden it",()=>{
+ const result=buildCampaignVariantMatrix({...base,recipeId:"brand_world",formats:["landscape"]});
+ assert.equal(result.objective,"brand_awareness");
+ assert.equal(result.strategy.label,"Brand awareness");
+});
