@@ -17,8 +17,9 @@ function validatePerformanceSnapshot(snapshot){
  const nonNegative=value=>numeric(value)&&value>=0;
  const optionalMetric=(value,allowNegative=false)=>value===null||(allowNegative?numeric(value):nonNegative(value));
  const object=value=>isObject(value);
- if(!object(snapshot)||snapshot.schemaVersion!==1||!Number.isFinite(Date.parse(snapshot.capturedAt))||
-    !object(snapshot.report)||snapshot.report.source!=="csv"||!Number.isFinite(Date.parse(snapshot.report.importedAt))||
+ const onlyKeys=(value,keys)=>object(value)&&Object.keys(value).every(key=>keys.includes(key));
+ if(!onlyKeys(snapshot,["schemaVersion","capturedAt","report","experimentThresholds"])||snapshot.schemaVersion!==1||!Number.isFinite(Date.parse(snapshot.capturedAt))||
+    !onlyKeys(snapshot.report,["source","importedAt","periodStart","periodEnd","totals","campaigns","warnings"])||snapshot.report.source!=="csv"||!Number.isFinite(Date.parse(snapshot.report.importedAt))||
     !(snapshot.report.periodStart===null||date(snapshot.report.periodStart))||
     !(snapshot.report.periodEnd===null||date(snapshot.report.periodEnd))||
     !object(snapshot.report.totals)||!Array.isArray(snapshot.report.campaigns)||snapshot.report.campaigns.length>10000||
@@ -26,7 +27,7 @@ function validatePerformanceSnapshot(snapshot){
   throw fail("Campaign performance snapshot metadata is invalid.","CAMPAIGN_PACK_INVALID");
  }
  const totals=snapshot.report.totals;
- if(!Number.isSafeInteger(totals.rows)||totals.rows<1||totals.rows>10000||
+ if(!onlyKeys(totals,["rows","impressions","clicks","spend","conversions","revenue","currency","clickThroughRatePercent","costPerClick","costPerThousandImpressions","costPerAcquisition","returnOnAdSpend","revenueAfterMediaSpend","conversionRatePercent"])||!Number.isSafeInteger(totals.rows)||totals.rows<1||totals.rows>10000||
     !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>nonNegative(totals[key]))||
     !["conversions","revenue","costPerClick","costPerThousandImpressions","costPerAcquisition","returnOnAdSpend","conversionRatePercent"].every(key=>optionalMetric(totals[key]))||
     !optionalMetric(totals.revenueAfterMediaSpend,true)||
@@ -34,7 +35,7 @@ function validatePerformanceSnapshot(snapshot){
   throw fail("Campaign performance totals are invalid.","CAMPAIGN_PACK_INVALID");
  }
  for(const [index,item] of snapshot.report.campaigns.entries()){
-  if(!object(item)||!(item.campaignId===null||text(item.campaignId,180))||
+  if(!onlyKeys(item,["campaignId","campaignName","rows","impressions","clicks","spend","conversions","revenue","clickThroughRatePercent","costPerClick","costPerAcquisition","returnOnAdSpend"])||!(item.campaignId===null||text(item.campaignId,180))||
      !text(item.campaignName,180)||!item.campaignName.trim()||
      !Number.isSafeInteger(item.rows)||item.rows<1||item.rows>10000||
      !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>nonNegative(item[key]))||
@@ -44,7 +45,7 @@ function validatePerformanceSnapshot(snapshot){
  }
  if(snapshot.report.warnings.some(item=>!text(item,500)))throw fail("Campaign performance warnings are invalid.","CAMPAIGN_PACK_INVALID");
  const thresholds=snapshot.experimentThresholds;
- if(!object(thresholds)||!numeric(thresholds.targetClickThroughRatePercent)||thresholds.targetClickThroughRatePercent<=0||thresholds.targetClickThroughRatePercent>100||
+ if(!onlyKeys(thresholds,["targetClickThroughRatePercent","targetReturnOnAdSpend","minimumImpressions","minimumClicks"])||!numeric(thresholds.targetClickThroughRatePercent)||thresholds.targetClickThroughRatePercent<=0||thresholds.targetClickThroughRatePercent>100||
     !numeric(thresholds.targetReturnOnAdSpend)||thresholds.targetReturnOnAdSpend<=0||thresholds.targetReturnOnAdSpend>1000||
     !Number.isSafeInteger(thresholds.minimumImpressions)||thresholds.minimumImpressions<1||thresholds.minimumImpressions>1_000_000_000||
     !Number.isSafeInteger(thresholds.minimumClicks)||thresholds.minimumClicks<1||thresholds.minimumClicks>1_000_000_000){
