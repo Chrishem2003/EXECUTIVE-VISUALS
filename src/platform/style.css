@@ -1938,3 +1938,29 @@ body{
  .agency-form-grid{grid-template-columns:1fr}
  .agency-form-grid .agency-wide{grid-column:auto}
 }
+
+
+/* Agency intelligence action queue — Batch 01 */
+.agency-action-plan{margin:18px 0;padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,rgba(124,92,252,.055),transparent 52%),var(--panel)}
+.agency-action-plan-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.agency-action-plan-heading h4{margin:5px 0;font-size:18px}
+.agency-action-plan-heading p{margin:0;color:var(--muted);font-size:12px}
+.agency-action-health{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.agency-action-health span{padding:7px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px}
+.agency-action-health b{color:var(--text);margin-right:4px}
+.agency-action-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.agency-action-item{min-width:0;padding:13px;border:1px solid var(--line);border-left:3px solid var(--line);border-radius:12px;background:var(--surface)}
+.agency-action-item.critical{border-left-color:#d95b5b}
+.agency-action-item.warning{border-left-color:#d6a344}
+.agency-action-item.info{border-left-color:#6c91cf}
+.agency-action-top{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;color:var(--muted);font-size:10px}
+.agency-action-priority{font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.agency-action-item>b{display:block;font-size:13px}
+.agency-action-item>p{margin:4px 0;color:var(--muted);font-size:11px}
+.agency-action-item>small{display:block;color:var(--muted);font-size:11px;line-height:1.5}
+.agency-action-recommendation{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;line-height:1.5}
+.agency-action-clear{display:grid;gap:4px;padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:12px}
+.agency-action-clear b{color:var(--text)}
+.agency-action-currency{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.agency-action-currency span{font-size:10px;color:var(--muted);padding:5px 8px;background:var(--surface);border-radius:8px}
+@media(max-width:760px){.agency-action-plan-heading{flex-direction:column}.agency-action-list{grid-template-columns:1fr}}
