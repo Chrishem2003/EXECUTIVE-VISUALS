@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {auditCampaignCopy} from "../../src/core/campaign-copy-compliance.ts";
+import {auditProductClaimEvidence} from "../../src/core/product-claim-evidence.ts";
 const base={campaign:{product:"Northstar Bottle",promise:"Designed to help commuters carry water",proof:"750 ml capacity documented in approved spec",callToAction:"Explore the bottle"},brand:{name:"Northstar",prohibitedTerms:["cheap","miracle"],legalFooter:"Terms apply"},outputs:[{template:{name:"Vertical short",channel:"Reels"},hooks:[{copy:"A practical bottle for busy commutes"}],captionDraft:"Explore the bottle",scriptBeats:[{direction:"Show the documented capacity"}]}]};
 test("returns a human-review status for supportable campaign copy",()=>{const r=auditCampaignCopy(base);assert.equal(r.status,"review_required");assert.equal(r.blockerCount,0);assert.ok(r.warningCount>0);assert.equal(r.scannedDeliverableCount,1);});
 test("blocks exact prohibited brand terms in generated deliverables",()=>{const r=auditCampaignCopy({...base,outputs:[{...base.outputs[0],captionDraft:"A cheap bottle for every day"}]});assert.ok(r.issues.some(x=>x.code==="prohibited_brand_term"&&x.term==="cheap"));assert.equal(r.status,"blocked");});
@@ -9,3 +10,53 @@ test("requires evidence and a measurable call to action",()=>{const r=auditCampa
 test("matches prohibited terms case-insensitively and on word boundaries",()=>{const r=auditCampaignCopy({...base,outputs:[{...base.outputs[0],captionDraft:"CHEAPLY made, never cheap."}]});assert.ok(r.issues.some(x=>x.code==="prohibited_brand_term"&&x.term==="cheap"));});
 test("reports unconfigured legal footer as an advisory, not an invented blocker",()=>{const r=auditCampaignCopy({...base,brand:{...base.brand,legalFooter:""}});assert.ok(r.issues.some(x=>x.code==="legal_footer_not_configured"&&x.severity==="info"));});
 test("rejects missing pack input",()=>{assert.throws(()=>auditCampaignCopy(null),TypeError);});
+
+
+test("product claim traceability reports exact normalized phrase matches without asserting truth",()=>{
+ const report=auditProductClaimEvidence({
+  claims:["750 ml capacity","BPA-free materials"],
+  sourceText:"Northstar bottle. Capacity: 750 ml. Made with BPA-free materials.",
+  sourceUrl:"https://example.com/products/northstar"
+ });
+ assert.equal(report.status,"matched");
+ assert.equal(report.mentionedCount,2);
+ assert.equal(report.notLocatedCount,0);
+ assert.match(report.limitation,/does not verify truth/i);
+});
+
+test("product claim traceability distinguishes claims not located in the source",()=>{
+ const report=auditProductClaimEvidence({
+  claims:["750 ml capacity","Keeps drinks cold for 24 hours"],
+  sourceText:"Northstar bottle with a 750 ml capacity.",
+  sourceUrl:"https://example.com/products/northstar"
+ });
+ assert.equal(report.status,"partial");
+ assert.equal(report.items[0].status,"mentioned_in_source");
+ assert.equal(report.items[1].status,"not_located");
+});
+
+test("product claim traceability never treats missing source text as evidence",()=>{
+ const report=auditProductClaimEvidence({claims:["Clinically tested formula"],sourceText:""});
+ assert.equal(report.status,"source_unavailable");
+ assert.equal(report.mentionedCount,0);
+ assert.equal(report.items[0].status,"source_unavailable");
+});
+
+test("product claim traceability handles empty claims without creating false blockers",()=>{
+ const report=auditProductClaimEvidence({claims:["","  ","short"],sourceText:"A product page."});
+ assert.equal(report.status,"no_claims");
+ assert.equal(report.claimCount,0);
+});
+
+test("product claim traceability normalizes punctuation and unicode compatibility",()=>{
+ const report=auditProductClaimEvidence({
+  claims:["BPA-free materials"],
+  sourceText:"Our BPA free materials are selected with care."
+ });
+ assert.equal(report.status,"matched");
+});
+
+test("product claim traceability rejects unsafe source URLs and excessive claims",()=>{
+ assert.throws(()=>auditProductClaimEvidence({claims:["A sufficiently long claim"],sourceText:"claim",sourceUrl:"http://example.com"}),/HTTPS/);
+ assert.throws(()=>auditProductClaimEvidence({claims:Array(13).fill("A sufficiently long claim")}),/12/);
+});
