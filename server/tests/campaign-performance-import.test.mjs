@@ -20,6 +20,24 @@ test("aggregates Meta-style campaign exports and derives actual ratios", () => {
   assert.equal(result.totals.costPerAcquisition, 12.5);
   assert.equal(result.totals.returnOnAdSpend, 6);
   assert.equal(result.totals.revenueAfterMediaSpend, 1000);
+  assert.deepEqual(result.campaigns.map(item => item.campaignName), ["Spring", "Summer"]);
+  assert.equal(result.campaigns[0].returnOnAdSpend, 900 / 125.5);
+});
+
+test("groups campaign rows by stable ID and exposes ISO report coverage", () => {
+  const result = parseCampaignPerformanceCsv(
+    "Campaign ID,Campaign Name,Date Start,Date Stop,Impressions,Clicks,Spend,Conversions,Revenue,Currency\n" +
+    "c1,Spring,2026-11-01,2026-11-07,100,10,20,2,100,USD\n" +
+    "c1,Spring,2026-11-08,2026-11-14,200,20,30,3,150,USD\n" +
+    "c2,Autumn,2026-11-01,2026-11-14,300,30,40,4,200,USD\n"
+  );
+  assert.equal(result.campaigns.length, 2);
+  assert.equal(result.campaigns[0].campaignId, "c2");
+  assert.equal(result.campaigns[0].spend, 40);
+  assert.equal(result.campaigns[1].rows, 2);
+  assert.equal(result.campaigns[1].conversions, 5);
+  assert.equal(result.periodStart, "2026-11-01");
+  assert.equal(result.periodEnd, "2026-11-14");
 });
 
 test("supports quoted commas, escaped quotes, BOM and CRLF", () => {
@@ -35,13 +53,16 @@ test("allows partial outcome metrics and clearly marks unavailable ratios", () =
   assert.equal(result.totals.returnOnAdSpend, null);
   assert.equal(result.totals.costPerAcquisition, null);
   assert.equal(result.totals.revenue, null);
+  assert.equal(result.campaigns.length, 0);
   assert.ok(result.warnings.some(item => item.includes("No revenue column")));
+  assert.ok(result.warnings.some(item => item.includes("No campaign name or ID")));
 });
 
-test("rejects missing required metrics, malformed CSV and negative values", () => {
+test("rejects missing required metrics, malformed CSV, negative values and invalid dates", () => {
   assert.throws(() => parseCampaignPerformanceCsv("Impressions,Spend\n10,2\n"), /clicks/i);
   assert.throws(() => parseCampaignPerformanceCsv('Impressions,Clicks,Spend,Revenue\n10,2,-3,4\n'), /spend/i);
   assert.throws(() => parseCampaignPerformanceCsv('Impressions,Clicks,Spend,Revenue\n"10,2,3,4\n'), /quoted/i);
+  assert.throws(() => parseCampaignPerformanceCsv("Date,Impressions,Clicks,Spend,Revenue\n2026-02-30,10,2,3,4\n"), /real YYYY-MM-DD/i);
 });
 
 test("rejects mixed currencies and excessive imports", () => {
