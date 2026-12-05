@@ -54,6 +54,21 @@ test("placeholder shot direction is blocked and does not become production ready
   assert.equal(result.report.policy.humanApprovalGranted, false);
 });
 
+test("complete creative direction does not falsely pass engine compatibility", () => {
+  const plan = makePlan();
+  for (const season of plan.seasons) for (const episode of season.episodes) for (const scene of episode.scenes) for (const shot of scene.shots) {
+    shot.prompt = "A documentary maker demonstrates the craft at a detailed workbench in natural morning light.";
+    shot.camera = "Slow controlled dolly-in";
+    shot.framing = "Medium close-up";
+    shot.movement = "Hands move carefully across the work surface";
+    shot.lens = "50mm natural perspective";
+  }
+  const result = buildSeriesProductionPreflight(plan);
+  assert.equal(result.shots!.readyShotCount, result.shots!.shotCount);
+  assert.equal(result.report.checks.find(check => check.id === "shot_capability")?.status, "review");
+  assert.match(result.report.checks.find(check => check.id === "shot_capability")!.summary, /Engine compatibility remains unverified/);
+});
+
 test("missing story bible keeps continuity in review rather than passing", () => {
   const result = buildSeriesProductionPreflight(makePlan());
   assert.equal(result.report.checks.find(check => check.id === "continuity")?.status, "review");
