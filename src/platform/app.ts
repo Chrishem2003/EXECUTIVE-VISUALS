@@ -939,7 +939,8 @@ async function saveCampaignPerformanceSnapshot():Promise<void>{
  state.campaignDeliveryPack={...pack,performanceSnapshot:snapshot} as CampaignDeliveryPackWithPerformance;
  state.campaignPackMessage="Saving actual campaign metrics and experiment thresholds as an immutable project revision…";
  await saveCampaignPackRevision();
- if(state.campaignPackRecord?.pack.performanceSnapshot?.report.importedAt===report.importedAt){campaignPerformanceImport=null;render();}
+ const saved=state.campaignPackRecord?.pack.performanceSnapshot;
+ if(saved?.report.importedAt===report.importedAt&&saved.experimentThresholds.targetClickThroughRatePercent===snapshot.experimentThresholds.targetClickThroughRatePercent&&saved.experimentThresholds.targetReturnOnAdSpend===snapshot.experimentThresholds.targetReturnOnAdSpend&&saved.experimentThresholds.minimumImpressions===snapshot.experimentThresholds.minimumImpressions&&saved.experimentThresholds.minimumClicks===snapshot.experimentThresholds.minimumClicks){campaignPerformanceImport=null;render();}
 }
 function renderCampaignPerformanceImportPanel():string{
  const imported=campaignPerformanceImport;
