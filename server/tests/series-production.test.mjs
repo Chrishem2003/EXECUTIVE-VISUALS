@@ -21,18 +21,18 @@ console.log("Episode timeline verification passed: scene and shot markers, track
 
 const withBible=upsertStoryBibleEntry(plan,{kind:"character",name:"Host One",description:"Recurring presenter",visualRules:"Keep jacket and hairstyle consistent.",tags:["host","presenter"],referenceAssetIds:[]});
 assert.equal(withBible.storyBible.entries.length,1);assert.equal(withBible.storyBible.entries[0].kind,"character");
-const referenceAudit=auditStoryBibleReferenceAssets(withBible,[{id:"host-ref-01",mediaType:"image/png",projectId:"private-project"}],"private-project");
+const referenceAudit=auditStoryBibleReferenceAssets(withBible,[{id:"11111111-1111-4111-8111-111111111111",mediaType:"image/png",projectId:"private-project"}],"private-project");
 assert.deepEqual(referenceAudit,{totalReferences:0,resolvedReferences:0,missingAssetIds:[],nonImageAssetIds:[],crossProjectAssetIds:[],valid:true});
-const withReference=upsertStoryBibleEntry(withBible,{kind:"character",name:"Host One",description:"Recurring presenter",visualRules:"Keep jacket and hairstyle consistent.",tags:["host"],referenceAssetIds:["host-ref-01","missing-ref"]});
-const validReferenceAudit=auditStoryBibleReferenceAssets(withReference,[{id:"host-ref-01",mediaType:"image/png",projectId:"private-project"}],"private-project");
+const withReference=upsertStoryBibleEntry(withBible,{kind:"character",name:"Host One",description:"Recurring presenter",visualRules:"Keep jacket and hairstyle consistent.",tags:["host"],referenceAssetIds:["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]});
+const validReferenceAudit=auditStoryBibleReferenceAssets(withReference,[{id:"11111111-1111-4111-8111-111111111111",mediaType:"image/png",projectId:"private-project"}],"private-project");
 assert.equal(validReferenceAudit.totalReferences,2);
-assert.deepEqual(validReferenceAudit.missingAssetIds,["missing-ref"]);
+assert.deepEqual(validReferenceAudit.missingAssetIds,["22222222-2222-4222-8222-222222222222"]);
 assert.equal(validReferenceAudit.resolvedReferences,1);
 assert.equal(validReferenceAudit.valid,false);
-const unsafeReferenceAudit=auditStoryBibleReferenceAssets(withReference,[{id:"host-ref-01",mediaType:"video/mp4",projectId:"another-project"}],"private-project");
-assert.deepEqual(unsafeReferenceAudit.nonImageAssetIds,["host-ref-01"]);
-assert.deepEqual(unsafeReferenceAudit.crossProjectAssetIds,["host-ref-01"]);
-assert.deepEqual(unsafeReferenceAudit.missingAssetIds,["missing-ref"]);
+const unsafeReferenceAudit=auditStoryBibleReferenceAssets(withReference,[{id:"11111111-1111-4111-8111-111111111111",mediaType:"video/mp4",projectId:"another-project"}],"private-project");
+assert.deepEqual(unsafeReferenceAudit.nonImageAssetIds,["11111111-1111-4111-8111-111111111111"]);
+assert.deepEqual(unsafeReferenceAudit.crossProjectAssetIds,["11111111-1111-4111-8111-111111111111"]);
+assert.deepEqual(unsafeReferenceAudit.missingAssetIds,["22222222-2222-4222-8222-222222222222"]);
 console.log("Story bible reference audit passed: project scoping, image-only validation and missing-reference detection.");
 
 const globalRulesPlan=setSeriesStoryBibleGlobalRules(withBible,"Keep the lead character's face, hairstyle and signature jacket identical across every episode.");
