@@ -15,6 +15,7 @@ import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/
 import { estimateCampaignEconomics } from "../core/campaign-economics.ts";
 import { buildCampaignSensitivityScenarios } from "../core/campaign-sensitivity.ts";
 import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
+import { buildCampaignExperimentPlan, DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS, type CampaignExperimentThresholds } from "../core/campaign-experiment-plan.ts";
 import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyPortfolio } from "../core/agency-engagements.mjs";
 import { buildAgencyActionPlan, formatAgencyActionPlanCsv } from "../core/agency-action-plan.mjs";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
@@ -917,6 +918,7 @@ let campaignVariantMatrixExportText="";
 let campaignTrackingLinks:CampaignTrackingLink[]=[];
 let campaignTrackingPackCreatedAt="";
 let campaignPerformanceImport:CampaignPerformanceImport|null=null;
+let campaignPerformanceExperimentTargets:CampaignExperimentThresholds={...DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS};
 function renderCampaignVariantMatrixPlanner(){
  return '<section class="panel campaign-variant-matrix"><div class="eyebrow">CREATIVE MULTIPLIER · ONE BRIEF, MANY TESTABLE ROUTES</div><h3>Build a channel-aware creative matrix</h3><p class="muted">Create four distinct creative angles per selected format and compile the matching channel delivery pack, with scripts, captions, technical specs and review gates.</p><form id="campaign-variant-matrix" class="form-grid"><label>Product / offer<input name="product" maxlength="160" required placeholder="What are we promoting?"></label><label>Target audience<input name="audience" maxlength="500" required placeholder="Who is this for, and what matters to them?"></label><label>Core promise<textarea name="promise" rows="2" maxlength="700" required placeholder="What meaningful outcome can you substantiate?"></textarea></label><label>Proof / evidence<textarea name="proof" rows="2" maxlength="700" placeholder="Verified demonstration, source, product detail or approved evidence"></textarea></label><label>One call to action<input name="callToAction" maxlength="240" required placeholder="Explore the product, book a demo…"></label><label>Voice / tone<input name="tone" maxlength="120" placeholder="Premium, warm, direct, playful…"></label><fieldset class="variant-format-options"><legend>Delivery formats · select one or more</legend><label><input type="checkbox" name="formats" value="vertical_short" checked> Vertical 9:16</label><label><input type="checkbox" name="formats" value="portrait_feed" checked> Portrait 4:5</label><label><input type="checkbox" name="formats" value="landscape"> Landscape 16:9</label><label><input type="checkbox" name="formats" value="square"> Square 1:1</label></fieldset><button class="primary wide">Compile campaign + production handoff →</button></form><div id="campaign-variant-matrix-result" aria-live="polite"><div class="empty">Your creative matrix will appear here. Planning only: no provider jobs or credits are used.</div></div></section>';
 }
@@ -936,6 +938,8 @@ function renderCampaignPerformanceImportPanel():string{
  };
  const number=(value:number|null,digits=2)=>value===null?"—":new Intl.NumberFormat(undefined,{maximumFractionDigits:digits}).format(value);
  const metric=(label:string,value:string,note:string)=>'<article class="campaign-performance-metric"><small>'+label+'</small><strong>'+value+'</strong><span>'+note+'</span></article>';
+ const plan=imported?.campaigns.length?buildCampaignExperimentPlan(imported.campaigns,campaignPerformanceExperimentTargets):null;
+ const experimentPanel=plan?'<section class="campaign-experiment-planner"><div class="campaign-experiment-heading"><div><div class="eyebrow">PERFORMANCE → CREATIVE LEARNING LOOP</div><h4>Turn observed results into the next test</h4><p>Evidence-led hypotheses from the imported campaign rows. Adjust your own targets; no automatic budget changes or performance promises.</p></div><span class="campaign-experiment-count">'+plan.items.length+' campaign(s)</span></div><form id="campaign-experiment-targets" class="campaign-experiment-controls"><label>Target CTR (%)<input name="targetClickThroughRatePercent" type="number" min="0.01" max="100" step="0.01" value="'+campaignPerformanceExperimentTargets.targetClickThroughRatePercent+'" required></label><label>Target ROAS (×)<input name="targetReturnOnAdSpend" type="number" min="0.01" max="1000" step="0.01" value="'+campaignPerformanceExperimentTargets.targetReturnOnAdSpend+'" required></label><label>Minimum impressions<input name="minimumImpressions" type="number" min="1" max="1000000000" step="1" value="'+campaignPerformanceExperimentTargets.minimumImpressions+'" required></label><label>Minimum clicks<input name="minimumClicks" type="number" min="1" max="1000000000" step="1" value="'+campaignPerformanceExperimentTargets.minimumClicks+'" required></label><button type="submit" class="secondary">Update test thresholds</button></form><div class="campaign-experiment-list">'+plan.items.map(item=>'<article class="campaign-experiment-card priority-'+item.priority+'"><header><div><b>'+esc(item.campaignName)+'</b><small>'+esc(item.priorityLabel)+' · '+esc(item.statusLabel)+'</small></div><span>'+esc(item.primaryMetricLabel)+'</span></header><p class="campaign-experiment-evidence">'+esc(item.observation)+'</p><h5>Recommended next experiment</h5><p>'+esc(item.experiment)+'</p><div class="campaign-experiment-brief"><div><small>Control</small><span>'+esc(item.control)+'</span></div><div><small>Variant</small><span>'+esc(item.variant)+'</span></div><div><small>Readout</small><span>'+esc(item.readout)+'</span></div></div><p class="campaign-experiment-caveat">'+esc(item.caveat)+'</p></article>').join('')+'</div><p class="campaign-experiment-boundary">These are test hypotheses, not causal diagnoses or forecasts. Compare one major creative change at a time, preserve a control, use a consistent attribution window and confirm contribution margin before scaling.</p></section>':'';
  const results=totals?'<div class="campaign-performance-meta">Imported '+totals.rows+' report row(s) · '+esc(new Date(imported!.importedAt).toLocaleString())+' · '+(totals.currency?esc(totals.currency):"Currency not supplied")+(imported!.periodStart?' · '+esc(imported!.periodStart):'')+(imported!.periodEnd&&imported!.periodEnd!==imported!.periodStart?' – '+esc(imported!.periodEnd):'')+'</div><div class="campaign-performance-grid">'+
   metric("Ad spend",money(totals.spend),"Platform-reported spend")+
   metric("Attributed revenue",money(totals.revenue),"Platform-reported conversion value")+
@@ -947,7 +951,7 @@ function renderCampaignPerformanceImportPanel():string{
   metric("Clicks",number(totals.clicks,0),number(totals.clickThroughRatePercent)+"% click-through rate")+
   metric("Cost per click",money(totals.costPerClick),"Spend ÷ clicks")+
   '</div>'+
-  (imported!.campaigns.length?'<div class="campaign-performance-breakdown"><div class="campaign-performance-breakdown-heading"><div><b>Campaign comparison</b><p>Ranked by reported media spend · '+imported!.campaigns.length+' campaign(s)</p></div><span>Top 20 shown</span></div><div class="campaign-performance-table-wrap"><table class="campaign-performance-table"><thead><tr><th>Campaign</th><th>Spend</th><th>Revenue</th><th>ROAS</th><th>Conversions</th><th>CPA</th></tr></thead><tbody>'+imported!.campaigns.slice(0,20).map(item=>'<tr><td><b>'+esc(item.campaignName)+'</b>'+(item.campaignId?'<small>'+esc(item.campaignId)+'</small>':'')+'</td><td>'+money(item.spend)+'</td><td>'+money(item.revenue)+'</td><td>'+(item.returnOnAdSpend===null?'—':number(item.returnOnAdSpend)+'×')+'</td><td>'+number(item.conversions)+'</td><td>'+money(item.costPerAcquisition)+'</td></tr>').join('')+'</tbody></table></div></div>':'')+
+  (imported!.campaigns.length?'<div class="campaign-performance-breakdown"><div class="campaign-performance-breakdown-heading"><div><b>Campaign comparison</b><p>Ranked by reported media spend · '+imported!.campaigns.length+' campaign(s)</p></div><span>Top 20 shown</span></div><div class="campaign-performance-table-wrap"><table class="campaign-performance-table"><thead><tr><th>Campaign</th><th>Spend</th><th>Revenue</th><th>ROAS</th><th>Conversions</th><th>CPA</th></tr></thead><tbody>'+imported!.campaigns.slice(0,20).map(item=>'<tr><td><b>'+esc(item.campaignName)+'</b>'+(item.campaignId?'<small>'+esc(item.campaignId)+'</small>':'')+'</td><td>'+money(item.spend)+'</td><td>'+money(item.revenue)+'</td><td>'+(item.returnOnAdSpend===null?'—':number(item.returnOnAdSpend)+'×')+'</td><td>'+number(item.conversions)+'</td><td>'+money(item.costPerAcquisition)+'</td></tr>').join('')+'</tbody></table></div></div>'+experimentPanel:'<div class="campaign-experiment-empty">This report has no campaign-level identifiers. Include Campaign or Campaign ID in the next export to build individual creative experiments.</div>')+
   '<div class="campaign-performance-warnings"><b>Measurement notes</b><ul>'+imported!.warnings.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul></div><button type="button" class="secondary" data-campaign-performance-clear>Clear imported report</button>':'<div class="empty">No performance report imported. Upload a CSV export to summarize actual platform-reported spend, clicks, conversions, revenue and ROAS.</div>';
  return '<section class="panel campaign-performance-import"><div class="eyebrow">CAMPAIGN INTELLIGENCE · ACTUAL RESULTS</div><h3>Compare campaign reality with your plan</h3><p class="muted">Import an ad-platform CSV to compare campaign-level results. The file is processed in this browser session only; it is not uploaded or saved to your account.</p><label class="campaign-performance-upload">Campaign report CSV<input type="file" accept=".csv,text/csv" data-campaign-performance-file></label><p class="muted" id="campaign-performance-status" role="status">CSV up to 5 MB and 10,000 rows. Include impressions, clicks, spend, and at least conversions or revenue. Campaign name/ID and ISO dates add breakdowns.</p>'+results+'<p class="campaign-performance-boundary">Platform-reported attribution varies by provider and attribution window. ROAS is not profit; contribution margin requires product, refund, fulfilment, tax and other cost inputs. No ad account is connected and no campaign is changed.</p></section>';
 }
@@ -2104,16 +2108,32 @@ document.addEventListener("change",async event=>{
  const status=document.getElementById("campaign-performance-status");
  if(file.size>5*1024*1024){if(status)status.textContent="CSV exceeds the 5 MB import limit.";input.value="";return;}
  if(status)status.textContent="Reading and validating the report locally…";
- try{campaignPerformanceImport=parseCampaignPerformanceCsv(await file.text());render();}
+ try{campaignPerformanceImport=parseCampaignPerformanceCsv(await file.text());campaignPerformanceExperimentTargets={...DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS};render();}
  catch(error){if(status)status.textContent=error instanceof Error?error.message:"The campaign report could not be imported.";input.value="";}
 });
 document.addEventListener("click",event=>{
  if(!(event.target as HTMLElement).closest("[data-campaign-performance-clear]"))return;
- campaignPerformanceImport=null;render();
+ campaignPerformanceImport=null;campaignPerformanceExperimentTargets={...DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS};render();
 });
 
 document.addEventListener("submit",event=>{
  const form=event.target as HTMLFormElement;
+ if(form.id==="campaign-experiment-targets"){
+  event.preventDefault();
+  if(!form.reportValidity())return;
+  const data=new FormData(form);
+  try{
+   campaignPerformanceExperimentTargets={
+    targetClickThroughRatePercent:Number(data.get("targetClickThroughRatePercent")),
+    targetReturnOnAdSpend:Number(data.get("targetReturnOnAdSpend")),
+    minimumImpressions:Number(data.get("minimumImpressions")),
+    minimumClicks:Number(data.get("minimumClicks"))
+   };
+   buildCampaignExperimentPlan(campaignPerformanceImport?.campaigns||[],campaignPerformanceExperimentTargets);
+   render();
+  }catch(error){alert(error instanceof Error?error.message:"Experiment thresholds are invalid.");}
+  return;
+ }
  if(form.id!=="agency-engagement-create")return;
  event.preventDefault();
  if(!form.reportValidity())return;
