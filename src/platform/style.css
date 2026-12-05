@@ -1885,3 +1885,56 @@ body{
 .campaign-performance-table td:first-child{white-space:normal;min-width:150px}
 .campaign-performance-table td:first-child small{display:block;margin-top:3px;font-size:9px;color:var(--muted,#a39bb8)}
 .campaign-performance-table tbody tr:last-child td{border-bottom:0}
+
+
+/* Agency client engagement desk */
+.agency-client-desk{display:grid;gap:18px}
+.agency-desk-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}
+.agency-desk-heading h3{margin:3px 0 6px}
+.agency-desk-heading p{margin:0;color:var(--muted);max-width:760px;font-size:12px;line-height:1.6}
+.agency-portfolio-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.agency-portfolio-summary article{padding:15px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,rgba(124,92,252,.09),rgba(255,255,255,.015))}
+.agency-portfolio-summary article small,.agency-portfolio-summary article span{display:block;color:var(--muted);font-size:10px}
+.agency-portfolio-summary article strong{display:block;font-size:20px;margin:8px 0 3px;letter-spacing:-.03em}
+.agency-portfolio-summary article>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:10px}
+.agency-create-details{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:rgba(255,255,255,.018)}
+.agency-create-details summary{cursor:pointer;font-size:13px;font-weight:700;list-style:none}
+.agency-create-details summary::-webkit-details-marker{display:none}
+.agency-create-details summary:after{content:"＋";float:right;color:var(--gold)}
+.agency-create-details[open] summary:after{content:"−"}
+.agency-create-form{margin-top:16px}
+.agency-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.agency-form-grid label,.agency-engagement-controls label,.agency-engagement-stage label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+.agency-form-grid .agency-wide{grid-column:1/-1}
+.agency-form-grid small{font-size:10px;color:var(--muted)}
+.agency-engagement-list{display:grid;gap:12px}
+.agency-engagement-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.agency-engagement-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.agency-engagement-head>div:first-child>small{font-size:10px;color:var(--gold);text-transform:uppercase;letter-spacing:.07em}
+.agency-engagement-head h4{margin:4px 0;font-size:15px}
+.agency-engagement-head span{font-size:10px;color:var(--muted)}
+.agency-engagement-stage{min-width:145px}
+.agency-engagement-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0}
+.agency-engagement-metrics>div{padding:10px;border-radius:9px;background:rgba(255,255,255,.035);min-width:0}
+.agency-engagement-metrics small{display:block;color:var(--muted);font-size:9px}
+.agency-engagement-metrics b{display:block;margin-top:5px;font-size:13px;overflow-wrap:anywhere}
+.agency-engagement-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.agency-engagement-foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;color:var(--muted);font-size:10px}
+.agency-overrun{color:#f0a16b}
+.agency-scope{margin:12px 0 0;padding:10px 12px;border-left:2px solid var(--gold);background:rgba(255,255,255,.025);font-size:11px;line-height:1.6}
+.agency-deliverables{display:grid;gap:7px;margin-top:12px}
+.agency-deliverables>div{display:grid;grid-template-columns:minmax(0,1fr) 135px auto;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px}
+.agency-deliverables b,.agency-deliverables small{display:block}
+.agency-deliverables b{font-size:11px}
+.agency-deliverables small{font-size:9px;color:var(--muted);margin-top:3px}
+.agency-disclaimer{margin:0;color:var(--muted);font-size:10px;line-height:1.6}
+@media(max-width:760px){
+ .agency-desk-heading,.agency-engagement-head{display:grid}
+ .agency-engagement-stage{min-width:0}
+ .agency-engagement-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .agency-engagement-controls{grid-template-columns:1fr}
+ .agency-deliverables>div{grid-template-columns:minmax(0,1fr) 110px}
+ .agency-deliverables>div>small{grid-column:1/-1}
+ .agency-form-grid{grid-template-columns:1fr}
+ .agency-form-grid .agency-wide{grid-column:auto}
+}
