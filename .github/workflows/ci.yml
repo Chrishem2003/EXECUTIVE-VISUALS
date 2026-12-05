@@ -50,6 +50,8 @@ jobs:
         run: npm run verify:agency-engagements
       - name: Verify agency business intelligence action plan
         run: npm run verify:agency-action-plan
+      - name: Verify campaign launch readiness pre-flight
+        run: npm run verify:campaign-launch-readiness
 
   asset-publication-postgres:
     runs-on: ubuntu-latest

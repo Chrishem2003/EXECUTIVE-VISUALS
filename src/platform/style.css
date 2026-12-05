@@ -1964,3 +1964,27 @@ body{
 .agency-action-currency{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .agency-action-currency span{font-size:10px;color:var(--muted);padding:5px 8px;background:var(--surface);border-radius:8px}
 @media(max-width:760px){.agency-action-plan-heading{flex-direction:column}.agency-action-list{grid-template-columns:1fr}}
+
+
+/* Campaign launch readiness — Batch 02 */
+.campaign-launch-readiness{margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,rgba(124,92,252,.06),transparent 58%),var(--panel)}
+.campaign-launch-readiness-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.campaign-launch-readiness-head h4{margin:5px 0;font-size:17px}
+.campaign-launch-readiness-head p{margin:0;font-size:11px}
+.campaign-readiness-status{display:inline-flex;align-items:center;padding:6px 9px;border:1px solid var(--line);border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
+.campaign-readiness-status.blocked{color:#f0a16b;border-color:rgba(240,161,107,.4)}
+.campaign-readiness-status.review{color:var(--gold)}
+.campaign-readiness-summary{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:14px 0}
+.campaign-readiness-summary b{font-size:19px;font-variant-numeric:tabular-nums}
+.campaign-readiness-summary span{font-size:10px;color:var(--muted);margin-right:12px}
+.campaign-readiness-gates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.campaign-readiness-gate{padding:11px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.018);min-width:0}
+.campaign-readiness-gate>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.campaign-readiness-gate b{font-size:11px}
+.campaign-readiness-gate span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.campaign-readiness-gate p{margin:7px 0 0;font-size:10px;line-height:1.55;color:var(--muted)}
+.campaign-readiness-gate.complete{border-left:3px solid #4b9b79}
+.campaign-readiness-gate.blocked{border-left:3px solid #d17b55}
+.campaign-readiness-gate.review{border-left:3px solid var(--gold)}
+.campaign-readiness-boundary{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:10px;line-height:1.55;color:var(--muted)}
+@media(max-width:680px){.campaign-launch-readiness-head{display:grid}.campaign-readiness-gates{grid-template-columns:1fr}}
