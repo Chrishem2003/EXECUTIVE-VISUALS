@@ -36,6 +36,20 @@ test("rejects missing required fields and empty or unknown formats",()=>{
 });
 test("creates distinct story structures for all four strategic angles",()=>{
  const result=buildCampaignVariantMatrix({...base,formats:["square"]});
- assert.deepEqual(result.variants.map(item=>item.angle),["curiosity","problem_solution","demonstration","objection"]);
+ assert.deepEqual(result.variants.map(item=>item.angle),["curiosity","demonstration","objection","problem_solution"]);
+ assert.equal(result.objective,"product_launch");
+ assert.equal(result.strategy.primaryKpi,"Qualified product-page visits and launch conversion rate");
  assert.equal(new Set(result.variants.map(item=>item.hook)).size,4);
+});
+
+test("reorders the same creative angles for a direct-response objective",()=>{
+ const result=buildCampaignVariantMatrix({...base,objective:"direct_response",formats:["square"]});
+ assert.deepEqual(result.variants.map(item=>item.angle),["problem_solution","objection","demonstration","curiosity"]);
+ assert.equal(result.strategy.objective,"direct_response");
+ assert.ok(result.reviewNotes.some(note=>note.includes("contribution profit")));
+});
+test("includes objective-specific guardrails in the production review notes",()=>{
+ const result=buildCampaignVariantMatrix({...base,objective:"retargeting",formats:["vertical_short"]});
+ assert.ok(result.reviewNotes.some(note=>note.includes("consented")));
+ assert.ok(result.reviewNotes.some(note=>note.includes("incrementality")));
 });
