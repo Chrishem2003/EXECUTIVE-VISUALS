@@ -52,6 +52,8 @@ jobs:
         run: npm run verify:agency-action-plan
       - name: Verify campaign launch readiness pre-flight
         run: npm run verify:campaign-launch-readiness
+      - name: Verify performance-to-creative experiment planner
+        run: npm run verify:campaign-experiment-plan
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
