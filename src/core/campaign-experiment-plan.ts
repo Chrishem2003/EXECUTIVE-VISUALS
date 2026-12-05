@@ -81,6 +81,7 @@ export function buildCampaignExperimentPlan(
   const items = campaigns.map((campaign, index): CampaignExperiment => {
     if (!campaign || typeof campaign !== "object" ||
         typeof campaign.campaignName !== "string" ||
+        (campaign.campaignId !== null && typeof campaign.campaignId !== "string") ||
         !validNumber(campaign.impressions) || !validNumber(campaign.clicks) ||
         !validNumber(campaign.spend) || !validNumber(campaign.clickThroughRatePercent) ||
         (campaign.conversions !== null && !validNumber(campaign.conversions)) ||
