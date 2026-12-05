@@ -15,10 +15,28 @@ export type CampaignPerformanceTotals = {
   conversionRatePercent: number | null;
 };
 
+export type CampaignPerformanceBreakdown = {
+  campaignId: string | null;
+  campaignName: string;
+  rows: number;
+  impressions: number;
+  clicks: number;
+  spend: number;
+  conversions: number | null;
+  revenue: number | null;
+  clickThroughRatePercent: number;
+  costPerClick: number | null;
+  costPerAcquisition: number | null;
+  returnOnAdSpend: number | null;
+};
+
 export type CampaignPerformanceImport = {
   source: "csv";
   importedAt: string;
+  periodStart: string | null;
+  periodEnd: string | null;
   totals: CampaignPerformanceTotals;
+  campaigns: CampaignPerformanceBreakdown[];
   warnings: string[];
 };
 
@@ -31,7 +49,11 @@ const ALIASES: Record<string, string[]> = {
   spend: ["spend", "amount spent", "cost", "total spend", "ad spend"],
   conversions: ["conversions", "purchases", "website purchases", "results count"],
   revenue: ["revenue", "purchase conversion value", "conversion value", "purchase value", "website purchase conversion value"],
-  currency: ["currency", "spend currency", "account currency"]
+  currency: ["currency", "spend currency", "account currency"],
+  campaignId: ["campaign id", "campaign identifier"],
+  campaignName: ["campaign", "campaign name", "campaign title"],
+  dateStart: ["date start", "start date", "date", "day"],
+  dateStop: ["date stop", "end date", "report end date"]
 };
 
 function fail(message: string): Error {
@@ -93,9 +115,43 @@ function parseMetric(value: string, label: string, rowNumber: number): number {
   return number;
 }
 
+function parseDate(value: string, label: string, rowNumber: number): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw fail("Invalid " + label + " on CSV row " + rowNumber + ". Use YYYY-MM-DD.");
+  }
+  const parsed = new Date(trimmed + "T00:00:00.000Z");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== trimmed) {
+    throw fail("Invalid " + label + " on CSV row " + rowNumber + ". Use a real YYYY-MM-DD date.");
+  }
+  return trimmed;
+}
+
+type MutableCampaign = {
+  campaignId: string | null;
+  campaignName: string;
+  rows: number;
+  impressions: number;
+  clicks: number;
+  spend: number;
+  conversions: number;
+  revenue: number;
+};
+
+function ratios(value: { impressions: number; clicks: number; spend: number; conversions: number; revenue: number }, hasConversions: boolean, hasRevenue: boolean) {
+  const safe = (number: number) => Number.isFinite(number) ? number : null;
+  return {
+    clickThroughRatePercent: value.impressions > 0 ? value.clicks / value.impressions * 100 : 0,
+    costPerClick: value.clicks > 0 ? safe(value.spend / value.clicks) : null,
+    costPerAcquisition: hasConversions && value.conversions > 0 ? safe(value.spend / value.conversions) : null,
+    returnOnAdSpend: hasRevenue && value.spend > 0 ? safe(value.revenue / value.spend) : null
+  };
+}
+
 /**
- * Imports aggregate ad-platform CSV metrics. It calculates descriptive ratios only;
- * it does not attribute sales, infer causality, or certify campaign profitability.
+ * Imports aggregate ad-platform CSV metrics and, when identifiers exist, creates
+ * campaign-level comparisons. It does not attribute sales or certify profitability.
  */
 export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date().toISOString()): CampaignPerformanceImport {
   if (typeof csv !== "string" || csv.trim().length === 0) throw fail("Choose a non-empty campaign performance CSV.");
@@ -126,22 +182,61 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
   let spend = 0;
   let conversions = 0;
   let revenue = 0;
-  let hasConversions = indexes.conversions !== undefined;
-  let hasRevenue = indexes.revenue !== undefined;
+  const hasConversions = indexes.conversions !== undefined;
+  const hasRevenue = indexes.revenue !== undefined;
   const currencies = new Set<string>();
+  const campaignGroups = new Map<string, MutableCampaign>();
+  const starts: string[] = [];
+  const stops: string[] = [];
   let importedRows = 0;
 
   for (let index = 1; index < rows.length; index += 1) {
     const row = rows[index];
     const value = (key: string) => row[indexes[key]] ?? "";
-    impressions += parseMetric(value("impressions"), "impressions", index + 1);
-    clicks += parseMetric(value("clicks"), "clicks", index + 1);
-    spend += parseMetric(value("spend"), "spend", index + 1);
-    if (hasConversions) conversions += parseMetric(value("conversions"), "conversions", index + 1);
-    if (hasRevenue) revenue += parseMetric(value("revenue"), "revenue", index + 1);
+    const rowImpressions = parseMetric(value("impressions"), "impressions", index + 1);
+    const rowClicks = parseMetric(value("clicks"), "clicks", index + 1);
+    const rowSpend = parseMetric(value("spend"), "spend", index + 1);
+    const rowConversions = hasConversions ? parseMetric(value("conversions"), "conversions", index + 1) : 0;
+    const rowRevenue = hasRevenue ? parseMetric(value("revenue"), "revenue", index + 1) : 0;
+
+    impressions += rowImpressions;
+    clicks += rowClicks;
+    spend += rowSpend;
+    conversions += rowConversions;
+    revenue += rowRevenue;
+
     if (indexes.currency !== undefined) {
       const currency = value("currency").trim().toUpperCase();
       if (currency) currencies.add(currency);
+    }
+    if (indexes.dateStart !== undefined) {
+      const date = parseDate(value("dateStart"), "start date", index + 1);
+      if (date) starts.push(date);
+    }
+    if (indexes.dateStop !== undefined) {
+      const date = parseDate(value("dateStop"), "end date", index + 1);
+      if (date) stops.push(date);
+    }
+
+    if (indexes.campaignId !== undefined || indexes.campaignName !== undefined) {
+      const campaignId = indexes.campaignId === undefined ? "" : value("campaignId").trim();
+      const campaignName = indexes.campaignName === undefined ? "" : value("campaignName").trim();
+      const key = campaignId ? "id:" + campaignId : campaignName ? "name:" + campaignName.toLocaleLowerCase() : "";
+      if (key) {
+        const current = campaignGroups.get(key) ?? {
+          campaignId: campaignId || null,
+          campaignName: campaignName || campaignId,
+          rows: 0, impressions: 0, clicks: 0, spend: 0, conversions: 0, revenue: 0
+        };
+        current.rows += 1;
+        current.impressions += rowImpressions;
+        current.clicks += rowClicks;
+        current.spend += rowSpend;
+        current.conversions += rowConversions;
+        current.revenue += rowRevenue;
+        if (!current.campaignName) current.campaignName = campaignName || campaignId;
+        campaignGroups.set(key, current);
+      }
     }
     importedRows += 1;
   }
@@ -155,11 +250,24 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
   if (!currency) warnings.push("No single currency was supplied. Confirm the ad account currency before comparing monetary values.");
   if (!hasConversions) warnings.push("No conversions column was found; CPA and conversion rate are unavailable.");
   if (!hasRevenue) warnings.push("No revenue column was found; ROAS and revenue after media spend are unavailable.");
+  if (campaignGroups.size === 0) warnings.push("No campaign name or ID column was found; campaign-level comparison is unavailable.");
+  if (starts.length === 0 && stops.length === 0) warnings.push("No ISO date column was found; report coverage dates are unavailable.");
 
-  const safe = (value: number) => Number.isFinite(value) ? value : null;
+  const safe = (number: number) => Number.isFinite(number) ? number : null;
+  const campaigns = [...campaignGroups.values()]
+    .map(campaign => ({
+      ...campaign,
+      ...ratios(campaign, hasConversions, hasRevenue),
+      conversions: hasConversions ? campaign.conversions : null,
+      revenue: hasRevenue ? campaign.revenue : null
+    }))
+    .sort((left, right) => right.spend - left.spend || left.campaignName.localeCompare(right.campaignName));
+
   return {
     source: "csv",
     importedAt,
+    periodStart: starts.length ? starts.sort()[0] : null,
+    periodEnd: stops.length ? stops.sort().at(-1)! : starts.length ? starts.sort().at(-1)! : null,
     totals: {
       rows: importedRows,
       impressions,
@@ -176,6 +284,7 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
       revenueAfterMediaSpend: hasRevenue ? revenue - spend : null,
       conversionRatePercent: hasConversions && clicks > 0 ? safe(conversions / clicks * 100) : null
     },
+    campaigns,
     warnings
   };
 }
