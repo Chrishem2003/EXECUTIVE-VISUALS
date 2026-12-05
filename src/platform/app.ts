@@ -884,7 +884,7 @@ function renderCampaignVariantMatrix(matrix:CampaignVariantMatrix){
 }
 
 function renderCampaignEconomicsPlanner(){
- return '<section class="panel campaign-economics"><div class="eyebrow">CAMPAIGN TEST PLANNER · ASSUMPTION-DRIVEN</div><h3>Model the economics before spending</h3><p class="muted">Enter your own media and sales assumptions to estimate a scenario. Use the same currency for budget and average order value.</p><form id="campaign-economics" class="form-grid"><label>Test budget<input name="budget" type="number" min="0.01" max="1000000000" step="0.01" value="100" required></label><label>CPM · cost per 1,000 impressions<input name="cpm" type="number" min="0.01" max="1000000" step="0.01" value="8" required></label><label>Click-through rate (%)<input name="clickThroughRatePercent" type="number" min="0" max="100" step="0.01" value="1.5" required></label><label>Click-to-purchase conversion (%)<input name="conversionRatePercent" type="number" min="0" max="100" step="0.01" value="2" required></label><label>Average order value<input name="averageOrderValue" type="number" min="0" max="1000000000" step="0.01" value="50" required></label><label>Currency<select name="currency"><option value="USD">USD</option><option value="UGX">UGX</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="KES">KES</option><option value="NGN">NGN</option></select></label><button class="primary">Calculate scenario →</button></form><div id="campaign-economics-result" class="campaign-economics-results" role="status" aria-live="polite"><p class="muted">Your scenario results will appear here. No money is spent and no ad platform is contacted.</p></div><p class="muted">Estimates are arithmetic scenarios, not forecasts or guarantees. Gross revenue and ROAS exclude cost of goods, fulfilment, taxes, fees, refunds, attribution differences and other operating expenses; they are not profit.</p></section>';
+ return '<section class="panel campaign-economics"><div class="eyebrow">CAMPAIGN TEST PLANNER · ASSUMPTION-DRIVEN</div><h3>Model the economics before spending</h3><p class="muted">Enter your own media and sales assumptions to estimate a scenario. Use the same currency for budget and average order value.</p><form id="campaign-economics" class="form-grid"><label>Test budget<input name="budget" type="number" min="0.01" max="1000000000" step="0.01" value="100" required></label><label>CPM · cost per 1,000 impressions<input name="cpm" type="number" min="0.01" max="1000000" step="0.01" value="8" required></label><label>Click-through rate (%)<input name="clickThroughRatePercent" type="number" min="0" max="100" step="0.01" value="1.5" required></label><label>Click-to-purchase conversion (%)<input name="conversionRatePercent" type="number" min="0" max="100" step="0.01" value="2" required></label><label>Average order value<input name="averageOrderValue" type="number" min="0" max="1000000000" step="0.01" value="50" required></label><label>Cost of goods (%)<input name="costOfGoodsPercent" type="number" min="0" max="100" step="0.01" value="30"></label><label>Fulfilment cost per order<input name="fulfillmentCostPerOrder" type="number" min="0" max="1000000000" step="0.01" value="0"></label><label>Payment / platform fees (%)<input name="platformFeePercent" type="number" min="0" max="100" step="0.01" value="3"></label><label>Refund rate (%)<input name="refundRatePercent" type="number" min="0" max="100" step="0.01" value="0"></label><label>Creative production cost<input name="productionCost" type="number" min="0" max="1000000000" step="0.01" value="0"></label><label>Other fixed costs<input name="otherFixedCosts" type="number" min="0" max="1000000000" step="0.01" value="0"></label><label>Currency<select name="currency"><option value="USD">USD</option><option value="UGX">UGX</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="KES">KES</option><option value="NGN">NGN</option></select></label><button class="primary">Calculate scenario →</button></form><div id="campaign-economics-result" class="campaign-economics-results" role="status" aria-live="polite"><p class="muted">Your scenario results will appear here. No money is spent and no ad platform is contacted.</p></div><p class="muted">Estimates are arithmetic scenarios, not forecasts or guarantees. Enter cost of goods, fulfilment, platform fees, refunds and production costs to estimate contribution profit. Tax, attribution, working capital and costs you do not enter remain excluded; this is a scenario tool, not a forecast.</p></section>';
 }
 
 function campaigns(){
@@ -1989,7 +1989,13 @@ document.addEventListener("submit",event=>{
    cpm:Number(data.get("cpm")),
    clickThroughRatePercent:Number(data.get("clickThroughRatePercent")),
    conversionRatePercent:Number(data.get("conversionRatePercent")),
-   averageOrderValue:Number(data.get("averageOrderValue"))
+   averageOrderValue:Number(data.get("averageOrderValue")),
+   costOfGoodsPercent:Number(data.get("costOfGoodsPercent")||0),
+   fulfillmentCostPerOrder:Number(data.get("fulfillmentCostPerOrder")||0),
+   platformFeePercent:Number(data.get("platformFeePercent")||0),
+   refundRatePercent:Number(data.get("refundRatePercent")||0),
+   productionCost:Number(data.get("productionCost")||0),
+   otherFixedCosts:Number(data.get("otherFixedCosts")||0)
   });
   const allowed=["USD","UGX","EUR","GBP","KES","NGN"];
   const currency=String(data.get("currency")||"USD");
@@ -2001,10 +2007,14 @@ document.addEventListener("submit",event=>{
   result.innerHTML=metric("Estimated impressions",count(estimate.impressions),"Budget ÷ CPM × 1,000")+
    metric("Estimated clicks",count(estimate.clicks),"Impressions × click-through rate")+
    metric("Estimated purchases",decimal(estimate.conversions),"Clicks × conversion rate")+
-   metric("Gross revenue",money(estimate.grossRevenue),"Before operating costs")+
-   metric("Gross ROAS",decimal(estimate.grossRoas)+"×","Gross revenue ÷ media budget")+
+   metric("Gross revenue",money(estimate.grossRevenue),"Before refunds and operating costs")+
+   metric("Net revenue",money(estimate.netRevenue),"After assumed refunds")+
+   metric("Contribution profit",money(estimate.contributionProfit),"After media, production and entered operating costs")+
+   metric("Contribution margin",estimate.contributionMarginPercent===null?"Not enough data":decimal(estimate.contributionMarginPercent)+"%","Contribution profit ÷ net revenue")+
+   metric("Net ROAS",decimal(estimate.netRoas)+"×","Net revenue ÷ media budget")+
+   metric("Total campaign costs",money(estimate.totalCosts),"Media + production + variable + other fixed costs")+
    metric("Cost per acquisition",money(estimate.costPerAcquisition),"Media spend ÷ estimated purchases")+
-   '<p class="campaign-economics-break-even">Break-even conversion rate on gross revenue: <b>'+(estimate.breakEvenConversionRatePercent===null?"Not enough data":decimal(estimate.breakEvenConversionRatePercent)+"%")+'</b>. This is not a profit break-even calculation.</p>';
+   '<p class="campaign-economics-break-even">Break-even conversion rate after entered variable and fixed costs: <b>'+(estimate.breakEvenConversionRatePercent===null?"Not enough data":decimal(estimate.breakEvenConversionRatePercent)+"%")+'</b>. Excludes taxes and costs not entered above.</p>';
  }catch(error){
   result.textContent=error instanceof Error?error.message:"The campaign scenario could not be calculated.";
  }
