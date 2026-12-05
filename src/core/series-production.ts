@@ -185,6 +185,17 @@ export function updateEpisodeShotDirection(series:SeriesProductionPlan,episodeId
 }
 
 export type EpisodeShotPackageItem={shotId:string;sceneId:string;sceneTitle:string;sequence:number;durationSeconds:number;prompt:string;negativePrompt:string;camera:string;framing:string;movement:string;lens:string;aspectRatio:string;frameRate:number;resolution:string;visualStyle:string;cameraLanguage:string;shotComposition:string;pacing:string;colorGrade:string;language:string;voiceMode:string;captions:string;music:string;referenceAssetIds:string[];continuityContext:string[]};
+export type StoryBibleReferenceAsset={id:string;mediaType:string;projectId?:string|null};
+export type StoryBibleReferenceAudit={totalReferences:number;resolvedReferences:number;missingAssetIds:string[];nonImageAssetIds:string[];crossProjectAssetIds:string[];valid:boolean};
+/** Audit saved visual references against the selected private project's available assets. */
+export function auditStoryBibleReferenceAssets(series:SeriesProductionPlan,assets:readonly StoryBibleReferenceAsset[],projectId?:string):StoryBibleReferenceAudit{
+ const entries=series.storyBible?.entries||[],ids=[...new Set(entries.flatMap(entry=>entry.referenceAssetIds||[]))],byId=new Map(assets.map(asset=>[asset.id,asset]));
+ const missingAssetIds:string[]=[],nonImageAssetIds:string[]=[],crossProjectAssetIds:string[]=[];
+ for(const id of ids){const asset=byId.get(id);if(!asset){missingAssetIds.push(id);continue;}if(!String(asset.mediaType||"").toLowerCase().startsWith("image/"))nonImageAssetIds.push(id);if(projectId&&asset.projectId&&asset.projectId!==projectId)crossProjectAssetIds.push(id);}
+ const invalid=new Set([...missingAssetIds,...nonImageAssetIds,...crossProjectAssetIds]);
+ return{totalReferences:ids.length,resolvedReferences:ids.length-invalid.size,missingAssetIds,nonImageAssetIds,crossProjectAssetIds,valid:invalid.size===0};
+}
+
 export type EpisodeShotPackage={schemaVersion:1;seriesId:string;seriesTitle:string;seasonNumber:number;episodeId:string;episodeNumber:number;episodeTitle:string;runtimeSeconds:number;settings:SeriesDefaults;storyBibleVersion:number;shotCount:number;totalShotSeconds:number;shots:EpisodeShotPackageItem[];createdAt:string};
 /** Compile an episode into a deterministic, engine-neutral handoff. No provider is invoked. */
 export function buildEpisodeShotPackage(series:SeriesProductionPlan,episode:SeriesEpisode):EpisodeShotPackage{
