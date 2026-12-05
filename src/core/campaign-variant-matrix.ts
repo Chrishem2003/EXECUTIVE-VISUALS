@@ -1,3 +1,4 @@
+import { resolveCampaignObjectivePlaybook, type CampaignObjective, type CampaignObjectivePlaybook } from "./campaign-objective-playbook.ts";
 export type CampaignVariantFormat = "vertical_short" | "portrait_feed" | "landscape" | "square";
 export type CampaignVariantAngle = "curiosity" | "problem_solution" | "demonstration" | "objection";
 export interface CampaignVariantMatrixInput {
@@ -8,6 +9,7 @@ export interface CampaignVariantMatrixInput {
   callToAction: string;
   tone?: string;
   formats: CampaignVariantFormat[];
+  objective?: CampaignObjective;
 }
 export interface CampaignCreativeVariant {
   id: string;
@@ -27,6 +29,8 @@ export interface CampaignCreativeVariant {
 }
 export interface CampaignVariantMatrix {
   schemaVersion: 1;
+  objective: CampaignObjective;
+  strategy: CampaignObjectivePlaybook;
   variants: CampaignCreativeVariant[];
   formats: CampaignVariantFormat[];
   angleCount: number;
@@ -52,11 +56,14 @@ const clean=(value:unknown,max:number)=>typeof value==="string"?value.trim().rep
 export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):CampaignVariantMatrix{
   const product=clean(input.product,160),audience=clean(input.audience,500),promise=clean(input.promise,700);
   const proof=clean(input.proof,700),cta=clean(input.callToAction,240),tone=clean(input.tone,120)||"Clear, confident and audience-first";
+  const strategy=resolveCampaignObjectivePlaybook(input.objective);
   if(!product||!audience||!promise||!cta)throw new TypeError("Product, audience, promise and call to action are required.");
   if(!Array.isArray(input.formats)||input.formats.length===0)throw new RangeError("Choose at least one delivery format.");
   const formats=[...new Set(input.formats)];
   if(formats.some(format=>!Object.prototype.hasOwnProperty.call(FORMAT,format)))throw new RangeError("A selected delivery format is not supported.");
-  const variants=formats.flatMap(format=>ANGLES.map(angle=>{
+  const angleOrder=new Map(strategy.recommendedAngles.map((angle,index)=>[angle,index]));
+  const prioritizedAngles=[...ANGLES].sort((a,b)=>(angleOrder.get(a.id)??99)-(angleOrder.get(b.id)??99));
+  const variants=formats.flatMap(format=>prioritizedAngles.map(angle=>{
     const spec=FORMAT[format];
     const hook=angle.id==="curiosity"? "What if "+audience.toLowerCase()+" could "+promise.charAt(0).toLowerCase()+promise.slice(1)+"?"
       :angle.id==="problem_solution"?"Still dealing with the challenge behind "+product+"? Here's a better way."
@@ -78,8 +85,10 @@ export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):Cam
     };
   }));
   return {
-    schemaVersion:1,variants,formats,angleCount:ANGLES.length,planningOnly:true,providerSubmitted:false,mediaRendered:false,publicationApproved:false,
+    schemaVersion:1,objective:strategy.objective,strategy,variants,formats,angleCount:ANGLES.length,planningOnly:true,providerSubmitted:false,mediaRendered:false,publicationApproved:false,
     reviewNotes:[
+      "Campaign objective: "+strategy.label+". Primary readout: "+strategy.primaryKpi+". "+strategy.hypothesis,
+      ...strategy.guardrails,
       ...(proof?[]:["Proof is missing: every factual, comparative, performance and testimonial claim needs evidence before production or publication."]),
       "Confirm product rights, likeness and voice permissions, music licensing and required disclosures.",
       "Review each cut against current destination-platform specifications and advertising policies.",
