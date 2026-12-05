@@ -1510,7 +1510,7 @@ async function exportFinanceReport(kind:string){
 }
 function renderNav(){const groups=["Workspace","Explore","Plan & direct","Create","Refine","Manage"];$<HTMLElement>("#nav").innerHTML=groups.map(g=>'<div class="nav-group"><small>'+g+'</small>'+tabs.filter(t=>t.group===g&&(t.id!=="admin"||isAdminOperationsAllowed())).map(t=>'<button class="nav-item '+(state.tab===t.id?"active":"")+'" data-tab="'+t.id+'"><i>'+t.icon+'</i><span>'+t.label+'</span></button>').join("")+'</div>').join("");}
 function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
-function exportData(){const blob=new Blob([JSON.stringify({product:"EXECUTIVE VISUALS",schemaVersion:2,projects:state.projects,tasks:state.tasks,shots:state.shots,characters:state.characters,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates,assets:state.assets,workflow:state.graph,transformationDrafts:state.transformationDrafts},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="executive-visuals-project.json";a.click();URL.revokeObjectURL(url);}
+function exportData(){const blob=new Blob([JSON.stringify({product:"EXECUTIVE VISUALS",schemaVersion:2,projects:state.projects,tasks:state.tasks,shots:state.shots,characters:state.characters,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates,assets:state.assets,agencyEngagements:state.agencyEngagements,workflow:state.graph,transformationDrafts:state.transformationDrafts},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="executive-visuals-project.json";a.click();URL.revokeObjectURL(url);}
 async function publishBriefToCloud(){
  const project=state.projects.find(item=>item.id===state.activeProject);
  if(!project){state.cloudMessage="Create or select a creative brief first.";state.tab="director";render();return;}
@@ -1570,8 +1570,8 @@ document.addEventListener("change",event=>{
    if(!deliverable)return;
    deliverable.status=String(target.value) as AgencyDeliverable["status"];
   }
-  state.agencyEngagements=normalizeAgencyEngagements(state.agencyEngagements) as AgencyEngagement[];
   item.updatedAt=new Date().toISOString();
+  state.agencyEngagements=normalizeAgencyEngagements(state.agencyEngagements) as AgencyEngagement[];
   save();render();
  }catch(error){alert(error instanceof Error?error.message:"Engagement update was rejected.");render();}
 });
