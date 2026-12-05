@@ -18,6 +18,7 @@ import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
+import { auditProductClaimEvidence, type ProductClaimEvidenceReport } from "../core/product-claim-evidence";
 import { buildCampaignTrackingLinks, formatCampaignTrackingLinksCsv, type CampaignTrackingLink } from "../core/campaign-tracking-links";
 import { auditCinematicShotDesign } from "../core/cinematic-shot-design";
 import { auditSeriesContinuity, type SeriesContinuityAudit } from "../core/series-continuity-audit";
@@ -206,6 +207,8 @@ let campaignProductResearch:{title:string;url:string;author:string;publishedAt:s
 let campaignProductResearchBusy=false;
 let campaignProductResearchProjectId="";
 let campaignProductResearchMessage="";
+let campaignClaimEvidenceReport:ProductClaimEvidenceReport|null=null;
+let campaignClaimEvidenceProjectId="";
 type BillingPlan={plan_code:string;name:string;description:string;billing_interval:string;amount_minor:number;currency:string;included_credits:number};
 type BillingSubscription={id:string;provider:string|null;plan_code:string;status:string;billing_interval:string;amount_minor:number;currency:string;current_period_start:string;current_period_end:string|null;grace_until:string|null;cancel_at_period_end:boolean;cancelled_at:string|null;scheduled_plan_code:string|null;scheduled_amount_minor:number|null;scheduled_currency:string|null;scheduled_plan_at:string|null};
 const billingState:{loading:boolean;error:string;message:string;subscription:BillingSubscription|null;plans:BillingPlan[];transactions:Array<Record<string,unknown>>;invoices:Array<Record<string,unknown>>;events:Array<Record<string,unknown>>;notifications:Array<Record<string,unknown>>;loyalty:{rewards:Array<Record<string,unknown>>;events:Array<Record<string,unknown>>;creditBalance:number;offer:Record<string,unknown>|null};referrals:{code:string|null;codeStatus:string;referrals:Array<Record<string,unknown>>;rewardsEarned:number;offer:Record<string,unknown>|null};success:{progress:Array<Record<string,unknown>>;milestones:Array<Record<string,unknown>>;points:number;completedCount:number;totalCount:number};providerStatus:{ready:boolean;enabled:boolean;paddle:{configured:boolean;environment:string};pesapal:{configured:boolean;environment:string}}}={loading:false,error:"",message:"",subscription:null,plans:[],transactions:[],invoices:[],events:[],notifications:[],loyalty:{rewards:[],events:[],creditBalance:0,offer:null},referrals:{code:null,codeStatus:"",referrals:[],rewardsEarned:0,offer:null},success:{progress:[],milestones:[],points:0,completedCount:0,totalCount:0},providerStatus:{ready:false,enabled:false,paddle:{configured:false,environment:"sandbox"},pesapal:{configured:false,environment:"sandbox"}}};
@@ -820,6 +823,16 @@ function renderCampaignProductResearchPanel(){
  return '<section class="panel campaign-product-intelligence"><div class="eyebrow">PRODUCT INTELLIGENCE · SOURCE-GROUNDED</div><h3>Start with the real product</h3><p class="muted">Import a public product page over HTTPS. Extracted text is stored in the project research library; promotional claims are not treated as independently verified facts.</p><div class="form-grid"><label>Product page URL<input id="campaign-product-url" type="url" inputmode="url" placeholder="https://your-store.com/products/item" maxlength="2048"></label><button type="button" class="secondary" data-campaign-product-import '+(campaignProductResearchBusy?'disabled':'')+'>'+(campaignProductResearchBusy?'Importing source…':'Import product research ↗')+'</button></div><p class="muted" role="status">'+esc(campaignProductResearchMessage||"Public HTTPS only · owner/editor permission required · human verification required.")+'</p>'+(visibleResearch?'<div class="campaign-source-result"><b>'+esc(visibleResearch.title)+'</b><a href="'+esc(visibleResearch.url)+'" target="_blank" rel="noopener noreferrer">'+esc(new URL(visibleResearch.url).hostname)+'</a><small>'+visibleResearch.characterCount+' source characters · '+esc(visibleResearch.author||"Author not identified")+' · '+esc(visibleResearch.publishedAt||"Publication date not identified")+'</small><p>'+esc(visibleResearch.text.slice(0,1200))+(visibleResearch.text.length>1200?'…':'')+'</p><span class="status">Imported · verification required</span></div>':'')+'</section>';
 }
 
+function renderCampaignClaimEvidencePanel(){
+ const project=state.projects.find(item=>item.id===state.activeProject);
+ const activeApiProjectId=project?.apiProjectId||"";
+ const research=activeApiProjectId&&campaignProductResearchProjectId===activeApiProjectId?campaignProductResearch:null;
+ const report=campaignClaimEvidenceProjectId===activeApiProjectId?campaignClaimEvidenceReport:null;
+ const statusLabel=report?({no_claims:"No claim text supplied",source_unavailable:"Source unavailable",matched:"All claim phrases located",partial:"Some claim phrases located",not_found:"No claim phrases located"} as const)[report.status]:"";
+ const rows=report?.items.map(item=>'<div class="claim-evidence-row"><span class="claim-evidence-state '+(item.status==="mentioned_in_source"?"is-mentioned":"is-unlocated")+'">'+(item.status==="mentioned_in_source"?"Mentioned":"Not located")+'</span><p>'+esc(item.claim)+'</p></div>').join("")||"";
+ return '<section class="panel campaign-claim-evidence"><div class="eyebrow">PRODUCT CLAIM TRACEABILITY · SOURCE MATCH ONLY</div><h3>Check campaign claims against the imported product page</h3><p class="muted">Compare the core promise and evidence wording with the imported source. This is a phrase-location aid, not fact-checking, legal approval or proof of product performance.</p><div class="action-row"><button type="button" class="secondary" data-campaign-claim-audit '+(!research?'disabled':'')+'>Check promise and evidence ↗</button><span class="muted">'+(research?'Source ready · '+esc(research.title):'Import a product page above to enable source comparison.')+'</span></div>'+(report?'<div class="claim-evidence-summary"><b>'+esc(statusLabel)+'</b><span>'+report.mentionedCount+' of '+report.claimCount+' claim phrase(s) mentioned in source</span></div><div class="claim-evidence-list">'+rows+'</div><p class="campaign-claim-limitation">'+esc(report.limitation)+'</p>'+(report.sourceUrl?'<a href="'+esc(report.sourceUrl)+'" target="_blank" rel="noopener noreferrer">Open imported source ↗</a>':''):'')+'</section>';
+}
+
 function renderCampaignDirectionHandoff(){
  const project=state.projects.find(item=>item.id===state.activeProject);
  const direction=project?.modelCreativeDirection;
@@ -949,6 +962,7 @@ function campaigns(){
  const colorField=(key:string,label:string)=>'<label>'+label+'<input name="'+key+'" type="color" value="'+esc(brand.colors[key as keyof BrandKit["colors"]])+'"></label>';
  return header("MULTI-CHANNEL CREATIVE PRODUCTION","Campaign factory","Build reusable brand rules, channel-ready creative templates and consistent campaign variants.",'<button class="secondary" data-action="export">Export campaign</button>')+
  renderCampaignProductResearchPanel()+
+ renderCampaignClaimEvidencePanel()+
  renderCampaignDirectionHandoff()+
  renderCampaignVariantMatrixPlanner()+
  '<section class="panel"><div class="eyebrow">VERSIONED PROJECT BRAND KIT</div><p class="muted">Set reusable brand identity, voice and guardrails. The kit is saved with the current project, not only in this browser.</p><form id="brand-kit" class="form-grid"><label>Brand name<input name="name" maxlength="120" value="'+esc(brand.name)+'" placeholder="Brand / organization"></label><label>Tagline<input name="tagline" maxlength="240" value="'+esc(brand.tagline)+'"></label><label>Brand voice<textarea name="voice" rows="2" maxlength="1200" placeholder="How should the brand sound?">'+esc(brand.voice)+'</textarea></label><label>Visual direction<textarea name="visualStyle" rows="2" maxlength="1200" placeholder="Photography, composition, motion and visual style">'+esc(brand.visualStyle)+'</textarea></label><div class="form-grid">'+colorField("primary","Primary color")+colorField("secondary","Secondary color")+colorField("accent","Accent color")+colorField("background","Background")+colorField("text","Text color")+'</div><label>Heading font<input name="headingFont" maxlength="80" value="'+esc(brand.typography.heading)+'"></label><label>Body font<input name="bodyFont" maxlength="80" value="'+esc(brand.typography.body)+'"></label><label>Prohibited claims / terms<textarea name="prohibitedTerms" rows="2" maxlength="1200" placeholder="Comma-separated claims, words or phrases">'+esc(brand.prohibitedTerms.join(", "))+'</textarea></label><label>Required legal footer<input name="legalFooter" maxlength="600" value="'+esc(brand.legalFooter)+'"></label><button class="primary">Save project brand kit</button></form></section>'+
@@ -2148,6 +2162,20 @@ document.addEventListener("click",e=>{
   campaignProductResearchBusy=false;campaignProductResearchMessage=error instanceof Error?error.message:"Product research import failed.";
   render();
  });
+});
+document.addEventListener("click",e=>{
+ const button=(e.target as HTMLElement).closest<HTMLElement>("[data-campaign-claim-audit]");
+ if(!button)return;
+ const form=document.querySelector<HTMLFormElement>("#campaign");
+ const values=form?new FormData(form):null;
+ const raw=[String(values?.get("promise")||""),String(values?.get("proof")||"")].join("\n");
+ const claims=raw.split(/[\n.!?;]+/).map(value=>value.trim()).filter(value=>value.length>=8).slice(0,12);
+ const project=state.projects.find(item=>item.id===state.activeProject);
+ const activeApiProjectId=project?.apiProjectId||"";
+ const research=activeApiProjectId&&campaignProductResearchProjectId===activeApiProjectId?campaignProductResearch:null;
+ campaignClaimEvidenceReport=auditProductClaimEvidence({claims,sourceText:research?.text||"",sourceUrl:research?.url||""});
+ campaignClaimEvidenceProjectId=activeApiProjectId;
+ render();
 });
 document.addEventListener("click",e=>{
  const button=(e.target as HTMLElement).closest<HTMLElement>("[data-campaign-ai]");
