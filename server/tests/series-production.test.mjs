@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createGeneratedVideoClip,validateTimeline} from "../../src/core/timeline.ts";
-import {buildSeriesProductionPlan,validateSeriesProductionPlan,buildEpisodeTimelineDocument,upsertStoryBibleEntry,setEpisodeDirectionOverrides,resolveEpisodeDirection,buildEpisodeShotPackage,buildSeriesPlanFromStoryboard,matchGeneratedStoryboardAssets,setEpisodeStoryBibleBindings,updateEpisodeShotDirection,MAX_EPISODE_SECONDS,MAX_GENERATED_CLIP_SECONDS,EPISODE_RUNTIME_CHOICES} from "../../src/core/series-production.ts";
+import {buildSeriesProductionPlan,validateSeriesProductionPlan,buildEpisodeTimelineDocument,upsertStoryBibleEntry,setEpisodeDirectionOverrides,resolveEpisodeDirection,buildEpisodeShotPackage,buildSeriesPlanFromStoryboard,matchGeneratedStoryboardAssets,setSeriesStoryBibleGlobalRules,setEpisodeStoryBibleBindings,updateEpisodeShotDirection,MAX_EPISODE_SECONDS,MAX_GENERATED_CLIP_SECONDS,EPISODE_RUNTIME_CHOICES} from "../../src/core/series-production.ts";
 const input={title:"Future Makers",premise:"A series exploring practical ideas shaping tomorrow.",format:"education",genre:"Science",seasonCount:2,episodesPerSeason:6,episodeRuntimeSeconds:300,shotLengthSeconds:8,aspectRatio:"16:9",frameRate:30,resolution:"2160p",visualStyle:"Cinematic realism",language:"English",voiceMode:"Natural narration",captions:"Both",music:"Adaptive cinematic score",cameraLanguage:"Mixed cinematic coverage",shotComposition:"Mixed shot scale",pacing:"Cinematic dramatic",colorGrade:"Natural / true-to-life",continuityNotes:"Keep presenter wardrobe consistent."};
 const plan=buildSeriesProductionPlan(input);assert.equal(plan.seasons.length,2);assert.equal(plan.seasons[0].episodes.length,6);
 for(const season of plan.seasons)for(const ep of season.episodes){assert.equal(ep.runtimeSeconds,input.episodeRuntimeSeconds);assert.equal(ep.scenes.reduce((n,s)=>n+s.shots.reduce((x,k)=>x+k.durationSeconds,0),0),300);for(const scene of ep.scenes)for(const shot of scene.shots)assert.ok(shot.durationSeconds<=MAX_GENERATED_CLIP_SECONDS);}
@@ -21,6 +21,16 @@ console.log("Episode timeline verification passed: scene and shot markers, track
 
 const withBible=upsertStoryBibleEntry(plan,{kind:"character",name:"Host One",description:"Recurring presenter",visualRules:"Keep jacket and hairstyle consistent.",tags:["host","presenter"],referenceAssetIds:[]});
 assert.equal(withBible.storyBible.entries.length,1);assert.equal(withBible.storyBible.entries[0].kind,"character");
+const globalRulesPlan=setSeriesStoryBibleGlobalRules(withBible,"Keep the lead character's face, hairstyle and signature jacket identical across every episode.");
+assert.equal(globalRulesPlan.storyBible.globalRules,"Keep the lead character's face, hairstyle and signature jacket identical across every episode.");
+assert.equal(globalRulesPlan.storyBible.entries.length,withBible.storyBible.entries.length);
+assert.equal(withBible.storyBible.globalRules||"","");
+assert.notEqual(globalRulesPlan.updatedAt,undefined);
+assert.throws(()=>setSeriesStoryBibleGlobalRules(withBible,"x".repeat(4001)),/4000 characters/);
+const clearedGlobalRules=setSeriesStoryBibleGlobalRules(globalRulesPlan,"   ");
+assert.equal(clearedGlobalRules.storyBible.globalRules,"");
+console.log("Global story-world rules verification passed: immutable update, existing-entry preservation, bounded text and clear operation.");
+
 const withPlace=upsertStoryBibleEntry(withBible,{kind:"location",name:"Studio A",description:"Main interview set",visualRules:"Warm key light.",tags:["interior"],referenceAssetIds:[]});
 assert.equal(withPlace.storyBible.entries.length,2);
 const target=withPlace.seasons[0].episodes[0];

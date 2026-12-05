@@ -1802,3 +1802,11 @@ body{
 .preflight-decision-review_required{border-color:#8b6a32;color:#e7c078}
 .preflight-decision-ready_for_human_approval{border-color:#328966;color:#62d5a2}
 @media(max-width:720px){.series-preflight-grid{grid-template-columns:1fr}.series-preflight-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Batch 303 — editable story-world continuity controls */
+.story-bible-global-rules{margin:14px 0 20px;padding:16px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;background:var(--panel-soft,rgba(255,255,255,.025))}
+.story-bible-edit{margin-top:14px;padding-top:10px;border-top:1px solid var(--line,rgba(255,255,255,.1))}
+.story-bible-edit summary{cursor:pointer;color:var(--muted);font-size:.82rem;font-weight:650;padding:6px 0}
+.story-bible-edit .form-grid{margin-top:12px}
+.story-bible-edit label,.story-bible-global-rules label{display:grid;gap:7px}

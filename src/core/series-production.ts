@@ -130,6 +130,13 @@ export function upsertStoryBibleEntry(series:SeriesProductionPlan,input:Omit<Sto
  if(entries.length>500)throw new Error("A series story bible may contain at most 500 records.");
  return{...series,storyBible:{version:1,entries,globalRules:series.storyBible?.globalRules||"",updatedAt:now},updatedAt:now};
 }
+/** Save series-wide continuity rules without mutating existing story-world records. */
+export function setSeriesStoryBibleGlobalRules(series:SeriesProductionPlan,rules:string):SeriesProductionPlan{
+ if(typeof rules!=="string"||rules.length>4000)throw new Error("Global continuity rules must be 0–4000 characters.");
+ const now=new Date().toISOString();
+ return{...series,storyBible:{version:1,entries:[...(series.storyBible?.entries||[])],globalRules:rules.trim(),updatedAt:now},updatedAt:now};
+}
+
 export function setEpisodeDirectionOverrides(series:SeriesProductionPlan,episodeId:string,overrides:EpisodeDirectionOverrides):SeriesProductionPlan{
  let found=false;
  const allowed=new Set<keyof SeriesDefaults>(["episodeRuntimeSeconds","aspectRatio","frameRate","resolution","visualStyle","cameraLanguage","shotComposition","pacing","colorGrade","language","voiceMode","captions","music"]);
