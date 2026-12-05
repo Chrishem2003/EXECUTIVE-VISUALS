@@ -478,7 +478,7 @@ async function loadTransformationReadiness(projectId:string){
  }catch{state.transformationReadiness=null;}
 }
 async function loadCloudWorkspace(){
- state.cloudLoading=true;state.cloudMessage="Checking private cloud storage readiness…";state.cloudMediaReady=null;render();
+ state.cloudLoading=true;state.cloudAssets=[];cloudAssetUrls.clear();state.cloudMessage="Checking private cloud storage readiness…";state.cloudMediaReady=null;render();
  try{
   const health=await apiRequest<{cloudMedia?:{enabled:boolean;ready:boolean}}>("/api/health");
   state.cloudMediaReady=health.cloudMedia?.ready===true;
