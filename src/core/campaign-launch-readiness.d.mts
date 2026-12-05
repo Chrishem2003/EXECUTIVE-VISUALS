@@ -15,9 +15,8 @@ export type CampaignLaunchReadiness = {
 export function buildCampaignLaunchReadiness(input: {
   pack: {
     packType: "executive_visuals_campaign_delivery";
-    campaign: Record<string, unknown>;
+    campaign: { product: string; promise: string; proof: string; callToAction: string };
     outputs: Array<{ template: { name: string; channel: string } }>;
-    [key: string]: unknown;
   };
   trackingLinks?: Array<{ channel: string; template: string; url: string }>;
 }): CampaignLaunchReadiness;
