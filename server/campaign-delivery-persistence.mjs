@@ -14,7 +14,8 @@ function validatePerformanceSnapshot(snapshot){
  const text=(value,max)=>typeof value==="string"&&value.length<=max;
  const date=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00.000Z"));
  const numeric=value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=1e15;
- const optionalMetric=value=>value===null||numeric(value);
+ const nonNegative=value=>numeric(value)&&value>=0;
+ const optionalMetric=(value,allowNegative=false)=>value===null||(allowNegative?numeric(value):nonNegative(value));
  const object=value=>isObject(value);
  if(!object(snapshot)||snapshot.schemaVersion!==1||!Number.isFinite(Date.parse(snapshot.capturedAt))||
     !object(snapshot.report)||snapshot.report.source!=="csv"||!Number.isFinite(Date.parse(snapshot.report.importedAt))||
@@ -26,8 +27,9 @@ function validatePerformanceSnapshot(snapshot){
  }
  const totals=snapshot.report.totals;
  if(!Number.isSafeInteger(totals.rows)||totals.rows<1||totals.rows>10000||
-    !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>numeric(totals[key]))||
-    !["conversions","revenue","costPerClick","costPerThousandImpressions","costPerAcquisition","returnOnAdSpend","revenueAfterMediaSpend","conversionRatePercent"].every(key=>optionalMetric(totals[key]))||
+    !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>nonNegative(totals[key]))||
+    !["conversions","revenue","costPerClick","costPerThousandImpressions","costPerAcquisition","returnOnAdSpend","conversionRatePercent"].every(key=>optionalMetric(totals[key]))||
+    !optionalMetric(totals.revenueAfterMediaSpend,true)||
     !(totals.currency===null||typeof totals.currency==="string"&&/^[A-Z0-9 _-]{1,12}$/.test(totals.currency))){
   throw fail("Campaign performance totals are invalid.","CAMPAIGN_PACK_INVALID");
  }
@@ -35,7 +37,7 @@ function validatePerformanceSnapshot(snapshot){
   if(!object(item)||!(item.campaignId===null||text(item.campaignId,180))||
      !text(item.campaignName,180)||!item.campaignName.trim()||
      !Number.isSafeInteger(item.rows)||item.rows<1||item.rows>10000||
-     !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>numeric(item[key]))||
+     !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>nonNegative(item[key]))||
      !["conversions","revenue","costPerClick","costPerAcquisition","returnOnAdSpend"].every(key=>optionalMetric(item[key]))){
    throw fail("Campaign performance row "+(index+1)+" is invalid.","CAMPAIGN_PACK_INVALID");
   }
