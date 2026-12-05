@@ -66,13 +66,11 @@ export function buildSeriesProductionPreflight(plan: SeriesProductionPlan): Seri
         findings: continuity.issues.slice(0, 30).map(issue => ({ code: issue.code, detail: issue.detail }))
       };
 
-      const shotStatus = shots.blockerCount > 0 ? "blocked"
-        : shots.readyShotCount === shots.shotCount && shots.shotCount > 0 ? "passed"
-        : "review";
+      const shotStatus = shots.blockerCount > 0 ? "blocked" : "review";
       evidence.shot_capability = {
         status: shotStatus,
         summary: shots.shotCount
-          ? shots.readyShotCount + " of " + shots.shotCount + " shots meet the current creative-direction readiness threshold."
+          ? shots.readyShotCount + " of " + shots.shotCount + " shots meet the creative-direction threshold. Engine compatibility remains unverified until a provider/model is selected."
           : "No planned shots are available for capability review.",
         findings: shots.issues.slice(0, 30).map(issue => ({ code: issue.code, detail: issue.detail }))
       };
