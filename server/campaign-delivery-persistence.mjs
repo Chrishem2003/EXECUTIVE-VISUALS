@@ -12,7 +12,7 @@ const encode=(value,label)=>{
 };
 function validatePerformanceSnapshot(snapshot){
  const text=(value,max)=>typeof value==="string"&&value.length<=max;
- const date=value=>typeof value==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00.000Z"));
+ const date=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00.000Z"));
  const numeric=value=>typeof value==="number"&&Number.isFinite(value)&&Math.abs(value)<=1e15;
  const optionalMetric=value=>value===null||numeric(value);
  const object=value=>isObject(value);
@@ -28,7 +28,7 @@ function validatePerformanceSnapshot(snapshot){
  if(!Number.isSafeInteger(totals.rows)||totals.rows<1||totals.rows>10000||
     !["impressions","clicks","spend","clickThroughRatePercent"].every(key=>numeric(totals[key]))||
     !["conversions","revenue","costPerClick","costPerThousandImpressions","costPerAcquisition","returnOnAdSpend","revenueAfterMediaSpend","conversionRatePercent"].every(key=>optionalMetric(totals[key]))||
-    !(totals.currency===null||typeof totals.currency==="string"&&/^[A-Z]{3}$/.test(totals.currency))){
+    !(totals.currency===null||typeof totals.currency==="string"&&/^[A-Z0-9 _-]{1,12}$/.test(totals.currency))){
   throw fail("Campaign performance totals are invalid.","CAMPAIGN_PACK_INVALID");
  }
  for(const [index,item] of snapshot.report.campaigns.entries()){
