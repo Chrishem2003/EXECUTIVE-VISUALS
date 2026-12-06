@@ -1425,7 +1425,7 @@ test("Seedance 2.5 Flash reference video-to-video resolves a private source and 
  assert.deepEqual(submitted,{
   model:"seedance2_5_flash",videoUri:"runway://ephemeral/seedance-flash-source",
   promptText:"Continue the same cinematic scene",mode:"reference",
-  duration:8,ratio:"1280:720",audio:false
+  outputFormat:"mp4",duration:8,ratio:"1280:720",audio:false
  });
 });
 
