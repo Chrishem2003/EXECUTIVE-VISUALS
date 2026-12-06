@@ -390,6 +390,8 @@ export function buildRunwayVideoToVideoPayload({
   duration,
   mode = "reference",
   aspectRatio = "16:9",
+  resolution = "provider_default",
+  draft = false,
   audio
 } = {}) {
   const id = String(model || "").trim();
