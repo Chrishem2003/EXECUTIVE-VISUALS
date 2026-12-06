@@ -18,7 +18,9 @@ test("audio pre-submission journal stores project, quote, reservation and provid
 });
 
 test("duplicate audio request does not create a second provider submission",async()=>{
- const pool=fakePool(()=>({rows:[],rowCount:0}));
+ const pool=fakePool((sql)=>sql.startsWith("SELECT * FROM executive_visuals.provider_audio_submissions")
+  ?{rows:[row({operation:"sound_effect.generate",provider_cost_ceiling_usd:"0.500000",commercial_policy_snapshot:{...POLICY,model:"eleven_text_to_sound_v3",operation:"sound_effect.generate"}})],rowCount:1}
+  :{rows:[],rowCount:0});
  const repositories=createNeonBatch178Repositories({pool});
  const result=await repositories.audio.recordAudioSubmission({ownerId:OWNER,projectScopeId:PROJECT,provider:"elevenlabs",operation:"sound_effect.generate",requestHash:HASH,quoteId:QUOTE,reservationId:RESERVATION,rateCardVersion:"2026-12",providerCostCeilingUsd:0.5,commercialPolicySnapshot:{...POLICY,model:"eleven_text_to_sound_v3",operation:"sound_effect.generate"}});
  assert.equal(result.created,false);assert.equal(result.state,"existing");
