@@ -97,8 +97,9 @@ export function createSupabaseWorkflowRepository({
     method:"PATCH",body:{name:nextName.trim(),graph:persistedGraph,graph_hash:graphHash,revision:expectedRevision+1,updated_at:clock().toISOString()}
    });
    if(!Array.isArray(rows)||rows.length!==1){
-    const latest=await this.get({actorId,workflowId});
-    throw new SupabaseWorkflowRevisionConflictError(expectedRevision,latest?.revision??null);
+    const latestRows=await request("workflows?select=revision&id=eq."+encodeURIComponent(workflowId)+"&limit=1");
+    const latestRow=Array.isArray(latestRows)?latestRows[0]:null;
+    throw new SupabaseWorkflowRevisionConflictError(expectedRevision,latestRow?Number(latestRow.revision):null);
    }
    return map(rows[0]);
   }
