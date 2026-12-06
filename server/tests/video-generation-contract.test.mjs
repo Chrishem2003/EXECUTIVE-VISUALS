@@ -261,6 +261,35 @@ test("normalizes Seedance 2.5 text-to-video multimodal reference limits and refe
 });
 
 
+test("normalizes Seedance video-to-video multimodal reference limits with source-slot accounting", () => {
+ const full=normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"source-video",
+  prompt:"Edit the scene",referenceImageAssetIds:Array.from({length:30},(_,i)=>"image-"+i),
+  referenceVideoAssetIds:Array.from({length:9},(_,i)=>"video-"+i),
+  referenceAudioAssetIds:Array.from({length:10},(_,i)=>"audio-"+i),audioMode:"reference"
+ });
+ assert.equal(full.referenceAssetIds.length,30);
+ assert.equal(full.referenceVideoAssetIds.length,9);
+ assert.equal(full.referenceAudioAssetIds.length,10);
+ assert.throws(()=>normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"source-video",
+  prompt:"Edit",referenceVideoAssetIds:Array.from({length:10},(_,i)=>"video-"+i)
+ }),VideoGenerationValidationError);
+ const flash=normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",sourceVideoAssetId:"source-video",
+  prompt:"Edit",referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i),
+  referenceVideoAssetIds:Array.from({length:4},(_,i)=>"video-"+i),
+  referenceAudioAssetIds:Array.from({length:5},(_,i)=>"audio-"+i),audioMode:"reference"
+ });
+ assert.equal(flash.referenceAssetIds.length,10);
+ assert.equal(flash.referenceVideoAssetIds.length,4);
+ assert.equal(flash.referenceAudioAssetIds.length,5);
+ assert.throws(()=>normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",sourceVideoAssetId:"source-video",
+  prompt:"Edit",referenceVideoAssetIds:Array.from({length:5},(_,i)=>"video-"+i)
+ }),VideoGenerationValidationError);
+});
+
 test("normalizes Seedance image-to-video reference and keyframe modes without requiring prompt text", () => {
   const referenceMode = normalizeVideoGenerationRequest({
     projectId: "project-1", provider: "runway", model: "seedance2_5", operation: "image-to-video",
