@@ -124,3 +124,29 @@ test("rejects a foreign project when root identity was removed but stack identit
   otio.tracks.metadata.executive_visuals.projectId="foreign-project";
   assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/different private project/);
 });
+
+
+test("accounts for explicit timeline gaps and reports their shifted record positions",()=>{
+  const {assembly,otio}=fixture(),track=picture(otio);
+  track.children.unshift({
+    OTIO_SCHEMA:"Gap.1",name:"Editorial gap",
+    source_range:{OTIO_SCHEMA:"TimeRange.1",start_time:{OTIO_SCHEMA:"RationalTime.1",value:0,rate:24},duration:{OTIO_SCHEMA:"RationalTime.1",value:24,rate:24}},
+    effects:[],markers:[],metadata:{}
+  });
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.deepEqual(report.gaps,[{startFrame:0,durationFrames:24}]);
+  assert.equal(report.reorderedShots[0].startFrameDelta,24);
+  assert.ok(report.warnings.some(item=>item.includes("timeline gap")));
+});
+
+test("requires manual conform for OTIO transition overlaps",()=>{
+  const {assembly,otio}=fixture(),track=picture(otio);
+  track.children.splice(1,0,{
+    OTIO_SCHEMA:"Transition.1",name:"Cross Dissolve",
+    transition_type:"SMPTE_Dissolve",
+    in_offset:{OTIO_SCHEMA:"RationalTime.1",value:6,rate:24},
+    out_offset:{OTIO_SCHEMA:"RationalTime.1",value:6,rate:24},
+    metadata:{},markers:[]
+  });
+  assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/Transition overlaps need manual conform/);
+});
