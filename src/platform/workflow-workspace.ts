@@ -1,5 +1,5 @@
 import { apiRequest } from "../core/api";
-import { uploadNeonWorkflowFile, getNeonWorkflowAssetDownload } from "./neon-workflow-asset-client";
+import { uploadNeonWorkflowFile } from "./neon-workflow-asset-client";
 import { createEmptyWorkflow, planWorkflowExecution, validateWorkflow, type MediaPortType, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind, type WorkflowPort } from "../core/workflow";
 import { createTranscriptionCaptionWorkflow, createVideoCaptionLocalizationWorkflow } from "../core/workflow-templates";
 import { getVideoWorkflowModelOptions, isVideoWorkflowModelReleaseBlocked } from "../core/video-workflow-model-policy.mjs";
@@ -93,11 +93,10 @@ function renderUploadAssetField(selected:WorkflowNode){
   :'<p class="wf-asset-library-empty">'+(state.workflowAssetError?esc(state.workflowAssetError):"No compatible verified Neon assets are available yet. Upload a file below to add it to this project's private library.")+'</p>';
  const placeholder=isVideoSource?"Private video asset ID":isAudioSource?"Private audio asset ID":"Private workflow asset ID";
  const guidance=isVideoSource?"The video is verified in the private Neon registry before audio extraction.":isAudioSource?"The audio is verified in the private Neon registry before transcription.":"The server rechecks owner, project, ready state, object integrity and media type before using this reference.";
- const assetRows=allowed.map(asset=>'<div class="wf-private-asset-row"><span>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+(asset.size/1024/1024).toFixed(2)+' MiB</span><button type="button" class="secondary" data-wf-action="download-workflow-asset" data-wf-asset-id="'+esc(asset.id)+'">Open private file</button></div>').join("");
  const uploadPanel=state.graph?.projectId
   ?'<div class="wf-neon-upload"><label>Upload a new private asset<input type="file" name="workflowAssetFile" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-matroska,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,application/pdf,text/plain,text/vtt,application/json" '+(state.workflowUploadBusy?"disabled":"")+'></label><button type="button" class="secondary" data-wf-action="upload-workflow-asset" '+(state.workflowUploadBusy?"disabled":"")+'>Upload to this project\'s private library</button>'+(state.workflowUploadBusy?'<div class="wf-upload-progress" role="status"><progress id="wf-asset-upload-progress" max="100" value="'+state.workflowUploadProgress+'"></progress><span id="wf-asset-upload-progress-label">'+Math.round(state.workflowUploadProgress)+'% · '+esc(state.workflowUploadFileName)+'</span><button type="button" class="secondary" data-wf-action="cancel-workflow-asset-upload">Cancel upload</button></div>':"")+'</div>'
   :'<p class="wf-asset-library-empty">Save this workflow into a project before uploading private assets.</p>';
- return '<section class="wf-private-asset-picker"><b>'+label+'</b>'+picker+assetRows+'<label>Or enter an existing private asset ID<input name="sourceAssetId" value="'+esc(selectedId)+'" maxlength="160" placeholder="'+placeholder+'"></label><p>'+guidance+'</p>'+uploadPanel+'</section>';
+ return '<section class="wf-private-asset-picker"><b>'+label+'</b>'+picker+'<label>Or enter an existing private asset ID<input name="sourceAssetId" value="'+esc(selectedId)+'" maxlength="160" placeholder="'+placeholder+'"></label><p>'+guidance+'</p>'+uploadPanel+'</section>';
 }
 async function loadWorkflowAssetLibrary(projectId:string,isCurrent:()=>boolean=()=>true){
  state.workflowAssets=[];state.workflowAssetError="";
@@ -311,29 +310,6 @@ export async function refreshWorkflowWorkspace(message=""){
 
 function paint(){const root=document.querySelector<HTMLElement>("#workflow-workspace");if(root)root.outerHTML=renderWorkflowWorkspace();}
 async function action(actionName:string,actionElement?:HTMLElement){
- if(actionName==="download-workflow-asset"){
-  const projectId=String(state.graph?.projectId||"");
-  const assetId=String(actionElement?.dataset.wfAssetId||"");
-  const asset=state.workflowAssets.find(value=>value.id===assetId);
-  if(!projectId||!asset||asset.projectId!==projectId){
-   state.message="The selected private asset is not available in the current project.";paint();return;
-  }
-  const popup=window.open("about:blank","_blank");
-  if(!popup){state.message="Allow pop-ups to open a private asset download.";paint();return;}
-  popup.document.title="Preparing private asset…";
-  popup.document.body.textContent="Verifying your project access and preparing a short-lived private download link…";
-  try{
-   const intent=await getNeonWorkflowAssetDownload({projectId,assetId});
-   if(popup.closed){state.message="The private download window was closed before the file could be opened.";paint();return;}
-   popup.opener=null;
-   popup.location.replace(intent.downloadUrl);
-   state.message="Opened a short-lived private download for "+asset.name+".";
-  }catch(error){
-   if(!popup.closed)popup.close();
-   state.message=error instanceof Error?error.message:"The private asset download could not be prepared.";
-  }
-  paint();return;
- }
  if(actionName==="upload-workflow-asset"){
   const projectId=String(state.graph?.projectId||"");
   const input=document.querySelector<HTMLInputElement>('#wf-config-form [name="workflowAssetFile"]');
