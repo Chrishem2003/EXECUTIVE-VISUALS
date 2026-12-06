@@ -79,7 +79,7 @@ test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and sing
  }finally{await pool.end();}
 });
 
-test("PostgreSQL OTIO approval store rejects blocked, duplicate and manual-review plans",()=>{
+test("PostgreSQL OTIO approval store rejects blocked, duplicate and manual-review plans",async()=>{
  const pool={connect(){}};
  const store=createSeasonOtioConformApprovalStore(pool);
  const invalid=[
@@ -88,6 +88,6 @@ test("PostgreSQL OTIO approval store rejects blocked, duplicate and manual-revie
   {...plan(),actions:[{id:"x",kind:"restore_missing_shot"},{id:"x",kind:"restore_missing_shot"}],actionCount:2}
  ];
  for(const candidate of invalid){
-  assert.throws(()=>store.create({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season",sourceRevisionToken:"revision",plan:candidate,idempotencyKey:"key"}),/Only a current|Conform action IDs|manual-reconstruction/);
+  await assert.rejects(store.create({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season",sourceRevisionToken:"revision",plan:candidate,idempotencyKey:"key"}),/Only a current|Conform action IDs|manual-reconstruction/);
  }
 });
