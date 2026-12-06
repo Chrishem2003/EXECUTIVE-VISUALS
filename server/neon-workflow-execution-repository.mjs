@@ -9,6 +9,50 @@ function boundedObject(value,label,maxBytes=1024*1024){
 }
 function requiredId(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
 function requiredText(value,label,max=256){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
+function safePricingEvidence(value){
+  if(value===undefined||value===null)return null;
+  boundedObject(value,"Workflow provider pricing evidence",32*1024);
+  const units=["tokens_per_million","image","video_second","render_second","request","frame","minute","character_block","mixed"];
+  if(typeof value.rateCardVersion!=="string"||!value.rateCardVersion.trim()||value.rateCardVersion.length>80||
+    !units.includes(value.billingUnit)||value.currency!=="USD"||
+    !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
+    !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
+    !HASH.test(String(value.sourceFingerprint||""))||
+    typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+    String(value.sourceUrl||"").length>1000||
+    !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
+    (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
+    !Number.isSafeInteger(value.subtotalMinor)||value.subtotalMinor<0||
+    !Number.isSafeInteger(value.minimumGenerationMinor)||value.minimumGenerationMinor<0||
+    !Number.isSafeInteger(value.totalMinor)||value.totalMinor<1||
+    !Array.isArray(value.lines)||value.lines.length<1||value.lines.length>20||
+    (value.sourceType==="provider_pricing"&&(value.verificationStatus!=="source_linked"||typeof value.sourceUrl!=="string"||!/^https:\/\//i.test(value.sourceUrl)))||
+    (value.sourceType==="provider_contract"&&value.verificationStatus!=="contract_attested")||
+    (value.sourceType==="admin_verified"&&value.verificationStatus!=="admin_attested")){
+    throw new Error("Workflow provider pricing evidence is invalid or unverified.");
+  }
+  const lines=value.lines.map(line=>{
+    if(!object(line)||typeof line.dimension!=="string"||!line.dimension.trim()||line.dimension.length>80||
+      !Number.isFinite(line.quantity)||line.quantity<=0||
+      !Number.isSafeInteger(line.rateMinor)||line.rateMinor<0||
+      !Number.isSafeInteger(line.amountMinor)||line.amountMinor<0){
+      throw new Error("Workflow provider pricing evidence contains an invalid cost line.");
+    }
+    return {dimension:line.dimension,quantity:line.quantity,rateMinor:line.rateMinor,amountMinor:line.amountMinor};
+  });
+  if(lines.reduce((sum,line)=>sum+line.amountMinor,0)!==value.subtotalMinor||
+    Math.max(value.subtotalMinor,value.minimumGenerationMinor)!==value.totalMinor){
+    throw new Error("Workflow provider pricing evidence does not reconcile.");
+  }
+  return Object.freeze({
+    rateCardVersion:value.rateCardVersion,billingUnit:value.billingUnit,sourceType:value.sourceType,
+    verificationStatus:value.verificationStatus,sourceReference:value.sourceReference,sourceUrl:value.sourceUrl||"",
+    sourceCheckedAt:new Date(value.sourceCheckedAt).toISOString(),sourceFingerprint:String(value.sourceFingerprint).toLowerCase(),
+    effectiveFrom:new Date(value.effectiveFrom).toISOString(),effectiveTo:value.effectiveTo?new Date(value.effectiveTo).toISOString():null,
+    currency:value.currency,subtotalMinor:value.subtotalMinor,minimumGenerationMinor:value.minimumGenerationMinor,
+    totalMinor:value.totalMinor,lines
+  });
+}
 
 export function createNeonWorkflowExecutionRepository({pool}={}){
   if(!pool||typeof pool.query!=="function")throw new Error("Neon workflow execution repository requires a pg-compatible pool.");
@@ -17,6 +61,30 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
     catch(error){const safe=fail(String(error?.message||"Neon workflow execution request failed.").slice(0,300),"NEON_WORKFLOW_DATABASE_ERROR");safe.sqlState=typeof error?.code==="string"?error.code:null;throw safe;}
   }
   return Object.freeze({
+    async resolveApprovedBudget({ownerId,projectId,provider,model,nodeId,requestHash,currency,estimatedAmount}={}) {
+      requiredId(ownerId,"Provider approval owner ID");requiredId(projectId,"Provider approval project ID");
+      requiredText(provider,"Provider approval provider",100);requiredText(model,"Provider approval model",160);
+      requiredText(nodeId,"Provider approval node ID",256);
+      if(!HASH.test(String(requestHash||"")))throw new Error("Provider approval request hash must be SHA-256.");
+      if(currency!=="USD")throw new Error("Provider approval currency must be USD.");
+      const amount=Number(estimatedAmount);
+      if(!Number.isFinite(amount)||amount<=0||amount>1000000||Math.round(amount*1_000_000)!==amount*1_000_000){
+        throw new Error("Provider approval estimate must be positive USD with at most six decimal places.");
+      }
+      const result=await query(
+        "select * from executive_visuals.resolve_workflow_provider_budget_approval_v1($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::numeric)",
+        [ownerId,projectId,provider.trim().toLowerCase(),model,nodeId,requestHash.toLowerCase(),currency,amount.toFixed(6)]
+      );
+      const row=result.rows?.[0];
+      if(!row)return null;
+      const approvedAmount=Number(row.approved_max_amount);
+      const expiry=Date.parse(row.expires_at);
+      if(!UUID.test(String(row.approval_id||""))||!Number.isFinite(approvedAmount)||approvedAmount<amount||
+        !Number.isFinite(expiry)||expiry<=Date.now()){
+        throw fail("Neon provider approval lookup returned an invalid or expired receipt.","NEON_WORKFLOW_INVALID_APPROVAL_RECEIPT");
+      }
+      return Object.freeze({approvalId:row.approval_id,approvedMaxAmount:approvedAmount.toFixed(6),expiresAt:new Date(expiry).toISOString()});
+    },
     async create({runId,workflowId,ownerId,projectId=null,revision,snapshotHash,snapshot,nodes,quote,providerReservations,maxAttempts=3}={}){
       requiredId(runId,"Workflow run ID");requiredId(workflowId,"Workflow ID");requiredId(ownerId,"Owner ID");
       if(projectId!==null)requiredId(projectId,"Project ID");
@@ -48,8 +116,10 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
           throw new Error("Workflow provider reservation amount must be positive and have at most six decimal places.");
         }
         if(line.currency!==quote.currency)throw new Error("Workflow provider reservation currency must match the quote.");
+        const pricing=safePricingEvidence(line.pricingEvidence);
+        if(pricing&&pricing.totalMinor*10_000!==Math.round(amount*1_000_000))throw new Error("Workflow provider pricing evidence does not match its reserved amount.");
         return {nodeId,provider,model,currency:line.currency,requestHash:line.requestHash.toLowerCase(),
-          approvalId:line.approvalId,reservedAmount:amount.toFixed(6)};
+          approvalId:line.approvalId,reservedAmount:amount.toFixed(6),...(pricing?{pricingEvidence:pricing}:{})};
       });
       if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
       if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500)throw new Error("Workflow execution requires 1–500 node records.");
@@ -208,13 +278,13 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
         cancellationRequested:row.cancellation_requested,replayed:row.replayed,reason:row.reason});
     },
     async checkReadiness(){
-      const result=await query("select current_user::text as role_name,to_regclass('executive_visuals.workflow_runs') is not null as runs_ready,to_regclass('executive_visuals.workflow_node_runs') is not null as nodes_ready,to_regprocedure('executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)') is not null as create_ready,to_regprocedure('executive_visuals.get_workflow_execution_v1(uuid,uuid)') is not null as read_ready,to_regprocedure('executive_visuals.list_workflow_executions_v1(uuid,uuid)') is not null as list_ready,to_regprocedure('executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)') is not null as resume_ready,to_regprocedure('executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)') is not null as run_state_ready,to_regprocedure('executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)') is not null as node_state_ready,to_regprocedure('executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)') is not null as cancel_ready,to_regprocedure('executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)') is not null as financial_finalize_ready,to_regprocedure('executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)') is not null as financial_context_ready,has_function_privilege(current_user,'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE') as api_create_allowed,has_function_privilege(current_user,'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') as api_legacy_create_allowed,has_function_privilege(current_user,'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE') as worker_financial_finalize_allowed,has_function_privilege(current_user,'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)','EXECUTE') as worker_financial_context_allowed,has_function_privilege(current_user,'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE') as api_read_allowed,has_function_privilege(current_user,'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE') as api_list_allowed,has_function_privilege(current_user,'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE') as api_resume_allowed,has_function_privilege(current_user,'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE') as api_cancel_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') as worker_run_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') as worker_node_allowed");
+      const result=await query("select current_user::text as role_name,to_regclass('executive_visuals.workflow_runs') is not null as runs_ready,to_regclass('executive_visuals.workflow_node_runs') is not null as nodes_ready,to_regprocedure('executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)') is not null as create_ready,to_regprocedure('executive_visuals.get_workflow_execution_v1(uuid,uuid)') is not null as read_ready,to_regprocedure('executive_visuals.list_workflow_executions_v1(uuid,uuid)') is not null as list_ready,to_regprocedure('executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)') is not null as resume_ready,to_regprocedure('executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)') is not null as run_state_ready,to_regprocedure('executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)') is not null as node_state_ready,to_regprocedure('executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)') is not null as cancel_ready,to_regprocedure('executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)') is not null as financial_finalize_ready,to_regprocedure('executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)') is not null as financial_context_ready,to_regprocedure('executive_visuals.resolve_workflow_provider_budget_approval_v1(uuid,uuid,text,text,text,text,text,numeric)') is not null as approval_resolver_ready,has_function_privilege(current_user,'executive_visuals.resolve_workflow_provider_budget_approval_v1(uuid,uuid,text,text,text,text,text,numeric)','EXECUTE') as api_approval_resolver_allowed,has_function_privilege(current_user,'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE') as api_create_allowed,has_function_privilege(current_user,'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') as api_legacy_create_allowed,has_function_privilege(current_user,'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE') as worker_financial_finalize_allowed,has_function_privilege(current_user,'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)','EXECUTE') as worker_financial_context_allowed,has_function_privilege(current_user,'executive_visuals.get_workflow_execution_v1(uuid,uuid)','EXECUTE') as api_read_allowed,has_function_privilege(current_user,'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE') as api_list_allowed,has_function_privilege(current_user,'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE') as api_resume_allowed,has_function_privilege(current_user,'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE') as api_cancel_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') as worker_run_allowed,has_function_privilege(current_user,'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') as worker_node_allowed");
       const row=result.rows?.[0];
-      const schemaReady=row?.runs_ready===true&&row?.nodes_ready===true&&row?.create_ready===true&&row?.read_ready===true&&row?.list_ready===true&&row?.resume_ready===true&&row?.run_state_ready===true&&row?.node_state_ready===true&&row?.cancel_ready===true&&row?.financial_finalize_ready===true&&row?.financial_context_ready===true;
+      const schemaReady=row?.runs_ready===true&&row?.nodes_ready===true&&row?.create_ready===true&&row?.read_ready===true&&row?.list_ready===true&&row?.resume_ready===true&&row?.run_state_ready===true&&row?.node_state_ready===true&&row?.cancel_ready===true&&row?.financial_finalize_ready===true&&row?.financial_context_ready===true&&row?.approval_resolver_ready===true;
       const roleName=String(row?.role_name||"");
-      const apiRoleReady=roleName==="executive_visuals_api_login"&&row?.api_create_allowed===true&&row?.api_legacy_create_allowed===false&&row?.worker_financial_finalize_allowed===false&&row?.worker_financial_context_allowed===false&&row?.api_read_allowed===true&&row?.api_list_allowed===true&&row?.api_resume_allowed===true&&row?.api_cancel_allowed===true&&row?.worker_run_allowed===false&&row?.worker_node_allowed===false;
-      const workerRoleReady=roleName==="executive_visuals_worker_login"&&row?.worker_run_allowed===true&&row?.worker_node_allowed===true&&row?.api_create_allowed===false&&row?.api_legacy_create_allowed===false&&row?.worker_financial_finalize_allowed===true&&row?.worker_financial_context_allowed===true&&row?.api_read_allowed===false&&row?.api_list_allowed===false&&row?.api_resume_allowed===false&&row?.api_cancel_allowed===false;
-      return Object.freeze({backend:"neon-postgres",configured:true,ready:schemaReady&&(apiRoleReady||workerRoleReady),schemaReady,roleName,roleKind:apiRoleReady?"api":workerRoleReady?"worker":"unrecognized",apiRoleReady,workerRoleReady,financialFinalizeReady:row?.financial_finalize_ready===true,apiLegacyCreateAllowed:row?.api_legacy_create_allowed===true,workerFinancialFinalizeAllowed:row?.worker_financial_finalize_allowed===true,financialContextReady:row?.financial_context_ready===true,workerFinancialContextAllowed:row?.worker_financial_context_allowed===true,durableAcrossDeploys:true});
+      const apiRoleReady=roleName==="executive_visuals_api_login"&&row?.api_create_allowed===true&&row?.api_legacy_create_allowed===false&&row?.worker_financial_finalize_allowed===false&&row?.worker_financial_context_allowed===false&&row?.api_read_allowed===true&&row?.api_list_allowed===true&&row?.api_resume_allowed===true&&row?.api_cancel_allowed===true&&row?.api_approval_resolver_allowed===true&&row?.worker_run_allowed===false&&row?.worker_node_allowed===false;
+      const workerRoleReady=roleName==="executive_visuals_worker_login"&&row?.worker_run_allowed===true&&row?.worker_node_allowed===true&&row?.api_create_allowed===false&&row?.api_legacy_create_allowed===false&&row?.worker_financial_finalize_allowed===true&&row?.worker_financial_context_allowed===true&&row?.api_read_allowed===false&&row?.api_list_allowed===false&&row?.api_resume_allowed===false&&row?.api_cancel_allowed===false&&row?.api_approval_resolver_allowed===false;
+      return Object.freeze({backend:"neon-postgres",configured:true,ready:schemaReady&&(apiRoleReady||workerRoleReady),schemaReady,roleName,roleKind:apiRoleReady?"api":workerRoleReady?"worker":"unrecognized",apiRoleReady,workerRoleReady,financialFinalizeReady:row?.financial_finalize_ready===true,apiLegacyCreateAllowed:row?.api_legacy_create_allowed===true,workerFinancialFinalizeAllowed:row?.worker_financial_finalize_allowed===true,financialContextReady:row?.financial_context_ready===true,approvalResolverReady:row?.approval_resolver_ready===true,apiApprovalResolverAllowed:row?.api_approval_resolver_allowed===true,workerFinancialContextAllowed:row?.worker_financial_context_allowed===true,durableAcrossDeploys:true});
     }
   });
 }

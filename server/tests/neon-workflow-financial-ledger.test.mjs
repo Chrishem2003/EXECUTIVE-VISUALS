@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const migrationUrl=new URL("../../database/neon/migrations/0018_workflow_financial_admission.sql",import.meta.url);
+const approvalResolverMigrationUrl=new URL("../../database/neon/migrations/0020_workflow_budget_approval_resolution.sql",import.meta.url);
 
 test("workflow finance migration creates immutable quote, multi-provider reservation and cost ledgers",async()=>{
   const sql=await readFile(migrationUrl,"utf8");
@@ -79,4 +80,17 @@ test("financial RPCs stay private and legacy queue-only workflow creation is rev
   assert.doesNotMatch(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.(reserve_workflow_financials_v1|issue_workflow_provider_budget_approval_v1)/);
   assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM|auth\.users/i);
   assert.match(sql,/FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login/);
+});
+
+test("provider budget approval resolver exposes only exact, active approvals to the API role",async()=>{
+  const sql=await readFile(approvalResolverMigrationUrl,"utf8");
+  assert.match(sql,/CREATE OR REPLACE FUNCTION executive_visuals\.resolve_workflow_provider_budget_approval_v1/);
+  assert.match(sql,/SECURITY DEFINER/);
+  assert.match(sql,/SET search_path = pg_catalog, executive_visuals, pg_temp/);
+  for(const scope of ["owner_id=p_owner_id","project_id=p_project_id","provider=lower\\(btrim\\(p_provider\\)\\)","model=p_model","node_id=p_node_id","request_hash=p_request_hash","currency=p_currency","consumed_at IS NULL","expires_at>statement_timestamp\\(\\)","approved_max_amount>=p_estimated_amount","p.enabled","p.max_per_job_amount>=p_estimated_amount","p.spend_limit_amount","rolling_24h_request_limit"]) assert.match(sql,new RegExp(scope));
+  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.resolve_workflow_provider_budget_approval_v1[\s\S]*?TO executive_visuals_api_login/);
+  assert.match(sql,/REVOKE ALL ON FUNCTION executive_visuals\.resolve_workflow_provider_budget_approval_v1[\s\S]*?FROM PUBLIC, executive_visuals_worker_login/);
+  assert.doesNotMatch(sql,/GRANT SELECT|GRANT ALL ON executive_visuals\.workflow_provider_budget_approvals/);
+  assert.doesNotMatch(sql,/INSERT INTO executive_visuals\.workflow_provider_budget_approvals|UPDATE executive_visuals\.workflow_provider_budget_approvals/);
+  assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM/i);
 });

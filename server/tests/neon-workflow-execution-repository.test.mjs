@@ -14,6 +14,25 @@ const snapshot={nodes:[{id:"prompt",kind:"prompt"}],edges:[]};
 const quote={quoteHash:"b".repeat(64),snapshotHash:hash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"};
 const providerReservations=[{nodeId:"prompt",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"c".repeat(64),approvalId:projectId,reservedAmount:1.25}];
 
+test("resolves only exact, current, unconsumed provider budget approvals through the restricted database function",async()=>{
+ let call;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{
+  call={sql,values};return{rows:[{approval_id:projectId,approved_max_amount:"2.500000",expires_at:"2099-01-01T00:00:00.000Z"}]};
+ }}});
+ const resolved=await repository.resolveApprovedBudget({ownerId:id,projectId,provider:"Runway",model:"gen4.5",nodeId:"prompt",requestHash:"c".repeat(64),currency:"USD",estimatedAmount:"1.250000"});
+ assert.deepEqual(resolved,{approvalId:projectId,approvedMaxAmount:"2.500000",expiresAt:"2099-01-01T00:00:00.000Z"});
+ assert.match(call.sql,/resolve_workflow_provider_budget_approval_v1/);
+ assert.deepEqual(call.values,[id,projectId,"runway","gen4.5","prompt","c".repeat(64),"USD","1.250000"]);
+ const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[]})}});
+ assert.equal(await missing.resolveApprovedBudget({ownerId:id,projectId,provider:"runway",model:"gen4.5",nodeId:"prompt",requestHash:"c".repeat(64),currency:"USD",estimatedAmount:1.25}),null);
+ let calls=0;
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ await assert.rejects(invalid.resolveApprovedBudget({ownerId:id,projectId,provider:"runway",model:"gen4.5",nodeId:"prompt",requestHash:"bad",currency:"USD",estimatedAmount:1.25}),/SHA-256/);
+ await assert.rejects(invalid.resolveApprovedBudget({ownerId:id,projectId,provider:"runway",model:"gen4.5",nodeId:"prompt",requestHash:"c".repeat(64),currency:"EUR",estimatedAmount:1.25}),/USD/);
+ await assert.rejects(invalid.resolveApprovedBudget({ownerId:id,projectId,provider:"runway",model:"gen4.5",nodeId:"prompt",requestHash:"c".repeat(64),currency:"USD",estimatedAmount:0}),/positive USD/);
+ assert.equal(calls,0);
+});
+ 
 test("creates one durable Neon execution and validates the database receipt",async()=>{
  let call;
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false,quote_hash:quote.quoteHash,credit_reservation_id:projectId,provider_reservation_count:1,available_credits:"400"}]};}}});
@@ -23,6 +42,27 @@ test("creates one durable Neon execution and validates the database receipt",asy
  assert.deepEqual(call.values,[runId,workflowId,id,projectId,2,hash,JSON.stringify(snapshot),JSON.stringify([{nodeId:"prompt",status:"pending"}]),JSON.stringify(quote),JSON.stringify([{...providerReservations[0],reservedAmount:"1.250000"}]),3]);
 });
 
+test("preserves verified provider rate-card evidence in the durable reservation JSON",async()=>{
+ let call;
+ const evidence={rateCardVersion:"2026-12-02.1",billingUnit:"video_second",sourceType:"provider_pricing",
+  verificationStatus:"source_linked",sourceReference:"Official pricing",sourceUrl:"https://dev.runway.com/pricing",
+  sourceCheckedAt:"2026-12-02T10:00:00.000Z",sourceFingerprint:"d".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,currency:"USD",
+  subtotalMinor:68,minimumGenerationMinor:80,totalMinor:80,
+  lines:[{dimension:"outputVideoSeconds",quantity:1,rateMinor:68,amountMinor:68}]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{
+  call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false,quote_hash:quote.quoteHash,credit_reservation_id:projectId,provider_reservation_count:1,available_credits:"400"}]};
+ }}});
+ await repository.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,
+  nodes:[{nodeId:"prompt"}],quote,providerReservations:[{...providerReservations[0],reservedAmount:"0.800000",pricingEvidence:evidence}]});
+ const stored=JSON.parse(call.values[9])[0];
+ assert.deepEqual(stored.pricingEvidence,evidence);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>{throw new Error("Invalid evidence must not reach the database.");}}});
+ await assert.rejects(invalid.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,
+  nodes:[{nodeId:"prompt"}],quote,providerReservations:[{...providerReservations[0],reservedAmount:"0.800000",
+   pricingEvidence:{...evidence,totalMinor:81}}]}),/does not reconcile/);
+});
+ 
 test("creation enforces UUIDs, hashes, bounded immutable snapshots and unique initial nodes",async()=>{
  let calls=0;const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
  const base={runId,workflowId,ownerId:id,revision:1,snapshotHash:hash,snapshot,nodes:[{nodeId:"n1"}],quote,providerReservations:[{...providerReservations[0],nodeId:"n1"}]};
@@ -103,11 +143,11 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
 });
 
 test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
- const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
- const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true,worker_financial_finalize_allowed:true,worker_financial_context_allowed:true};
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,api_approval_resolver_allowed:false,worker_run_allowed:true,worker_node_allowed:true,worker_financial_finalize_allowed:true,worker_financial_context_allowed:true};
  const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
  assert.equal((await workerRepository.checkReadiness()).ready,true);
  assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
