@@ -1473,6 +1473,23 @@ test("Seedance 2.5 Flash durable video-to-video forwards authorized multimodal r
  assert.equal(submitted.ratio,"1280:720");
 });
 
+test("Seedance video-to-video rejects multi-shot prompt arrays before provider submission",async()=>{
+ for(const model of ["seedance2_5","seedance2_5_flash"]){
+  let fetchCalls=0;
+  const adapter=createRunwayCloudVideoAdapter({
+   ...base,model,
+   fetchImpl:async()=>{fetchCalls++;return new Response(JSON.stringify({id}),{status:200});}
+  });
+  await assert.rejects(()=>adapter.submit({
+   provider:"runway",model,operation:"video-to-video",
+   videoUri:"runway://ephemeral/seedance-source",
+   multiPrompt:[{prompt:"Establish the scene",duration:4},{prompt:"Move into close-up",duration:4}],
+   mode:"reference",durationSeconds:8
+  }),error=>error.code==="RUNWAY_INPUT_INVALID");
+  assert.equal(fetchCalls,0);
+ }
+});
+
 test("Seedance durable video-to-video rejects reference counts above provider limits before uploading",async()=>{
  for(const [model,maxVideos] of [["seedance2_5",9],["seedance2_5_flash",4]]){
   let fetchCalls=0;
