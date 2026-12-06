@@ -25,3 +25,10 @@ The current Premiere desktop release notes list OTIO import/export support; DaVi
 ## Safety
 
 No source media URLs, local paths or private credentials are introduced. Both profiles remain offline editorial plans; they do not generate, render, copy, submit, reserve credits or publish media.
+
+## References
+
+- OpenTimelineIO serialized schema: https://opentimelineio.readthedocs.io/en/latest/tutorials/otio-serialized-schema.html
+- OpenTimelineIO Clip.2 release notes and Clip.1 downgrade guidance: https://github.com/AcademySoftwareFoundation/OpenTimelineIO/releases
+- Adobe Premiere desktop release notes: https://helpx.adobe.com/premiere/desktop/whats-new/release-notes.html
+- DaVinci Resolve OTIO import/export guide: https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_18.5_New_Features_Guide.pdf
