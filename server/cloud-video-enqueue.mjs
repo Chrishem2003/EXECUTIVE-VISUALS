@@ -156,7 +156,7 @@ export function createCloudVideoEnqueue({
       const runwayHdrEnabled = provider === "runway" && model === "ruby" && input.operation === "video-to-hdr";
       const runwayRouterEnabled = provider === "runway" && model === "model-router" &&
         ["text-to-video", "image-to-video", "video-to-video"].includes(input.operation);
-      const runwayDirectModels = new Set(["seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"]);
+      const runwayDirectModels = new Set(["seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"]);
       const runwayDirectEnabled = provider === "runway" && runwayDirectModels.has(model) &&
         ["text-to-video", "image-to-video", "video-to-video"].includes(input.operation);
       const runwayDirectVideoEditEnabled = runwayDirectEnabled && input.operation === "video-to-video";
@@ -208,7 +208,7 @@ export function createCloudVideoEnqueue({
         throw disabled;
       }
       let verifiedReferenceVideoMetadata = null;
-      if (model === "seedance2_5" && input.operation === "text-to-video" &&
+      if (["seedance2_5", "seedance2_5_flash"].includes(model) && input.operation === "text-to-video" &&
           Array.isArray(input.referenceVideoAssetIds) && input.referenceVideoAssetIds.length > 0) {
         if (typeof resolveRunwayReferenceVideoMetadata !== "function") {
           const unavailable = new Error("Seedance video references require a server-side owner-scoped media probe before quote and budget reservation.");
@@ -240,7 +240,7 @@ export function createCloudVideoEnqueue({
           invalid.code = "VIDEO_REFERENCE_METADATA_INVALID";
           throw invalid;
         }
-      } else if (model === "seedance2_5" && (input.referenceVideoSeconds !== undefined || input.inputVideoSeconds !== undefined)) {
+      } else if (["seedance2_5", "seedance2_5_flash"].includes(model) && (input.referenceVideoSeconds !== undefined || input.inputVideoSeconds !== undefined)) {
         const invalid = new Error("Seedance input and reference video durations must be derived from authorized private assets.");
         invalid.code = "VIDEO_REFERENCE_DURATION_UNTRUSTED";
         throw invalid;
@@ -273,7 +273,7 @@ export function createCloudVideoEnqueue({
           }
         }
         if (runwayDirectVideoEditEnabled) {
-          if (model === "seedance2_5" && (Math.min(verifiedSourceMetadata.width, verifiedSourceMetadata.height) < 480 || verifiedSourceMetadata.durationSeconds > 30)) {
+          if (["seedance2_5", "seedance2_5_flash"].includes(model) && (Math.min(verifiedSourceMetadata.width, verifiedSourceMetadata.height) < 480 || verifiedSourceMetadata.durationSeconds > 30)) {
             const invalid = new Error("Seedance 2.5 source video must be no longer than 30 seconds and at least 480p.");
             invalid.code = "VIDEO_SOURCE_METADATA_INVALID";
             throw invalid;
@@ -329,10 +329,10 @@ export function createCloudVideoEnqueue({
           : Math.min(verifiedSourceMetadata.width, verifiedSourceMetadata.height) >= 720 ? "720p" : "480p")
         : undefined;
       const directUsesSourceDuration = runwayDirectVideoEditEnabled &&
-        (model === "kling_4" || model === "seedance2_5" && input.mode === "edit");
+        (model === "kling_4" || ["seedance2_5", "seedance2_5_flash"].includes(model) && input.mode === "edit");
       const pricingInput = {
         ...input,
-        ...(model === "seedance2_5" ? {
+        ...(["seedance2_5", "seedance2_5_flash"].includes(model) ? {
           referenceImageCount: Array.isArray(input.referenceAssetIds ?? input.referenceImageAssetIds)
             ? (input.referenceAssetIds ?? input.referenceImageAssetIds).length : 0,
           referenceAudioCount: Array.isArray(input.referenceAudioAssetIds)
@@ -384,16 +384,16 @@ export function createCloudVideoEnqueue({
           throw invalid;
         }
       } else if (runwayDirectEnabled) {
-        const promptLimit = model === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(model) ? 26000 : 2500;
+        const promptLimit = ["seedance2_5", "seedance2_5_flash"].includes(model) ? 15000 : ["kling_4", "kling_4_flash"].includes(model) ? 26000 : 2500;
         const seedanceImageAssetIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const seedanceAudioAssetIds = input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : []);
-        if (model === "seedance2_5" && Array.isArray(input.referenceVideoAssetIds) &&
+        if (["seedance2_5", "seedance2_5_flash"].includes(model) && Array.isArray(input.referenceVideoAssetIds) &&
             input.referenceVideoAssetIds.length > 0 && input.operation !== "text-to-video") {
           const invalid = new Error("Seedance reference videos are supported only by text-to-video in this worker.");
           invalid.code = "VIDEO_GENERATION_UNSUPPORTED_CAPABILITY";
           throw invalid;
         }
-        const hasSeedanceReferenceInputs = model === "seedance2_5" &&
+        const hasSeedanceReferenceInputs = ["seedance2_5", "seedance2_5_flash"].includes(model) &&
           (input.operation === "text-to-video" &&
             ((Array.isArray(seedanceImageAssetIds) && seedanceImageAssetIds.length > 0) ||
              (Array.isArray(input.referenceVideoAssetIds) && input.referenceVideoAssetIds.length > 0) ||
@@ -417,7 +417,7 @@ export function createCloudVideoEnqueue({
             invalid.code = "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED";
             throw invalid;
           }
-          if (model === "seedance2_5") {
+          if (["seedance2_5", "seedance2_5_flash"].includes(model)) {
             if (!["reference", "extend", "edit"].includes(input.mode)) throw new Error("Seedance source edit mode must be reference, extend or edit.");
             if (input.mode === "edit" && input.duration !== "auto") throw new Error("Seedance edit mode requires duration='auto'.");
             if (input.mode === "extend" && input.duration !== "auto" && (!Number.isInteger(input.duration) || input.duration < 4 || input.duration > 30)) throw new Error("Seedance extend duration must be auto or 4–30 seconds.");
@@ -433,7 +433,7 @@ export function createCloudVideoEnqueue({
             throw new Error("The selected Kling 3.0 profile does not support video-to-video in this worker.");
           }
         } else if (input.operation === "image-to-video") {
-          const seedanceReferenceMode = model === "seedance2_5" &&
+          const seedanceReferenceMode = ["seedance2_5", "seedance2_5_flash"].includes(model) &&
             !input.startFrameAssetId && !input.endFrameAssetId &&
             Array.isArray(seedanceImageAssetIds) && seedanceImageAssetIds.length > 0;
           if (!input.startFrameAssetId && !seedanceReferenceMode) {
@@ -455,7 +455,7 @@ export function createCloudVideoEnqueue({
               resolution: input.resolution, multiPrompt: input.multiPrompt, shotType: input.shotType
             });
           } else {
-            if (model === "seedance2_5" && (seedanceImageAssetIds.length || seedanceAudioAssetIds.length)) {
+            if (["seedance2_5", "seedance2_5_flash"].includes(model) && (seedanceImageAssetIds.length || seedanceAudioAssetIds.length)) {
               const invalid = new Error("Seedance first/last keyframes cannot be mixed with reference images or reference audio.");
               invalid.code = "VIDEO_INPUT_KEYFRAMES_INVALID";
               throw invalid;
@@ -467,8 +467,8 @@ export function createCloudVideoEnqueue({
             });
           }
         } else {
-          if (model === "seedance2_5" &&
-              (!Array.isArray(input.referenceVideoAssetIds) || input.referenceVideoAssetIds.length > 10) &&
+          if (["seedance2_5", "seedance2_5_flash"].includes(model) &&
+              (!Array.isArray(input.referenceVideoAssetIds) || input.referenceVideoAssetIds.length > (model === "seedance2_5" ? 10 : 5)) &&
               input.referenceVideoAssetIds !== undefined) {
             const invalid = new Error("Seedance text-to-video accepts at most 10 private video references.");
             invalid.code = "VIDEO_INPUT_ASSET_RESOLUTION_FAILED";
