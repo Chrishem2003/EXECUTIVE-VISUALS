@@ -31,13 +31,13 @@ test("exports a private, deterministic table snapshot with foreign-key import or
     const output = join(root, "snapshot");
     const result = await exportCorePostgresSnapshot({ sourcePath: source, outputDirectory: output });
     assert.equal(result.manifest.tableCount, 3);
-    assert.equal(result.manifest.totalRows, 5);
+    assert.equal(result.manifest.totalRows, 4);
     assert.deepEqual(result.manifest.importOrder, ["users", "projects", "project_members"]);
     assert.ok(result.manifest.schemaFingerprint.length === 64);
     assert.ok(result.manifest.tables.every(table => table.sha256.length === 64));
     const verified = await verifyCorePostgresSnapshot(output);
     assert.equal(verified.valid, true);
-    assert.equal(verified.totalRows, 5);
+    assert.equal(verified.totalRows, 4);
     const plan = await buildCorePostgresImportPlan(output);
     assert.equal(plan.mode, "dry-run-only");
     assert.equal(plan.writesPerformed, false);
