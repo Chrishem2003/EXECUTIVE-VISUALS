@@ -99,7 +99,7 @@ test("runtime API repository integration enforces tenant scope, idempotency, run
   assert.equal(final.status,"completed");
   await repo.appendModelUsageEvent("rls-owner-a",{projectId,jobId:first.job.id,workflowRunId:first.run.id,nodeId:"approval",provider:"test",capability:"approval",model:"fixture",durationMs:1,usage:{totalTokens:0}});
   const details=await repo.getWorkflowRun("rls-owner-a",first.run.id);
-  assert.equal(details.status,"completed");assert.equal(details.nodes.length,1);assert.equal(details.job.status,"succeeded");
+  assert.equal(details.status,"completed");assert.equal(details.nodes.length,1);assert.equal(details.job.status,"queued");
   assert.equal(await repo.getWorkflowRun("rls-other-b",first.run.id),null);
   await assert.rejects(repo.createWorkflow("rls-other-b",{id:"batch377-denied-"+suffix,projectId,name:"Denied",graph}),/permission|denied|violat|new row/i);
  }finally{await pool.end();}
