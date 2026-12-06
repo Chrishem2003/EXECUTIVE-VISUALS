@@ -99,7 +99,7 @@ export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly): SeasonO
       if (durationFrames <= 0 || recordEndFrameExclusive > episode.endFrameExclusive) {
         throw new Error("Shot " + marker.id + " exceeds its episode's allocated season range.");
       }
-      const clipName = "E" + String(episode.episodeNumber).padStart(2, "0") + " · " + marker.name;
+      const clipName = "E" + String(episode.episodeNumber).padStart(2, "0") + " · " + marker.name + " [EVSHOT:" + marker.id + "]";
       clips.push({
         OTIO_SCHEMA: "Clip.1",
         name: clipName,
@@ -219,8 +219,8 @@ export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly): SeasonO
       executive_visuals: {
         schemaVersion: 1,
         projectId: assembly.projectId,
-        series: assembly.series,
-        season: assembly.season,
+        series: { ...assembly.series },
+        season: { ...assembly.season },
         frameRate: { numerator: fps, denominator: 1 },
         dimensions: assembly.dimensions,
         summary: { ...assembly.summary, exportedShotClipCount: clips.length },
