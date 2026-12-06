@@ -1,3 +1,4 @@
+import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
@@ -42,7 +43,7 @@ function safeError(error){
  * credit quote policy was configured server-side.
  */
 export function createNeonStagingApplicationDispatch({
-  db,runtime,canWriteProject,authorizeProjectWrite=null,audit=()=>{}
+  db,runtime,canWriteProject,authorizeProjectWrite=null,authorizeProjectRead=null,authorizeProjectApproval=null,audit=()=>{}
 }={}){
   if(typeof db?.prepare!=="function")throw new Error("Neon staging dispatch requires the application's approval database.");
   if(runtime?.backend!=="neon-postgres"||!["staging","executive-visuals-staging"].includes(runtime?.branch)||
@@ -202,5 +203,16 @@ export function createNeonStagingApplicationDispatch({
     }
   }
 
-  return Object.freeze({submit,submitWorkflowNode,cancelJob});
+  const workflowExecutions=runtime.workflowExecutions
+    ?createNeonWorkflowExecutionApplication({
+      repository:runtime.workflowExecutions,
+      authorizeProjectWrite:({actorId,projectId})=>canActorWriteProject(actorId,projectId),
+      authorizeProjectRead:authorizeProjectRead||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+      authorizeProjectApproval:authorizeProjectApproval||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+      audit,
+      isDispatchReady:async()=> (await runtime.checkReadiness())?.workflowExecution?.dispatchReady===true
+    })
+    :null;
+
+  return Object.freeze({submit,submitWorkflowNode,cancelJob,workflowExecutions});
 }

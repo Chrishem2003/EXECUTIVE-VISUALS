@@ -10,7 +10,7 @@ import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-poli
  * worker; this API process never substitutes the active Supabase worker.
  */
 export async function createNeonStagingApprovalDispatch({
-  env=process.env,db,canWriteProject,authorizeProjectWrite=null,audit,createRuntime=createNeonStagingRuntime,
+  env=process.env,db,canWriteProject,authorizeProjectWrite=null,authorizeProjectRead=null,authorizeProjectApproval=null,audit,createRuntime=createNeonStagingRuntime,
   runtimeOptions={}
 }={}){
   if(env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED!=="true"){
@@ -43,7 +43,7 @@ export async function createNeonStagingApprovalDispatch({
     if(readiness?.applicationDispatchReady!==true){
       throw new Error("Neon staging approval dispatch is not ready; required migrations, financial controls, approval tables and private storage must pass readiness.");
     }
-    const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject,authorizeProjectWrite,audit});
+    const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject,authorizeProjectWrite,authorizeProjectRead,authorizeProjectApproval,audit});
     return Object.freeze({enabled:true,dispatch,runtime,readiness,close:()=>runtime.close()});
   }catch(error){
     if(runtime&&typeof runtime.close==="function")try{await runtime.close();}catch{}

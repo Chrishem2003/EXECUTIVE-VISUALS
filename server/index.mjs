@@ -83,6 +83,7 @@ import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeP
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
 import { resolveDurableCreativeArtifactProject } from "./creative-artifact-project-access.mjs";
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
+import { createCloudWorkflowRepository } from "./cloud-workflows.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -144,6 +145,28 @@ if(cloudProjectsPostgresEnabled){
  }catch(error){
   cloudProjectsPostgresBlocker="CLOUD_PROJECTS_POSTGRES_CONFIG_INVALID";
   throw new Error("Durable cloud projects were explicitly enabled but Postgres verification failed. Startup is blocked rather than falling back to SQLite.");
+ }
+}
+const cloudWorkflowsPostgresEnabled=process.env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true";
+let cloudWorkflowRepository=null;
+let cloudWorkflowPostgresBlocker=!cloudWorkflowsPostgresEnabled?"CLOUD_WORKFLOWS_POSTGRES_DISABLED":!cloudProjectRepository?"CLOUD_PROJECT_REPOSITORY_REQUIRED":null;
+if(cloudWorkflowsPostgresEnabled){
+ if(cloudWorkflowPostgresBlocker)throw new Error("Durable workflow definitions require the verified Supabase project repository: "+cloudWorkflowPostgresBlocker);
+ try{
+  cloudWorkflowRepository=createCloudWorkflowRepository({
+   url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,
+   authorize:async({actorId,ownerId,projectId,action})=>{
+    if(!projectId)return actorId===ownerId;
+    const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+    if(!access)return false;
+    return action==="read"||["owner","editor"].includes(access.accessRole);
+   }
+  });
+  const workflowDbReadiness=await cloudWorkflowRepository.checkReadiness();
+  if(workflowDbReadiness?.ready!==true)throw new Error("Cloud workflow Postgres readiness did not pass.");
+ }catch(error){
+  cloudWorkflowPostgresBlocker="CLOUD_WORKFLOW_POSTGRES_CONFIG_INVALID";
+  throw new Error("Durable workflow definitions were explicitly enabled but Supabase verification failed. Startup is blocked rather than falling back to SQLite.");
  }
 }
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
@@ -402,6 +425,22 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
    return ["owner","editor"].includes(access?.accessRole);
   }
   return canWriteProject(db,ownerId,projectId);
+ },
+ authorizeProjectRead:async({actorId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+   return ["owner","editor","reviewer","viewer"].includes(access?.accessRole);
+  }
+  return Boolean(getProjectAccess(db,actorId,projectId)?.access_role);
+ },
+ authorizeProjectApproval:async({actorId,projectId})=>{
+  if(cloudProjectsPostgresEnabled){
+   if(!cloudProjectRepository)return false;
+   const access=await cloudProjectRepository.getAccess({ownerId:actorId,projectId});
+   return ["owner","editor","reviewer"].includes(access?.accessRole);
+  }
+  return ["owner","editor","reviewer"].includes(getProjectAccess(db,actorId,projectId)?.access_role||"");
  },
  audit:async(ownerId,eventType,subjectType,subjectId,details,projectId)=>{
   if(cloudProjectsPostgresEnabled&&cloudProjectRepository&&projectId){
@@ -850,7 +889,10 @@ export function createAppServer() {
         const cloudProjectsHealth=cloudProjectRepository
           ?await cloudProjectRepository.checkReadiness().catch(error=>({backend:"supabase-postgres",configured:true,ready:false,durableAcrossDeploys:false,errorCode:error.code||"CLOUD_PROJECT_DATABASE_UNAVAILABLE"}))
           :{backend:"sqlite",configured:false,ready:false,durableAcrossDeploys:false,blocker:cloudProjectsPostgresBlocker};
-        send(res,200,{status:"ok",neonStagingPersistence:neonStagingPersistenceReadiness,localAssetUploads:{enabled:localAssetUploadPolicy.allowed,code:localAssetUploadPolicy.code,message:localAssetUploadPolicy.message},staging:{d1WorkspaceEnabled:Boolean(String(process.env.D1_STAGING_WORKER_URL||"").trim()),localAuthEnabled:stagingLocalAuthPolicy.enabled},storage:"local-disk",database:"sqlite",persistence:{dataDirectory:DATA_DIR_PERSISTENCE,persistentVolumeRequired:REQUIRE_PERSISTENT_DATA_DIR},cloudProjects:cloudProjectsHealth,creativeArtifacts:creativeArtifactsHealth,media:{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe")},imageGateway:{enabled:process.env.IMAGE_GATEWAY_ENABLED==="true",configured:(()=>{const provider=String(process.env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();if(provider==="gemini")return Boolean(process.env.GEMINI_API_KEY&&process.env.GEMINI_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");if(provider==="fal")return Boolean(process.env.FAL_KEY&&process.env.FAL_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");try{const url=new URL(process.env.IMAGE_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.IMAGE_GATEWAY_MODEL&&(local||process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},textGateway:{enabled:process.env.AI_GATEWAY_ENABLED==="true",configured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},authMode:AUTH_MODE,authSession:{opaqueCookie:true,encryptedServerTokens:Boolean(supabaseSessionStore),configurationReady:AUTH_MODE!=="supabase"||Boolean(supabaseSessionStore)},googleDriveOAuth:{enabled:googleDriveOAuthEnabled,configured:Boolean(googleDriveOAuth),exportRecoveryConfigured:Boolean(googleDriveExportAttemptStore)},cloudMedia:buildCloudMediaHealth({enabled:Boolean(cloudTimelineApi),readiness:cloudTimelineReadiness,storageProvider:process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",uploadLimitBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,blockers:cloudMediaReadinessBlockers}),cloudMediaJobsApi:{enabled:cloudMediaJobsApiEnabled&&Boolean(cloudTimelineApi),blockers:cloudMediaJobsApiEnabled?[]:["CLOUD_MEDIA_JOBS_API_ENABLED"]},billing:{enabled:financialApiEnabled,refundsEnabled:financialApiEnabled&&process.env.FLW_REFUNDS_ENABLED==="true",provider:process.env.FLW_API_BASE_URL==="https://f4bexperience.flutterwave.com"?"live":"sandbox",providerKeyConfigured:Boolean(process.env.FLW_CLIENT_ID&&process.env.FLW_CLIENT_SECRET),webhookSecretConfigured:Boolean(process.env.FLW_SECRET_HASH),paddlePesapal:providerSubscriptionBillingReadiness},cloudVideoWorker:{enabled:process.env.CLOUD_WORKER_ENABLED==="true"&&process.env.CLOUD_VIDEO_WORKER_ENABLED==="true",remoteExecutionGates:process.env.VIDEO_GATEWAY_ENABLED==="true"&&process.env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",falAdapterConfigured:Boolean(process.env.FAL_VIDEO_MODEL&&process.env.FAL_KEY&&process.env.FAL_BILLING_KEY),lumaAdapterConfigured:process.env.LUMA_VIDEO_ENABLED==="true"&&process.env.LUMA_VIDEO_ALLOW_REMOTE==="true"&&Boolean(process.env.LUMA_AGENTS_API_KEY)&&Number.isFinite(Number(process.env.LUMA_USD_PER_CREDIT))&&Number(process.env.LUMA_USD_PER_CREDIT)>0&&Number(process.env.LUMA_USD_PER_CREDIT)<=1000,modelRouterEnabled:process.env.RUNWAY_MODEL_ROUTER_ENABLED==="true",modelRouterRemoteEnabled:process.env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",modelRouterConfigPresent:/^[a-z][a-z0-9_-]{0,63}$/.test(String(process.env.RUNWAY_VIDEO_ROUTER_CONFIG||"")),providerCredentialConfigured:Boolean(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET),outputHostAllowlistConfigured:(()=>{const hosts=String(process.env.CLOUD_VIDEO_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));})(),supabaseCredentialsConfigured:Boolean(process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY),directRunwayModelsRequested:Boolean(String(process.env.RUNWAY_VIDEO_MODELS||"").trim()),runtimeMode:embeddedCloudWorkerSupervisor?"embedded-api-process":"separate-process",inProcessSupervisorActive:Boolean(embeddedCloudWorkerSupervisor)},version:"0.1.0"},cors);return;
+        const cloudWorkflowsHealth=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.checkReadiness().catch(error=>({backend:"supabase-postgres",configured:true,ready:false,durableAcrossDeploys:false,errorCode:error.code||"CLOUD_WORKFLOW_DATABASE_UNAVAILABLE"}))
+          :{backend:"sqlite",configured:false,ready:false,durableAcrossDeploys:false,blocker:cloudWorkflowPostgresBlocker};
+        send(res,200,{status:"ok",neonStagingPersistence:neonStagingPersistenceReadiness,localAssetUploads:{enabled:localAssetUploadPolicy.allowed,code:localAssetUploadPolicy.code,message:localAssetUploadPolicy.message},staging:{d1WorkspaceEnabled:Boolean(String(process.env.D1_STAGING_WORKER_URL||"").trim()),localAuthEnabled:stagingLocalAuthPolicy.enabled},storage:"local-disk",database:"sqlite",persistence:{dataDirectory:DATA_DIR_PERSISTENCE,persistentVolumeRequired:REQUIRE_PERSISTENT_DATA_DIR},cloudProjects:cloudProjectsHealth,cloudWorkflowDefinitions:{...cloudWorkflowsHealth,enabled:cloudWorkflowsPostgresEnabled},creativeArtifacts:creativeArtifactsHealth,media:{ffmpeg:executableAvailable("ffmpeg"),ffprobe:executableAvailable("ffprobe")},imageGateway:{enabled:process.env.IMAGE_GATEWAY_ENABLED==="true",configured:(()=>{const provider=String(process.env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();if(provider==="gemini")return Boolean(process.env.GEMINI_API_KEY&&process.env.GEMINI_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");if(provider==="fal")return Boolean(process.env.FAL_KEY&&process.env.FAL_IMAGE_MODEL&&process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true");try{const url=new URL(process.env.IMAGE_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.IMAGE_GATEWAY_MODEL&&(local||process.env.IMAGE_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},textGateway:{enabled:process.env.AI_GATEWAY_ENABLED==="true",configured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()},authMode:AUTH_MODE,authSession:{opaqueCookie:true,encryptedServerTokens:Boolean(supabaseSessionStore),configurationReady:AUTH_MODE!=="supabase"||Boolean(supabaseSessionStore)},googleDriveOAuth:{enabled:googleDriveOAuthEnabled,configured:Boolean(googleDriveOAuth),exportRecoveryConfigured:Boolean(googleDriveExportAttemptStore)},cloudMedia:buildCloudMediaHealth({enabled:Boolean(cloudTimelineApi),readiness:cloudTimelineReadiness,storageProvider:process.env.CLOUD_MEDIA_STORAGE_PROVIDER||"supabase",uploadLimitBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,blockers:cloudMediaReadinessBlockers}),cloudMediaJobsApi:{enabled:cloudMediaJobsApiEnabled&&Boolean(cloudTimelineApi),blockers:cloudMediaJobsApiEnabled?[]:["CLOUD_MEDIA_JOBS_API_ENABLED"]},billing:{enabled:financialApiEnabled,refundsEnabled:financialApiEnabled&&process.env.FLW_REFUNDS_ENABLED==="true",provider:process.env.FLW_API_BASE_URL==="https://f4bexperience.flutterwave.com"?"live":"sandbox",providerKeyConfigured:Boolean(process.env.FLW_CLIENT_ID&&process.env.FLW_CLIENT_SECRET),webhookSecretConfigured:Boolean(process.env.FLW_SECRET_HASH),paddlePesapal:providerSubscriptionBillingReadiness},cloudVideoWorker:{enabled:process.env.CLOUD_WORKER_ENABLED==="true"&&process.env.CLOUD_VIDEO_WORKER_ENABLED==="true",remoteExecutionGates:process.env.VIDEO_GATEWAY_ENABLED==="true"&&process.env.VIDEO_GATEWAY_ALLOW_REMOTE==="true",falAdapterConfigured:Boolean(process.env.FAL_VIDEO_MODEL&&process.env.FAL_KEY&&process.env.FAL_BILLING_KEY),lumaAdapterConfigured:process.env.LUMA_VIDEO_ENABLED==="true"&&process.env.LUMA_VIDEO_ALLOW_REMOTE==="true"&&Boolean(process.env.LUMA_AGENTS_API_KEY)&&Number.isFinite(Number(process.env.LUMA_USD_PER_CREDIT))&&Number(process.env.LUMA_USD_PER_CREDIT)>0&&Number(process.env.LUMA_USD_PER_CREDIT)<=1000,modelRouterEnabled:process.env.RUNWAY_MODEL_ROUTER_ENABLED==="true",modelRouterRemoteEnabled:process.env.RUNWAY_VIDEO_ALLOW_REMOTE==="true",modelRouterConfigPresent:/^[a-z][a-z0-9_-]{0,63}$/.test(String(process.env.RUNWAY_VIDEO_ROUTER_CONFIG||"")),providerCredentialConfigured:Boolean(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET),outputHostAllowlistConfigured:(()=>{const hosts=String(process.env.CLOUD_VIDEO_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));})(),supabaseCredentialsConfigured:Boolean(process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY),directRunwayModelsRequested:Boolean(String(process.env.RUNWAY_VIDEO_MODELS||"").trim()),runtimeMode:embeddedCloudWorkerSupervisor?"embedded-api-process":"separate-process",inProcessSupervisorActive:Boolean(embeddedCloudWorkerSupervisor)},version:"0.1.0"},cors);return;
       }
       if(path==="/api/auth/recover"&&req.method==="POST"){
         if(AUTH_MODE!=="supabase"){fail(res,501,"PASSWORD_RECOVERY_UNAVAILABLE","Password recovery is available only when Supabase authentication is configured.");return;}const publicAppUrl=String(process.env.PUBLIC_APP_URL||"").trim();if(!publicAppUrl){fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","Password recovery needs PUBLIC_APP_URL and an exact matching Supabase Auth redirect URL.");return;}let redirect;try{redirect=new URL(publicAppUrl);}catch{fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","PUBLIC_APP_URL is not a valid absolute URL.");return;}const localRedirect=process.env.NODE_ENV!=="production"&&["localhost","127.0.0.1","::1"].includes(redirect.hostname);if((redirect.protocol!=="https:"&&!localRedirect)||redirect.username||redirect.password||redirect.search||redirect.hash||redirect.pathname!=="/"){fail(res,503,"PASSWORD_RECOVERY_NOT_CONFIGURED","PUBLIC_APP_URL must be an HTTPS site origin ending in /, without credentials, query parameters or fragments.");return;}const body=await readJson(req);await requestSupabasePasswordRecovery({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,email:String(body.email||""),redirectTo:redirect.origin+"/"});send(res,200,{ok:true,message:"If an account exists for that address, a password recovery email has been sent."},cors);return;
@@ -2107,6 +2149,12 @@ export function createAppServer() {
       }
 
       if(path==="/api/workflows"&&req.method==="GET"){
+        if(cloudWorkflowRepository){
+          const projects=await cloudProjectRepository.list({ownerId:user.id,limit:100});
+          const rows=await cloudWorkflowRepository.list({actorId:user.id,projectIds:projects.map(project=>project.id)});
+          send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,
+            graph:x.graph,graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at,backend:"supabase-postgres"}))},cors);return;
+        }
         const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
         send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
       }
@@ -2115,8 +2163,13 @@ export function createAppServer() {
         if(!graph||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
         const validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
-        if(body.projectId&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
+        if(body.projectId&&!cloudWorkflowRepository&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
         const id=randomUUID(),projectId=body.projectId||null,persistedGraph={...graph,id,projectId:projectId||""},graphJson=json(persistedGraph),graphHash=hash(graphJson);
+        if(cloudWorkflowRepository){
+          const saved=await cloudWorkflowRepository.create({actorId:user.id,workflowId:id,ownerId:user.id,projectId,name,graph:persistedGraph,graphHash});
+          send(res,201,{workflow:{id:saved.id,projectId:saved.project_id,name:saved.name,revision:saved.revision,
+            graphHash:saved.graph_hash,graph:saved.graph,createdAt:saved.created_at,updatedAt:saved.updated_at,backend:"supabase-postgres"}},cors);return;
+        }
         db.prepare("INSERT INTO workflows(id,owner_id,project_id,name,graph_json,graph_hash) VALUES(?,?,?,?,?,?)").run(id,user.id,projectId,name,graphJson,graphHash);
         audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
       }
@@ -2184,10 +2237,20 @@ export function createAppServer() {
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-          .get(workflowRunMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+            .get(workflowRunMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
-        if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
+        if(cloudWorkflowRepository){
+          const access=workflow.project_id?await cloudProjectRepository.getAccess({ownerId:user.id,projectId:workflow.project_id}):{accessRole:workflow.owner_id===user.id?"owner":null};
+          if(!["owner","editor"].includes(access?.accessRole||"")){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
+        }else if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){
+          fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;
+        }
+        if(cloudWorkflowRepository&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED!=="true"){
+          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","This workflow definition is stored durably in Supabase, but execution remains disabled until Neon worker, executor and billing integration pass staging acceptance.");return;
+        }
         const graph=parseJson(workflow.graph_json),validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
         const body=await readJson(req),target=body.target||{kind:"all"},plan=planWorkflowTarget(graph,target);
@@ -2201,6 +2264,20 @@ export function createAppServer() {
         const runId=randomUUID(),jobId=randomUUID();
         const snapshot={...graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
         const snapshotJson=json(snapshot),snapshotHash=hash(snapshotJson);
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          if(!cloudWorkflowRepository){fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition repository. No SQLite definition was dispatched.");return;}
+          const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+          if(!durable){fail(res,503,"NEON_WORKFLOW_DISPATCH_UNAVAILABLE","The durable workflow application boundary is not configured. No workflow was queued.");return;}
+          const executionOrder=new Set(plan.executionOrder);
+          const checkpointOrder=[...plan.executionOrder,...plan.includedNodeIds.filter(nodeId=>!executionOrder.has(nodeId))];
+          const initialNodes=checkpointOrder.map(nodeId=>{
+            const node=graph.nodes.find(item=>item.id===nodeId),reused=plan.reusedNodeIds.includes(nodeId);
+            return {nodeId,status:reused?"skipped":"pending",...(reused?{output:{lockedOutputIds:node?.lockedOutputIds||[]}}:{})};
+          });
+          const result=await durable.create({runId,workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id,
+            revision:workflow.revision,snapshotHash,snapshot,nodes:initialNodes});
+          send(res,result.status,result.body,cors);return;
+        }
         db.prepare("INSERT INTO workflow_runs(id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id) VALUES(?,?,?,?,?,?,?,'queued',?)")
           .run(runId,workflow.id,user.id,workflow.project_id,workflow.revision,snapshotHash,snapshotJson,jobId);
         for(const nodeId of plan.includedNodeIds){
@@ -2216,17 +2293,50 @@ export function createAppServer() {
       }
       const workflowRunsMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/runs$/i);
       if(workflowRunsMatch&&req.method==="GET"){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-          .get(workflowRunsMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunsMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+            .get(workflowRunsMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         const runs=db.prepare("SELECT id,workflow_id,workflow_revision,snapshot_hash,status,job_id,error_json,created_at,updated_at,completed_at FROM workflow_runs WHERE workflow_id=? ORDER BY created_at DESC LIMIT 50").all(workflow.id);
-        send(res,200,{runs:runs.map(run=>({...run,error:parseJson(run.error_json,null)}))},cors);return;
+        let responseRuns=runs.map(run=>({...run,error:parseJson(run.error_json,null)}));
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&workflow.project_id){
+          const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+          if(!durable){fail(res,503,"NEON_WORKFLOW_LIST_UNAVAILABLE","Durable workflow history is enabled but its application boundary is unavailable.");return;}
+          const result=await durable.list({workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id});
+          if(result.status!==200){send(res,result.status,result.body,cors);return;}
+          const durableRuns=result.body.runs.map(run=>({id:run.id,workflow_id:run.workflowId,workflow_revision:run.revision,
+            snapshot_hash:run.snapshotHash,status:run.status,job_id:run.jobId,error:run.error,
+            created_at:run.createdAt,updated_at:run.updatedAt,completed_at:run.completedAt,backend:"neon-postgres"}));
+          const seen=new Set(durableRuns.map(run=>run.id));
+          responseRuns=[...durableRuns,...responseRuns.filter(run=>!seen.has(run.id))].slice(0,50);
+        }
+        send(res,200,{runs:responseRuns},cors);return;
       }
       const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve))?$/i);
       if(workflowRunDetail){
         const run=db.prepare("SELECT * FROM workflow_runs WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
           .get(workflowRunDetail[1],user.id,user.id,user.id);
-        if(!run){fail(res,404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");return;}
+        if(!run){
+          if(req.method==="GET"&&!workflowRunDetail[2]&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+            const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
+            if(durable){
+              const result=await durable.get({runId:workflowRunDetail[1],actorId:user.id});
+              if(result.status===200){
+                const execution=result.body,record=execution.run,snapshot=record.snapshot||{};
+                send(res,200,{run:{id:record.id,workflowId:record.workflowId,revision:record.revision,status:record.status,
+                  snapshotHash:record.snapshotHash,target:snapshot.runPlan?.target||{kind:"all"},
+                  executionOrder:snapshot.runPlan?.executionOrder||[],error:record.error||null,
+                  createdAt:record.createdAt,updatedAt:record.updatedAt,completedAt:record.completedAt},
+                  nodes:execution.nodes.map(node=>({node_id:node.nodeId,node_index:node.nodeIndex,status:node.status,
+                    attempt:node.attempt,input:node.input||{},output:node.output??null,error:node.error??null,
+                    started_at:node.startedAt,completed_at:node.completedAt}))},cors);return;
+              }
+              if(result.status!==404){send(res,result.status,result.body,cors);return;}
+            }
+          }
+          fail(res,404,"WORKFLOW_RUN_NOT_FOUND","Workflow run not found.");return;
+        }
         const access=run.project_id?getProjectAccess(db,user.id,run.project_id):{access_role:run.owner_id===user.id?"owner":null};
         if(req.method==="GET"&&!workflowRunDetail[2]){
           const nodes=db.prepare("SELECT node_id,status,attempt,input_json,output_json,error_json,started_at,completed_at FROM workflow_node_runs WHERE run_id=? ORDER BY rowid").all(run.id);
@@ -2235,6 +2345,27 @@ export function createAppServer() {
         }
         if(req.method==="POST"&&workflowRunDetail[2]==="approve"){
           if(!["owner","editor","reviewer"].includes(access?.access_role||"")){fail(res,403,"REVIEWER_REQUIRED","Reviewer permission is required to approve this step.");return;}
+          const durableApplication=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?neonStagingApprovalRuntime.dispatch?.workflowExecutions:null;
+          const durableRepository=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?neonStagingApprovalRuntime.runtime?.workflowExecutions:null;
+          if(durableApplication&&durableRepository){
+            let durableExecution=null;
+            try{durableExecution=await durableRepository.get({runId:run.id,ownerId:run.owner_id});}
+            catch{fail(res,503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");return;}
+            if(durableExecution){
+              const waitingNode=durableExecution.nodes.find(node=>node.status==="awaiting_approval");
+              if(!waitingNode){fail(res,409,"APPROVAL_NODE_NOT_FOUND","The durable workflow has no pending approval checkpoint.");return;}
+              const graph=durableExecution.run.snapshot||{};
+              const node=graph.nodes?.find(item=>item.id===waitingNode.nodeId);
+              if(node?.kind==="video.generate"){
+                fail(res,503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");return;
+              }
+              const approvalBody=await readJson(req,32*1024);
+              const approvalKey=String(req.headers["idempotency-key"]||approvalBody.idempotencyKey||hash("workflow-approval:"+run.id+":"+waitingNode.nodeId+":"+user.id));
+              const result=await durableApplication.approve({runId:run.id,actorId:user.id,ownerId:run.owner_id,
+                projectId:run.project_id,nodeId:waitingNode.nodeId,approvalKey});
+              send(res,result.status,result.body,cors);return;
+            }
+          }
           if(run.status!=="awaiting_approval"){fail(res,409,"APPROVAL_NOT_PENDING","This workflow is not waiting for approval.");return;}
           const waiting=db.prepare("SELECT * FROM workflow_node_runs WHERE run_id=? AND status='awaiting_approval' ORDER BY rowid LIMIT 1").get(run.id);
           if(!waiting){fail(res,409,"APPROVAL_NODE_NOT_FOUND","No approval node is waiting.");return;}
@@ -2297,19 +2428,27 @@ export function createAppServer() {
       }
       const workflowMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)$/i);
       if(workflowMatch){
-        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))").get(workflowMatch[1],user.id,user.id,user.id);
+        const workflow=cloudWorkflowRepository
+          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowMatch[1]})
+          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))").get(workflowMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         if(req.method==="GET"){
-          send(res,200,{workflow:{id:workflow.id,projectId:workflow.project_id,name:workflow.name,revision:workflow.revision,graph:parseJson(workflow.graph_json),graphHash:workflow.graph_hash,createdAt:workflow.created_at,updatedAt:workflow.updated_at}},cors);return;
+          send(res,200,{workflow:{id:workflow.id,projectId:workflow.project_id,name:workflow.name,revision:workflow.revision,
+            graph:workflow.graph||parseJson(workflow.graph_json),graphHash:workflow.graph_hash,createdAt:workflow.created_at,
+            updatedAt:workflow.updated_at,...(cloudWorkflowRepository?{backend:"supabase-postgres"}:{})}},cors);return;
         }
         if(req.method==="PUT"){
-          if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){fail(res,403,"EDITOR_REQUIRED","Editor access is required to change this workflow.");return;}
+          if(!cloudWorkflowRepository&&(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id)){fail(res,403,"EDITOR_REQUIRED","Editor access is required to change this workflow.");return;}
           const body=await readJson(req);
           if(Number(body.revision)!==workflow.revision){fail(res,409,"REVISION_CONFLICT","Workflow changed since it was loaded. Refresh and retry.");return;}
           if(!body.graph||!Array.isArray(body.graph.nodes)||!Array.isArray(body.graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
           const validation=validateWorkflowGraph(body.graph);
           if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
           const graphJson=json(body.graph),graphHash=hash(graphJson),name=String(body.name||workflow.name).trim().slice(0,160);
+          if(cloudWorkflowRepository){
+            const updated=await cloudWorkflowRepository.update({actorId:user.id,workflowId:workflow.id,expectedRevision:workflow.revision,name,graph:body.graph});
+            send(res,200,{ok:true,revision:updated.revision,graphHash:updated.graph_hash,backend:"supabase-postgres"},cors);return;
+          }
           const changed=db.prepare("UPDATE workflows SET name=?,graph_json=?,graph_hash=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?")
             .run(name,graphJson,graphHash,now(),workflow.id,workflow.revision);
           if(changed.changes!==1){fail(res,409,"REVISION_CONFLICT","Workflow changed while saving. Refresh and retry.");return;}

@@ -9,6 +9,7 @@ import { createNeonBatch178Repositories } from "./neon-batch178-repositories.mjs
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
+import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -57,6 +58,7 @@ export async function createNeonStagingRuntime({
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
+    const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     if (typeof enableBatch178Persistence !== "boolean") throw new Error("Batch 178 persistence composition flag must be boolean.");
     const batch178Repositories = enableBatch178Persistence ? createNeonBatch178Repositories({ pool }) : null;
     const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
@@ -89,13 +91,14 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
-        batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null)
+        batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
+        workflowExecutions.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -115,6 +118,18 @@ export async function createNeonStagingRuntime({
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
         batch178Persistence: batch178Status || { configured: false, ready: false },
+        workflowExecution: Object.freeze({
+          backend: "neon-postgres",
+          storageReady: workflowExecutionStatus.ready === true,
+          runtimeReady: false,
+          dispatchReady: false,
+          roleKind: workflowExecutionStatus.roleKind,
+          blocker: workflowExecutionStatus.ready === true ? "SQLITE_EXECUTOR_NOT_PORTED" : workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY",
+          blockers: Object.freeze(workflowExecutionStatus.ready === true
+            ? [...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]), "SQLITE_EXECUTOR_NOT_PORTED","SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","NEON_WORKFLOW_WORKER_NOT_COMPOSED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED"]
+            : [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]),
+          repository: workflowExecutionStatus
+        }),
         storage: storageStatus,
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
@@ -132,6 +147,7 @@ export async function createNeonStagingRuntime({
       submissions,
       financials,
       videoEnqueue,
+      workflowExecutions,
       videoApprovals,
       batch178Repositories,
       customerCredits: financials,
