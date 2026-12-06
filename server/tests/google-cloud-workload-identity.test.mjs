@@ -92,3 +92,16 @@ test("rejects invalid service account, GCS prefix, and IAM signature responses",
  });
  await assert.rejects(()=>identity.resolveGcsOutputUrl({uri:outputPrefix+"out.mp4",projectId:"p",location:"us-central1",model:"veo-3.1-generate-001"}),{code:"GOOGLE_CLOUD_GCS_SIGNATURE_INVALID"});
 });
+
+
+test("refuses a signing request that changes the configured project, region or model",async()=>{
+ const identity=createGoogleCloudWorkloadIdentity({
+  outputStorageUri:outputPrefix,
+  expectedProjectId:"executive-visuals-staging",expectedLocation:"us-central1",expectedModel:"veo-3.1-generate-001",
+  serviceAccountEmail:"veo-worker@executive-visuals.iam.gserviceaccount.com",
+  fetchImpl:async()=>{throw new Error("scope mismatch must fail before signing");}
+ });
+ await assert.rejects(()=>identity.resolveGcsOutputUrl({
+  uri:outputPrefix+"out.mp4",projectId:"different-project",location:"us-central1",model:"veo-3.1-generate-001"
+ }),{code:"GOOGLE_CLOUD_GCS_SCOPE_MISMATCH"});
+});
