@@ -151,7 +151,15 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async get({ownerId,projectId,artifactId}={}){const r=await pool.query("SELECT * FROM executive_visuals.vector_design_artifacts WHERE owner_id=$1 AND project_id=$2 AND id=$3",[ownerId,projectId,artifactId]);return vectorRow(r.rows[0]);}
  });
  return Object.freeze({audio,localization,vectors,async checkReadiness(){
-  const r=await pool.query("SELECT to_regclass('executive_visuals.provider_audio_submissions') IS NOT NULL AS audio,to_regclass('executive_visuals.localization_locales') IS NOT NULL AS localization,to_regclass('executive_visuals.vector_design_artifacts') IS NOT NULL AS vectors");
-  const row=r.rows[0]||{};return {backend:"neon-postgres",branch:"executive-visuals-staging",ready:row.audio===true&&row.localization===true&&row.vectors===true,checks:row};
+  const r=await pool.query(`SELECT
+   to_regclass('executive_visuals.provider_audio_submissions') IS NOT NULL AS audio,
+   to_regclass('executive_visuals.localization_locales') IS NOT NULL AS localization,
+   to_regclass('executive_visuals.vector_design_artifacts') IS NOT NULL AS vectors,
+   EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals' AND table_name='provider_audio_submissions' AND column_name='provider_cost_ceiling_usd') AS audio_cost_ceiling,
+   EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals' AND table_name='provider_audio_submissions' AND column_name='commercial_policy_snapshot') AS audio_policy_snapshot`);
+  const row=r.rows[0]||{};return {backend:"neon-postgres",branch:"executive-visuals-staging",
+   ready:row.audio===true&&row.localization===true&&row.vectors===true,
+   audioGovernanceReady:row.audio===true&&row.audio_cost_ceiling===true&&row.audio_policy_snapshot===true,checks:row};
+ }
  }});
 }
