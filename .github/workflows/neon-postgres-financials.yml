@@ -5,6 +5,8 @@ on:
       - feat/neon-postgres-worker-20261119
     paths:
       - "database/neon/migrations/**"
+      - "server/migrations/postgres/**"
+      - "scripts/verify-core-postgres-schema-live.sql"
       - "server/neon-postgres-video-financials.mjs"
       - "server/neon-postgres-video-enqueue.mjs"
       - "server/neon-postgres-video-approvals.mjs"
@@ -61,6 +63,8 @@ on:
   pull_request:
     paths:
       - "database/neon/migrations/**"
+      - "server/migrations/postgres/**"
+      - "scripts/verify-core-postgres-schema-live.sql"
       - "server/neon-postgres-video-financials.mjs"
       - "server/neon-postgres-video-enqueue.mjs"
       - "server/neon-postgres-video-approvals.mjs"
@@ -181,3 +185,11 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-enqueue-postgres.sql
       - name: Verify multi-shot approval bridge schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-bridge-postgres.sql
+      - name: Apply isolated core application PostgreSQL schema
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
+      - name: Verify core schema constraints and identity columns
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
+      - name: Verify core schema migration is idempotent
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
