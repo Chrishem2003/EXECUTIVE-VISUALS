@@ -45,3 +45,30 @@ export function normalizeSeedanceFlashReferenceSelection({
     referenceAudioAssetIds: Object.freeze(audio)
   });
 }
+
+/** Client-side Seedance reference preflight; server authorization and probes remain authoritative. */
+export function normalizeSeedanceReferenceSelection({
+  model = "seedance2_5", operation = "generate", sourceVideoAssetId = "", startFrameAssetId = "",
+  referenceImageAssetIds = [], referenceVideoAssetIds = [], referenceAudioAssetIds = []
+} = {}) {
+  const profile = model === "seedance2_5" ? { images: 30, videos: 10, audio: 10 }
+    : model === "seedance2_5_flash" ? { images: 10, videos: 5, audio: 5 } : null;
+  if (!profile) throw new Error("Select a supported Seedance model before attaching references.");
+  const sourceVideo = typeof sourceVideoAssetId === "string" ? sourceVideoAssetId.trim() : "";
+  const startFrame = typeof startFrameAssetId === "string" ? startFrameAssetId.trim() : "";
+  if (operation === "video-to-video" && !sourceVideo) throw new Error("Choose a private source video before attaching video-edit references.");
+  const imageLimit = profile.images - (startFrame ? 1 : 0);
+  const videoLimit = profile.videos - (operation === "video-to-video" ? 1 : 0);
+  const images = normalizeAssetIds(referenceImageAssetIds, "Seedance reference images", imageLimit);
+  const videos = normalizeAssetIds(referenceVideoAssetIds, "Seedance reference videos", videoLimit);
+  const audio = normalizeAssetIds(referenceAudioAssetIds, "Seedance reference audio", profile.audio);
+  if (startFrame && videos.length) throw new Error("Video references cannot be combined with a first-frame image-to-video input.");
+  if (operation === "image-to-video" && videos.length) throw new Error("Seedance image-to-video reference mode does not accept reference videos.");
+  const all = [sourceVideo, startFrame, ...images, ...videos, ...audio].filter(Boolean);
+  if (new Set(all).size !== all.length) throw new Error("A private asset cannot be assigned to more than one Seedance source/reference role.");
+  return Object.freeze({
+    referenceImageAssetIds: Object.freeze(images),
+    referenceVideoAssetIds: Object.freeze(videos),
+    referenceAudioAssetIds: Object.freeze(audio)
+  });
+}
