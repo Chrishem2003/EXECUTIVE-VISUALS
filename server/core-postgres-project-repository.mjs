@@ -144,12 +144,22 @@ export function createCorePostgresProjectRepository(pool) {
       const description = typeof input.description === "string" ? input.description.slice(0, 4000) : "";
       const settingsJson = serializeJson(input.settings ?? {}, "project.settings");
       return withCorePostgresActorTransaction(pool, actorId, async client => {
-        const result = await client.query(
+        await client.query(
           `INSERT INTO executive_visuals_core.projects
              (id, owner_id, name, description, settings_json)
-           VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, owner_id, name, description, settings_json, revision, created_at, updated_at, archived_at`,
+           VALUES ($1, $2, $3, $4, $5)`,
           [id, actorId.trim(), name, description, settingsJson]
+        );
+        // Do not use INSERT ... RETURNING here: the SELECT policy delegates to
+        // project_can_read(), whose SECURITY DEFINER lookup must observe the
+        // inserted row after the INSERT command boundary. A separate SELECT
+        // preserves the same RLS contract without weakening tenant checks.
+        const result = await client.query(
+          `SELECT id, owner_id, name, description, settings_json, revision, created_at, updated_at, archived_at
+           FROM executive_visuals_core.projects
+           WHERE id = $1
+           LIMIT 1`,
+          [id]
         );
         if (!result.rows[0]) throw new CorePostgresPermissionError("Project creation was not permitted.");
         return mapProject(result.rows[0]);
