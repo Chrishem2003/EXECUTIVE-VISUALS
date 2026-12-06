@@ -110,8 +110,6 @@ export function applyApprovedSeasonOtioConformInMemory(
   }
 
   const importedRoot = object(input);
-  const importedMetadata = object(importedRoot?.metadata);
-  const importedIdentity = object(importedMetadata?.executive_visuals);
   const importedTrack = pictureTrack(input);
   const importedChildren = importedTrack.children as unknown[];
   const importedById = new Map<string, JsonObject>();
