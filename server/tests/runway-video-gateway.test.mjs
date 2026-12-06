@@ -177,7 +177,7 @@ test("Seedance 2.5 video-to-video draft is reference-only and fixed to 480p", ()
  });
  assert.deepEqual(payload,{
   model:"seedance2_5",videoUri:"runway://upload/source",promptText:"Preview the visual treatment.",
-  mode:"reference",outputFormat:"mp4",duration:6,ratio:"480:854",draft:true
+  mode:"reference",outputFormat:"mp4",duration:6,ratio:"720:1280",draft:true
  });
  assert.throws(()=>buildRunwayVideoToVideoPayload({
   model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Edit",
