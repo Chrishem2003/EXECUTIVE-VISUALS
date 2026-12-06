@@ -473,6 +473,13 @@ function createSupabaseBrowserSession(session){
  db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(session.user.id,session.user.email||session.user.id+"@supabase.invalid");
  return supabaseSessionStore.create({userId:session.user.id,accessToken:session.accessToken,refreshToken:session.refreshToken,expiresIn:session.expiresIn});
 }
+function authenticatedSupabaseAccessToken(req){
+ if(AUTH_MODE!=="supabase"||!supabaseSessionStore)return null;
+ const browserToken=cookieValue(req,"ev_supabase_session");
+ if(!browserToken)return null;
+ const stored=supabaseSessionStore.get(browserToken);
+ return typeof stored?.accessToken==="string"&&stored.accessToken.trim()?stored.accessToken:null;
+}
 async function authenticate(req,res) {
  if (AUTH_MODE === "supabase") {
   if(!supabaseSessionStore)throw Object.assign(new Error("Supabase browser sessions are not configured. Set SUPABASE_SESSION_ENCRYPTION_KEY."),{code:"SUPABASE_SESSION_ENCRYPTION_NOT_CONFIGURED",status:503});
@@ -867,6 +874,7 @@ export function createAppServer() {
         }
       }
       const user=await authenticate(req,res);
+      const supabaseAccessToken=user?authenticatedSupabaseAccessToken(req):null;
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
         if(!googleDriveOAuth||!googleDriveConnectionStore){fail(res,503,"GOOGLE_DRIVE_OAUTH_NOT_CONFIGURED","Google Drive connection is not enabled.");return;}
@@ -1837,7 +1845,7 @@ export function createAppServer() {
       }
       if(supabaseNeonWorkflowApi){
         const durableWorkflowResponse=await supabaseNeonWorkflowApi.handle({
-          method:req.method,path,user,searchParams:url.searchParams,headers:req.headers,
+          method:req.method,path,user,searchParams:url.searchParams,headers:req.headers,accessToken:supabaseAccessToken,
           readJson:()=>readJson(req,4*1024*1024)
         });
         if(durableWorkflowResponse){send(res,durableWorkflowResponse.status,durableWorkflowResponse.body,cors);return;}
