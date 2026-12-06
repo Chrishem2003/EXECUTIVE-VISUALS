@@ -125,11 +125,6 @@ jobs:
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0003-core-runtime-persistence.sql
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0003-core-runtime-persistence.sql
 
-      - name: Verify runtime migration and durable asset/workflow/run repositories
-        env:
-          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
-        run: npm run verify:core-postgres-runtime
-
       - name: Apply and replay fenced core worker lease migration
         shell: bash
         run: |
@@ -137,6 +132,11 @@ jobs:
           container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0004-core-worker-leases.sql
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0004-core-worker-leases.sql
+
+      - name: Verify runtime migration and durable asset/workflow/run repositories
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-runtime
 
       - name: Verify fenced worker queue, retries, cancellation and lease recovery
         env:
