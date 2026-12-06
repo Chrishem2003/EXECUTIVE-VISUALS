@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import {
+  CorePostgresPermissionError,
+  WorkspaceRevisionConflictError,
+  createCorePostgresProjectRepository,
+  withCorePostgresActorTransaction
+} from "../core-postgres-project-repository.mjs";
+
+test("actor transaction sets identity locally, commits and releases", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, values) { calls.push({ sql, values }); return { rows: [] }; },
+    release() { calls.push({ sql: "RELEASE" }); }
+  };
+  const pool = { async connect() { calls.push({ sql: "CONNECT" }); return client; } };
+  const result = await withCorePostgresActorTransaction(pool, "actor-123", async tx => {
+    calls.push({ sql: "WORK" });
+    assert.equal(tx, client);
+    return "ok";
+  });
+  assert.equal(result, "ok");
+  assert.deepEqual(calls.map(item => item.sql), [
+    "CONNECT", "BEGIN", "SELECT set_config('app.current_user_id', $1, true)", "WORK", "COMMIT", "RELEASE"
+  ]);
+  assert.deepEqual(calls[2].values, ["actor-123"]);
+});
+
+test("actor transaction rolls back and releases after operation failure", async () => {
+  const calls = [];
+  const client = {
+    async query(sql) { calls.push(sql); return { rows: [] }; },
+    release() { calls.push("RELEASE"); }
+  };
+  const pool = { async connect() { return client; } };
+  await assert.rejects(
+    withCorePostgresActorTransaction(pool, "actor-123", async () => { throw new Error("write failed"); }),
+    /write failed/
+  );
+  assert.deepEqual(calls, ["BEGIN", "SELECT set_config('app.current_user_id', $1, true)", "ROLLBACK", "RELEASE"]);
+});
+
+test("invalid actor identity is rejected before a connection is acquired", async () => {
+  let connected = false;
+  const pool = { async connect() { connected = true; throw new Error("unexpected connection"); } };
+  await assert.rejects(withCorePostgresActorTransaction(pool, "  ", async () => null), /actorId/);
+  assert.equal(connected, false);
+});
+
+const connectionString = process.env.CORE_POSTGRES_TEST_URL;
+test("project/workspace repository enforces RLS and survives a pool restart", { skip: !connectionString }, async () => {
+  const pool = new Pool({ connectionString, max: 1, ssl: false });
+  const repository = createCorePostgresProjectRepository(pool);
+  const projectId = "batch322-" + randomUUID();
+
+  try {
+    const created = await repository.createProject("rls-owner-a", {
+      id: projectId,
+      name: "Repository integration project",
+      description: "Disposable PostgreSQL 17 integration fixture",
+      settings: { source: "batch-322" }
+    });
+    assert.equal(created.id, projectId);
+    assert.equal(created.ownerId, "rls-owner-a");
+    assert.deepEqual(created.settings, { source: "batch-322" });
+
+    const ownerProjects = await repository.listProjects("rls-owner-a");
+    assert.ok(ownerProjects.some(project => project.id === projectId));
+    assert.equal(ownerProjects.some(project => project.id === "rls-project-b"), false);
+    assert.equal(await repository.getProject("rls-other-b", "rls-project-a"), null);
+    assert.equal(await repository.readWorkspaceDocument("rls-other-b", "rls-project-a"), null);
+
+    const first = await repository.saveWorkspaceDocument("rls-owner-a", "rls-project-a", { version: 2 }, 1);
+    assert.equal(first.revision, 2);
+    const second = await repository.saveWorkspaceDocument("rls-editor-a", "rls-project-a", { version: 3 }, 2);
+    assert.equal(second.revision, 3);
+    assert.deepEqual(second.document, { version: 3 });
+
+    await assert.rejects(
+      repository.saveWorkspaceDocument("rls-owner-a", "rls-project-a", { stale: true }, 2),
+      error => error instanceof WorkspaceRevisionConflictError
+    );
+    await assert.rejects(
+      repository.saveWorkspaceDocument("rls-viewer-a", "rls-project-a", { denied: true }, 3),
+      error => error instanceof CorePostgresPermissionError
+    );
+    await assert.rejects(
+      repository.saveWorkspaceDocument("rls-other-b", "rls-project-a", { crossTenant: true }, null),
+      error => error instanceof CorePostgresPermissionError
+    );
+
+    const leakedContext = await pool.query("SELECT current_setting('app.current_user_id', true) AS actor");
+    assert.equal(leakedContext.rows[0].actor, null);
+
+    await pool.end();
+    const restartedPool = new Pool({ connectionString, max: 1, ssl: false });
+    try {
+      const restartedRepository = createCorePostgresProjectRepository(restartedPool);
+      const persistedProject = await restartedRepository.getProject("rls-owner-a", projectId);
+      const persistedDocument = await restartedRepository.readWorkspaceDocument("rls-owner-a", "rls-project-a");
+      assert.equal(persistedProject?.id, projectId);
+      assert.equal(persistedDocument?.revision, 3);
+      assert.deepEqual(persistedDocument?.document, { version: 3 });
+    } finally {
+      await restartedPool.end();
+    }
+  } finally {
+    if (pool.ending !== true) await pool.end();
+  }
+});
