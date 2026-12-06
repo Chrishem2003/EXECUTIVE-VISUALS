@@ -33,6 +33,6 @@ test("runtime API refuses missing project, unauthenticated and malformed run req
  assert.equal(missing.status,404);
  const unauth=await api.handle({method:"GET",path:"/api/core-postgres/projects/p1/workflows",user:null,readJson:async()=>({})});
  assert.equal(unauth.status,401);
- const bad=await createCorePostgresRuntimeApi({repository:fakeRepository()}).handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({})});
+ const bad=await createCorePostgresRuntimeApi({repository:fakeRepository(),workflowExecutionEnabled:true}).handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({})});
  assert.equal(bad.status,400);
 });
