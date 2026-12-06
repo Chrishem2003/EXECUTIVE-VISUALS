@@ -140,6 +140,55 @@ test("video-to-video builds a documented Aleph2 request with ordered guidance ke
  });
 });
 
+test("Seedance 2.5 exposes verified video-to-video reference, extend and edit modes", () => {
+ const reference=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5",videoUri:"runway://upload/source",
+  prompt:"Preserve the product and camera movement; replace the setting.",
+  mode:"reference",durationSeconds:8,aspectRatio:"16:9",resolution:"1080p",audio:true
+ });
+ assert.deepEqual(reference,{
+  model:"seedance2_5",videoUri:"runway://upload/source",
+  promptText:"Preserve the product and camera movement; replace the setting.",
+  mode:"reference",outputFormat:"mp4",duration:8,ratio:"1920:1080",audio:true
+ });
+ const extend=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Continue the shot naturally.",
+  mode:"extend",duration:"auto"
+ });
+ assert.deepEqual(extend,{
+  model:"seedance2_5",videoUri:"runway://upload/source",promptText:"Continue the shot naturally.",
+  mode:"extend",outputFormat:"mp4",duration:"auto"
+ });
+ const edit=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Remove the sign from the background.",
+  mode:"edit",duration:"auto"
+ });
+ assert.deepEqual(edit,{
+  model:"seedance2_5",videoUri:"runway://upload/source",promptText:"Remove the sign from the background.",
+  mode:"edit",outputFormat:"mp4",duration:"auto"
+ });
+ assert.ok(listRunwayVideoModels().find(item=>item.id==="seedance2_5").inputModes.includes("video-to-video"));
+});
+
+test("Seedance 2.5 video-to-video draft is reference-only and fixed to 480p", () => {
+ const payload=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Preview the visual treatment.",
+  mode:"reference",durationSeconds:6,aspectRatio:"9:16",resolution:"480p",draft:true
+ });
+ assert.deepEqual(payload,{
+  model:"seedance2_5",videoUri:"runway://upload/source",promptText:"Preview the visual treatment.",
+  mode:"reference",outputFormat:"mp4",duration:6,ratio:"480:854",draft:true
+ });
+ assert.throws(()=>buildRunwayVideoToVideoPayload({
+  model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Edit",
+  mode:"extend",duration:"auto",draft:true
+ }),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({
+  model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Edit",
+  mode:"edit",duration:8
+ }),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+
 test("video-to-video fails closed on unverified models, unsafe inputs and unsupported output formats", () => {
  assert.throws(()=>buildRunwayVideoToVideoPayload({model:"kling_4",videoUri:"runway://upload/v",prompt:"Edit"}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_MODEL");
  assert.throws(()=>buildRunwayVideoToVideoPayload({videoUri:"https://127.0.0.1/private.mp4",prompt:"Edit"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
