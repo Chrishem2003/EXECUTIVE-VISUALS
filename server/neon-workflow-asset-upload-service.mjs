@@ -28,8 +28,8 @@ export function createNeonWorkflowAssetUploadService({
  if(!assets||typeof assets.reserveUpload!=="function"||typeof assets.completeUpload!=="function"||typeof assets.cancelUpload!=="function"||typeof assets.get!=="function"||typeof assets.list!=="function")
   throw new TypeError("Workflow asset upload service requires the durable Neon asset repository.");
  if(!storage||typeof storage.createSignedUploadUrl!=="function"||typeof storage.createSignedUrl!=="function"||
-   typeof storage.verifyObject!=="function"||typeof storage.remove!=="function")
-  throw new TypeError("Workflow asset upload service requires private object storage with signed upload, download, verification and removal operations.");
+   typeof storage.verifyObject!=="function")
+  throw new TypeError("Workflow asset upload service requires private object storage with signed upload, download and verification operations.");
  if(assertUploadReady!==null&&typeof assertUploadReady!=="function")throw new TypeError("Workflow asset upload readiness guard must be a function.");
  if(assertDownloadReady!==null&&typeof assertDownloadReady!=="function")throw new TypeError("Workflow asset download readiness guard must be a function.");
  if(typeof authorizeProjectWrite!=="function"||typeof authorizeProjectRead!=="function")
@@ -101,8 +101,10 @@ export function createNeonWorkflowAssetUploadService({
    requiredId(assetId,"Asset ID");
    const cancellation=await assets.cancelUpload({assetId,ownerId:actorId,projectId});
    if(!cancellation.cancelled)return Object.freeze({assetId,removed:false,state:cancellation.state});
-   await storage.remove(cancellation.objectPath);
-   return Object.freeze({assetId,removed:true,cleanupPending:true,state:"cancelled"});
+   // Cancellation only creates a durable cleanup intent. The lease-fenced
+   // worker owns object deletion and completion acknowledgement so API and
+   // worker processes can never race to delete the same object.
+   return Object.freeze({assetId,removed:false,cleanupPending:true,state:"cancelled"});
   }
  });
 }
