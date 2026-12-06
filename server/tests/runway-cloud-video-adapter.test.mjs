@@ -834,7 +834,7 @@ for (const mode of ["extend","edit"]) {
   assert.deepEqual(result,{taskId:id,status:"queued"});
   assert.deepEqual(submitted,{
    model:"seedance2_5",videoUri:"runway://ephemeral/seedance-source",
-   promptText:"Make the scene more cinematic",mode,duration:"auto"
+   promptText:"Make the scene more cinematic",mode,outputFormat:"mp4",duration:"auto"
   });
  });
 }
