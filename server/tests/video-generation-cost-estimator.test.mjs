@@ -83,6 +83,27 @@ test("shared preflight rejects unknown providers, models and unsupported Luma co
   );
 });
 
+test("shared cost estimator forwards Seedance video-reference counts to model-specific price guards",()=>{
+ const full=estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5",operation:"video-to-video",durationSeconds:8,
+  inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:9,inputType:"video",resolution:"720p"
+ });
+ assert.equal(full.model,"seedance2_5");
+ assert.throws(()=>estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5",operation:"video-to-video",durationSeconds:8,
+  inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:10,inputType:"video",resolution:"720p"
+ }),error=>error.code==="VIDEO_PRICE_UNSUPPORTED_OPTION");
+ const flash=estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",durationSeconds:8,
+  inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:4,inputType:"video",resolution:"720p"
+ });
+ assert.equal(flash.model,"seedance2_5_flash");
+ assert.throws(()=>estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",durationSeconds:8,
+  inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:5,inputType:"video",resolution:"720p"
+ }),error=>error.code==="VIDEO_PRICE_UNSUPPORTED_OPTION");
+});
+
 test("preflight estimates are immutable and never authorize provider execution", () => {
   const result = estimateVideoGenerationCost({
     provider: "luma", model: "ray-3.2", resolution: "540p", durationSeconds: 5
