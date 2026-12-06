@@ -360,8 +360,9 @@ const workflowAuthorizeProjectRead=supabaseProjectAccessRepository
 const workflowAuthorizeProjectApproval=supabaseProjectAccessRepository
  ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"approval"})
  :null;
+const neonWebRuntimeEnv={...process.env,NEON_WORKFLOW_WORKER_ENABLED:"false"};
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
- env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
+ env:neonWebRuntimeEnv,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
  authorizeProjectWrite:workflowAuthorizeProjectWrite,authorizeProjectRead:workflowAuthorizeProjectRead,
  authorizeProjectApproval:workflowAuthorizeProjectApproval,
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
