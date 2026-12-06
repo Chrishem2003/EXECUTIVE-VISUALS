@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, extname } from "node:path";
+import { join, relative, extname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const SKIP = new Set([".git", "node_modules", "dist", "coverage", "build", ".next", "data", "media"]);
 const SOURCE_EXTENSIONS = new Set([".mjs", ".cjs", ".js", ".ts", ".tsx", ".sql"]);
