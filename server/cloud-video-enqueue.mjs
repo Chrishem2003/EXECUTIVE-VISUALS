@@ -280,7 +280,7 @@ export function createCloudVideoEnqueue({
           }
         }
         if (runwayDirectVideoEditEnabled) {
-          if (["seedance2_5", "seedance2_5_flash"].includes(model) && (Math.min(verifiedSourceMetadata.width, verifiedSourceMetadata.height) < 480 || verifiedSourceMetadata.durationSeconds > 30)) {
+          if (["seedance2_5", "seedance2_5_flash"].includes(model) && (Math.min(verifiedSourceMetadata.width, verifiedSourceMetadata.height) < 480 || verifiedSourceMetadata.durationSeconds > 30 || model === "seedance2_5_flash" && verifiedSourceMetadata.durationSeconds < 2)) {
             const invalid = new Error("Seedance 2.5 source video must be no longer than 30 seconds and at least 480p.");
             invalid.code = "VIDEO_SOURCE_METADATA_INVALID";
             throw invalid;
