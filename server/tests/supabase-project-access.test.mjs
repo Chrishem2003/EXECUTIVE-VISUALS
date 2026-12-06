@@ -45,8 +45,9 @@ test("workspace context and asset references are resolved only after project rea
  assert.equal(media.objectPath,"projects/"+project+"/source.mp4");assert.equal(media.byteSize,42);
 });
 test("does not expose workspace documents or assets to non-members",async()=>{
- const f=fixture({role:"viewer"});
- f.repository.authorize=async()=>false;
+ const f=fixture({role:"not-a-project-role"});
+ assert.equal(await f.repository.getWorkspaceDocument({actorId:editor,projectId:project}),null);
+ assert.equal(await f.repository.getAsset({actorId:editor,projectId:project,assetId:asset}),null);
 });
 test("rejects malformed identifiers before issuing Supabase requests",async()=>{
  const f=fixture();
