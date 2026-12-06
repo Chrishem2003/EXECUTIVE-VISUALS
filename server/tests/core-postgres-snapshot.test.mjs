@@ -110,6 +110,51 @@ test("import requires explicit approval, isolated-staging label and exact host a
   }
 });
 
+test("import holds an exclusive empty-target gate inside one transaction", async () => {
+  const { root, source } = await fixture();
+  const calls = [];
+  const columns = {
+    users: [["id","text","text","NO","NO"],["email","text","text","NO","NO"]],
+    projects: [["id","text","text","NO","NO"],["owner_id","text","text","NO","NO"],["name","text","text","NO","NO"]],
+    project_members: [["project_id","text","text","NO","NO"],["member_id","text","text","NO","NO"],["role","text","text","NO","NO"]],
+    audit_events: [["id","bigint","int8","NO","YES"],["event_type","text","text","NO","NO"]],
+    assets: [["id","text","text","NO","NO"],["derivative_of","text","text","YES","NO"],["name","text","text","NO","NO"]]
+  };
+  const rows = Object.entries(columns).flatMap(([table, items]) => items.map(([column_name,data_type,udt_name,is_nullable,is_identity]) => ({
+    table_name:table,column_name,data_type,udt_name,is_nullable:is_nullable==="YES"?"YES":"NO",
+    column_default:null,is_identity:is_identity==="YES"?"YES":"NO"
+  })));
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.includes("FROM information_schema.columns")) return { rows };
+      if (sql.startsWith("SELECT count(*)")) return { rows:[{count:"1"}] };
+      return { rows:[] };
+    },
+    release() { calls.push("RELEASE"); }
+  };
+  const pool = { async connect() { return client; } };
+  try {
+    const output = join(root, "snapshot");
+    await exportCorePostgresSnapshot({ sourcePath: source, outputDirectory: output });
+    await assert.rejects(importCorePostgresSnapshot({
+      directory:output,pool,approval:true,targetLabel:"isolated-staging",
+      allowedHost:"localhost",connectionHost:"localhost",schemaName:"ev_import_gate"
+    }), /not empty/);
+    const begin = calls.indexOf("BEGIN");
+    const security = calls.indexOf("SET LOCAL row_security = off");
+    const metadata = calls.findIndex(sql => sql.includes("FROM information_schema.columns"));
+    const firstLock = calls.findIndex(sql => sql.startsWith("LOCK TABLE"));
+    const firstCount = calls.findIndex(sql => sql.startsWith("SELECT count(*)"));
+    assert.ok(begin >= 0 && begin < security && security < metadata);
+    assert.ok(metadata < firstLock && firstLock < firstCount);
+    assert.ok(calls.includes("ROLLBACK"));
+    assert.equal(calls.at(-1), "RELEASE");
+  } finally {
+    await rm(root, { recursive:true, force:true });
+  }
+});
+
 const transferConnectionString = process.env.CORE_POSTGRES_TRANSFER_TEST_URL;
 test("imports a verified snapshot transactionally into an empty disposable PostgreSQL schema and repairs identity sequences", { skip: !transferConnectionString }, async () => {
   const { root, source } = await fixture();
