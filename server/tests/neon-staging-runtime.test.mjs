@@ -8,10 +8,98 @@ const env = {
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
 
+test("composes private workflow asset upload, verification, registration and download lifecycle",async()=>{
+ const assetId="323e4567-e89b-42d3-a456-426614174000";
+ const actorId="123e4567-e89b-42d3-a456-426614174000";
+ const projectId="223e4567-e89b-42d3-a456-426614174000";
+ const calls=[];
+ const pool={async query(sql,values){
+  if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
+  if(sql.includes("reserve_workflow_asset_upload_v1")){calls.push(["reserve",values]);return{rows:[{asset_id:values[0],object_path:values[3],expires_at:"2026-12-03T22:00:00.000Z",replayed:false}]};}
+  if(sql.includes("complete_workflow_asset_upload_v1")){calls.push(["complete",values]);return{rows:[{asset_id:values[0],replayed:false}]};}
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  if(sql.includes("get_workflow_asset_v1"))return{rows:[{asset:{id:values[0],ownerId:values[1],projectId:values[2],objectPath:values[1]+"/"+values[2]+"/"+values[0]+"/clip.mp4",
+   mediaType:"video/mp4",byteSize:12,sha256:"a".repeat(64),state:"ready"}}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const storage={bucket:"executive-visuals-media",
+  async checkReadiness(){return{ready:true,storage:"private"};},
+  async createSignedUploadUrl(path,type,ttl){calls.push(["put-url",path,type,ttl]);return"https://private.example/"+path+"?sig=put";},
+  async createSignedUrl(path,ttl){calls.push(["get-url",path,ttl]);return"https://private.example/"+path+"?sig=get";},
+  async verifyObject(path,options){calls.push(["verify",path,options]);return{path};},
+  async remove(path){calls.push(["remove",path]);return true;}
+ };
+ const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_ASSET_CORS_VERIFIED:"true",NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED:"true"},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.assetUploadConfigured,true);
+ assert.equal(status.workflowExecution.assetUploadReady,true);
+ const intent=await runtime.workflowAssetUploads.beginUpload({actorId,projectId,originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12});
+ assert.equal(intent.method,"PUT");
+ assert.match(intent.uploadUrl,/^https:\/\/private/);
+ const completed=await runtime.workflowAssetUploads.completeUpload({actorId,projectId,assetId:intent.assetId,originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12,sha256:"a".repeat(64)});
+ assert.deepEqual(completed,{assetId:intent.assetId,replayed:false,state:"ready"});
+ const download=await runtime.workflowAssetUploads.getDownloadUrl({actorId,projectId,assetId:intent.assetId});
+ assert.match(download.downloadUrl,/^https:\/\/private/);
+ assert.ok(calls.some(x=>x[0]==="verify"));
+ await runtime.close();
+});
+
+test("does not report browser asset upload ready until the bucket CORS policy is operator-verified",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
+  async createSignedUploadUrl(){return"https://private.example/upload";},async createSignedUrl(){return"https://private.example/download";},
+  async verifyObject(){return{};},async remove(){return true;}};
+ const runtime=await createNeonStagingRuntime({env,pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.assetUploadConfigured,true);
+ assert.equal(status.workflowExecution.assetUploadReady,false);
+ assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED");
+ assert.equal(status.workflowExecution.assetDownloadReady,false);
+ await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12}),
+  error=>error.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY");
+ await assert.rejects(runtime.workflowAssetUploads.getDownloadUrl({actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",assetId:"323e4567-e89b-42d3-a456-426614174000"}),
+  error=>error.code==="WORKFLOW_ASSET_DOWNLOAD_NOT_READY");
+ await runtime.close();
+});
+
+test("keeps asset upload readiness blocked until hosted conditional PUT semantics are verified",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query: "+sql);
+ },async end(){}};
+ const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true};},
+  async createSignedUploadUrl(){return"https://private.example/upload";},async createSignedUrl(){return"https://private.example/download";},
+  async verifyObject(){return{};},async remove(){return true;}};
+ const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_ASSET_CORS_VERIFIED:"true"},pool,storage,workflowAuthorizeProjectWrite:async()=>true});
+ const status=await runtime.checkReadiness();
+ assert.equal(status.workflowExecution.assetUploadReady,false);
+ assert.equal(status.workflowExecution.assetUploadBlocker,"WORKFLOW_ASSET_CONDITIONAL_PUT_NOT_VERIFIED");
+ await assert.rejects(runtime.workflowAssetUploads.beginUpload({actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12}),
+  error=>error.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY");
+ await runtime.close();
+});
+
 test("composes durable workflow execution storage but never advertises dispatch before executor integration",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -36,7 +124,7 @@ test("composes durable workflow execution storage but never advertises dispatch 
 test("clears the SQLite workflow-definition blocker only when Supabase definition storage is explicitly enabled",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -53,7 +141,7 @@ test("clears the SQLite workflow-definition blocker only when Supabase definitio
 test("workflow runtime reports privilege drift separately from a missing migration",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:true,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -69,7 +157,7 @@ test("workflow runtime reports privilege drift separately from a missing migrati
 test("workflow execution readiness remains isolated from other Neon runtime readiness",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:false,nodes_ready:false,create_ready:false,read_ready:false,list_ready:false,resume_ready:false,run_state_ready:false,node_state_ready:false,api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -87,7 +175,7 @@ test("workflow execution readiness remains isolated from other Neon runtime read
 test("composes the workflow financial quote service from an explicit estimator and the shared credit policy",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,approval_resolver_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -103,7 +191,7 @@ test("composes the workflow financial quote service from an explicit estimator a
 test("composes provider-node quoting from a source-backed rate-card resolver",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,approval_resolver_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -174,7 +262,7 @@ test("composes Neon queue, submission and financial adapters without network act
   const pool = {
     async query(sql) {
       calls.push(sql);
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -210,7 +298,7 @@ test("composes Neon queue, submission and financial adapters without network act
 test("readiness includes private storage when an adapter is explicitly supplied", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -231,7 +319,7 @@ test("Neon runtime exposes the multi-shot approval bridge only with an explicit 
   const pool = {
     async query(sql) {
       if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -257,7 +345,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   let storageReady = false;
   const pool = {
     async query(sql) {
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -305,7 +393,7 @@ test("Neon approval dispatch readiness fails closed when the worker or private s
   const pool = {
     async query(sql) {
       if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -333,7 +421,7 @@ test("application dispatch can be ready without an embedded worker process", asy
   const pool = {
     async query(sql) {
       if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -359,7 +447,7 @@ test("application dispatch can be ready without an embedded worker process", asy
 test("dedicated worker can start without the web process approval bridge", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -427,7 +515,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  const workflowSettlementResolver=async()=>({actualCredits:0,providerEvidence:[]});
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_worker_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:false,api_create_allowed:false,api_legacy_create_allowed:false,worker_financial_finalize_allowed:true,worker_financial_context_allowed:true,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -466,7 +554,7 @@ test("composes the built-in fail-closed Neon node executor without a custom fact
 test("API dispatch readiness requires the explicit external worker release assertion",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,approval_resolver_ready:true,api_approval_resolver_allowed:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
-  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true,reserve_upload_ready:true,complete_upload_ready:true,cancel_upload_ready:true}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};

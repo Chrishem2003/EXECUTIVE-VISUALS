@@ -62,6 +62,27 @@ test("creates short-lived presigned GET URLs without exposing credentials in the
   await assert.rejects(() => storage.createSignedUrl(path, 10), /expiry/);
 });
 
+test("creates a short-lived content-type-bound presigned PUT URL",async()=>{
+ const storage=createNeonObjectStorage(config);
+ const url=new URL(await storage.createSignedUploadUrl(path,"video/mp4",300,{ownerId:owner,projectId:asset,assetId:asset,expectedSize:12}));
+ assert.equal(url.origin,config.endpoint);
+ assert.equal(url.pathname,"/executive-visuals-media/"+path);
+ assert.equal(url.searchParams.get("X-Amz-Algorithm"),"AWS4-HMAC-SHA256");
+ assert.equal(url.searchParams.get("X-Amz-Expires"),"300");
+ assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id");
+ assert.match(url.searchParams.get("X-Amz-Signature"),/^[a-f0-9]{64}$/);
+ assert.equal(url.searchParams.has("X-Amz-Credential"),true);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"application/x-msdownload"),/Unsupported/);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"video/mp4",29),/expiry/);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"video/mp4",901),/expiry/);
+});
+
+test("rejects signed upload metadata that is incomplete or outside the declared object identity",async()=>{
+ const storage=createNeonObjectStorage(config);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"video/mp4",300),/upload metadata/);
+ await assert.rejects(()=>storage.createSignedUploadUrl(path,"video/mp4",300,{ownerId:owner,projectId:asset,assetId:asset,expectedSize:0}),/upload metadata/);
+});
+
 test("streams media files and returns a stable SHA-256 receipt", async () => {
   const root = await mkdtemp(join(tmpdir(), "ev-neon-storage-"));
   const file = join(root, "master.mp4");
@@ -90,21 +111,46 @@ test("streams media files and returns a stable SHA-256 receipt", async () => {
 });
 
 test("verifies stored object size, media type and SHA-256 by streaming bytes", async () => {
-  const bytes = Buffer.from("completed-private-video");
+  const bytes = Buffer.from("0000ftypisomcompleted-private-video");
   const digest = createHash("sha256").update(bytes).digest("hex");
   const storage = createNeonObjectStorage({
     ...config,
     fetchImpl: async () => ({
-      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4" }),
+      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4", "x-amz-meta-owner-id":owner, "x-amz-meta-project-id":asset, "x-amz-meta-asset-id":asset, "x-amz-meta-expected-size":String(bytes.length) }),
       body: (async function* () { yield bytes.subarray(0, 5); yield bytes.subarray(5); })()
     })
   });
   const receipt = await storage.verifyObject(path, {
-    expectedSize: bytes.length, expectedSha256: digest, contentType: "video/mp4"
+    expectedSize: bytes.length, expectedSha256: digest, contentType: "video/mp4",
+    expectedMetadata:{ownerId:owner,projectId:asset,assetId:asset,expectedSize:bytes.length}
   });
   assert.deepEqual(receipt, {
     bucket: "executive-visuals-media", path, size: bytes.length, sha256: digest, contentType: "video/mp4"
   });
+});
+
+test("rejects stored objects whose signed tenant metadata does not match the upload intent",async()=>{
+ const bytes=Buffer.from("0000ftypisommetadata-bound-video");
+ const storage=createNeonObjectStorage({...config,fetchImpl:async()=>({
+  ...response(200,{"content-length":String(bytes.length),"content-type":"video/mp4",
+   "x-amz-meta-owner-id":owner,"x-amz-meta-project-id":asset,"x-amz-meta-asset-id":asset,"x-amz-meta-expected-size":"99"}),
+  body:(async function*(){yield bytes;})()
+ })});
+ await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length,
+  expectedSha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4",
+  expectedMetadata:{ownerId:owner,projectId:asset,assetId:asset,expectedSize:bytes.length}}),
+  error=>error.code==="NEON_OBJECT_METADATA_MISMATCH");
+});
+
+test("rejects stored bytes whose file signature contradicts the declared media type",async()=>{
+ const bytes=Buffer.from("not-a-real-video");
+ const storage=createNeonObjectStorage({...config,fetchImpl:async()=>({
+  ...response(200,{"content-length":String(bytes.length),"content-type":"video/mp4"}),
+  body:(async function*(){yield bytes;})()
+ })});
+ await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length,
+  expectedSha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4"}),
+  error=>error.code==="NEON_OBJECT_CONTENT_SIGNATURE_MISMATCH");
 });
 
 test("rejects objects with mismatched size, type or checksum", async () => {
