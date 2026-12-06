@@ -32,7 +32,7 @@ export function estimateRunwayVideoCredits(options={}) {
   }
   const allowed=new Set([
     "model","durationSeconds","resolution","audio","inputVideoSeconds","referenceVideoSeconds",
-    "referenceImageCount","referenceAudioCount","hasStartFrame","outputFrames","sourceWidth",
+    "referenceImageCount","referenceAudioCount","referenceVideoCount","hasStartFrame","outputFrames","sourceWidth",
     "sourceHeight","sourceDynamicRange","outputWidth","outputHeight","outputFormat","targetFramerate","inputType","durationAuto","pricingDate"
   ]);
   const unknown=Object.keys(options).filter(key=>!allowed.has(key));
@@ -41,7 +41,7 @@ export function estimateRunwayVideoCredits(options={}) {
   }
   const {
     model,durationSeconds,resolution:outputResolution,audio:hasAudio,
-    inputVideoSeconds:requestedInputVideoSeconds,referenceVideoSeconds=0,referenceImageCount=0,referenceAudioCount=0,
+    inputVideoSeconds:requestedInputVideoSeconds,referenceVideoSeconds=0,referenceImageCount=0,referenceAudioCount=0,referenceVideoCount=0,
     hasStartFrame=false,outputFrames,sourceWidth,sourceHeight,sourceDynamicRange,outputWidth,outputHeight,outputFormat:requestedOutputFormat,targetFramerate,inputType="text",durationAuto=false,pricingDate
   }=options;
   const outputFormat=requestedOutputFormat??(model==="ruby"?"hdr10":"mp4");
@@ -68,14 +68,18 @@ export function estimateRunwayVideoCredits(options={}) {
   }
   const imageCount=count(referenceImageCount,"referenceImageCount");
   const audioCount=count(referenceAudioCount,"referenceAudioCount");
+  const videoCount=count(referenceVideoCount,"referenceVideoCount");
+  if(videoCount>0&&!["seedance2_5","seedance2_5_flash"].includes(model))throw fail("Reference-video count validation is supported only for verified Seedance profiles.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(typeof hasStartFrame!=="boolean")throw fail("hasStartFrame must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   const hasImageStartFrame=hasStartFrame||inputType==="image";
   const billableImageReferences=imageCount+(hasImageStartFrame?1:0);
   if(audioCount>0&&!["grok_imagine_1_5","seedance2_5","seedance2_5_flash"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5, Seedance 2.5 and Seedance 2.5 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="seedance2_5"&&audioCount>10)throw fail("Seedance 2.5 accepts at most 10 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5"&&imageCount>30)throw fail("Seedance 2.5 accepts at most 30 reference images.","RUNWAY_PRICE_INVALID_INPUT");
+  if(model==="seedance2_5"&&videoCount>(inputType==="video"?9:10))throw fail("Seedance 2.5 accepts at most "+(inputType==="video"?9:10)+" additional reference videos for this input mode.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5_flash"&&audioCount>5)throw fail("Seedance 2.5 Flash accepts at most 5 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5_flash"&&imageCount>10)throw fail("Seedance 2.5 Flash accepts at most 10 reference images.","RUNWAY_PRICE_INVALID_INPUT");
+  if(model==="seedance2_5_flash"&&videoCount>(inputType==="video"?4:5))throw fail("Seedance 2.5 Flash accepts at most "+(inputType==="video"?4:5)+" additional reference videos for this input mode.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5_flash"&&hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("Seedance 2.5 Flash audio must be a boolean when specified.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="grok_imagine_1_5") {
     if(imageCount>7||audioCount>3||billableImageReferences>7)throw fail("Grok Imagine Video 1.5 accepts at most 7 image and 3 audio references.","RUNWAY_PRICE_INVALID_INPUT");

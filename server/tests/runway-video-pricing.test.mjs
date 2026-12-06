@@ -260,3 +260,47 @@ test("Seedance 2.5 Flash rejects a non-boolean native audio setting",()=>{
   model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",audio:"yes",pricingDate:"2026-12-06"
  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
 });
+
+test("Seedance 2.5 enforces reference-video counts separately for text and video input",()=>{
+ const text=estimateRunwayVideoCredits({
+  model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoCount:10,pricingDate:date
+ });
+ assert.equal(text.estimatedCredits,150);
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoCount:11,pricingDate:date
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ const video=estimateRunwayVideoCredits({
+  model:"seedance2_5",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:6,
+  referenceVideoSeconds:2,referenceVideoCount:9,pricingDate:date
+ });
+ assert.equal(video.estimatedCredits,270);
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:6,
+  referenceVideoSeconds:2,referenceVideoCount:10,pricingDate:date
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("Seedance 2.5 Flash reserves one reference-video slot for the source clip",()=>{
+ const text=estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:8,resolution:"720p",referenceVideoCount:5,pricingDate:date
+ });
+ assert.equal(text.estimatedCredits,160);
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:8,resolution:"720p",referenceVideoCount:6,pricingDate:date
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ const video=estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:8,resolution:"720p",inputType:"video",inputVideoSeconds:8,
+  referenceVideoSeconds:4,referenceVideoCount:4,pricingDate:date
+ });
+ assert.equal(video.estimatedCredits,280);
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:8,resolution:"720p",inputType:"video",inputVideoSeconds:8,
+  referenceVideoSeconds:4,referenceVideoCount:5,pricingDate:date
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("reference-video count validation is not silently accepted for unverified models",()=>{
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"gen4.5",durationSeconds:5,referenceVideoCount:1,pricingDate:date
+ }),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
