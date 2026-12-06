@@ -58,10 +58,8 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
     if (file.startsWith("server/tests/") || file.startsWith("scripts/tests/") || file === "scripts/persistence-parity-audit.mjs") continue;
     sqliteReferences.push(...matchesWithLines(content, /node:sqlite|DatabaseSync|better-sqlite3|sqlite3\.Database|openDatabase\s*\(/i, file));
     filesystemPersistenceReferences.push(...matchesWithLines(content, /\b(?:DATA_DIR|DB_FILE|MEDIA_ROOT)\b|storage:\s*["']local-disk["']/i, file));
-    if (file !== sqliteSchemaPath) {
-      sqliteDataAccessReferences.push(...matchesWithLines(content, /\b(?:SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i, file).filter(item => /\b(?:projects|assets|workflows|jobs|workflow_runs|timelines|users|sessions)\b/i.test(item.text)));
-      if (/from\s+["'][^"']*\/db\.mjs["']|from\s+["']\.\/db\.mjs["']/.test(content)) dbModuleImporters.push(file);
-    }
+    sqliteDataAccessReferences.push(...matchesWithLines(content, /\b(?:SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i, file).filter(item => /\b(?:projects|assets|workflows|jobs|workflow_runs|timelines|users|sessions|reviews|consents|audit_events|campaign_delivery_packs|creative_project_artifacts|creative_graph_snapshots|video_generation_approvals|model_usage_events|evidence_records|evidence_record_events|transformation_plans|control_remediation_actions|control_remediation_evidence|control_remediation_history)\b/i.test(item.text)));
+    if (file !== sqliteSchemaPath && /from\s+["'][^"']*\/db\.mjs["']|from\s+["']\.\/db\.mjs["']/.test(content)) dbModuleImporters.push(file);
   }
 
   const tableParityCandidates = sqliteTables.map(table => ({
@@ -88,7 +86,7 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
       tables: tableParityCandidates,
       directRuntimeReferences: sqliteReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line),
       dbModuleImporters: dbModuleImporters.sort(),
-      candidateDataAccessReferences: sqliteDataAccessReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line)
+      dataAccessReferences: sqliteDataAccessReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line)
     },
     postgres: {
       migrationTableDefinitionCount: [...migrationTables.keys()].length,
@@ -117,7 +115,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`SQLite tables without a same-name migration definition: ${missing.length}`);
     for (const item of inventory.sqlite.tables) console.log(`- ${item.sqliteTable}: ${item.status}`);
     console.log(`Direct SQLite runtime references: ${inventory.sqlite.directRuntimeReferences.length}`);
-    console.log(`db.mjs importers: ${inventory.sqlite.dbModuleImporters.length}`);
+    console.log(`db.mjs importers: ${inventory.sqlite.dbModuleImporters.length}`);\n    console.log(`SQLite SQL access references: ${inventory.sqlite.dataAccessReferences.length}`);
     console.log(`Local filesystem persistence references: ${inventory.localFilesystemPersistenceReferences.length}`);
     console.log("WARNING: same-name matches are candidates only; schema and behavioral parity are not asserted.");
   }
