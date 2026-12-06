@@ -75,6 +75,9 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
     assert.deepEqual(created.settings, { source: "batch-322" });
     const seriesApi=createCorePostgresSeriesProductionApi({repository});
     await repository.addProjectMember("rls-owner-a",projectId,"rls-viewer-a","viewer");
+    assert.equal(await repository.getProjectAccessRole("rls-owner-a",projectId),"owner");
+    assert.equal(await repository.getProjectAccessRole("rls-viewer-a",projectId),"viewer");
+    assert.equal(await repository.getProjectAccessRole("rls-other-b",projectId),null);
     const seriesPlan={
       id:"series-postgres-"+randomUUID(),schemaVersion:1,title:"RLS-backed Series",
       premise:"A private series production plan",format:"documentary",genre:"Documentary",
