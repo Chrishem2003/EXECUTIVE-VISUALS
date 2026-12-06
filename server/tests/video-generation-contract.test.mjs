@@ -290,6 +290,13 @@ test("normalizes Seedance video-to-video multimodal reference limits with source
  }),VideoGenerationValidationError);
 });
 
+test("rejects a private asset reused across source and multimodal reference roles",()=>{
+ assert.throws(()=>normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"same",
+  prompt:"Edit the scene",referenceAssetIds:["same"]
+ }),VideoGenerationValidationError);
+});
+
 test("normalizes Seedance image-to-video reference and keyframe modes without requiring prompt text", () => {
   const referenceMode = normalizeVideoGenerationRequest({
     projectId: "project-1", provider: "runway", model: "seedance2_5", operation: "image-to-video",
