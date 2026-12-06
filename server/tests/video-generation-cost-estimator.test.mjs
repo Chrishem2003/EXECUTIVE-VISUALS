@@ -92,7 +92,7 @@ test("shared cost estimator forwards Seedance video-reference counts to model-sp
  assert.throws(()=>estimateVideoGenerationCost({
   provider:"runway",model:"seedance2_5",operation:"video-to-video",durationSeconds:8,
   inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:10,inputType:"video",resolution:"720p"
- }),error=>error.code==="VIDEO_PRICE_UNSUPPORTED_OPTION");
+ }),error=>error.code==="VIDEO_PRICE_INPUT_INVALID");
  const flash=estimateVideoGenerationCost({
   provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",durationSeconds:8,
   inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:4,inputType:"video",resolution:"720p"
@@ -101,7 +101,7 @@ test("shared cost estimator forwards Seedance video-reference counts to model-sp
  assert.throws(()=>estimateVideoGenerationCost({
   provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",durationSeconds:8,
   inputVideoSeconds:8,referenceVideoSeconds:6,referenceVideoCount:5,inputType:"video",resolution:"720p"
- }),error=>error.code==="VIDEO_PRICE_UNSUPPORTED_OPTION");
+ }),error=>error.code==="VIDEO_PRICE_INPUT_INVALID");
 });
 
 test("preflight estimates are immutable and never authorize provider execution", () => {
