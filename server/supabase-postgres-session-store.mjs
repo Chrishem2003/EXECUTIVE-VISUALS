@@ -138,14 +138,20 @@ export function createSupabasePostgresSessionStore({ pool, encryptionKey, now = 
       const tokenHash = digest(token);
       return withTransaction(pool, async client => {
         await client.query("SELECT set_config('app.current_session_token_hash', $1, true)", [tokenHash]);
+        const existing = await client.query(
+          "SELECT user_id FROM executive_visuals_core.supabase_sessions WHERE token_hash = $1 AND expires_at > $2 LIMIT 1",
+          [tokenHash, iso]
+        );
+        const userId = existing.rows[0]?.user_id;
+        if (!userId) return false;
         const result = await client.query(
           `UPDATE executive_visuals_core.supabase_sessions
            SET access_token_ciphertext = $1, refresh_token_ciphertext = $2,
                access_expires_at = $3, updated_at = $4
            WHERE token_hash = $5 AND expires_at > $4`,
           [
-            seal(accessToken, key, tokenHash + ":" + (await this.get(token))?.userId + ":access"),
-            seal(refreshToken, key, tokenHash + ":" + (await this.get(token))?.userId + ":refresh"),
+            seal(accessToken, key, tokenHash + ":" + userId + ":access"),
+            seal(refreshToken, key, tokenHash + ":" + userId + ":refresh"),
             new Date(timestamp + Math.max(60, Number(expiresIn) || 3600) * 1000).toISOString(),
             iso, tokenHash
           ]
