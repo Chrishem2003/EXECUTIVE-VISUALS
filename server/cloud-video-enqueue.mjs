@@ -355,7 +355,7 @@ export function createCloudVideoEnqueue({
         ...(directSeedanceOutputDuration !== undefined ? { durationSeconds: directSeedanceOutputDuration } : {}),
         ...(directUsesSourceDuration || runwayEditEnabled || runwayUpscaleEnabled || runwayHdrEnabled || runwayRouterVideoEditEnabled
           ? { durationSeconds: sourceDurationSeconds } : {}),
-        ...(["seedance2_5", "seedance2_5_flash"].includes(model) ? { inputVideoSeconds: sourceDurationSeconds } : {}),
+        inputVideoSeconds: sourceDurationSeconds,
         outputFrames: verifiedSourceMetadata.frameCount,
         sourceWidth: verifiedSourceMetadata.sourceWidth,
         sourceHeight: verifiedSourceMetadata.sourceHeight,
