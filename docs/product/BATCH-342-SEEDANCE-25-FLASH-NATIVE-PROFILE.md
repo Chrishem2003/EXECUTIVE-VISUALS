@@ -22,3 +22,8 @@ The new model remains unavailable unless explicitly added to `RUNWAY_VIDEO_MODEL
 The official model reference and current input constraints are documented at:
 - https://docs.dev.runwayml.com/guides/models/
 - https://docs.dev.runwayml.com/assets/inputs/
+
+
+## Batch 343 — video-to-video extension
+
+The follow-on implementation now enables the Flash profile for private source-video reference, extend and edit operations through the durable cloud worker. Source media is resolved inside the owner/project boundary, uploaded ephemerally, and probed before submission. Reference mode is constrained to 720p; extend/edit omit an explicit output ratio and follow the source video. Draft mode, timestamped keyframe overlays and MOV ingestion remain disabled in this adapter.
