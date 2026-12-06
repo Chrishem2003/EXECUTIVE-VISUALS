@@ -9,7 +9,7 @@ The SQLite runtime creates a `supabase_sessions` table dynamically after opening
 - Adds `supabase_sessions` to the isolated core PostgreSQL schema with the same eight text columns and indexes as the SQLite session store.
 - Enables row-level security and four explicit policies:
   - insert is restricted to the authenticated actor;
-  - select, update and delete by the opaque session token hash require a transaction-local token-hash capability;
+  - select/update/delete by the opaque session token hash require a transaction-local token-hash capability; actor-scoped reads/deletes are limited to that actor's own rows for expired-session cleanup;
   - cleanup can delete only expired sessions owned by the authenticated actor.
 - Adds an asynchronous PostgreSQL session store that preserves the existing AES-256-GCM token encryption, session-hash-only storage, expiry, rotation and revocation semantics.
 - Uses a single pooled connection and transaction for each operation. Actor and token-hash context are transaction-local and cannot leak to the next pooled request.
