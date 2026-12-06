@@ -268,7 +268,7 @@ export async function importCorePostgresSnapshot({
       let byteCount = 0;
       const fileHash = createHash("sha256");
       for await (const line of lines) {
-        const serializedLine = line + "\\n";
+        const serializedLine = line + "\n";
         fileHash.update(serializedLine);
         byteCount += Buffer.byteLength(serializedLine);
         const row = JSON.parse(line);
