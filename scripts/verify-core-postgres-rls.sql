@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core TO ev_core_app;
 
 DO $$
 DECLARE
-  expected_tables INTEGER := 27;
+  expected_tables INTEGER := 29;
   protected_tables INTEGER;
   bypass_rls BOOLEAN;
   app_owns_tables BOOLEAN;
@@ -31,6 +31,56 @@ BEGIN
     AND c.relrowsecurity;
   IF protected_tables <> expected_tables THEN
     RAISE EXCEPTION 'CORE_RLS_TABLE_COUNT expected %, got %', expected_tables, protected_tables;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'executive_visuals_core'
+      AND c.relname = 'supabase_sessions'
+      AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SUPABASE_SESSIONS_NOT_ENABLED';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='executive_visuals_core' AND c.relname='season_otio_conform_approvals' AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SEASON_OTIO_APPROVALS_NOT_ENABLED';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname='executive_visuals_core'
+      AND tablename='season_otio_conform_approvals' AND policyname='season_otio_approvals_project_read'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname='executive_visuals_core'
+      AND tablename='season_otio_conform_approvals' AND policyname='season_otio_approvals_editor_insert'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname='executive_visuals_core'
+      AND tablename='season_otio_conform_approvals' AND policyname='season_otio_approvals_editor_update'
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SEASON_OTIO_APPROVAL_POLICIES_MISSING';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_token_select'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_actor_insert'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_token_update'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_token_or_expired_delete'
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SUPABASE_SESSION_POLICIES_MISSING';
   END IF;
 
   SELECT rolsuper OR rolbypassrls INTO bypass_rls
@@ -93,6 +143,10 @@ BEGIN
   INSERT INTO executive_visuals_core.project_workspace_documents (project_id, document_json)
   VALUES ('rls-project-a', '{"owner_write":true}')
   ON CONFLICT (project_id) DO UPDATE SET document_json = EXCLUDED.document_json;
+  INSERT INTO executive_visuals_core.season_otio_conform_approvals
+    (id,project_id,series_id,season_id,source_revision_token,plan_fingerprint,plan_snapshot,approved_action_ids,approved_by,idempotency_key)
+  VALUES ('rls-otio-owner','rls-project-a','series-a','season-a','revision-a',repeat('a',64),
+    '{"kind":"executive_visuals.season_otio_conform_plan"}','["restore_missing_shot:shot-a"]','rls-owner-a','owner-key');
   BEGIN
     INSERT INTO executive_visuals_core.project_workspace_documents (project_id, document_json)
     VALUES ('rls-project-b', '{"cross_tenant":true}');
@@ -113,6 +167,10 @@ BEGIN
   SET document_json = '{"editor_write":true}'
   WHERE project_id = 'rls-project-a';
   IF NOT FOUND THEN RAISE EXCEPTION 'RLS_EDITOR_DOCUMENT_WRITE_FAILED'; END IF;
+  INSERT INTO executive_visuals_core.season_otio_conform_approvals
+    (id,project_id,series_id,season_id,source_revision_token,plan_fingerprint,plan_snapshot,approved_action_ids,approved_by,idempotency_key)
+  VALUES ('rls-otio-editor','rls-project-a','series-a','season-a','revision-a',repeat('b',64),
+    '{"kind":"executive_visuals.season_otio_conform_plan"}','["restore_missing_shot:shot-b"]','rls-editor-a','editor-key');
   BEGIN
     UPDATE executive_visuals_core.projects SET owner_id = 'rls-editor-a'
     WHERE id = 'rls-project-a';
@@ -135,6 +193,15 @@ BEGIN
   WHERE project_id = 'rls-project-a';
   GET DIAGNOSTICS affected_rows = ROW_COUNT;
   IF affected_rows <> 0 THEN RAISE EXCEPTION 'RLS_REVIEWER_DOCUMENT_WRITE_WAS_ALLOWED'; END IF;
+  BEGIN
+    INSERT INTO executive_visuals_core.season_otio_conform_approvals
+      (id,project_id,series_id,season_id,source_revision_token,plan_fingerprint,plan_snapshot,approved_action_ids,approved_by,idempotency_key)
+    VALUES ('rls-otio-reviewer','rls-project-a','series-a','season-a','revision-a',repeat('c',64),
+      '{"kind":"executive_visuals.season_otio_conform_plan"}','["restore_missing_shot:shot-c"]','rls-reviewer-a','reviewer-key');
+    RAISE EXCEPTION 'RLS_REVIEWER_OTIO_APPROVAL_WAS_ALLOWED';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END;
 $$;
 
@@ -162,6 +229,9 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM executive_visuals_core.projects WHERE id = 'rls-project-a') THEN
     RAISE EXCEPTION 'RLS_TENANT_B_CROSSTENANT_READ_WAS_ALLOWED';
+  END IF;
+  IF EXISTS (SELECT 1 FROM executive_visuals_core.season_otio_conform_approvals WHERE project_id='rls-project-a') THEN
+    RAISE EXCEPTION 'RLS_TENANT_B_OTIO_APPROVAL_READ_WAS_ALLOWED';
   END IF;
 END;
 $$;
