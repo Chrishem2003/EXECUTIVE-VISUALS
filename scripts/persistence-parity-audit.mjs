@@ -55,7 +55,7 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
   const sqliteDataAccessReferences = [];
   const dbModuleImporters = [];
   for (const [file, content] of contents) {
-    if (file.startsWith("server/tests/") || file.startsWith("scripts/tests/")) continue;
+    if (file.startsWith("server/tests/") || file.startsWith("scripts/tests/") || file === "scripts/persistence-parity-audit.mjs") continue;
     sqliteReferences.push(...matchesWithLines(content, /node:sqlite|DatabaseSync|better-sqlite3|sqlite3\.Database|openDatabase\s*\(/i, file));
     filesystemPersistenceReferences.push(...matchesWithLines(content, /\b(?:DATA_DIR|DB_FILE|MEDIA_ROOT)\b|storage:\s*["']local-disk["']/i, file));
     if (file !== sqliteSchemaPath) {
