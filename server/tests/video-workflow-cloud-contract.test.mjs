@@ -627,3 +627,59 @@ test("rejects Flash draft, 1080p and 4K from the workflow contract",()=>{
   }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED"||error.code==="VIDEO_WORKFLOW_CLOUD_INVALID_REQUEST");
  }
 });
+
+
+test("builds Seedance Flash multimodal text-to-video references with reference-audio mode",()=>{
+ const request=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{
+   provider:"runway",model:"seedance2_5_flash",operation:"generate",durationSeconds:8,
+   aspectRatio:"16:9",resolution:"720p",audio:true,rightsConfirmed:true,
+   referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i),
+   referenceVideoAssetIds:Array.from({length:5},(_,i)=>"video-"+i),
+   referenceAudioAssetIds:Array.from({length:5},(_,i)=>"audio-"+i)
+  }},
+  projectId:"project-1",requestId:"runway-seedance-flash-multimodal",values:{prompt:"A cinematic launch film"}
+ });
+ assert.equal(request.operation,"text-to-video");
+ assert.equal(request.input.referenceAssetIds.length,10);
+ assert.equal(request.input.referenceVideoAssetIds.length,5);
+ assert.equal(request.input.referenceAudioAssetIds.length,5);
+ assert.equal(request.input.audioMode,"reference");
+ assert.equal(request.input.audio,undefined);
+});
+
+test("rejects Flash reference collections on source-video edits and incompatible first-frame video refs",()=>{
+ assert.throws(()=>createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{
+   provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
+   sourceVideoAssetId:"private-source",rightsConfirmed:true,referenceImageAssetIds:["image-ref"]
+  }},
+  projectId:"project-1",requestId:"flash-v2v-extra-ref",values:{prompt:"Edit the scene"}
+ }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ assert.throws(()=>createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{
+   provider:"runway",model:"seedance2_5_flash",operation:"generate",
+   startFrameAssetId:"first-frame",rightsConfirmed:true,referenceVideoAssetIds:["video-ref"]
+  }},
+  projectId:"project-1",requestId:"flash-first-frame-video-ref",values:{prompt:"Animate the frame"}
+ }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+});
+
+test("direct Flash references require rights confirmation and unique asset roles",()=>{
+ const base={provider:"runway",model:"seedance2_5_flash",operation:"generate",durationSeconds:5};
+ assert.throws(()=>createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{...base,referenceImageAssetIds:["image-ref"]}},
+  projectId:"project-1",requestId:"flash-reference-no-rights",values:{prompt:"Generate a clip"}
+ }),error=>error.code==="MEDIA_RIGHTS_REQUIRED");
+ assert.throws(()=>createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{...base,rightsConfirmed:true,startFrameAssetId:"same",referenceImageAssetIds:["same"]}},
+  projectId:"project-1",requestId:"flash-reference-role-conflict",values:{prompt:"Generate a clip"}
+ }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
+});
+
+test("Video Studio exposes private Flash image, video and audio reference selectors only for generation",()=>{
+ const app=readFileSync(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
+ for(const token of ["data-seedance-flash-reference-panel","name=\"referenceImageAssetIds\"","name=\"referenceVideoAssetIds\"","name=\"referenceAudioAssetIds\"","normalizeSeedanceFlashReferenceSelection","flashReferencesEnabled"]){
+  assert.ok(app.includes(token),"missing Flash multimodal Studio control: "+token);
+ }
+});
