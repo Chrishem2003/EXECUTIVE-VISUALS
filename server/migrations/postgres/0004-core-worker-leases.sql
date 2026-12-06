@@ -175,7 +175,8 @@ BEGIN
   RETURNING j.* INTO v_updated;
   IF NOT FOUND THEN RETURN FALSE; END IF;
 
-  v_event := CASE WHEN v_updated.status='queued' THEN 'job.retry_scheduled'
+  v_event := CASE WHEN v_updated.status='cancelled' THEN 'job.cancelled'
+    WHEN v_updated.status='queued' THEN 'job.retry_scheduled'
     WHEN v_updated.status='succeeded' THEN 'job.succeeded'
     WHEN v_updated.status='partial' THEN 'job.partial'
     WHEN v_updated.status='cancelled' THEN 'job.cancelled'
@@ -248,7 +249,7 @@ BEGIN
   ), events AS (
     INSERT INTO executive_visuals_core.job_events(job_id,owner_id,event_type,event_json)
     SELECT id,owner_id,CASE WHEN status='cancelled' THEN 'job.cancelled' WHEN status='queued' THEN 'job.lease_expired_retry' ELSE 'job.lease_expired_failed' END,
-      json_build_object('attempt',attempt_count,'code','WORKER_LEASE_EXPIRED')::text
+      json_build_object('attempt',attempt_count,'code',CASE WHEN status='cancelled' THEN 'JOB_CANCELLED' ELSE 'WORKER_LEASE_EXPIRED' END)::text
     FROM recovered RETURNING id
   )
   SELECT count(*) INTO v_count FROM recovered;
