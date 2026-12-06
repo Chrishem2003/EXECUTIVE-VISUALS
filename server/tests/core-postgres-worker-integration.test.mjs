@@ -58,5 +58,14 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   assert.equal(await queue.recoverExpired({limit:10}),1);
   const fourthRun=await runtime.getWorkflowRun(actor,fourth.run.id);
   assert.equal(fourthRun.job.status,"cancelled");
+
+  const fifth=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-fifth-"+suffix});
+  const fifthClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(fifthClaim.id,fifth.job.id);
+  assert.equal((await runtime.transitionWorkflowRun(actor,fifth.run.id,"running",{expectedStatus:"queued"})).status,"running");
+  assert.equal((await runtime.transitionWorkflowRun(actor,fifth.run.id,"completed",{expectedStatus:"running"})).status,"completed");
+  assert.equal((await runtime.getWorkflowRun(actor,fifth.run.id)).job.status,"running");
+  assert.equal(await queue.settle(fifthClaim.id,"integration-worker",fifthClaim.leaseToken,{status:"succeeded",output:{completed:true}}),true);
+  assert.equal((await runtime.getWorkflowRun(actor,fifth.run.id)).job.status,"succeeded");
  }finally{await pool.end();}
 });
