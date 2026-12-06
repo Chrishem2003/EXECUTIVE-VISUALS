@@ -219,8 +219,8 @@ export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly): SeasonO
       executive_visuals: {
         schemaVersion: 1,
         projectId: assembly.projectId,
-        series: assembly.series,
-        season: assembly.season,
+        series: { ...assembly.series },
+        season: { ...assembly.season },
         frameRate: { numerator: fps, denominator: 1 },
         dimensions: assembly.dimensions,
         summary: { ...assembly.summary, exportedShotClipCount: clips.length },
