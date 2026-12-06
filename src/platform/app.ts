@@ -417,6 +417,12 @@ let seasonOtioReview: {
  sourceRevisionToken:string;
  report:ReturnType<typeof reconcileSeasonOpenTimelineIO>;
  plan:ReturnType<typeof buildSeasonOtioConformPlan>;
+ importedTimeline:unknown;
+ approvalId?:string;
+ approvalStatus?:"approved"|"consumed"|"revoked";
+ applyIdempotencyKey?:string;
+ revision?:{id:string;revision:number;checksum:string};
+ appliedTimeline?:unknown;
 }|null=null;
 
 function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
@@ -425,8 +431,9 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  const report=review.report,plan=review.plan;
  let currentSourceMatches=false;
  try{
-  const currentAssembly=buildSeasonEditAssembly(active,review.seasonId,state.cloudProjectId||"");
-  currentSourceMatches=review.projectId===state.cloudProjectId&&currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
+  const selectedProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+  const currentAssembly=buildSeasonEditAssembly(active,review.seasonId,selectedProjectId||"");
+  currentSourceMatches=review.projectId===selectedProjectId&&currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
  }catch{}
  const approvalEligible=plan.eligibleForApproval&&currentSourceMatches;
  const actionLabel=(action:typeof plan.actions[number])=>{
@@ -440,7 +447,12 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  const blockers=plan.blockers.length
   ?'<div class="notice error"><b>Approval blockers</b><ul>'+plan.blockers.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
   :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
- return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">Read-only review. No edits have been applied, no media has been imported and no provider or credit activity has occurred. Applying a conform requires a separately authenticated, durable approval workflow.</p></section>';
+ const approvalControls=state.corePostgresPilotEnabled&&approvalEligible&&plan.actionCount>0
+  ?(review.revision?'<div class="notice"><b>Persisted revision '+review.revision.revision+'</b> · '+esc(review.revision.id)+' · SHA-256 '+esc(review.revision.checksum.slice(0,16))+'…</div><button type="button" class="secondary" data-series-otio-download-applied>Download persisted OTIO snapshot ↓</button>'
+   :review.approvalId?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div><button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>'
+   :'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>')
+  :state.corePostgresPilotEnabled?'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>':'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>';
+ return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+approvalControls+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">The imported OTIO remains unchanged. Applying a conform persists an approved, checksummed revision only; it does not import media, submit provider jobs, reserve credits or publish.</p></section>';
 }
 function series(){
  const active=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
