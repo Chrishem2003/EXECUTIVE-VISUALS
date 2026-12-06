@@ -73,6 +73,25 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
     assert.equal(created.ownerId, "rls-owner-a");
     assert.deepEqual(created.settings, { source: "batch-322" });
 
+    await repository.ensureActorIdentity("rls-new-member", {
+      email: "rls-new-member@example.invalid",
+      authSource: "supabase"
+    });
+    const initialMembers = await repository.listProjectMembers("rls-owner-a", "rls-project-a");
+    assert.equal(initialMembers.length, 3);
+    const addedMember = await repository.addProjectMember("rls-owner-a", "rls-project-a", "rls-new-member", "viewer");
+    assert.equal(addedMember.role, "viewer");
+    assert.equal((await repository.listProjectMembers("rls-new-member", "rls-project-a")).length, 4);
+    const promotedMember = await repository.updateProjectMember("rls-owner-a", "rls-project-a", "rls-new-member", "editor");
+    assert.equal(promotedMember.role, "editor");
+    await assert.rejects(
+      repository.addProjectMember("rls-editor-a", "rls-project-a", "rls-viewer-a", "reviewer"),
+      error => error instanceof CorePostgresPermissionError
+    );
+    assert.equal(await repository.removeProjectMember("rls-owner-a", "rls-project-a", "rls-new-member"), true);
+    assert.equal(await repository.getProject("rls-new-member", "rls-project-a"), null);
+    assert.equal(await repository.removeProjectMember("rls-owner-a", "rls-project-a", "rls-new-member"), false);
+
     const ownerProjects = await repository.listProjects("rls-owner-a");
     assert.ok(ownerProjects.some(project => project.id === projectId));
     assert.equal(ownerProjects.some(project => project.id === "rls-project-b"), false);
