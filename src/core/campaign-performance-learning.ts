@@ -33,7 +33,7 @@ export type CampaignPerformanceDelta = {
   interpretation: "positive" | "negative" | "neutral" | "contextual" | "unavailable";
 };
 export type CampaignPerformanceLearning = {
-  status: "comparable" | "currency_mismatch" | "period_overlap" | "no_prior_snapshot";
+  status: "comparable" | "currency_mismatch" | "period_overlap" | "period_unavailable" | "no_prior_snapshot";
   currency: string | null;
   currentRevision: number | null;
   previousRevision: number | null;
@@ -141,6 +141,7 @@ export function buildCampaignPerformanceLearning(
       current.report.totals.currency.toUpperCase() !== previous.report.totals.currency.toUpperCase()) {
     return { ...base, status: "currency_mismatch" };
   }
+  if (![previous.report.periodStart, previous.report.periodEnd, current.report.periodStart, current.report.periodEnd].every(validDate)) return { ...base, status: "period_unavailable" };
   if (periodsOverlap(previous.report, current.report)) return { ...base, status: "period_overlap" };
   const totals = metrics(previous.report.totals, current.report.totals);
   const byId = new Map(previous.report.campaigns.filter(item => typeof item.campaignId === "string" && item.campaignId.trim()).map(item => [item.campaignId!.trim(), item]));
