@@ -1,9 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { mkdir, open, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rm, stat, lstat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const FORMAT = "executive-visuals-sqlite-snapshot";
 const VERSION = 1;
@@ -175,6 +176,172 @@ export async function verifyCorePostgresSnapshot(directory) {
     throw new Error("Snapshot directory contains missing or unexpected files.");
   }
   return { valid: true, tableCount: manifest.tableCount, totalRows, schemaFingerprint: manifest.schemaFingerprint, importOrder: manifest.importOrder };
+}
+
+const decodeValue = value => {
+  if (value && typeof value === "object" && value.$evType === "sqlite-blob" && typeof value.base64 === "string") return Buffer.from(value.base64, "base64");
+  if (value && typeof value === "object" && value.$evType === "sqlite-bigint" && typeof value.value === "string") return BigInt(value.value);
+  return value;
+};
+const pgQuote = value => {
+  if (typeof value !== "string" || !IDENTIFIER.test(value)) throw new TypeError("Unsafe PostgreSQL identifier.");
+  return '"' + value.replaceAll('"', '""') + '"';
+};
+
+export async function importCorePostgresSnapshot({
+  directory, pool, approval = false, targetLabel = "", allowedHost = "", connectionHost = "",
+  schemaName = "executive_visuals_core"
+} = {}) {
+  if (approval !== true) throw new Error("Explicit import approval is required.");
+  if (targetLabel !== "isolated-staging") throw new Error("Snapshot imports are restricted to the isolated-staging target label.");
+  if (!allowedHost || allowedHost !== connectionHost) throw new Error("The PostgreSQL target host does not match the explicit host allowlist.");
+  const schema = pgQuote(schemaName);
+  if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool is required.");
+  const verified = await verifyCorePostgresSnapshot(directory);
+  const manifest = JSON.parse(await readFile(join(resolve(directory), "manifest.json"), "utf8"));
+  const client = await pool.connect();
+  let transactionOpen = false;
+  try {
+    const targetColumns = await client.query(
+      "SELECT table_name, column_name, is_nullable, column_default, is_identity FROM information_schema.columns WHERE table_schema = $1 ORDER BY table_name, ordinal_position",
+      [schemaName]
+    );
+    const byTable = new Map();
+    for (const column of targetColumns.rows) {
+      if (!byTable.has(column.table_name)) byTable.set(column.table_name, []);
+      byTable.get(column.table_name).push(column);
+    }
+    const tableMetadata = new Map(manifest.tables.map(table => [table.name, table]));
+    for (const tableName of manifest.importOrder) {
+      const source = tableMetadata.get(tableName);
+      const target = byTable.get(tableName);
+      if (!target) throw new Error("Target schema is missing table: " + tableName);
+      const targetByName = new Map(target.map(column => [column.column_name, column]));
+      for (const column of source.columns) {
+        if (!targetByName.has(column.name)) throw new Error("Target schema is missing column " + tableName + "." + column.name);
+      }
+      for (const column of target) {
+        if (!source.columns.some(item => item.name === column.column_name) &&
+            column.is_nullable !== "YES" && column.column_default === null && column.is_identity !== "YES") {
+          throw new Error("Target schema has an unmapped required column: " + tableName + "." + column.column_name);
+        }
+      }
+      const count = await client.query("SELECT count(*)::bigint AS count FROM " + schema + "." + pgQuote(tableName));
+      if (BigInt(count.rows[0].count) !== 0n) throw new Error("Import refused: target table is not empty: " + tableName);
+    }
+
+    await client.query("BEGIN");
+    transactionOpen = true;
+    await client.query("SET CONSTRAINTS ALL DEFERRED");
+    for (const tableName of manifest.importOrder) {
+      const table = tableMetadata.get(tableName);
+      const columns = table.columns.map(column => column.name);
+      const columnSql = columns.map(pgQuote).join(", ");
+      const placeholders = columns.map((_, index) => "$" + (index + 1)).join(", ");
+      const insertSql = "INSERT INTO " + schema + "." + pgQuote(tableName) + " (" + columnSql + ") VALUES (" + placeholders + ")";
+      const filePath = join(resolve(directory), table.file);
+      const input = createReadStream(filePath);
+      const lines = createInterface({ input, crlfDelay: Infinity });
+      let inserted = 0;
+      for await (const line of lines) {
+        const row = JSON.parse(line);
+        const values = columns.map(column => decodeValue(row[column]));
+        await client.query(insertSql, values);
+        inserted++;
+      }
+      if (inserted !== table.rowCount) throw new Error("Imported row count mismatch: " + tableName);
+    }
+
+    for (const [tableName, columns] of byTable) {
+      if (!tableMetadata.has(tableName)) continue;
+      for (const column of columns.filter(item => item.is_identity === "YES")) {
+        const sequence = await client.query("SELECT pg_get_serial_sequence($1, $2) AS sequence", [schemaName + "." + tableName, column.column_name]);
+        if (sequence.rows[0]?.sequence) {
+          const setSequence = "SELECT setval($1::regclass, GREATEST(COALESCE(MAX(" + pgQuote(column.column_name) + "), 1), 1), MAX(" + pgQuote(column.column_name) + ") IS NOT NULL) FROM " + schema + "." + pgQuote(tableName);
+          await client.query(setSequence, [sequence.rows[0].sequence]);
+        }
+      }
+    }
+
+    await client.query("SET CONSTRAINTS ALL IMMEDIATE");
+    const importedCounts = {};
+    for (const tableName of manifest.importOrder) {
+      const result = await client.query("SELECT count(*)::bigint AS count FROM " + schema + "." + pgQuote(tableName));
+      const count = Number(result.rows[0].count);
+      const expected = tableMetadata.get(tableName).rowCount;
+      if (count !== expected) throw new Error("Post-import verification failed for " + tableName);
+      importedCounts[tableName] = count;
+    }
+    await client.query("COMMIT");
+    transactionOpen = false;
+    return { imported: true, targetLabel, schemaName, tableCount: verified.tableCount, totalRows: verified.totalRows, importedCounts };
+  } catch (error) {
+    if (transactionOpen) {
+      try { await client.query("ROLLBACK"); } catch (rollbackError) { error.rollbackError = rollbackError; }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function runCli() {
+  const args = process.argv.slice(2);
+  const command = args[0];
+  const flag = name => args.includes(name);
+  const value = name => {
+    const index = args.indexOf(name);
+    return index >= 0 ? args[index + 1] : null;
+  };
+  if (command === "export") {
+    const result = await exportCorePostgresSnapshot({ sourcePath: value("--source"), outputDirectory: value("--out") });
+    process.stdout.write(JSON.stringify({ directory: result.directory, tableCount: result.manifest.tableCount, totalRows: result.manifest.totalRows, schemaFingerprint: result.manifest.schemaFingerprint }, null, 2) + "\\n");
+    return;
+  }
+  if (command === "verify") {
+    const result = await verifyCorePostgresSnapshot(value("--snapshot"));
+    process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+    return;
+  }
+  if (command === "import") {
+    const directory = value("--snapshot");
+    if (!flag("--execute")) {
+      const plan = await buildCorePostgresImportPlan(directory);
+      process.stdout.write(JSON.stringify(plan, null, 2) + "\\n");
+      return;
+    }
+    if (process.env.CORE_POSTGRES_IMPORT_APPROVED !== "true" || process.env.CORE_POSTGRES_IMPORT_TARGET !== "isolated-staging") {
+      throw new Error("Import execution requires CORE_POSTGRES_IMPORT_APPROVED=true and CORE_POSTGRES_IMPORT_TARGET=isolated-staging.");
+    }
+    const connectionString = process.env.NEON_DATABASE_DIRECT_URL || "";
+    const url = new URL(connectionString);
+    if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname || url.hostname.includes("-pooler.") ||
+        url.searchParams.get("sslmode") === "disable" || !String(process.env.CORE_POSTGRES_IMPORT_ALLOWED_HOST || "").trim()) {
+      throw new Error("A TLS-enabled direct Neon URL and exact host allowlist are required.");
+    }
+    const allowedHost = process.env.CORE_POSTGRES_IMPORT_ALLOWED_HOST.trim();
+    if (url.hostname !== allowedHost || !url.hostname.endsWith(".neon.tech")) throw new Error("Direct Neon host does not match the approved isolated staging host.");
+    const { Pool } = await import("pg");
+    const pool = new Pool({ connectionString, max: 1, ssl: { rejectUnauthorized: true }, application_name: "executive-visuals-staging-data-import" });
+    try {
+      const result = await importCorePostgresSnapshot({
+        directory, pool, approval: true, targetLabel: "isolated-staging",
+        allowedHost, connectionHost: url.hostname, schemaName: "executive_visuals_core"
+      });
+      process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+    } finally {
+      await pool.end();
+    }
+    return;
+  }
+  throw new Error("Usage: node scripts/core-postgres-snapshot.mjs export --source <sqlite-file> --out <new-directory> | verify --snapshot <directory> | import --snapshot <directory> [--execute]");
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runCli().catch(error => {
+    process.stderr.write("Core PostgreSQL snapshot operation failed: " + String(error?.message || error) + "\\n");
+    process.exitCode = 1;
+  });
 }
 
 export async function buildCorePostgresImportPlan(directory) {
