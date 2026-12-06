@@ -17,7 +17,7 @@ const mapRevision=row=>row?({
   createdAt:row.created_at
 }):null;
 
-function validateConformSnapshot(timeline,approvalId,actorId,sourceRevisionToken,approvedActionIds){
+function validateTimelineEnvelope(timeline){
   if(!timeline||typeof timeline!=="object"||Array.isArray(timeline)||timeline.OTIO_SCHEMA!=="Timeline.1"){
     throw new TypeError("A serialized OpenTimelineIO Timeline.1 snapshot is required.");
   }
@@ -25,6 +25,15 @@ function validateConformSnapshot(timeline,approvalId,actorId,sourceRevisionToken
   if(!tracks||typeof tracks!=="object"||tracks.OTIO_SCHEMA!=="Stack.1"||!Array.isArray(tracks.children)){
     throw new TypeError("The OTIO timeline must contain a valid Stack.1 track container.");
   }
+  const serialized=stableJson(timeline);
+  if(typeof serialized!=="string"||Buffer.byteLength(serialized,"utf8")>20*1024*1024){
+    throw new TypeError("The OTIO snapshot must be JSON serializable and no larger than 20 MiB.");
+  }
+  return serialized;
+}
+
+function validateConformSnapshot(timeline,approvalId,actorId,sourceRevisionToken,approvedActionIds){
+  const serialized=validateTimelineEnvelope(timeline);
   const metadata=timeline.metadata&&typeof timeline.metadata==="object"&&!Array.isArray(timeline.metadata)?timeline.metadata:{};
   const ev=metadata.executive_visuals&&typeof metadata.executive_visuals==="object"?metadata.executive_visuals:{};
   const marker=ev.lastConform;
@@ -34,17 +43,14 @@ function validateConformSnapshot(timeline,approvalId,actorId,sourceRevisionToken
     marker.actionIds.some((id,index)=>id!==approvedActionIds[index])){
     throw new TypeError("The OTIO snapshot does not match the approved conform identity and action set.");
   }
-  const serialized=stableJson(timeline);
-  if(typeof serialized!=="string"||Buffer.byteLength(serialized,"utf8")>20*1024*1024){
-    throw new TypeError("The OTIO snapshot must be JSON serializable and no larger than 20 MiB.");
-  }
   const detached=JSON.parse(serialized);
   const detachedMeta=detached.metadata||{};
   const detachedEv=detachedMeta.executive_visuals||{};
   detachedEv.lastConform={...detachedEv.lastConform,persisted:true};
   detachedMeta.executive_visuals=detachedEv;
   detached.metadata=detachedMeta;
-  return {snapshot:detached,serialized:stableJson(detached),checksum:createHash("sha256").update(stableJson(detached),"utf8").digest("hex")};
+  const persistedJson=stableJson(detached);
+  return {snapshot:detached,serialized:persistedJson,checksum:createHash("sha256").update(persistedJson,"utf8").digest("hex")};
 }
 
 async function audit(client,actorId,projectId,revisionId,details){
@@ -71,6 +77,7 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
       const approval=textValue(approvalId,"approvalId"),source=textValue(sourceRevisionToken,"sourceRevisionToken",512);
       const fingerprint=textValue(planFingerprint,"planFingerprint",64),key=textValue(idempotencyKey,"idempotencyKey",128);
       if(!/^[a-f0-9]{64}$/.test(fingerprint))throw new TypeError("planFingerprint must be a SHA-256 hex digest.");
+      validateTimelineEnvelope(timeline);
       const expectedParent=expectedParentRevisionId===null?null:textValue(expectedParentRevisionId,"expectedParentRevisionId");
       return withCorePostgresActorTransaction(pool,actor,async client=>{
         const approvalResult=await client.query(
