@@ -545,22 +545,30 @@ test("passes explicit native-audio control only to Runway models that document a
 
 test("Seedance 2.5 reference video-to-video validates and uploads a private source", async () => {
   let submitted;
+  const uploads = [];
   const adapter = createRunwayCloudVideoAdapter({
     ...base, model: "seedance2_5",
     prepareInput: async input => {
       assert.equal(input.sourceVideoAssetId, "source-video");
       return {
         sourceVideo: { buffer: Buffer.alloc(512), filename: "source.mp4", mimeType: "video/mp4" },
-        sourceMetadata: { durationSeconds: 8, width: 1920, height: 1080, frameRate: 30 }
+        sourceMetadata: { durationSeconds: 8, width: 1920, height: 1080, frameRate: 30 },
+        referenceImages: [{ buffer: Buffer.alloc(512), filename: "character.png", mimeType: "image/png" }],
+        referenceVideos: [{ buffer: Buffer.alloc(512), filename: "motion.mp4", mimeType: "video/mp4" }],
+        referenceAudio: [{ buffer: Buffer.alloc(512), filename: "voice.wav", mimeType: "audio/wav" }]
       };
     },
     fetchImpl: async (url, options = {}) => {
       const target = String(url);
-      if (target.endsWith("/uploads")) return new Response(JSON.stringify({
-        uploadUrl: "https://uploads.runway.example/seedance-source",
-        fields: { key: "seedance-source" }, runwayUri: "runway://ephemeral/seedance-source"
-      }), { status: 200 });
-      if (target === "https://uploads.runway.example/seedance-source") return new Response(null, { status: 204 });
+      if (target.endsWith("/uploads")) {
+        const index = uploads.length + 1;
+        uploads.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({
+          uploadUrl: "https://uploads.runway.example/seedance-v2v-" + index,
+          fields: { key: "seedance-v2v-" + index }, runwayUri: "runway://ephemeral/seedance-v2v-" + index
+        }), { status: 200 });
+      }
+      if (target.startsWith("https://uploads.runway.example/")) return new Response(null, { status: 204 });
       if (target.endsWith("/video_to_video")) {
         submitted = JSON.parse(options.body);
         return new Response(JSON.stringify({ id }), { status: 200 });
@@ -574,12 +582,19 @@ test("Seedance 2.5 reference video-to-video validates and uploads a private sour
     mode: "reference", durationSeconds: 8, aspectRatio: "16:9", resolution: "720p", audio: false
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
-  assert.equal(prepared.videoUri, "runway://ephemeral/seedance-source");
+  assert.equal(prepared.videoUri, "runway://ephemeral/seedance-v2v-1");
   assert.equal(prepared.sourceMetadata.width, 1920);
+  assert.deepEqual(prepared.references, [{ uri: "runway://ephemeral/seedance-v2v-2" }]);
+  assert.deepEqual(prepared.referenceVideos, [{ uri: "runway://ephemeral/seedance-v2v-3" }]);
+  assert.deepEqual(prepared.referenceAudio, [{ uri: "runway://ephemeral/seedance-v2v-4" }]);
   assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  assert.equal(uploads.length, 4);
   assert.deepEqual(submitted, {
-    model: "seedance2_5", videoUri: "runway://ephemeral/seedance-source",
+    model: "seedance2_5", videoUri: "runway://ephemeral/seedance-v2v-1",
     promptText: "Continue the same cinematic scene", mode: "reference",
+    references: [{ uri: "runway://ephemeral/seedance-v2v-2" }],
+    referenceVideos: [{ uri: "runway://ephemeral/seedance-v2v-3" }],
+    referenceAudio: [{ uri: "runway://ephemeral/seedance-v2v-4" }],
     duration: 8, ratio: "1280:720", audio: false
   });
 });
