@@ -106,7 +106,7 @@ export function normalizeVideoGenerationRequest(input) {
     outputFormat,
     audioMode,
     referenceAssetIds: assetIds(input.referenceAssetIds ?? input.referenceImageAssetIds, "referenceAssetIds", isSeedanceFlash ? 10 : isSeedance ? 30 : MAX_REFERENCE_ASSETS),
-    referenceVideoAssetIds: assetIds(input.referenceVideoAssetIds, "referenceVideoAssetIds", isSeedanceTextToVideo ? (isSeedanceFlash ? 5 : 10) : 2),
+    referenceVideoAssetIds: assetIds(input.referenceVideoAssetIds, "referenceVideoAssetIds", isSeedanceTextToVideo ? (isSeedanceFlash ? 5 : 10) : isSeedance && operation === "video-to-video" ? (isSeedanceFlash ? 4 : 9) : 2),
     referenceAudioAssetIds: assetIds(input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : undefined), "referenceAudioAssetIds", isSeedanceFlash ? 5 : isSeedance ? 10 : 1),
     ...(negativePrompt ? { negativePrompt } : {}),
   };
@@ -133,7 +133,7 @@ export function normalizeVideoGenerationRequest(input) {
   if (input.sourceVideoAssetId != null) {
     request.sourceVideoAssetId = boundedString(input.sourceVideoAssetId, "sourceVideoAssetId", 160, { required: true });
   }
-  if (request.sourceVideoAssetId && request.referenceVideoAssetIds.length > 1) {
+  if (request.sourceVideoAssetId && !isSeedance && request.referenceVideoAssetIds.length > 1) {
     throw new VideoGenerationValidationError("A source video leaves room for at most one additional reference video in the Runway Model Router contract");
   }
   if (request.sourceVideoAssetId && request.referenceVideoAssetIds.includes(request.sourceVideoAssetId)) {
