@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
 
-const now=()=>new Date("2026-12-03T12:00:00.000Z");
-const fingerprint=createHash("sha256").update("Runway Dev official pricing checked 2026-12-02").digest("hex");
+const now=()=>new Date("2026-12-06T12:00:00.000Z");
+const fingerprint=createHash("sha256").update("Runway Dev official Seedance 2.5 pricing page checked 2026-12-06: 480p 20 credits/sec, 720p 30 credits/sec, 1080p 68 credits/sec, 4K 110 credits/sec; video references 10, 15, 34, 57 credits/sec; minimum 80 credits; image/audio references free.").digest("hex");
 const runwayCard={
- provider:"runway",model:"seedance2_5",currency:"USD",rateCardVersion:"2026-12-02.1",
- billingUnit:"video_second",videoSecondMinor:68,effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,
- sourceType:"provider_pricing",sourceReference:"Runway Dev official Seedance 2.5 API pricing",
- sourceUrl:"https://dev.runway.com/pricing",sourceCheckedAt:"2026-12-02T10:00:00.000Z",
+ provider:"runway",model:"seedance2_5",currency:"USD",rateCardVersion:"2026-12-06.1",
+ billingUnit:"video_second",videoSecondMinor:68,effectiveFrom:"2026-12-06T00:00:00.000Z",effectiveTo:null,
+ sourceType:"provider_pricing",sourceReference:"Runway Dev official Seedance 2.5 API pricing checked 2026-12-06",
+ sourceUrl:"https://dev.runwayml.com/learn/seedance-2-5-api",sourceCheckedAt:"2026-12-06T10:00:00.000Z",
  sourceFingerprint:fingerprint,verificationStatus:"source_linked",
- pricingDimensions:{referenceVideoSecondMinor:34,minGenerationMinor:80}
+ pricingDimensions:{referenceVideoSecondMinor:34,videoSecond480pMinor:20,videoSecond720pMinor:30,videoSecond1080pMinor:68,videoSecond4kMinor:110,referenceVideoSecond480pMinor:10,referenceVideoSecond720pMinor:15,referenceVideoSecond1080pMinor:34,referenceVideoSecond4kMinor:57,minGenerationMinor:80}
 };
 function fixture({card=runwayCard,description=null,clock=now,maxSourceAgeDays=30}={}){
  const calls=[];
@@ -32,12 +32,34 @@ test("uses current source-linked rate cards and prices output plus reference vid
  assert.equal(result.pricingEvidence.totalMinor,510);
  assert.equal(result.pricingEvidence.subtotalMinor,510);
  assert.equal(result.pricingEvidence.minimumGenerationMinor,80);
- assert.equal(result.pricingEvidence.rateCardVersion,"2026-12-02.1");
+ assert.equal(result.pricingEvidence.rateCardVersion,"2026-12-06.1");
  assert.equal(result.pricingEvidence.sourceFingerprint,fingerprint);
  assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["outputVideoSeconds","referenceVideoSeconds"]);
- assert.deepEqual(f.calls,[{provider:"runway",model:"seedance2_5",currency:"USD",at:"2026-12-03T12:00:00.000Z"}]);
+ assert.deepEqual(f.calls,[{provider:"runway",model:"seedance2_5",currency:"USD",at:"2026-12-06T12:00:00.000Z"}]);
 });
 
+test("uses official resolution-specific Seedance 2.5 output and reference-video rates",async()=>{
+ const cases=[
+  ["854:480","1.500000",150],
+  ["1280:720","2.250000",225],
+  ["1920:1080","5.100000",510],
+  ["3840:2160","8.350000",835]
+ ];
+ for(const [ratio,amount,totalMinor] of cases){
+  const f=fixture({description:{provider:"runway",model:"seedance2_5",currency:"USD",
+   request:{model:"seedance2_5",duration:5,ratio,prompt:"cinematic"},
+   usage:{outputVideoSeconds:5,referenceVideoSeconds:5}}});
+  const result=await f.estimator();
+  assert.equal(result.estimatedAmount,amount,ratio);
+  assert.equal(result.pricingEvidence.totalMinor,totalMinor,ratio);
+ }
+});
+test("fails closed when a quality-specific rate card cannot determine the output resolution",async()=>{
+ const f=fixture({description:{provider:"runway",model:"seedance2_5",currency:"USD",
+  request:{model:"seedance2_5",duration:5,prompt:"cinematic"},
+  usage:{outputVideoSeconds:5}}});
+ await assert.rejects(f.estimator(),e=>e.code==="WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED");
+});
 test("applies a per-generation minimum when measured usage is below it",async()=>{
  const f=fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:1}}});
  const result=await f.estimator();
