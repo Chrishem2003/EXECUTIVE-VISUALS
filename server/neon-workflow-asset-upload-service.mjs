@@ -75,6 +75,19 @@ export function createNeonWorkflowAssetUploadService({
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)fail("WORKFLOW_ASSET_SIZE_INVALID","Asset size exceeds the configured upload limit.");
    if(!HASH.test(String(sha256||"")))fail("WORKFLOW_ASSET_CHECKSUM_INVALID","Asset SHA-256 must be a hexadecimal SHA-256 digest.");
    const path=objectPath(actorId,projectId,assetId,name);
+   try{
+    await storage.verifyObject(path,{expectedSize:byteSize,expectedSha256:sha256.toLowerCase(),contentType:mediaType});
+   }catch(error){
+    const integrityCodes=new Set(["NEON_OBJECT_SIZE_MISMATCH","NEON_OBJECT_SHA256_MISMATCH","NEON_OBJECT_MEDIA_TYPE_MISMATCH"]);
+    if(integrityCodes.has(error?.code)){
+     try{
+      const cancellation=await assets.cancelUpload({assetId,ownerId:actorId,projectId});
+      if(cancellation?.cancelled===true&&cancellation.objectPath===path)await storage.remove(path);
+     }catch{}
+     fail("WORKFLOW_ASSET_INTEGRITY_FAILED","Uploaded object failed size, media type or checksum verification and was not registered.");
+    }
+    fail("WORKFLOW_ASSET_VERIFICATION_FAILED","Uploaded object could not be verified from private storage and was not registered.");
+   }
    const receipt=await assets.completeUpload({assetId,ownerId:actorId,projectId,objectPath:path,mediaType,byteSize,
     sha256:sha256.toLowerCase(),originalName:originalName.trim()});
    return Object.freeze({assetId:receipt.assetId,replayed:receipt.replayed,state:"ready"});
