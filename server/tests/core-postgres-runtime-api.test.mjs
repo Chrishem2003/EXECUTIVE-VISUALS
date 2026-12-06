@@ -14,8 +14,14 @@ test("runtime API lists and creates project workflows with verified actor",async
  const created=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Campaign",graph:{nodes:[]}})});
  assert.equal(created.status,201);assert.equal(created.body.workflow.id,"generated");
 });
-test("runtime API queues an idempotent run without claiming worker execution",async()=>{
+test("runtime API fails closed before enqueue when the durable worker is not enabled",async()=>{
  const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated"});
+ const response=await api.handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({idempotencyKey:"request-1"})});
+ assert.equal(response.status,503);assert.equal(response.body.error.code,"CORE_POSTGRES_WORKER_NOT_READY");
+ assert.equal(repo.calls.some(x=>x[0]==="enqueue"),false);
+});
+test("runtime API queues an idempotent run without claiming worker execution",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated",workflowExecutionEnabled:true});
  const queued=await api.handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({idempotencyKey:"request-1"})});
  assert.equal(queued.status,202);assert.equal(queued.body.execution,"queued_worker_cutover_pending");
  assert.equal(repo.calls.find(x=>x[0]==="enqueue")[2].idempotencyKey,"request-1");
