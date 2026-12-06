@@ -5,7 +5,7 @@ BEGIN;
 -- Large video/audio assets routinely exceed the 32-bit PostgreSQL INTEGER range.
 ALTER TABLE executive_visuals_core.assets ALTER COLUMN byte_size TYPE BIGINT;
 
-DO $
+DO $batch377$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -17,7 +17,7 @@ BEGIN
       FOREIGN KEY (job_id) REFERENCES executive_visuals_core.jobs(id) ON DELETE SET NULL;
   END IF;
 END;
-$;
+$batch377$;
 
 CREATE INDEX IF NOT EXISTS assets_project_created_idx
   ON executive_visuals_core.assets(project_id, created_at DESC, id);
