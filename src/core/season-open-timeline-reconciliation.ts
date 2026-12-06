@@ -8,6 +8,9 @@ export type SeasonOtioReconciliationChange = {
   frameDelta: number;
   expectedIndex: number;
   importedIndex: number;
+  expectedStartFrame: number;
+  importedStartFrame: number;
+  startFrameDelta: number;
 };
 
 export type SeasonOtioReconciliationReport = {
@@ -25,6 +28,7 @@ export type SeasonOtioReconciliationReport = {
   durationChanges: SeasonOtioReconciliationChange[];
   reorderedShots: SeasonOtioReconciliationChange[];
   disabledShotIds: string[];
+  gaps: Array<{startFrame:number;durationFrames:number}>;
   warnings: string[];
   issues: string[];
   requiresHumanReview: true;
@@ -115,7 +119,8 @@ export function reconcileSeasonOpenTimelineIO(
   const picture = object(pictureTracks[0]);
   if (!Array.isArray(picture?.children)) throw new Error("The imported picture track has no clip sequence.");
 
-  const expected: Array<{shotId:string;episodeId:string;durationFrames:number;index:number}> = [];
+  const expected: Array<{shotId:string;episodeId:string;durationFrames:number;index:number;startFrame:number}> = [];
+  let expectedCursor = 0;
   for (const episode of assembly.sequence) {
     for (const marker of episode.timeline.markers) {
       if (marker.color !== "#29a38b") continue;
@@ -123,7 +128,8 @@ export function reconcileSeasonOpenTimelineIO(
       if (!Number.isSafeInteger(durationFrames) || durationFrames < 1) {
         throw new Error("The source season contains an invalid shot duration.");
       }
-      expected.push({shotId:marker.id,episodeId:episode.episodeId,durationFrames,index:expected.length});
+      expected.push({shotId:marker.id,episodeId:episode.episodeId,durationFrames,index:expected.length,startFrame:expectedCursor});
+      expectedCursor += durationFrames;
     }
   }
   if (!expected.length || expected.length !== assembly.summary.totalShots) {
@@ -138,12 +144,24 @@ export function reconcileSeasonOpenTimelineIO(
   const disabledShotIds: string[] = [];
   const durationChanges: SeasonOtioReconciliationChange[] = [];
   const reorderedShots: SeasonOtioReconciliationChange[] = [];
+  const gaps: Array<{startFrame:number;durationFrames:number}> = [];
   const seen = new Set<string>();
   let importedIndex = 0;
+  let timelineCursorFrames = 0;
   for (const raw of picture.children) {
     const clip = object(raw);
-    if (!clip || (clip.OTIO_SCHEMA !== "Clip.1" && clip.OTIO_SCHEMA !== "Clip.2")) {
-      throw new Error("The imported picture track contains an unsupported non-clip item.");
+    if (!clip) throw new Error("The imported picture track contains an invalid timeline item.");
+    if (clip.OTIO_SCHEMA === "Gap.1") {
+      const gapFrames = frameCount(object(clip.source_range)?.duration, fps);
+      gaps.push({startFrame:timelineCursorFrames,durationFrames:gapFrames});
+      timelineCursorFrames += gapFrames;
+      continue;
+    }
+    if (clip.OTIO_SCHEMA === "Transition.1") {
+      throw new Error("The imported picture track contains a transition. Transition overlaps need manual conform; export a cut-only picture track for automatic reconciliation.");
+    }
+    if (clip.OTIO_SCHEMA !== "Clip.1" && clip.OTIO_SCHEMA !== "Clip.2") {
+      throw new Error("The imported picture track contains an unsupported item. Only clips and explicit gaps can be reconciled.");
     }
     if (clip.enabled === false) {
       const disabledMetadata = object(object(clip.metadata)?.executive_visuals);
@@ -156,11 +174,15 @@ export function reconcileSeasonOpenTimelineIO(
     const clipName = nonBlank(clip.name) ? clip.name : "Unnamed imported clip";
     if (!nonBlank(shotId)) {
       unmappedClipNames.push(clipName);
+      const unmatchedFrames = frameCount(object(clip.source_range)?.duration, fps);
+      timelineCursorFrames += unmatchedFrames;
       importedIndex++;
       continue;
     }
     if (seen.has(shotId)) {
       duplicateShotIds.push(shotId);
+      const duplicateFrames = frameCount(object(clip.source_range)?.duration, fps);
+      timelineCursorFrames += duplicateFrames;
       importedIndex++;
       continue;
     }
@@ -169,6 +191,8 @@ export function reconcileSeasonOpenTimelineIO(
     const source = expectedById.get(shotId);
     if (!source) {
       unknownClipIds.push(shotId);
+      const unknownFrames = frameCount(object(clip.source_range)?.duration, fps);
+      timelineCursorFrames += unknownFrames;
       importedIndex++;
       continue;
     }
@@ -183,10 +207,14 @@ export function reconcileSeasonOpenTimelineIO(
       importedFrames,
       frameDelta: importedFrames - source.durationFrames,
       expectedIndex: source.index,
-      importedIndex
+      importedIndex,
+      expectedStartFrame: source.startFrame,
+      importedStartFrame: timelineCursorFrames,
+      startFrameDelta: timelineCursorFrames - source.startFrame
     };
     if (change.frameDelta !== 0) durationChanges.push(change);
-    if (source.index !== importedIndex) reorderedShots.push(change);
+    if (source.index !== importedIndex || change.startFrameDelta !== 0) reorderedShots.push(change);
+    timelineCursorFrames += importedFrames;
     importedIndex++;
   }
 
@@ -194,8 +222,9 @@ export function reconcileSeasonOpenTimelineIO(
   if (unmappedClipNames.length) warnings.push(unmappedClipNames.length + " imported clip(s) have no preserved Executive Visuals shot ID and cannot be matched automatically.");
   if (unknownClipIds.length) warnings.push(unknownClipIds.length + " imported clip(s) reference shot IDs that are not in the selected season.");
   if (disabledShotIds.length) warnings.push(disabledShotIds.length + " shot(s) are disabled in the imported editor timeline.");
+  if (gaps.length) warnings.push(gaps.length + " explicit timeline gap(s) were found; their duration and position are included in the review.");
   const hasChanges = missingShotIds.length > 0 || unknownClipIds.length > 0 || unmappedClipNames.length > 0
-    || duplicateShotIds.length > 0 || durationChanges.length > 0 || reorderedShots.length > 0 || disabledShotIds.length > 0;
+    || duplicateShotIds.length > 0 || durationChanges.length > 0 || reorderedShots.length > 0 || disabledShotIds.length > 0 || gaps.length > 0;
   const issues = duplicateShotIds.length
     ? ["The imported timeline contains duplicate shot IDs; resolve duplicates before applying any editorial changes."]
     : [];
@@ -214,6 +243,7 @@ export function reconcileSeasonOpenTimelineIO(
     durationChanges,
     reorderedShots,
     disabledShotIds,
+    gaps,
     warnings,
     issues,
     requiresHumanReview:true,
