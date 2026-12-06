@@ -50,6 +50,11 @@ test("worker process does not commit output after losing its lease",async()=>{
  assert.equal((await worker.runOnce()).status,"lease_lost");
  assert.equal(queue.calls.some(x=>x[0]==="settle"),false);
 });
+test("worker process derives a safe heartbeat interval for the minimum lease",async()=>{
+ const queue=fakeQueue({async claim(){return null;}});
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",leaseSeconds:15,handlers:{"image.process":async()=>({})}});
+ assert.equal((await worker.runOnce()).claimed,false);
+});
 test("worker process stops claiming and drains its current cycle",async()=>{
  const queue=fakeQueue({async claim(){return null;}});
  const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>({})},idlePollMs:10});
