@@ -46,6 +46,7 @@ test("series write preserves unrelated workspace documents and other series plan
  assert.deepEqual(state.workspace.document.creativeProjects,[{id:"creative-1"}]);
  assert.equal(state.workspace.document.seriesProductionPlans["series-old"].title,"Existing");
  assert.equal(state.workspace.document.seriesProductionPlans[SERIES].title,"Northstar Stories");
+ assert.equal(state.workspace.document.activeSeriesId,SERIES);
 });
 
 test("stale workspace revisions return 409 and never overwrite newer documents",async()=>{
