@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSupabaseNeonWorkflowApi } from "../supabase-neon-workflow-api.mjs";
+
+const actor="123e4567-e89b-42d3-a456-426614174000";
+const project="223e4567-e89b-42d3-a456-426614174000";
+const workflowId="323e4567-e89b-42d3-a456-426614174000";
+const runId="423e4567-e89b-42d3-a456-426614174000";
+const graph={id:workflowId,projectId:project,nodes:[{id:"prompt",kind:"prompt",config:{text:"Hello"},outputs:[{id:"text"}]}],edges:[]};
+function fixture(){
+ const calls=[];
+ const workflow={id:workflowId,ownerId:actor,projectId:project,name:"Campaign",revision:4,graph,graphHash:"a".repeat(64)};
+ const workflowRepository={
+  async get({workflowId}){calls.push(["get",workflowId]);return workflowId===workflow.id?workflow:null;},
+  async list(input){calls.push(["list",input]);return [workflow];},
+  async create(input){calls.push(["create",input]);return workflow;},
+  async update(input){calls.push(["update",input]);return workflow;}
+ };
+ const projectAccess={async authorize(input){calls.push(["authorize",input]);return true;},async getAsset(input){calls.push(["asset",input]);return {id:input.assetId};}};
+ const executionApplication={
+  async create(input){calls.push(["execute",input]);return {status:202,body:{runId:input.runId,status:"queued",snapshotHash:input.snapshotHash}};},
+  async list(input){calls.push(["runs",input]);return {status:200,body:{runs:[]}};},
+  async get(input){calls.push(["run",input]);return {status:200,body:{run:{id:runId,ownerId:actor,projectId:project},nodes:[{nodeId:"approval",status:"awaiting_approval"}]}};},
+  async approve(input){calls.push(["approve",input]);return {status:202,body:{status:"queued"}};},
+  async cancel(input){calls.push(["cancel",input]);return {status:202,body:{status:"cancellation_requested"}};}
+ };
+ const api=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,executionApplication,idFactory:()=>runId,
+  validateGraph:()=>({valid:true}),planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})});
+ return{api,calls};
+}
+test("serves workflow definitions from Supabase and creates them through the canonical repository",async()=>{
+ const f=fixture();
+ const listed=await f.api.handle({method:"GET",path:"/api/workflows",user:{id:actor},searchParams:new URLSearchParams()});
+ const created=await f.api.handle({method:"POST",path:"/api/workflows",user:{id:actor},readJson:async()=>({projectId:project,name:"Campaign",graph})});
+ assert.equal(listed.status,200);assert.equal(listed.body.backend,"supabase");
+ assert.equal(created.status,201);assert.equal(f.calls.find(x=>x[0]==="create")[1].projectId,project);
+});
+test("creates immutable Neon execution snapshots from Supabase workflow definitions",async()=>{
+ const f=fixture();
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},headers:{"idempotency-key":"run-request-001"},readJson:async()=>({target:{kind:"all"}})});
+ assert.equal(result.status,202);
+ const request=f.calls.find(x=>x[0]==="execute")[1];
+ assert.equal(request.workflowId,workflowId);assert.equal(request.projectId,project);assert.equal(request.revision,4);
+ assert.equal(request.snapshotHash.length,64);assert.deepEqual(request.snapshot.runPlan.executionOrder,["prompt"]);
+ assert.equal(request.nodes[0].status,"pending");
+});
+test("same idempotency key maps to the same immutable run identity",async()=>{
+ const f=fixture();
+ const input={method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},headers:{"idempotency-key":"same-request-001"},readJson:async()=>({})};
+ await f.api.handle(input);await f.api.handle(input);
+ const ids=f.calls.filter(x=>x[0]==="execute").map(x=>x[1].runId);
+ assert.equal(ids[0],ids[1]);
+});
+test("lists, reads, approves and cancels durable Neon workflow runs",async()=>{
+ const f=fixture();
+ assert.equal((await f.api.handle({method:"GET",path:"/api/workflows/"+workflowId+"/runs",user:{id:actor}})).status,200);
+ assert.equal((await f.api.handle({method:"GET",path:"/api/workflow-runs/"+runId,user:{id:actor}})).status,200);
+ assert.equal((await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/approve",user:{id:actor},headers:{"idempotency-key":"approval-001"},readJson:async()=>({})})).status,202);
+ assert.equal((await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/cancel",user:{id:actor},readJson:async()=>({})})).status,202);
+});
+test("rejects invalid identity and does not fall back to SQLite for workflow runs",async()=>{
+ const f=fixture();
+ assert.equal((await f.api.handle({method:"GET",path:"/api/workflows",user:null})).status,401);
+ assert.equal(await f.api.handle({method:"GET",path:"/api/not-a-workflow",user:{id:actor}}),null);
+});
