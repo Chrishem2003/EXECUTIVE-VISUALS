@@ -90,3 +90,32 @@ test("rejects malformed runtime options before opening Neon connections",async()
     env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,runtimeOptions:null
   }),/runtime options/);
 });
+
+
+test("forwards distinct authenticated workflow write, read, approval and audit policies into the Neon runtime",async()=>{
+ const runtime=readyRuntime(),calls=[];
+ const write=async input=>{calls.push(["write",input]);return input.ownerId==="owner-1";};
+ const read=async input=>{calls.push(["read",input]);return input.actorId==="reader-1";};
+ const approval=async input=>{calls.push(["approval",input]);return input.actorId==="reviewer-1";};
+ const audit=async(...args)=>calls.push(["audit",...args]);
+ let received;
+ const createRuntime=async args=>{received=args;return runtime.factory(args);};
+ const result=await createNeonStagingApprovalDispatch({
+  env:baseEnv,db:{prepare(){}},canWriteProject:()=>false,
+  authorizeProjectWrite:write,authorizeProjectRead:read,authorizeProjectApproval:approval,audit,
+  createRuntime
+ });
+ assert.equal(typeof received.workflowAuthorizeProjectWrite,"function");
+ assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
+ assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
+ assert.equal(received.workflowAudit,audit);
+ assert.equal(await received.workflowAuthorizeProjectWrite({actorId:"owner-1",projectId:"project-1"}),true);
+ assert.equal(await received.workflowAuthorizeProjectRead({actorId:"reader-1",projectId:"project-1"}),true);
+ assert.equal(await received.workflowAuthorizeProjectApproval({actorId:"reviewer-1",projectId:"project-1"}),true);
+ assert.deepEqual(calls,[
+  ["write",{ownerId:"owner-1",projectId:"project-1"}],
+  ["read",{actorId:"reader-1",projectId:"project-1"}],
+  ["approval",{actorId:"reviewer-1",projectId:"project-1"}]
+ ]);
+ await result.close();
+});
