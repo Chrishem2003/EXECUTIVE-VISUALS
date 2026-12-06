@@ -54,7 +54,7 @@ export function listRunwayVideoModels(){
   return Object.entries(MODEL_PROFILES).map(([id,profile])=>({
     id,label:profile.label,minDurationSeconds:profile.minDurationSeconds,
     maxDurationSeconds:profile.maxDurationSeconds,aspectRatios:[...profile.aspectRatios],
-    resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2","seedance2_5_flash"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
+    resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2","seedance2_5","seedance2_5_flash"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
     readiness:"adapter-supported; credentials and remote opt-in required"
   }));
 }
@@ -364,7 +364,7 @@ export async function uploadRunwayEphemeralAsset({
   return Object.freeze({ runwayUri, filename: safeName, mimeType: type, byteSize: buffer.length, expiresInHours: 24 });
 }
 
-const VIDEO_TO_VIDEO_MODELS = new Set(["aleph2","seedance2_5_flash"]);
+const VIDEO_TO_VIDEO_MODELS = new Set(["aleph2","seedance2_5","seedance2_5_flash"]);
 const RUNWAY_UPLOAD_URI = /^runway:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]{1,4980}$/;
 
 function assertRunwayUploadUri(value, label) {
@@ -398,7 +398,7 @@ export function buildRunwayVideoToVideoPayload({
   }
   const source = assertRunwayUploadUri(videoUri, "Source video");
   const text = typeof prompt === "string" ? prompt.trim() : "";
-  const promptLimit = id === "seedance2_5_flash" ? 15000 : 1000;
+  const promptLimit = ["seedance2_5","seedance2_5_flash"].includes(id) ? 15000 : 1000;
   if (!text || text.length > promptLimit) {
     throw fail("Video-edit prompts must contain 1 to " + promptLimit + " characters.", "VIDEO_GATEWAY_INVALID_INPUT");
   }
@@ -407,6 +407,33 @@ export function buildRunwayVideoToVideoPayload({
   }
   if (outputFormat !== "mp4") {
     throw fail("Only MP4 output is currently supported by the private media ingestor.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+  }
+  if (id === "seedance2_5") {
+    if (keyframes.length) throw fail("Seedance 2.5 video-to-video does not accept timestamped keyframe overlays in this adapter.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    if (!["reference", "extend", "edit"].includes(mode)) throw fail("Seedance 2.5 mode must be reference, extend or edit.", "VIDEO_GATEWAY_INVALID_INPUT");
+    if (audio !== undefined && typeof audio !== "boolean") throw fail("Seedance audio must be a boolean when specified.", "VIDEO_GATEWAY_INVALID_INPUT");
+    const body = { model: id, videoUri: source, promptText: text, mode, outputFormat: "mp4" };
+    if (mode === "reference") {
+      const reference = buildRunwayVideoPayload({
+        model: id, prompt: text, durationSeconds, aspectRatio, resolution, draft
+      });
+      body.duration = reference.duration;
+      body.ratio = reference.ratio;
+      if (reference.draft === true) body.draft = true;
+    } else if (mode === "extend") {
+      if (draft === true) throw fail("Seedance 2.5 draft previews are supported only in reference mode.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+      const nextDuration = duration !== undefined ? duration : durationSeconds === undefined ? "auto" : durationSeconds;
+      if (nextDuration !== "auto" && (!Number.isInteger(nextDuration) || nextDuration < 4 || nextDuration > 30)) {
+        throw fail("Seedance 2.5 extend duration must be auto or 4–30 seconds.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+      }
+      body.duration = nextDuration;
+    } else {
+      if (draft === true) throw fail("Seedance 2.5 draft previews are supported only in reference mode.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+      if (duration !== "auto") throw fail("Seedance 2.5 edit mode requires duration='auto'.", "VIDEO_GATEWAY_INVALID_INPUT");
+      body.duration = "auto";
+    }
+    if (audio !== undefined) body.audio = audio;
+    return Object.freeze(body);
   }
   if (id === "seedance2_5_flash") {
     if (keyframes.length) throw fail("Seedance 2.5 Flash video-to-video does not accept timestamped keyframe overlays in this adapter.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
