@@ -2,6 +2,8 @@ import { createServer } from "node:http";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
+import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
+import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -53,6 +55,7 @@ import { captureReviewAssetVersion, reviewAssetVersionStatus } from "./review-as
 import { ensureTransformationPlanSchema, createTransformationPlan, approveTransformationPlan, listTransformationPlans, getTransformationPlan } from "./transformation-plans.mjs";
 import { signInWithSupabasePassword, signUpWithSupabasePassword, refreshSupabaseSession, getSupabaseUser, revokeSupabaseSession, requestSupabasePasswordRecovery, updateSupabasePassword, isSupabaseRecoveryToken } from "./supabase-password-auth.mjs";
 import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase-session-store.mjs";
+import { createSupabasePostgresSessionStore } from "./supabase-postgres-session-store.mjs";
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
@@ -119,14 +122,20 @@ const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","m
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
-const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
-const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const corePostgresProjectsEnabled=process.env.CORE_POSTGRES_PROJECTS_ENABLED==="true";
-if(corePostgresProjectsEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore)){
+if(corePostgresProjectsEnabled&&(AUTH_MODE!=="supabase"||!process.env.SUPABASE_SESSION_ENCRYPTION_KEY)){
  throw new Error("Core PostgreSQL project routes require verified Supabase browser sessions and SUPABASE_SESSION_ENCRYPTION_KEY.");
 }
 const corePostgresPool=corePostgresProjectsEnabled?await createNeonPostgresPool({applicationName:"executive-visuals-core-projects"}):null;
+const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY
+ ? (corePostgresPool
+    ? createSupabasePostgresSessionStore({pool:corePostgresPool,encryptionKey:process.env.SUPABASE_SESSION_ENCRYPTION_KEY})
+    : createSupabaseSessionStore({db,encryptionKey:process.env.SUPABASE_SESSION_ENCRYPTION_KEY}))
+ : null;
+const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
+const corePostgresSeasonOtioApprovalStore=corePostgresPool?createSeasonOtioConformApprovalStore(corePostgresPool):null;
+const corePostgresSeasonOtioApprovalApi=createCorePostgresSeasonOtioApprovalApi({store:corePostgresSeasonOtioApprovalStore,repository:corePostgresProjectRepository});
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
 if(googleGeminiFilesEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore||!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY)){
  throw new Error("Gemini Files uploads require verified Supabase sessions and server-side Supabase credentials.");
@@ -442,10 +451,10 @@ function clearSupabaseSessionCookies(res){
  const secure=process.env.NODE_ENV==="production"||process.env.COOKIE_SECURE==="true"?"; Secure":"";
  res.setHeader("set-cookie",["ev_supabase_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"+secure,"ev_supabase_access=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"+secure,"ev_supabase_refresh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"+secure]);
 }
-function createSupabaseBrowserSession(session){
+async function createSupabaseBrowserSession(session){
  if(!supabaseSessionStore)throw Object.assign(new Error("Supabase browser sessions require SUPABASE_SESSION_ENCRYPTION_KEY (32 random bytes)."),{code:"SUPABASE_SESSION_ENCRYPTION_NOT_CONFIGURED",status:503});
  db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(session.user.id,session.user.email||session.user.id+"@supabase.invalid");
- return supabaseSessionStore.create({userId:session.user.id,accessToken:session.accessToken,refreshToken:session.refreshToken,expiresIn:session.expiresIn});
+ return await supabaseSessionStore.create({userId:session.user.id,email:session.user.email||session.user.id+"@supabase.invalid",accessToken:session.accessToken,refreshToken:session.refreshToken,expiresIn:session.expiresIn});
 }
 async function authenticate(req,res) {
  if (AUTH_MODE === "supabase") {
@@ -453,13 +462,13 @@ async function authenticate(req,res) {
   const config={supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY};
   const browserToken=cookieValue(req,"ev_supabase_session");
   if(!browserToken){if(cookieValue(req,"ev_supabase_access")||cookieValue(req,"ev_supabase_refresh"))clearSupabaseSessionCookies(res);return null;}
-  let stored=supabaseSessionStore.get(browserToken);
+  let stored=await supabaseSessionStore.get(browserToken);
   if(!stored){clearSupabaseSessionCookies(res);return null;}
   let user=await getSupabaseUser({...config,accessToken:stored.accessToken});
-  if(user&&user.id!==stored.userId){supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
+  if(user&&user.id!==stored.userId){await supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
   if(!user){
    const refreshed=await supabaseSessionRefresh.refresh({token:browserToken,config});
-   if(!refreshed){supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
+   if(!refreshed){await supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
    stored=refreshed.stored;user=refreshed.user;
   }
   if(!user||user.id!==stored.userId)return null;
@@ -766,7 +775,7 @@ export function createAppServer() {
         if(AUTH_MODE==="supabase"){
           const result=await signUpWithSupabasePassword({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,email,password});
           if(result.confirmationRequired){send(res,202,{confirmationRequired:true,user:result.user,authMode:"supabase"},cors);return;}
-          const stored=createSupabaseBrowserSession(result);setSupabaseSessionCookies(res,stored.token,stored.expiresIn);send(res,201,{user:result.user,authMode:"supabase"},cors);return;
+          const stored=await createSupabaseBrowserSession(result);setSupabaseSessionCookies(res,stored.token,stored.expiresIn);send(res,201,{user:result.user,authMode:"supabase"},cors);return;
         }
         if(AUTH_MODE!=="local"||(process.env.NODE_ENV==="production"&&!stagingLocalAuthPolicy.enabled)){fail(res,403,"REGISTRATION_DISABLED","Local account registration is disabled in this environment.");return;}
         if(stagingLocalAuthPolicy.enabled){
@@ -785,7 +794,7 @@ export function createAppServer() {
         const body=await readJson(req);const email=String(body.email||"").trim().toLowerCase();const password=String(body.password||"");
         if(AUTH_MODE==="supabase"){
           const session=await signInWithSupabasePassword({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,email,password});
-          const stored=createSupabaseBrowserSession(session);setSupabaseSessionCookies(res,stored.token,stored.expiresIn);send(res,200,{user:session.user,authMode:"supabase"},cors);return;
+          const stored=await createSupabaseBrowserSession(session);setSupabaseSessionCookies(res,stored.token,stored.expiresIn);send(res,200,{user:session.user,authMode:"supabase"},cors);return;
         }
         if(AUTH_MODE!=="local"){fail(res,403,"USE_EXTERNAL_AUTH","Sign in through the configured identity provider.");return;}
         if(stagingLocalAuthPolicy.enabled){
@@ -805,9 +814,9 @@ export function createAppServer() {
         const localToken=cookieValue(req,"ev_session");if(localToken)db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash(localToken));
         if(AUTH_MODE==="supabase"){
           const browserToken=cookieValue(req,"ev_supabase_session");
-          const stored=supabaseSessionStore?.get(browserToken);
+          const stored=await supabaseSessionStore?.get(browserToken);
           if(stored?.accessToken)await revokeSupabaseSession({supabaseUrl:process.env.SUPABASE_URL,publishableKey:process.env.SUPABASE_PUBLISHABLE_KEY,accessToken:stored.accessToken});
-          supabaseSessionStore?.delete(browserToken);
+          await supabaseSessionStore?.delete(browserToken);
           clearSupabaseSessionCookies(res);
         }else setCookie(res,"",0);
         send(res,200,{ok:true},cors);return;
@@ -850,6 +859,15 @@ export function createAppServer() {
       });
       if(corePostgresApiResponse){
         send(res,corePostgresApiResponse.status,corePostgresApiResponse.body,cors);return;
+      }
+      const corePostgresOtioApprovalResponse=await corePostgresSeasonOtioApprovalApi.handle({
+        method:req.method,
+        path,
+        user,
+        readJson:()=>readJson(req)
+      });
+      if(corePostgresOtioApprovalResponse){
+        send(res,corePostgresOtioApprovalResponse.status,corePostgresOtioApprovalResponse.body,cors);return;
       }
 
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){

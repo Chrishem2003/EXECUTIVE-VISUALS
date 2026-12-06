@@ -481,7 +481,7 @@ export function renderVideoModelNote(){
  }
  const provider=state.providers.find(item=>item.provider==="runway");
  if(!provider)return "The active provider is configured server-side. Verified Runway and Luma models appear only when their worker and governance gates are ready.";
- return esc(provider.status==="ready"?"Runway is configured. Only exact allowlisted model profiles are selectable; provider billing applies to each approved generation.":provider.reason)+" Seedance 2.5 supports text, first-frame image and private source-video reference/extend/edit. Kling 4 supports text, first-frame image and private source-video editing. Kling 3.0 Standard, Pro and 4K support text/image generation, multi-shot prompt segments and model-gated audio. Unsupported reference collections and keyframe modes remain disabled.";
+ return esc(provider.status==="ready"?"Runway is configured. Only exact allowlisted model profiles are selectable; provider billing applies to each approved generation.":provider.reason)+" Seedance 2.5 supports text, image and private source-video reference/extend/edit. Seedance 2.5 Flash is a separate lower-cost 480p/720p text/image profile with up to 10 image, 5 video and 5 audio references for text generation; it also supports private source-video reference, extend and edit at 720p, but does not enable draft, 1080p or 4K. Kling 4 supports text, first-frame image and private source-video editing. Kling 3.0 Standard, Pro and 4K support text/image generation, multi-shot prompt segments and model-gated audio. Unsupported reference collections and keyframe modes remain disabled.";
 }
 export function renderEngineStatus(){
  const local=state.ffmpeg&&state.ffprobe?"Ready":state.ffprobe?"Probe only":"Unavailable";

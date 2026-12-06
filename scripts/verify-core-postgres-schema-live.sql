@@ -10,8 +10,8 @@ BEGIN
   SELECT count(*) INTO actual_tables
   FROM information_schema.tables
   WHERE table_schema = 'executive_visuals_core' AND table_type = 'BASE TABLE';
-  IF actual_tables <> 28 THEN
-    RAISE EXCEPTION 'CORE_SCHEMA_TABLE_COUNT expected 28, got %', actual_tables;
+  IF actual_tables <> 29 THEN
+    RAISE EXCEPTION 'CORE_SCHEMA_TABLE_COUNT expected 29, got %', actual_tables;
   END IF;
 
   SELECT count(*) INTO actual_triggers
@@ -53,6 +53,14 @@ BEGIN
   WHERE schemaname = 'executive_visuals_core' AND indexname = 'users_email_lower_unique';
   IF email_index IS NULL OR position('lower(email)' in email_index) = 0 THEN
     RAISE EXCEPTION 'CORE_SCHEMA_CASE_INSENSITIVE_EMAIL_INDEX_MISSING';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'executive_visuals_core'
+      AND table_name = 'supabase_sessions' AND column_name = 'refresh_token_ciphertext'
+  ) THEN
+    RAISE EXCEPTION 'CORE_SCHEMA_ENCRYPTED_SUPABASE_SESSION_TABLE_MISSING';
   END IF;
 
   IF NOT EXISTS (

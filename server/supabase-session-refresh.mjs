@@ -13,20 +13,20 @@ export function createSupabaseSessionRefreshCoordinator({store,refreshSession,ge
   if(typeof token!=="string"||!token)return null;
   const existing=inFlight.get(token);if(existing)return existing;
   const operation=(async()=>{
-   const current=store.get(token);if(!current)return null;
+   const current=await store.get(token);if(!current)return null;
    const rotated=await refreshSession({...config,refreshToken:current.refreshToken});
    if(!rotated||rotated.user?.id!==current.userId){
-    const latest=store.get(token);
+    const latest=await store.get(token);
     if(!latest||latest.refreshToken===current.refreshToken)return null;
     const user=await getUser({...config,accessToken:latest.accessToken});
     return user?.id===latest.userId?{stored:latest,user}:null;
    }
-   if(!store.rotate(token,rotated)){
-    const latest=store.get(token);if(!latest)return null;
+   if(!await store.rotate(token,rotated)){
+    const latest=await store.get(token);if(!latest)return null;
     const user=await getUser({...config,accessToken:latest.accessToken});
     return user?.id===latest.userId?{stored:latest,user}:null;
    }
-   const latest=store.get(token);if(!latest)return null;
+   const latest=await store.get(token);if(!latest)return null;
    return{stored:latest,user:rotated.user};
   })();
   inFlight.set(token,operation);

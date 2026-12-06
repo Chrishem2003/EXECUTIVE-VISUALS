@@ -71,9 +71,12 @@ export function estimateRunwayVideoCredits(options={}) {
   if(typeof hasStartFrame!=="boolean")throw fail("hasStartFrame must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   const hasImageStartFrame=hasStartFrame||inputType==="image";
   const billableImageReferences=imageCount+(hasImageStartFrame?1:0);
-  if(audioCount>0&&!["grok_imagine_1_5","seedance2_5"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5 and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  if(audioCount>0&&!["grok_imagine_1_5","seedance2_5","seedance2_5_flash"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5, Seedance 2.5 and Seedance 2.5 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="seedance2_5"&&audioCount>10)throw fail("Seedance 2.5 accepts at most 10 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5"&&imageCount>30)throw fail("Seedance 2.5 accepts at most 30 reference images.","RUNWAY_PRICE_INVALID_INPUT");
+  if(model==="seedance2_5_flash"&&audioCount>5)throw fail("Seedance 2.5 Flash accepts at most 5 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
+  if(model==="seedance2_5_flash"&&imageCount>10)throw fail("Seedance 2.5 Flash accepts at most 10 reference images.","RUNWAY_PRICE_INVALID_INPUT");
+  if(model==="seedance2_5_flash"&&hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("Seedance 2.5 Flash audio must be a boolean when specified.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="grok_imagine_1_5") {
     if(imageCount>7||audioCount>3||billableImageReferences>7)throw fail("Grok Imagine Video 1.5 accepts at most 7 image and 3 audio references.","RUNWAY_PRICE_INVALID_INPUT");
     if(audioCount>0&&billableImageReferences===0)throw fail("Grok Imagine Video 1.5 audio references require at least one image reference or start frame.","RUNWAY_PRICE_INPUT_REQUIRED");
@@ -156,6 +159,17 @@ export function estimateRunwayVideoCredits(options={}) {
       minimum(resolutionRate({"480p":11,"720p":24}),44); break;
     case "seedance2_mini":
       minimum(resolutionRate({"480p":7,"720p":15}),28); break;
+    case "seedance2_5_flash": {
+      if(duration<4)throw fail("Seedance 2.5 Flash duration must be at least 4 seconds.","RUNWAY_PRICE_INVALID_INPUT");
+      const tier=outputResolution==="provider_default"||outputResolution===undefined?"720p":resolution(outputResolution,["480p","720p"]);
+      const rates={"480p":{output:13,input:7},"720p":{output:20,input:10}};
+      const rate=rates[tier];
+      if(inputType==="video"&&inputVideo<=0)throw fail("inputVideoSeconds is required for Seedance 2.5 Flash video-to-video pricing.","RUNWAY_PRICE_INPUT_REQUIRED");
+      const billableInput=Math.min(30,inputVideo+referenceVideo);
+      credits=Math.max(52,duration*rate.output+billableInput*rate.input);
+      formula="max(52 credit minimum, "+duration+"s × "+rate.output+" output + min(30s, input+reference video) × "+rate.input+")";
+      break;
+    }
     case "seedance2_5": {
       const rates={
         "480p":{output:20,input:10}, "720p":{output:30,input:15}, "1080p":{output:68,input:34}, "4k":{output:110,input:57}

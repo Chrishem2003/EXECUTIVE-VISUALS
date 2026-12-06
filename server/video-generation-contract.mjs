@@ -67,7 +67,8 @@ export function normalizeVideoGenerationRequest(input) {
   if (operation != null && !["text-to-video", "image-to-video", "video-to-video", "video-upscale", "video-to-hdr", "generate", "edit", "reframe", "extend"].includes(operation)) {
     throw new VideoGenerationValidationError("operation is not supported by the normalized video contract");
   }
-  const isSeedance = input.provider === "runway" && input.model === "seedance2_5";
+  const isSeedance = input.provider === "runway" && ["seedance2_5", "seedance2_5_flash"].includes(input.model);
+  const isSeedanceFlash = input.provider === "runway" && input.model === "seedance2_5_flash";
   const isSeedanceTextToVideo = isSeedance && operation === "text-to-video";
   const seedanceImageRefs = input.referenceAssetIds ?? input.referenceImageAssetIds;
   const isSeedanceImageToVideo = isSeedance && operation === "image-to-video" &&
@@ -104,9 +105,9 @@ export function normalizeVideoGenerationRequest(input) {
     durationSeconds: finiteNumber(input.durationSeconds ?? 5, "durationSeconds", { min: 1, max: 180, required: true, integer: true }),
     outputFormat,
     audioMode,
-    referenceAssetIds: assetIds(input.referenceAssetIds ?? input.referenceImageAssetIds, "referenceAssetIds", isSeedance ? 30 : MAX_REFERENCE_ASSETS),
-    referenceVideoAssetIds: assetIds(input.referenceVideoAssetIds, "referenceVideoAssetIds", isSeedanceTextToVideo ? 10 : 2),
-    referenceAudioAssetIds: assetIds(input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : undefined), "referenceAudioAssetIds", isSeedance ? 10 : 1),
+    referenceAssetIds: assetIds(input.referenceAssetIds ?? input.referenceImageAssetIds, "referenceAssetIds", isSeedanceFlash ? 10 : isSeedance ? 30 : MAX_REFERENCE_ASSETS),
+    referenceVideoAssetIds: assetIds(input.referenceVideoAssetIds, "referenceVideoAssetIds", isSeedanceTextToVideo ? (isSeedanceFlash ? 5 : 10) : 2),
+    referenceAudioAssetIds: assetIds(input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : undefined), "referenceAudioAssetIds", isSeedanceFlash ? 5 : isSeedance ? 10 : 1),
     ...(negativePrompt ? { negativePrompt } : {}),
   };
 
