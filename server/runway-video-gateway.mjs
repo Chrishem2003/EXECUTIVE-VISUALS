@@ -219,7 +219,7 @@ async function downloadMp4(raw,{fetchImpl=fetch,timeoutMs=60000}={}){
 function runwayServerConfig(){
  if(process.env.VIDEO_GATEWAY_ENABLED!=="true")throw fail("Video generation is disabled by server configuration.","VIDEO_GATEWAY_DISABLED");
  if(process.env.VIDEO_GATEWAY_ALLOW_REMOTE!=="true")throw fail("Remote video providers are disabled. Review Runway pricing and explicitly enable remote access on the server.","VIDEO_GATEWAY_REMOTE_DISABLED");
- const key=String(process.env.RUNWAYML_API_SECRET||"").trim();
+ const key=String(process.env.RUNWAY_API_KEY||process.env.RUNWAYML_API_SECRET||"").trim();
  if(!key)throw fail("Configure RUNWAYML_API_SECRET on the server before using Runway models.","VIDEO_GATEWAY_CONFIG_INVALID");
  return {authorization:"Bearer "+key,"content-type":"application/json","X-Runway-Version":API_VERSION};
 }
