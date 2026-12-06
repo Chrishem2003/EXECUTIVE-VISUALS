@@ -460,7 +460,7 @@ test("Seedance 2.5 Flash exposes its distinct documented limits and multimodal c
  assert.equal(model.minDurationSeconds,4);
  assert.equal(model.maxDurationSeconds,30);
  assert.deepEqual(model.resolutions,["provider_default","480p","720p"]);
- assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+ assert.deepEqual(model.inputModes,["text-to-video","image-to-video","video-to-video"]);
  const caps=getRunwayVideoCapabilities("seedance2_5_flash");
  assert.equal(caps.maxReferenceImages,10);
  assert.equal(caps.maxReferenceVideos,5);
