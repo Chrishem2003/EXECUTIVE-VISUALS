@@ -11,7 +11,7 @@
 
 `supabase-project-access.mjs` uses the Supabase server credential and the `executive_visuals` PostgREST profile. It resolves project owners and member roles before exposing project, workspace, or asset context. Read access includes viewer/reviewer/editor/owner; write access is limited to editor/owner; approval access is limited to reviewer/editor/owner.
 
-`supabase-workflow-repository.mjs` reads and writes the existing Supabase workflow table. Updates use optimistic revision matching. Graph fingerprints are deterministic. Personal workflows remain owner-scoped.
+`supabase-workflow-repository.mjs` reads and writes the existing Supabase workflow table using the encrypted browser-session JWT for PostgREST requests, so Supabase RLS enforces the user identity atomically. The server key is only the API key; it is not used as the request identity for workflow CRUD. Updates use optimistic revision matching. Graph fingerprints are deterministic. Personal workflows remain owner-scoped.
 
 `supabase-neon-workflow-api.mjs` snapshots a Supabase workflow and submits the immutable snapshot to the Neon execution application. An optional idempotency key deterministically binds a request to one run ID. Run reads, approvals, and cancellation are served from Neon.
 
