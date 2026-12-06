@@ -24,7 +24,7 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   const second=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-second-"+suffix});
   const secondClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
   assert.equal(secondClaim.id,second.job.id);
-  assert.equal(await queue.settle(secondClaim.id,"integration-worker",secondClaim.leaseToken,{status:"retry",error:{code:"TEMPORARY"},retryDelaySeconds:0}),true);
+  assert.equal(await queue.settle(secondClaim.id,"integration-worker",secondClaim.leaseToken,{status:"retry",error:{code:"TEMPORARY"},retryDelaySeconds:3600}),true);
   const secondRun=await runtime.getWorkflowRun(actor,second.run.id);
   assert.equal(secondRun.job.status,"queued");
 
