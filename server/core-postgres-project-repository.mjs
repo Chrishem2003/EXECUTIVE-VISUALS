@@ -1,0 +1,215 @@
+export class CorePostgresPermissionError extends Error {
+  constructor(message = "The actor is not allowed to perform this project/workspace operation.", options = {}) {
+    super(message, options);
+    this.name = "CorePostgresPermissionError";
+    this.code = "CORE_POSTGRES_PERMISSION_DENIED";
+  }
+}
+
+export class WorkspaceRevisionConflictError extends Error {
+  constructor(expectedRevision, currentRevision) {
+    super("The workspace document changed since it was read. Reload it before saving again.");
+    this.name = "WorkspaceRevisionConflictError";
+    this.code = "WORKSPACE_REVISION_CONFLICT";
+    this.expectedRevision = expectedRevision;
+    this.currentRevision = currentRevision;
+  }
+}
+
+function requireText(value, label, maxLength = 512) {
+  if (typeof value !== "string" || !value.trim() || value.length > maxLength) {
+    throw new TypeError(label + " must be a non-empty string of at most " + maxLength + " characters.");
+  }
+  return value.trim();
+}
+
+function serializeJson(value, label) {
+  const json = JSON.stringify(value);
+  if (json === undefined) throw new TypeError(label + " must be JSON serializable.");
+  return json;
+}
+
+function parseJson(value, fallback) {
+  if (value === null || value === undefined || value === "") return fallback;
+  return typeof value === "string" ? JSON.parse(value) : value;
+}
+
+function mapProject(row) {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    name: row.name,
+    description: row.description,
+    settings: parseJson(row.settings_json, {}),
+    revision: Number(row.revision),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    archivedAt: row.archived_at
+  };
+}
+
+function mapWorkspaceDocument(row) {
+  return {
+    projectId: row.project_id,
+    revision: Number(row.revision),
+    document: parseJson(row.document_json, {}),
+    updatedAt: row.updated_at
+  };
+}
+
+/**
+ * Runs one actor-scoped unit of work. The actor setting is transaction-local
+ * so pooled connections cannot carry an identity into the next request.
+ */
+export async function withCorePostgresActorTransaction(pool, actorId, operation) {
+  const actor = requireText(actorId, "actorId", 256);
+  if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool with connect() is required.");
+  if (typeof operation !== "function") throw new TypeError("A transaction operation callback is required.");
+
+  const client = await pool.connect();
+  let transactionOpen = false;
+  try {
+    await client.query("BEGIN");
+    transactionOpen = true;
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [actor]);
+    const result = await operation(client);
+    await client.query("COMMIT");
+    transactionOpen = false;
+    return result;
+  } catch (error) {
+    if (transactionOpen) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        if (error && typeof error === "object") error.rollbackError = rollbackError;
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export function createCorePostgresProjectRepository(pool) {
+  if (!pool || typeof pool.connect !== "function") throw new TypeError("A PostgreSQL pool with connect() is required.");
+
+  return Object.freeze({
+    async listProjects(actorId) {
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          `SELECT id, owner_id, name, description, settings_json, revision, created_at, updated_at, archived_at
+           FROM executive_visuals_core.projects
+           WHERE archived_at IS NULL
+           ORDER BY updated_at DESC, id ASC`
+        );
+        return result.rows.map(mapProject);
+      });
+    },
+
+    async getProject(actorId, projectId) {
+      const id = requireText(projectId, "projectId", 256);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          `SELECT id, owner_id, name, description, settings_json, revision, created_at, updated_at, archived_at
+           FROM executive_visuals_core.projects
+           WHERE id = $1 AND archived_at IS NULL
+           LIMIT 1`,
+          [id]
+        );
+        return result.rows[0] ? mapProject(result.rows[0]) : null;
+      });
+    },
+
+    async createProject(actorId, input) {
+      const id = requireText(input?.id, "project.id", 256);
+      const name = requireText(input?.name, "project.name", 180);
+      const description = typeof input.description === "string" ? input.description.slice(0, 4000) : "";
+      const settingsJson = serializeJson(input.settings ?? {}, "project.settings");
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          `INSERT INTO executive_visuals_core.projects
+             (id, owner_id, name, description, settings_json)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id, owner_id, name, description, settings_json, revision, created_at, updated_at, archived_at`,
+          [id, actorId.trim(), name, description, settingsJson]
+        );
+        if (!result.rows[0]) throw new CorePostgresPermissionError("Project creation was not permitted.");
+        return mapProject(result.rows[0]);
+      });
+    },
+
+    async readWorkspaceDocument(actorId, projectId) {
+      const id = requireText(projectId, "projectId", 256);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          `SELECT project_id, revision, document_json, updated_at
+           FROM executive_visuals_core.project_workspace_documents
+           WHERE project_id = $1
+           LIMIT 1`,
+          [id]
+        );
+        return result.rows[0] ? mapWorkspaceDocument(result.rows[0]) : null;
+      });
+    },
+
+    async saveWorkspaceDocument(actorId, projectId, document, expectedRevision = null) {
+      const id = requireText(projectId, "projectId", 256);
+      if (expectedRevision !== null && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) {
+        throw new TypeError("expectedRevision must be a non-negative safe integer or null.");
+      }
+      const documentJson = serializeJson(document, "workspace document");
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const current = await client.query(
+          `SELECT revision
+           FROM executive_visuals_core.project_workspace_documents
+           WHERE project_id = $1
+           LIMIT 1`,
+          [id]
+        );
+
+        if (!current.rows[0]) {
+          if (expectedRevision !== null && expectedRevision !== 0) {
+            throw new WorkspaceRevisionConflictError(expectedRevision, null);
+          }
+          try {
+            const inserted = await client.query(
+              `INSERT INTO executive_visuals_core.project_workspace_documents
+                 (project_id, revision, document_json)
+               VALUES ($1, 1, $2)
+               RETURNING project_id, revision, document_json, updated_at`,
+              [id, documentJson]
+            );
+            if (inserted.rows[0]) return mapWorkspaceDocument(inserted.rows[0]);
+            throw new CorePostgresPermissionError("Workspace document creation was not permitted.");
+          } catch (error) {
+            if (error?.code === "42501") throw new CorePostgresPermissionError(undefined, { cause: error });
+            if (error?.code === "23505") throw new WorkspaceRevisionConflictError(expectedRevision, null);
+            throw error;
+          }
+        }
+
+        const currentRevision = Number(current.rows[0].revision);
+        if (expectedRevision !== null && expectedRevision !== currentRevision) {
+          throw new WorkspaceRevisionConflictError(expectedRevision, currentRevision);
+        }
+        const updated = await client.query(
+          `UPDATE executive_visuals_core.project_workspace_documents
+           SET revision = revision + 1,
+               document_json = $2,
+               updated_at = to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+           WHERE project_id = $1 AND revision = $3
+           RETURNING project_id, revision, document_json, updated_at`,
+          [id, documentJson, currentRevision]
+        );
+        if (updated.rows[0]) return mapWorkspaceDocument(updated.rows[0]);
+
+        const permission = await client.query(
+          "SELECT executive_visuals_core.project_can_edit($1) AS can_edit",
+          [id]
+        );
+        if (!permission.rows[0]?.can_edit) throw new CorePostgresPermissionError();
+        throw new WorkspaceRevisionConflictError(expectedRevision ?? currentRevision, currentRevision);
+      });
+    }
+  });
+}
