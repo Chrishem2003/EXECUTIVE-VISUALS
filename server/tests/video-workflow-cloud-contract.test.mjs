@@ -648,14 +648,44 @@ test("builds Seedance Flash multimodal text-to-video references with reference-a
  assert.equal(request.input.audio,undefined);
 });
 
-test("rejects Flash reference collections on source-video edits and incompatible first-frame video refs",()=>{
+test("supports Seedance full and Flash multimodal references on source-video edits",()=>{
+ const full=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{
+   provider:"runway",model:"seedance2_5",operation:"video-to-video",mode:"reference",durationSeconds:8,
+   sourceVideoAssetId:"private-full-source",rightsConfirmed:true,resolution:"1080p",
+   referenceImageAssetIds:Array.from({length:30},(_,i)=>"image-"+i),
+   referenceVideoAssetIds:Array.from({length:9},(_,i)=>"video-"+i),
+   referenceAudioAssetIds:Array.from({length:10},(_,i)=>"audio-"+i),audio:true
+  }},
+  projectId:"project-1",requestId:"seedance-full-v2v-references",values:{prompt:"Preserve the subject and transform the environment"}
+ });
+ assert.equal(full.operation,"video-to-video");
+ assert.equal(full.input.referenceAssetIds.length,30);
+ assert.equal(full.input.referenceVideoAssetIds.length,9);
+ assert.equal(full.input.referenceAudioAssetIds.length,10);
+ assert.equal(full.input.audioMode,"reference");
+ assert.equal(full.input.audio,undefined);
+ const flash=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{
+   provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",mode:"reference",durationSeconds:8,
+   sourceVideoAssetId:"private-flash-source",rightsConfirmed:true,resolution:"720p",
+   referenceImageAssetIds:Array.from({length:10},(_,i)=>"flash-image-"+i),
+   referenceVideoAssetIds:Array.from({length:4},(_,i)=>"flash-video-"+i),
+   referenceAudioAssetIds:Array.from({length:5},(_,i)=>"flash-audio-"+i),audio:true
+  }},
+  projectId:"project-1",requestId:"seedance-flash-v2v-references",values:{prompt:"Preserve the shot and change the background"}
+ });
+ assert.equal(flash.input.referenceAssetIds.length,10);
+ assert.equal(flash.input.referenceVideoAssetIds.length,4);
+ assert.equal(flash.input.referenceAudioAssetIds.length,5);
+ assert.equal(flash.input.audioMode,"reference");
  assert.throws(()=>createVideoWorkflowCloudRequest({
   node:{kind:"video.generate",config:{
    provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
-   sourceVideoAssetId:"private-source",rightsConfirmed:true,referenceImageAssetIds:["image-ref"]
+   sourceVideoAssetId:"private-source",rightsConfirmed:true,referenceVideoAssetIds:Array.from({length:5},(_,i)=>"v"+i)
   }},
-  projectId:"project-1",requestId:"flash-v2v-extra-ref",values:{prompt:"Edit the scene"}
- }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  projectId:"project-1",requestId:"flash-v2v-too-many-video-refs",values:{prompt:"Edit"}
+ }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CONTRACT_INVALID"||error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  assert.throws(()=>createVideoWorkflowCloudRequest({
   node:{kind:"video.generate",config:{
    provider:"runway",model:"seedance2_5_flash",operation:"generate",
