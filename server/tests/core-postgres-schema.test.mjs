@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const sql = readFileSync(new URL("../migrations/postgres/0001-core-application-schema.sql", import.meta.url), "utf8");
 const expectedTables = [
-  "users","sessions","projects","project_workspace_documents","project_members","assets",
+  "users","sessions","supabase_sessions","projects","project_workspace_documents","project_members","assets",
   "workflows","jobs","workflow_runs","workflow_node_runs","job_events",
   "video_generation_approvals","model_usage_events","evidence_records","evidence_record_events",
   "campaign_delivery_packs","creative_project_artifacts","creative_graph_snapshots","audit_events",
