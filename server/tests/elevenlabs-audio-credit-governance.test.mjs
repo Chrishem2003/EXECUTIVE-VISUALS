@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migration=await readFile(new URL("../../supabase/migrations/20261206150000_elevenlabs_audio_credit_reservations.sql",import.meta.url),"utf8");
 const ledger=await readFile(new URL("../cloud-customer-credit-ledger.mjs",import.meta.url),"utf8");
+const neonMigration=await readFile(new URL("../../database/neon/migrations/0012_audio_provider_cost_ceilings.sql",import.meta.url),"utf8");
 
 test("ElevenLabs audio reservations are independent of video job rows and scoped to owner/project/operation",()=>{
  assert.match(migration,/create table if not exists executive_visuals\.billing_audio_credit_reservations/);
@@ -42,6 +43,13 @@ test("server credit ledger exposes dedicated audio reserve, settle and verified 
  assert.match(ledger,/settle_audio_generation_credit_reservation/);
  assert.match(ledger,/async releaseAudio\(/);
  assert.match(ledger,/verified_no_charge_cancellation/);
+});
+
+test("Neon audio journal migration persists provider ceilings and immutable commercial policy snapshots",()=>{
+ assert.match(neonMigration,/add column if not exists provider_cost_ceiling_usd numeric/);
+ assert.match(neonMigration,/add column if not exists commercial_policy_snapshot jsonb/);
+ assert.match(neonMigration,/jsonb_typeof\(commercial_policy_snapshot\) = 'object'/);
+ assert.doesNotMatch(neonMigration,/\b(drop\s+table|truncate\s+table|delete\s+from)\b/i);
 });
 
 test("audio credit migration is additive and never deletes existing financial records",()=>{
