@@ -259,6 +259,9 @@ export async function importCorePostgresSnapshot({
         if (!postgresTypeCompatible(column.type, targetColumn)) {
           throw new Error("Target column type is incompatible with the SQLite source: " + tableName + "." + column.name);
         }
+        if (column.notNull && targetColumn.is_nullable !== "NO") {
+          throw new Error("Target schema weakens a source NOT NULL constraint: " + tableName + "." + column.name);
+        }
       }
       for (const column of target) {
         if (!source.columns.some(item => item.name === column.column_name) &&
