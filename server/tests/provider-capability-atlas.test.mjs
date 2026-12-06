@@ -32,7 +32,7 @@ test("capability atlas exposes Seedance 2.5 Flash's distinct multimodal limits",
  const provider=getProviderCapabilityAtlas().providers[0];
  const flash=provider.models.find(model=>model.id==="seedance2_5_flash");
  assert.ok(flash);
- assert.deepEqual(flash.inputModes,["text-to-video","image-to-video"]);
+ assert.deepEqual(flash.inputModes,["text-to-video","image-to-video","video-to-video"]);
  assert.equal(flash.constraints.maxReferenceImages,10);
  assert.equal(flash.constraints.maxReferenceVideos,5);
  assert.equal(flash.constraints.maxReferenceAudio,5);
