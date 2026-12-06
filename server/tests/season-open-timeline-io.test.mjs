@@ -30,8 +30,11 @@ test("exports a valid OTIO timeline with a frame-accurate offline clip for every
   assert.equal(picture.children.length,assembly.summary.totalShots);
   assert.equal(picture.children[0].source_range.duration.rate,24);
   assert.equal(picture.children[0].source_range.duration.value,Math.round(assembly.sequence[0].timeline.markers.find(marker=>marker.color==="#29a38b").duration.value*24));
-  assert.equal(picture.children[0].media_reference.OTIO_SCHEMA,"MissingReference.1");
-  assert.equal(picture.children[0].media_reference.metadata.executive_visuals.planningPlaceholder,true);
+  assert.equal(picture.children[0].OTIO_SCHEMA,"Clip.2");
+  assert.equal(picture.children[0].active_media_reference_key,"DEFAULT_MEDIA");
+  assert.equal(picture.children[0].media_references.DEFAULT_MEDIA.OTIO_SCHEMA,"MissingReference.1");
+  assert.equal(picture.children[0].media_references.DEFAULT_MEDIA.metadata.executive_visuals.planningPlaceholder,true);
+  assert.equal(otio.metadata.executive_visuals.clipSchema,"Clip.2");
   assert.equal(picture.children[0].metadata.executive_visuals.mediaGenerated,false);
   const episodeOneShotCount=assembly.sequence[0].timeline.markers.filter(marker=>marker.color==="#29a38b").length;
   assert.equal(picture.children[episodeOneShotCount].metadata.executive_visuals.episodeNumber,2);
@@ -77,4 +80,19 @@ test("rejects malformed non-contiguous shot markers",()=>{
   const shot=assembly.sequence[0].timeline.markers.find(marker=>marker.color==="#29a38b");
   shot.start.value+=1;
   assert.throws(()=>buildSeasonOpenTimelineIO(assembly),/non-contiguous/);
+});
+
+
+test("exports legacy Clip.1 schema when requested for older OTIO readers",()=>{
+  const assembly=makeAssembly(),otio=buildSeasonOpenTimelineIO(assembly,{clipSchema:"Clip.1"});
+  const pictureTrack=otio.tracks.children.find(track=>track.metadata.executive_visuals.lane==="picture");
+  assert.ok(pictureTrack);
+  assert.equal(pictureTrack.children[0].OTIO_SCHEMA,"Clip.1");
+  assert.equal(pictureTrack.children[0].media_reference.OTIO_SCHEMA,"MissingReference.1");
+  assert.equal("media_references" in pictureTrack.children[0],false);
+  assert.equal(otio.metadata.executive_visuals.clipSchema,"Clip.1");
+});
+
+test("rejects an unsupported OTIO clip schema option",()=>{
+  assert.throws(()=>buildSeasonOpenTimelineIO(makeAssembly(),{clipSchema:"Clip.3"}),/supported OpenTimelineIO clip schema/);
 });

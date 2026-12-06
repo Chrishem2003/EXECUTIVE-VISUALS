@@ -8,7 +8,7 @@ type OtioMissingReference = {
   available_range: null;
   metadata: Record<string, unknown>;
 };
-type OtioClip = {
+type OtioClipV1 = {
   OTIO_SCHEMA: "Clip.1";
   name: string;
   source_range: TimeRange;
@@ -17,6 +17,18 @@ type OtioClip = {
   markers: [];
   metadata: Record<string, unknown>;
 };
+type OtioClipV2 = {
+  OTIO_SCHEMA: "Clip.2";
+  name: string;
+  source_range: TimeRange;
+  active_media_reference_key: "DEFAULT_MEDIA";
+  media_references: { DEFAULT_MEDIA: OtioMissingReference };
+  effects: [];
+  markers: [];
+  metadata: Record<string, unknown>;
+};
+type OtioClip = OtioClipV1 | OtioClipV2;
+export type SeasonOpenTimelineIOOptions = { clipSchema?: "Clip.1" | "Clip.2" };
 type OtioTrack = {
   OTIO_SCHEMA: "Track.1";
   name: string;
@@ -54,10 +66,12 @@ const timeRange = (durationFrames: number, rate: number): TimeRange => ({
  * exists. This creates an editor-readable offline sequence without inventing
  * file paths or pretending planned shots are rendered footage.
  */
-export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly): SeasonOpenTimelineIO {
+export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly, options: SeasonOpenTimelineIOOptions = {}): SeasonOpenTimelineIO {
   if (!assembly || assembly.kind !== "executive_visuals.season_edit_assembly" || !Array.isArray(assembly.sequence)) {
     throw new TypeError("A valid season edit assembly is required.");
   }
+  const clipSchema = options.clipSchema ?? "Clip.2";
+  if (clipSchema !== "Clip.1" && clipSchema !== "Clip.2") throw new Error("Select a supported OpenTimelineIO clip schema.");
   const fps = assembly.masterFrameRate?.numerator;
   if (!Number.isInteger(fps) || fps < 1 || assembly.masterFrameRate.denominator !== 1) {
     throw new Error("The season master frame rate is invalid.");
@@ -100,35 +114,43 @@ export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly): SeasonO
         throw new Error("Shot " + marker.id + " exceeds its episode's allocated season range.");
       }
       const clipName = "E" + String(episode.episodeNumber).padStart(2, "0") + " · " + marker.name + " [EVSHOT:" + marker.id + "]";
-      clips.push({
-        OTIO_SCHEMA: "Clip.1",
+      const mediaReference: OtioMissingReference = {
+        OTIO_SCHEMA: "MissingReference.1",
+        name: "Offline planned shot — media not generated",
+        available_range: null,
+        metadata: { executive_visuals: { planningPlaceholder: true, shotId: marker.id } }
+      };
+      const clipMetadata = {
+        executive_visuals: {
+          episodeId: episode.episodeId,
+          episodeNumber: episode.episodeNumber,
+          sceneId: episode.timeline.markers.find(item => item.id !== marker.id && item.color === "#6c8cff"
+            && item.start.value <= marker.start.value
+            && item.start.value + item.duration.value >= marker.start.value + marker.duration.value)?.id ?? null,
+          shotId: marker.id,
+          shotPrompt: marker.note,
+          recordStartFrame,
+          recordEndFrameExclusive,
+          masterFrameRate: fps,
+          planningOnly: true,
+          mediaGenerated: false
+        }
+      };
+      const common = {
         name: clipName,
         source_range: timeRange(durationFrames, fps),
-        media_reference: {
-          OTIO_SCHEMA: "MissingReference.1",
-          name: "Offline planned shot — media not generated",
-          available_range: null,
-          metadata: { executive_visuals: { planningPlaceholder: true, shotId: marker.id } }
-        },
-        effects: [],
-        markers: [],
-        metadata: {
-          executive_visuals: {
-            episodeId: episode.episodeId,
-            episodeNumber: episode.episodeNumber,
-            sceneId: episode.timeline.markers.find(item => item.id !== marker.id && item.color === "#6c8cff"
-              && item.start.value <= marker.start.value
-              && item.start.value + item.duration.value >= marker.start.value + marker.duration.value)?.id ?? null,
-            shotId: marker.id,
-            shotPrompt: marker.note,
-            recordStartFrame,
-            recordEndFrameExclusive,
-            masterFrameRate: fps,
-            planningOnly: true,
-            mediaGenerated: false
-          }
-        }
-      });
+        effects: [] as [],
+        markers: [] as [],
+        metadata: clipMetadata
+      };
+      clips.push(clipSchema === "Clip.1"
+        ? { OTIO_SCHEMA: "Clip.1", ...common, media_reference: mediaReference }
+        : {
+            OTIO_SCHEMA: "Clip.2",
+            ...common,
+            active_media_reference_key: "DEFAULT_MEDIA",
+            media_references: { DEFAULT_MEDIA: mediaReference }
+          });
       expectedShotStartSeconds += marker.duration.value;
     }
     if (Math.round(expectedShotStartSeconds * fps) !== episode.durationFrames) {
@@ -218,6 +240,7 @@ export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly): SeasonO
     metadata: {
       executive_visuals: {
         schemaVersion: 1,
+        clipSchema,
         projectId: assembly.projectId,
         series: { ...assembly.series },
         season: { ...assembly.season },
