@@ -100,7 +100,8 @@ function estimateLines(rateCard,usage,request){
  const resolution=requestResolution(request);
  const hasQualityRates=QUALITY_RATE_SUFFIXES.some(quality=>
   ["videoSecond","referenceVideoSecond"].some(prefix=>rateCard.rates[prefix+quality+"Minor"]!==undefined));
- if(hasQualityRates&&!resolution)fail("WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED","A quality-specific provider rate card requires an explicit supported output resolution.");
+ const hasBillableVideoUsage=Number(usage.outputVideoSeconds)>0||Number(usage.referenceVideoSeconds)>0;
+ if(hasQualityRates&&hasBillableVideoUsage&&!resolution)fail("WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED","A quality-specific provider rate card requires an explicit supported output resolution for video usage.");
  if(!object(usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage must be a structured object.");
  const allowed=new Set([...Object.keys(BASE_RATES),...Object.keys(DIMENSION_RATES)]);
  if(Object.keys(usage).some(key=>!allowed.has(key)))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage contains an unsupported billing dimension.");
