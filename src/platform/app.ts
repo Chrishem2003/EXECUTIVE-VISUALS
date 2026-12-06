@@ -453,7 +453,7 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
   :review.revision
    ?'<div class="notice"><b>Persisted revision '+review.revision.revision+'</b> · '+esc(review.revision.id)+' · SHA-256 '+esc(review.revision.checksum.slice(0,16))+'…</div><button type="button" class="secondary" data-series-otio-download-applied>Download persisted OTIO snapshot ↓</button>'
    :review.approvalId
-    ?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?(approvalEligible?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':'<p class="muted">This approval cannot be applied because the source plan is stale or the current review is blocked.</p>')+'<button type="button" class="secondary" data-series-otio-revoke>Revoke approval</button>':'')
+    ?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?(approvalEligible?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':'<p class="muted">This approval cannot be applied because the source plan is stale or the current review is blocked.</p>')+'<button type="button" class="secondary" data-series-otio-revoke>Revoke approval</button>':review.approvalStatus==="revoked"?(approvalEligible?'<button type="button" class="primary" data-series-otio-approve>Request new approval</button>':'<p class="muted">Re-import the current source before requesting a replacement approval.</p>'):'')
     :approvalEligible&&plan.actionCount>0
      ?'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>'
      :'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>';
@@ -516,7 +516,7 @@ async function revokeSeasonOtioReview(){
  try{
   const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals/"+encodeURIComponent(review.approvalId)+"/revoke";
   const result=await apiRequest<{approval:{id:string;status:"revoked"}}>(path,{method:"POST"});
-  review.approvalStatus=result.approval.status;
+  review.approvalStatus=result.approval.status;review.approvalIdempotencyKey=undefined;
   seriesExportMessage="Approval revoked. This conform can no longer be applied; create a fresh review and approval if changes are still required.";
  }catch(error){seriesExportMessage="Could not revoke approval: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
