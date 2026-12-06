@@ -164,6 +164,17 @@ export function createCorePostgresProjectRepository(pool) {
       });
     },
 
+    async getProjectAccessRole(actorId, projectId) {
+      const id = requireText(projectId, "projectId", 256);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          "SELECT executive_visuals_core.project_access_role($1) AS role",
+          [id]
+        );
+        return result.rows[0]?.role ?? null;
+      });
+    },
+
     async createProject(actorId, input) {
       const id = requireText(input?.id, "project.id", 256);
       const name = requireText(input?.name, "project.name", 180);
