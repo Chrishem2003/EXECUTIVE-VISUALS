@@ -81,6 +81,7 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
         const approved=approvalResult.rows[0];
         if(!approved)throw Object.assign(new Error("The conform approval is not visible in this project."),{code:"OTIO_APPROVAL_NOT_FOUND"});
         if(approved.approved_by!==actor)throw Object.assign(new Error("Only the original approver may apply this conform."),{code:"OTIO_APPROVAL_ACTOR_MISMATCH"});
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[project+"\\u0000"+approved.series_id+"\\u0000"+approved.season_id]);
         if(approved.source_revision_token!==source||approved.plan_fingerprint!==fingerprint){
           throw Object.assign(new Error("The approved source revision or plan fingerprint no longer matches."),{code:"OTIO_APPROVAL_STALE"});
         }
@@ -105,7 +106,7 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
           [project,approved.series_id,approved.season_id]
         );
         const latest=latestResult.rows[0]||null;
-        if((latest?.id||null)!==(expectedParentRevisionId||null)){
+        if((latest?.id||null)!==(expectedParent||null)){
           throw Object.assign(new Error("A newer conform revision exists. Reload the season and rebuild the plan before applying."),{code:"OTIO_REVISION_PARENT_CONFLICT",currentRevisionId:latest?.id||null});
         }
         const id=idFactory(),createdAt=new Date(now()).toISOString(),revision=Number(latest?.revision||0)+1;
