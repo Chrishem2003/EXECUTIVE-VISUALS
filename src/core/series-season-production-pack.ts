@@ -89,9 +89,7 @@ export function buildSeriesSeasonProductionPack(
     shotReadiness: readinessByEpisode.get(episode.id) || null
   }));
 
-  const sceneCount = episodes.reduce((sum, item) => sum + item.shotPackage.shots.reduce((sceneSum, shot) => {
-    return sceneSum + (shot.sequence === 1 || item.shotPackage.shots.find(previous => previous.sequence === shot.sequence - 1)?.sceneId !== shot.sceneId ? 1 : 0);
-  }, 0), 0);
+  const sceneCount = episodes.reduce((sum, item) => sum + new Set(item.shotPackage.shots.map(shot => shot.sceneId)).size, 0);
   const shotCount = episodes.reduce((sum, item) => sum + item.shotPackage.shotCount, 0);
   const totalRuntimeSeconds = episodes.reduce((sum, item) => sum + item.shotPackage.runtimeSeconds, 0);
   const totalShotSeconds = episodes.reduce((sum, item) => sum + item.shotPackage.totalShotSeconds, 0);
