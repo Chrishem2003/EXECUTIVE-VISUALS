@@ -1,4 +1,4 @@
-import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload } from "./runway-video-gateway.mjs";
+import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload, buildRunwayVideoToVideoPayload } from "./runway-video-gateway.mjs";
 
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
@@ -539,36 +539,19 @@ export function createRunwayCloudVideoAdapter({
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
             ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
         } else if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
-          const flash = selectedModel === "seedance2_5_flash";
-          const mode = input.mode || "reference";
-          if (flash && input.draft === true) throw fail("Seedance 2.5 Flash does not support draft mode.", "RUNWAY_INPUT_INVALID");
-          if (flash && input.outputFormat !== undefined && input.outputFormat !== "mp4") throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
-          if (!flash && input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
-          if (!flash && input.draft === true && input.resolution !== "480p") throw fail("Seedance draft previews are fixed at 480p.", "RUNWAY_INPUT_INVALID");
-          if (flash && input.resolution !== undefined && !["provider_default", "720p"].includes(input.resolution)) {
-            throw fail("Seedance 2.5 Flash video-to-video renders at 720p in this adapter.", "RUNWAY_INPUT_INVALID");
-          }
-          body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(), mode,
-            ...(!flash && input.draft === true ? { draft: true } : {}),
-            ...(typeof input.audio === "boolean" ? { audio: input.audio } : {}) };
-          if (mode === "reference") {
-            const referencePayload = buildRunwayVideoPayload({
-              model: selectedModel, prompt: String(input.prompt || "").trim(),
-              durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
-              aspectRatio: input.aspectRatio || "16:9",
-              resolution: flash ? "720p" : input.resolution || "provider_default", draft: !flash && input.draft === true
-            });
-            body = { ...body, duration: referencePayload.duration, ratio: referencePayload.ratio };
-          } else if (mode === "extend") {
-            const duration = input.duration !== undefined ? input.duration : input.durationSeconds === undefined ? "auto" : input.durationSeconds;
-            if (duration !== "auto" && (!Number.isInteger(duration) || duration < 4 || duration > 30)) {
-              throw fail("Seedance extend duration must be auto or 4–30 seconds.", "RUNWAY_INPUT_INVALID");
-            }
-            body.duration = duration;
-          } else if (mode === "edit") {
-            if (input.duration !== "auto") throw fail("Seedance edit mode requires duration='auto'.", "RUNWAY_INPUT_INVALID");
-            body.duration = "auto";
-          } else throw fail("Seedance video mode must be reference, extend or edit.", "RUNWAY_INPUT_INVALID");
+          body = buildRunwayVideoToVideoPayload({
+            model: selectedModel, videoUri: input.videoUri, prompt: input.prompt.trim(),
+            mode: input.mode || "reference",
+            durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
+            duration: input.duration,
+            aspectRatio: input.aspectRatio || "16:9",
+            resolution: selectedModel === "seedance2_5_flash" ? "720p" : input.resolution || "provider_default",
+            draft: selectedModel === "seedance2_5" && input.draft === true,
+            audio: input.audio,
+            references: input.references,
+            referenceVideos: input.referenceVideos,
+            referenceAudio: input.referenceAudio
+          });
         } else if (selectedModel === "kling_4_flash") {
           const duration = input.durationSeconds === undefined ? 5 : input.durationSeconds;
           if (!Number.isInteger(duration) || duration < 3 || duration > 20) {
