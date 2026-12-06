@@ -57,11 +57,27 @@ test("finalizes only after the repository verifies stored bytes and registers te
  const f=fixture();
  const result=await f.service.completeUpload({actorId,projectId,assetId,originalName:name,mediaType:"video/mp4",byteSize:12,sha256,metadata:{source:"editor"}});
  assert.deepEqual(result,{assetId,replayed:false,state:"ready"});
- assert.deepEqual(f.calls[1],["complete",{assetId,ownerId:actorId,projectId,
+ assert.deepEqual(f.calls[1],["verify",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",{expectedSize:12,expectedSha256:sha256,contentType:"video/mp4"}]);
+ assert.deepEqual(f.calls[2],["complete",{assetId,ownerId:actorId,projectId,
   objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",mediaType:"video/mp4",byteSize:12,
   sha256,originalName:name}]);
 });
 
+test("does not register or retain an uploaded object with mismatched bytes",async()=>{
+ const f=fixture();
+ const broken=createNeonWorkflowAssetUploadService({
+  assets:{...{}},storage:{},authorizeProjectWrite:async()=>true,authorizeProjectRead:async()=>true
+ });
+ const failing=createNeonWorkflowAssetUploadService({
+  assets:{reserveUpload:async()=>{},completeUpload:async()=>{throw new Error("must not register");},cancelUpload:async()=>({cancelled:true,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"})},
+  storage:{createSignedUploadUrl:async()=>"https://storage.example/upload",createSignedUrl:async()=>"https://storage.example/download",
+   verifyObject:async()=>{throw Object.assign(new Error("bad digest"),{code:"NEON_OBJECT_SHA256_MISMATCH"});},remove:async path=>{f.calls.push(["remove",path]);}},
+  authorizeProjectWrite:async()=>true,authorizeProjectRead:async()=>true,uuid:()=>assetId
+ });
+ await assert.rejects(failing.completeUpload({actorId,projectId,assetId,originalName:name,mediaType:"video/mp4",byteSize:12,sha256}),
+  error=>error.code==="WORKFLOW_ASSET_INTEGRITY_FAILED");
+ assert.equal(f.calls.some(x=>x[0]==="remove"),true);
+});
 test("issues a short-lived download URL only after project read authorization and exact tenant lookup",async()=>{
  const f=fixture({registered:true});
  const result=await f.service.getDownloadUrl({actorId,projectId,assetId});
