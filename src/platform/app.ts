@@ -410,6 +410,7 @@ let seriesExportMessage="";
 let seasonOtioReview: {
  seriesId:string;
  seasonId:string;
+ projectId:string;
  fileName:string;
  reviewedAt:string;
  sourceRevisionToken:string;
@@ -424,7 +425,7 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  let currentSourceMatches=false;
  try{
   const currentAssembly=buildSeasonEditAssembly(active,review.seasonId,state.cloudProjectId||"");
-  currentSourceMatches=currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
+  currentSourceMatches=review.projectId===state.cloudProjectId&&currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
  }catch{}
  const approvalEligible=plan.eligibleForApproval&&currentSourceMatches;
  const actionLabel=(action:typeof plan.actions[number])=>{
@@ -1981,7 +1982,7 @@ if(aiEpisodeButton){
 }
 const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
 if(seasonReviewExport&&seasonOtioReview){
- const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan};
+ const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan};
  const blob=new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download=(seasonOtioReview.fileName.replace(/\.otio$/i,"")||"season")+"-editorial-review.json";link.click();URL.revokeObjectURL(url);return;
 }
@@ -2906,7 +2907,7 @@ document.addEventListener("change",event=>{
    const parsed=JSON.parse(await file.text()) as unknown;
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const plan=buildSeasonOtioConformPlan(report);
-   seasonOtioReview={seriesId:series.id,seasonId:season.id,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan};
+   seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:state.cloudProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan};
    const details=[
     "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
     "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
