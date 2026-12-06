@@ -478,7 +478,7 @@ export function buildRunwayVideoToVideoPayload({
     if (!["reference", "extend", "edit"].includes(mode)) throw fail("Seedance 2.5 Flash mode must be reference, extend or edit.", "VIDEO_GATEWAY_INVALID_INPUT");
     if (audio !== undefined && typeof audio !== "boolean") throw fail("Seedance audio must be a boolean when specified.", "VIDEO_GATEWAY_INVALID_INPUT");
     const body = {
-      model: id, videoUri: source, promptText: text, mode, outputFormat: "mp4",
+      model: id, videoUri: source, promptText: text, mode, outputFormat,
       ...(normalizedReferences.length ? { references: normalizedReferences } : {}),
       ...(normalizedReferenceVideos.length ? { referenceVideos: normalizedReferenceVideos } : {}),
       ...(normalizedReferenceAudio.length ? { referenceAudio: normalizedReferenceAudio } : {})
