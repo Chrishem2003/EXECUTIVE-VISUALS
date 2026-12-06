@@ -60,6 +60,11 @@ export type SeasonEditAssembly = {
 function buildSourceRevisionToken(series: SeriesProductionPlan, season: SeriesProductionPlan["seasons"][number]): string {
   const payload = JSON.stringify({
     seriesId: series.id,
+    seriesTitle: series.title,
+    premise: series.premise,
+    format: series.format,
+    genre: series.genre,
+    continuityNotes: series.continuityNotes,
     seriesUpdatedAt: series.updatedAt,
     defaults: series.defaults,
     storyBible: series.storyBible ?? null,
