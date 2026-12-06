@@ -209,11 +209,11 @@ export function createProviderAwareCloudVideoWorkerComposition({
       if (typeof runwayActualCostResolver !== "function") {
         throw new Error("Runway cloud registration requires an authoritative task-level billing resolver; Veo requires the linked Enterprise workspace usage gate.");
       }
-      if (runwayModels.some(model => ["aleph2", "magnific_video_upscaler_creative", "ruby", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(model)) &&
+      if (runwayModels.some(model => ["aleph2", "magnific_video_upscaler_creative", "ruby", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(model)) &&
           typeof prepareInput !== "function") {
         throw new Error("Runway source operations require an owner-scoped source-media resolver.");
       }
-      if (runwayModels.some(model => ["aleph2", "magnific_video_upscaler_creative", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(model)) &&
+      if (runwayModels.some(model => ["aleph2", "magnific_video_upscaler_creative", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(model)) &&
           typeof resolveSourceMetadata !== "function") {
         throw new Error("Runway source operations require a server-side media metadata resolver for safe budget reservation.");
       }
