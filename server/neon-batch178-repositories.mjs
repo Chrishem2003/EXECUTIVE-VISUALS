@@ -5,7 +5,7 @@ const stages=["transcribe","translate","glossary_review","dub","subtitle_timing"
 const hash=value=>createHash("sha256").update(value,"utf8").digest("hex");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const parseJson=value=>typeof value==="string"?JSON.parse(value):value;
-function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_scope_id,provider:r.provider,operation:r.operation,requestHash:r.request_hash,sourceAssetId:r.source_asset_id,targetLanguage:r.target_language,sourceLanguage:r.source_language,sourceAudioSeconds:Number(r.source_audio_seconds),quoteId:r.quote_id,reservationId:r.reservation_id,rateCardVersion:r.rate_card_version,providerCostCeilingUsd:r.provider_cost_ceiling_usd===null?null:Number(r.provider_cost_ceiling_usd),state:r.state,providerProjectId:r.provider_project_id,providerLanguageId:r.provider_language_id,outputAssetId:r.output_asset_id,errorCode:r.error_code,createdAt:r.created_at,updatedAt:r.updated_at}:null;}
+function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_scope_id,provider:r.provider,operation:r.operation,requestHash:r.request_hash,sourceAssetId:r.source_asset_id,targetLanguage:r.target_language,sourceLanguage:r.source_language,sourceAudioSeconds:Number(r.source_audio_seconds),quoteId:r.quote_id,reservationId:r.reservation_id,rateCardVersion:r.rate_card_version,providerCostCeilingUsd:r.provider_cost_ceiling_usd===null?null:Number(r.provider_cost_ceiling_usd),commercialPolicySnapshot:parseJson(r.commercial_policy_snapshot)||null,state:r.state,providerProjectId:r.provider_project_id,providerLanguageId:r.provider_language_id,outputAssetId:r.output_asset_id,errorCode:r.error_code,createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function localeRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_id,sourceAssetId:r.source_asset_id,sourceLocale:r.source_locale,targetLocale:r.target_locale,glossaryVersion:r.glossary_version,voiceConsentRef:r.voice_consent_ref,stages:parseJson(r.stages_json)||[],stageOutputs:parseJson(r.stage_outputs_json)||{},revision:Number(r.revision),createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function vectorRow(r){return r?{id:r.id,projectId:r.project_id,title:r.title,revision:Number(r.revision),svg:r.svg_text,contentHash:r.content_hash,width:Number(r.width),height:Number(r.height),createdAt:r.created_at}:null;}
 function assertUuid(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","BATCH178_ID_INVALID");}
@@ -16,9 +16,9 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async recordDubbingSubmission(a={}){
    assertUuid(a.ownerId,"Owner ID");if(a.projectScopeId)assertUuid(a.projectScopeId,"Project ID");
    if(!Number.isFinite(a.providerCostCeilingUsd)||a.providerCostCeilingUsd<=0)throw fail("Dubbing requires a bounded provider-cost ceiling.","ELEVENLABS_COST_CEILING_REQUIRED");
-   try{const r=await pool.query(`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,state)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'submitting') RETURNING id,state`,
-    [randomUUID(),a.ownerId,a.projectScopeId||null,a.provider,a.operation||"dubbing.create",a.requestHash,a.sourceAssetId,a.targetLanguage,a.sourceLanguage||null,a.sourceAudioSeconds,a.quoteId,a.reservationId,a.rateCardVersion,a.providerCostCeilingUsd]);
+   try{const r=await pool.query(`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,commercial_policy_snapshot,state)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'submitting') RETURNING id,state`,
+    [randomUUID(),a.ownerId,a.projectScopeId||null,a.provider,a.operation||"dubbing.create",a.requestHash,a.sourceAssetId,a.targetLanguage,a.sourceLanguage||null,a.sourceAudioSeconds,a.quoteId,a.reservationId,a.rateCardVersion,a.providerCostCeilingUsd,a.commercialPolicySnapshot]);
     return {created:true,id:r.rows[0].id,state:r.rows[0].state};
    }catch(error){if(error.code==="23505")throw fail("This exact dubbing request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");throw error;}
   },
@@ -30,10 +30,10 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
       typeof a.rateCardVersion!=="string"||!a.rateCardVersion.trim()||
       !Number.isFinite(a.providerCostCeilingUsd)||a.providerCostCeilingUsd<=0)throw fail("Audio submission journal requires a scoped operation, quote, reservation and cost ceiling.","ELEVENLABS_SUBMISSION_JOURNAL_INVALID");
    const r=await pool.query(`INSERT INTO executive_visuals.provider_audio_submissions(
-      id,owner_id,project_scope_id,provider,operation,request_hash,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,state
-     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'submitting')
+      id,owner_id,project_scope_id,provider,operation,request_hash,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,commercial_policy_snapshot,state
+     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'submitting')
      ON CONFLICT(owner_id,provider,request_hash) DO NOTHING RETURNING id,state`,
-     [randomUUID(),a.ownerId,a.projectScopeId,a.provider,a.operation,a.requestHash,a.quoteId,a.reservationId,a.rateCardVersion,a.providerCostCeilingUsd]);
+     [randomUUID(),a.ownerId,a.projectScopeId,a.provider,a.operation,a.requestHash,a.quoteId,a.reservationId,a.rateCardVersion,a.providerCostCeilingUsd,a.commercialPolicySnapshot]);
    return {created:r.rowCount===1,id:r.rows[0]?.id||null,state:r.rows[0]?.state||"existing"};
   },
   async markAudioSubmission({ownerId,requestHash,state,assetId,errorCode}={}){
