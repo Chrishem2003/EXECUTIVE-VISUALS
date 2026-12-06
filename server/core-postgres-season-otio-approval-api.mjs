@@ -4,7 +4,7 @@ const errorResponse=(status,code,message)=>response(status,{error:{code,message}
 export function createCorePostgresSeasonOtioApprovalApi({store,repository}={}){
  return Object.freeze({
   async handle({method,path,user,readJson}={}){
-   const match=typeof path==="string"?path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/season-otio-approvals(?:\\/([^/]+)(?:\\/(consume|revoke))?)?$/):null;
+   const match=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/season-otio-approvals(?:\/([^/]+)(?:\/(consume|revoke))?)?$/):null;
    if(!match)return null;
    if(!store||!repository)return errorResponse(503,"CORE_POSTGRES_OTIO_APPROVALS_DISABLED","Durable OTIO approvals are not enabled on this deployment.");
    if(typeof user?.id!=="string"||!user.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to approve or inspect a season conform.");
