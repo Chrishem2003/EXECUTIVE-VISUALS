@@ -37,7 +37,7 @@ BEGIN
     lease_heartbeat_at=clock_timestamp()
   WHERE id=v_job AND status='queued';
 
-  SET LOCAL ROLE executive_visuals_worker_login;
+  PERFORM set_config('role','executive_visuals_worker_login',true);
   v_changed:=executive_visuals.set_workflow_run_state_v1(v_job,'workflow-ci',v_token,v_run,'running',NULL);
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'run start rejected for current lease'; END IF;
   v_changed:=executive_visuals.set_workflow_node_state_v1(v_job,'workflow-ci',v_token,v_run,'prompt','pending','running',1,'{"prompt":"hello"}'::jsonb,NULL,NULL);
@@ -50,7 +50,7 @@ BEGIN
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'approval checkpoint was not persisted'; END IF;
   v_changed:=executive_visuals.set_workflow_run_state_v1(v_job,'workflow-ci',v_token,v_run,'awaiting_approval',NULL);
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'approval wait transition rejected'; END IF;
-  RESET ROLE;
+  PERFORM set_config('role','none',true);
 
   SELECT executive_visuals.get_workflow_execution_v1(v_run,v_owner) INTO v_execution;
   IF v_execution->'run'->>'status'<>'awaiting_approval'
