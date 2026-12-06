@@ -60,8 +60,9 @@ test("reports removed shots, unknown additions and clips with stripped metadata"
     effects:[],markers:[],metadata:{executive_visuals:{shotId:"external-shot",episodeId:assembly.sequence[0].episodeId}}
   });
   const second=track.children[1];
-  const unmappedName=second.name;
+  const unmappedName="External editor clip";
   second.metadata={};
+  second.name=unmappedName;
   const report=reconcileSeasonOpenTimelineIO(assembly,otio);
   assert.ok(report.missingShotIds.length>=2);
   assert.deepEqual(report.unknownClipIds,["external-shot"]);
@@ -149,4 +150,18 @@ test("requires manual conform for OTIO transition overlaps",()=>{
     metadata:{},markers:[]
   });
   assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/Transition overlaps need manual conform/);
+});
+
+
+test("recovers stable shot identity from the clip label when an editor strips custom metadata",()=>{
+  const {assembly,otio}=fixture(),track=picture(otio);
+  const expectedId=track.children[0].metadata.executive_visuals.shotId;
+  track.children[0].metadata={};
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.equal(report.valid,true);
+  assert.equal(report.nameFallbackClipCount,1);
+  assert.equal(report.matchedShotCount,assembly.summary.totalShots);
+  assert.deepEqual(report.missingShotIds,[]);
+  assert.ok(report.warnings.some(item=>item.includes("stable ID embedded in the clip name")));
+  assert.equal(track.children[0].name.includes("[EVSHOT:"+expectedId+"]"),true);
 });
