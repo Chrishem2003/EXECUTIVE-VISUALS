@@ -116,7 +116,7 @@
     "verify:server:shard:02": "node scripts/run-server-test-shard.mjs 2 8",
     "verify:server:shard:03": "node scripts/run-server-test-shard.mjs 3 8",
     "verify:server:shard:04": "node scripts/run-server-test-shard.mjs 4 8",
-    "verify:product": "npm run verify:batch:01 && npm run verify:batch:02 && npm run verify:batch:03 && npm run verify:batch:04 && npm run verify:batch:05 && npm run verify:batch:06 && npm run verify:batch:07 && npm run verify:batch:08 && npm run verify:server:shard:01 && npm run verify:server:shard:02 && npm run verify:server:shard:03 && npm run verify:server:shard:04 && npm run verify:server:shard:05 && npm run verify:server:shard:06 && npm run verify:server:shard:07 && npm run verify:server:shard:08 && npm run typecheck && npm run build && npm run verify:batch:09a && npm run verify:batch:09b && npm run verify:batch:09c && npm run verify:batch:09d && npm run verify:batch:10 && npm run verify:campaign-copy-compliance && npm run verify:agency-action-plan && npm run verify:campaign-launch-readiness && npm run verify:campaign-experiment-plan && npm run verify:campaign-performance-learning && npm run verify:core-postgres-project-repository && npm run verify:core-postgres-api-syntax && npm run verify:core-postgres-pilot-ui",
+    "verify:product": "npm run verify:batch:01 && npm run verify:batch:02 && npm run verify:batch:03 && npm run verify:batch:04 && npm run verify:batch:05 && npm run verify:batch:06 && npm run verify:batch:07 && npm run verify:batch:08 && npm run verify:server:shard:01 && npm run verify:server:shard:02 && npm run verify:server:shard:03 && npm run verify:server:shard:04 && npm run verify:server:shard:05 && npm run verify:server:shard:06 && npm run verify:server:shard:07 && npm run verify:server:shard:08 && npm run typecheck && npm run build && npm run verify:batch:09a && npm run verify:batch:09b && npm run verify:batch:09c && npm run verify:batch:09d && npm run verify:batch:10 && npm run verify:campaign-copy-compliance && npm run verify:agency-action-plan && npm run verify:campaign-launch-readiness && npm run verify:campaign-experiment-plan && npm run verify:campaign-performance-learning && npm run verify:core-postgres-project-repository && npm run verify:core-postgres-api-syntax && npm run verify:core-postgres-pilot-ui && npm run verify:core-postgres-snapshot",
     "verify:subscription-payment-providers": "npm run verify:batch:09a && npm run verify:batch:09b && npm run verify:batch:09c && npm run verify:batch:09d",
     "verify:batch:09": "npm run verify:subscription-payment-providers",
     "verify:batch:09a": "node --test --test-force-exit server/tests/subscription-payment-providers.test.mjs",
@@ -165,7 +165,8 @@
     "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs",
     "verify:core-postgres-project-repository": "node --test server/tests/core-postgres-project-repository.test.mjs server/tests/core-postgres-project-api.test.mjs",
     "verify:core-postgres-api-syntax": "node --check server/index.mjs && node --check server/core-postgres-project-api.mjs",
-    "verify:core-postgres-pilot-ui": "node --test server/tests/core-postgres-pilot-ui.test.mjs"
+    "verify:core-postgres-pilot-ui": "node --test server/tests/core-postgres-pilot-ui.test.mjs",
+    "verify:core-postgres-snapshot": "node --test server/tests/core-postgres-snapshot.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
