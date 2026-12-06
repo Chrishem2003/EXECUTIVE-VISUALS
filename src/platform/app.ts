@@ -3034,12 +3034,14 @@ document.addEventListener("change",event=>{
    const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
    const season=series?.seasons.find(item=>item.id===seasonId);
    if(!series||!season)throw new Error("The selected series season is no longer available.");
-   if(typeof state.cloudProjectId!=="string"||!state.cloudProjectId.trim())throw new Error("Select a private cloud project before reviewing an edited timeline.");
-   const assembly=buildSeasonEditAssembly(series,season.id,state.cloudProjectId);
+   const reviewProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+   if(typeof reviewProjectId!=="string"||!reviewProjectId.trim())throw new Error(state.corePostgresPilotEnabled?"Select or create a PostgreSQL project before reviewing an edited timeline.":"Select a private cloud project before reviewing an edited timeline.");
+   const assembly=buildSeasonEditAssembly(series,season.id,reviewProjectId);
    const parsed=JSON.parse(await file.text()) as unknown;
+   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("The imported OTIO document must be a JSON object.");
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const plan=buildSeasonOtioConformPlan(report);
-   seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:state.cloudProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan};
+   seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:reviewProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan,importedTimeline:parsed};
    const details=[
     "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
     "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
