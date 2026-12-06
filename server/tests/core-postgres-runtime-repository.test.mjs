@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { createCorePostgresRuntimeRepository, CorePostgresRuntimeTransitionError } from "../core-postgres-runtime-repository.mjs";
 import { createCorePostgresProjectRepository } from "../core-postgres-project-repository.mjs";
+import { createCorePostgresWorkerQueue } from "../core-postgres-worker-queue.mjs";
 
 function fakePool(queryImpl){
  const calls=[];
