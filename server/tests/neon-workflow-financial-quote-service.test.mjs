@@ -24,10 +24,10 @@ function fixture({resolveApprovedBudget=null,quoteNode=null,creditsForUsd=async(
    currency:"USD",estimatedAmount:nodeId==="image"?"0.125":"1.250000",
    request:{prompt:"A cinematic scene",durationSeconds:5}
   }),
-  resolveApprovedBudget:resolveApprovedBudget||async input=>{
+  resolveApprovedBudget:resolveApprovedBudget||(async input=>{
    calls.push(input);
    return{approvalId:input.nodeId==="image"?approvalA:approvalB,approvedMaxAmount:"2.000000",expiresAt:"2026-12-01T12:20:00.000Z"};
-  },
+  }),
   creditsForUsd,now,quoteTtlMinutes:30
  });
  return{service,calls};
