@@ -59,6 +59,8 @@ test("approved conform restores expected durations and order while preserving ex
   assert.equal(clips[0].source_range.duration.value,assembly.sequence[0].timeline.markers.find(m=>m.id===clips[0].metadata.executive_visuals.shotId).duration.value*24);
   assert.equal(clips[0].source_range.start_time.value,12);
   assert.equal(clips[0].media_references.DEFAULT_MEDIA.name,"Approved source media");
+  assert.equal(clips[0].metadata.executive_visuals.recordStartFrame,0);
+  assert.equal(clips[0].metadata.executive_visuals.recordEndFrameExclusive,240);
 });
 
 test("conform requires explicit approval for every action and rejects duplicate approvals",()=>{
@@ -89,4 +91,26 @@ test("conform requires a valid approval identity and timestamp",()=>{
   const plan=buildSeasonOtioConformPlan(reconcileSeasonOpenTimelineIO(assembly,otio));
   assert.throws(()=>applyApprovedSeasonOtioConformInMemory(assembly,otio,plan,approval(assembly,plan,{approvedBy:" "})),/complete, explicit conform approval/);
   assert.throws(()=>applyApprovedSeasonOtioConformInMemory(assembly,otio,plan,approval(assembly,plan,{approvedAt:"not-a-date"})),/timestamp is invalid/);
+});
+
+
+test("approved conform supports legacy Clip.1 timelines without inventing media",()=>{
+  const series=buildSeriesProductionPlan({
+    title:"Northstar Stories",premise:"A short-form documentary series about independent makers.",
+    format:"documentary",genre:"Documentary",seasonCount:1,episodesPerSeason:3,
+    episodeRuntimeSeconds:60,shotLengthSeconds:10,aspectRatio:"16:9",frameRate:24,
+    resolution:"1080p",visualStyle:"Natural cinematic documentary",language:"English",
+    voiceMode:"Narration",captions:"English captions",music:"Restrained documentary score",
+    cameraLanguage:"Observational handheld",shotComposition:"Naturalistic compositions",
+    pacing:"Measured",colorGrade:"Warm neutral"
+  });
+  const assembly=buildSeasonEditAssembly(series,series.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T13:00:00.000Z"));
+  const otio=buildSeasonOpenTimelineIO(assembly,{clipSchema:"Clip.1"});
+  picture(otio).children.splice(0,1);
+  const plan=buildSeasonOtioConformPlan(reconcileSeasonOpenTimelineIO(assembly,otio));
+  const result=applyApprovedSeasonOtioConformInMemory(assembly,otio,plan,approval(assembly,plan));
+  const restored=picture(result.timeline).children[0];
+  assert.equal(restored.OTIO_SCHEMA,"Clip.1");
+  assert.equal(restored.media_reference.OTIO_SCHEMA,"MissingReference.1");
+  assert.equal(restored.metadata.executive_visuals.mediaGenerated,false);
 });
