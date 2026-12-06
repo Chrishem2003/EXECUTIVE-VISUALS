@@ -279,3 +279,29 @@ test("normalizes Seedance image-to-video reference and keyframe modes without re
     projectId: "project-1", provider: "runway", model: "seedance2_5", operation: "image-to-video"
   }), VideoGenerationValidationError);
 });
+
+
+test("normalizes Seedance 2.5 Flash with its smaller multimodal reference limits",()=>{
+ const request=normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",prompt:"",
+  referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i),
+  referenceVideoAssetIds:Array.from({length:5},(_,i)=>"video-"+i),
+  referenceAudioAssetIds:Array.from({length:5},(_,i)=>"audio-"+i),
+  audioMode:"reference"
+ });
+ assert.equal(request.referenceAssetIds.length,10);
+ assert.equal(request.referenceVideoAssetIds.length,5);
+ assert.equal(request.referenceAudioAssetIds.length,5);
+ assert.throws(()=>normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  referenceImageAssetIds:Array.from({length:11},(_,i)=>"image-"+i)
+ }),VideoGenerationValidationError);
+ assert.throws(()=>normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  referenceVideoAssetIds:Array.from({length:6},(_,i)=>"video-"+i)
+ }),VideoGenerationValidationError);
+ assert.throws(()=>normalizeVideoGenerationRequest({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  referenceAudioAssetIds:Array.from({length:6},(_,i)=>"audio-"+i)
+ }),VideoGenerationValidationError);
+});
