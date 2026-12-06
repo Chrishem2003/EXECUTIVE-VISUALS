@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS executive_visuals_core.season_otio_conform_revisions 
     FOREIGN KEY (project_id, parent_revision_id)
     REFERENCES executive_visuals_core.season_otio_conform_revisions(project_id, id)
     ON DELETE CASCADE,
+  CONSTRAINT season_otio_revision_project_identity_unique
+    UNIQUE (project_id, id),
   CONSTRAINT season_otio_revision_sequence_unique
     UNIQUE (project_id, series_id, season_id, revision),
   CONSTRAINT season_otio_revision_approval_unique
