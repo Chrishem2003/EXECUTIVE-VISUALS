@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createCorePostgresSeriesProductionApi } from "../core-postgres-series-production-api.mjs";
 import { Pool } from "pg";
 import {
   CorePostgresPermissionError,
@@ -72,6 +73,41 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
     assert.equal(created.id, projectId);
     assert.equal(created.ownerId, "rls-owner-a");
     assert.deepEqual(created.settings, { source: "batch-322" });
+    const seriesApi=createCorePostgresSeriesProductionApi({repository});
+    await repository.addProjectMember("rls-owner-a",projectId,"rls-viewer-a","viewer");
+    const seriesPlan={
+      id:"series-postgres-"+randomUUID(),schemaVersion:1,title:"RLS-backed Series",
+      premise:"A private series production plan",format:"documentary",genre:"Documentary",
+      defaults:{episodeRuntimeSeconds:60},
+      seasons:[{id:"season-1",number:1,title:"Season 1",episodes:[{
+        id:"episode-1",number:1,title:"Episode 1",scenes:[{
+          id:"scene-1",title:"Opening",shots:[{id:"shot-1",durationSeconds:60,prompt:"A maker at work",status:"planned"}]
+        }]
+      }]}],
+      createdAt:"2026-12-06T10:00:00.000Z",updatedAt:"2026-12-06T10:00:00.000Z"
+    };
+    const seriesPath="/api/core-postgres/projects/"+projectId+"/series/"+seriesPlan.id;
+    const savedSeries=await seriesApi.handle({
+      method:"PUT",path:seriesPath,user:{id:"rls-owner-a",email:"owner@example.invalid"},
+      readJson:async()=>({plan:seriesPlan,expectedRevision:0})
+    });
+    assert.equal(savedSeries.status,200);
+    assert.equal(savedSeries.body.workspaceRevision,1);
+    const viewerRead=await seriesApi.handle({
+      method:"GET",path:seriesPath,user:{id:"rls-viewer-a",email:"viewer@example.invalid"},readJson:async()=>({})
+    });
+    assert.equal(viewerRead.status,200);
+    assert.deepEqual(viewerRead.body.plan,seriesPlan);
+    const viewerWrite=await seriesApi.handle({
+      method:"PUT",path:seriesPath,user:{id:"rls-viewer-a",email:"viewer@example.invalid"},
+      readJson:async()=>({plan:{...seriesPlan,title:"Unauthorized edit"},expectedRevision:1})
+    });
+    assert.equal(viewerWrite.status,403);
+    const crossTenantRead=await seriesApi.handle({
+      method:"GET",path:seriesPath,user:{id:"rls-other-b",email:"other@example.invalid"},readJson:async()=>({})
+    });
+    assert.equal(crossTenantRead.status,404);
+
 
     await repository.ensureActorIdentity("rls-new-member", {
       email: "rls-new-member@example.invalid",
@@ -143,6 +179,9 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
       assert.equal(persistedProject?.id, projectId);
       assert.equal(persistedDocument?.revision, 3);
       assert.deepEqual(persistedDocument?.document, { version: 3 });
+      const persistedSeriesWorkspace=await restartedRepository.readWorkspaceDocument("rls-owner-a",projectId);
+      assert.equal(persistedSeriesWorkspace?.revision,1);
+      assert.deepEqual(persistedSeriesWorkspace?.document.seriesProductionPlans[seriesPlan.id],seriesPlan);
     } finally {
       await restartedPool.end();
     }
