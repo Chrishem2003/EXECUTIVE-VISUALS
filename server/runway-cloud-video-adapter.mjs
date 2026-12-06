@@ -325,7 +325,7 @@ export function createRunwayCloudVideoAdapter({
         return { ...input, videoUri };
       }
       if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) &&
-          ["text-to-video", "video-to-video"].includes(input.operation) &&
+          ["text-to-video", "image-to-video", "video-to-video"].includes(input.operation) &&
           (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
         const references = [];
         const referenceVideos = [];
@@ -336,6 +336,7 @@ export function createRunwayCloudVideoAdapter({
         const maxImages = selectedModel === "seedance2_5" ? 30 : 10;
         const maxVideos = input.operation === "video-to-video"
           ? (selectedModel === "seedance2_5" ? 9 : 4)
+          : input.operation === "image-to-video" ? 0
           : (selectedModel === "seedance2_5" ? 10 : 5);
         const maxAudio = selectedModel === "seedance2_5" ? 10 : 5;
         if (images.length > maxImages || videos.length > maxVideos || audio.length > maxAudio) {
