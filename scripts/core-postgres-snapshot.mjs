@@ -138,6 +138,8 @@ export async function verifyCorePostgresSnapshot(directory) {
   const root = resolve(directory);
   const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
   if (!validManifest(manifest)) throw new Error("Snapshot manifest format or version is invalid.");
+  if (!Number.isSafeInteger(manifest.tableCount) || !Number.isSafeInteger(manifest.totalRows) ||
+      manifest.tableCount < 1 || manifest.totalRows < 0) throw new Error("Snapshot manifest totals are invalid.");
   if (manifest.tableCount !== manifest.tables.length || manifest.totalRows !== manifest.tables.reduce((sum, table) => sum + table.rowCount, 0)) {
     throw new Error("Snapshot manifest table or row totals are inconsistent.");
   }
@@ -147,7 +149,13 @@ export async function verifyCorePostgresSnapshot(directory) {
     if (!table || typeof table.name !== "string" || !IDENTIFIER.test(table.name) || names.has(table.name)) throw new Error("Snapshot contains an invalid or duplicate table name.");
     names.add(table.name);
     if (table.file !== "table-" + table.name + ".jsonl" || basename(table.file) !== table.file) throw new Error("Snapshot table file path is invalid.");
-    if (!Array.isArray(table.columns) || !table.columns.length || !Array.isArray(table.foreignKeys)) throw new Error("Snapshot table metadata is incomplete: " + table.name);
+    if (!Array.isArray(table.columns) || !table.columns.length || !Array.isArray(table.foreignKeys) ||
+        !Number.isSafeInteger(table.rowCount) || table.rowCount < 0 ||
+        !Number.isSafeInteger(table.bytes) || table.bytes < 0 ||
+        !/^[a-f0-9]{64}$/.test(table.sha256 || "")) throw new Error("Snapshot table metadata is incomplete: " + table.name);
+    const columnNames = table.columns.map(column => column.name);
+    if (columnNames.some(name => typeof name !== "string" || !IDENTIFIER.test(name)) ||
+        new Set(columnNames).size !== columnNames.length) throw new Error("Snapshot column metadata is invalid: " + table.name);
     const filePath = join(root, table.file);
     const fileStat = await stat(filePath);
     if (fileStat.size !== table.bytes) throw new Error("Snapshot byte count mismatch: " + table.name);
@@ -170,6 +178,8 @@ export async function verifyCorePostgresSnapshot(directory) {
   }
   if (manifest.importOrder.length !== manifest.tables.length || new Set(manifest.importOrder).size !== manifest.tables.length ||
       manifest.importOrder.some(name => !names.has(name))) throw new Error("Snapshot import order is incomplete or invalid.");
+  const expectedImportOrder = dependencyOrder(manifest.tables);
+  if (JSON.stringify(expectedImportOrder) !== JSON.stringify(manifest.importOrder)) throw new Error("Snapshot import order does not match its foreign-key dependency graph.");
   const entries = await readdir(root);
   const expectedFiles = new Set(["manifest.json", ...manifest.tables.map(table => table.file)]);
   if (entries.some(name => !expectedFiles.has(name)) || [...expectedFiles].some(name => !entries.includes(name))) {
