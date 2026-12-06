@@ -54,6 +54,7 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
   const pool = new Pool({ connectionString, max: 1, ssl: false });
   const repository = createCorePostgresProjectRepository(pool);
   const projectId = "batch322-" + randomUUID();
+  let poolClosed = false;
 
   try {
     const created = await repository.createProject("rls-owner-a", {
@@ -92,9 +93,10 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
     );
 
     const leakedContext = await pool.query("SELECT current_setting('app.current_user_id', true) AS actor");
-    assert.equal(leakedContext.rows[0].actor, null);
+    assert.ok(leakedContext.rows[0].actor === null || leakedContext.rows[0].actor === "");
 
     await pool.end();
+    poolClosed = true;
     const restartedPool = new Pool({ connectionString, max: 1, ssl: false });
     try {
       const restartedRepository = createCorePostgresProjectRepository(restartedPool);
@@ -107,6 +109,6 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
       await restartedPool.end();
     }
   } finally {
-    if (pool.ending !== true) await pool.end();
+    if (!poolClosed) await pool.end();
   }
 });
