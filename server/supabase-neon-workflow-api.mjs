@@ -66,6 +66,7 @@ export function createSupabaseNeonWorkflowApi({
     if(method==="PUT"){
      const body=await readJson();
      if(!object(body))return error(400,"WORKFLOW_INPUT_INVALID","A workflow update is required.");
+     if(!Number.isInteger(Number(body.revision))||Number(body.revision)<1)return error(400,"WORKFLOW_REVISION_REQUIRED","A positive workflow revision is required for optimistic updates.");
      if(body.graph!==undefined){
       const validation=validateGraph(body.graph);
       if(!validation.valid)return response(422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}});
@@ -128,8 +129,10 @@ export function createSupabaseNeonWorkflowApi({
      if(key.length<8||key.length>180||!/^[A-Za-z0-9._:-]+$/.test(key))return error(400,"WORKFLOW_APPROVAL_KEY_INVALID","An approval idempotency key is required.");
      const current=await executionApplication.get({runId,actorId});
      if(current.status!==200)return current;
-     const run=current.body.run,waiting=current.body.nodes.find(node=>node.status==="awaiting_approval");
-     if(!waiting)return error(409,"APPROVAL_NODE_NOT_FOUND","No workflow node is waiting for approval.");
+     const run=current.body.run,waitingNodes=current.body.nodes.filter(node=>node.status==="awaiting_approval");
+     const requestedNodeId=body?.nodeId;
+     const waiting=requestedNodeId?waitingNodes.find(node=>node.nodeId===requestedNodeId):waitingNodes[0];
+     if(!waiting)return error(409,"APPROVAL_NODE_NOT_FOUND","The requested workflow node is not waiting for approval.");
      return executionApplication.approve({runId,actorId,ownerId:run.ownerId,projectId:run.projectId,nodeId:waiting.nodeId,approvalKey:key});
     }
     if(method==="POST"&&runDetail[2]==="cancel"){
