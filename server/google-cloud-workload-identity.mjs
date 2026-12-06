@@ -38,10 +38,14 @@ export function createGoogleCloudWorkloadIdentity({
    return value;
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  }
+ async function requestText(url,{headers={},signal}={}){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs),abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});
+  try{let response;try{response=await fetchImpl(url,{method:"GET",headers,signal:controller.signal,redirect:"error"});}catch(error){if(error?.name==="AbortError")throw fail("Google Cloud identity request timed out.","GOOGLE_CLOUD_IDENTITY_TIMEOUT");throw fail("Google Cloud identity service is unavailable.","GOOGLE_CLOUD_IDENTITY_UNAVAILABLE");}if(!response.ok)throw fail("Google Cloud identity service rejected the request ("+response.status+").","GOOGLE_CLOUD_IDENTITY_REJECTED");return await response.text();}
+  finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
+ }
  async function resolveServiceAccountEmail(){
   if(serviceAccountEmail){if(!validEmail(serviceAccountEmail))throw fail("Configured Google Cloud service account email is invalid.","GOOGLE_CLOUD_SERVICE_ACCOUNT_INVALID");return serviceAccountEmail;}
-  const result=await requestJson(root+"/instance/service-accounts/default/email",{headers:{"Metadata-Flavor":"Google"}});
-  const email=typeof result==="string"?result:result.email;
+  const email=(await requestText(root+"/instance/service-accounts/default/email",{headers:{"Metadata-Flavor":"Google"}})).trim();
   if(!validEmail(email))throw fail("Google metadata did not return a service-account identity.","GOOGLE_CLOUD_SERVICE_ACCOUNT_INVALID");
   return email;
  }
