@@ -66,7 +66,7 @@ BEGIN
         updated_at=v_now,
         lease_owner=btrim(p_worker_id),
         lease_token=p_lease_token,
-        lease_expires_at=to_char(clock_timestamp()+make_interval(secs=>p_lease_seconds) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        lease_expires_at=to_char((clock_timestamp()+make_interval(secs=>p_lease_seconds)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         lease_heartbeat_at=v_now,
         cancel_requested_at=NULL
     FROM candidate
@@ -94,7 +94,7 @@ DECLARE v_now TEXT := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T
 BEGIN
   IF p_lease_seconds NOT BETWEEN 15 AND 900 THEN RAISE EXCEPTION 'LEASE_DURATION_INVALID' USING ERRCODE='22023'; END IF;
   UPDATE executive_visuals_core.jobs
-  SET lease_expires_at=to_char(clock_timestamp()+make_interval(secs=>p_lease_seconds) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+  SET lease_expires_at=to_char((clock_timestamp()+make_interval(secs=>p_lease_seconds)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
       lease_heartbeat_at=v_now,updated_at=v_now
   WHERE id=p_job_id AND status='running' AND lease_owner=p_worker_id
     AND lease_token=p_lease_token AND lease_expires_at>v_now;
@@ -166,7 +166,7 @@ BEGIN
       output_json=COALESCE(p_output_json,j.output_json),
       error_json=p_error_json,
       available_at=CASE WHEN j.cancel_requested_at IS NULL AND p_status='retry' AND j.attempt_count<j.max_attempts
-        THEN to_char(clock_timestamp()+make_interval(secs=>p_retry_delay_seconds) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        THEN to_char((clock_timestamp()+make_interval(secs=>p_retry_delay_seconds)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
         ELSE NULL END,
       completed_at=CASE WHEN j.cancel_requested_at IS NULL AND p_status='retry' AND j.attempt_count<j.max_attempts THEN NULL ELSE v_now END,
       updated_at=v_now,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL
@@ -242,7 +242,7 @@ BEGIN
     UPDATE executive_visuals_core.jobs AS j
     SET status=CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'cancelled' WHEN j.attempt_count<j.max_attempts THEN 'queued' ELSE 'failed' END,
         available_at=CASE WHEN j.cancel_requested_at IS NULL AND j.attempt_count<j.max_attempts
-          THEN to_char(clock_timestamp()+make_interval(secs=>LEAST(3600,POWER(2,GREATEST(0,j.attempt_count-1))::INTEGER)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+          THEN to_char((clock_timestamp()+make_interval(secs=>LEAST(3600,POWER(2,GREATEST(0,j.attempt_count-1))::INTEGER))) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
           ELSE NULL END,
         error_json=json_build_object('code',CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'JOB_CANCELLED' ELSE 'WORKER_LEASE_EXPIRED' END,'retryable',j.cancel_requested_at IS NULL AND j.attempt_count<j.max_attempts)::text,
         completed_at=CASE WHEN j.cancel_requested_at IS NULL AND j.attempt_count<j.max_attempts THEN NULL ELSE v_now END,
