@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createNeonObjectStorage } from "../server/neon-object-storage.mjs";
 
@@ -219,13 +218,7 @@ async function main() {
   const result = await runNeonStorageRoundtrip({
     storage, corsOrigin: process.env.NEON_STORAGE_CORS_ORIGIN
   });
-  const serializedReceipt = JSON.stringify(result, null, 2) + "\n";
-  const receiptPath = String(process.env.NEON_STORAGE_ACCEPTANCE_RECEIPT_PATH || "").trim();
-  if (receiptPath) {
-    await writeFile(receiptPath, serializedReceipt, { encoding: "utf8", flag: "wx", mode: 0o600 });
-    process.stdout.write("Verified staging acceptance receipt written to the configured temporary output path.\n");
-  }
-  process.stdout.write(serializedReceipt);
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
