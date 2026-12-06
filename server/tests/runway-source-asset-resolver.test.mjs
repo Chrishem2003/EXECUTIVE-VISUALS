@@ -402,6 +402,48 @@ test("Seedance text-to-video resolves private reference video bytes and applies 
   assert.equal(quote.videos[0].assetId, videoId);
 });
 
+test("Seedance 2.5 video-to-video resolves owner-scoped source, image, video and audio references together",async()=>{
+ const ids={
+  source:"11111111-1111-4111-8111-111111111101",
+  image:"11111111-1111-4111-8111-111111111102",
+  video:"11111111-1111-4111-8111-111111111103",
+  audio:"11111111-1111-4111-8111-111111111104"
+ };
+ const records=new Map([
+  [ids.source,{id:ids.source,projectId:PROJECT,name:"source.mp4",mediaType:"video/mp4",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+ids.source+"/original.mp4"}],
+  [ids.image,{id:ids.image,projectId:PROJECT,name:"style.png",mediaType:"image/png",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+ids.image+"/original.png"}],
+  [ids.video,{id:ids.video,projectId:PROJECT,name:"motion.mp4",mediaType:"video/mp4",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+ids.video+"/original.mp4"}],
+  [ids.audio,{id:ids.audio,projectId:PROJECT,name:"ambience.wav",mediaType:"audio/wav",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+ids.audio+"/original.wav"}]
+ ]);
+ const resolver=createRunwaySourceAssetResolver({
+  assets:{
+   async get({ownerId,assetId}){assert.equal(ownerId,OWNER);return records.get(assetId);},
+   async createSignedUrl({ownerId,assetId,expiresIn}){assert.equal(ownerId,OWNER);assert.equal(expiresIn,300);return{asset:records.get(assetId),url:"https://storage.example.com/storage/v1/object/sign/private/"+assetId+"?token=private"};}
+  },
+  supabaseUrl:"https://storage.example.com",
+  fetchImpl:async url=>{
+   const id=Object.keys(ids).find(key=>String(url).includes(ids[key]));
+   const record=records.get(ids[id]);
+   return new Response(bytes,{status:200,headers:{"content-type":record.mediaType,"content-length":String(bytes.length)}});
+  },
+  execFileImpl:(_path,_args,_options,callback)=>callback(null,JSON.stringify({
+   format:{duration:"6.0"},
+   streams:[{codec_type:"video",width:1920,height:1080,nb_read_frames:"180",avg_frame_rate:"30/1",r_frame_rate:"30/1",color_transfer:"bt709"}]
+  }))
+ });
+ const prepared=await resolver.prepare({
+  provider:"runway",model:"seedance2_5",operation:"video-to-video",projectId:PROJECT,
+  sourceVideoAssetId:ids.source,prompt:"Preserve the subject and change the environment",
+  referenceImageAssetIds:[ids.image],referenceVideoAssetIds:[ids.video],referenceAudioAssetIds:[ids.audio]
+ },{job:{owner_id:OWNER}});
+ assert.equal(prepared.sourceVideo.filename,"source.mp4");
+ assert.equal(prepared.sourceMetadata.durationSeconds,6);
+ assert.equal(prepared.referenceImages[0].filename,"style.png");
+ assert.equal(prepared.referenceVideos[0].filename,"motion.mp4");
+ assert.equal(prepared.referenceVideoSeconds,6);
+ assert.equal(prepared.referenceAudio[0].filename,"ambience.wav");
+});
+
 test("Seedance reference video metadata enforces the combined billable 30-second ceiling", async () => {
   const ids = ["77777777-7777-4777-8777-777777777777", "88888888-8888-4888-8888-888888888888"];
   const byId = new Map(ids.map(id => [id, { id, projectId: PROJECT, name: "motion.mp4", mediaType: "video/mp4",
