@@ -57,8 +57,8 @@ test("rejects malformed identifiers before issuing Supabase requests",async()=>{
 
 test("uses the user JWT for workspace and asset reads while retaining the server apikey",async()=>{
  const f=fixture();
- await f.repository.getWorkspaceDocument({actorId:editor,projectId,accessToken:"user-session-jwt"});
- await f.repository.getAsset({actorId:editor,projectId,assetId,accessToken:"user-session-jwt"});
+ await f.repository.getWorkspaceDocument({actorId:editor,projectId:project,accessToken:"user-session-jwt"});
+ await f.repository.getAsset({actorId:editor,projectId,assetId:asset,accessToken:"user-session-jwt"});
  const reads=f.calls.filter(x=>x.url.includes("project_workspace_documents")||x.url.includes("assets?"));
  assert.equal(reads.length,2);
  assert.ok(reads.every(x=>x.options.headers.authorization==="Bearer user-session-jwt"));
