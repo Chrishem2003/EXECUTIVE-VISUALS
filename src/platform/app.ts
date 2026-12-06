@@ -467,8 +467,11 @@ async function approveSeasonOtioReview(){
  if(!series){seriesExportMessage="The reviewed series is no longer available.";render();return;}
  seasonOtioActionBusy=true;seriesExportMessage="Rechecking the source revision and creating the durable approval…";render();
  try{
-  const assembly=buildSeasonEditAssembly(series,review.seasonId,review.projectId);
-  if(assembly.sourceRevisionToken!==review.sourceRevisionToken)throw new Error("The source series changed after review. Import the edited OTIO again and rebuild the conform plan.");
+  const seriesPath="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId);
+  const authoritative=await apiRequest<{plan:SeriesProductionPlan|null}>(seriesPath);
+  if(!authoritative.plan)throw new Error("The authoritative series is no longer available in this PostgreSQL project.");
+  const assembly=buildSeasonEditAssembly(authoritative.plan,review.seasonId,review.projectId);
+  if(assembly.sourceRevisionToken!==review.sourceRevisionToken)throw new Error("The authoritative PostgreSQL series changed after review. Import the edited OTIO again and rebuild the conform plan.");
   const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals";
   const result=await apiRequest<{approval:{id:string;status:"approved"|"consumed"|"revoked"};duplicate:boolean}>(path,{
    method:"POST",headers:{"content-type":"application/json"},
