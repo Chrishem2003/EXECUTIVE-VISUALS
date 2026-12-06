@@ -38,6 +38,11 @@ export function getProviderCapabilityAtlas({runwayModel=""}={}){
     startFrame:Boolean(caps.startFrame),
     endFrame:Boolean(caps.endFrame),
     multipleReferenceImages:Boolean(caps.referenceImages),
+    maxReferenceImages:caps.maxReferenceImages||0,
+    referenceVideos:Boolean(caps.referenceVideos),
+    maxReferenceVideos:caps.maxReferenceVideos||0,
+    referenceAudio:Boolean(caps.referenceAudio),
+    maxReferenceAudio:caps.maxReferenceAudio||0,
     audioModes:[...caps.audioModes]
    }
   };
@@ -45,7 +50,7 @@ export function getProviderCapabilityAtlas({runwayModel=""}={}){
  const operations=RUNWAY_OPERATIONS.map(operation=>({
   ...operation,
   status:modelOperationStatus(operation,models),
-  evidence:{source:"Runway Dev API documentation",url:RUNWAY_DOCS,checkedAt:"2026-11-08"},
+  evidence:{source:"Runway Dev API documentation",url:RUNWAY_DOCS,checkedAt:"2026-12-06"},
   readinessStages:STATUS_ORDER.map(stage=>({stage,status:stage==="specified"?"evidence_available":stage==="implemented"&&operation.status==="implemented"?"implemented": "not_verified"}))
  }));
  return {
