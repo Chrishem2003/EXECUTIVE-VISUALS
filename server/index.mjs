@@ -2,6 +2,8 @@ import { createServer } from "node:http";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
+import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
+import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -132,6 +134,8 @@ const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY
  : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
+const corePostgresSeasonOtioApprovalStore=corePostgresPool?createSeasonOtioConformApprovalStore(corePostgresPool):null;
+const corePostgresSeasonOtioApprovalApi=createCorePostgresSeasonOtioApprovalApi({store:corePostgresSeasonOtioApprovalStore,repository:corePostgresProjectRepository});
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
 if(googleGeminiFilesEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore||!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY)){
  throw new Error("Gemini Files uploads require verified Supabase sessions and server-side Supabase credentials.");
@@ -855,6 +859,15 @@ export function createAppServer() {
       });
       if(corePostgresApiResponse){
         send(res,corePostgresApiResponse.status,corePostgresApiResponse.body,cors);return;
+      }
+      const corePostgresOtioApprovalResponse=await corePostgresSeasonOtioApprovalApi.handle({
+        method:req.method,
+        path,
+        user,
+        readJson:()=>readJson(req)
+      });
+      if(corePostgresOtioApprovalResponse){
+        send(res,corePostgresOtioApprovalResponse.status,corePostgresOtioApprovalResponse.body,cors);return;
       }
 
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
