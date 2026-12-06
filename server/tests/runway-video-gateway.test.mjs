@@ -451,3 +451,77 @@ test("Seedance image-to-video accepts a first keyframe and optional last keyfram
   promptImage: [{ uri: "runway://ephemeral/last-frame", position: "last" }]
  }), e => e.code === "VIDEO_GATEWAY_INVALID_INPUT");
 });
+
+
+test("Seedance 2.5 Flash exposes its distinct documented limits and multimodal capabilities",()=>{
+ const model=listRunwayVideoModels().find(item=>item.id==="seedance2_5_flash");
+ assert.ok(model);
+ assert.equal(model.label,"Seedance 2.5 Flash");
+ assert.equal(model.minDurationSeconds,4);
+ assert.equal(model.maxDurationSeconds,30);
+ assert.deepEqual(model.resolutions,["provider_default","480p","720p"]);
+ assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+ const caps=getRunwayVideoCapabilities("seedance2_5_flash");
+ assert.equal(caps.maxReferenceImages,10);
+ assert.equal(caps.maxReferenceVideos,5);
+ assert.equal(caps.maxReferenceAudio,5);
+ assert.deepEqual(caps.audioModes,["generated","none","reference"]);
+});
+
+test("Seedance 2.5 Flash text-to-video maps verified 480p and 720p ratios and enforces reference caps",()=>{
+ const payload=buildRunwayVideoPayload({
+  model:"seedance2_5_flash",prompt:"A cinematic close-up of a glass artist at work",
+  durationSeconds:8,aspectRatio:"16:9",resolution:"720p",
+  references:[{uri:"runway://ephemeral/subject"}],
+  referenceVideos:[{uri:"runway://ephemeral/motion"}],
+  referenceAudio:[{uri:"runway://ephemeral/sound"}]
+ });
+ assert.equal(payload.ratio,"1280:720");
+ assert.deepEqual(payload.references,[{uri:"runway://ephemeral/subject"}]);
+ assert.deepEqual(payload.referenceVideos,[{uri:"runway://ephemeral/motion"}]);
+ assert.deepEqual(payload.referenceAudio,[{uri:"runway://ephemeral/sound"}]);
+ const low=buildRunwayVideoPayload({model:"seedance2_5_flash",prompt:"A scene",durationSeconds:8,aspectRatio:"21:9",resolution:"480p"});
+ assert.equal(low.ratio,"992:432");
+ assert.throws(()=>buildRunwayVideoPayload({
+  model:"seedance2_5_flash",prompt:"A scene",durationSeconds:8,aspectRatio:"16:9",resolution:"1080p"
+ }),error=>error.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoPayload({
+  model:"seedance2_5_flash",prompt:"A scene",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",
+  referenceVideos:Array.from({length:6},()=>({uri:"runway://ephemeral/video"}))
+ }),error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({
+  model:"seedance2_5_flash",prompt:"A scene",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",draft:true
+ }),error=>error.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+});
+
+test("Seedance 2.5 Flash image-to-video supports keyframes and bounded reference mode",()=>{
+ const keyframes=buildRunwayImageToVideoPayload({
+  model:"seedance2_5_flash",prompt:"Animate between these two keyframes",
+  promptImage:[
+   {uri:"runway://ephemeral/first",position:"first"},
+   {uri:"runway://ephemeral/last",position:"last"}
+  ],
+  durationSeconds:8,aspectRatio:"9:16",resolution:"720p"
+ });
+ assert.equal(keyframes.ratio,"720:1280");
+ assert.equal(keyframes.model,"seedance2_5_flash");
+ const refs=buildRunwayImageToVideoPayload({
+  model:"seedance2_5_flash",prompt:"Use the images as visual references",
+  promptImage:Array.from({length:10},(_,i)=>({uri:"runway://ephemeral/ref-"+i})),
+  referenceAudio:[{uri:"runway://ephemeral/audio"}],
+  durationSeconds:8,aspectRatio:"1:1",resolution:"480p"
+ });
+ assert.equal(refs.ratio,"640:640");
+ assert.equal(refs.promptImage.length,10);
+ assert.equal(refs.referenceAudio.length,1);
+ assert.throws(()=>buildRunwayImageToVideoPayload({
+  model:"seedance2_5_flash",prompt:"Too many references",
+  promptImage:Array.from({length:11},(_,i)=>({uri:"runway://ephemeral/ref-"+i})),
+  durationSeconds:8,aspectRatio:"16:9",resolution:"720p"
+ }),error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayImageToVideoPayload({
+  model:"seedance2_5_flash",prompt:"Unsupported output tier",
+  promptImage:"data:image/png;base64,aGVsbG8=",
+  durationSeconds:8,aspectRatio:"16:9",resolution:"4k"
+ }),error=>error.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+});
