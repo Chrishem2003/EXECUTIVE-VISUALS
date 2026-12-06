@@ -135,6 +135,32 @@ AS $function$
   ),FALSE)
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals_core.pause_job_for_approval_v1(
+  p_job_id TEXT,p_worker_id TEXT,p_lease_token TEXT,p_details_json TEXT DEFAULT NULL
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals_core
+AS $function$
+DECLARE
+  v_now TEXT := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_job executive_visuals_core.jobs%ROWTYPE;
+BEGIN
+  IF p_details_json IS NOT NULL THEN PERFORM p_details_json::jsonb; END IF;
+  UPDATE executive_visuals_core.jobs AS j
+  SET status='reviewing',error_json=NULL,available_at=NULL,completed_at=NULL,
+      updated_at=v_now,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL
+  WHERE j.id=p_job_id AND j.status='running' AND j.lease_owner=p_worker_id
+    AND j.lease_token=p_lease_token AND j.lease_expires_at>v_now
+  RETURNING j.* INTO v_job;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+  INSERT INTO executive_visuals_core.job_events(job_id,owner_id,event_type,event_json)
+  VALUES (v_job.id,v_job.owner_id,'job.awaiting_approval',COALESCE(p_details_json,'{}'));
+  RETURN TRUE;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals_core.settle_job_v1(
   p_job_id TEXT,p_worker_id TEXT,p_lease_token TEXT,p_status TEXT,
   p_output_json TEXT DEFAULT NULL,p_error_json TEXT DEFAULT NULL,p_retry_delay_seconds INTEGER DEFAULT 0
@@ -206,11 +232,11 @@ BEGIN
     RAISE EXCEPTION 'AUTHENTICATED_ACTOR_REQUIRED' USING ERRCODE='42501';
   END IF;
   UPDATE executive_visuals_core.jobs AS j
-  SET status=CASE WHEN j.status='queued' THEN 'cancelled' ELSE j.status END,
+  SET status=CASE WHEN j.status IN ('queued','reviewing') THEN 'cancelled' ELSE j.status END,
       cancel_requested_at=CASE WHEN j.status='running' THEN v_now ELSE j.cancel_requested_at END,
-      completed_at=CASE WHEN j.status='queued' THEN v_now ELSE j.completed_at END,
+      completed_at=CASE WHEN j.status IN ('queued','reviewing') THEN v_now ELSE j.completed_at END,
       updated_at=v_now
-  WHERE j.id=p_job_id AND j.status IN ('queued','running')
+  WHERE j.id=p_job_id AND j.status IN ('queued','running','reviewing')
     AND (j.owner_id=executive_visuals_core.current_actor_id()
       OR executive_visuals_core.project_can_edit(j.project_id))
   RETURNING j.* INTO v_job;
@@ -265,6 +291,7 @@ REVOKE ALL ON FUNCTION executive_visuals_core.renew_job_lease_v1(TEXT,TEXT,TEXT,
 REVOKE ALL ON FUNCTION executive_visuals_core.assert_job_lease_v1(TEXT,TEXT,TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals_core.job_cancellation_requested_v1(TEXT,TEXT,TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals_core.settle_job_v1(TEXT,TEXT,TEXT,TEXT,TEXT,TEXT,INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals_core.pause_job_for_approval_v1(TEXT,TEXT,TEXT,TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals_core.recover_expired_jobs_v1(INTEGER) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals_core.request_job_cancellation_v1(TEXT) FROM PUBLIC;
 
@@ -276,6 +303,7 @@ BEGIN
     GRANT EXECUTE ON FUNCTION executive_visuals_core.assert_job_lease_v1(TEXT,TEXT,TEXT) TO ev_core_app;
     GRANT EXECUTE ON FUNCTION executive_visuals_core.job_cancellation_requested_v1(TEXT,TEXT,TEXT) TO ev_core_app;
     GRANT EXECUTE ON FUNCTION executive_visuals_core.settle_job_v1(TEXT,TEXT,TEXT,TEXT,TEXT,TEXT,INTEGER) TO ev_core_app;
+    GRANT EXECUTE ON FUNCTION executive_visuals_core.pause_job_for_approval_v1(TEXT,TEXT,TEXT,TEXT) TO ev_core_app;
     GRANT EXECUTE ON FUNCTION executive_visuals_core.recover_expired_jobs_v1(INTEGER) TO ev_core_app;
     GRANT EXECUTE ON FUNCTION executive_visuals_core.request_job_cancellation_v1(TEXT) TO ev_core_app;
   END IF;
