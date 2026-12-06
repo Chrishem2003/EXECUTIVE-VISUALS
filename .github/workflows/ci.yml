@@ -130,6 +130,19 @@ jobs:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
         run: npm run verify:core-postgres-runtime
 
+      - name: Apply and replay fenced core worker lease migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0004-core-worker-leases.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0004-core-worker-leases.sql
+
+      - name: Verify fenced worker queue, retries, cancellation and lease recovery
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-worker
+
       - name: Verify async project/workspace repository, tenant isolation and pool restart durability
         env:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
