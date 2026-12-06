@@ -143,11 +143,11 @@ test("import holds an exclusive empty-target gate inside one transaction", async
     }), /not empty/);
     const begin = calls.indexOf("BEGIN");
     const security = calls.indexOf("SET LOCAL row_security = off");
-    const metadata = calls.findIndex(sql => sql.includes("FROM information_schema.columns"));
+    const metadataReads = calls.map((sql,index) => sql.includes("FROM information_schema.columns") ? index : -1).filter(index => index >= 0);
     const firstLock = calls.findIndex(sql => sql.startsWith("LOCK TABLE"));
     const firstCount = calls.findIndex(sql => sql.startsWith("SELECT count(*)"));
-    assert.ok(begin >= 0 && begin < security && security < metadata);
-    assert.ok(metadata < firstLock && firstLock < firstCount);
+    assert.ok(begin >= 0 && begin < security && security < metadataReads[0]);
+    assert.ok(metadataReads[0] < firstLock && firstLock < metadataReads[1] && metadataReads[1] < firstCount);
     assert.ok(calls.includes("ROLLBACK"));
     assert.equal(calls.at(-1), "RELEASE");
   } finally {
