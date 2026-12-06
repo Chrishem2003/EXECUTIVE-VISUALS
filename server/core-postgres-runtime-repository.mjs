@@ -172,7 +172,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
         const selected=await client.query(`SELECT id,owner_id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM executive_visuals_core.workflows WHERE id=$1 LIMIT 1`,[workflow]);
         const wf=mapWorkflow(selected.rows[0]);
         if(!wf)throw new CorePostgresPermissionError("Workflow is unavailable to this actor.");
-        const input={workflowId:wf.id,workflowRevision:wf.revision,snapshotHash:wf.graphHash};
+        const input={workflowId:wf.id,workflowRevision:wf.revision,snapshotHash:wf.graphHash,runId};
         const inserted=await client.query(
           `INSERT INTO executive_visuals_core.jobs (id,owner_id,project_id,job_type,status,progress,input_json,idempotency_key,attempt_count,max_attempts)
            VALUES ($1,$2,$3,'workflow.execute','queued',0,$4,$5,0,$6)
@@ -199,6 +199,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
           const existingRun=await client.query(`SELECT id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id,error_json,created_at,updated_at,completed_at FROM executive_visuals_core.workflow_runs WHERE job_id=$1 LIMIT 1`,[job.id]);
           run=mapRun(existingRun.rows[0]);
           if(!run)throw new CorePostgresRuntimeTransitionError("Existing idempotent job has no workflow run.","CORE_POSTGRES_RUN_LEDGER_INCOMPLETE");
+          if(job.input?.runId!==run.id)throw new CorePostgresRuntimeTransitionError("Idempotency key is already bound to a different workflow run.","CORE_POSTGRES_IDEMPOTENCY_CONFLICT");
         }
         return {job,run,replayed:!inserted.rows[0]};
       });
