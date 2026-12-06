@@ -183,6 +183,24 @@ const decodeValue = value => {
   if (value && typeof value === "object" && value.$evType === "sqlite-bigint" && typeof value.value === "string") return BigInt(value.value);
   return value;
 };
+function sqliteAffinity(declaredType) {
+  const type = String(declaredType || "").toUpperCase();
+  if (type.includes("INT")) return "INTEGER";
+  if (type.includes("CHAR") || type.includes("CLOB") || type.includes("TEXT")) return "TEXT";
+  if (type.includes("BLOB") || !type) return "BLOB";
+  if (type.includes("REAL") || type.includes("FLOA") || type.includes("DOUB")) return "REAL";
+  return "NUMERIC";
+}
+function postgresTypeCompatible(sourceType, target) {
+  const affinity = sqliteAffinity(sourceType);
+  const dataType = String(target.data_type || "").toLowerCase();
+  const udt = String(target.udt_name || "").toLowerCase();
+  if (affinity === "TEXT") return ["text", "character varying", "character", "uuid", "json", "jsonb"].includes(dataType) || ["text", "varchar", "bpchar", "uuid", "json", "jsonb"].includes(udt);
+  if (affinity === "INTEGER") return ["smallint", "integer", "bigint", "numeric", "decimal", "boolean"].includes(dataType) || ["int2", "int4", "int8", "numeric", "bool"].includes(udt);
+  if (affinity === "REAL") return ["real", "double precision", "numeric", "decimal"].includes(dataType) || ["float4", "float8", "numeric"].includes(udt);
+  if (affinity === "BLOB") return dataType === "bytea" || udt === "bytea";
+  return ["numeric", "decimal", "smallint", "integer", "bigint", "real", "double precision", "boolean"].includes(dataType);
+}
 const pgQuote = value => {
   if (typeof value !== "string" || !IDENTIFIER.test(value)) throw new TypeError("Unsafe PostgreSQL identifier.");
   return '"' + value.replaceAll('"', '""') + '"';
@@ -203,7 +221,7 @@ export async function importCorePostgresSnapshot({
   let transactionOpen = false;
   try {
     const targetColumns = await client.query(
-      "SELECT table_name, column_name, is_nullable, column_default, is_identity FROM information_schema.columns WHERE table_schema = $1 ORDER BY table_name, ordinal_position",
+      "SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default, is_identity FROM information_schema.columns WHERE table_schema = $1 ORDER BY table_name, ordinal_position",
       [schemaName]
     );
     const byTable = new Map();
@@ -218,7 +236,11 @@ export async function importCorePostgresSnapshot({
       if (!target) throw new Error("Target schema is missing table: " + tableName);
       const targetByName = new Map(target.map(column => [column.column_name, column]));
       for (const column of source.columns) {
-        if (!targetByName.has(column.name)) throw new Error("Target schema is missing column " + tableName + "." + column.name);
+        const targetColumn = targetByName.get(column.name);
+        if (!targetColumn) throw new Error("Target schema is missing column " + tableName + "." + column.name);
+        if (!postgresTypeCompatible(column.type, targetColumn)) {
+          throw new Error("Target column type is incompatible with the SQLite source: " + tableName + "." + column.name);
+        }
       }
       for (const column of target) {
         if (!source.columns.some(item => item.name === column.column_name) &&
@@ -246,6 +268,12 @@ export async function importCorePostgresSnapshot({
       for await (const line of lines) {
         const row = JSON.parse(line);
         const values = columns.map(column => decodeValue(row[column]));
+        for (const column of table.columns) {
+          const targetColumn = byTable.get(tableName).find(item => item.column_name === column.name);
+          if (targetColumn?.is_nullable === "NO" && values[columns.indexOf(column.name)] === null) {
+            throw new Error("Source contains NULL for a required target column: " + tableName + "." + column.name);
+          }
+        }
         await client.query(insertSql, values);
         inserted++;
       }
