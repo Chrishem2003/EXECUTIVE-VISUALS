@@ -180,6 +180,36 @@ export const VIDEO_PROVIDER_CATALOG = freeze([
         }
       },
       {
+        id: "seedance2_5_flash",
+        name: "Seedance 2.5 Flash",
+        availability: "disabled",
+        executionAdapter: "runway-cloud-worker",
+        gateway: "runway",
+        capabilities: {
+          textToVideo: true, imageToVideo: true, videoToVideo: true,
+          videoEdit: true, videoExtend: true, videoReframe: false,
+          nativeAudio: true, negativePrompt: false, seed: false,
+          startFrame: true, endFrame: true, motionReference: false,
+          referenceImages: true, referenceVideos: true, referenceAudio: true,
+          maxReferenceImages: 10, maxReferenceVideos: 5, maxReferenceAudio: 5,
+          audioModes: ["generated", "none", "reference"],
+          aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+          resolutions: ["480p", "720p"],
+          minDurationSeconds: 4, maxDurationSeconds: 30
+        },
+        constraints: {
+          maxPromptCharacters: 15000, durationAuto: false,
+          minimumCredits: 52,
+          inputVideoCreditsPerSecondByResolution: { "480p": 7, "720p": 10 },
+          outputCreditsPerSecondByResolution: { "480p": 13, "720p": 20 },
+          videoEditRequiresAutoDuration: true, videoToVideoOutputResolution: "720p",
+          sourceVideoMinimumResolution: "480p", maxSourceVideoSeconds: 30,
+          pricingSnapshotDate: "2026-12-06", creditUsdValue: 0.01,
+          asynchronousTaskPolling: true, outputUrlTemporary: true,
+          source: "https://docs.dev.runwayml.com/guides/pricing/"
+        }
+      },
+      {
         id: "veo3.1",
         name: "Veo 3.1",
         availability: "disabled",
