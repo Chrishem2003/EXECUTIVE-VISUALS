@@ -117,6 +117,13 @@ test("membership API rejects invalid roles and maps duplicate or unknown account
     readJson: async () => ({ memberId: "unknown", role: "viewer" })
   });
   assert.equal(missing.status, 404);
+
+  const duplicateProjectRepo = repository({ async createProject() { throw Object.assign(new Error("duplicate project"), { code: "23505" }); } });
+  const duplicateProject = await createCorePostgresProjectApi({ repository: duplicateProjectRepo }).handle({
+    method: "POST", path: "/api/core-postgres/projects", user, readJson: async () => ({ name: "Existing" })
+  });
+  assert.equal(duplicateProject.status, 409);
+  assert.equal(duplicateProject.body.error.code, "PROJECT_ALREADY_EXISTS");
 });
 
 test("membership API enforces authenticated project visibility and role failures", async () => {
