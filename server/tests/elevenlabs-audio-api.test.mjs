@@ -15,7 +15,7 @@ function fixture({authorized=true,task=null}={}){
  };
  const api=createElevenLabsAudioApi({adapter,
   authorizeProject:async input=>{calls.auth.push(input);return authorized;},
-  getDubbingTask:async()=>task||{ownerId:OWNER,projectId:PROJECT,id:"audio-row-1",providerProjectId:"provider-project-1",providerLanguageId:"language-1",state:"submitted"},
+  getDubbingTask:async()=>task===undefined?{ownerId:OWNER,projectId:PROJECT,id:"audio-row-1",providerProjectId:"provider-project-1",providerLanguageId:"language-1",state:"submitted"}:task,
   listDubbingTasks:async()=>[{ownerId:OWNER,projectId:PROJECT,id:"audio-row-1",providerProjectId:"provider-project-1",providerLanguageId:"language-1",reservationId:"secret-reservation",requestHash:"secret-hash",state:"submitted"}]
  });
  return{api,calls};
@@ -66,7 +66,8 @@ test("dubbing status and completion require an owner-scoped durable task before 
  assert.equal(complete.status,200);assert.equal(complete.body.assetId,"asset-dubbed");
  assert.equal(calls.complete[0].projectScopeId,PROJECT);
  const missing=fixture({task:null});
- missing.api.handle({method:"GET",path:prefix,user:{id:OWNER}});
+ const missingResult=await missing.api.handle({method:"GET",path:prefix,user:{id:OWNER}});
+ assert.equal(missingResult.status,404);assert.equal(missing.calls.status.length,0);
 });
 
 test("audio API returns safe provider errors without leaking raw provider payloads",async()=>{
