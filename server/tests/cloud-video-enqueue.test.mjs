@@ -637,12 +637,13 @@ test("direct Seedance 2.5 durable enqueue requires exact worker gates and a pric
  const directInput={
   ...input,provider:"runway",model:"seedance2_5",operation:"text-to-video",
   prompt:"A cinematic sequence",durationSeconds:5,aspectRatio:"16:9",
-  resolution:"720p",audio:true,audioMode:"generated",outputFormat:"mp4"
+  resolution:"720p",audio:true,audioMode:"generated",outputFormat:"mov"
  };
  const result=await client.enqueue(args({provider:"runway",model:"seedance2_5",input:directInput,reservedAmount:10,currency:"USD"}));
  assert.equal(result.jobId,resultRow.job_id);
  assert.equal(calls.length,1);
  assert.equal(calls[0].url,"https://example.supabase.co/rest/v1/rpc/enqueue_video_generation_job");
+ assert.equal(JSON.parse(calls[0].options.body).p_input.outputFormat,"mov");
 });
 test("direct Kling 3 durable enqueue is blocked unless its exact model is allowlisted",async()=>{
  const client=createCloudVideoEnqueue({
