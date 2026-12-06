@@ -141,10 +141,10 @@ export function createSupabaseNeonWorkflowApi({
     return error(405,"WORKFLOW_RUN_METHOD_NOT_ALLOWED","This workflow run endpoint does not support the requested method.");
    }
    return null;
-  }catch(error){
-   if(error instanceof SupabaseWorkflowAccessError)return error(404,error.code,error.message);
-   if(error instanceof SupabaseWorkflowRevisionConflictError)return error(409,error.code,error.message,{expectedRevision:error.expectedRevision,currentRevision:error.currentRevision});
-   if(error instanceof TypeError)return error(400,"WORKFLOW_INPUT_INVALID",error.message);
+  }catch(err){
+   if(err instanceof SupabaseWorkflowAccessError)return error(404,err.code,err.message);
+   if(err instanceof SupabaseWorkflowRevisionConflictError)return error(409,err.code,err.message,{expectedRevision:err.expectedRevision,currentRevision:err.currentRevision});
+   if(err instanceof TypeError)return error(400,"WORKFLOW_INPUT_INVALID",err.message);
    return error(503,"WORKFLOW_API_UNAVAILABLE","The Supabase workflow or Neon execution service could not confirm this operation.");
   }
  }
