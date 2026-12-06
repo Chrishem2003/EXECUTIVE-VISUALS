@@ -14,6 +14,7 @@ Batch 349 exposed full Seedance 2.5 video-to-video reference, extend and edit mo
 - Validates all reference arrays and model-specific count limits before provider submission.
 - Keeps non-Seedance video-to-video models from accepting unsupported multimodal reference arrays.
 - Adds payload-boundary tests and a mocked governed task-submission test proving the references reach the provider request.
+- Corrects the shared Seedance draft ratio mapping to send actual 480p dimensions consistently across text-to-video and video-to-video, matching the image-to-video path and provider draft contract.
 
 ## Safety and lifecycle
 
