@@ -52,13 +52,13 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
 
   const sqliteReferences = [];
   const filesystemPersistenceReferences = [];
-  const sqliteDataAccessReferences = [];
+  const candidateSqlAccessReferences = [];
   const dbModuleImporters = [];
   for (const [file, content] of contents) {
     if (file.startsWith("server/tests/") || file.startsWith("scripts/tests/") || file === "scripts/persistence-parity-audit.mjs") continue;
     sqliteReferences.push(...matchesWithLines(content, /node:sqlite|DatabaseSync|better-sqlite3|sqlite3\.Database|openDatabase\s*\(/i, file));
     filesystemPersistenceReferences.push(...matchesWithLines(content, /\b(?:DATA_DIR|DB_FILE|MEDIA_ROOT)\b|storage:\s*["']local-disk["']/i, file));
-    sqliteDataAccessReferences.push(...matchesWithLines(content, /\b(?:SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i, file).filter(item => /\b(?:projects|assets|workflows|jobs|workflow_runs|timelines|users|sessions|reviews|consents|audit_events|campaign_delivery_packs|creative_project_artifacts|creative_graph_snapshots|video_generation_approvals|model_usage_events|evidence_records|evidence_record_events|transformation_plans|control_remediation_actions|control_remediation_evidence|control_remediation_history)\b/i.test(item.text)));
+    candidateSqlAccessReferences.push(...matchesWithLines(content, /\b(?:SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i, file).filter(item => /\b(?:projects|assets|workflows|jobs|workflow_runs|timelines|users|sessions|reviews|consents|audit_events|campaign_delivery_packs|creative_project_artifacts|creative_graph_snapshots|video_generation_approvals|model_usage_events|evidence_records|evidence_record_events|transformation_plans|control_remediation_actions|control_remediation_evidence|control_remediation_history)\b/i.test(item.text)));
     if (file !== sqliteSchemaPath && /from\s+["'][^"']*\/db\.mjs["']|from\s+["']\.\/db\.mjs["']/.test(content)) dbModuleImporters.push(file);
   }
 
@@ -86,7 +86,7 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
       tables: tableParityCandidates,
       directRuntimeReferences: sqliteReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line),
       dbModuleImporters: dbModuleImporters.sort(),
-      dataAccessReferences: sqliteDataAccessReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line)
+      candidateSqlAccessReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line)
     },
     postgres: {
       migrationTableDefinitionCount: [...migrationTables.keys()].length,
