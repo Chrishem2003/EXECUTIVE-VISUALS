@@ -83,7 +83,23 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  }
  return Object.freeze({provider:actualProvider,model:actualModel,currency:actualCurrency,version,billingUnit,sourceType,verificationStatus,sourceReference,sourceUrl,sourceCheckedAt:new Date(sourceCheckedAt).toISOString(),sourceFingerprint,effectiveFrom:new Date(effectiveFrom).toISOString(),effectiveTo:effectiveTo===null?null:new Date(effectiveTo).toISOString(),rates:Object.freeze(rates)});
 }
-function estimateLines(rateCard,usage){
+const QUALITY_RATE_SUFFIXES=Object.freeze(["480p","720p","1080p","4k"]);
+function requestResolution(request){
+ const quality=String(request?.quality??request?.resolution??"").trim().toLowerCase();
+ if(QUALITY_RATE_SUFFIXES.includes(quality))return quality;
+ const ratio=String(request?.ratio??request?.aspectRatio??"").replace(/\\s/g,"");
+ if(["854:480","480:854","640:360","360:640"].includes(ratio))return "480p";
+ if(["1280:720","720:1280"].includes(ratio))return "720p";
+ if(["1920:1080","1080:1920"].includes(ratio))return "1080p";
+ if(["3840:2160","2160:3840"].includes(ratio))return "4k";
+ return null;
+}
+function estimateLines(rateCard,usage,request){
+ if(!object(usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage must be a structured object.");
+ const resolution=requestResolution(request);
+ const hasQualityRates=QUALITY_RATE_SUFFIXES.some(quality=>
+  ["videoSecond","referenceVideoSecond"].some(prefix=>rateCard.rates[prefix+quality+"Minor"]!==undefined));
+ if(hasQualityRates&&!resolution)fail("WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED","A quality-specific provider rate card requires an explicit supported output resolution.");
  if(!object(usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage must be a structured object.");
  const allowed=new Set([...Object.keys(BASE_RATES),...Object.keys(DIMENSION_RATES)]);
  if(Object.keys(usage).some(key=>!allowed.has(key)))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage contains an unsupported billing dimension.");
@@ -93,8 +109,9 @@ function estimateLines(rateCard,usage){
   const integerOnly=["inputTokens","outputTokens","imageCount","requestCount"].includes(quantityField);
   const quantity=quantityMicros(usage[quantityField],quantityField,{integerOnly});
   if(quantity===0)continue;
-  const rate=rateCard.rates[rateField];
-  if(rate===undefined)fail("WORKFLOW_RATE_CARD_DIMENSION_MISSING","Rate card "+rateCard.provider+"/"+rateCard.model+" is missing "+rateField+" required by this request.");
+  const qualityRateField=resolution&&(quantityField==="outputVideoSeconds"||quantityField==="referenceVideoSeconds")?rateField.replace(/Minor$/,"")+resolution+"Minor":null;
+  const rate=qualityRateField&&rateCard.rates[qualityRateField]!==undefined?rateCard.rates[qualityRateField]:rateCard.rates[rateField];
+  if(rate===undefined)fail("WORKFLOW_RATE_CARD_DIMENSION_MISSING","Rate card "+rateCard.provider+"/"+rateCard.model+" is missing "+(qualityRateField||rateField)+" required by this request.");
   const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
   if(!Number.isSafeInteger(amountMinor)||amountMinor<0||amountMinor>MAX_MINOR)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider cost line exceeds the supported range.");
   lines.push({dimension:quantityField,quantity:quantity/1_000_000,rateMinor:rate,amountMinor});
@@ -131,7 +148,7 @@ export function createNeonWorkflowProviderCostEstimator({
   if(!Number.isFinite(at.getTime()))fail("WORKFLOW_RATE_CARD_DATE_INVALID","Provider cost estimator clock is invalid.");
   const resolved=await resolveRateCard({provider,model,currency,at:at.toISOString()});
   const card=verifiedRateCard(resolved,{provider,model,currency,at,maxSourceAgeDays});
-  const breakdown=estimateLines(card,described.usage);
+  const breakdown=estimateLines(card,described.usage,described.request);
   let request;
   try{const encoded=JSON.stringify(described.request);if(typeof encoded!=="string"||Buffer.byteLength(encoded,"utf8")>256*1024)throw new Error();request=JSON.parse(encoded);}catch{fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");}
   if(!object(request))fail("WORKFLOW_RATE_CARD_NODE_INVALID","Provider request must be a bounded JSON object.");
