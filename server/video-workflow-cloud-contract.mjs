@@ -35,6 +35,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  const prompt=draftEnhancement?"Enhance approved Seedance 2.5 preview to 1080p":firstString(values.prompt,values.text,values.input,config.prompt);
  const sourceVideoAssetId=draftEnhancement?"":firstString(values.sourceVideoAssetId,values.sourceVideo,values.video,config.sourceVideoAssetId);
  const startFrameAssetId=draftEnhancement?"":firstString(values.startFrameAssetId,values["start-frame"],values.image,values.referenceImage,values.reference,config.startFrameAssetId,config.referenceAssetId);
+ const operation=draftEnhancement?"text-to-video":sourceVideoAssetId?"video-to-video":startFrameAssetId?"image-to-video":"text-to-video";
  const seedance=["seedance2_5","seedance2_5_flash"].includes(model),flash=model==="seedance2_5_flash";
  const imageLimit=flash?10:30,videoLimit=flash?5:10,audioLimit=flash?5:10;
  const referenceImageAssetIds=seedance?assetList(config.referenceImageAssetIds??values.referenceImageAssetIds??values.references,"Seedance reference images",imageLimit):[];
