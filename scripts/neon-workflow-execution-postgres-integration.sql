@@ -69,9 +69,15 @@ BEGIN
       'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'API login unexpectedly has worker transition permission';
   END IF;
-  IF NOT has_function_privilege('executive_visuals_api_login',
+  -- The API must use the atomic create+financial-reservation wrapper.
+  -- Queue-only workflow creation is intentionally revoked after migration 0018.
+  IF has_function_privilege('executive_visuals_api_login',
       'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') THEN
-    RAISE EXCEPTION 'API login lacks workflow creation permission';
+    RAISE EXCEPTION 'API login unexpectedly has legacy queue-only workflow creation permission';
+  END IF;
+  IF NOT has_function_privilege('executive_visuals_api_login',
+      'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'API login lacks atomic workflow creation and financial admission permission';
   END IF;
   IF NOT has_function_privilege('executive_visuals_worker_login',
       'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') THEN
