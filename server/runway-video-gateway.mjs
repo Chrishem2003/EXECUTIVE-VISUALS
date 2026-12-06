@@ -102,10 +102,10 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   const maxImages=id==="seedance2_5"?30:id==="seedance2_5_flash"?10:0;
   const maxVideos=id==="seedance2_5"?10:id==="seedance2_5_flash"?5:0;
   const maxAudio=id==="seedance2_5"?10:id==="seedance2_5_flash"?5:0;
+  if (!seedance && (references.length || referenceVideos.length || referenceAudio.length)) throw fail("Native multimodal references are enabled only for verified Seedance profiles.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   if (!Array.isArray(references) || references.length > maxImages || references.some(item => !item || !validUri(item.uri))) throw fail("The selected Seedance profile accepts at most "+maxImages+" image references.","VIDEO_GATEWAY_INVALID_INPUT");
   if (!Array.isArray(referenceVideos) || referenceVideos.length > maxVideos || referenceVideos.some(item => !item || !validUri(item.uri))) throw fail("The selected Seedance profile accepts at most "+maxVideos+" video references.","VIDEO_GATEWAY_INVALID_INPUT");
   if (!Array.isArray(referenceAudio) || referenceAudio.length > maxAudio || referenceAudio.some(item => !item || !validUri(item.uri))) throw fail("The selected Seedance profile accepts at most "+maxAudio+" audio references.","VIDEO_GATEWAY_INVALID_INPUT");
-  if (!seedance && (references.length || referenceVideos.length || referenceAudio.length)) throw fail("Native multimodal references are enabled only for verified Seedance profiles.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   if((!text&&!segments&&!references.length&&!referenceVideos.length&&!referenceAudio.length)||text.length>maxPrompt)throw fail("Runway text-to-video prompt is empty or exceeds the selected model limit of "+maxPrompt+" characters.","VIDEO_GATEWAY_INVALID_INPUT");
   if(kling3&&text&&text.length<2)throw fail("Kling 3.0 prompts require at least two characters.","VIDEO_GATEWAY_INVALID_INPUT");
   if(!segments&&(!Number.isInteger(durationSeconds)||durationSeconds<profile.minDurationSeconds||durationSeconds>profile.maxDurationSeconds))throw fail("Duration is outside the selected model documented range.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
