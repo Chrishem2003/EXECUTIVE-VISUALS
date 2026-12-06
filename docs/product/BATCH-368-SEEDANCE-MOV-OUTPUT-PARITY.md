@@ -14,7 +14,7 @@ The MOV option is enabled only when a supported Seedance model is selected. Swit
 - Text-to-video, image-to-video and video-to-video payload builders accept MOV only for the two verified Seedance model IDs.
 - The durable Runway adapter forwards the selected output container on all three operations.
 - Flash's former MP4-only rejection is removed; its documented MOV support is now available.
-- The private output ingestor already accepts `video/quicktime`, validates the container/streams with FFprobe and records the private asset as QuickTime media.
+- The private output ingestor accepts `video/quicktime` and safely infers QuickTime when the provider/CDN sends `application/octet-stream` for an explicitly requested MOV; it validates the container/streams with FFprobe and records the private asset with `.mov` extension and QuickTime MIME. A conflicting MP4 MIME response is rejected.
 - Pricing accepts MOV for both Seedance profiles at the same published per-second rates as MP4; no unsupported surcharge is introduced.
 - Invalid formats and MOV requests on other models fail closed.
 
