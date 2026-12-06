@@ -114,10 +114,14 @@ test("composes Runway Model Router on Neon with private source preparation and t
     secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
     bucket: env.NEON_STORAGE_BUCKET, fetchImpl
   });
-  const result = createNeonStagingProviderAdapters({ env: runwayEnv, fetchImpl, storage });
+  let workflowAssetReads = 0;
+  const workflowAssets = { async get() { workflowAssetReads++; throw new Error("workflow asset lookup must wait until worker execution"); } };
+  const result = createNeonStagingProviderAdapters({ env: runwayEnv, fetchImpl, storage, workflowAssets });
   assert.deepEqual(result.adapters.map(adapter => adapter.provider + ":" + adapter.model), [
     "runway:model-router"
   ]);
+  assert.equal(typeof result.adapters[0].prepareInput, "function");
+  assert.equal(workflowAssetReads, 0);
   assert.equal(result.readiness.provider, "runway");
   assert.equal(result.readiness.billing, "runway-model-router-task-cost");
   assert.deepEqual(result.readiness.providers, [{

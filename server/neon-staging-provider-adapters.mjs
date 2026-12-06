@@ -5,6 +5,7 @@ import { createFalVideoProviderAdapter } from "./fal-video-provider-registration
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
+import { createNeonWorkflowVideoSourceAssets } from "./neon-workflow-video-source-assets.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
 /**
@@ -20,6 +21,7 @@ export function createNeonStagingProviderAdapters({
   env = process.env,
   fetchImpl = globalThis.fetch,
   storage = null,
+  workflowAssets = null,
   ffprobePath = env.FFPROBE_PATH || "ffprobe",
   allowedOutputHosts = ["fal.media", "*.fal.media"],
   maxBytesPerOutput = 250 * 1024 * 1024,
@@ -94,6 +96,9 @@ export function createNeonStagingProviderAdapters({
     authorizationTimeoutMs: Math.min(timeoutMs, 8000),
     maxBytes: maxBytesPerOutput
   });
+  const sourceAssets = workflowAssets
+    ? createNeonWorkflowVideoSourceAssets({ workflowAssets, storage: neonStorage, fallbackAssets: privateAssets.assets })
+    : privateAssets.assets;
   const validateMedia = createFfprobeVideoOutputValidator({
     ffprobePath, timeoutMs: Math.min(timeoutMs, 15000)
   });
@@ -114,7 +119,7 @@ export function createNeonStagingProviderAdapters({
   }
   if (runwayRouterRequested) {
     const sourceResolver = createRunwaySourceAssetResolver({
-      assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
+      assets: sourceAssets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
       storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
       neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
     });

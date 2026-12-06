@@ -56,15 +56,17 @@ test("fails closed when dedicated worker database or storage credentials are mis
 
 test("starts only after durable Neon worker and private-storage readiness pass", async () => {
   const proc = processStub();
-  let received, providerEnv, started = 0, closed = 0;
+  let received, providerEnv, providerWorkflowAssets, started = 0, closed = 0;
+  const workflowAssetRepository={async get(args){return {resolvedBy:"runtime-workflow-assets",...args};}};
   const runtime = {
+    workflowAssets:workflowAssetRepository,
     async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging" }; },
     async startVideoWorker() { started++; return { started: true }; },
     async close() { closed++; }
   };
   const worker = await startNeonStagingWorkerProcess({
     env: baseEnv, processRef: proc, workerId: "worker-test",
-    createProviderAdapters({ env }) { providerEnv = env; return provider; },
+    createProviderAdapters({ env, workflowAssets }) { providerEnv = env; providerWorkflowAssets=workflowAssets; return provider; },
     async createRuntime(args) { received = args; return runtime; }
   });
   assert.equal(started, 1);
@@ -77,6 +79,7 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   assert.equal(received.env.NEON_STORAGE_ACCESS_KEY_ID === baseEnv.NEON_STORAGE_ACCESS_KEY_ID, false);
   assert.equal(received.quoteCustomerCredits({ currency: "USD", amountMicros: 1250000 }), 125);
   assert.deepEqual(received.workerAdapters, provider.adapters);
+  assert.deepEqual(await providerWorkflowAssets.get({ownerId:"owner",projectId:"project",assetId:"asset"}),{resolvedBy:"runtime-workflow-assets",ownerId:"owner",projectId:"project",assetId:"asset"});
   assert.equal(received.workerAuthorizeJob, provider.authorizeJob);
   assert.equal(received.workerId, "worker-test");
   assert.equal(proc.handlers.has("SIGTERM"), true);
