@@ -223,6 +223,23 @@ test("enforces job ownership, output count and bounded response sizes", async ()
   }), error => error.code === "VIDEO_OUTPUT_DOWNLOAD_INVALID");
 });
 
+test("private video ingestion accepts validated QuickTime MOV outputs as private assets",async()=>{
+ const assets=assetRepo();
+ const ingest=createPrivateVideoOutputIngestor({
+  ...config,assets,
+  download:async()=>({size:2048,contentType:"video/quicktime"}),
+  validateMedia:async()=>({valid:true,mediaType:"video/quicktime",metadata:{durationSeconds:5,width:1920,height:1080,container:["mov"]}})
+ });
+ const result=await ingest.ingest({
+  job:{id:"job-mov",owner_id:ownerId,project_id:projectId},
+  task:{taskId:"runway-mov-task",outputUrls:["https://cdn.example.test/video.mov"]},
+  input:{provider:"runway",model:"seedance2_5_flash"}
+ });
+ assert.equal(result.assetIds.length,1);
+ assert.equal(assets.created[0].mediaType,"video/quicktime");
+ assert.equal(assets.created[0].value.mediaType,"video/quicktime");
+});
+
 test("FFprobe validator accepts bounded MP4 video and returns inspected stream metadata", async () => {
   let invoked = null;
   const validator = createFfprobeVideoOutputValidator({
