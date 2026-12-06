@@ -7,6 +7,7 @@ import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
+import { createGoogleCloudWorkloadIdentity } from "./google-cloud-workload-identity.mjs";
 import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
 import { createProviderOperationCostResolver } from "./provider-operation-cost-resolver.mjs";
 
@@ -88,10 +89,30 @@ export function createNeonStagingProviderAdapters({
       throw new Error("Replicate requires its explicit enable/remote gates, API token, exact model and pinned 64-character version.");
     }
   }
+  let googleAccessTokenResolver = getGoogleAccessToken;
+  let gcsOutputUrlResolver = resolveGcsOutputUrl;
   if (veoRequested) {
-    if (env.GOOGLE_VEO_VIDEO_ENABLED !== "true" || env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true" ||
-        typeof getGoogleAccessToken !== "function" || typeof resolveGcsOutputUrl !== "function") {
-      throw new Error("Google Veo requires explicit enable/remote gates and workload-identity plus private GCS signed-output resolvers.");
+    if (env.GOOGLE_VEO_VIDEO_ENABLED !== "true" || env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true") {
+      throw new Error("Google Veo requires explicit enable and remote-execution gates.");
+    }
+    if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
+      if (env.GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED !== "true") {
+        throw new Error("Google Veo requires explicit enable/remote gates and workload-identity plus private GCS signed-output resolvers. Set GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED=true to use the metadata server implementation.");
+      }
+      const identity = createGoogleCloudWorkloadIdentity({
+        outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI,
+        serviceAccountEmail: env.GOOGLE_CLOUD_SERVICE_ACCOUNT_EMAIL || "",
+        expectedProjectId: env.GOOGLE_CLOUD_PROJECT_ID || "",
+        expectedLocation: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+        expectedModel: env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+        fetchImpl,
+        timeoutMs: Math.min(timeoutMs, 15000)
+      });
+      googleAccessTokenResolver = identity.getAccessToken;
+      gcsOutputUrlResolver = identity.resolveGcsOutputUrl;
+    }
+    if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
+      throw new Error("Google Veo workload identity and private GCS signed-output resolvers are required.");
     }
   }
   if (heygenRequested) {
@@ -183,7 +204,7 @@ export function createNeonStagingProviderAdapters({
     adapters.push(createGoogleVeoCloudVideoAdapter({
       projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
       model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
-      getAccessToken: getGoogleAccessToken, resolveGcsOutputUrl, resolveActualCost: cost,
+      getAccessToken: googleAccessTokenResolver, resolveGcsOutputUrl: gcsOutputUrlResolver, resolveActualCost: cost,
       ingestOutputs, fetchImpl,
       outputHosts: String(env.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(x => x.trim()).filter(Boolean),
       timeoutMs
