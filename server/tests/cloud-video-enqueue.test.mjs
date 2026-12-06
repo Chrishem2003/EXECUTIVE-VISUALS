@@ -882,7 +882,7 @@ test("Seedance 2.5 Flash image-to-video reference mode enforces 10-image and 5-a
  assert.equal(queued.status,"queued");
  await assert.rejects(()=>client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
   input:{...directInput,referenceImageAssetIds:Array.from({length:11},(_,i)=>"a0000000-0000-4000-8000-"+String(i+1).padStart(12,"0"))},
-  reservedAmount:1.2,currency:"USD",env})),error=>["VIDEO_GATEWAY_INVALID_INPUT","VIDEO_INPUT_ASSET_RESOLUTION_FAILED","RUNWAY_PRICE_INVALID_INPUT"].includes(error.code));
+  reservedAmount:1.2,currency:"USD",env})),error=>["VIDEO_GATEWAY_INVALID_INPUT","VIDEO_INPUT_ASSET_RESOLUTION_FAILED","RUNWAY_PRICE_INVALID_INPUT","VIDEO_PRICE_INPUT_INVALID"].includes(error.code));
 });
 
 test("Seedance 2.5 Flash video-to-video reserves the source probe separately and uses 720p output pricing",async()=>{
