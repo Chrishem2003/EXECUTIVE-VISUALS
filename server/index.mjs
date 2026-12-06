@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { createCorePostgresProjectRepository, CorePostgresPermissionError, WorkspaceRevisionConflictError } from "./core-postgres-project-repository.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -118,6 +120,12 @@ const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
+const corePostgresProjectsEnabled=process.env.CORE_POSTGRES_PROJECTS_ENABLED==="true";
+if(corePostgresProjectsEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore)){
+ throw new Error("Core PostgreSQL project routes require verified Supabase browser sessions and SUPABASE_SESSION_ENCRYPTION_KEY.");
+}
+const corePostgresPool=corePostgresProjectsEnabled?await createNeonPostgresPool({applicationName:"executive-visuals-core-projects"}):null;
+const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
 if(googleGeminiFilesEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore||!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY)){
  throw new Error("Gemini Files uploads require verified Supabase sessions and server-side Supabase credentials.");
@@ -701,8 +709,8 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
-    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
+    const ratePath=path.startsWith("/api/core-postgres/")?"/core-postgres-projects":path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/core-postgres-projects"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
         const decoded=decodeURIComponent(path);
@@ -833,6 +841,55 @@ export function createAppServer() {
       }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
+      if(path==="/api/core-postgres/projects"||/^\\/api\\/core-postgres\\/projects\\/[^/]+\\/workspace$/.test(path)){
+        if(!corePostgresProjectRepository){fail(res,503,"CORE_POSTGRES_PROJECTS_DISABLED","The isolated PostgreSQL project workspace is not enabled on this deployment.");return;}
+        try{
+          await corePostgresProjectRepository.ensureActorIdentity(user.id,{
+            email:user.email||user.id+"@supabase.invalid",
+            authSource:"supabase"
+          });
+          if(path==="/api/core-postgres/projects"&&req.method==="GET"){
+            const projects=await corePostgresProjectRepository.listProjects(user.id);
+            send(res,200,{projects,backend:"postgres",cutover:"feature_gated"},cors);return;
+          }
+          if(path==="/api/core-postgres/projects"&&req.method==="POST"){
+            const body=await readJson(req);
+            const name=String(body.name||"").trim().slice(0,180);
+            if(!name){fail(res,400,"PROJECT_NAME_REQUIRED","Project name is required.");return;}
+            const project=await corePostgresProjectRepository.createProject(user.id,{
+              id:randomUUID(),name,description:String(body.description||"").slice(0,4000),settings:body.settings??{}
+            });
+            send(res,201,{project,backend:"postgres",cutover:"feature_gated"},cors);return;
+          }
+          const workspaceMatch=path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/workspace$/);
+          if(workspaceMatch){
+            let projectId;
+            try{projectId=decodeURIComponent(workspaceMatch[1]);}catch{fail(res,400,"PROJECT_ID_INVALID","Project identifier is invalid.");return;}
+            if(!projectId||projectId.length>256){fail(res,400,"PROJECT_ID_INVALID","Project identifier is invalid.");return;}
+            const project=await corePostgresProjectRepository.getProject(user.id,projectId);
+            if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
+            if(req.method==="GET"){
+              const workspace=await corePostgresProjectRepository.readWorkspaceDocument(user.id,projectId);
+              send(res,200,{projectId,workspace,backend:"postgres",cutover:"feature_gated"},cors);return;
+            }
+            if(req.method==="PUT"){
+              const body=await readJson(req);
+              if(!Object.prototype.hasOwnProperty.call(body,"document")){fail(res,400,"WORKSPACE_DOCUMENT_REQUIRED","A workspace document is required.");return;}
+              const expectedRevision=body.expectedRevision===undefined?null:body.expectedRevision;
+              const workspace=await corePostgresProjectRepository.saveWorkspaceDocument(user.id,projectId,body.document,expectedRevision);
+              send(res,200,{projectId,workspace,backend:"postgres",cutover:"feature_gated"},cors);return;
+            }
+            fail(res,405,"METHOD_NOT_ALLOWED","Use GET or PUT for a project workspace document.");return;
+          }
+        }catch(error){
+          if(error instanceof WorkspaceRevisionConflictError){fail(res,409,error.code,error.message,{expectedRevision:error.expectedRevision,currentRevision:error.currentRevision});return;}
+          if(error instanceof CorePostgresPermissionError||error?.code==="42501"){fail(res,403,"PROJECT_PERMISSION_DENIED","Your project role does not permit this operation.");return;}
+          if(error instanceof TypeError){fail(res,400,"CORE_POSTGRES_INPUT_INVALID",error.message);return;}
+          process.stderr.write("Core PostgreSQL project route failed: "+String(error?.code||error?.message||"CORE_POSTGRES_UNAVAILABLE")+"\\n");
+          fail(res,503,"CORE_POSTGRES_UNAVAILABLE","The PostgreSQL project workspace is temporarily unavailable.");return;
+        }
+      }
+
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
         if(!googleDriveOAuth||!googleDriveConnectionStore){fail(res,503,"GOOGLE_DRIVE_OAUTH_NOT_CONFIGURED","Google Drive connection is not enabled.");return;}
         try{const connection=await googleDriveConnectionStore.get(user.id);send(res,200,{connected:Boolean(connection),email:connection?.email||null,grantedScopes:connection?.grantedScopes||[]},cors);return;}
@@ -2286,6 +2343,6 @@ if (process.env.NODE_ENV!=="test") {
   const server=createAppServer();
   server.listen(PORT,HOST,()=>process.stdout.write(`Executive Visuals API listening on http://${HOST}:${PORT}\n`));
   let shuttingDown=false;
-  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
+  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}if(corePostgresPool){try{await corePostgresPool.end();}catch(error){process.stderr.write("Core PostgreSQL shutdown failed: "+String(error?.message||error)+"\\n");}}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
   process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
 }
