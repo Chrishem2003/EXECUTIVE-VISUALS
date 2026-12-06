@@ -138,7 +138,7 @@ $function$;
 CREATE OR REPLACE FUNCTION executive_visuals_core.pause_job_for_approval_v1(
   p_job_id TEXT,p_worker_id TEXT,p_lease_token TEXT,p_details_json TEXT DEFAULT NULL
 )
-RETURNS BOOLEAN
+RETURNS TEXT
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, executive_visuals_core
@@ -149,15 +149,19 @@ DECLARE
 BEGIN
   IF p_details_json IS NOT NULL THEN PERFORM p_details_json::jsonb; END IF;
   UPDATE executive_visuals_core.jobs AS j
-  SET status='reviewing',error_json=NULL,available_at=NULL,completed_at=NULL,
+  SET status=CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'cancelled' ELSE 'reviewing' END,
+      error_json=NULL,available_at=NULL,
+      completed_at=CASE WHEN j.cancel_requested_at IS NOT NULL THEN v_now ELSE NULL END,
       updated_at=v_now,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL
   WHERE j.id=p_job_id AND j.status='running' AND j.lease_owner=p_worker_id
     AND j.lease_token=p_lease_token AND j.lease_expires_at>v_now
   RETURNING j.* INTO v_job;
-  IF NOT FOUND THEN RETURN FALSE; END IF;
+  IF NOT FOUND THEN RETURN NULL; END IF;
   INSERT INTO executive_visuals_core.job_events(job_id,owner_id,event_type,event_json)
-  VALUES (v_job.id,v_job.owner_id,'job.awaiting_approval',COALESCE(p_details_json,'{}'));
-  RETURN TRUE;
+  VALUES (v_job.id,v_job.owner_id,
+    CASE WHEN v_job.status='cancelled' THEN 'job.cancelled' ELSE 'job.awaiting_approval' END,
+    COALESCE(p_details_json,'{}'));
+  RETURN v_job.status;
 END;
 $function$;
 
