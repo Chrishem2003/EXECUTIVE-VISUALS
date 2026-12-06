@@ -2,6 +2,23 @@
 -- Additive and replay-safe. No hosted database is changed by this file.
 BEGIN;
 
+-- Large video/audio assets routinely exceed the 32-bit PostgreSQL INTEGER range.
+ALTER TABLE executive_visuals_core.assets ALTER COLUMN byte_size TYPE BIGINT;
+
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'workflow_runs_job_id_fkey'
+      AND conrelid = 'executive_visuals_core.workflow_runs'::regclass
+  ) THEN
+    ALTER TABLE executive_visuals_core.workflow_runs
+      ADD CONSTRAINT workflow_runs_job_id_fkey
+      FOREIGN KEY (job_id) REFERENCES executive_visuals_core.jobs(id) ON DELETE SET NULL;
+  END IF;
+END;
+$;
+
 CREATE INDEX IF NOT EXISTS assets_project_created_idx
   ON executive_visuals_core.assets(project_id, created_at DESC, id);
 CREATE INDEX IF NOT EXISTS workflows_project_updated_idx
