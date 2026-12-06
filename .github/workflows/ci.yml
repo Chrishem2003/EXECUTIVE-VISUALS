@@ -139,7 +139,7 @@ jobs:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
         run: npm run verify:core-postgres-project-repository
       - name: Verify PostgreSQL session adapter and async server syntax
-        run: node --check server/supabase-postgres-session-store.mjs && node --check server/supabase-session-refresh.mjs && node --check server/index.mjs
+        run: node --check server/supabase-postgres-session-store.mjs && node --check server/supabase-session-refresh.mjs && node --check server/core-postgres-season-otio-approval-api.mjs && node --check server/season-otio-conform-approval-store.mjs && node --check server/index.mjs
       - name: Verify encrypted PostgreSQL Supabase session lifecycle and RLS
         env:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
