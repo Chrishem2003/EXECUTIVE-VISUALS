@@ -215,22 +215,34 @@ export function createRunwaySourceAssetResolver({
       const job = context.job || {};
       const ownerId = job.owner_id;
       const projectId = input?.projectId || null;
-      if (input?.model === "seedance2_5" && ["text-to-video", "image-to-video"].includes(input?.operation)) {
+      if (["seedance2_5", "seedance2_5_flash"].includes(input?.model) &&
+          ["text-to-video", "image-to-video", "video-to-video"].includes(input?.operation)) {
+        const flash = input.model === "seedance2_5_flash";
+        const videoEdit = input.operation === "video-to-video";
+        const imageLimit = flash ? 10 : 30;
+        const videoLimit = videoEdit ? (flash ? 4 : 9) : (flash ? 5 : 10);
+        const audioLimit = flash ? 5 : 10;
         const imageIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const videoIds = input.referenceVideoAssetIds ?? [];
         const audioIds = input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : []);
         const imageReferenceMode = input.operation === "image-to-video" &&
           !input.startFrameAssetId && !input.endFrameAssetId;
-        if (!Array.isArray(imageIds) || imageIds.length > 30 || new Set(imageIds).size !== imageIds.length ||
+        if (!Array.isArray(imageIds) || imageIds.length > imageLimit || new Set(imageIds).size !== imageIds.length ||
             imageReferenceMode && imageIds.length === 0) {
-          throw fail("Seedance 2.5 reference mode requires 1–30 distinct owner-scoped image references.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+          throw fail("Seedance reference mode requires distinct owner-scoped image references within the selected model limit.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
         }
-        if (!Array.isArray(videoIds) || videoIds.length > 10 || new Set(videoIds).size !== videoIds.length ||
-            videoIds.length > 0 && input.operation !== "text-to-video") {
-          throw fail("Seedance 2.5 accepts up to 10 distinct video references in text-to-video mode only.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        if (!Array.isArray(videoIds) || videoIds.length > videoLimit || new Set(videoIds).size !== videoIds.length ||
+            input.operation === "image-to-video" && videoIds.length > 0) {
+          throw fail("Seedance reference videos exceed the selected model and operation limit.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
         }
-        if (!Array.isArray(audioIds) || audioIds.length > 10 || new Set(audioIds).size !== audioIds.length) {
-          throw fail("Seedance 2.5 accepts at most 10 distinct owner-scoped audio references.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        if (!Array.isArray(audioIds) || audioIds.length > audioLimit || new Set(audioIds).size !== audioIds.length) {
+          throw fail("Seedance reference audio exceeds the selected model limit.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        }
+        if (videoEdit && (!input.sourceVideoAssetId || input.startFrameAssetId || input.endFrameAssetId)) {
+          throw fail("Seedance video-to-video requires one private source video and cannot use first/last-frame inputs.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        }
+        if (videoEdit && videoIds.includes(input.sourceVideoAssetId)) {
+          throw fail("The source video cannot also be assigned as a Seedance reference video.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
         }
         if (imageReferenceMode && audioIds.length && !String(input.prompt || "").trim()) {
           throw fail("Seedance image-to-video reference audio requires prompt text.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
@@ -289,8 +301,20 @@ export function createRunwaySourceAssetResolver({
         if (referenceVideoSeconds > 30) {
           throw fail("Seedance reference videos exceed the combined 30-second billable input limit.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
         }
+        let sourceVideo = null;
+        let sourceMetadata = null;
+        if (videoEdit) {
+          const source = await resolveAsset({ ownerId, projectId, assetId: input.sourceVideoAssetId, kinds: "video" });
+          sourceMetadata = await probeVideo(source.bytes);
+          if (sourceMetadata.durationSeconds < 2 || Math.min(sourceMetadata.width, sourceMetadata.height) < 480) {
+            throw fail("Seedance source video must be at least 2 seconds long and at least 480p.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+          }
+          sourceVideo = { buffer: source.bytes, filename: source.asset.name, mimeType: source.asset.mediaType };
+        }
         return {
-          ...input, referenceImages, referenceAudio,
+          ...input,
+          ...(sourceVideo ? { sourceVideo, sourceMetadata } : {}),
+          referenceImages, referenceAudio,
           ...(referenceVideos.length ? { referenceVideos, referenceVideoSeconds } : {}),
           ...(imageReferenceMode ? { imageReferenceMode: true } : {}),
           ...(firstFrame ? { firstFrame } : {}),
