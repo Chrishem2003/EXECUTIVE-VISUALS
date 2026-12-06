@@ -54,6 +54,22 @@ export class CorePostgresRuntimeTransitionError extends Error {
 export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}={}){
   if(!pool||typeof pool.connect!=="function")throw new TypeError("A PostgreSQL pool with connect() is required.");
   return Object.freeze({
+    async ensureActorIdentity(actorId,{email,authSource="supabase"}={}){
+      const actor=text(actorId,"actorId",256);
+      const safeEmail=text(email,"email",320);
+      if(!["supabase","local"].includes(authSource))throw new TypeError("authSource must be supabase or local.");
+      return withCorePostgresActorTransaction(pool,actor,async client=>{
+        const result=await client.query(
+          `INSERT INTO executive_visuals_core.users (id,email,auth_source)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (id) DO UPDATE SET email=EXCLUDED.email,auth_source=EXCLUDED.auth_source
+           RETURNING id,email,auth_source`,
+          [actor,safeEmail,authSource]
+        );
+        if(!result.rows[0])throw new CorePostgresPermissionError("Authenticated identity could not be provisioned.");
+        return {id:result.rows[0].id,email:result.rows[0].email,authSource:result.rows[0].auth_source};
+      });
+    },
     async createAsset(actorId,input){
       const id=text(input?.id,"asset.id",256);
       const projectId=optionalText(input?.projectId,"asset.projectId",256);
