@@ -13,7 +13,7 @@ test("inventory is read-only, identifies SQLite tables and only marks same-name 
     await writeFile(join(root, "server/db.mjs"), `
       import { DatabaseSync } from "node:sqlite";
       CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY);
-      CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY);\n      db.prepare("SELECT * FROM projects");
     `);
     await writeFile(join(root, "server/index.mjs"), `
       import { openDatabase } from "./db.mjs";
@@ -31,7 +31,7 @@ test("inventory is read-only, identifies SQLite tables and only marks same-name 
     assert.equal(result.sqlite.tables.find(item => item.sqliteTable === "projects").status, "same_name_definition_found_schema_review_required");
     assert.equal(result.sqlite.tables.find(item => item.sqliteTable === "assets").status, "no_same_name_migration_definition_found");
     assert.equal(result.sqlite.dbModuleImporters.includes("server/index.mjs"), true);
-    assert.equal(result.sqlite.directRuntimeReferences.some(item => item.file === "server/db.mjs"), true);
+    assert.equal(result.sqlite.directRuntimeReferences.some(item => item.file === "server/db.mjs"), true);\n    assert.equal(result.sqlite.dataAccessReferences.some(item => item.file === "server/db.mjs" && /SELECT \\* FROM projects/.test(item.text)), true);
     assert.equal(result.localFilesystemPersistenceReferences.some(item => item.file === "server/index.mjs"), true);
     assert.equal(result.safety.sameNameIsNotSchemaParity, true);
   } finally {
