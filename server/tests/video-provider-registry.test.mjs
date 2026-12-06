@@ -403,7 +403,7 @@ test("Runway registry describes Seedance 2.5 Flash as a gated model with exact p
  assert.equal(model.capabilities.maxReferenceImages,10);
  assert.equal(model.capabilities.maxReferenceVideos,5);
  assert.equal(model.capabilities.maxReferenceAudio,5);
- assert.deepEqual(model.capabilities.resolutions,["480p","720p"]);
+ assert.deepEqual(model.capabilities.resolutions,["provider_default","480p","720p"]);
  assert.equal(model.constraints.minimumCredits,52);
  assert.equal(model.constraints.inputVideoCreditsPerSecondByResolution["720p"],10);
  assert.equal(model.constraints.outputCreditsPerSecondByResolution["720p"],20);
