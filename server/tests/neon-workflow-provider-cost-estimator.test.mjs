@@ -61,7 +61,7 @@ test("fails closed when a quality-specific rate card cannot determine the output
  await assert.rejects(f.estimator(),e=>e.code==="WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED");
 });
 test("applies a per-generation minimum when measured usage is below it",async()=>{
- const f=fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:1}}});
+ const f=fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5",ratio:"1920:1080"},usage:{outputVideoSeconds:1}}});
  const result=await f.estimator();
  assert.equal(result.estimatedAmount,"0.800000");
  assert.equal(result.pricingEvidence.subtotalMinor,68);
@@ -92,9 +92,9 @@ test("rejects unsigned or mismatched pricing evidence and unsupported currencies
 });
 
 test("rejects missing billing dimensions, malformed usage and zero-cost quotes",async()=>{
- await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{audioSeconds:5}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_DIMENSION_MISSING");
- await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:-1}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_USAGE_INVALID");
- await assert.rejects(fixture({card:{...runwayCard,videoSecondMinor:0,pricingDimensions:{minGenerationMinor:0}},description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:1}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_COST_ZERO");
+ await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5",ratio:"1920:1080"},usage:{audioSeconds:5}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_DIMENSION_MISSING");
+ await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5",ratio:"1920:1080"},usage:{outputVideoSeconds:-1}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_USAGE_INVALID");
+ await assert.rejects(fixture({card:{...runwayCard,videoSecondMinor:0,pricingDimensions:{videoSecond1080pMinor:0,minGenerationMinor:0}},description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5",ratio:"1920:1080"},usage:{outputVideoSeconds:1}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_COST_ZERO");
 });
 
 test("returns null for explicitly non-billable workflow nodes and never calls a provider",async()=>{
