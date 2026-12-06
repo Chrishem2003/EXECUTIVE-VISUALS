@@ -24,9 +24,10 @@ function fixture(){
   async approve(input){calls.push(["approve",input]);return {status:202,body:{status:"queued"}};},
   async cancel(input){calls.push(["cancel",input]);return {status:202,body:{status:"cancellation_requested"}};}
  };
- const api=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,executionApplication,idFactory:()=>runId,
+ const apiBase=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,executionApplication,idFactory:()=>runId,
   validateGraph:()=>({valid:true}),planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})});
- return{api,calls};
+ const api={handle:input=>apiBase.handle({accessToken:"user-access-token",...input})};
+ return{api,apiBase,calls};
 }
 test("serves workflow definitions from Supabase and creates them through the canonical repository",async()=>{
  const f=fixture();
@@ -57,6 +58,12 @@ test("lists, reads, approves and cancels durable Neon workflow runs",async()=>{
  assert.equal((await f.api.handle({method:"GET",path:"/api/workflow-runs/"+runId,user:{id:actor}})).status,200);
  assert.equal((await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/approve",user:{id:actor},headers:{"idempotency-key":"approval-001"},readJson:async()=>({})})).status,202);
  assert.equal((await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/cancel",user:{id:actor},readJson:async()=>({})})).status,202);
+});
+test("requires a verified Supabase session token before touching workflow definitions",async()=>{
+ const f=fixture();
+ const result=await f.apiBase.handle({method:"GET",path:"/api/workflows",user:{id:actor}});
+ assert.equal(result.status,401);assert.equal(result.body.error.code,"SUPABASE_SESSION_REQUIRED");
+ assert.equal(f.calls.some(x=>x[0]==="list"),false);
 });
 test("rejects invalid identity and does not fall back to SQLite for workflow runs",async()=>{
  const f=fixture();
