@@ -75,9 +75,14 @@ export function reconcileSeasonOpenTimelineIO(
   }
   const rootMetadata = object(root.metadata);
   const rootIdentity = object(rootMetadata?.executive_visuals);
-  const importedProjectId = rootIdentity?.projectId;
+  const tracksRoot = object(root.tracks);
+  const stackMetadata = object(tracksRoot?.metadata);
+  const stackIdentity = object(stackMetadata?.executive_visuals);
+  const importedProjectId = nonBlank(rootIdentity?.projectId) ? rootIdentity.projectId : stackIdentity?.projectId;
   const importedSeries = object(rootIdentity?.series);
   const importedSeason = object(rootIdentity?.season);
+  const importedSeriesId = nonBlank(importedSeries?.id) ? importedSeries.id : stackIdentity?.seriesId;
+  const importedSeasonId = nonBlank(importedSeason?.id) ? importedSeason.id : stackIdentity?.seasonId;
   const identityIssues: string[] = [];
   const warnings: string[] = [];
   if (nonBlank(importedProjectId) && importedProjectId !== assembly.projectId) {
@@ -85,19 +90,18 @@ export function reconcileSeasonOpenTimelineIO(
   } else if (!nonBlank(importedProjectId)) {
     warnings.push("The editor removed project identity metadata; verify that this file belongs to the selected project.");
   }
-  if (nonBlank(importedSeries?.id) && importedSeries.id !== assembly.series.id) {
+  if (nonBlank(importedSeriesId) && importedSeriesId !== assembly.series.id) {
     identityIssues.push("The imported timeline belongs to a different series.");
-  } else if (!nonBlank(importedSeries?.id)) {
+  } else if (!nonBlank(importedSeriesId)) {
     warnings.push("Series identity metadata is missing; shot IDs will be used for reconciliation.");
   }
-  if (nonBlank(importedSeason?.id) && importedSeason.id !== assembly.season.id) {
+  if (nonBlank(importedSeasonId) && importedSeasonId !== assembly.season.id) {
     identityIssues.push("The imported timeline belongs to a different season.");
-  } else if (!nonBlank(importedSeason?.id)) {
+  } else if (!nonBlank(importedSeasonId)) {
     warnings.push("Season identity metadata is missing; shot IDs will be used for reconciliation.");
   }
   if (identityIssues.length) throw new Error(identityIssues.join(" "));
 
-  const tracksRoot = object(root.tracks);
   const tracks = Array.isArray(tracksRoot?.children) ? tracksRoot.children : [];
   const pictureTracks = tracks.filter(raw => {
     const track = object(raw);
