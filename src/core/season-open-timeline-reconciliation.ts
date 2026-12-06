@@ -184,7 +184,7 @@ export function reconcileSeasonOpenTimelineIO(
     if (clip.enabled === false) {
       const disabledMetadata = object(object(clip.metadata)?.executive_visuals);
       const disabledName = nonBlank(clip.name) ? clip.name : "Unnamed imported clip";
-      const disabledNameIdentity = disabledName.match(/\\[EVSHOT:([A-Za-z0-9._:-]{1,128})\\]$/);
+      const disabledNameIdentity = disabledName.match(/\[EVSHOT:([A-Za-z0-9._:-]{1,128})\]$/);
       const disabledShotId = nonBlank(disabledMetadata?.shotId) ? disabledMetadata.shotId : disabledNameIdentity?.[1];
       if (nonBlank(disabledShotId)) {
         if (encounteredShotIds.has(disabledShotId)) duplicateShotIds.push(disabledShotId);
