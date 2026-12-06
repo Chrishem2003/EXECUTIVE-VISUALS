@@ -138,6 +138,7 @@ DROP POLICY IF EXISTS supabase_sessions_token_select ON executive_visuals_core.s
 CREATE POLICY supabase_sessions_token_select ON executive_visuals_core.supabase_sessions
   FOR SELECT USING (
     token_hash = NULLIF(current_setting('app.current_session_token_hash', true), '')
+    OR user_id = executive_visuals_core.current_actor_id()
   );
 DROP POLICY IF EXISTS supabase_sessions_actor_insert ON executive_visuals_core.supabase_sessions;
 CREATE POLICY supabase_sessions_actor_insert ON executive_visuals_core.supabase_sessions
