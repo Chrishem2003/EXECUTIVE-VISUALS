@@ -86,7 +86,7 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
       tables: tableParityCandidates,
       directRuntimeReferences: sqliteReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line),
       dbModuleImporters: dbModuleImporters.sort(),
-      candidateSqlAccessReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line)
+      candidateSqlAccessReferences: candidateSqlAccessReferences.sort((a,b) => a.file.localeCompare(b.file) || a.line-b.line)
     },
     postgres: {
       migrationTableDefinitionCount: [...migrationTables.keys()].length,
@@ -116,7 +116,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const item of inventory.sqlite.tables) console.log(`- ${item.sqliteTable}: ${item.status}`);
     console.log(`Direct SQLite runtime references: ${inventory.sqlite.directRuntimeReferences.length}`);
     console.log(`db.mjs importers: ${inventory.sqlite.dbModuleImporters.length}`);
-    console.log(`SQLite SQL access references: ${inventory.sqlite.dataAccessReferences.length}`);
+    console.log(`Candidate SQL access references mentioning SQLite table names: ${inventory.sqlite.candidateSqlAccessReferences.length}`);
     console.log(`Local filesystem persistence references: ${inventory.localFilesystemPersistenceReferences.length}`);
     console.log("WARNING: same-name matches are candidates only; schema and behavioral parity are not asserted.");
   }
