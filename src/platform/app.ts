@@ -143,7 +143,7 @@ const tabs:{id:Tab;label:string;group:string;icon:string}[]=[
 {id:"home",label:"Overview",group:"Workspace",icon:"⌂"},{id:"explore",label:"Explore",group:"Explore",icon:"✧"},{id:"cloud",label:"Cloud projects",group:"Workspace",icon:"☁"},{id:"knowledge",label:"Research & knowledge",group:"Workspace",icon:"⌕"},{id:"series",label:"Series producer",group:"Plan & direct",icon:"▦"},{id:"director",label:"AI Director",group:"Plan & direct",icon:"✳"},{id:"canvas",label:"Workflow canvas",group:"Plan & direct",icon:"⌘"},{id:"characters",label:"Characters & voices",group:"Plan & direct",icon:"◉"},{id:"cinema",label:"Cinematic studio",group:"Create",icon:"▣"},{id:"images",label:"Image studio",group:"Create",icon:"▧"},{id:"video",label:"Video editor",group:"Create",icon:"▷"},{id:"voice",label:"Voice & localization",group:"Create",icon:"♫"},{id:"enhance",label:"Enhancement lab",group:"Refine",icon:"✧"},{id:"campaigns",label:"Campaign factory",group:"Refine",icon:"◇"},{id:"library",label:"Asset library",group:"Manage",icon:"▤"},{id:"engines",label:"Creative engines",group:"Manage",icon:"⛭"},{id:"settings",label:"Project settings",group:"Manage",icon:"⚙"},{id:"capabilities",label:"Capability atlas",group:"Manage",icon:"◈"},{id:"provenance",label:"Trust & provenance",group:"Manage",icon:"◇"},{id:"runtime",label:"Runtime console",group:"Manage",icon:"◉"},{id:"readiness",label:"Release readiness",group:"Manage",icon:"✓"},
 {id:"billing",label:"Billing & plan",group:"Manage",icon:"＄"},{id:"finance",label:"Financial command centre",group:"Manage",icon:"▥"},{id:"admin",label:"Administrator",group:"Manage",icon:"⚑"}];
 const baseGraph=["Creative brief","Character reference","Image generation","Video generation","Edit & captions","Enhancement","Export"];
-const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],campaignDeliveryPack:null as ReturnType<typeof buildCampaignDeliveryPack>|null,campaignPackRecord:null as CampaignDeliveryRevision|null,campaignPackHistory:[] as CampaignDeliveryRevision[],campaignPackHistoryProjectId:"",campaignPackHistoryLoading:false,campaignPackSaving:false,campaignPackMessage:"",agencyEngagements:[] as AgencyEngagement[],brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",corePostgresPilotEnabled:false,corePostgresPilotProjects:[] as Array<{id:string;name:string;description:string;revision:number;updatedAt:string}>,corePostgresPilotSelectedId:"",corePostgresPilotDocument:undefined as unknown,corePostgresPilotRevision:0,corePostgresPilotMessage:"",corePostgresPilotBusy:false,cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
+const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],campaignDeliveryPack:null as ReturnType<typeof buildCampaignDeliveryPack>|null,campaignPackRecord:null as CampaignDeliveryRevision|null,campaignPackHistory:[] as CampaignDeliveryRevision[],campaignPackHistoryProjectId:"",campaignPackHistoryLoading:false,campaignPackSaving:false,campaignPackMessage:"",agencyEngagements:[] as AgencyEngagement[],brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",corePostgresPilotEnabled:false,corePostgresPilotProjects:[] as Array<{id:string;name:string;description:string;revision:number;updatedAt:string}>,corePostgresPilotMembers:[] as Array<{projectId:string;memberId:string;role:"editor"|"reviewer"|"viewer";invitedBy:string;createdAt:string}>,corePostgresPilotSelectedId:"",corePostgresPilotDocument:undefined as unknown,corePostgresPilotRevision:0,corePostgresPilotMessage:"",corePostgresPilotBusy:false,cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
 
 let googleDriveConnection:{connected:boolean;email:string|null;grantedScopes:string[]}|null=null;
 let googleDriveStatusLoaded=false,googleDriveStatusLoading=false,googleDriveStatusError="",googleDriveStatusMessage="";
@@ -503,7 +503,7 @@ async function loadCloudWorkspace(){
    try{await loadCorePostgresPilotProjects();}
    catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"The isolated PostgreSQL pilot is unavailable.";}
   }else{
-   state.corePostgresPilotProjects=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=undefined;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
+   state.corePostgresPilotProjects=[];state.corePostgresPilotMembers=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=undefined;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
   }
   state.cloudMediaReady=health.cloudMedia?.ready===true;
   if(!state.cloudMediaReady){
@@ -593,12 +593,19 @@ async function loadCorePostgresPilotWorkspace(projectId:string){
  state.corePostgresPilotRevision=result.workspace?.revision??0;
  state.corePostgresPilotDocument=result.workspace?.document??{};
 }
+async function loadCorePostgresPilotMembers(projectId:string){
+ if(!state.corePostgresPilotEnabled||!projectId)return;
+ const result=await apiRequest<{members:Array<{projectId:string;memberId:string;role:"editor"|"reviewer"|"viewer";invitedBy:string;createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members");
+ if(state.corePostgresPilotSelectedId===projectId)state.corePostgresPilotMembers=result.members||[];
+}
 async function loadCorePostgresPilotProjects(){
  const result=await apiRequest<{projects:Array<{id:string;name:string;description:string;revision:number;updatedAt:string}>}>("/api/core-postgres/projects");
  state.corePostgresPilotProjects=result.projects||[];
  if(!state.corePostgresPilotProjects.some(item=>item.id===state.corePostgresPilotSelectedId))state.corePostgresPilotSelectedId=state.corePostgresPilotProjects[0]?.id||"";
- if(state.corePostgresPilotSelectedId)await loadCorePostgresPilotWorkspace(state.corePostgresPilotSelectedId);
- else{state.corePostgresPilotDocument={};state.corePostgresPilotRevision=0;}
+ if(state.corePostgresPilotSelectedId){
+  await loadCorePostgresPilotWorkspace(state.corePostgresPilotSelectedId);
+  await loadCorePostgresPilotMembers(state.corePostgresPilotSelectedId);
+ }else{state.corePostgresPilotDocument={};state.corePostgresPilotRevision=0;state.corePostgresPilotMembers=[];}
 }
 function renderCorePostgresPilot():string{
  if(!state.corePostgresPilotEnabled)return "";
@@ -611,6 +618,7 @@ function renderCorePostgresPilot():string{
  '<div><label class="field-label" for="core-postgres-project-select">Saved PostgreSQL projects</label><select id="core-postgres-project-select" '+(state.corePostgresPilotBusy||!state.corePostgresPilotProjects.length?'disabled':'')+'><option value="">Select a project</option>'+state.corePostgresPilotProjects.map(item=>'<option value="'+esc(item.id)+'" '+(item.id===state.corePostgresPilotSelectedId?'selected':'')+'>'+esc(item.name)+' · r'+item.revision+'</option>').join("")+'</select>'+
  (selected?'<div class="core-postgres-pilot-meta"><b>'+esc(selected.name)+'</b><span>Revision '+state.corePostgresPilotRevision+' · '+esc(selected.id)+'</span></div>':'<p class="muted">Create a test project to begin checking durable workspace saves.</p>')+'</div></div>'+
  (selected?'<form id="core-postgres-workspace-save"><label for="core-postgres-document">Workspace document · JSON</label><textarea id="core-postgres-document" name="document" rows="12" spellcheck="false" required '+(state.corePostgresPilotBusy?'disabled':'')+'>'+esc(documentText)+'</textarea><div class="core-postgres-pilot-actions"><button class="primary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Save revision '+(state.corePostgresPilotRevision+1)+'</button><button class="secondary" type="button" data-core-postgres-pilot-reload '+(state.corePostgresPilotBusy?'disabled':'')+'>Reload saved revision</button></div></form>':'')+
+ (selected?'<div class="core-postgres-pilot-members"><div class="section-title"><div><div class="eyebrow">TEAM ACCESS · PROJECT ROLES</div><h3>Workspace members</h3></div><span class="muted">'+state.corePostgresPilotMembers.length+' members</span></div><form id="core-postgres-member-add"><label>Existing account ID</label><input name="memberId" required maxlength="256" placeholder="Supabase account UUID"><select name="role"><option value="editor">Editor · can edit</option><option value="reviewer">Reviewer · can review</option><option value="viewer">Viewer · read only</option></select><button class="secondary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Add existing account</button><small>Staging pilot only. This does not send an email invitation or create an account.</small></form><div class="core-postgres-pilot-member-list">'+(state.corePostgresPilotMembers.length?state.corePostgresPilotMembers.map(member=>'<form class="core-postgres-member-row" data-core-postgres-member-update data-member-id="'+esc(member.memberId)+'"><div><b>'+esc(member.memberId)+'</b><small>Added by '+esc(member.invitedBy)+' · '+esc(member.createdAt)+'</small></div><select name="role" '+(state.corePostgresPilotBusy?'disabled':'')+'>'+["editor","reviewer","viewer"].map(role=>'<option value="'+role+'" '+(member.role===role?'selected':'')+'>'+role+'</option>').join("")+'</select><button class="secondary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Update role</button><button class="quiet" type="button" data-core-postgres-member-remove="'+esc(member.memberId)+'" '+(state.corePostgresPilotBusy?'disabled':'')+'>Remove</button></form>').join(""):'<p class="muted">No team members yet. Add an existing staging account to test project roles.</p>')+'</div></div>':'')+
  '</section>';
 }
 function cloudWorkspace(){
@@ -2893,6 +2901,29 @@ document.addEventListener("submit",async event=>{
   finally{state.corePostgresPilotBusy=false;render();}
   return;
  }
+ if(form.id==="core-postgres-member-add"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,data=new FormData(form),memberId=String(data.get("memberId")||"").trim(),role=String(data.get("role")||"viewer");
+  if(!projectId)return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Adding existing account to the staging project…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({memberId,role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership added. The database enforces owner-only membership changes.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be added.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.matches("[data-core-postgres-member-update]")){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,memberId=form.dataset.memberId||"",role=String(new FormData(form).get("role")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Updating project member role…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project role updated.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project role could not be updated.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
  if(form.id==="core-postgres-workspace-save"){
   event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
   const projectId=state.corePostgresPilotSelectedId;
@@ -2915,9 +2946,20 @@ document.addEventListener("change",event=>{
  const target=event.target as HTMLSelectElement;
  if(target.id!=="core-postgres-project-select")return;
  state.corePostgresPilotSelectedId=target.value;state.corePostgresPilotMessage="Loading the selected PostgreSQL workspace…";render();
- void loadCorePostgresPilotWorkspace(target.value).then(()=>{state.corePostgresPilotMessage="Saved workspace revision loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace could not be loaded.";render();});
+ void Promise.all([loadCorePostgresPilotWorkspace(target.value),loadCorePostgresPilotMembers(target.value)]).then(()=>{state.corePostgresPilotMessage="Saved workspace revision and team access loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace or team access could not be loaded.";render();});
 });
 document.addEventListener("click",event=>{
+ const remove=(event.target as HTMLElement).closest<HTMLElement>("[data-core-postgres-member-remove]");
+ if(remove){
+  const projectId=state.corePostgresPilotSelectedId,memberId=remove.dataset.corePostgresMemberRemove||"";
+  if(!projectId||!memberId||state.corePostgresPilotBusy)return;
+  if(!confirm("Remove this existing account from the isolated staging project? Its user account and other projects will not be affected."))return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Removing project membership…";render();
+  void apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"DELETE"}).then(async()=>{
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership removed. The account itself was not deleted.";
+  }).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be removed.";}).finally(()=>{state.corePostgresPilotBusy=false;render();});
+  return;
+ }
  if(!(event.target as HTMLElement).closest("[data-core-postgres-pilot-reload]"))return;
  const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
  state.corePostgresPilotMessage="Reloading the latest committed revision…";render();

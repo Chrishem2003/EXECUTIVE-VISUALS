@@ -26,3 +26,12 @@ test("pilot documents use JSON validation and explicit staging-only messaging", 
   assert.match(app, /Staging validation only/);
   assert.match(app, /Another editor saved a newer revision/);
 });
+
+test("staging pilot exposes owner-controlled membership actions without claiming email invitations", () => {
+  assert.match(app, /\/members/);
+  assert.match(app, /core-postgres-member-add/);
+  assert.match(app, /data-core-postgres-member-update/);
+  assert.match(app, /data-core-postgres-member-remove/);
+  assert.match(app, /This does not send an email invitation or create an account/);
+  assert.match(app, /The database enforces owner-only membership changes/);
+});
