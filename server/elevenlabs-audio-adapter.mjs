@@ -65,6 +65,7 @@ export function createElevenLabsAudioAdapter({
   let reservation,providerCompleted=false;
   try{
    reservation=requireReservation(await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,input,estimate,rateCard:selectedRateCard}));
+   if(reservation.commercialPolicySnapshot.model!==input.modelId)throw fail("The approved commercial policy snapshot does not match the selected audio model.","PROVIDER_PROFIT_POLICY_INVALID");
    if(typeof recordAudioSubmission!=="function"||typeof markAudioSubmission!=="function")throw fail("Speech and SFX require a durable pre-submission audio journal.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    const journal=await recordAudioSubmission({ownerId:input.ownerId,projectScopeId:input.projectId,provider:"elevenlabs",operation,requestHash,quoteId:reservation.quoteId,reservationId:reservation.reservationId,rateCardVersion:selectedRateCard.version,providerCostCeilingUsd:reservation.providerCostCeilingUsd,commercialPolicySnapshot:reservation.commercialPolicySnapshot,state:"submitting"});
    if(!journal?.created)throw fail("This exact audio request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");
@@ -138,6 +139,7 @@ export function createElevenLabsAudioAdapter({
    const input={sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,ownerId,projectId,sourceAudioSeconds};
    const requestHash=sha({provider:"elevenlabs",operation:"dubbing.create",input,rateCardVersion:selectedRateCard.version});
    const reservation=requireReservation(await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,input,estimate,rateCard:selectedRateCard}));
+   if(reservation.commercialPolicySnapshot.model!=="dubbing_v2")throw fail("The approved commercial policy snapshot does not match the dubbing model.","PROVIDER_PROFIT_POLICY_INVALID");
    let providerCreated=false;
    try{
     const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version,providerCostCeilingUsd:reservation.providerCostCeilingUsd,commercialPolicySnapshot:reservation.commercialPolicySnapshot,state:"submitting"});
