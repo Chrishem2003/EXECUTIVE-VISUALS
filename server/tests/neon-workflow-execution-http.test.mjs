@@ -124,7 +124,7 @@ test("workflow creation fails closed without durable definitions and history/app
  assert.match(detailRoute,/approveNeonWorkflowRun/);
  assert.match(detailRoute,/cancelNeonWorkflowRun/);
  assert.match(detailRoute,/workflowRunDetail\[2\]==="cancel"/);
- assert.ok(detailRoute.indexOf("NEON_WORKFLOW_EXECUTION_REQUIRED")<detailRoute.indexOf('db.prepare("SELECT * FROM workflow_runs'),"cancellation must fail closed before any legacy SQLite run lookup");
+ assert.ok(createGuard<detailSql,"global Neon admission guard must block legacy SQLite cancellation lookup");
 });
 
 test("workflow cancellation reads the immutable owner/project scope and delegates to Neon only",async()=>{
