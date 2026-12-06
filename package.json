@@ -173,7 +173,8 @@
     "verify:core-postgres-timeline": "node --test server/tests/core-postgres-timeline-api.test.mjs",
     "verify:series-otio-approval-ui": "node --test --test-force-exit server/tests/series-otio-approval-ui.test.mjs",
     "verify:seedance-mov-ui": "node --test --test-force-exit server/tests/seedance-mov-ui.test.mjs",
-    "verify:seedance-mov-integration": "node --test server/tests/video-workflow-cloud-contract.test.mjs server/tests/private-video-output-ingestion.test.mjs"
+    "verify:seedance-mov-integration": "node --test server/tests/video-workflow-cloud-contract.test.mjs server/tests/private-video-output-ingestion.test.mjs",
+    "verify:core-postgres-season-otio-execution": "node --experimental-strip-types --test server/tests/core-postgres-season-otio-execution.integration.test.mjs server/tests/core-postgres-season-otio-conform-acceptance.integration.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
