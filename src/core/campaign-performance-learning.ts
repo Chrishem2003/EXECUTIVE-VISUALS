@@ -96,7 +96,16 @@ function snapshotValid(value: unknown): value is CampaignPerformanceLearningSnap
     finite(totals.clickThroughRatePercent) &&
     (totals.returnOnAdSpend === null || finite(totals.returnOnAdSpend)) &&
     (totals.costPerAcquisition === null || finite(totals.costPerAcquisition)) &&
-    (totals.currency === null || typeof totals.currency === "string");
+    (totals.currency === null || typeof totals.currency === "string") &&
+    value.report.campaigns.every(item => isRecord(item) &&
+      typeof item.campaignName === "string" &&
+      (item.campaignId === null || typeof item.campaignId === "string") &&
+      finite(item.spend) && finite(item.impressions) && finite(item.clicks) &&
+      finite(item.clickThroughRatePercent) &&
+      (item.conversions === null || finite(item.conversions)) &&
+      (item.revenue === null || finite(item.revenue)) &&
+      (item.returnOnAdSpend === null || finite(item.returnOnAdSpend)) &&
+      (item.costPerAcquisition === null || finite(item.costPerAcquisition)));
 }
 
 function periodsOverlap(a: CampaignPerformanceLearningSnapshot["report"], b: CampaignPerformanceLearningSnapshot["report"]): boolean {
