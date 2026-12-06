@@ -41,10 +41,14 @@ function timingByShot(report: SeasonOtioReconciliationReport): Map<string, Seaso
   const changes = new Map<string, SeasonOtioReconciliationChange>();
   for (const change of [...report.durationChanges, ...report.reorderedShots]) {
     const current = changes.get(change.shotId);
-    if (!current || Math.abs(change.frameDelta) > Math.abs(current.frameDelta)
-      || Math.abs(change.startFrameDelta) > Math.abs(current.startFrameDelta)) {
-      changes.set(change.shotId, change);
-    }
+    changes.set(change.shotId, current ? {
+      ...current,
+      frameDelta: change.frameDelta !== 0 ? change.frameDelta : current.frameDelta,
+      importedFrames: change.frameDelta !== 0 ? change.importedFrames : current.importedFrames,
+      startFrameDelta: change.startFrameDelta !== 0 ? change.startFrameDelta : current.startFrameDelta,
+      importedStartFrame: change.startFrameDelta !== 0 ? change.importedStartFrame : current.importedStartFrame,
+      importedIndex: change.importedIndex
+    } : change);
   }
   return changes;
 }
