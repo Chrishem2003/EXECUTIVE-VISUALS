@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { createCorePostgresProjectRepository } from "../core-postgres-project-repository.mjs";
+import { createCorePostgresProjectRepository, withCorePostgresActorTransaction } from "../core-postgres-project-repository.mjs";
 import { createSeasonOtioConformApprovalStore } from "../season-otio-conform-approval-store.mjs";
 
 const connectionString=process.env.CORE_POSTGRES_TEST_URL;
@@ -68,10 +68,10 @@ test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and sing
   assert.ok(revoked.revokedAt);
   assert.equal(await store.revoke({actorId:ownerId,projectId,approvalId:editorApproval2.approval.id}),null);
 
-  const audit=await pool.query(
+  const audit=await withCorePostgresActorTransaction(pool,ownerId,client=>client.query(
    "SELECT event_type FROM executive_visuals_core.audit_events WHERE project_id=$1 AND subject_type='season_otio_conform_approval' ORDER BY id",
    [projectId]
-  );
+  ));
   assert.deepEqual(audit.rows.map(row=>row.event_type),[
    "season.otio.conform.approved","season.otio.conform.approved",
    "season.otio.conform.consumed","season.otio.conform.approved","season.otio.conform.revoked"
