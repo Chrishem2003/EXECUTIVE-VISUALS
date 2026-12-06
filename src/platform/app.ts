@@ -17,6 +17,7 @@ import { buildCampaignSensitivityScenarios } from "../core/campaign-sensitivity.
 import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
 import { buildCampaignExperimentPlan, DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS, type CampaignExperimentThresholds } from "../core/campaign-experiment-plan.ts";
 import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyPortfolio } from "../core/agency-engagements.mjs";
+import { formatAgencyClientHandoffHtml } from "../core/agency-client-handoff.mjs";
 import { buildAgencyActionPlan, formatAgencyActionPlanCsv } from "../core/agency-action-plan.mjs";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
 import { resolveCampaignObjectivePlaybook, type CampaignObjective } from "../core/campaign-objective-playbook.ts";
@@ -1013,6 +1014,7 @@ function renderAgencyClientDesk(){
    '<div class="agency-engagement-metrics"><div><small>Quoted fee</small><b>'+fmt(item.quotedFee)+'</b></div><div><small>Collected</small><b>'+fmt(summary.paidToDate)+'</b></div><div><small>Outstanding</small><b>'+fmt(summary.outstanding)+'</b></div><div><small>Est. margin</small><b>'+fmt(summary.estimatedMargin)+'</b></div></div>'+
    '<div class="agency-engagement-controls"><label>Invoice status<select data-agency-invoice="'+esc(item.id)+'">'+invoiceOptions(item.invoiceStatus)+'</select></label><label>Actual costs ('+esc(item.currency)+')<input type="number" min="0" step="0.01" max="1000000000000" value="'+item.actualCosts+'" data-agency-cost="'+esc(item.id)+'"></label><label>Paid to date ('+esc(item.currency)+')<input type="number" min="0" step="0.01" max="1000000000000" value="'+item.paidToDate+'" data-agency-paid="'+esc(item.id)+'"></label></div>'+
    '<div class="agency-engagement-foot"><span>Production budget '+fmt(item.productionBudget)+' · '+(summary.budgetOverrun>0?'<b class="agency-overrun">Over budget '+fmt(summary.budgetOverrun)+'</b>':'Remaining '+fmt(summary.remainingProductionBudget))+'</span><span>'+item.deliverables.length+' deliverable(s) · '+summary.revisionsRemaining+' revision(s) remaining</span></div>'+
+   '<div class="agency-engagement-actions"><button type="button" class="secondary" data-agency-client-handoff="'+esc(item.id)+'">Export client handoff</button></div>'+
    (item.scope?'<p class="agency-scope">'+esc(item.scope)+'</p>':'')+
    (item.deliverables.length?'<div class="agency-deliverables">'+item.deliverables.map(d=>'<div><span><b>'+esc(d.name)+'</b><small>'+esc(d.channel||"Unassigned channel")+(d.dueDate?' · '+esc(d.dueDate):'')+'</small></span><select aria-label="Deliverable status" data-agency-deliverable="'+esc(item.id)+'" data-deliverable-id="'+esc(d.id)+'">'+["planned","in-progress","in-review","approved","delivered"].map(v=>'<option value="'+v+'" '+(d.status===v?'selected':'')+'>'+v.replace(/-/g," ")+'</option>').join('')+'</select><small>'+d.revisionsUsed+'/'+d.revisionAllowance+' revisions used</small></div>').join('')+'</div>':'')+
   '</article>';
@@ -2797,6 +2799,19 @@ document.addEventListener("click",async event=>{
  catch{if(status)status.textContent="Clipboard access is unavailable in this browser. Select and copy the matrix from the cards instead.";}
 });
 
+document.addEventListener("click",event=>{
+ const button=(event.target as HTMLElement).closest<HTMLElement>("[data-agency-client-handoff]");
+ if(!button)return;
+ const engagement=state.agencyEngagements.find(item=>item.id===button.dataset.agencyClientHandoff);
+ if(!engagement){alert("This client engagement is no longer available. Refresh the project and try again.");return;}
+ try{
+  const html=formatAgencyClientHandoffHtml(engagement);
+  const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+  const safeName=engagement.engagementName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,64)||"client-project";
+  link.href=url;link.download="executive-visuals-"+safeName+"-client-handoff.html";link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(error){alert(error instanceof Error?error.message:"Client handoff could not be exported.");}
+});
 document.addEventListener("click",event=>{
  const button=(event.target as HTMLElement).closest<HTMLElement>("[data-agency-action-export]");
  if(!button)return;
