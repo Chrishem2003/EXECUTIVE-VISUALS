@@ -45,6 +45,7 @@ test("idempotency replay rejects a key already bound to another workflow",async(
 test("workflow run and node transitions reject illegal terminal rewrites",async()=>{
  let runStatus="running",nodeStatus="completed";
  const {pool}=fakePool(async(sql,values)=>{
+  if(sql.includes("SELECT id FROM executive_visuals_core.workflow_runs"))return {rows:[{id:"run-1"}]};
   if(sql.includes("SELECT status,job_id FROM executive_visuals_core.workflow_runs"))return {rows:[{status:runStatus,job_id:"job-1"}]};
   if(sql.includes("UPDATE executive_visuals_core.workflow_runs")){runStatus=values[1];return {rows:[{id:"run-1",workflow_id:"wf-1",owner_id:"actor-1",project_id:"project-1",workflow_revision:1,snapshot_hash:"h",snapshot_json:"{}",status:runStatus,job_id:"job-1",created_at:"t",updated_at:"t"}]};}
   if(sql.includes("SELECT id,status,attempt FROM executive_visuals_core.workflow_node_runs"))return {rows:[{id:"node-1",status:nodeStatus,attempt:1}]};
@@ -62,8 +63,8 @@ test("runtime API repository integration enforces tenant scope, idempotency, run
  const suffix=randomUUID();
  const projectId="batch377-"+suffix,workflowId="batch377-wf-"+suffix;
  try{
-  await repo.ensureActorIdentity("rls-owner-a",{email:"rls-owner-a@example.invalid",authSource:"supabase"});
-  await repo.ensureActorIdentity("rls-other-b",{email:"rls-other-b@example.invalid",authSource:"supabase"});
+  await projects.ensureActorIdentity("rls-owner-a",{email:"rls-owner-a@example.invalid",authSource:"supabase"});
+  await projects.ensureActorIdentity("rls-other-b",{email:"rls-other-b@example.invalid",authSource:"supabase"});
   await projects.createProject("rls-owner-a",{id:projectId,name:"Batch 377 integration",settings:{}});
   const asset=await repo.createAsset("rls-owner-a",{id:"batch377-asset-"+suffix,projectId,originalName:"frame.png",mediaType:"image/png",byteSize:8,sha256:"b".repeat(64),storagePath:projectId+"/assets/frame.png",metadata:{fixture:true}});
   assert.equal((await repo.getAsset("rls-owner-a",asset.id)).id,asset.id);
