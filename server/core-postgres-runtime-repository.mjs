@@ -64,15 +64,22 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
       const sha256=text(input.sha256,"asset.sha256",64).toLowerCase();
       if(!SHA256.test(sha256))throw new TypeError("asset.sha256 must be a 64-character hexadecimal digest.");
       const storagePath=text(input.storagePath,"asset.storagePath",1024);
-      if(storagePath.startsWith("/")||storagePath.includes("\\")||storagePath.split("/").some(part=>!part||part==="."||part===".."))throw new TypeError("asset.storagePath must be a normalized private object key.");
+      const storageParts=storagePath.split("/");
+      const storageNamespace=projectId??String(actorId).trim();
+      if(storageParts.length<2||storageParts[0]!==storageNamespace||storageParts.some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part)))throw new TypeError("asset.storagePath must be a normalized object key scoped to its owner or project.");
+      const derivativeOf=optionalText(input.derivativeOf,"asset.derivativeOf",256);
       const metadata=json(input.metadata??{},"asset.metadata");
       return withCorePostgresActorTransaction(pool,actorId,async client=>{
+        if(derivativeOf){
+          const source=await client.query("SELECT id,owner_id,project_id FROM executive_visuals_core.assets WHERE id=$1 AND deleted_at IS NULL LIMIT 1",[derivativeOf]);
+          if(!source.rows[0]||source.rows[0].owner_id!==String(actorId).trim()||source.rows[0].project_id!==projectId)throw new CorePostgresPermissionError("Derivative source asset is not accessible in this tenant.");
+        }
         const result=await client.query(
           `INSERT INTO executive_visuals_core.assets
             (id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_path,derivative_of,metadata_json)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
            RETURNING id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_path,derivative_of,metadata_json,created_at,deleted_at`,
-          [id,String(actorId).trim(),projectId,originalName,mediaType,input.byteSize,sha256,storagePath,optionalText(input.derivativeOf,"asset.derivativeOf",256),metadata]
+          [id,String(actorId).trim(),projectId,originalName,mediaType,input.byteSize,sha256,storagePath,derivativeOf,metadata]
         );
         if(!result.rows[0])throw new CorePostgresPermissionError("Asset registration was not permitted.");
         return mapAsset(result.rows[0]);
@@ -236,6 +243,15 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
       const usage=input.usage??{};
       const numeric=(value,label)=>value===undefined||value===null?null:(Number.isSafeInteger(value)&&value>=0?value:(()=>{throw new TypeError(label+" must be a non-negative safe integer.");})());
       return withCorePostgresActorTransaction(pool,actorId,async client=>{
+        const actor=String(actorId).trim();
+        if(input.jobId){
+          const job=await client.query("SELECT owner_id,project_id FROM executive_visuals_core.jobs WHERE id=$1 LIMIT 1",[input.jobId]);
+          if(!job.rows[0]||job.rows[0].owner_id!==actor||(projectId!==null&&job.rows[0].project_id!==projectId))throw new CorePostgresPermissionError("Usage job reference is outside the actor's tenant.");
+        }
+        if(input.workflowRunId){
+          const run=await client.query("SELECT owner_id,project_id FROM executive_visuals_core.workflow_runs WHERE id=$1 LIMIT 1",[input.workflowRunId]);
+          if(!run.rows[0]||run.rows[0].owner_id!==actor||(projectId!==null&&run.rows[0].project_id!==projectId))throw new CorePostgresPermissionError("Usage workflow run reference is outside the actor's tenant.");
+        }
         const result=await client.query(
           `INSERT INTO executive_visuals_core.model_usage_events (id,owner_id,project_id,job_id,workflow_run_id,node_id,provider,capability,model,prompt_tokens,completion_tokens,total_tokens,duration_ms,estimated_cost_micros)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
