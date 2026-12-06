@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildSeriesProductionPlan } from "../../src/core/series-production.ts";
+import { buildSeasonEditAssembly } from "../../src/core/season-edit-assembly.ts";
+import { buildSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-io.ts";
+
+function makeAssembly() {
+  const series = buildSeriesProductionPlan({
+    title:"Northstar Stories", premise:"A short-form documentary series about independent makers.",
+    format:"documentary", genre:"Documentary", seasonCount:1, episodesPerSeason:3,
+    episodeRuntimeSeconds:60, shotLengthSeconds:10, aspectRatio:"16:9", frameRate:24,
+    resolution:"1080p", visualStyle:"Natural cinematic documentary", language:"English",
+    voiceMode:"Narration", captions:"English captions", music:"Restrained documentary score",
+    cameraLanguage:"Observational handheld", shotComposition:"Naturalistic compositions",
+    pacing:"Measured", colorGrade:"Warm neutral"
+  });
+  return buildSeasonEditAssembly(series,series.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T13:00:00.000Z"));
+}
+
+test("exports a valid OTIO timeline with a frame-accurate offline clip for every planned shot",()=>{
+  const assembly=makeAssembly(),otio=buildSeasonOpenTimelineIO(assembly);
+  assert.equal(otio.OTIO_SCHEMA,"Timeline.1");
+  assert.equal(otio.tracks.OTIO_SCHEMA,"Stack.1");
+  assert.equal(otio.name,"Northstar Stories — Season 1");
+  assert.equal(otio.global_start_time.value,0);
+  const picture=otio.tracks.children.find(track=>track.metadata.executive_visuals.lane==="picture");
+  assert.ok(picture);
+  assert.equal(picture.kind,"Video");
+  assert.equal(picture.children.length,assembly.summary.totalShots);
+  assert.equal(picture.children.length,15);
+  assert.equal(picture.children[0].source_range.duration.rate,24);
+  assert.equal(picture.children[0].source_range.duration.value,Math.round(assembly.sequence[0].timeline.markers.find(marker=>marker.color==="#29a38b").duration.value*24));
+  assert.equal(picture.children[0].media_reference.OTIO_SCHEMA,"MissingReference.1");
+  assert.equal(picture.children[0].media_reference.metadata.executive_visuals.planningPlaceholder,true);
+  assert.equal(picture.children[0].metadata.executive_visuals.mediaGenerated,false);
+  assert.equal(picture.children[5].metadata.executive_visuals.episodeNumber,2);
+  assert.equal(picture.children[5].metadata.executive_visuals.recordStartFrame,1440);
+  assert.equal(otio.metadata.executive_visuals.summary.exportedShotClipCount,15);
+});
+
+test("exports separate picture, audio, captions and overlays lanes without inventing media",()=>{
+  const otio=buildSeasonOpenTimelineIO(makeAssembly());
+  const lanes=otio.tracks.children.map(track=>track.metadata.executive_visuals.lane);
+  assert.deepEqual(lanes,["picture","overlays","captions","audio"]);
+  assert.equal(otio.tracks.children.find(track=>track.metadata.executive_visuals.lane==="audio").kind,"Audio");
+  assert.equal(otio.tracks.children.find(track=>track.metadata.executive_visuals.lane==="audio").children.length,0);
+  assert.equal(otio.tracks.children.find(track=>track.metadata.executive_visuals.lane==="captions").children.length,0);
+  const json=JSON.stringify(otio);
+  assert.ok(!json.includes("target_url"));
+  assert.ok(!json.includes("file://"));
+  assert.equal(otio.metadata.executive_visuals.mediaRendered,false);
+  assert.equal(otio.metadata.executive_visuals.providerSubmitted,false);
+  assert.equal(otio.metadata.executive_visuals.creditsReserved,false);
+});
+
+test("rejects episode gaps and inconsistent season totals",()=>{
+  const assembly=makeAssembly();
+  assembly.sequence[1].startFrame+=1;
+  assert.throws(()=>buildSeasonOpenTimelineIO(assembly),/gapless/);
+  const other=makeAssembly();
+  other.summary.totalFrames+=24;
+  assert.throws(()=>buildSeasonOpenTimelineIO(other),/totals/);
+});
+
+test("rejects missing shot markers and cross-project episode timelines",()=>{
+  const noShots=makeAssembly();
+  noShots.sequence[0].timeline.markers=noShots.sequence[0].timeline.markers.filter(marker=>marker.color!=="#29a38b");
+  assert.throws(()=>buildSeasonOpenTimelineIO(noShots),/no shot markers/);
+  const foreign=makeAssembly();
+  foreign.sequence[0].timeline.projectId="another-project";
+  assert.throws(()=>buildSeasonOpenTimelineIO(foreign),/private project/);
+});
+
+test("rejects malformed non-contiguous shot markers",()=>{
+  const assembly=makeAssembly();
+  const shot=assembly.sequence[0].timeline.markers.find(marker=>marker.color==="#29a38b");
+  shot.start.value+=1;
+  assert.throws(()=>buildSeasonOpenTimelineIO(assembly),/non-contiguous/);
+});
