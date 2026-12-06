@@ -44,7 +44,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
-import { listNeonWorkflowRuns, getNeonWorkflowRun, approveNeonWorkflowRun } from "./neon-workflow-execution-http.mjs";
+import { listNeonWorkflowRuns, getNeonWorkflowRun, approveNeonWorkflowRun, cancelNeonWorkflowRun } from "./neon-workflow-execution-http.mjs";
 import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
@@ -2316,7 +2316,7 @@ export function createAppServer() {
         const responseRuns=runs.map(run=>({...run,error:parseJson(run.error_json,null)}));
         send(res,200,{runs:responseRuns},cors);return;
       }
-      const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve))?$/i);
+      const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve|cancel))?$/i);
       if(workflowRunDetail){
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
           if(!cloudProjectRepository||!cloudProjectsPostgresEnabled){
@@ -2337,7 +2337,17 @@ export function createAppServer() {
             const result=await approveNeonWorkflowRun({durable,runId:workflowRunDetail[1],actorId:user.id,approvalKey});
             send(res,result.status,result.body,cors);return;
           }
+          if(req.method==="POST"&&workflowRunDetail[2]==="cancel"){
+            if(!rateAllowed("neon-workflow-cancel:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many workflow cancellation requests. Try again shortly.");return;}
+            const cancellationBody=await readJson(req,32*1024);
+            const cancellationKey=String(req.headers["idempotency-key"]||cancellationBody.idempotencyKey||hash("workflow-cancel:"+workflowRunDetail[1]+":"+user.id));
+            const result=await cancelNeonWorkflowRun({durable,runId:workflowRunDetail[1],actorId:user.id,cancellationKey});
+            send(res,result.status,result.body,cors);return;
+          }
           fail(res,405,"WORKFLOW_RUN_METHOD_NOT_ALLOWED","This durable workflow run endpoint does not support the requested method.");return;
+        }
+        if(req.method==="POST"&&workflowRunDetail[2]==="cancel"){
+          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","Durable workflow cancellation is not enabled. No local SQLite fallback was attempted.");return;
         }
         const run=db.prepare("SELECT * FROM workflow_runs WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
           .get(workflowRunDetail[1],user.id,user.id,user.id);
