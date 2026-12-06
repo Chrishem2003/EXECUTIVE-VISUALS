@@ -57,6 +57,12 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
   let poolClosed = false;
 
   try {
+    const actorContext = await withCorePostgresActorTransaction(pool, "rls-owner-a", async client => {
+      const result = await client.query("SELECT current_setting('app.current_user_id', true) AS configured, executive_visuals_core.current_actor_id() AS actor");
+      return result.rows[0];
+    });
+    assert.equal(actorContext.configured, "rls-owner-a");
+    assert.equal(actorContext.actor, "rls-owner-a");
     const created = await repository.createProject("rls-owner-a", {
       id: projectId,
       name: "Repository integration project",
