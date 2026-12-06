@@ -412,6 +412,7 @@ let seasonOtioReview: {
  seasonId:string;
  fileName:string;
  reviewedAt:string;
+ sourceRevisionToken:string;
  report:ReturnType<typeof reconcileSeasonOpenTimelineIO>;
  plan:ReturnType<typeof buildSeasonOtioConformPlan>;
 }|null=null;
@@ -420,6 +421,12 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  const review=seasonOtioReview;
  if(!active||!review||review.seriesId!==active.id)return "";
  const report=review.report,plan=review.plan;
+ let currentSourceMatches=false;
+ try{
+  const currentAssembly=buildSeasonEditAssembly(active,review.seasonId,state.cloudProjectId||"");
+  currentSourceMatches=currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
+ }catch{}
+ const approvalEligible=plan.eligibleForApproval&&currentSourceMatches;
  const actionLabel=(action:typeof plan.actions[number])=>{
   const subject=action.shotId?" · "+action.shotId:"";
   const delta=action.frameDelta!==undefined?" · "+(action.frameDelta>0?"+":"")+action.frameDelta+" frames":"";
@@ -431,7 +438,7 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  const blockers=plan.blockers.length
   ?'<div class="notice error"><b>Approval blockers</b><ul>'+plan.blockers.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
   :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
- return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(plan.eligibleForApproval?"Eligible for approval":"Blocked")+'</span><span class="muted">Source revision: '+(report.sourceRevisionMatches===true?"verified":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+blockers+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">Read-only review. No edits have been applied, no media has been imported and no provider or credit activity has occurred. Applying a conform requires a separately authenticated, durable approval workflow.</p></section>';
+ return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+blockers+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">Read-only review. No edits have been applied, no media has been imported and no provider or credit activity has occurred. Applying a conform requires a separately authenticated, durable approval workflow.</p></section>';
 }
 function series(){
  const active=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
@@ -1974,7 +1981,7 @@ if(aiEpisodeButton){
 }
 const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
 if(seasonReviewExport&&seasonOtioReview){
- const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan};
+ const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan};
  const blob=new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download=(seasonOtioReview.fileName.replace(/\.otio$/i,"")||"season")+"-editorial-review.json";link.click();URL.revokeObjectURL(url);return;
 }
@@ -2899,7 +2906,7 @@ document.addEventListener("change",event=>{
    const parsed=JSON.parse(await file.text()) as unknown;
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const plan=buildSeasonOtioConformPlan(report);
-   seasonOtioReview={seriesId:series.id,seasonId:season.id,fileName:file.name,reviewedAt:new Date().toISOString(),report,plan};
+   seasonOtioReview={seriesId:series.id,seasonId:season.id,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan};
    const details=[
     "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
     "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
