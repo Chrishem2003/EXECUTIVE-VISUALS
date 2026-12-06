@@ -2866,6 +2866,7 @@ document.addEventListener("change",event=>{
    const parsed=JSON.parse(await file.text()) as unknown;
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const details=[
+    "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
     "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
     report.durationChanges.length+" duration change(s): "+report.durationChanges.slice(0,4).map(item=>item.shotId+" ("+(item.frameDelta>0?"+":"")+item.frameDelta+"f)").join(", ")+".",
     report.reorderedShots.length+" moved position(s): "+report.reorderedShots.slice(0,4).map(item=>item.shotId).join(", ")+".",

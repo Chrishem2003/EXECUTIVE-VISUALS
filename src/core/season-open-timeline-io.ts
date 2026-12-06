@@ -235,13 +235,15 @@ export function buildSeasonOpenTimelineIO(assembly: SeasonEditAssembly, options:
       OTIO_SCHEMA: "Stack.1",
       name: "Season edit",
       children: [videoTrack, overlayTrack, captionTrack, audioTrack],
-      metadata: { executive_visuals: { projectId: assembly.projectId, seriesId: assembly.series.id, seasonId: assembly.season.id } }
+      metadata: { executive_visuals: { projectId: assembly.projectId, seriesId: assembly.series.id, seasonId: assembly.season.id, sourcePlanUpdatedAt: assembly.sourcePlanUpdatedAt, sourceRevisionToken: assembly.sourceRevisionToken } }
     },
     metadata: {
       executive_visuals: {
         schemaVersion: 1,
         clipSchema,
         projectId: assembly.projectId,
+        sourcePlanUpdatedAt: assembly.sourcePlanUpdatedAt,
+        sourceRevisionToken: assembly.sourceRevisionToken,
         series: { ...assembly.series },
         season: { ...assembly.season },
         frameRate: { numerator: fps, denominator: 1 },

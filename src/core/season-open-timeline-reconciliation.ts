@@ -18,6 +18,7 @@ export type SeasonOtioReconciliationReport = {
   valid: boolean;
   hasChanges: boolean;
   masterFrameRate: number;
+  sourceRevisionMatches: boolean | null;
   expectedShotCount: number;
   importedClipCount: number;
   matchedShotCount: number;
@@ -88,8 +89,17 @@ export function reconcileSeasonOpenTimelineIO(
   const importedSeason = object(rootIdentity?.season);
   const importedSeriesId = nonBlank(importedSeries?.id) ? importedSeries.id : stackIdentity?.seriesId;
   const importedSeasonId = nonBlank(importedSeason?.id) ? importedSeason.id : stackIdentity?.seasonId;
+  const importedRevisionToken = nonBlank(rootIdentity?.sourceRevisionToken)
+    ? rootIdentity.sourceRevisionToken : stackIdentity?.sourceRevisionToken;
+  const sourceRevisionMatches = nonBlank(importedRevisionToken)
+    ? importedRevisionToken === assembly.sourceRevisionToken : null;
   const identityIssues: string[] = [];
   const warnings: string[] = [];
+  if (sourceRevisionMatches === false) {
+    warnings.push("The series or season plan changed after this OTIO was exported. Review every difference against the current plan before any future conform.");
+  } else if (sourceRevisionMatches === null) {
+    warnings.push("The source revision token is missing; the imported timeline cannot be proven to match the exact plan version that was exported.");
+  }
   if (nonBlank(importedProjectId) && importedProjectId !== assembly.projectId) {
     identityIssues.push("The imported timeline belongs to a different private project.");
   } else if (!nonBlank(importedProjectId)) {
@@ -230,7 +240,7 @@ export function reconcileSeasonOpenTimelineIO(
   if (disabledShotIds.length) warnings.push(disabledShotIds.length + " shot(s) are disabled in the imported editor timeline.");
   if (gaps.length) warnings.push(gaps.length + " explicit timeline gap(s) were found; their duration and position are included in the review.");
   const hasChanges = missingShotIds.length > 0 || unknownClipIds.length > 0 || unmappedClipNames.length > 0
-    || duplicateShotIds.length > 0 || durationChanges.length > 0 || reorderedShots.length > 0 || disabledShotIds.length > 0 || gaps.length > 0;
+    || duplicateShotIds.length > 0 || durationChanges.length > 0 || reorderedShots.length > 0 || disabledShotIds.length > 0 || gaps.length > 0 || sourceRevisionMatches === false;
   const issues = duplicateShotIds.length
     ? ["The imported timeline contains duplicate shot IDs; resolve duplicates before applying any editorial changes."]
     : [];
@@ -239,6 +249,7 @@ export function reconcileSeasonOpenTimelineIO(
     valid:issues.length===0,
     hasChanges,
     masterFrameRate:fps,
+    sourceRevisionMatches,
     expectedShotCount:expected.length,
     importedClipCount:picture.children.length,
     matchedShotCount:seen.size-unknownClipIds.length,

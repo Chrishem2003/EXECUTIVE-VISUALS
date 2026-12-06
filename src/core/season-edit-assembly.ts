@@ -11,6 +11,8 @@ export type SeasonEditAssembly = {
   kind: "executive_visuals.season_edit_assembly";
   createdAt: string;
   projectId: string;
+  sourcePlanUpdatedAt: string;
+  sourceRevisionToken: string;
   series: { id: string; title: string };
   season: { id: string; number: number; title: string };
   masterFrameRate: { numerator: number; denominator: 1 };
@@ -54,6 +56,28 @@ export type SeasonEditAssembly = {
     publicationApproved: false;
   };
 };
+
+function buildSourceRevisionToken(series: SeriesProductionPlan, season: SeriesProductionPlan["seasons"][number]): string {
+  const payload = JSON.stringify({
+    seriesId: series.id,
+    seriesTitle: series.title,
+    premise: series.premise,
+    format: series.format,
+    genre: series.genre,
+    continuityNotes: series.continuityNotes,
+    seriesUpdatedAt: series.updatedAt,
+    defaults: series.defaults,
+    storyBible: series.storyBible ?? null,
+    season
+  });
+  // FNV-1a 64-bit is a deterministic change token, not a security or integrity hash.
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < payload.length; index++) {
+    hash ^= BigInt(payload.charCodeAt(index));
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+  }
+  return "fnv1a64-" + hash.toString(16).padStart(16, "0");
+}
 
 /**
  * Assemble the episode timeline documents into one deterministic, gapless
@@ -145,6 +169,8 @@ export function buildSeasonEditAssembly(
     kind: "executive_visuals.season_edit_assembly",
     createdAt: now().toISOString(),
     projectId,
+    sourcePlanUpdatedAt: series.updatedAt,
+    sourceRevisionToken: buildSourceRevisionToken(series, season),
     series: {id: series.id, title: series.title},
     season: {id: season.id, number: season.number, title: season.title},
     masterFrameRate: {numerator: masterFps, denominator: 1},

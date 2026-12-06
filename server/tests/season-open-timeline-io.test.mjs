@@ -35,6 +35,8 @@ test("exports a valid OTIO timeline with a frame-accurate offline clip for every
   assert.equal(picture.children[0].media_references.DEFAULT_MEDIA.OTIO_SCHEMA,"MissingReference.1");
   assert.equal(picture.children[0].media_references.DEFAULT_MEDIA.metadata.executive_visuals.planningPlaceholder,true);
   assert.equal(otio.metadata.executive_visuals.clipSchema,"Clip.2");
+  assert.equal(otio.metadata.executive_visuals.sourceRevisionToken,assembly.sourceRevisionToken);
+  assert.equal(otio.tracks.metadata.executive_visuals.sourceRevisionToken,assembly.sourceRevisionToken);
   assert.equal(picture.children[0].metadata.executive_visuals.mediaGenerated,false);
   const episodeOneShotCount=assembly.sequence[0].timeline.markers.filter(marker=>marker.color==="#29a38b").length;
   assert.equal(picture.children[episodeOneShotCount].metadata.executive_visuals.episodeNumber,2);

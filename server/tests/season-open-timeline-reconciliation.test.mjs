@@ -16,7 +16,7 @@ function fixture() {
     pacing:"Measured", colorGrade:"Warm neutral"
   });
   const assembly=buildSeasonEditAssembly(series,series.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T13:00:00.000Z"));
-  return {assembly,otio:buildSeasonOpenTimelineIO(assembly)};
+  return {series,assembly,otio:buildSeasonOpenTimelineIO(assembly)};
 }
 const picture=otio=>otio.tracks.children.find(track=>track.metadata.executive_visuals.lane==="picture");
 
@@ -25,6 +25,7 @@ test("round-trips an unchanged season OTIO document with no editorial difference
   const report=reconcileSeasonOpenTimelineIO(assembly,otio);
   assert.equal(report.valid,true);
   assert.equal(report.hasChanges,false);
+  assert.equal(report.sourceRevisionMatches,true);
   assert.equal(report.expectedShotCount,assembly.summary.totalShots);
   assert.equal(report.importedClipCount,assembly.summary.totalShots);
   assert.equal(report.matchedShotCount,assembly.summary.totalShots);
@@ -164,4 +165,25 @@ test("recovers stable shot identity from the clip label when an editor strips cu
   assert.deepEqual(report.missingShotIds,[]);
   assert.ok(report.warnings.some(item=>item.includes("stable ID embedded in the clip name")));
   assert.equal(track.children[0].name.includes("[EVSHOT:"+expectedId+"]"),true);
+});
+
+
+test("flags an OTIO export whose source plan changed after export",()=>{
+  const {series,otio}=fixture();
+  series.seasons[0].episodes[0].scenes[0].shots[0].prompt+=" Updated creative direction after export.";
+  const currentAssembly=buildSeasonEditAssembly(series,series.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T14:00:00.000Z"));
+  const report=reconcileSeasonOpenTimelineIO(currentAssembly,otio);
+  assert.equal(report.sourceRevisionMatches,false);
+  assert.equal(report.hasChanges,true);
+  assert.ok(report.warnings.some(item=>item.includes("plan changed after this OTIO was exported")));
+  assert.equal(report.applied,false);
+});
+
+test("warns when both timeline and stack source revision tokens were stripped",()=>{
+  const {assembly,otio}=fixture();
+  delete otio.metadata.executive_visuals.sourceRevisionToken;
+  delete otio.tracks.metadata.executive_visuals.sourceRevisionToken;
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.equal(report.sourceRevisionMatches,null);
+  assert.ok(report.warnings.some(item=>item.includes("source revision token is missing")));
 });
