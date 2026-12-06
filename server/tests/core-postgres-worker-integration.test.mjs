@@ -42,5 +42,20 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   const thirdRun=await runtime.getWorkflowRun(actor,third.run.id);
   assert.equal(thirdRun.job.status,"queued");
   assert.equal(thirdRun.job.leaseToken,undefined);
+
+  const fourth=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-fourth-"+suffix});
+  const fourthClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(fourthClaim.id,fourth.job.id);
+  assert.equal(await queue.cancel(actor,fourth.job.id),"running");
+  const cancelClient=await pool.connect();
+  try{
+   await cancelClient.query("BEGIN");
+   await cancelClient.query("SELECT set_config('app.current_user_id',$1,true)",[actor]);
+   await cancelClient.query("UPDATE executive_visuals_core.jobs SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE id=$1",[fourth.job.id]);
+   await cancelClient.query("COMMIT");
+  }catch(error){await cancelClient.query("ROLLBACK");throw error;}finally{cancelClient.release();}
+  assert.equal(await queue.recoverExpired({limit:10}),1);
+  const fourthRun=await runtime.getWorkflowRun(actor,fourth.run.id);
+  assert.equal(fourthRun.job.status,"cancelled");
  }finally{await pool.end();}
 });
