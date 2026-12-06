@@ -108,7 +108,7 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
         const latestResult=await client.query(
           `SELECT id,revision FROM executive_visuals_core.season_otio_conform_revisions
            WHERE project_id=$1 AND series_id=$2 AND season_id=$3
-           ORDER BY revision DESC LIMIT 1 FOR UPDATE`,
+           ORDER BY revision DESC LIMIT 1`,
           [project,approved.series_id,approved.season_id]
         );
         const latest=latestResult.rows[0]||null;
