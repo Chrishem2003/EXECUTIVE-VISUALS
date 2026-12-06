@@ -238,6 +238,13 @@ export async function importCorePostgresSnapshot({
   const client = await pool.connect();
   let transactionOpen = false;
   try {
+    // Begin before the emptiness check and hold write-blocking locks until commit.
+    // This closes the race where two approved importers could both observe empty
+    // tables and then interleave inserts. Disabling row security locally makes
+    // hidden rows fail closed instead of being mistaken for an empty table.
+    await client.query("BEGIN");
+    transactionOpen = true;
+    await client.query("SET LOCAL row_security = off");
     const targetColumns = await client.query(
       "SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default, is_identity FROM information_schema.columns WHERE table_schema = $1 ORDER BY table_name, ordinal_position",
       [schemaName]
@@ -248,6 +255,11 @@ export async function importCorePostgresSnapshot({
       byTable.get(column.table_name).push(column);
     }
     const tableMetadata = new Map(manifest.tables.map(table => [table.name, table]));
+    // Lock in a stable order to serialize competing importers and avoid deadlocks.
+    for (const tableName of [...manifest.importOrder].sort()) {
+      if (!byTable.has(tableName)) throw new Error("Target schema is missing table: " + tableName);
+      await client.query("LOCK TABLE " + schema + "." + pgQuote(tableName) + " IN ACCESS EXCLUSIVE MODE");
+    }
     for (const tableName of manifest.importOrder) {
       const source = tableMetadata.get(tableName);
       const target = byTable.get(tableName);
@@ -285,8 +297,6 @@ export async function importCorePostgresSnapshot({
       if (BigInt(count.rows[0].count) !== 0n) throw new Error("Import refused: target table is not empty: " + tableName);
     }
 
-    await client.query("BEGIN");
-    transactionOpen = true;
     await client.query("SET CONSTRAINTS ALL DEFERRED");
     for (const tableName of manifest.importOrder) {
       const table = tableMetadata.get(tableName);
