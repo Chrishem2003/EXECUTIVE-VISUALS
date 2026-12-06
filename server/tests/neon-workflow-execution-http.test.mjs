@@ -116,13 +116,11 @@ test("workflow creation fails closed without durable definitions and history/app
  assert.ok(listStart>=0&&detailStart>listStart&&workflowStart>detailStart);
  const listRoute=source.slice(listStart,detailStart);
  const detailRoute=source.slice(detailStart,workflowStart);
- const listFlag=listRoute.indexOf('process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"');
- const listSql=listRoute.indexOf('db.prepare("SELECT id,workflow_id');
- assert.ok(listFlag>=0&&listSql>listFlag,"Neon list branch must execute before any local SQLite run query");
+ const listSql=source.indexOf('db.prepare("SELECT id,workflow_id',listStart);
+ const detailSql=source.indexOf('db.prepare("SELECT * FROM workflow_runs',detailStart);
+ assert.ok(createGuard>=0&&listSql>createGuard,"global Neon admission guard must execute before any local SQLite workflow history query");
  assert.doesNotMatch(listRoute,/responseRuns=\[\.\.\.durableRuns/);
- const detailFlag=detailRoute.indexOf('process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"');
- const detailSql=detailRoute.indexOf('db.prepare("SELECT * FROM workflow_runs');
- assert.ok(detailFlag>=0&&detailSql>detailFlag,"Neon detail/approval branch must execute before any local SQLite run query");
+ assert.ok(createGuard>=0&&detailSql>createGuard,"global Neon admission guard must execute before any local SQLite workflow detail or approval query");
  assert.match(detailRoute,/approveNeonWorkflowRun/);
  assert.match(detailRoute,/cancelNeonWorkflowRun/);
  assert.match(detailRoute,/workflowRunDetail\[2\]==="cancel"/);
