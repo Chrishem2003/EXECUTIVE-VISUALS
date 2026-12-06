@@ -97,7 +97,7 @@ export function createNeonStagingProviderAdapters({
     }
     if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
       if (env.GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED !== "true") {
-        throw new Error("Google Veo requires injected workload-identity resolvers or GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED=true.");
+        throw new Error("Google Veo requires explicit enable/remote gates and workload-identity plus private GCS signed-output resolvers. Set GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED=true to use the metadata server implementation.");
       }
       const identity = createGoogleCloudWorkloadIdentity({
         outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI,
