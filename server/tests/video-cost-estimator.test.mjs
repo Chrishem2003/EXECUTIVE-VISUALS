@@ -16,7 +16,7 @@ test("estimates exact model pricing with billing increments, audio, references a
  assert.equal(quote.available,true);
  assert.equal(quote.amount,0.9);
  assert.equal(quote.billableSeconds,6);
- assert.deepEqual(quote.breakdown,{video:0.72,audio:0.12,references:0.06,minimumApplied:0});
+ assert.deepEqual(quote.breakdown,{video:0.72,audio:0.12,references:0.06,inputVideo:0,minimumApplied:0});
  assert.equal(quote.pricing.sourceUrl,"https://fal.ai/pricing");
  assert.equal(quote.estimated,true);
 });
@@ -115,4 +115,50 @@ test("does not produce a total when any shot lacks a verified rate or currencies
   {id:"b",provider:"other",model:"fal-ai/example-video",durationSeconds:3,resolution:"720p"}
  ]},[...pricing,...euro],{now});
  assert.match(mixed.reason,/different currencies/);
+});
+
+
+test("prices verified reference and source video seconds separately from output seconds",()=>{
+ const runwayFlash=[{
+  provider:"runway",model:"seedance2_5_flash",currency:"USD",
+  sourceUrl:"https://dev.runwayml.com/endpoints/text_to_video?modelId=seedance2_5_flash",
+  observedAt:"2026-12-06T00:00:00.000Z",expiresAt:"2026-12-13T00:00:00.000Z",
+  ratesPerSecond:{"provider_default":0.20,"480p":0.13,"720p":0.20},
+  inputVideoRatesPerSecond:{"provider_default":0.10,"480p":0.07,"720p":0.10},
+  minimumCharge:0.52,billingIncrementSeconds:1
+ }];
+ const outputOnly=estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",audioMode:"none"
+ },runwayFlash,{now:()=>new Date("2026-12-06T12:00:00.000Z")});
+ assert.equal(outputOnly.amount,1);
+ assert.deepEqual(outputOnly.breakdown,{video:1,audio:0,references:0,inputVideo:0,minimumApplied:0});
+ const withReference=estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",audioMode:"none",referenceVideoSeconds:6
+ },runwayFlash,{now:()=>new Date("2026-12-06T12:00:00.000Z")});
+ assert.equal(withReference.amount,1.6);
+ assert.equal(withReference.breakdown.inputVideo,0.6);
+ const sourceEdit=estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5_flash",durationSeconds:8,resolution:"720p",audioMode:"generated",inputVideoSeconds:8
+ },runwayFlash,{now:()=>new Date("2026-12-06T12:00:00.000Z")});
+ assert.equal(sourceEdit.amount,2.4);
+ assert.equal(sourceEdit.breakdown.inputVideo,0.8);
+ const low=estimateVideoGenerationCost({
+  provider:"runway",model:"seedance2_5_flash",durationSeconds:5,resolution:"480p",audioMode:"none"
+ },runwayFlash,{now:()=>new Date("2026-12-06T12:00:00.000Z")});
+ assert.equal(low.amount,0.65);
+});
+
+test("fails closed when input/reference video duration is present but no matching rate is configured",()=>{
+ const noInputRate=[{...pricing[0],inputVideoRatesPerSecond:undefined}];
+ const quote=estimateVideoGenerationCost({...request,inputVideoSeconds:4},noInputRate,{now});
+ assert.equal(quote.available,false);
+ assert.match(quote.reason,/input\/reference-video rate/);
+});
+
+test("rejects malformed input-video pricing rate maps",()=>{
+ const parsed=parseVideoPricingCatalog(JSON.stringify([{
+  ...pricing[0],inputVideoRatesPerSecond:{720p:-0.1}
+ }]));
+ assert.equal(parsed.records.length,0);
+ assert.equal(parsed.rejectedCount,1);
 });
