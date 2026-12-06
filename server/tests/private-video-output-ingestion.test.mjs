@@ -233,7 +233,7 @@ test("private video ingestion accepts validated QuickTime MOV outputs as private
  const result=await ingest.ingest({
   job:{id:"job-mov",owner_id:ownerId,project_id:projectId},
   task:{taskId:"runway-mov-task",outputUrls:["https://cdn.example.test/video.mov"]},
-  input:{provider:"runway",model:"seedance2_5_flash"}
+  input:{provider:"runway",model:"seedance2_5_flash",outputFormat:"mov"}
  });
  assert.equal(result.assetIds.length,1);
  assert.equal(assets.created[0].mediaType,"video/quicktime");
@@ -263,6 +263,20 @@ test("FFprobe validator accepts bounded MP4 video and returns inspected stream m
   assert.equal(invoked.command, "/tools/ffprobe");
   assert.ok(invoked.args.includes("-show_entries"));
   assert.equal(invoked.options.shell, undefined);
+});
+
+test("FFprobe infers QuickTime for requested MOV when the provider sends a generic MIME type",async()=>{
+ const validator=createFfprobeVideoOutputValidator({
+  execFileImpl(_command,_args,_options,callback){
+   callback(null,JSON.stringify({format:{duration:"5",format_name:"mov,mp4,m4a,3gp,3g2,mj2"},streams:[{codec_type:"video",codec_name:"h264",width:1920,height:1080}]}),"");
+  }
+ });
+ const result=await validator({path:"/tmp/output.mov",contentType:"application/octet-stream",size:1024,input:{outputFormat:"mov"}});
+ assert.equal(result.valid,true);
+ assert.equal(result.mediaType,"video/quicktime");
+ const mismatch=await validator({path:"/tmp/output.mov",contentType:"video/mp4",size:1024,input:{outputFormat:"mov"}});
+ assert.equal(mismatch.valid,false);
+ assert.equal(mismatch.reason,"OUTPUT_FORMAT_MISMATCH");
 });
 
 test("FFprobe validator rejects audio-only, malformed, overlong and MIME-mismatched outputs", async () => {
