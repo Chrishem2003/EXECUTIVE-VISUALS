@@ -841,7 +841,7 @@ export function createAppServer() {
       }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
-      if(path==="/api/core-postgres/projects"||/^\\/api\\/core-postgres\\/projects\\/[^/]+\\/workspace$/.test(path)){
+      if(path==="/api/core-postgres/projects"||/^\/api\/core-postgres\/projects\/[^/]+\/workspace$/.test(path)){
         if(!corePostgresProjectRepository){fail(res,503,"CORE_POSTGRES_PROJECTS_DISABLED","The isolated PostgreSQL project workspace is not enabled on this deployment.");return;}
         try{
           await corePostgresProjectRepository.ensureActorIdentity(user.id,{
@@ -861,7 +861,7 @@ export function createAppServer() {
             });
             send(res,201,{project,backend:"postgres",cutover:"feature_gated"},cors);return;
           }
-          const workspaceMatch=path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/workspace$/);
+          const workspaceMatch=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/workspace$/);
           if(workspaceMatch){
             let projectId;
             try{projectId=decodeURIComponent(workspaceMatch[1]);}catch{fail(res,400,"PROJECT_ID_INVALID","Project identifier is invalid.");return;}
