@@ -265,8 +265,16 @@ export async function importCorePostgresSnapshot({
       const input = createReadStream(filePath);
       const lines = createInterface({ input, crlfDelay: Infinity });
       let inserted = 0;
+      let byteCount = 0;
+      const fileHash = createHash("sha256");
       for await (const line of lines) {
+        const serializedLine = line + "\\n";
+        fileHash.update(serializedLine);
+        byteCount += Buffer.byteLength(serializedLine);
         const row = JSON.parse(line);
+        const expectedKeys = [...columns].sort();
+        const actualKeys = Object.keys(row).sort();
+        if (JSON.stringify(expectedKeys) !== JSON.stringify(actualKeys)) throw new Error("Snapshot row shape changed during import: " + tableName);
         const values = columns.map(column => decodeValue(row[column]));
         for (const column of table.columns) {
           const targetColumn = byTable.get(tableName).find(item => item.column_name === column.name);
@@ -278,6 +286,9 @@ export async function importCorePostgresSnapshot({
         inserted++;
       }
       if (inserted !== table.rowCount) throw new Error("Imported row count mismatch: " + tableName);
+      if (byteCount !== table.bytes || fileHash.digest("hex") !== table.sha256) {
+        throw new Error("Snapshot table integrity changed during import: " + tableName);
+      }
     }
 
     for (const [tableName, columns] of byTable) {
