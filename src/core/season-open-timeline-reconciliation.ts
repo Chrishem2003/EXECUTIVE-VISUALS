@@ -163,6 +163,7 @@ export function reconcileSeasonOpenTimelineIO(
   const reorderedShots: SeasonOtioReconciliationChange[] = [];
   const gaps: Array<{startFrame:number;durationFrames:number}> = [];
   const seen = new Set<string>();
+  const encounteredShotIds = new Set<string>();
   let importedIndex = 0;
   let timelineCursorFrames = 0;
   for (const raw of picture.children) {
@@ -182,7 +183,18 @@ export function reconcileSeasonOpenTimelineIO(
     }
     if (clip.enabled === false) {
       const disabledMetadata = object(object(clip.metadata)?.executive_visuals);
-      if (nonBlank(disabledMetadata?.shotId)) disabledShotIds.push(disabledMetadata.shotId);
+      const disabledName = nonBlank(clip.name) ? clip.name : "Unnamed imported clip";
+      const disabledNameIdentity = disabledName.match(/\\[EVSHOT:([A-Za-z0-9._:-]{1,128})\\]$/);
+      const disabledShotId = nonBlank(disabledMetadata?.shotId) ? disabledMetadata.shotId : disabledNameIdentity?.[1];
+      if (nonBlank(disabledShotId)) {
+        if (encounteredShotIds.has(disabledShotId)) duplicateShotIds.push(disabledShotId);
+        else encounteredShotIds.add(disabledShotId);
+        if (!expectedById.has(disabledShotId)) unknownClipIds.push(disabledShotId);
+        disabledShotIds.push(disabledShotId);
+        if (!nonBlank(disabledMetadata?.shotId)) nameFallbackClipCount++;
+      } else {
+        unmappedClipNames.push(disabledName);
+      }
       // Disabled clips still occupy timeline time and sequence position. Validate
       // their timing instead of letting a disabled malformed item bypass checks.
       const disabledFrames = frameCount(object(clip.source_range)?.duration, fps);
@@ -204,13 +216,14 @@ export function reconcileSeasonOpenTimelineIO(
       importedIndex++;
       continue;
     }
-    if (seen.has(shotId)) {
+    if (encounteredShotIds.has(shotId)) {
       duplicateShotIds.push(shotId);
       const duplicateFrames = frameCount(object(clip.source_range)?.duration, fps);
       timelineCursorFrames += duplicateFrames;
       importedIndex++;
       continue;
     }
+    encounteredShotIds.add(shotId);
     seen.add(shotId);
     importedIds.push(shotId);
     const source = expectedById.get(shotId);
@@ -262,7 +275,7 @@ export function reconcileSeasonOpenTimelineIO(
     sourceRevisionMatches,
     expectedShotCount:expected.length,
     importedClipCount:picture.children.length,
-    matchedShotCount:seen.size-unknownClipIds.length,
+    matchedShotCount:expected.filter(item=>seen.has(item.shotId)).length,
     missingShotIds,
     unknownClipIds,
     unmappedClipNames,
