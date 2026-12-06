@@ -14,7 +14,7 @@ test("worker process executes a registered handler and settles only under its le
  const queue=fakeQueue();
  const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async({job:claimed})=>({assetId:claimed.id})}});
  const result=await worker.runOnce();
- assert.deepEqual(result,{claimed:true,jobId:"job-1",status:"succeeded"});
+ assert.deepEqual(result,{claimed:true,jobId:"job-1",status:"succeeded",recovered:0});
  const settle=queue.calls.find(x=>x[0]==="settle");
  assert.equal(settle[4].status,"succeeded");assert.deepEqual(settle[4].output,{assetId:"job-1"});
 });
@@ -25,6 +25,18 @@ test("worker process schedules bounded retry for transient handler failure",asyn
  assert.equal(result.status,"retry");
  const settle=queue.calls.find(x=>x[0]==="settle");
  assert.equal(settle[4].status,"retry");assert.equal(settle[4].retryDelaySeconds,17);
+});
+test("worker process converts a cooperative cancellation into a cancelled terminal state",async()=>{
+ const queue=fakeQueue({async cancellationRequested(){return true;}});
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async({heartbeat})=>{await heartbeat();return {assetId:"should-not-publish"};}}});
+ assert.equal((await worker.runOnce()).status,"cancelled");
+ assert.equal(queue.calls.find(x=>x[0]==="settle")[4].status,"cancelled");
+});
+test("worker process applies capped exponential retry delay",async()=>{
+ const queue=fakeQueue({async claim(){return {...job,attemptCount:3};}});
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",retryDelaySeconds:5,handlers:{"image.process":async()=>{throw new Error("temporary");}}});
+ assert.equal((await worker.runOnce()).status,"retry");
+ assert.equal(queue.calls.find(x=>x[0]==="settle")[4].retryDelaySeconds,20);
 });
 test("worker process terminally fails permanent handler errors",async()=>{
  const queue=fakeQueue();
