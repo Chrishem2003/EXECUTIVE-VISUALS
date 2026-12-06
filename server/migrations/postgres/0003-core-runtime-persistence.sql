@@ -4,6 +4,7 @@ BEGIN;
 
 -- Large video/audio assets routinely exceed the 32-bit PostgreSQL INTEGER range.
 ALTER TABLE executive_visuals_core.assets ALTER COLUMN byte_size TYPE BIGINT;
+ALTER TABLE executive_visuals_core.model_usage_events ALTER COLUMN estimated_cost_micros TYPE BIGINT;
 
 DO $batch377$
 BEGIN
