@@ -35,20 +35,23 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  const prompt=draftEnhancement?"Enhance approved Seedance 2.5 preview to 1080p":firstString(values.prompt,values.text,values.input,config.prompt);
  const sourceVideoAssetId=draftEnhancement?"":firstString(values.sourceVideoAssetId,values.sourceVideo,values.video,config.sourceVideoAssetId);
  const startFrameAssetId=draftEnhancement?"":firstString(values.startFrameAssetId,values["start-frame"],values.image,values.referenceImage,values.reference,config.startFrameAssetId,config.referenceAssetId);
- const flash=model==="seedance2_5_flash";
- const referenceImageAssetIds=flash?assetList(config.referenceImageAssetIds??values.referenceImageAssetIds??values.references,"Flash reference images",10):[];
- const referenceVideoAssetIds=flash?assetList(config.referenceVideoAssetIds??values.referenceVideoAssetIds,"Flash reference videos",5):[];
- const referenceAudioAssetIds=flash?assetList(config.referenceAudioAssetIds??values.referenceAudioAssetIds,"Flash reference audio",5):[];
- if(flash&&sourceVideoAssetId&&(referenceImageAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw fail("Seedance 2.5 Flash video-to-video does not accept additional reference collections in this worker.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(flash&&startFrameAssetId&&referenceVideoAssetIds.length)throw fail("Seedance 2.5 Flash video references are supported only for text-to-video.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(flash&&startFrameAssetId&&referenceImageAssetIds.length>9)throw fail("Seedance 2.5 Flash first frame and reference images share a ten-image limit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const selectedAssetIds=[startFrameAssetId,...referenceImageAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds].filter(Boolean);
- if(new Set(selectedAssetIds).size!==selectedAssetIds.length)throw fail("A private media asset cannot be assigned to multiple Flash reference roles.","VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
+ const operation=draftEnhancement?"text-to-video":sourceVideoAssetId?"video-to-video":startFrameAssetId?"image-to-video":"text-to-video";
+ const seedance=["seedance2_5","seedance2_5_flash"].includes(model),flash=model==="seedance2_5_flash";
+ const imageLimit=flash?10:30,videoLimit=flash?5:10,audioLimit=flash?5:10;
+ const referenceImageAssetIds=seedance?assetList(config.referenceImageAssetIds??values.referenceImageAssetIds??values.references,"Seedance reference images",imageLimit):[];
+ const referenceVideoAssetIds=seedance?assetList(config.referenceVideoAssetIds??values.referenceVideoAssetIds,"Seedance reference videos",videoLimit):[];
+ const referenceAudioAssetIds=seedance?assetList(config.referenceAudioAssetIds??values.referenceAudioAssetIds,"Seedance reference audio",audioLimit):[];
+ if(seedance&&startFrameAssetId&&referenceVideoAssetIds.length)throw fail("Seedance first-frame image-to-video does not accept reference videos.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(seedance&&startFrameAssetId&&referenceImageAssetIds.length>=imageLimit)throw fail("Seedance first frame and reference images share a "+imageLimit+"-image limit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+
+ if(seedance&&operation==="video-to-video"&&referenceVideoAssetIds.length>videoLimit-1)throw fail("Seedance video-to-video reserves one video-reference slot for the source clip.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const selectedAssetIds=[sourceVideoAssetId,startFrameAssetId,...referenceImageAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds].filter(Boolean);
+ if(new Set(selectedAssetIds).size!==selectedAssetIds.length)throw fail("A private media asset cannot be assigned to multiple Seedance source/reference roles.","VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
  if(draftEnhancement&&(model!=="seedance2_5"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(String(config.draftTaskId||""))||
     !/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(String(config.sourceDraftJobId||""))))
   throw fail("Seedance draft enhancement requires a verified source job and provider task ID.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&startFrameAssetId)throw fail("Runway direct source-video edits and first-frame generation must be separate operations.","VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
- const operation=draftEnhancement?"text-to-video":sourceVideoAssetId?"video-to-video":startFrameAssetId?"image-to-video":"text-to-video";
+
  if(model==="aleph2"&&operation!=="video-to-video")throw fail("Aleph 2.0 is available only for source-video editing in this workflow.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if((sourceVideoAssetId||startFrameAssetId||referenceImageAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw fail("Confirm rights to use direct Runway source/reference media before quoting or approving generation.","MEDIA_RIGHTS_REQUIRED");
  const requestedOperation=firstString(config.operation);
@@ -102,7 +105,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  if(draft&&model!=="seedance2_5")throw fail("Draft previews are supported only by Seedance 2.5.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const resolution=draft?"480p":draftEnhancement?"1080p":model==="seedance2_5"?(requestedResolution==="provider_default"?"720p":requestedResolution):model==="seedance2_5_flash"?(operation==="video-to-video"&&mode!=="reference"?"720p":requestedResolution==="provider_default"?"720p":requestedResolution):
   model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?(requestedResolution==="provider_default"?"720p":requestedResolution):"provider_default";
- const audio=flash&&referenceAudioAssetIds.length?undefined:["seedance2_5","seedance2_5_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(model)
+ const audio=seedance&&referenceAudioAssetIds.length?undefined:["seedance2_5","seedance2_5_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(model)
   ?(typeof config.audio==="boolean"?config.audio:true):undefined;
  const multiPrompt=config.multiPrompt;
  const shotType=String(config.shotType||"customize");
@@ -117,7 +120,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  }else if(!(["aleph2","kling_4","kling_4_flash"].includes(model)&&operation==="video-to-video")){
   buildRunwayVideoPayload({model,prompt,durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
  }
- const audioMode=flash&&referenceAudioAssetIds.length?"reference":model==="kling_4"?"provider_default":audio===false?"none":audio===true?"generated":"provider_default";
+ const audioMode=seedance&&referenceAudioAssetIds.length?"reference":model==="kling_4"?"provider_default":audio===false?"none":audio===true?"generated":"provider_default";
  const normalized=normalizeVideoGenerationRequest({
   requestId,projectId:projectId.trim(),provider:"runway",model,operation,prompt,
   durationSeconds,aspectRatio,resolution,audioMode,outputFormat:"mp4",
