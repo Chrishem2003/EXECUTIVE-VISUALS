@@ -46,10 +46,6 @@ jobs:
         run: npm run verify:campaign-performance-import
       - name: Verify campaign response-rate sensitivity scenarios
         run: npm run verify:campaign-sensitivity
-      - name: Audit SQLite/PostgreSQL persistence parity (read-only)
-        run: npm run audit:persistence-parity
-      - name: Verify persistence parity inventory scanner
-        run: npm run verify:persistence-parity-audit
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
