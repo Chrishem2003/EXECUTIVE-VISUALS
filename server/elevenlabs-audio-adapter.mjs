@@ -140,7 +140,7 @@ export function createElevenLabsAudioAdapter({
    const reservation=requireReservation(await authorizeAndReserve({provider:"elevenlabs",operation:"dubbing.create",requestHash,input,estimate,rateCard:selectedRateCard}));
    let providerCreated=false;
    try{
-    const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version,state:"submitting"});
+    const journal=await recordDubbingSubmission({provider:"elevenlabs",operation:"dubbing.create",ownerId,projectScopeId:projectId,sourceAssetId:assetId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version,providerCostCeilingUsd:reservation.providerCostCeilingUsd,state:"submitting"});
     if(!journal?.created)throw fail("Dubbing request was not durably journaled; no provider request was sent.","ELEVENLABS_SUBMISSION_JOURNAL_FAILED");
     const form=new FormData();form.append("source_url",sourceUrl.toString());form.append("target_language",target);form.append("model_id","dubbing_v2");form.append("reference","executive-visuals:"+requestHash);if(source)form.append("source_language",source);
     const payload=await request("/v1/dubbing/project",{method:"POST",body:form,signal});
