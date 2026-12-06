@@ -1872,22 +1872,14 @@ export function createAppServer() {
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
-        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&(!cloudWorkflowRepository||!cloudProjectRepository||!cloudProjectsPostgresEnabled)){
-          fail(res,503,"DURABLE_WORKFLOW_PROJECT_CONTEXT_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition and project-membership repositories. No SQLite fallback was attempted.");return;
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable Neon execution is closed until the PostgreSQL workflow-definition and project-membership repositories are connected. No SQLite workflow definition or execution fallback was attempted.");return;
         }
-        const workflow=cloudWorkflowRepository
-          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunMatch[1]})
-          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-            .get(workflowRunMatch[1],user.id,user.id,user.id);
+        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+          .get(workflowRunMatch[1],user.id,user.id,user.id);
         if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
-        if(cloudWorkflowRepository){
-          const access=workflow.project_id?await cloudProjectRepository.getAccess({ownerId:user.id,projectId:workflow.project_id}):{accessRole:workflow.owner_id===user.id?"owner":null};
-          if(!["owner","editor"].includes(access?.accessRole||"")){fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;}
-        }else if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){
+        if(workflow.project_id?!canWriteProject(db,user.id,workflow.project_id):workflow.owner_id!==user.id){
           fail(res,403,"EDITOR_REQUIRED","Editor access is required to run this workflow.");return;
-        }
-        if(cloudWorkflowRepository&&process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED!=="true"){
-          fail(res,503,"NEON_WORKFLOW_EXECUTION_REQUIRED","This workflow definition is stored durably in Supabase, but execution remains disabled until Neon worker, executor and billing integration pass staging acceptance.");return;
         }
         const graph=parseJson(workflow.graph_json),validation=validateWorkflowGraph(graph);
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
@@ -1902,20 +1894,6 @@ export function createAppServer() {
         const runId=randomUUID(),jobId=randomUUID();
         const snapshot={...graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
         const snapshotJson=json(snapshot),snapshotHash=hash(stableJson(snapshot));
-        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
-          if(!cloudWorkflowRepository){fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Neon workflow execution requires the verified Supabase workflow-definition repository. No SQLite definition was dispatched.");return;}
-          const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
-          if(!durable){fail(res,503,"NEON_WORKFLOW_DISPATCH_UNAVAILABLE","The durable workflow application boundary is not configured. No workflow was queued.");return;}
-          const executionOrder=new Set(plan.executionOrder);
-          const checkpointOrder=[...plan.executionOrder,...plan.includedNodeIds.filter(nodeId=>!executionOrder.has(nodeId))];
-          const initialNodes=checkpointOrder.map(nodeId=>{
-            const node=graph.nodes.find(item=>item.id===nodeId),reused=plan.reusedNodeIds.includes(nodeId);
-            return {nodeId,status:reused?"skipped":"pending",...(reused?{output:{lockedOutputIds:node?.lockedOutputIds||[]}}:{})};
-          });
-          const result=await durable.create({runId,workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id,
-            revision:workflow.revision,snapshotHash,snapshot,nodes:initialNodes});
-          send(res,result.status,result.body,cors);return;
-        }
         db.prepare("INSERT INTO workflow_runs(id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id) VALUES(?,?,?,?,?,?,?,'queued',?)")
           .run(runId,workflow.id,user.id,workflow.project_id,workflow.revision,snapshotHash,snapshotJson,jobId);
         for(const nodeId of plan.includedNodeIds){
@@ -1931,21 +1909,12 @@ export function createAppServer() {
       }
       const workflowRunsMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/runs$/i);
       if(workflowRunsMatch&&req.method==="GET"){
-        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&(!cloudWorkflowRepository||!cloudProjectRepository||!cloudProjectsPostgresEnabled)){
-          fail(res,503,"DURABLE_WORKFLOW_PROJECT_CONTEXT_REQUIRED","Neon workflow history requires the verified Supabase workflow-definition and project-membership repositories. No SQLite fallback was attempted.");return;
-        }
-        const workflow=cloudWorkflowRepository
-          ?await cloudWorkflowRepository.get({actorId:user.id,workflowId:workflowRunsMatch[1]})
-          :db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
-            .get(workflowRunsMatch[1],user.id,user.id,user.id);
-        if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
-          const result=await listNeonWorkflowRuns({
-            durable:neonStagingApprovalRuntime.dispatch?.workflowExecutions,
-            workflowId:workflow.id,actorId:user.id,projectId:workflow.project_id
-          });
-          send(res,result.status,result.body,cors);return;
+          fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable Neon workflow history is closed until the PostgreSQL workflow-definition and project-membership repositories are connected. No SQLite fallback was attempted.");return;
         }
+        const workflow=db.prepare("SELECT * FROM workflows WHERE id=? AND ((project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?))")
+          .get(workflowRunsMatch[1],user.id,user.id,user.id);
+        if(!workflow){fail(res,404,"WORKFLOW_NOT_FOUND","Workflow not found.");return;}
         const runs=db.prepare("SELECT id,workflow_id,workflow_revision,snapshot_hash,status,job_id,error_json,created_at,updated_at,completed_at FROM workflow_runs WHERE workflow_id=? ORDER BY created_at DESC LIMIT 50").all(workflow.id);
         const responseRuns=runs.map(run=>({...run,error:parseJson(run.error_json,null)}));
         send(res,200,{runs:responseRuns},cors);return;
@@ -1953,9 +1922,6 @@ export function createAppServer() {
       const workflowRunDetail=path.match(/^\/api\/workflow-runs\/([0-9a-f-]+)(?:\/(approve|cancel))?$/i);
       if(workflowRunDetail){
         if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
-          if(!cloudProjectRepository||!cloudProjectsPostgresEnabled){
-            fail(res,503,"DURABLE_WORKFLOW_PROJECT_CONTEXT_REQUIRED","Neon workflow history and approvals require the verified Supabase project-membership repository. No SQLite fallback was attempted.");return;
-          }
           const durable=neonStagingApprovalRuntime.dispatch?.workflowExecutions;
           if(!durable){
             fail(res,503,"NEON_WORKFLOW_API_UNAVAILABLE","The durable Neon workflow application boundary is unavailable. No SQLite fallback was attempted.");return;
