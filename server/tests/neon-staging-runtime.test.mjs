@@ -190,6 +190,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   };
   const storage = { async checkReadiness() { return { ready: storageReady, provider: "private-test-storage" }; } };
   const workerEnv = { ...env, NEON_STAGING_APPLICATION_DISPATCH_ENABLED: "true",
+    NEON_WORKFLOW_WORKER_RELEASE_READY: "true",
     CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
   const adapter = { provider: "runway", model: "gen4.5",
     async submit() {}, async getStatus() {}, async ingestOutputs() { return { assetIds: [] }; },
@@ -204,6 +205,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   const blocked = await runtime.checkReadiness();
   assert.equal(blocked.videoWorker.configured, true);
   assert.equal(blocked.videoWorker.running, false);
+  assert.equal(blocked.workflowExecution.runtimeReady, false, "release marker must not substitute for a composed worker process");
   assert.equal(blocked.applicationDispatchReady, false);
   assert.equal(blocked.workerReady, false);
   await assert.rejects(runtime.startVideoWorker(), /worker, financial and private-storage readiness/);
@@ -384,7 +386,7 @@ test("composes the built-in fail-closed Neon node executor without a custom fact
  await runtime.close();
 });
 
-test("API dispatch readiness requires the explicit external worker release assertion",async()=>{
+test("API dispatch readiness rejects a release flag without a composed worker process",async()=>{
  const pool={async query(sql){
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
@@ -395,12 +397,40 @@ test("API dispatch readiness requires the explicit external worker release asser
  },async end(){}};
  const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
  const status=await runtime.checkReadiness();
- assert.equal(status.workflowExecution.runtimeReady,true);
+ assert.equal(status.workflowExecution.runtimeReady,false);
  assert.equal(status.workflowExecution.dispatchReady,false);
+ assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_WORKER_DISABLED"));
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED"));
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"));
+ await assert.rejects(() => runtime.startWorkflowWorker(), /not configured with a registered node executor/);
+ await runtime.close();
+});
+
+
+test("composes the workflow application with separate read, write, approval and audit boundaries",async()=>{
+ const calls=[];
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},
+  pool,
+  workflowQuoteService:async()=>({quote:{},providerReservations:[]}),
+  workflowAuthorizeProjectWrite:async input=>{calls.push(["write",input]);return false;},
+  workflowAuthorizeProjectRead:async input=>{calls.push(["read",input]);return true;},
+  workflowAuthorizeProjectApproval:async input=>{calls.push(["approval",input]);return true;},
+  workflowAudit:async(...args)=>calls.push(["audit",...args])
+ });
+ assert.equal(typeof runtime.workflowExecutionApplication.create,"function");
+ const result=await runtime.workflowExecutionApplication.create({
+  runId:"523e4567-e89b-42d3-a456-426614174000",
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",
+  revision:1,snapshotHash:"a".repeat(64),snapshot:{nodes:[],edges:[]},nodes:[]
+ });
+ assert.equal(result.status,404);
+ assert.deepEqual(calls,[["write",{actorId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"}]]);
  await runtime.close();
 });

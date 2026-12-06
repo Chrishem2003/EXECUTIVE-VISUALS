@@ -76,6 +76,36 @@ test("rejects unauthorized project writes before durable queue creation",async()
  assert.equal(f.calls.length,0);
 });
 
+test("accepts checkpoints for an executionOrder-only partial run plan",async()=>{
+ const partialSnapshot={...snapshot,runPlan:{executionOrder:["prompt"]}};
+ const partialHash=createHash("sha256").update(stableJson(partialSnapshot)).digest("hex");
+ const f=fixture({ready:true,quoteService:async({snapshotHash})=>({
+  quote:{quoteHash:"d".repeat(64),snapshotHash,currency:"USD",reservedCredits:10,expiresAt:"2099-01-01T00:00:00.000Z"},
+  providerReservations:[{nodeId:"prompt",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"e".repeat(64),approvalId:job,reservedAmount:1.25}]
+ })});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,
+  revision:1,snapshotHash:partialHash,snapshot:partialSnapshot,nodes:[{nodeId:"prompt",status:"pending"}]});
+ assert.equal(result.status,202);
+ assert.deepEqual(f.calls[0][1].nodes,[{nodeId:"prompt",status:"pending"}]);
+});
+
+test("rejects malformed graph identity, dangling dependencies and cycles before queue admission",async()=>{
+ const base={runId:run,workflowId:workflow,actorId:owner,projectId:project,revision:1};
+ const cases=[
+  {snapshot:{nodes:[{id:"prompt",kind:"prompt"},{id:"prompt",kind:"media"}],edges:[],runPlan:{executionOrder:["prompt"]}},nodes:[{nodeId:"prompt",status:"pending"}]},
+  {snapshot:{nodes:[{id:"prompt",kind:"prompt"}],edges:[{sourceNodeId:"missing",targetNodeId:"prompt"}]},nodes:[{nodeId:"prompt",status:"pending"}]},
+  {snapshot:{nodes:[{id:"prompt",kind:"prompt"},{id:"approval",kind:"approval"}],edges:[{sourceNodeId:"prompt",targetNodeId:"approval"}],runPlan:{executionOrder:["approval"]}},nodes:[{nodeId:"approval",status:"pending"}]},
+  {snapshot:{nodes:[{id:"a",kind:"task"},{id:"b",kind:"task"}],edges:[{sourceNodeId:"a",targetNodeId:"b"},{sourceNodeId:"b",targetNodeId:"a"}]},nodes:[{nodeId:"a",status:"pending"},{nodeId:"b",status:"pending"}]}
+ ];
+ const f=fixture({ready:true});
+ for(const item of cases){
+  const hash=createHash("sha256").update(stableJson(item.snapshot)).digest("hex");
+  const result=await f.app.create({...base,snapshot:item.snapshot,snapshotHash:hash,nodes:item.nodes});
+  assert.equal(result.status,422);
+ }
+ assert.equal(f.calls.length,0);
+});
+
 test("rejects partial-run checkpoint mismatch, duplicate nodes and snapshot hash tampering",async()=>{
  const f=fixture({ready:true});
  const base={runId:run,workflowId:workflow,actorId:owner,projectId:project,revision:1,snapshotHash,snapshot,nodes};
