@@ -14,7 +14,7 @@ function statusFor(error){
  if(/RATE_LIMITED/.test(code))return 429;
  if(/INSUFFICIENT_CREDITS/.test(code))return 402;
  if(/UNAVAILABLE|DISABLED|NOT_CONFIGURED/.test(code))return 503;
- if(/SUBMISSION_UNKNOWN|RECONCILIATION|COST_UNRESOLVED|SETTLEMENT/.test(code))return 409;
+ if(/SUBMISSION_UNKNOWN|SUBMISSION_REPLAY|RECONCILIATION|COST_UNRESOLVED|SETTLEMENT/.test(code))return 409;
  return 400;
 }
 function publicMessage(error){
@@ -66,7 +66,7 @@ export function createElevenLabsAudioApi({adapter,authorizeProject,getDubbingTas
     return{status:200,body:{tasks:(Array.isArray(tasks)?tasks:[]).map(publicTask)}};
    }
    const taskMatch=path.match(/^\/api\/audio\/dubbing\/([0-9a-f-]{36})\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,128})(\/complete)?$/i);
-   if(taskMatch&&(method==="GET"||method==="POST"&&taskMatch[4]==="/complete")){
+   if(taskMatch&&((method==="GET"&&!taskMatch[4])||(method==="POST"&&taskMatch[4]==="/complete"))){
     const [,projectScopeId,providerProjectId,languageId,complete]=taskMatch;
     if(!UUID.test(projectScopeId))throw fail("A valid project scope is required.","ELEVENLABS_PROJECT_SCOPE_REQUIRED");
     if(await authorizeProject({ownerId:user.id,projectId:projectScopeId,action:method==="GET"?"read_audio":"generate_audio",operation:"dubbing.status"})!==true)throw fail("Project access is required.","PROJECT_PERMISSION_DENIED",403);
