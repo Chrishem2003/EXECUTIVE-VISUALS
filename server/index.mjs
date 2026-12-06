@@ -464,7 +464,7 @@ async function authenticate(req,res) {
   if(user&&user.id!==stored.userId){await supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
   if(!user){
    const refreshed=await supabaseSessionRefresh.refresh({token:browserToken,config});
-   if(!refreshed){supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
+   if(!refreshed){await supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
    stored=refreshed.stored;user=refreshed.user;
   }
   if(!user||user.id!==stored.userId)return null;
