@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSeasonProductionPlan } from "../../src/core/series-production.ts";
+import { buildSeriesProductionPlan } from "../../src/core/series-production.ts";
 import { buildSeasonEditAssembly } from "../../src/core/season-edit-assembly.ts";
 import { buildSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-io.ts";
 import { reconcileSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-reconciliation.ts";
