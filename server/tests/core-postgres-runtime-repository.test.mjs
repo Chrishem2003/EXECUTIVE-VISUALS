@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { createCorePostgresRuntimeRepository, CorePostgresRuntimeTransitionError } from "../core-postgres-runtime-repository.mjs";
+import { createCorePostgresProjectRepository } from "../core-postgres-project-repository.mjs";
 
 function fakePool(queryImpl){
  const calls=[];
@@ -47,12 +48,13 @@ test("workflow run and node transitions reject illegal terminal rewrites",async(
 test("runtime API repository integration enforces tenant scope, idempotency, run and usage persistence",{skip:!process.env.CORE_POSTGRES_TEST_URL},async()=>{
  const pool=new Pool({connectionString:process.env.CORE_POSTGRES_TEST_URL,max:1,ssl:false});
  const repo=createCorePostgresRuntimeRepository(pool);
+ const projects=createCorePostgresProjectRepository(pool);
  const suffix=randomUUID();
  const projectId="batch377-"+suffix,workflowId="batch377-wf-"+suffix;
  try{
   await repo.ensureActorIdentity("rls-owner-a",{email:"rls-owner-a@example.invalid",authSource:"supabase"});
   await repo.ensureActorIdentity("rls-other-b",{email:"rls-other-b@example.invalid",authSource:"supabase"});
-  await repo.createProject("rls-owner-a",{id:projectId,name:"Batch 377 integration",settings:{}});
+  await projects.createProject("rls-owner-a",{id:projectId,name:"Batch 377 integration",settings:{}});
   const asset=await repo.createAsset("rls-owner-a",{id:"batch377-asset-"+suffix,projectId,originalName:"frame.png",mediaType:"image/png",byteSize:8,sha256:"b".repeat(64),storagePath:"private/batch377/"+suffix+"/frame.png",metadata:{fixture:true}});
   assert.equal((await repo.getAsset("rls-owner-a",asset.id)).id,asset.id);
   assert.equal(await repo.getAsset("rls-other-b",asset.id),null);
