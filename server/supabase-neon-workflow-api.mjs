@@ -18,7 +18,7 @@ function decode(value,label){try{return decodeURIComponent(value);}catch{return 
 const id=(value)=>UUID.test(String(value||""));
 
 export function createSupabaseNeonWorkflowApi({
- workflowRepository,projectAccess,executionApplication=null,idFactory=randomUUID,
+ workflowRepository,projectAccess,assetRepository=null,executionApplication=null,idFactory=randomUUID,
  validateGraph=validateWorkflowGraph,planTarget=planWorkflowTarget,clock=()=>new Date()
 }={}){
  if(typeof workflowRepository?.get!=="function"||typeof workflowRepository?.list!=="function"||
@@ -95,8 +95,9 @@ export function createSupabaseNeonWorkflowApi({
     for(const nodeId of plan.reusedNodeIds||[]){
      const node=workflow.graph.nodes.find(item=>item.id===nodeId);
      for(const assetId of node?.lockedOutputIds||[]){
-      const asset=await projectAccess.getAsset({actorId,projectId:workflow.projectId,assetId:String(assetId),accessToken});
-      if(!asset)return error(422,"LOCKED_OUTPUT_MISSING","A locked node references an output asset that is not accessible.");
+      if(!assetRepository||typeof assetRepository.get!=="function")return error(503,"NEON_WORKFLOW_ASSET_REGISTRY_UNAVAILABLE","Locked workflow outputs require the durable Neon private asset registry.");
+      const asset=await assetRepository.get({assetId:String(assetId),ownerId:actorId,projectId:workflow.projectId});
+      if(!asset||asset.state!=="ready")return error(422,"LOCKED_OUTPUT_MISSING","A locked node references an output asset that is not ready in the authorized Neon workspace.");
      }
     }
     const snapshot={...workflow.graph,runPlan:{target:plan.target,includedNodeIds:plan.includedNodeIds,executionOrder:plan.executionOrder,runNodeIds:plan.runNodeIds,reusedNodeIds:plan.reusedNodeIds}};
