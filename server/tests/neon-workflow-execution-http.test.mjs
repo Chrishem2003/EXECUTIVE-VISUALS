@@ -99,6 +99,7 @@ test("requires a pending checkpoint and never calls durable approval when none e
 
 test("workflow creation fails closed without durable definitions and history/approval routes never fall back to SQLite in Neon mode",async()=>{
  const source=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
+ assert.match(source,/const neonWebRuntimeEnv=\{\.\.\.process\.env,NEON_WORKFLOW_WORKER_ENABLED:"false"\}/,"web API must not start the dedicated workflow worker");
  const createStart=source.indexOf("const workflowRunMatch");
  const listStart=source.indexOf("const workflowRunsMatch");
  const createRoute=source.slice(createStart,listStart);
