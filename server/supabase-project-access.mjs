@@ -12,10 +12,11 @@ export function createSupabaseProjectAccessRepository({
 }={}){
  if(!url||!serviceRoleKey||typeof fetchImpl!=="function")throw new Error("Supabase project access requires server credentials and fetch.");
  const base=new URL(url).origin;
- async function request(path){
+ async function request(path,{accessToken=null}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
    const headers={...supabaseServerAuthHeaders(serviceRoleKey),"accept-profile":"executive_visuals","content-profile":"executive_visuals",accept:"application/json"};
+   if(typeof accessToken==="string"&&accessToken.trim())headers.authorization=/^Bearer\\s/i.test(accessToken)?accessToken.trim():"Bearer "+accessToken.trim();
    const response=await fetchImpl(base+"/rest/v1/"+path,{method:"GET",headers,signal:controller.signal});
    const raw=await response.text();let data=null;
    if(raw){try{data=JSON.parse(raw);}catch{throw new Error("Supabase project access returned invalid database data.");}}
@@ -48,24 +49,24 @@ export function createSupabaseProjectAccessRepository({
  }
  return Object.freeze({
   getProjectAccess,authorize,
-  async getProject({actorId,projectId}={}){
+  async getProject({actorId,projectId,accessToken=null}={}){
    validId(actorId,"Actor ID");validId(projectId,"Project ID");
-   const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1");
+   const rows=await request("projects?select=id,owner_id,name,description,settings,revision,created_at,updated_at,archived_at&id=eq."+encodeURIComponent(projectId)+"&archived_at=is.null&limit=1",{accessToken});
    const row=Array.isArray(rows)?rows[0]:null;
    if(!row||!await authorize({actorId,projectId,action:"read"}))return null;
    return Object.freeze({id:row.id,ownerId:row.owner_id,name:row.name,description:row.description||"",settings:row.settings||{},revision:Number(row.revision),createdAt:row.created_at,updatedAt:row.updated_at});
   },
-  async getWorkspaceDocument({actorId,projectId}={}){
+  async getWorkspaceDocument({actorId,projectId,accessToken=null}={}){
    validId(actorId,"Actor ID");validId(projectId,"Project ID");
    if(!await authorize({actorId,projectId,action:"read"}))return null;
-   const rows=await request("project_workspace_documents?select=project_id,revision,document,updated_at&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
+   const rows=await request("project_workspace_documents?select=project_id,revision,document,updated_at&project_id=eq."+encodeURIComponent(projectId)+"&limit=1",{accessToken});
    const row=Array.isArray(rows)?rows[0]:null;
    return row?Object.freeze({projectId:row.project_id,revision:Number(row.revision),document:row.document||{},updatedAt:row.updated_at}):null;
   },
-  async getAsset({actorId,projectId,assetId}={}){
+  async getAsset({actorId,projectId,assetId,accessToken=null}={}){
    validId(actorId,"Actor ID");validId(projectId,"Project ID");validId(assetId,"Asset ID");
    if(!await authorize({actorId,projectId,action:"read"}))return null;
-   const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,metadata,created_at&id=eq."+encodeURIComponent(assetId)+"&project_id=eq."+encodeURIComponent(projectId)+"&deleted_at=is.null&limit=1");
+   const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,metadata,created_at&id=eq."+encodeURIComponent(assetId)+"&project_id=eq."+encodeURIComponent(projectId)+"&deleted_at=is.null&limit=1",{accessToken});
    const row=Array.isArray(rows)?rows[0]:null;
    return row?Object.freeze({id:row.id,ownerId:row.owner_id,projectId:row.project_id,originalName:row.original_name,mediaType:row.media_type,byteSize:Number(row.byte_size),sha256:row.sha256,storageBucket:row.storage_bucket,objectPath:row.object_path,metadata:row.metadata||{},createdAt:row.created_at}):null;
   }
