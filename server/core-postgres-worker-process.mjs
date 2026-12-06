@@ -89,7 +89,7 @@ export function createCorePostgresWorkerProcess({
   loopPromise=(async()=>{
    while(!stopping){
     let result;
-    try{result=await runOnce();}
+    try{result=await runCycle();}
     catch(error){logger.error("core PostgreSQL worker cycle failed",{error:String(error?.message||error)});result={claimed:false,error};}
     if(!result?.claimed&&!stopping)await wait(idlePollMs);
    }
