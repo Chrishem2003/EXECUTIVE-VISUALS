@@ -194,7 +194,7 @@ export const VIDEO_PROVIDER_CATALOG = freeze([
           maxReferenceImages: 10, maxReferenceVideos: 5, maxReferenceAudio: 5,
           audioModes: ["generated", "none", "reference"],
           aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
-          resolutions: ["480p", "720p"],
+          resolutions: ["provider_default", "480p", "720p"],
           minDurationSeconds: 4, maxDurationSeconds: 30
         },
         constraints: {
