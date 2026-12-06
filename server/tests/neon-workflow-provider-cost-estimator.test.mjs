@@ -60,6 +60,15 @@ test("fails closed when a quality-specific rate card cannot determine the output
   usage:{outputVideoSeconds:5}}});
  await assert.rejects(f.estimator(),e=>e.code==="WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED");
 });
+test("does not require a video resolution for non-video billable dimensions",async()=>{
+ const card={...runwayCard,pricingDimensions:{...runwayCard.pricingDimensions,audioSecondMinor:4}};
+ const f=fixture({card,description:{provider:"runway",model:"seedance2_5",currency:"USD",
+  request:{model:"seedance2_5",prompt:"audio reference processing"},
+  usage:{audioSeconds:5}}});
+ const result=await f.estimator();
+ assert.equal(result.estimatedAmount,"0.200000");
+ assert.equal(result.pricingEvidence.totalMinor,20);
+});
 test("applies a per-generation minimum when measured usage is below it",async()=>{
  const f=fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5",ratio:"1920:1080"},usage:{outputVideoSeconds:1}}});
  const result=await f.estimator();
