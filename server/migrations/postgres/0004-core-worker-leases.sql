@@ -49,8 +49,8 @@ BEGIN
     SELECT j.id
     FROM executive_visuals_core.jobs AS j
     WHERE (
-      (j.status='queued' AND (j.available_at IS NULL OR j.available_at<=v_now))
-      OR (j.status='running' AND j.lease_expires_at IS NOT NULL AND j.lease_expires_at<=v_now)
+      (j.status='queued' AND j.cancel_requested_at IS NULL AND (j.available_at IS NULL OR j.available_at<=v_now))
+      OR (j.status='running' AND j.cancel_requested_at IS NULL AND j.lease_expires_at IS NOT NULL AND j.lease_expires_at<=v_now)
     )
       AND j.attempt_count < j.max_attempts
       AND (p_job_types IS NULL OR j.job_type=ANY(p_job_types))
@@ -159,15 +159,16 @@ BEGIN
   IF p_error_json IS NOT NULL THEN PERFORM p_error_json::jsonb; END IF;
 
   UPDATE executive_visuals_core.jobs AS j
-  SET status=CASE WHEN p_status='retry' AND j.attempt_count<j.max_attempts THEN 'queued'
+  SET status=CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'cancelled'
+                  WHEN p_status='retry' AND j.attempt_count<j.max_attempts THEN 'queued'
                   WHEN p_status='retry' THEN 'failed' ELSE p_status END,
-      progress=CASE WHEN p_status IN ('succeeded','partial') THEN 100 ELSE j.progress END,
+      progress=CASE WHEN p_status IN ('succeeded','partial') AND j.cancel_requested_at IS NULL THEN 100 ELSE j.progress END,
       output_json=COALESCE(p_output_json,j.output_json),
       error_json=p_error_json,
-      available_at=CASE WHEN p_status='retry' AND j.attempt_count<j.max_attempts
+      available_at=CASE WHEN j.cancel_requested_at IS NULL AND p_status='retry' AND j.attempt_count<j.max_attempts
         THEN to_char(clock_timestamp()+make_interval(secs=>p_retry_delay_seconds) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
         ELSE NULL END,
-      completed_at=CASE WHEN p_status='retry' AND j.attempt_count<j.max_attempts THEN NULL ELSE v_now END,
+      completed_at=CASE WHEN j.cancel_requested_at IS NULL AND p_status='retry' AND j.attempt_count<j.max_attempts THEN NULL ELSE v_now END,
       updated_at=v_now,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL
   WHERE j.id=p_job_id AND j.status='running' AND j.lease_owner=p_worker_id
     AND j.lease_token=p_lease_token AND j.lease_expires_at>v_now
@@ -235,18 +236,18 @@ BEGIN
     FOR UPDATE SKIP LOCKED
   ), recovered AS (
     UPDATE executive_visuals_core.jobs AS j
-    SET status=CASE WHEN j.attempt_count<j.max_attempts THEN 'queued' ELSE 'failed' END,
-        available_at=CASE WHEN j.attempt_count<j.max_attempts
+    SET status=CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'cancelled' WHEN j.attempt_count<j.max_attempts THEN 'queued' ELSE 'failed' END,
+        available_at=CASE WHEN j.cancel_requested_at IS NULL AND j.attempt_count<j.max_attempts
           THEN to_char(clock_timestamp()+make_interval(secs=>LEAST(3600,POWER(2,GREATEST(0,j.attempt_count-1))::INTEGER)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
           ELSE NULL END,
-        error_json=json_build_object('code','WORKER_LEASE_EXPIRED','retryable',j.attempt_count<j.max_attempts)::text,
-        completed_at=CASE WHEN j.attempt_count<j.max_attempts THEN NULL ELSE v_now END,
+        error_json=json_build_object('code',CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'JOB_CANCELLED' ELSE 'WORKER_LEASE_EXPIRED' END,'retryable',j.cancel_requested_at IS NULL AND j.attempt_count<j.max_attempts)::text,
+        completed_at=CASE WHEN j.cancel_requested_at IS NULL AND j.attempt_count<j.max_attempts THEN NULL ELSE v_now END,
         updated_at=v_now,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL
     FROM expired WHERE j.id=expired.id
     RETURNING j.id,j.owner_id,j.status,j.attempt_count
   ), events AS (
     INSERT INTO executive_visuals_core.job_events(job_id,owner_id,event_type,event_json)
-    SELECT id,owner_id,CASE WHEN status='queued' THEN 'job.lease_expired_retry' ELSE 'job.lease_expired_failed' END,
+    SELECT id,owner_id,CASE WHEN status='cancelled' THEN 'job.cancelled' WHEN status='queued' THEN 'job.lease_expired_retry' ELSE 'job.lease_expired_failed' END,
       json_build_object('attempt',attempt_count,'code','WORKER_LEASE_EXPIRED')::text
     FROM recovered RETURNING id
   )
