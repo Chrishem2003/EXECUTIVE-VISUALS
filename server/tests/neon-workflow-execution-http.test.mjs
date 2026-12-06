@@ -97,14 +97,16 @@ test("requires a pending checkpoint and never calls durable approval when none e
  assert.equal(approvals,0);
 });
 
-test("workflow history and approval routes short-circuit before any SQLite run query when Neon mode is enabled",async()=>{
+test("workflow creation fails closed without durable definitions and history/approval routes never fall back to SQLite in Neon mode",async()=>{
  const source=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
  const createStart=source.indexOf("const workflowRunMatch");
  const listStart=source.indexOf("const workflowRunsMatch");
  const createRoute=source.slice(createStart,listStart);
- const createGuard=createRoute.indexOf('process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&(!cloudWorkflowRepository');
- const createLookup=createRoute.indexOf("const workflow=cloudWorkflowRepository");
- assert.ok(createGuard>=0&&createLookup>createGuard,"durable create must require Supabase workflow and project repositories before loading a workflow");
+ const createGuard=createRoute.indexOf('if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){');
+ const createLookup=createRoute.indexOf('db.prepare("SELECT * FROM workflows');
+ assert.ok(createGuard>=0&&createLookup>createGuard,"durable create must fail closed before loading a SQLite workflow definition");
+ assert.match(createRoute,/DURABLE_WORKFLOW_DEFINITIONS_REQUIRED/);
+ assert.doesNotMatch(createRoute,/cloudWorkflowRepository|cloudProjectRepository|cloudProjectsPostgresEnabled/,"the route must not reference uncomposed repository variables");
 
  const detailStart=source.indexOf("const workflowRunDetail",listStart);
  const workflowStart=source.indexOf("const workflowMatch",detailStart);
