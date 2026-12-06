@@ -62,7 +62,7 @@ test("approved conform reloads authoritative season, rebuilds the plan and atomi
 
 test("execution fails closed before loading source or persisting when project authorization fails",async()=>{
  const fx=fixture(),{service,calls}=serviceFor(fx,{authorized:false});
- await assert.rejects(service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ await assert.rejects(service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:fx.seriesId,seasonId:fx.seasonId,
   approvalId:APPROVAL,importedTimeline:fx.timeline,idempotencyKey:"apply-002"}),e=>e.code==="OTIO_PROJECT_FORBIDDEN");
  assert.equal(calls.loaded,0);assert.equal(calls.persisted,0);
 });
@@ -70,7 +70,7 @@ test("execution fails closed before loading source or persisting when project au
 test("execution rejects stale authoritative source revisions before persistence",async()=>{
  const fx=fixture(),changed=structuredClone(fx.series);changed.updatedAt="2026-12-06T14:01:00.000Z";
  const {service,calls}=serviceFor(fx,{source:changed});
- await assert.rejects(service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ await assert.rejects(service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:fx.seriesId,seasonId:fx.seasonId,
   approvalId:APPROVAL,importedTimeline:fx.timeline,idempotencyKey:"apply-003"}),e=>e.code==="OTIO_APPROVAL_STALE");
  assert.equal(calls.persisted,0);
 });
@@ -79,10 +79,10 @@ test("execution rejects an approval for a different action plan or revoked appro
  const fx=fixture();
  const wrong={...fx.approval,planFingerprint:"b".repeat(64)};
  const a=serviceFor(fx,{approval:wrong});
- await assert.rejects(a.service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ await assert.rejects(a.service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:fx.seriesId,seasonId:fx.seasonId,
   approvalId:APPROVAL,importedTimeline:fx.timeline,idempotencyKey:"apply-004"}),e=>e.code==="OTIO_APPROVAL_PLAN_MISMATCH");
  const revoked=serviceFor(fx,{approval:{...fx.approval,status:"revoked"}});
- await assert.rejects(revoked.service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ await assert.rejects(revoked.service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:fx.seriesId,seasonId:fx.seasonId,
   approvalId:APPROVAL,importedTimeline:fx.timeline,idempotencyKey:"apply-005"}),e=>e.code==="OTIO_APPROVAL_NOT_CONSUMABLE");
  assert.equal(a.calls.persisted,0);assert.equal(revoked.calls.persisted,0);
 });
@@ -91,7 +91,7 @@ test("execution supports safe idempotent replay after the approval has been cons
  const fx=fixture(),consumed={...fx.approval,status:"consumed"};
  const duplicate={revision:{id:"revision-001",revision:1,checksum:"a".repeat(64)},duplicate:true};
  const {service,calls}=serviceFor(fx,{approval:consumed,revisionResult:duplicate});
- const result=await service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ const result=await service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:fx.seriesId,seasonId:fx.seasonId,
   approvalId:APPROVAL,importedTimeline:fx.timeline,idempotencyKey:"apply-001"});
  assert.equal(result.duplicate,true);assert.equal(result.revision.id,"revision-001");
  assert.equal(calls.persisted,1);
