@@ -3122,6 +3122,7 @@ document.addEventListener("change",event=>{
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const plan=buildSeasonOtioConformPlan(report);
    seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:reviewProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan,importedTimeline:parsed};
+   let approvalRestoreWarning="";
    if(state.corePostgresPilotEnabled){
     try{
      const approvals=await apiRequest<{approvals:Array<{id:string;seriesId:string;seasonId:string;sourceRevisionToken:string;status:"approved"|"consumed"|"revoked";createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/season-otio-approvals");
@@ -3135,7 +3136,7 @@ document.addEventListener("change",event=>{
        if(persisted){seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};seasonOtioReview.appliedTimeline=persisted.otioSnapshot;}
       }
      }
-    }catch(error){seriesExportMessage="OTIO review created, but the durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
+    }catch(error){approvalRestoreWarning="The durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
    }
    const details=[
     "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
@@ -3149,7 +3150,7 @@ document.addEventListener("change",event=>{
     report.nameFallbackClipCount+" clip(s) matched from stable clip-name IDs.",
     report.gaps.length+" timeline gap(s)."
    ];
-   seriesExportMessage="OTIO editorial review "+(report.valid?"completed":"blocked")+" for "+season.title+". "+details.join(" ")+" "+(report.issues.join(" ")||report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; use the action plan to review the changes. Applying requires authenticated, durable approval.";
+   seriesExportMessage="OTIO editorial review "+(report.valid?"completed":"blocked")+" for "+season.title+". "+details.join(" ")+" "+(report.issues.join(" ")||report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; use the action plan to review the changes. Applying requires authenticated, durable approval. "+approvalRestoreWarning;
    render();
   }catch(error){
    seasonOtioReview=null;seriesExportMessage="OTIO review could not be completed: "+(error instanceof Error?error.message:"The file is invalid.");
