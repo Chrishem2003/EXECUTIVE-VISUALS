@@ -254,3 +254,9 @@ test("Seedance 2.5 Flash keeps image and audio references free under their bound
  });
  assert.equal(withReferences.estimatedCredits,baseline.estimatedCredits);
 });
+
+test("Seedance 2.5 Flash rejects a non-boolean native audio setting",()=>{
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",audio:"yes",pricingDate:"2026-12-06"
+ }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
