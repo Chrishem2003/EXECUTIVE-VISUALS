@@ -1,0 +1,48 @@
+# Supabase + Neon workflow execution boundary
+
+## Ownership
+
+- Supabase `executive_visuals.workflows` is the canonical workflow-definition store.
+- Supabase `projects`, `project_members`, and `project_workspace_documents` are the canonical project-access and workspace-context sources.
+- Neon stores immutable execution snapshots, workflow runs, node checkpoints, worker leases, private workflow assets, provider reservations, settlement records, and durable job events.
+- The SQLite workflow executor is not a fallback when durable workflow dispatch is enabled.
+
+## Server-side access
+
+`supabase-project-access.mjs` uses the Supabase server credential and the `executive_visuals` PostgREST profile. It resolves project owners and member roles before exposing project, workspace, or asset context. Read access includes viewer/reviewer/editor/owner; write access is limited to editor/owner; approval access is limited to reviewer/editor/owner.
+
+`supabase-workflow-repository.mjs` reads and writes the existing Supabase workflow table. Updates use optimistic revision matching. Graph fingerprints are deterministic. Personal workflows remain owner-scoped.
+
+`supabase-neon-workflow-api.mjs` snapshots a Supabase workflow and submits the immutable snapshot to the Neon execution application. An optional idempotency key deterministically binds a request to one run ID. Run reads, approvals, and cancellation are served from Neon.
+
+## Worker boundary
+
+The dedicated Neon workflow worker:
+- requires Supabase project authorization and workspace context;
+- uses the Neon private workflow asset registry;
+- verifies uploaded object size, media type, and SHA-256 before marking an asset ready;
+- keeps provider execution disabled until quote admission, credit reservation, and settlement are ready;
+- starts independently from the video-generation worker.
+
+Knowledge-search nodes read the authorized Supabase workspace document and use the existing bounded evidence formatter. They do not read the local SQLite workspace.
+
+## Release gates
+
+Keep these flags false until staging acceptance is complete:
+
+- `CLOUD_WORKFLOWS_POSTGRES_ENABLED`
+- `NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED`
+- `NEON_WORKFLOW_WORKER_ENABLED`
+
+The workflow asset upload API also requires verified private-storage CORS and conditional-write behavior. Do not enable remote provider spending until provider cost estimation, customer credit reservation, idempotency, settlement, and failure recovery have passed the release gate.
+
+## Migrations and verification
+
+Migrations `0015`–`0020` are source-controlled Neon migrations. CI applies them only to a disposable PostgreSQL 17 service after the existing Neon migrations `0001`–`0009`, then runs the real-PostgreSQL execution contract script. No hosted staging or production database is modified by CI.
+
+Run:
+
+```sh
+npm run verify:neon-workflow-execution
+npm run verify:neon-postgres
+```
