@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
  */
 export function createCorePostgresWorkerProcess({
  queue,workerId="core-worker-"+randomUUID(),handlers,
- leaseSeconds=90,heartbeatMs=30000,idlePollMs=1500,
+ leaseSeconds=90,heartbeatMs=undefined,idlePollMs=1500,
  retryDelaySeconds=5,recoveryIntervalMs=60000,recoveryLimit=100,logger={info(){},warn(){},error(){}}
 }={}){
  if(!queue||!["claim","renew","assertLease","cancellationRequested","settle","recoverExpired"].every(name=>typeof queue[name]==="function"))throw new TypeError("Core PostgreSQL worker requires the complete fenced queue contract.");
@@ -15,7 +15,8 @@ export function createCorePostgresWorkerProcess({
  const jobTypes=Object.keys(handlers);
  if(jobTypes.length<1||jobTypes.length>100||jobTypes.some(type=>!type.trim()||typeof handlers[type]!=="function"))throw new TypeError("Worker requires 1 to 100 named job handlers.");
  if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new TypeError("leaseSeconds must be between 15 and 900.");
- if(!Number.isInteger(heartbeatMs)||heartbeatMs<1000||heartbeatMs>=leaseSeconds*1000/2)throw new TypeError("heartbeatMs must be at least 1 second and less than half the lease.");
+ const heartbeatIntervalMs=heartbeatMs===undefined?Math.min(30000,Math.floor(leaseSeconds*1000/3)):heartbeatMs;
+ if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000/2)throw new TypeError("heartbeatMs must be at least 1 second and less than half the lease.");
  if(!Number.isInteger(idlePollMs)||idlePollMs<10||idlePollMs>60000)throw new TypeError("idlePollMs must be between 10 and 60000.");
  if(!Number.isInteger(retryDelaySeconds)||retryDelaySeconds<0||retryDelaySeconds>3600)throw new TypeError("retryDelaySeconds must be between 0 and 3600.");
  if(!Number.isInteger(recoveryIntervalMs)||recoveryIntervalMs<1000||recoveryIntervalMs>86400000)throw new TypeError("recoveryIntervalMs must be between 1000 and 86400000.");
