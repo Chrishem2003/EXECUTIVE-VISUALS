@@ -36,7 +36,7 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   try{
    await client.query("BEGIN");
    await client.query("SELECT set_config('app.current_user_id',$1,true)",[actor]);
-   await client.query("UPDATE executive_visuals_core.jobs SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE id=$1",[third.job.id]);
+   await client.query("UPDATE executive_visuals_core.jobs SET attempt_count=5,max_attempts=10,lease_expires_at='2000-01-01T00:00:00.000Z' WHERE id=$1",[third.job.id]);
    await client.query("COMMIT");
   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   assert.equal(await queue.recoverExpired({limit:10}),1);
