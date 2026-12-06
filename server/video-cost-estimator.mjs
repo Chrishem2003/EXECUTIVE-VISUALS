@@ -65,7 +65,7 @@ export function estimateVideoGenerationCost(request,pricingCatalog,{now=()=>new 
  const audioMode=request.audioMode??"provider_default";
  if(!["provider_default","generated","none","reference"].includes(audioMode))return unavailable("The requested audio mode is invalid.");
  const referenceImageCount=request.referenceImageCount??0;
- if(!Number.isInteger(referenceImageCount)||referenceImageCount<0||referenceImageCount>30)return unavailable("Reference image count must be between 0 and 30.");
+ if(!Number.isInteger(referenceImageCount)||referenceImageCount<0||referenceImageCount>12)return unavailable("Reference image count must be between 0 and 30.");
  const referenceVideoSeconds=request.referenceVideoSeconds??0;
  const inputVideoSeconds=request.inputVideoSeconds??0;
  if(!finite(referenceVideoSeconds,0,MAX_DURATION_SECONDS)||!finite(inputVideoSeconds,0,MAX_DURATION_SECONDS))return unavailable("Reference and source video durations must be bounded non-negative numbers.");
