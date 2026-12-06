@@ -69,7 +69,7 @@ export function createCorePostgresSeriesProductionApi({repository}={}){
      }
      const document=current?.document&&typeof current.document==="object"&&!Array.isArray(current.document)?current.document:{};
      const seriesProductionPlans={...(document.seriesProductionPlans||{}),[seriesId]:plan};
-     const workspace=await repository.saveWorkspaceDocument(user.id,projectId,{...document,seriesProductionPlans},body.expectedRevision);
+     const workspace=await repository.saveWorkspaceDocument(user.id,projectId,{...document,seriesProductionPlans,activeSeriesId:seriesId},body.expectedRevision);
      return response(200,{projectId,seriesId,plan:workspace.document.seriesProductionPlans[seriesId],workspaceRevision:workspace.revision,backend:"postgres"});
     }
     return errorResponse(405,"METHOD_NOT_ALLOWED","Use GET or PUT on a project series resource.");
