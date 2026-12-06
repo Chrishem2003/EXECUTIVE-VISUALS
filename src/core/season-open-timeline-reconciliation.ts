@@ -183,6 +183,11 @@ export function reconcileSeasonOpenTimelineIO(
     if (clip.enabled === false) {
       const disabledMetadata = object(object(clip.metadata)?.executive_visuals);
       if (nonBlank(disabledMetadata?.shotId)) disabledShotIds.push(disabledMetadata.shotId);
+      // Disabled clips still occupy timeline time and sequence position. Validate
+      // their timing instead of letting a disabled malformed item bypass checks.
+      const disabledFrames = frameCount(object(clip.source_range)?.duration, fps);
+      timelineCursorFrames += disabledFrames;
+      importedIndex++;
       continue;
     }
     const metadata = object(clip.metadata);
