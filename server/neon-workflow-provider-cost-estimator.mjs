@@ -19,6 +19,8 @@ const BASE_RATES=Object.freeze({
  outputVideoSeconds:"videoSecondMinor",
  renderSeconds:"renderSecondMinor"
 });
+const QUALITY_RATE_SUFFIXES=Object.freeze(["480p","720p","1080p","4k"]);
+const QUALITY_RATE_FIELDS=Object.freeze(QUALITY_RATE_SUFFIXES.flatMap(quality=>["videoSecond"+quality+"Minor","referenceVideoSecond"+quality+"Minor"]));
 const integer=(value,label,{min=0,max=MAX_MINOR}={})=>{
  const n=Number(value);
  if(!Number.isSafeInteger(n)||n<min||n>max)fail("WORKFLOW_RATE_CARD_VALUE_INVALID",label+" must be a safe integer in range.");
@@ -77,13 +79,12 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  if(!object(pricingDimensions)||Object.entries(pricingDimensions).some(([key,value])=>!key||key.length>80||typeof value!=="number"||!Number.isSafeInteger(value)||value<0||value>MAX_MINOR))
   fail("WORKFLOW_RATE_CARD_VALUE_INVALID","Rate-card pricing dimensions must contain non-negative integer minor-unit rates.");
  const rates={};
- for(const field of [...Object.values(BASE_RATES),...Object.values(DIMENSION_RATES),"minGenerationMinor"]){
+ for(const field of [...Object.values(BASE_RATES),...Object.values(DIMENSION_RATES),...QUALITY_RATE_FIELDS,"minGenerationMinor"]){
   const value=field in pricingDimensions?pricingDimensions[field]:card[field];
   if(value!==undefined&&value!==null)rates[field]=integer(value,"Rate-card "+field);
  }
  return Object.freeze({provider:actualProvider,model:actualModel,currency:actualCurrency,version,billingUnit,sourceType,verificationStatus,sourceReference,sourceUrl,sourceCheckedAt:new Date(sourceCheckedAt).toISOString(),sourceFingerprint,effectiveFrom:new Date(effectiveFrom).toISOString(),effectiveTo:effectiveTo===null?null:new Date(effectiveTo).toISOString(),rates:Object.freeze(rates)});
 }
-const QUALITY_RATE_SUFFIXES=Object.freeze(["480p","720p","1080p","4k"]);
 function requestResolution(request){
  const quality=String(request?.quality??request?.resolution??"").trim().toLowerCase();
  if(QUALITY_RATE_SUFFIXES.includes(quality))return quality;
