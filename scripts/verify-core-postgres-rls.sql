@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core TO ev_core_app;
 
 DO $$
 DECLARE
-  expected_tables INTEGER := 27;
+  expected_tables INTEGER := 28;
   protected_tables INTEGER;
   bypass_rls BOOLEAN;
   app_owns_tables BOOLEAN;
@@ -31,6 +31,15 @@ BEGIN
     AND c.relrowsecurity;
   IF protected_tables <> expected_tables THEN
     RAISE EXCEPTION 'CORE_RLS_TABLE_COUNT expected %, got %', expected_tables, protected_tables;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'executive_visuals_core'
+      AND c.relname = 'supabase_sessions'
+      AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SUPABASE_SESSIONS_NOT_ENABLED';
   END IF;
 
   SELECT rolsuper OR rolbypassrls INTO bypass_rls
