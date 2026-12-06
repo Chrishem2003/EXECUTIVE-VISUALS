@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { createCorePostgresProjectRepository } from "../core-postgres-project-repository.mjs";
+import { createCorePostgresRuntimeRepository } from "../core-postgres-runtime-repository.mjs";
+import { createCorePostgresWorkerQueue } from "../core-postgres-worker-queue.mjs";
+
+test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease fencing",{skip:!process.env.CORE_POSTGRES_TEST_URL},async()=>{
+ const pool=new Pool({connectionString:process.env.CORE_POSTGRES_TEST_URL,max:2,ssl:false});
+ const projects=createCorePostgresProjectRepository(pool),runtime=createCorePostgresRuntimeRepository(pool),queue=createCorePostgresWorkerQueue({pool});
+ const suffix=randomUUID(),actor="worker-owner-"+suffix,workflowId="worker-wf-"+suffix;
+ try{
+  await runtime.ensureActorIdentity(actor,{email:actor+"@example.invalid",authSource:"supabase"});
+  const workflow=await runtime.createWorkflow(actor,{id:workflowId,projectId:null,name:"Worker queue integration",graph:{nodes:[],edges:[]}});
+  const first=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-first-"+suffix});
+  const claimed=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(claimed.id,first.job.id);assert.equal(claimed.attemptCount,1);assert.ok(claimed.leaseToken);
+  assert.equal(await queue.renew(claimed.id,"integration-worker",claimed.leaseToken,{leaseSeconds:60}),true);
+  assert.equal(await queue.cancel(actor,claimed.id),"running");
+  assert.equal(await queue.cancellationRequested(claimed.id,"integration-worker",claimed.leaseToken),true);
+  assert.equal(await queue.settle(claimed.id,"integration-worker",claimed.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED"}}),true);
+
+  const second=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-second-"+suffix});
+  const secondClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(secondClaim.id,second.job.id);
+  assert.equal(await queue.settle(secondClaim.id,"integration-worker",secondClaim.leaseToken,{status:"retry",error:{code:"TEMPORARY"},retryDelaySeconds:0}),true);
+  const secondRun=await runtime.getWorkflowRun(actor,second.run.id);
+  assert.equal(secondRun.job.status,"queued");
+
+  const third=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-third-"+suffix});
+  const thirdClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(thirdClaim.id,third.job.id);
+  const client=await pool.connect();
+  try{
+   await client.query("BEGIN");
+   await client.query("SELECT set_config('app.current_user_id',$1,true)",[actor]);
+   await client.query("UPDATE executive_visuals_core.jobs SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE id=$1",[third.job.id]);
+   await client.query("COMMIT");
+  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  assert.equal(await queue.recoverExpired({limit:10}),1);
+  const thirdRun=await runtime.getWorkflowRun(actor,third.run.id);
+  assert.equal(thirdRun.job.status,"queued");
+  assert.equal(thirdRun.job.leaseToken,undefined);
+ }finally{await pool.end();}
+});
