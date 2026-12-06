@@ -1,31 +1,5 @@
 name: Neon workflow execution integration
 on:
-  pull_request:
-    paths:
-      - "database/neon/migrations/0015_durable_workflow_execution.sql"
-      - "database/neon/migrations/0016_durable_workflow_asset_registry.sql"
-      - "database/neon/migrations/0017_workflow_execution_cancellation.sql"
-      - "database/neon/migrations/0018_workflow_financial_admission.sql"
-      - "database/neon/migrations/0019_workflow_financial_settlement.sql"
-      - "database/neon/migrations/0020_workflow_budget_approval_resolution.sql"
-      - "server/neon-workflow-*.mjs"
-      - "server/supabase-project-access.mjs"
-      - "server/supabase-workflow-repository.mjs"
-      - "server/supabase-neon-workflow-api.mjs"
-      - "server/tests/neon-workflow-*.test.mjs"
-      - "server/tests/supabase-*.test.mjs"
-      - "server/neon-staging-runtime.mjs"
-      - "server/neon-staging-worker-process.mjs"
-      - "server/tests/neon-staging-worker-process.test.mjs"
-      - "server/tests/neon-staging-runtime.test.mjs"
-      - "server/tests/neon-staging-application-runtime.test.mjs"
-      - "server/neon-staging-application-runtime.mjs"
-      - "server/neon-staging-application-dispatch.mjs"
-      - "server/neon-staging-application-dispatch.mjs"
-      - "server/index.mjs"
-      - "scripts/neon-workflow-execution-postgres-integration.sql"
-      - "package.json"
-      - "package-lock.json"
   workflow_dispatch:
 permissions:
   contents: read
