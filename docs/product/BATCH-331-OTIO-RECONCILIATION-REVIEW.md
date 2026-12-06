@@ -31,4 +31,4 @@ The report is evidence for an editor to inspect. It never applies a changed cut 
 
 ## Verification
 
-Nine focused tests cover unchanged round-trip, trims/reorders, removed/unknown/unmapped clips, foreign project/season rejection, duplicate IDs, malformed timing, Clip.2 compatibility, stack identity fallback, explicit gaps, transition handling and non-execution safety flags. The suite is wired into `npm run verify:series`.
+Eleven focused tests cover unchanged round-trip, trims/reorders, removed/unknown/unmapped clips, foreign project/season rejection, duplicate IDs, malformed timing, Clip.2 compatibility, stack identity fallback, explicit gaps, transition handling and non-execution safety flags. The suite is wired into `npm run verify:series`.
