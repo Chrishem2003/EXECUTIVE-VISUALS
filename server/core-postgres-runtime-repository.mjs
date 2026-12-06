@@ -66,7 +66,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
       const storagePath=text(input.storagePath,"asset.storagePath",1024);
       const storageParts=storagePath.split("/");
       const storageNamespace=projectId??String(actorId).trim();
-      if(storageParts.length<2||storageParts[0]!==storageNamespace||storageParts.some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part)))throw new TypeError("asset.storagePath must be a normalized object key scoped to its owner or project.");
+      if(storageParts.length<2||storageParts.length>12||storageParts[0]!==storageNamespace||storageParts.some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part)))throw new TypeError("asset.storagePath must be a normalized object key scoped to its owner or project.");
       const derivativeOf=optionalText(input.derivativeOf,"asset.derivativeOf",256);
       const metadata=json(input.metadata??{},"asset.metadata");
       return withCorePostgresActorTransaction(pool,actorId,async client=>{
@@ -237,6 +237,9 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
     async appendModelUsageEvent(actorId,input){
       const id=text(input?.id??idFactory(),"usage.id",256);
       const projectId=optionalText(input.projectId,"usage.projectId",256);
+      const jobId=optionalText(input.jobId,"usage.jobId",256);
+      const workflowRunId=optionalText(input.workflowRunId,"usage.workflowRunId",256);
+      const nodeId=optionalText(input.nodeId,"usage.nodeId",256);
       const provider=text(input.provider,"usage.provider",128),capability=text(input.capability,"usage.capability",128),model=text(input.model,"usage.model",256);
       const durationMs=input.durationMs??0;
       if(!Number.isSafeInteger(durationMs)||durationMs<0)throw new TypeError("usage.durationMs must be a non-negative safe integer.");
@@ -244,19 +247,19 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
       const numeric=(value,label)=>value===undefined||value===null?null:(Number.isSafeInteger(value)&&value>=0?value:(()=>{throw new TypeError(label+" must be a non-negative safe integer.");})());
       return withCorePostgresActorTransaction(pool,actorId,async client=>{
         const actor=String(actorId).trim();
-        if(input.jobId){
-          const job=await client.query("SELECT owner_id,project_id FROM executive_visuals_core.jobs WHERE id=$1 LIMIT 1",[input.jobId]);
-          if(!job.rows[0]||job.rows[0].owner_id!==actor||(projectId!==null&&job.rows[0].project_id!==projectId))throw new CorePostgresPermissionError("Usage job reference is outside the actor's tenant.");
+        if(jobId){
+          const job=await client.query("SELECT owner_id,project_id FROM executive_visuals_core.jobs WHERE id=$1 LIMIT 1",[jobId]);
+          if(!job.rows[0]||job.rows[0].owner_id!==actor||job.rows[0].project_id!==projectId)throw new CorePostgresPermissionError("Usage job reference is outside the actor's tenant.");
         }
-        if(input.workflowRunId){
-          const run=await client.query("SELECT owner_id,project_id FROM executive_visuals_core.workflow_runs WHERE id=$1 LIMIT 1",[input.workflowRunId]);
-          if(!run.rows[0]||run.rows[0].owner_id!==actor||(projectId!==null&&run.rows[0].project_id!==projectId))throw new CorePostgresPermissionError("Usage workflow run reference is outside the actor's tenant.");
+        if(workflowRunId){
+          const run=await client.query("SELECT owner_id,project_id FROM executive_visuals_core.workflow_runs WHERE id=$1 LIMIT 1",[workflowRunId]);
+          if(!run.rows[0]||run.rows[0].owner_id!==actor||run.rows[0].project_id!==projectId)throw new CorePostgresPermissionError("Usage workflow run reference is outside the actor's tenant.");
         }
         const result=await client.query(
           `INSERT INTO executive_visuals_core.model_usage_events (id,owner_id,project_id,job_id,workflow_run_id,node_id,provider,capability,model,prompt_tokens,completion_tokens,total_tokens,duration_ms,estimated_cost_micros)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
            RETURNING id,owner_id,project_id,job_id,workflow_run_id,node_id,provider,capability,model,prompt_tokens,completion_tokens,total_tokens,duration_ms,estimated_cost_micros,created_at`,
-          [id,String(actorId).trim(),projectId,optionalText(input.jobId,"usage.jobId",256),optionalText(input.workflowRunId,"usage.workflowRunId",256),optionalText(input.nodeId,"usage.nodeId",256),provider,capability,model,numeric(usage.promptTokens,"promptTokens"),numeric(usage.completionTokens,"completionTokens"),numeric(usage.totalTokens,"totalTokens"),durationMs,numeric(input.estimatedCostMicros,"estimatedCostMicros")]
+          [id,String(actorId).trim(),projectId,jobId,workflowRunId,nodeId,provider,capability,model,numeric(usage.promptTokens,"promptTokens"),numeric(usage.completionTokens,"completionTokens"),numeric(usage.totalTokens,"totalTokens"),durationMs,numeric(input.estimatedCostMicros,"estimatedCostMicros")]
         );
         return result.rows[0];
       });
