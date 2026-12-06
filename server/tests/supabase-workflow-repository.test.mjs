@@ -66,3 +66,10 @@ test("personal workflows remain owner-scoped and malformed IDs are rejected",asy
  assert.equal(await f.repository.get({actorId:editor,workflowId:workflow}),null);
  await assert.rejects(()=>f.repository.list({actorId:"bad"}),/UUID/);
 });
+
+test("uses the authenticated user JWT so Supabase RLS enforces workflow reads",async()=>{
+ const f=fixture();
+ await f.repository.get({actorId,workflowId,accessToken:"user-session-jwt"});
+ assert.equal(f.calls[0].options.headers.authorization,"Bearer user-session-jwt");
+ assert.equal(f.calls[0].options.headers.apikey,"sb_secret_test");
+});
