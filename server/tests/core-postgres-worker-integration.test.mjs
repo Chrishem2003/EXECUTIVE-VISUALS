@@ -67,5 +67,15 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   assert.equal((await runtime.getWorkflowRun(actor,fifth.run.id)).job.status,"running");
   assert.equal(await queue.settle(fifthClaim.id,"integration-worker",fifthClaim.leaseToken,{status:"succeeded",output:{completed:true}}),true);
   assert.equal((await runtime.getWorkflowRun(actor,fifth.run.id)).job.status,"succeeded");
+
+  const sixth=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-sixth-"+suffix});
+  const sixthClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(sixthClaim.id,sixth.job.id);
+  await runtime.transitionWorkflowRun(actor,sixth.run.id,"running",{expectedStatus:"queued"});
+  await runtime.transitionWorkflowRun(actor,sixth.run.id,"awaiting_approval",{expectedStatus:"running"});
+  assert.equal(await queue.pauseForApproval(sixthClaim.id,"integration-worker",sixthClaim.leaseToken,{details:{runId:sixth.run.id,nodeId:"approval"}}),"reviewing");
+  assert.equal((await runtime.getWorkflowRun(actor,sixth.run.id)).job.status,"reviewing");
+  assert.equal(await queue.cancel(actor,sixth.job.id),"cancelled");
+  assert.equal((await runtime.getWorkflowRun(actor,sixth.run.id)).job.status,"cancelled");
  }finally{await pool.end();}
 });
