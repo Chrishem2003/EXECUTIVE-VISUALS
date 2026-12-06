@@ -66,6 +66,13 @@ export function createCorePostgresWorkerQueue({pool,idFactory=randomUUID}={}){
    const result=await pool.query("SELECT executive_visuals_core.job_cancellation_requested_v1($1,$2,$3) AS requested",[id,worker,token]);
    return result.rows?.[0]?.requested===true;
   },
+  async pauseForApproval(jobId,workerId,leaseToken,{details=null}={}){
+   const id=required(jobId,"jobId",256),worker=required(workerId,"workerId"),token=required(leaseToken,"leaseToken",64);
+   if(!UUID.test(token))throw new TypeError("leaseToken must be a UUID.");
+   const detailsJson=json(details,"approval details");
+   const result=await pool.query("SELECT executive_visuals_core.pause_job_for_approval_v1($1,$2,$3,$4) AS paused",[id,worker,token,detailsJson]);
+   return result.rows?.[0]?.paused===true;
+  },
   async settle(jobId,workerId,leaseToken,{status,output=null,error=null,retryDelaySeconds=0}={}){
    const id=required(jobId,"jobId",256),worker=required(workerId,"workerId"),token=required(leaseToken,"leaseToken",64);
    if(!UUID.test(token))throw new TypeError("leaseToken must be a UUID.");
