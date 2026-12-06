@@ -385,7 +385,7 @@ function renderStoryBibleReferenceAudit(plan:SeriesProductionPlan):string{
  return '<div class="story-bible-reference-audit '+status+'"><b>Reference integrity · '+(problems?"Review required":"Verified")+'</b><p>'+audit.resolvedReferences+' / '+count+' references resolved.</p>'+details+'</div>';
 }
 function renderSeriesProductionPreflight(plan:SeriesProductionPlan):string{
- const preflight=buildSeriesProductionPreflight(plan),report=preflight.report;
+ const preflight=buildSeriesProductionPreflight(plan,{assetCatalogueAvailable:state.cloudMediaReady===true&&Boolean(state.cloudProjectId),assets:state.cloudAssets,projectId:state.cloudProjectId||undefined}),report=preflight.report;
  const labels:Record<string,string>={sequence:"Sequence structure",source_media:"Source media integrity",shot_capability:"Shot and engine compatibility",continuity:"Story and visual continuity",rights:"Rights and identity permissions",captions:"Captions and localization",audio:"Audio quality and accessibility",delivery:"Delivery specification and export"};
  const rows=report.checks.map(check=>'<article class="series-preflight-check preflight-'+check.status+'"><div class="series-preflight-check-head"><b>'+esc(labels[check.id]||check.id)+'</b><span>'+esc(check.status.replace(/_/g," "))+'</span></div><p>'+esc(check.summary)+'</p>'+(check.findings.length?'<details><summary>'+check.findings.length+' findings</summary><ul>'+check.findings.slice(0,8).map(item=>'<li><b>'+esc(item.code.replace(/_/g," "))+'</b> · '+esc(item.detail)+'</li>').join('')+'</ul></details>':'')+'</article>').join('');
  const decision=report.decision==="blocked"?"Blocked":report.decision==="ready_for_human_approval"?"Ready for human approval":"Review required";
