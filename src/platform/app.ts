@@ -40,6 +40,7 @@ import { reconcileSeasonOpenTimelineIO } from "../core/season-open-timeline-reco
 import { buildSeasonOtioConformPlan } from "../core/season-otio-conform-plan";
 import { createStoryboardTimeline } from "../core/storyboard-timeline";
 import { getVideoWorkflowOperationOptions } from "../core/video-workflow-operations.mjs";
+import { normalizeSeedanceFlashReferenceSelection } from "../core/seedance-flash-reference-policy.mjs";
 import { buildModelStoryboardGenerationShots } from "../core/model-storyboard-generation";
 import { buildSeriesProductionPlan, buildEpisodeTimelineDocument, buildEpisodeShotPackage, buildSeriesPlanFromStoryboard, matchGeneratedStoryboardAssets, upsertStoryBibleEntry, setSeriesStoryBibleGlobalRules, setEpisodeDirectionOverrides, setEpisodeStoryBibleBindings, updateEpisodeShotDirection, type SeriesProductionPlan, type SeriesEpisode } from "../core/series-production";
 import { renderRuntimeWorkspace, renderAssetLibrary, renderAiUpscaleReadiness, renderEngineStatus, renderRuntimeOverview, renderImageModelOptions, renderImageModelNote, renderReferenceImageOptions, renderVideoModelOptions, renderVideoResolutionOptions, renderVideoAspectRatioOptions, renderVideoDurationOptions, renderVideoModelNote, selectedVideoModel, loadCreativeDraft, getCurrentProjectId, canEditCurrentProject, initRuntime } from "./runtime";
