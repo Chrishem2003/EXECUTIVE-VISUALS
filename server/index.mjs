@@ -46,6 +46,7 @@ import { createNeonStagingApprovalDispatch } from "./neon-staging-application-ru
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
+import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -1824,6 +1825,15 @@ export function createAppServer() {
           audit(db,user.id,"timeline.archived","timeline",record.id,{},record.project_id);
           send(res,200,{ok:true},cors);return;
         }
+      }
+      if(supabaseWorkflowDefinitionsEnabled){
+        const assetUploadBody=path.startsWith("/api/workflow-assets/")&&req.method!=="GET"?await readJson(req,1024*1024):undefined;
+        const assetUploadResponse=await handleNeonWorkflowAssetUploadHttp({
+          service:neonStagingApprovalRuntime.runtime?.workflowAssetUploads||null,
+          method:req.method,path,actorId:user?.id,body:assetUploadBody,
+          query:Object.fromEntries(url.searchParams.entries())
+        });
+        if(assetUploadResponse){send(res,assetUploadResponse.status,assetUploadResponse.body,cors);return;}
       }
       if(supabaseNeonWorkflowApi){
         const durableWorkflowResponse=await supabaseNeonWorkflowApi.handle({
