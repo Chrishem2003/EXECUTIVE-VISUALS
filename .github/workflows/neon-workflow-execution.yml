@@ -21,6 +21,7 @@ on:
       - "server/tests/neon-staging-application-runtime.test.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/neon-staging-application-dispatch.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
       - "server/index.mjs"
       - "scripts/neon-workflow-execution-postgres-integration.sql"
       - "package.json"
