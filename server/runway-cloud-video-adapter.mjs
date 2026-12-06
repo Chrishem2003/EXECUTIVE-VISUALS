@@ -583,7 +583,7 @@ export function createRunwayCloudVideoAdapter({
               [...references, ...referenceVideos, ...referenceAudio].some(item => !isRunwayUri(item?.uri))) {
             throw fail("Seedance video-to-video references must be authorized Runway uploads within the selected model limits.", "RUNWAY_INPUT_INVALID");
           }
-          body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(), mode, outputFormat: input.outputFormat || "mp4",
+          body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(), mode, ...(input.outputFormat === "mov" ? { outputFormat: "mov" } : {}),
             ...(references.length ? { references } : {}),
             ...(referenceVideos.length ? { referenceVideos } : {}),
             ...(referenceAudio.length ? { referenceAudio } : {}),
