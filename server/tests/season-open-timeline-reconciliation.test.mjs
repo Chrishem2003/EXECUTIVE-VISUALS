@@ -187,3 +187,27 @@ test("warns when both timeline and stack source revision tokens were stripped",(
   assert.equal(report.sourceRevisionMatches,null);
   assert.ok(report.warnings.some(item=>item.includes("source revision token is missing")));
 });
+
+
+test("rejects conflicting root and stack project, series or season identities",()=>{
+  for(const field of ["projectId","seriesId","seasonId"]){
+    const {assembly,otio}=fixture();
+    const stack=otio.tracks.metadata.executive_visuals;
+    const expected=field==="projectId"?"private-project-1":field==="seriesId"?assembly.series.id:assembly.season.id;
+    const rootField=field==="seriesId"?"series":field==="seasonId"?"season":null;
+    if(rootField)otio.metadata.executive_visuals[rootField].id=expected;
+    else otio.metadata.executive_visuals.projectId=expected;
+    stack[field]="foreign-"+field;
+    assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/conflicting or foreign/);
+  }
+});
+
+test("marks source revision stale when root and stack tokens conflict",()=>{
+  const {assembly,otio}=fixture();
+  otio.metadata.executive_visuals.sourceRevisionToken=assembly.sourceRevisionToken;
+  otio.tracks.metadata.executive_visuals.sourceRevisionToken="fnv1a64c-v1-0000000000000000";
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.equal(report.sourceRevisionMatches,false);
+  assert.equal(report.hasChanges,true);
+  assert.ok(report.warnings.some(item=>item.includes("revision metadata conflicts")));
+});
