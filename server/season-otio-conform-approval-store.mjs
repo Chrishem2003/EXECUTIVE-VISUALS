@@ -16,7 +16,9 @@ const mapApproval=row=>row?({
 
 function validatePlan(plan){
   if(!plan||typeof plan!=="object"||Array.isArray(plan)||plan.kind!=="executive_visuals.season_otio_conform_plan"
-    ||plan.schemaVersion!==1||plan.eligibleForApproval!==true||plan.sourceRevisionVerified!==true
+    ||plan.schemaVersion!==1||plan.eligibleForApproval!==true||plan.sourceRevisionMatches!==true||plan.sourceRevisionVerified!==true
+    ||plan.approvalRequired!==true||plan.requiresHumanReview!==true||plan.executionMode!=="preview_only"
+    ||plan.applied!==false||plan.mediaImported!==false||plan.providerSubmitted!==false||plan.creditsReserved!==false||plan.publicationApproved!==false
     ||!Array.isArray(plan.blockers)||plan.blockers.length||!Array.isArray(plan.actions)
     ||!plan.actions.length||plan.actionCount!==plan.actions.length){
     throw new TypeError("Only a current, unblocked season OTIO conform plan can be approved.");
