@@ -2110,3 +2110,17 @@ body{
 .core-postgres-pilot #core-postgres-document{min-height:220px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;tab-size:2}
 .core-postgres-pilot-actions{display:flex;flex-wrap:wrap;gap:9px}
 @media(max-width:720px){.core-postgres-pilot-heading{flex-direction:column}.core-postgres-pilot-grid{grid-template-columns:1fr}.core-postgres-pilot-status{align-self:flex-start}}
+
+.core-postgres-pilot-members{display:grid;gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.core-postgres-pilot-members .section-title{margin:0}
+.core-postgres-pilot-members h3{margin:4px 0;font:650 15px Manrope,sans-serif}
+.core-postgres-pilot-members form#core-postgres-member-add{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.5fr) auto;align-items:end;gap:9px;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft,rgba(255,255,255,.02))}
+.core-postgres-pilot-members form#core-postgres-member-add label{grid-column:1/-1}
+.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:1/-1;color:var(--muted);font-size:9px;line-height:1.5}
+.core-postgres-pilot-member-list{display:grid;gap:7px}
+.core-postgres-member-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(110px,.4fr) auto auto;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.core-postgres-member-row>div{display:grid;gap:4px;min-width:0}
+.core-postgres-member-row>div b{overflow-wrap:anywhere;font-size:10px}
+.core-postgres-member-row>div small{color:var(--muted);font-size:9px;overflow-wrap:anywhere}
+.core-postgres-member-row select{min-width:0}
+@media(max-width:720px){.core-postgres-pilot-members form#core-postgres-member-add,.core-postgres-member-row{grid-template-columns:1fr}.core-postgres-pilot-members form#core-postgres-member-add label,.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:auto}}
