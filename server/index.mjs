@@ -45,6 +45,7 @@ import { createCloudVideoGenerationRepositories } from "./cloud-video-generation
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { listNeonWorkflowRuns, getNeonWorkflowRun, approveNeonWorkflowRun, cancelNeonWorkflowRun } from "./neon-workflow-execution-http.mjs";
+import { handleNeonWorkflowAssetHttp } from "./neon-workflow-asset-http.mjs";
 import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
@@ -842,8 +843,8 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
-    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
+    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":path.startsWith("/api/cloud/workflow-assets")?"/workflow-assets":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"||ratePath==="/workflow-assets"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
         const decoded=decodeURIComponent(path);
@@ -1462,6 +1463,27 @@ export function createAppServer() {
           query:Object.fromEntries(url.searchParams.entries())
         });
         if(auditResult){send(res,auditResult.status,auditResult.body,cors);return;}
+      }
+      if(path.startsWith("/api/cloud/workflow-assets")){
+        const parsedBody=["POST","PUT","PATCH"].includes(req.method)?await readJson(req,32*1024):undefined;
+        const requestBody=parsedBody&&typeof parsedBody==="object"&&!Array.isArray(parsedBody)?parsedBody:parsedBody;
+        const result=await handleNeonWorkflowAssetHttp({
+          uploads:neonStagingApprovalRuntime?.runtime?.workflowAssetUploads||null,
+          method:req.method,path,actorId:user.id,body:requestBody,
+          query:Object.fromEntries(url.searchParams.entries())
+        });
+        if(result.status<300&&result.body?.assetId){
+          const projectId=requestBody?.projectId||url.searchParams.get("projectId")||null;
+          const action=path.endsWith("/complete")?"workflow_asset.upload_completed"
+            :path.endsWith("/cancel")?"workflow_asset.upload_cancelled"
+            :path.endsWith("/download-url")?"workflow_asset.download_url_issued":"workflow_asset.upload_started";
+          if(!path.endsWith("/download-url")){
+            audit(db,user.id,action,"asset",result.body.assetId,
+              {projectId,byteSize:requestBody?.byteSize||null,mediaType:requestBody?.mediaType||null,
+               cleanupPending:result.body.cleanupPending===true},projectId);
+          }
+        }
+        send(res,result.status,result.body,cors);return;
       }
       if(path==="/api/cloud/uploads/status"&&req.method==="GET"){
         send(res,200,{enabled:Boolean(b2MultipartUploadApi),maxBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,minimumMultipartBytes:5000000,partSize:Number(process.env.B2_MULTIPART_PART_BYTES||64*1024*1024)},cors);return;

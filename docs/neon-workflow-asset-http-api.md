@@ -1,0 +1,37 @@
+# Neon workflow asset API and project library
+
+Batch 255 mounts the existing durable Neon asset upload service behind authenticated application HTTP routes. The application passes the authenticated session user ID to the service; project read/write authorization remains inside the service boundary.
+
+## Routes
+
+All routes are under `/api/cloud/workflow-assets` and require an authenticated application session.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/cloud/workflow-assets?projectId=<uuid>&limit=50` | List up to 100 ready assets in one authorized project |
+| POST | `/api/cloud/workflow-assets/uploads` | Reserve an upload and return a short-lived HTTPS PUT capability |
+| POST | `/api/cloud/workflow-assets/:assetId/complete` | Verify the stored bytes and atomically register the asset |
+| POST | `/api/cloud/workflow-assets/:assetId/cancel` | Cancel a pending upload and hand cleanup to the durable worker |
+| POST | `/api/cloud/workflow-assets/:assetId/download-url` | Issue a short-lived private download URL after read authorization |
+
+## Upload flow
+
+1. The browser requests an upload capability with `projectId`, `originalName`, `mediaType`, `byteSize` and optional bounded metadata.
+2. The API authorizes project write access, persists the upload intent, and returns only the signed PUT URL and exact signed headers. The internal object path is not returned by the HTTP adapter.
+3. The browser sends the file directly to the private Neon bucket using the returned headers.
+4. The browser submits the asset ID, project ID, original name, media type, byte size and SHA-256 digest to the completion route.
+5. The server streams and verifies the stored object, checks the signed tenant metadata and file signature, then commits the ready asset through the durable PostgreSQL RPC.
+
+The upload route remains blocked until the configured storage readiness, exact-origin bucket CORS and create-only conditional PUT acceptance checks pass. A route being mounted does not imply hosted upload readiness.
+
+## Asset library
+
+The list RPC is a narrow SECURITY DEFINER function. It filters by owner and project, returns only ready and non-deleted assets, caps page size at 100, and omits storage object paths. The API login receives execute permission but no direct table read. The worker login receives no list RPC permission.
+
+## Operational notes
+
+- Cancellation leaves a durable cleanup intent. The lease-fenced worker performs idempotent private-object deletion and records completion/retry state.
+- Signed upload/download URLs are bearer capabilities; do not log or persist them in audit events.
+- Audit events record the asset ID, project ID, media type, byte size and cancellation cleanup status, never the signed URL.
+- The route adapter fails closed with 503 when the Neon workflow asset service is unavailable.
+- Migrations 0021, 0022 and 0023 must be applied in order to the isolated staging database before the complete feature can become ready.
