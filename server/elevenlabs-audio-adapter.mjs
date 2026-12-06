@@ -27,6 +27,7 @@ export function createElevenLabsAudioAdapter({
  persistDubbingTask,
  recordDubbingSubmission,
  resolveAuthorizedAsset,
+ readPrivateAudio,
  getDubbingTask,
  claimDubbingCompletion,
  markDubbingState,
@@ -35,9 +36,8 @@ export function createElevenLabsAudioAdapter({
  timeoutMs=60000
 }={}){
  if(typeof fetchImpl!=="function"||typeof authorizeAndReserve!=="function"||
-    typeof settleActualCost!=="function"||typeof releaseReservation!=="function"||
-    typeof ingestPrivateAudio!=="function"||typeof resolveVoice!=="function")
-  throw fail("ElevenLabs requires governance, cost settlement, voice authorization and private audio ingestion dependencies.","ELEVENLABS_GOVERNANCE_REQUIRED");
+    typeof settleActualCost!=="function"||typeof releaseReservation!=="function")
+  throw fail("ElevenLabs requires governance, cost settlement and reservation-release dependencies.","ELEVENLABS_GOVERNANCE_REQUIRED");
  const assertEnabled=()=>{if(!enabled)throw fail("ElevenLabs audio is disabled.","ELEVENLABS_DISABLED");if(!allowRemote)throw fail("ElevenLabs remote execution requires explicit opt-in.","ELEVENLABS_REMOTE_DISABLED");if(!apiKey)throw fail("ElevenLabs server API key is not configured.","ELEVENLABS_CONFIGURATION_REQUIRED");};
  const request=async(path,{method="GET",body,headers={},signal,responseType="json"}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -54,8 +54,54 @@ export function createElevenLabsAudioAdapter({
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
  const rateCardFor=(operation,model)=>rateCards?.[operation]?.[model]||rateCards?.[operation]||rateCard;
+ async function executeTranscript({operation,input,estimate,run,usageFromResponse,ownerId,projectId,idempotencyKey}){
+  assertEnabled();
+  const scope=requireScope(ownerId,projectId);
+  const selectedRateCard=rateCardFor(operation,input?.modelId);
+  if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
+   throw fail("A verified, versioned exact-operation ElevenLabs rate card is required.","ELEVENLABS_PRICE_UNVERIFIED");
+  const stableKey=typeof idempotencyKey==="string"&&idempotencyKey.trim()?bounded(idempotencyKey,200,"Idempotency key"):null;
+  const requestHash=sha({provider:"elevenlabs",operation,input,ownerId:scope.ownerId,projectId:scope.projectId,idempotencyKey:stableKey,rateCardVersion:selectedRateCard.version});
+  let reservation,providerCompleted=false;
+  try{
+   reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
+   if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
+    throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
+   const result=await run(reservation);
+   providerCompleted=true;
+   const usage=usageFromResponse(result);
+   if(!usage||!Number.isFinite(usage.audioSeconds)||usage.audioSeconds<=0)
+    throw fail("Provider usage could not be verified; settlement is held for reconciliation.","ELEVENLABS_USAGE_UNAVAILABLE");
+   const settled=await settleActualCost({reservationId:reservation.reservationId,provider:"elevenlabs",operation,usage,providerReceipt:result.receipt||null,rateCard:selectedRateCard,...scope});
+   if(!settled||settled.settled!==true)throw fail("Actual transcription/alignment cost settlement is unresolved.","VIDEO_BUDGET_COST_UNRESOLVED");
+   return Object.freeze({...result,provider:"elevenlabs",operation,usage,settlement:Object.freeze({settled:true,reference:settled.reference||null})});
+  }catch(error){
+   if(reservation?.reservationId&&!providerCompleted&&error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){
+    try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_ANALYSIS_FAILED",...scope});}catch{}
+   }
+   throw error;
+  }
+ }
+ async function loadPrivateSource({assetId,ownerId,projectId,action}){
+  if(typeof resolveAuthorizedAsset!=="function"||typeof readPrivateAudio!=="function")
+   throw fail("Audio analysis requires an authorized private asset resolver and byte reader.","ELEVENLABS_SOURCE_CONFIGURATION_REQUIRED");
+  const source=await resolveAuthorizedAsset({assetId,ownerId,projectId,action});
+  if(!source||source.authorized!==true||source.ownerId!==ownerId||source.projectId!==projectId)
+   throw fail("Source audio is not authorized for this owner and project.","ELEVENLABS_SOURCE_ASSET_REQUIRED");
+  const durationSeconds=Number(source.durationSeconds);
+  if(!Number.isFinite(durationSeconds)||durationSeconds<0.1||durationSeconds>10800)
+   throw fail("Source media requires verified duration metadata.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+  const media=await readPrivateAudio({assetId,ownerId,projectId,action});
+  const bytes=media?.bytes instanceof Uint8Array?media.bytes:Buffer.isBuffer(media?.bytes)?media.bytes:null;
+  const mimeType=String(media?.mimeType||source.mediaType||"").toLowerCase();
+  const accepted=new Set(["audio/mpeg","audio/mp3","audio/wav","audio/x-wav","audio/flac","audio/ogg","audio/mp4","audio/aac","audio/webm","video/mp4","video/webm","video/quicktime"]);
+  if(!bytes||bytes.byteLength<4||bytes.byteLength>50*1024*1024||!accepted.has(mimeType))
+   throw fail("Private source audio is missing, oversized or has an unsupported media type.","ELEVENLABS_SOURCE_MEDIA_INVALID");
+  return {source,bytes,mimeType,filename:bounded(String(media.filename||assetId).replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100)||"source-audio",100,"Source filename"),durationSeconds};
+ }
  async function execute({operation,input,estimate,run,usageFromResponse,ownerId,projectId,idempotencyKey}){
   assertEnabled();
+  if(typeof ingestPrivateAudio!=="function")throw fail("Audio generation requires a private output ingestor.","ELEVENLABS_PRIVATE_INGESTION_REQUIRED");
   const scope=requireScope(ownerId,projectId);
   const selectedRateCard=rateCardFor(operation,input?.modelId);
   if(!selectedRateCard||typeof selectedRateCard.version!=="string"||!selectedRateCard.version.trim()||typeof selectedRateCard.sourceUrl!=="string"||!selectedRateCard.sourceUrl.startsWith("https://"))
@@ -89,6 +135,7 @@ export function createElevenLabsAudioAdapter({
    const scope=requireScope(ownerId,projectId);
    const content=bounded(text,50000,"Speech text");
    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(String(voiceId||"")))throw fail("A valid voice ID is required.","ELEVENLABS_VOICE_INVALID");
+   if(typeof resolveVoice!=="function")throw fail("Speech generation requires a project-scoped voice authorization resolver.","ELEVENLABS_VOICE_CONFIGURATION_REQUIRED");
    const voice=await resolveVoice({voiceId,action:"text_to_speech",...scope});
    if(!voice||voice.authorized!==true||voice.consentVerified!==true||voice.voiceId!==voiceId)
     throw fail("The selected voice is not authorized for this project or lacks verified consent.","ELEVENLABS_VOICE_CONSENT_REQUIRED");
@@ -113,6 +160,39 @@ export function createElevenLabsAudioAdapter({
     if(!Number.isSafeInteger(characterCost)||characterCost<1)throw fail("ElevenLabs did not return a valid character-cost usage receipt; settlement is held for reconciliation.","ELEVENLABS_USAGE_UNAVAILABLE");
     return {characterCost,billingUnit:"characters",durationSeconds:durationSeconds??null,modelId};
    }});
+  },
+  async transcribeAudio({sourceAssetId,ownerId,projectId,modelId="scribe_v3",languageCode,diarize=true,numSpeakers,tagAudioEvents=true,estimate,signal,idempotencyKey}={}){
+   assertEnabled();const scope=requireScope(ownerId,projectId);
+   const assetId=bounded(sourceAssetId,160,"Source asset ID");
+   if(!["scribe_v2","scribe_v3"].includes(modelId))throw fail("Only verified Scribe transcription models are enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
+   if(languageCode&&!/^[a-z]{2,3}$/.test(languageCode))throw fail("Language code must be an ISO-639 language code.","ELEVENLABS_INPUT_INVALID");
+   if(typeof diarize!=="boolean"||typeof tagAudioEvents!=="boolean"||numSpeakers!==undefined&&(!Number.isInteger(numSpeakers)||numSpeakers<1||numSpeakers>32))throw fail("Transcription diarization settings are invalid.","ELEVENLABS_INPUT_INVALID");
+   const source=await loadPrivateSource({assetId,...scope,action:"transcription_source"});
+   const input={sourceAssetId:assetId,modelId,languageCode:languageCode||null,diarize,numSpeakers:numSpeakers??null,tagAudioEvents,sourceAudioSeconds:source.durationSeconds};
+   return executeTranscript({ownerId,projectId,idempotencyKey,operation:"speech_to_text.transcribe",input,estimate,run:async()=>{
+    const form=new FormData();form.append("file",new Blob([source.bytes],{type:source.mimeType}),source.filename);form.append("model_id",modelId);
+    form.append("timestamps_granularity","word");form.append("diarize",String(diarize));form.append("tag_audio_events",String(tagAudioEvents));
+    if(languageCode)form.append("language_code",languageCode);if(numSpeakers)form.append("num_speakers",String(numSpeakers));
+    const payload=await request("/v1/speech-to-text",{method:"POST",body:form,signal});
+    const transcript=String(payload.text||"").trim();
+    const words=Array.isArray(payload.words)?payload.words.slice(0,20000).map(word=>({text:String(word.text||"").slice(0,200),start:Number(word.start),end:Number(word.end),speakerId:word.speaker_id||null,type:word.type||"word"})).filter(word=>word.text&&Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.start>=0&&word.end>word.start):[];
+    if(!transcript||transcript.length>1000000||words.length<1||words.length>20000||words.some(word=>word.end>source.durationSeconds+2))throw fail("Scribe returned an empty, oversized or invalidly timed transcript.","ELEVENLABS_TRANSCRIPT_INVALID");
+    return {transcript,languageCode:payload.language_code||languageCode||null,languageProbability:Number.isFinite(Number(payload.language_probability))?Number(payload.language_probability):null,words,model:modelId,receipt:{audioSeconds:source.durationSeconds}};
+   },usageFromResponse:result=>({audioSeconds:source.durationSeconds,billingUnit:"seconds",modelId})});
+  },
+  async alignAudio({sourceAssetId,text,ownerId,projectId,estimate,signal,idempotencyKey}={}){
+   assertEnabled();const scope=requireScope(ownerId,projectId);
+   const assetId=bounded(sourceAssetId,160,"Source asset ID"),transcript=bounded(text,200000,"Alignment transcript");
+   const source=await loadPrivateSource({assetId,...scope,action:"forced_alignment_source"});
+   if(!source.mimeType.startsWith("audio/"))throw fail("Forced alignment requires an audio asset, not a video container.","ELEVENLABS_SOURCE_MEDIA_INVALID");
+   const input={sourceAssetId:assetId,text:transcript,modelId:"forced-alignment",sourceAudioSeconds:source.durationSeconds};
+   return executeTranscript({ownerId,projectId,idempotencyKey,operation:"forced_alignment.create",input,estimate,run:async()=>{
+    const form=new FormData();form.append("file",new Blob([source.bytes],{type:source.mimeType}),source.filename);form.append("text",transcript);
+    const payload=await request("/v1/forced-alignment",{method:"POST",body:form,signal});
+    const words=Array.isArray(payload.words)?payload.words.slice(0,20000).map(word=>({text:String(word.text||"").slice(0,200),start:Number(word.start),end:Number(word.end),loss:Number.isFinite(Number(word.loss))?Number(word.loss):null})).filter(word=>word.text&&Number.isFinite(word.start)&&Number.isFinite(word.end)&&word.start>=0&&word.end>word.start):[];
+    if(!words.length||words.some(word=>word.end>source.durationSeconds+2))throw fail("Forced alignment returned no valid word timings within the source duration.","ELEVENLABS_ALIGNMENT_INVALID");
+    return {words,loss:Number.isFinite(Number(payload.loss))?Number(payload.loss):null,model:"forced-alignment",receipt:{audioSeconds:source.durationSeconds}};
+   },usageFromResponse:result=>({audioSeconds:source.durationSeconds,billingUnit:"seconds",modelId:"forced-alignment"})});
   },
   async createDubbing({sourceAssetId,targetLanguage,sourceLanguage,ownerId,projectId,estimate,signal,idempotencyKey}={}){
    assertEnabled();
