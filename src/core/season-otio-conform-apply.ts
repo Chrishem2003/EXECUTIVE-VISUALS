@@ -109,7 +109,6 @@ export function applyApprovedSeasonOtioConformInMemory(
     throw new Error("This conform plan contains an action that requires manual editorial reconstruction.");
   }
 
-  const importedRoot = object(input);
   const importedTrack = pictureTrack(input);
   const importedChildren = importedTrack.children as unknown[];
   const importedById = new Map<string, JsonObject>();
@@ -154,6 +153,18 @@ export function applyApprovedSeasonOtioConformInMemory(
     const duration = object(range.duration);
     if (!duration) throw new Error("Shot " + id + " has no editable source duration.");
     range.duration = { ...duration, value: expectedDuration.value, rate: expectedDuration.rate };
+    const clipMetadata = object(clip.metadata) ?? {};
+    const currentIdentity = object(clipMetadata.executive_visuals) ?? {};
+    const expectedMetadata = object(expected.metadata) ?? {};
+    const expectedIdentity = object(expectedMetadata.executive_visuals) ?? {};
+    clipMetadata.executive_visuals = {
+      ...expectedIdentity,
+      ...currentIdentity,
+      recordStartFrame: expectedIdentity.recordStartFrame,
+      recordEndFrameExclusive: expectedIdentity.recordEndFrameExclusive,
+      masterFrameRate: expectedIdentity.masterFrameRate
+    };
+    clip.metadata = clipMetadata;
     finalChildren.push(clip);
   }
 
