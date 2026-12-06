@@ -91,18 +91,18 @@ export function createElevenLabsAudioAdapter({
  }
  return Object.freeze({
   provider:"elevenlabs",
-  async generateSpeech({ownerId,projectId,text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={},estimate,signal}={}){
+  async generateSpeech({ownerId,projectId,voiceConsentRef,text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={},estimate,signal}={}){
    assertEnabled();
    requireScope(ownerId,projectId);
    const content=bounded(text,50000,"Speech text");
    if(!["mp3_44100_128","mp3_44100_192","wav_22050","wav_44100"].includes(outputFormat))throw fail("The selected ElevenLabs speech output format is not enabled.","ELEVENLABS_OUTPUT_FORMAT_NOT_ALLOWED");
    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(String(voiceId||"")))throw fail("A valid voice ID is required.","ELEVENLABS_VOICE_INVALID");
-   const voice=await resolveVoice({ownerId,projectId,voiceId,action:"text_to_speech"});
+   const voice=await resolveVoice({ownerId,projectId,voiceConsentRef,voiceId,action:"text_to_speech"});
    if(!voice||voice.authorized!==true||voice.consentVerified!==true||voice.voiceId!==voiceId)
     throw fail("The selected voice is not authorized for this project or lacks verified consent.","ELEVENLABS_VOICE_CONSENT_REQUIRED");
    if(!["eleven_multilingual_v2","eleven_flash_v2_5","eleven_turbo_v2_5","eleven_v3"].includes(modelId))
     throw fail("The selected ElevenLabs speech model is not in the server allowlist.","ELEVENLABS_MODEL_NOT_ALLOWED");
-   return execute({operation:"speech.generate",input:{ownerId,projectId,text:content,voiceId,modelId,outputFormat,settings},estimate,run:async()=>{
+   return execute({operation:"speech.generate",input:{ownerId,projectId,voiceConsentRef,text:content,voiceId,modelId,outputFormat,settings},estimate,run:async()=>{
     const bytes=await request("/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format="+encodeURIComponent(outputFormat),{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text:content,model_id:modelId,voice_settings:settings}),signal,responseType:"bytes"});
     return {bytes,mimeType:outputFormat.startsWith("wav")?"audio/wav":"audio/mpeg",model:modelId,voiceId,receipt:null};
    },usageFromResponse:()=>({inputCharacters:content.length,billingUnit:"characters",modelId})});
