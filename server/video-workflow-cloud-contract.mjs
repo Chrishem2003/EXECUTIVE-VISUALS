@@ -51,7 +51,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
     !/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(String(config.sourceDraftJobId||""))))
   throw fail("Seedance draft enhancement requires a verified source job and provider task ID.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&startFrameAssetId)throw fail("Runway direct source-video edits and first-frame generation must be separate operations.","VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
- const operation=draftEnhancement?"text-to-video":sourceVideoAssetId?"video-to-video":startFrameAssetId?"image-to-video":"text-to-video";
+
  if(model==="aleph2"&&operation!=="video-to-video")throw fail("Aleph 2.0 is available only for source-video editing in this workflow.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if((sourceVideoAssetId||startFrameAssetId||referenceImageAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw fail("Confirm rights to use direct Runway source/reference media before quoting or approving generation.","MEDIA_RIGHTS_REQUIRED");
  const requestedOperation=firstString(config.operation);
