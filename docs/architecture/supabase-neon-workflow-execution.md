@@ -15,6 +15,10 @@
 
 `supabase-neon-workflow-api.mjs` snapshots a Supabase workflow and submits the immutable snapshot to the Neon execution application. An optional idempotency key deterministically binds a request to one run ID. Run reads, approvals, and cancellation are served from Neon.
 
+## Neon database role setup
+
+Migration 0015 creates the non-login capability roles `executive_visuals_api_login` and `executive_visuals_worker_login`. Before staging enablement, identify the actual API and worker login roles from the approved Neon connection strings and grant each only its matching capability role. Do not grant either capability role to `PUBLIC`, do not create or rotate passwords in migrations, and do not reuse the API login for the worker service.
+
 ## Worker boundary
 
 The dedicated Neon workflow worker:
