@@ -7,6 +7,7 @@ BEGIN
   END IF;
 END;
 $$;
+ALTER ROLE ev_core_app LOGIN PASSWORD 'test-only';
 
 GRANT USAGE ON SCHEMA executive_visuals_core TO ev_core_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA executive_visuals_core TO ev_core_app;
