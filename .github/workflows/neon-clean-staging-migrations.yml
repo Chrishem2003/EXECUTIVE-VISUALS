@@ -6,6 +6,7 @@ on:
       - feat/neon-durable-workflow-execution-2026-11-30
       - feat/neon-durable-workflow-worker-2026-11-30
       - feat/governed-neon-audio-workflow-batch-181
+      - feat/neon-workflow-cancellation-batch-182
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
@@ -54,21 +55,31 @@ on:
       - "server/tests/neon-staging-identity.test.mjs"
       - "server/tests/neon-staging-runtime.test.mjs"
       - "server/neon-staging-runtime.mjs"
-      - "server/neon-staging-identity.mjs"
-      - "server/index.mjs"
+      - "server/tests/neon-staging-storage-compatibility.test.mjs"
+      - "server/neon-workflow-execution-repository.mjs"
+      - "server/neon-workflow-execution-application.mjs"
       - "server/neon-workflow-execution-http.mjs"
+      - "server/tests/neon-workflow-execution-http.test.mjs"
+      - "server/tests/neon-workflow-execution-repository.test.mjs"
+      - "server/tests/neon-workflow-execution-application.test.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
+      - "server/neon-staging-application-runtime.mjs"
+      - "server/tests/neon-staging-application-dispatch.test.mjs"
+      - "server/tests/neon-staging-application-runtime.test.mjs"
+      - "server/cloud-workflows.mjs"
+      - "server/tests/cloud-workflows.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
+      - "server/neon-staging-storage-compatibility.mjs"
+      - "server/index.mjs"
+      - "server/neon-staging-identity.mjs"
       - "server/neon-workflow-node-executor.mjs"
       - "server/neon-workflow-worker.mjs"
       - "server/neon-workflow-asset-repository.mjs"
       - "server/neon-staging-worker-process.mjs"
-      - "server/elevenlabs-audio-adapter.mjs"
-      - "src/core/workflow.ts"
-      - "server/tests/neon-workflow-execution-http.test.mjs"
       - "server/tests/neon-workflow-node-executor.test.mjs"
       - "server/tests/neon-workflow-worker.test.mjs"
       - "server/tests/neon-workflow-asset-repository.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
-      - "server/tests/elevenlabs-audio-adapter.test.mjs"
       - ".github/workflows/neon-clean-staging-migrations.yml"
   workflow_dispatch:
 permissions:

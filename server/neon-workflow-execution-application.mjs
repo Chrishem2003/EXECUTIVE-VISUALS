@@ -40,7 +40,7 @@ export function createNeonWorkflowExecutionApplication({
     if(!fn)throw new Error("Neon workflow application requires "+name+".");
   }
   if(typeof repository.create!=="function"||typeof repository.get!=="function"||
-     typeof repository.resumeAfterApproval!=="function"||typeof repository.list!=="function")throw new Error("Neon workflow repository is incomplete.");
+     typeof repository.resumeAfterApproval!=="function"||typeof repository.list!=="function"||typeof repository.cancel!=="function")throw new Error("Neon workflow repository is incomplete.");
 
   async function allowed(fn,args){
     try{return await fn(args)===true;}catch{return false;}
@@ -127,5 +127,50 @@ export function createNeonWorkflowExecutionApplication({
       return {status:503,body:{error:{code:"NEON_WORKFLOW_APPROVAL_FAILED",message:"Approval resume could not be confirmed. Retry using the same approval key."}}};
     }
   }
-  return Object.freeze({create,list,get,approve});
+  async function cancel({runId,actorId,cancellationKey}={}){
+    if(!UUID.test(String(runId||""))||!UUID.test(String(actorId||""))||
+       typeof cancellationKey!=="string"||cancellationKey.length<8||cancellationKey.length>180||
+       !/^[A-Za-z0-9._:-]+$/.test(cancellationKey)){
+      return {status:400,body:{error:{code:"WORKFLOW_CANCELLATION_INPUT_INVALID",message:"A valid workflow run, authenticated actor and idempotency key are required."}}};
+    }
+    try{
+      const execution=await repository.get({runId,ownerId:actorId});
+      if(!execution||!UUID.test(String(execution.run.projectId||""))){
+        return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      }
+      const projectId=execution.run.projectId;
+      if(!await allowed(authorizeProjectWrite,{actorId,projectId})){
+        return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      }
+      const receipt=await repository.cancel({runId,ownerId:actorId,projectId,actorId,cancellationKey});
+      if(!receipt||receipt.reason==="not_found"){
+        return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      }
+      if(receipt.reason==="terminal_run"||receipt.reason==="state_conflict"){
+        return {status:409,body:{error:{code:"WORKFLOW_CANCELLATION_NOT_AVAILABLE",message:"This workflow is already terminal or its durable job state requires reconciliation."}}};
+      }
+      if(receipt.cancellationRequested===true){
+        if(!receipt.replayed){
+          // The Neon job event is the durable audit record; a secondary audit sink
+          // must not turn an already-committed cancellation into an ambiguous 503.
+          try{await audit(actorId,"workflow.neon_cancellation_requested","workflow_run",runId,
+            {jobId:receipt.jobId,replayed:false},projectId);}catch{}
+        }
+        return {status:202,body:{runId,jobId:receipt.jobId,status:"cancellation_requested",
+          idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
+      }
+      if(receipt.status==="cancelled"){
+        if(!receipt.replayed&&receipt.reason!=="already_cancelled"){
+          try{await audit(actorId,"workflow.neon_cancelled","workflow_run",runId,
+            {jobId:receipt.jobId,replayed:false,reason:receipt.reason},projectId);}catch{}
+        }
+        return {status:200,body:{runId,jobId:receipt.jobId,status:"cancelled",
+          idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
+      }
+      return {status:409,body:{error:{code:"WORKFLOW_CANCELLATION_STATE_CONFLICT",message:"The workflow cancellation state could not be confirmed."}}};
+    }catch{
+      return {status:503,body:{error:{code:"NEON_WORKFLOW_CANCELLATION_FAILED",message:"Workflow cancellation could not be confirmed. Retry using the same idempotency key."}}};
+    }
+  }
+  return Object.freeze({create,list,get,approve,cancel});
 }

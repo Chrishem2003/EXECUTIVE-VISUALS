@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import {
   listNeonWorkflowRuns,
   getNeonWorkflowRun,
-  approveNeonWorkflowRun
+  approveNeonWorkflowRun,
+  cancelNeonWorkflowRun
 } from "../neon-workflow-execution-http.mjs";
 
 const ownerId="123e4567-e89b-42d3-a456-426614174000";
@@ -118,4 +119,25 @@ test("workflow history and approval routes short-circuit before any SQLite run q
  const detailSql=detailRoute.indexOf('db.prepare("SELECT * FROM workflow_runs');
  assert.ok(detailFlag>=0&&detailSql>detailFlag,"Neon detail/approval branch must execute before any local SQLite run query");
  assert.match(detailRoute,/approveNeonWorkflowRun/);
+ assert.match(detailRoute,/cancelNeonWorkflowRun/);
+ assert.match(detailRoute,/workflowRunDetail\[2\]==="cancel"/);
+ assert.ok(detailRoute.indexOf("NEON_WORKFLOW_EXECUTION_REQUIRED")<detailRoute.indexOf('db.prepare("SELECT * FROM workflow_runs'),"cancellation must fail closed before any legacy SQLite run lookup");
 });
+
+test("workflow cancellation reads the immutable owner/project scope and delegates to Neon only",async()=>{
+ let input;
+ const durable={
+  async get(args){assert.deepEqual(args,{runId,actorId:ownerId});return{status:200,body:{run:baseRun,nodes:[]}};},
+  async cancel(args){input=args;return{status:202,body:{status:"cancellation_requested",backend:"neon-postgres"}};}
+ };
+ const result=await cancelNeonWorkflowRun({durable,runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
+ assert.equal(result.status,202);
+ assert.deepEqual(input,{runId,actorId:ownerId,ownerId,projectId,cancellationKey:"cancel-key-123"});
+});
+
+test("workflow cancellation fails closed without durable read or cancel adapters",async()=>{
+ const result=await cancelNeonWorkflowRun({durable:null,runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_CANCELLATION_UNAVAILABLE");
+});
+
