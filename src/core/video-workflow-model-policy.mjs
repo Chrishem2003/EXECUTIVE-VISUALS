@@ -17,6 +17,7 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
     { id: "model-router", label: "Runway Model Router", disabled: false },
     { id: "gen4.5", label: "Gen-4.5", disabled: false },
     { id: "seedance2_5", label: "Seedance 2.5", disabled: false },
+    { id: "seedance2_5_flash", label: "Seedance 2.5 Flash · Fast 480p/720p", disabled: false },
     { id: "aleph2", label: "Aleph 2.0 · Video Editing", disabled: false },
     { id: "kling_4", label: "Kling 4.0", disabled: false },
     { id: "kling3.0_standard", label: "Kling 3.0 Standard", disabled: false },
