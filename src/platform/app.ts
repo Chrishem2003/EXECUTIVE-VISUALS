@@ -2867,14 +2867,15 @@ document.addEventListener("change",event=>{
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const details=[
     "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
-    report.durationChanges.length+" duration change(s).",
-    report.reorderedShots.length+" reordered position(s).",
-    report.missingShotIds.length+" missing shot(s).",
+    report.durationChanges.length+" duration change(s): "+report.durationChanges.slice(0,4).map(item=>item.shotId+" ("+(item.frameDelta>0?"+":"")+item.frameDelta+"f)").join(", ")+".",
+    report.reorderedShots.length+" moved position(s): "+report.reorderedShots.slice(0,4).map(item=>item.shotId).join(", ")+".",
+    report.missingShotIds.length+" missing shot(s): "+report.missingShotIds.slice(0,4).join(", ")+".",
     report.unknownClipIds.length+" unknown clip(s).",
     report.unmappedClipNames.length+" unmatched clip(s).",
-    report.disabledShotIds.length+" disabled shot(s)."
+    report.disabledShotIds.length+" disabled shot(s).",
+    report.gaps.length+" timeline gap(s)."
    ];
-   seriesExportMessage="OTIO editorial review completed for "+season.title+". "+details.join(" ")+" "+(report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; review the report and make approved changes in the Series Producer.";
+   seriesExportMessage="OTIO editorial review "+(report.valid?"completed":"blocked")+" for "+season.title+". "+details.join(" ")+" "+(report.issues.join(" ")||report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; review the report and make approved changes in the Series Producer.";
    render();
   }catch(error){
    seriesExportMessage="OTIO review could not be completed: "+(error instanceof Error?error.message:"The file is invalid.");
