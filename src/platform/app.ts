@@ -419,6 +419,7 @@ let seasonOtioReview: {
  plan:ReturnType<typeof buildSeasonOtioConformPlan>;
  importedTimeline:unknown;
  approvalId?:string;
+ approvalIdempotencyKey?:string;
  approvalStatus?:"approved"|"consumed"|"revoked";
  applyIdempotencyKey?:string;
  revision?:{id:string;revision:number;checksum:string};
@@ -470,7 +471,7 @@ async function approveSeasonOtioReview(){
   const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals";
   const result=await apiRequest<{approval:{id:string;status:"approved"|"consumed"|"revoked"};duplicate:boolean}>(path,{
    method:"POST",headers:{"content-type":"application/json"},
-   body:JSON.stringify({seriesId:review.seriesId,seasonId:review.seasonId,sourceRevisionToken:review.sourceRevisionToken,plan:review.plan,idempotencyKey:"otio-approval-"+uid()})
+   body:JSON.stringify({seriesId:review.seriesId,seasonId:review.seasonId,sourceRevisionToken:review.sourceRevisionToken,plan:review.plan,idempotencyKey:review.approvalIdempotencyKey||(review.approvalIdempotencyKey="otio-approval-"+uid())})
   });
   review.approvalId=result.approval.id;review.approvalStatus=result.approval.status;
   seriesExportMessage="Durable conform approval "+(result.duplicate?"reused":"created")+". Review the approved action set, then explicitly apply it to persist a revision.";
@@ -2172,7 +2173,7 @@ const seasonOtioDownloadButton=t.closest<HTMLElement>("[data-series-otio-downloa
 if(seasonOtioDownloadButton){downloadAppliedSeasonOtio();return;}
 const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
 if(seasonReviewExport&&seasonOtioReview){
- const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan};
+ const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan,approvalId:seasonOtioReview.approvalId,approvalStatus:seasonOtioReview.approvalStatus,revision:seasonOtioReview.revision};
  const blob=new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download=(seasonOtioReview.fileName.replace(/\.otio$/i,"")||"season")+"-editorial-review.json";link.click();URL.revokeObjectURL(url);return;
 }
