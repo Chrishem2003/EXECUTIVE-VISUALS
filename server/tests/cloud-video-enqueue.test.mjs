@@ -735,7 +735,7 @@ test("Seedance quote reservation derives reference-video duration from owner-sco
       assert.deepEqual(scope, { ownerId, projectId, assetIds: [videoId] });
       return {
         ownerId, projectId, videos: [{
-          ownerId, projectId, assetId: videoId, durationSeconds: 3.1, billableDurationSeconds: 4.25
+          ownerId, projectId, assetId: videoId, durationSeconds: 3.1, billableDurationSeconds: 4.25, width: 1920, height: 1080
         }],
         totalBillableDurationSeconds: 4.25
       };
@@ -775,7 +775,7 @@ test("Seedance reference-video reservation fails closed without private metadata
   const client = createCloudVideoEnqueue({
     ...base, env,
     resolveRunwayReferenceVideoMetadata: async () => ({
-      ownerId, projectId, videos: [{ ownerId, projectId, assetId: videoId, durationSeconds: 3.1, billableDurationSeconds: 4.25 }],
+      ownerId, projectId, videos: [{ ownerId, projectId, assetId: videoId, durationSeconds: 3.1, billableDurationSeconds: 4.25, width: 1920, height: 1080 }],
       totalBillableDurationSeconds: 4.25
     }),
     fetchImpl: async () => response([resultRow])
@@ -842,4 +842,62 @@ test("validated cloud generation requests can be admitted through the Neon atomi
   await assert.rejects(() => client.finish({ jobId: resultRow.job_id, workerId: "worker", leaseToken, status: "failed" }),
     error => error.code === "NEON_VIDEO_WORKER_CONTRACT_REQUIRED");
   assert.equal(supabaseCalls, 0, "Neon mode must never fall back to Supabase lifecycle RPCs");
+});
+
+
+test("Seedance 2.5 Flash text-to-video reserves output and owner-probed reference-video cost",async()=>{
+ const videoId="a23e4567-e89b-42d3-a456-426614174000";
+ const env={CLOUD_VIDEO_WORKER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",
+  VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_API_KEY:"private-test-credential",RUNWAY_VIDEO_MODELS:"seedance2_5_flash"};
+ let calls=0;
+ const client=createCloudVideoEnqueue({
+  ...base,env,
+  resolveRunwayReferenceVideoMetadata:async scope=>{
+   assert.deepEqual(scope,{ownerId,projectId,assetIds:[videoId]});
+   return {ownerId,projectId,videos:[{
+    ownerId,projectId,assetId:videoId,durationSeconds:5.1,billableDurationSeconds:5.1,width:1920,height:1080
+   }],totalBillableDurationSeconds:5.1};
+  },
+  fetchImpl:async()=>{calls++;return response([resultRow]);}
+ });
+ const directInput={...input,provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  prompt:"A premium product film",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",
+  referenceVideoAssetIds:[videoId],outputFormat:"mp4"};
+ const queued=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",input:directInput,reservedAmount:2,currency:"USD",env}));
+ assert.equal(queued.status,"queued");
+ assert.equal(calls,1);
+});
+
+test("Seedance 2.5 Flash image-to-video reference mode enforces 10-image and 5-audio limits",async()=>{
+ const env={CLOUD_VIDEO_WORKER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",
+  VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_API_KEY:"private-test-credential",RUNWAY_VIDEO_MODELS:"seedance2_5_flash"};
+ const client=createCloudVideoEnqueue({...base,env,fetchImpl:async()=>response([resultRow])});
+ const directInput={...input,provider:"runway",model:"seedance2_5_flash",operation:"image-to-video",
+  prompt:"Animate these visual references",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",
+  referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i),
+  referenceAudioAssetIds:Array.from({length:5},(_,i)=>"audio-"+i),outputFormat:"mp4"};
+ const queued=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",input:directInput,reservedAmount:1.2,currency:"USD",env}));
+ assert.equal(queued.status,"queued");
+ await assert.rejects(()=>client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
+  input:{...directInput,referenceImageAssetIds:Array.from({length:11},(_,i)=>"image-"+i)},
+  reservedAmount:1.2,currency:"USD",env})),error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT"||error.code==="VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+});
+
+test("Seedance 2.5 Flash video-to-video reserves the source probe separately and uses 720p output pricing",async()=>{
+ const metadata={ownerId,projectId,assetId:"source-video",mediaType:"video/mp4",
+  durationSeconds:8.5,width:1920,height:1080,sourceWidth:1920,sourceHeight:1080,frameRate:30};
+ const env={CLOUD_VIDEO_WORKER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",
+  VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_API_KEY:"private-test-credential",RUNWAY_VIDEO_MODELS:"seedance2_5_flash"};
+ const client=createCloudVideoEnqueue({...base,env,resolveRunwaySourceMetadata:async()=>metadata,fetchImpl:async()=>response([resultRow])});
+ const directInput={...input,provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
+  sourceVideoAssetId:"source-video",mode:"reference",durationSeconds:8,aspectRatio:"16:9",
+  resolution:"provider_default",audio:true,outputFormat:"mp4"};
+ const queued=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",input:directInput,reservedAmount:3,currency:"USD",env}));
+ assert.equal(queued.status,"queued");
+ const invalid=createCloudVideoEnqueue({...base,env,resolveRunwaySourceMetadata:async()=>({...metadata,width:640,height:360,sourceWidth:640,sourceHeight:360}),fetchImpl:async()=>response([resultRow])});
+ await assert.rejects(()=>invalid.enqueue(args({provider:"runway",model:"seedance2_5_flash",input:directInput,reservedAmount:3,currency:"USD",env})),
+  error=>error.code==="VIDEO_SOURCE_METADATA_INVALID");
 });
