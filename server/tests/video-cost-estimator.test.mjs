@@ -157,7 +157,7 @@ test("fails closed when input/reference video duration is present but no matchin
 
 test("rejects malformed input-video pricing rate maps",()=>{
  const parsed=parseVideoPricingCatalog(JSON.stringify([{
-  ...pricing[0],inputVideoRatesPerSecond:{720p:-0.1}
+  ...pricing[0],inputVideoRatesPerSecond:{"720p":-0.1}
  }]));
  assert.equal(parsed.records.length,0);
  assert.equal(parsed.rejectedCount,1);
