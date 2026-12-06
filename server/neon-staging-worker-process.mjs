@@ -15,6 +15,21 @@ function boundedInteger(value, fallback, min, max, label) {
   return parsed;
 }
 
+function safeErrorCode(error, fallback) {
+  const code = error && typeof error.code === "string" ? error.code : "";
+  return /^[A-Z0-9_]{1,100}$/.test(code) ? code : fallback;
+}
+
+function safeEvidenceCleanupEvent(event) {
+  const record = { component: "neon.operator_evidence_cleanup" };
+  if (typeof event?.type === "string" && /^[a-z0-9._-]{1,100}$/i.test(event.type)) record.type = event.type;
+  if (typeof event?.status === "string" && /^[a-z0-9_-]{1,40}$/i.test(event.status)) record.status = event.status;
+  if (typeof event?.code === "string" && /^[A-Z0-9_]{1,100}$/.test(event.code)) record.code = event.code;
+  for (const key of ["claimed", "finished"]) if (typeof event?.[key] === "boolean") record[key] = event[key];
+  if (Number.isSafeInteger(event?.failures) && event.failures >= 0) record.failures = event.failures;
+  return Object.freeze(record);
+}
+
 /**
  * Dedicated Render background-worker entrypoint for isolated Neon staging.
  * It never creates resources or applies migrations. The selected Neon branch,
@@ -143,9 +158,9 @@ export async function startNeonStagingWorkerProcess({
       createDubbingWebhookAudioAdapter,
       dubbingWebhookWorkerId: workerId + "-dubbing",
       onEvidenceCleanupEvent: event => {
-        const record = Object.freeze({ ...event, component: "neon.operator_evidence_cleanup" });
+        const record = safeEvidenceCleanupEvent(event);
         const line = JSON.stringify(record) + "\n";
-        const failed = (typeof event?.type === "string" && event.type.endsWith("_failed")) || event?.status === "dead_letter";
+        const failed = (typeof record.type === "string" && record.type.endsWith("_failed")) || record.status === "dead_letter";
         (failed ? processRef?.stderr : processRef?.stdout)?.write?.(line);
       },
       ...(transformationEnabled ? {
@@ -236,12 +251,10 @@ export async function startNeonStagingWorkerProcess({
     };
     if (processRef?.once) {
       for (const event of ["SIGINT", "SIGTERM"]) {
-        const handler = () => {
-          close().catch(error => {
-            processRef.stderr?.write?.("Neon staging worker shutdown failed: " + String(error?.message || error) + "\n");
-            processRef.exitCode = 1;
-          });
-        };
+        const handler = () => close().catch(error => {
+          processRef.stderr?.write?.("Neon staging worker shutdown failed (" + safeErrorCode(error, "WORKER_SHUTDOWN_FAILED") + ").\n");
+          processRef.exitCode = 1;
+        });
         listeners.push([event, handler]);
         processRef.once(event, handler);
       }
@@ -264,7 +277,7 @@ export async function startNeonStagingWorkerProcess({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   startNeonStagingWorkerProcess().catch(error => {
-    process.stderr.write("Neon staging worker failed to start: " + String(error?.message || error) + "\n");
+    process.stderr.write("Neon staging worker failed to start (" + safeErrorCode(error, "WORKER_START_FAILED") + ").\n");
     process.exitCode = 1;
   });
 }
