@@ -238,6 +238,10 @@ export function createRunwaySourceAssetResolver({
         if (!Array.isArray(audioIds) || audioIds.length > audioLimit || new Set(audioIds).size !== audioIds.length) {
           throw fail("Seedance reference audio exceeds the selected model limit.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
         }
+        const selectedIds = [input.sourceVideoAssetId, input.startFrameAssetId, input.endFrameAssetId, ...imageIds, ...videoIds, ...audioIds].filter(Boolean);
+        if (new Set(selectedIds).size !== selectedIds.length) {
+          throw fail("A private asset cannot be reused across Seedance source, frame, image, video or audio roles.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        }
         if (videoEdit && (!input.sourceVideoAssetId || input.startFrameAssetId || input.endFrameAssetId)) {
           throw fail("Seedance video-to-video requires one private source video and cannot use first/last-frame inputs.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
         }
