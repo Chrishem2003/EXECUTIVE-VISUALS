@@ -157,7 +157,8 @@
     "verify:core-postgres-schema": "node --test server/tests/core-postgres-schema.test.mjs",
     "verify:core-postgres-project-repository": "node --test server/tests/core-postgres-project-repository.test.mjs server/tests/core-postgres-project-api.test.mjs",
     "verify:core-postgres-api-syntax": "node --check server/index.mjs && node --check server/core-postgres-project-api.mjs && node --check server/core-postgres-runtime-repository.mjs && node --check server/core-postgres-runtime-api.mjs",
-    "verify:core-postgres-runtime": "node --test server/tests/core-postgres-runtime-migration.test.mjs server/tests/core-postgres-runtime-repository.test.mjs server/tests/core-postgres-runtime-api.test.mjs"
+    "verify:core-postgres-runtime": "node --test server/tests/core-postgres-runtime-migration.test.mjs server/tests/core-postgres-runtime-repository.test.mjs server/tests/core-postgres-runtime-api.test.mjs",
+    "verify:core-postgres-worker": "node --test server/tests/core-postgres-worker-migration.test.mjs server/tests/core-postgres-worker-queue.test.mjs server/tests/core-postgres-worker-process.test.mjs server/tests/core-postgres-worker-integration.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
