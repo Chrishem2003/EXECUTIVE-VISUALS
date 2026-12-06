@@ -856,7 +856,7 @@ export function createAppServer() {
       if(corePostgresApiResponse){
         send(res,corePostgresApiResponse.status,corePostgresApiResponse.body,cors);return;
       }
-      const corePostgresRuntimeResponse=await createCorePostgresRuntimeApi({repository:corePostgresRuntimeRepository}).handle({
+      const corePostgresRuntimeResponse=await createCorePostgresRuntimeApi({repository:corePostgresRuntimeRepository,workflowExecutionEnabled:false}).handle({
         method:req.method,
         path,
         user,
