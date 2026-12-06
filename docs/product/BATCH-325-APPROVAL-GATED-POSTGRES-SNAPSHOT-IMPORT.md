@@ -2,7 +2,7 @@
 
 ## Capability
 
-The checksummed SQLite snapshot pipeline now has an importer for a separately approved, empty isolated staging schema. It imports rows in foreign-key dependency order, checks the target schema's columns and compatible PostgreSQL types, enforces target emptiness, verifies every table's hash again while importing, checks row counts, repairs PostgreSQL identity sequences and commits as one transaction.
+The checksummed SQLite snapshot pipeline now has an importer for a separately approved, empty isolated staging schema. It imports rows in foreign-key dependency order, handles nullable self-references (such as asset derivatives) in a two-pass insert/update, checks the target schema's columns and compatible PostgreSQL types, enforces target emptiness, verifies every table's hash again while importing, checks row counts, repairs PostgreSQL identity sequences and commits as one transaction.
 
 ## Guardrails
 
