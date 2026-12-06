@@ -29,7 +29,7 @@ function assetList(value, label, maximum) {
   return ids;
 }
 
-const DIRECT_RUNWAY_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
+const DIRECT_RUNWAY_MODELS=new Set(["gen4.5","seedance2_5","seedance2_5_flash","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
 function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,model}){
  const draftEnhancement=config.operation==="draft-enhancement";
  const prompt=draftEnhancement?"Enhance approved Seedance 2.5 preview to 1080p":firstString(values.prompt,values.text,values.input,config.prompt);
@@ -49,12 +49,12 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  if(model==="kling3.0_4k"&&operation==="video-to-video")throw fail("Kling 3.0 4K does not expose video-to-video in this adapter.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(model.startsWith("kling3.0_")&&operation==="video-to-video")throw fail("Kling 3.0 profiles do not expose video-to-video in this adapter.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(!prompt)throw fail("Runway direct generation requires a non-empty prompt.","PROMPT_REQUIRED");
- const promptLimit=model==="seedance2_5"?15000:["kling_4","kling_4_flash"].includes(model)?26000:model==="gemini_omni_flash_1.2"?4000:model.startsWith("kling3.0_")?2500:1000;
+ const promptLimit=["seedance2_5","seedance2_5_flash"].includes(model)?15000:["kling_4","kling_4_flash"].includes(model)?26000:model==="gemini_omni_flash_1.2"?4000:model.startsWith("kling3.0_")?2500:1000;
  if(prompt.length>promptLimit)throw fail("Prompt exceeds the selected Runway model limit of "+promptLimit+" characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const mode=String(config.mode||"reference");
  const durationValue=config.duration;
  let durationSeconds=Number(config.durationSeconds??5);
- if(model==="seedance2_5"&&operation==="video-to-video"){
+ if(["seedance2_5","seedance2_5_flash"].includes(model)&&operation==="video-to-video"){
   if(!["reference","extend","edit"].includes(mode))throw fail("Seedance video mode must be reference, extend or edit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
   if(mode==="edit"){
    if(durationValue!=="auto")throw fail("Seedance edit mode requires duration='auto'.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
@@ -79,7 +79,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  }else if(model==="kling_4"&&operation==="video-to-video"){
   durationSeconds=30;
  }else{
-  const limits=model==="seedance2_5"?[4,30]:model==="kling_4"?[3,30]:model==="aleph2"?[2,30]:model==="kling_4_flash"?[3,20]:model==="gemini_omni_flash_1.2"?[3,15]:model.startsWith("kling3.0_")?[3,15]:[2,10];
+  const limits=["seedance2_5","seedance2_5_flash"].includes(model)?[4,30]:model==="kling_4"?[3,30]:model==="aleph2"?[2,30]:model==="kling_4_flash"?[3,20]:model==="gemini_omni_flash_1.2"?[3,15]:model.startsWith("kling3.0_")?[3,15]:[2,10];
   if(!Number.isInteger(durationSeconds)||durationSeconds<limits[0]||durationSeconds>limits[1])throw fail("Duration is outside the selected Runway model range.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  }
  const aspectRatio=String(config.aspectRatio||"16:9");
@@ -89,9 +89,9 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  if(draft&&draftTargetResolution!=="1080p")throw fail("Seedance draft enhancement is fixed at 1080p; 4K requires a separate full generation.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(config.draft!==undefined&&typeof config.draft!=="boolean")throw fail("Seedance draft mode must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(draft&&model!=="seedance2_5")throw fail("Draft previews are supported only by Seedance 2.5.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const resolution=draft?"480p":draftEnhancement?"1080p":model==="seedance2_5"?(requestedResolution==="provider_default"?"720p":requestedResolution):
+ const resolution=draft?"480p":draftEnhancement?"1080p":model==="seedance2_5"?(requestedResolution==="provider_default"?"720p":requestedResolution):model==="seedance2_5_flash"?(operation==="video-to-video"&&mode!=="reference"?"720p":requestedResolution==="provider_default"?"720p":requestedResolution):
   model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?(requestedResolution==="provider_default"?"720p":requestedResolution):"provider_default";
- const audio=["seedance2_5","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(model)
+ const audio=["seedance2_5","seedance2_5_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(model)
   ?(typeof config.audio==="boolean"?config.audio:true):undefined;
  const multiPrompt=config.multiPrompt;
  const shotType=String(config.shotType||"customize");
@@ -99,7 +99,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
   if(!model.startsWith("kling3.0_"))throw fail("Multi-shot prompts are supported only by Kling 3.0 models.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
   if(operation==="video-to-video")throw fail("Kling 3.0 multi-shot is supported for text and image generation, not video edits.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  }
- if(model==="seedance2_5"&&operation==="video-to-video"&&mode!=="reference"){
+ if(["seedance2_5","seedance2_5_flash"].includes(model)&&operation==="video-to-video"&&mode!=="reference"){
   // Extend and edit keep the source framing and do not accept a ratio or output resolution.
  }else if(operation==="image-to-video"){
   buildRunwayImageToVideoPayload({model,prompt,promptImage:"data:image/png;base64,AA==",durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
@@ -120,7 +120,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
   ...(draftEnhancement?{draftTaskId:String(config.draftTaskId),sourceDraftJobId:String(config.sourceDraftJobId),draftEnhancement:true,
     ...(config.sourceDraftVideoAssetId?{sourceDraftVideoAssetId:String(config.sourceDraftVideoAssetId)}:{})}:{}),
   ...(multiPrompt?{multiPrompt,shotType}:{}),
-  ...(["seedance2_5","gemini_omni_flash_1.2"].includes(model)&&operation==="video-to-video"?{mode,...(durationValue!==undefined?{duration:durationValue}:{})}:{})
+  ...(["seedance2_5","seedance2_5_flash","gemini_omni_flash_1.2"].includes(model)&&operation==="video-to-video"?{mode,...(durationValue!==undefined?{duration:durationValue}:{})}:{})
  };
  const requestHash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
  const frozenInput=deepFreeze({...input,requestHash});
