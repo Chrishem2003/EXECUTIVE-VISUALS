@@ -33,7 +33,7 @@ BEGIN
   IF p_lease_token IS NULL OR p_lease_token !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' THEN
     RAISE EXCEPTION 'LEASE_TOKEN_INVALID' USING ERRCODE='22023';
   END IF;
-  IF p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
     RAISE EXCEPTION 'LEASE_DURATION_INVALID' USING ERRCODE='22023';
   END IF;
   IF p_job_types IS NOT NULL AND (
@@ -50,7 +50,7 @@ BEGIN
     FROM executive_visuals_core.jobs AS j
     WHERE (
       (j.status='queued' AND j.cancel_requested_at IS NULL AND (j.available_at IS NULL OR j.available_at<=v_now))
-      OR (j.status='running' AND j.cancel_requested_at IS NULL AND j.lease_expires_at IS NOT NULL AND j.lease_expires_at<=v_now)
+      OR (j.status='running' AND j.cancel_requested_at IS NULL AND (j.lease_expires_at IS NULL OR j.lease_expires_at<=v_now))
     )
       AND j.attempt_count < j.max_attempts
       AND (p_job_types IS NULL OR j.job_type=ANY(p_job_types))
@@ -149,10 +149,10 @@ DECLARE
   v_updated executive_visuals_core.jobs%ROWTYPE;
   v_event TEXT;
 BEGIN
-  IF p_status NOT IN ('succeeded','partial','failed','blocked','cancelled','needs_input','retry') THEN
+  IF p_status IS NULL OR p_status NOT IN ('succeeded','partial','failed','blocked','cancelled','needs_input','retry') THEN
     RAISE EXCEPTION 'JOB_TERMINAL_STATUS_INVALID' USING ERRCODE='22023';
   END IF;
-  IF p_retry_delay_seconds NOT BETWEEN 0 AND 86400 THEN
+  IF p_retry_delay_seconds IS NULL OR p_retry_delay_seconds NOT BETWEEN 0 AND 86400 THEN
     RAISE EXCEPTION 'JOB_RETRY_DELAY_INVALID' USING ERRCODE='22023';
   END IF;
   IF p_output_json IS NOT NULL THEN PERFORM p_output_json::jsonb; END IF;
@@ -199,6 +199,9 @@ DECLARE
   v_now TEXT := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_job executive_visuals_core.jobs%ROWTYPE;
 BEGIN
+  IF p_job_id IS NULL OR length(btrim(p_job_id)) NOT BETWEEN 1 AND 256 THEN
+    RAISE EXCEPTION 'JOB_ID_INVALID' USING ERRCODE='22023';
+  END IF;
   IF executive_visuals_core.current_actor_id() IS NULL THEN
     RAISE EXCEPTION 'AUTHENTICATED_ACTOR_REQUIRED' USING ERRCODE='42501';
   END IF;
@@ -228,10 +231,10 @@ SET search_path = pg_catalog, executive_visuals_core
 AS $function$
 DECLARE v_now TEXT := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'); v_count INTEGER;
 BEGIN
-  IF p_limit NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'RECOVERY_LIMIT_INVALID' USING ERRCODE='22023'; END IF;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'RECOVERY_LIMIT_INVALID' USING ERRCODE='22023'; END IF;
   WITH expired AS (
     SELECT id FROM executive_visuals_core.jobs
-    WHERE status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at<=v_now
+    WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=v_now)
     ORDER BY lease_expires_at,id
     LIMIT p_limit
     FOR UPDATE SKIP LOCKED
