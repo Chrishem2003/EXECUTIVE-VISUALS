@@ -147,7 +147,9 @@ DECLARE
   v_now TEXT := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_job executive_visuals_core.jobs%ROWTYPE;
 BEGIN
-  IF p_details_json IS NOT NULL THEN PERFORM p_details_json::jsonb; END IF;
+  IF p_details_json IS NOT NULL AND (octet_length(p_details_json)>262144 OR jsonb_typeof(p_details_json::jsonb)<>'object') THEN
+    RAISE EXCEPTION 'APPROVAL_DETAILS_INVALID' USING ERRCODE='22023';
+  END IF;
   UPDATE executive_visuals_core.jobs AS j
   SET status=CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'cancelled' ELSE 'reviewing' END,
       error_json=NULL,available_at=NULL,
@@ -185,8 +187,12 @@ BEGIN
   IF p_retry_delay_seconds IS NULL OR p_retry_delay_seconds NOT BETWEEN 0 AND 86400 THEN
     RAISE EXCEPTION 'JOB_RETRY_DELAY_INVALID' USING ERRCODE='22023';
   END IF;
-  IF p_output_json IS NOT NULL THEN PERFORM p_output_json::jsonb; END IF;
-  IF p_error_json IS NOT NULL THEN PERFORM p_error_json::jsonb; END IF;
+  IF p_output_json IS NOT NULL AND (octet_length(p_output_json)>262144 OR jsonb_typeof(p_output_json::jsonb)<>'object') THEN
+    RAISE EXCEPTION 'JOB_OUTPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+  IF p_error_json IS NOT NULL AND (octet_length(p_error_json)>262144 OR jsonb_typeof(p_error_json::jsonb)<>'object') THEN
+    RAISE EXCEPTION 'JOB_ERROR_INVALID' USING ERRCODE='22023';
+  END IF;
 
   UPDATE executive_visuals_core.jobs AS j
   SET status=CASE WHEN j.cancel_requested_at IS NOT NULL THEN 'cancelled'
