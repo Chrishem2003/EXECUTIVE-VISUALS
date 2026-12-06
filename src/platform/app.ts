@@ -2873,6 +2873,7 @@ document.addEventListener("change",event=>{
     report.unknownClipIds.length+" unknown clip(s).",
     report.unmappedClipNames.length+" unmatched clip(s).",
     report.disabledShotIds.length+" disabled shot(s).",
+    report.nameFallbackClipCount+" clip(s) matched from stable clip-name IDs.",
     report.gaps.length+" timeline gap(s)."
    ];
    seriesExportMessage="OTIO editorial review "+(report.valid?"completed":"blocked")+" for "+season.title+". "+details.join(" ")+" "+(report.issues.join(" ")||report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; review the report and make approved changes in the Series Producer.";
