@@ -1,7 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { createProviderOperationCostResolver } from "./provider-operation-cost-resolver.mjs";
 
 const fail=(message,code)=>Object.assign(new Error(message),{code});
+function deterministicUuid(seed){
+ const bytes=createHash("sha256").update(seed,"utf8").digest().subarray(0,16);
+ bytes[6]=(bytes[6]&0x0f)|0x50;bytes[8]=(bytes[8]&0x3f)|0x80;
+ const hex=Buffer.from(bytes).toString("hex");
+ return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+}
 const SPECS={
  "speech.generate":{unit:"characters",usageFields:["inputCharacters"],estimateField:"textLength"},
  "sound_effect.generate":{unit:"seconds",usageFields:["durationSeconds"],estimateField:"durationSeconds"},
@@ -75,7 +81,7 @@ export function createElevenLabsAudioGovernance({
    if(!estimate?.available||!Number.isFinite(estimate.estimatedUsd)||estimate.estimatedUsd<=0)throw fail("Exact provider cost could not be estimated.","VIDEO_BUDGET_COST_UNRESOLVED");
    const maximum=await resolver({mode:"estimate",input:{providerInput:estimateInput},maxProviderCostUsd:estimate.estimatedUsd});
    if(!Number.isSafeInteger(maximum?.maximumCustomerCredits)||maximum.maximumCustomerCredits<1)throw fail("The customer-credit maximum could not be priced safely.","PROVIDER_PROFIT_POLICY_INVALID");
-   const quoteId=randomUUID();
+   const quoteId=deterministicUuid("elevenlabs:"+ownerId+":"+projectId+":"+requestHash);
    const reservation=await customerCreditLedger.reserveAudio({
     ownerId,projectScopeId:projectId,provider:"elevenlabs",operation,requestHash,quoteId,
     reservedCredits:maximum.maximumCustomerCredits,providerCostCeilingUsd:estimate.estimatedUsd,
