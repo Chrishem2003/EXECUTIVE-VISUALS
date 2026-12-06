@@ -26,3 +26,8 @@ Fourteen focused reconciliation cases now cover unchanged round-trip, stale prom
 ## Safety
 
 The token is informational change detection, not a security boundary. The review remains read-only and does not apply edits, mutate the source plan, import media, call providers, reserve credits, render or publish.
+
+
+## Canonicalization update
+
+Batch 334 versions the token as `fnv1a64c-v1-…` and canonicalizes nested JSON object keys before hashing. Arrays retain their authored order. This avoids false stale warnings caused only by object-key serialization order. The token remains non-cryptographic.
