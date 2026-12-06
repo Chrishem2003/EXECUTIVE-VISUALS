@@ -60,11 +60,12 @@ test("reports removed shots, unknown additions and clips with stripped metadata"
     effects:[],markers:[],metadata:{executive_visuals:{shotId:"external-shot",episodeId:assembly.sequence[0].episodeId}}
   });
   const second=track.children[1];
+  const unmappedName=second.name;
   second.metadata={};
   const report=reconcileSeasonOpenTimelineIO(assembly,otio);
   assert.ok(report.missingShotIds.length>=2);
   assert.deepEqual(report.unknownClipIds,["external-shot"]);
-  assert.deepEqual(report.unmappedClipNames,["Unnamed imported clip"]);
+  assert.deepEqual(report.unmappedClipNames,[unmappedName]);
   assert.ok(report.warnings.length>=2);
 });
 
