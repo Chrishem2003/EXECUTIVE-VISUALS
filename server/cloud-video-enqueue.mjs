@@ -229,7 +229,7 @@ export function createCloudVideoEnqueue({
           throw invalid;
         }
         verifiedReferenceVideoMetadata = await resolveRunwayReferenceVideoMetadata({
-          ownerId, projectId, assetIds: input.referenceVideoAssetIds
+          ownerId, projectId, assetIds: input.referenceVideoAssetIds, maxCount: maxReferenceVideos
         });
         if (!verifiedReferenceVideoMetadata || verifiedReferenceVideoMetadata.ownerId !== ownerId ||
             (verifiedReferenceVideoMetadata.projectId || null) !== projectId ||
