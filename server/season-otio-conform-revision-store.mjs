@@ -71,9 +71,8 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
       const approval=textValue(approvalId,"approvalId"),source=textValue(sourceRevisionToken,"sourceRevisionToken",512);
       const fingerprint=textValue(planFingerprint,"planFingerprint",64),key=textValue(idempotencyKey,"idempotencyKey",128);
       if(!/^[a-f0-9]{64}$/.test(fingerprint))throw new TypeError("planFingerprint must be a SHA-256 hex digest.");
-      if(expectedParentRevisionId!==null)textValue(expectedParentRevisionId,"expectedParentRevisionId");
+      const expectedParent=expectedParentRevisionId===null?null:textValue(expectedParentRevisionId,"expectedParentRevisionId");
       return withCorePostgresActorTransaction(pool,actor,async client=>{
-        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[project+"\u0000"+textValue(arguments[0]?.seriesId||"","seriesId",256)+"\u0000"+textValue(arguments[0]?.seasonId||"","seasonId",256)]);
         const approvalResult=await client.query(
           "SELECT * FROM executive_visuals_core.season_otio_conform_approvals WHERE project_id=$1 AND id=$2 FOR UPDATE",
           [project,approval]
@@ -81,7 +80,7 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
         const approved=approvalResult.rows[0];
         if(!approved)throw Object.assign(new Error("The conform approval is not visible in this project."),{code:"OTIO_APPROVAL_NOT_FOUND"});
         if(approved.approved_by!==actor)throw Object.assign(new Error("Only the original approver may apply this conform."),{code:"OTIO_APPROVAL_ACTOR_MISMATCH"});
-        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[project+"\\u0000"+approved.series_id+"\\u0000"+approved.season_id]);
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[project+"|"+approved.series_id+"|"+approved.season_id]);
         if(approved.source_revision_token!==source||approved.plan_fingerprint!==fingerprint){
           throw Object.assign(new Error("The approved source revision or plan fingerprint no longer matches."),{code:"OTIO_APPROVAL_STALE"});
         }
