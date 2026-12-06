@@ -15,7 +15,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
   project_scope_id TEXT REFERENCES projects(id) ON DELETE CASCADE,provider TEXT NOT NULL,
   operation TEXT NOT NULL,request_hash TEXT NOT NULL,source_asset_id TEXT,target_language TEXT,
   source_language TEXT,source_audio_seconds REAL,quote_id TEXT,reservation_id TEXT NOT NULL,
-  rate_card_version TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('submitting','submitted','processing','completed','failed','reconciliation_required')),
+  rate_card_version TEXT NOT NULL,provider_cost_ceiling_usd REAL,commercial_policy_snapshot_json TEXT,state TEXT NOT NULL CHECK(state IN ('submitting','submitted','processing','completed','failed','reconciliation_required')),
   provider_project_id TEXT,provider_language_id TEXT,output_asset_id TEXT,error_code TEXT,
   created_at TEXT NOT NULL,updated_at TEXT NOT NULL,
   UNIQUE(owner_id,provider,request_hash)
@@ -41,17 +41,46 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
  CREATE INDEX IF NOT EXISTS vector_design_project_idx ON vector_design_artifacts(owner_id,project_id,created_at DESC);
  `);
 
+ const audioColumns=new Set(db.prepare("PRAGMA table_info(provider_audio_submissions)").all().map(column=>column.name));
+ if(!audioColumns.has("provider_cost_ceiling_usd"))db.exec("ALTER TABLE provider_audio_submissions ADD COLUMN provider_cost_ceiling_usd REAL");
+ if(!audioColumns.has("commercial_policy_snapshot_json"))db.exec("ALTER TABLE provider_audio_submissions ADD COLUMN commercial_policy_snapshot_json TEXT");
  const audio=Object.freeze({
   recordDubbingSubmission(args={}){
    const id=randomUUID(),createdAt=now().toISOString();
+   if(!Number.isFinite(args.providerCostCeilingUsd)||args.providerCostCeilingUsd<=0||!args.commercialPolicySnapshot||args.commercialPolicySnapshot.provider!=="elevenlabs"||args.commercialPolicySnapshot.operation!=="dubbing.create")throw fail("Dubbing requires an approved provider cost ceiling and commercial policy snapshot.","ELEVENLABS_COST_CEILING_REQUIRED");
    try{
-    db.prepare(`INSERT INTO provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,state,created_at,updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'submitting',?,?)`).run(id,args.ownerId,args.projectScopeId||null,args.provider,args.operation||"dubbing.create",args.requestHash,args.sourceAssetId,args.targetLanguage,args.sourceLanguage||null,args.sourceAudioSeconds,args.quoteId,args.reservationId,args.rateCardVersion,createdAt,createdAt);
+    db.prepare(`INSERT INTO provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,commercial_policy_snapshot_json,state,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'submitting',?,?)`).run(id,args.ownerId,args.projectScopeId||null,args.provider,args.operation||"dubbing.create",args.requestHash,args.sourceAssetId,args.targetLanguage,args.sourceLanguage||null,args.sourceAudioSeconds,args.quoteId,args.reservationId,args.rateCardVersion,args.providerCostCeilingUsd,json(args.commercialPolicySnapshot),createdAt,createdAt);
    }catch(error){
     if(String(error?.message||"").includes("UNIQUE"))throw fail("This exact dubbing request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");
     throw error;
    }
    return Object.freeze({created:true,id,state:"submitting"});
+  },
+  recordAudioSubmission(args={}){
+   if(!args.ownerId||!args.projectScopeId||args.provider!=="elevenlabs"||!["speech.generate","sound_effect.generate"].includes(args.operation)||
+      !/^[a-f0-9]{64}$/i.test(String(args.requestHash||""))||!args.quoteId||!args.reservationId||!args.rateCardVersion||
+      !Number.isFinite(args.providerCostCeilingUsd)||args.providerCostCeilingUsd<=0||
+      !args.commercialPolicySnapshot||args.commercialPolicySnapshot.provider!=="elevenlabs"||args.commercialPolicySnapshot.operation!==args.operation)
+    throw fail("Audio journal requires a scoped operation, quote, reservation, cost ceiling and policy snapshot.","ELEVENLABS_SUBMISSION_JOURNAL_INVALID");
+   const id=randomUUID(),createdAt=now().toISOString();
+   const result=db.prepare(`INSERT OR IGNORE INTO provider_audio_submissions(
+      id,owner_id,project_scope_id,provider,operation,request_hash,quote_id,reservation_id,rate_card_version,
+      provider_cost_ceiling_usd,commercial_policy_snapshot_json,state,created_at,updated_at
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'submitting',?,?)`).run(id,args.ownerId,args.projectScopeId,args.provider,args.operation,args.requestHash,args.quoteId,args.reservationId,args.rateCardVersion,args.providerCostCeilingUsd,json(args.commercialPolicySnapshot),createdAt,createdAt);
+   if(result.changes===1)return Object.freeze({created:true,id,state:"submitting"});
+   const existing=db.prepare("SELECT * FROM provider_audio_submissions WHERE owner_id=? AND provider=? AND request_hash=?").get(args.ownerId,args.provider,args.requestHash);
+   if(!existing||existing.project_scope_id!==args.projectScopeId||existing.operation!==args.operation||existing.quote_id!==args.quoteId||existing.reservation_id!==args.reservationId)
+    throw fail("Audio request idempotency key conflicts with an existing journal record.","ELEVENLABS_SUBMISSION_REPLAY");
+   return Object.freeze({created:false,id:existing.id,state:existing.state});
+  },
+  markAudioSubmission({ownerId,requestHash,state,assetId,errorCode}={}){
+   if(!ownerId||!/^[a-f0-9]{64}$/i.test(String(requestHash||""))||!["processing","completed","failed","reconciliation_required"].includes(state))throw fail("Audio submission state update is invalid.");
+   const result=db.prepare(`UPDATE provider_audio_submissions SET state=?,output_asset_id=COALESCE(?,output_asset_id),error_code=?,updated_at=?
+    WHERE owner_id=? AND provider='elevenlabs' AND request_hash=? AND state IN ('submitting','processing','reconciliation_required')`).run(state,assetId||null,errorCode||null,now().toISOString(),ownerId,requestHash);
+   if(result.changes!==1)throw fail("Audio submission is not available for this state transition.","ELEVENLABS_SUBMISSION_STATE_CONFLICT");
+   const row=db.prepare("SELECT * FROM provider_audio_submissions WHERE owner_id=? AND provider='elevenlabs' AND request_hash=?").get(ownerId,requestHash);
+   return row?mapAudio(row):null;
   },
   persistDubbingTask(args={}){
    const result=db.prepare(`UPDATE provider_audio_submissions SET provider_project_id=?,provider_language_id=?,state='submitted',updated_at=?
@@ -84,7 +113,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    const row=db.prepare("SELECT * FROM provider_audio_submissions WHERE owner_id=? AND provider='elevenlabs' AND provider_project_id=? AND provider_language_id=?").get(ownerId,projectId,languageId);return row?mapAudio(row):null;
   }
  });
- function mapAudio(row){return {id:row.id,ownerId:row.owner_id,projectId:row.project_scope_id,provider:row.provider,operation:row.operation,requestHash:row.request_hash,sourceAssetId:row.source_asset_id,targetLanguage:row.target_language,sourceLanguage:row.source_language,sourceAudioSeconds:row.source_audio_seconds,quoteId:row.quote_id,reservationId:row.reservation_id,rateCardVersion:row.rate_card_version,state:row.state,providerProjectId:row.provider_project_id,providerLanguageId:row.provider_language_id,outputAssetId:row.output_asset_id,errorCode:row.error_code,createdAt:row.created_at,updatedAt:row.updated_at};}
+ function mapAudio(row){return {id:row.id,ownerId:row.owner_id,projectId:row.project_scope_id,provider:row.provider,operation:row.operation,requestHash:row.request_hash,sourceAssetId:row.source_asset_id,targetLanguage:row.target_language,sourceLanguage:row.source_language,sourceAudioSeconds:row.source_audio_seconds,quoteId:row.quote_id,reservationId:row.reservation_id,rateCardVersion:row.rate_card_version,providerCostCeilingUsd:row.provider_cost_ceiling_usd===null?null:Number(row.provider_cost_ceiling_usd),commercialPolicySnapshot:parse(row.commercial_policy_snapshot_json,null),state:row.state,providerProjectId:row.provider_project_id,providerLanguageId:row.provider_language_id,outputAssetId:row.output_asset_id,errorCode:row.error_code,createdAt:row.created_at,updatedAt:row.updated_at};}
 
  const localization=Object.freeze({
   getProject({ownerId,projectId}={}){return db.prepare("SELECT id,owner_id FROM projects WHERE id=? AND owner_id=? AND archived_at IS NULL").get(projectId,ownerId)||null;},
