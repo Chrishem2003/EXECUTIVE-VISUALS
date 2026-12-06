@@ -77,7 +77,7 @@ begin
        or existing.provider<>p_provider or existing.operation<>p_operation
        or existing.request_hash<>p_request_hash or existing.quote_id<>p_quote_id
        or existing.reserved_credits<>p_reserved_credits
-       or existing.provider_cost_ceiling_usd<>p_provider_cost_ceiling_usd then
+       or existing.provider_cost_ceiling_usd<>p_provider_cost_ceiling_usd or existing.evidence<>p_evidence then
       raise exception 'BILLING_AUDIO_CREDIT_IDEMPOTENCY_CONFLICT';
     end if;
     select coalesce(sum(l.amount),0) into current_balance
@@ -150,6 +150,7 @@ begin
   select * into reservation from executive_visuals.billing_audio_credit_reservations r
   where r.id=p_reservation_id for update;
 
+  if p_actual_cost_usd>reservation.provider_cost_ceiling_usd then raise exception 'BILLING_AUDIO_PROVIDER_COST_EXCEEDS_RESERVED_CEILING'; end if;
   next_state:=case when p_actual_credits=0 and p_actual_cost_usd=0 and p_evidence->>'evidenceType'='verified_no_charge_cancellation' then 'released' else 'settled' end;
   if reservation.state in ('settled','released') then
     if reservation.actual_credits<>p_actual_credits or reservation.actual_cost_usd<>p_actual_cost_usd
