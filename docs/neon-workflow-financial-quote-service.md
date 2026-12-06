@@ -18,6 +18,12 @@ There are three supported server-side composition paths:
 
 The Neon approval lookup used by both estimator paths is provided by migration `0020_workflow_budget_approval_resolution.sql`, which exposes a narrow read-only SECURITY DEFINER function to the API role. It returns only an exact, unconsumed, unexpired approval whose amount and provider policy cover the current request. The worker role cannot execute it, and the API cannot read the underlying approval table. The final atomic admission transaction revalidates and consumes the approval under lock. Batch 247 continues to supply the separate project write/read/approval authorization callbacks and audit callback.
 
+## Actual provider-cost settlement
+
+Batch 252 also supports `runtimeOptions.workflowProviderEvidenceResolver` together with the same `quoteCustomerCredits` policy. The runtime composes a lease-fenced settlement resolver that requires one independently verified actual-cost or verified no-charge receipt per admitted provider reservation. It checks the exact immutable quote scope, prevents duplicate evidence, rejects actual costs above each reservation, and computes actual customer credits with the shared policy. See [the provider-cost settlement contract](./neon-workflow-provider-cost-settlement.md).
+
+A missing receipt is never treated as a zero-cost result. If provider evidence cannot be verified, the worker leaves financial settlement pending for recovery/reconciliation rather than releasing the reservation.
+
 ## Guarantees
 
 - The immutable workflow snapshot hash is revalidated before any quote adapter runs.

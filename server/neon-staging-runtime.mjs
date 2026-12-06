@@ -13,6 +13,7 @@ import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution
 import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financial-quote-service.mjs";
 import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
+import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
@@ -49,6 +50,7 @@ export async function createNeonStagingRuntime({
   workflowAuthorizeProjectApproval = null,
   workflowAudit = null,
   workflowSettlementResolver = null,
+  workflowProviderEvidenceResolver = null,
   workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
@@ -74,6 +76,9 @@ export async function createNeonStagingRuntime({
   if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
   if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
   if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
+  if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
+  if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
+  if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
 
   const pool = suppliedPool || await createNeonPostgresPool({
     connectionString: env.NEON_DATABASE_URL,
@@ -107,6 +112,12 @@ export async function createNeonStagingRuntime({
           resolveApprovedBudget:workflowExecutions.resolveApprovedBudget,
           creditsForUsd:({currency,amountMicros})=>quoteCustomerCredits({currency,amountMicros}),
           quoteTtlMinutes:workflowQuoteTtlMinutes
+        })
+      : null);
+    const resolvedWorkflowSettlementResolver = workflowSettlementResolver || (workflowProviderEvidenceResolver
+      ? createNeonWorkflowProviderCostSettlementResolver({
+          resolveProviderEvidence:workflowProviderEvidenceResolver,
+          creditsForUsd:({ownerId,projectId,currency,amountMicros})=>quoteCustomerCredits({ownerId,projectId,currency,amountMicros})
         })
       : null);
     const workflowExecutionApplication = typeof resolvedWorkflowQuoteService === "function" && typeof workflowAuthorizeProjectWrite === "function"
@@ -155,7 +166,7 @@ export async function createNeonStagingRuntime({
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
         env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, batch178Repositories, workflowAssets, workflowQuoteService:resolvedWorkflowQuoteService, workflowProviderCostEstimator, workflowAuthorizeProjectWrite, workflowSettlementResolver, workflowExecutionApplication
+        videoApprovals, batch178Repositories, workflowAssets, workflowQuoteService:resolvedWorkflowQuoteService, workflowProviderCostEstimator, workflowAuthorizeProjectWrite, workflowSettlementResolver:resolvedWorkflowSettlementResolver, workflowExecutionApplication
       });
     }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
@@ -164,7 +175,7 @@ export async function createNeonStagingRuntime({
     const workflowWorker = workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({ workerId, queue, repository: workflowExecutions,
           authorizeJob: workerAuthorizeJob, executeNode: resolvedWorkflowNodeExecutor,
-          resolveFinancialSettlement: workflowSettlementResolver,
+          resolveFinancialSettlement: resolvedWorkflowSettlementResolver,
           leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
           heartbeatIntervalMs: workflowWorkerProcessOptions.heartbeatIntervalMs || 15000 })
       : null;
@@ -193,7 +204,7 @@ export async function createNeonStagingRuntime({
             ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
             "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED",
             ...(workflowExecutionApplication ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
-            ...(typeof workflowSettlementResolver === "function" ? [] : [
+            ...(typeof resolvedWorkflowSettlementResolver === "function" ? [] : [
               "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
               "WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED",
               "WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"
@@ -255,7 +266,8 @@ export async function createNeonStagingRuntime({
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
       workflowExecutionApplication,
-      workflowSettlementResolver,
+      workflowSettlementResolver:resolvedWorkflowSettlementResolver,
+      workflowProviderEvidenceResolver,
       workflowWorker,
       videoApprovals,
       batch178Repositories,
