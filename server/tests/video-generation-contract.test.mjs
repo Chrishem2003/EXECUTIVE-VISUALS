@@ -305,3 +305,21 @@ test("normalizes Seedance 2.5 Flash with its smaller multimodal reference limits
   referenceAudioAssetIds:Array.from({length:6},(_,i)=>"audio-"+i)
  }),VideoGenerationValidationError);
 });
+
+test("normalizes full and Flash Seedance video-to-video reference limits with source-slot accounting",()=>{
+ for(const [model,maxImages,maxVideos,maxAudio] of [["seedance2_5",30,9,10],["seedance2_5_flash",10,4,5]]){
+  const request=normalizeVideoGenerationRequest({
+   provider:"runway",model,operation:"video-to-video",sourceVideoAssetId:"source-"+model,
+   referenceImageAssetIds:Array.from({length:maxImages},(_,i)=>"image-"+i),
+   referenceVideoAssetIds:Array.from({length:maxVideos},(_,i)=>"video-"+i),
+   referenceAudioAssetIds:Array.from({length:maxAudio},(_,i)=>"audio-"+i)
+  });
+  assert.equal(request.referenceAssetIds.length,maxImages);
+  assert.equal(request.referenceVideoAssetIds.length,maxVideos);
+  assert.equal(request.referenceAudioAssetIds.length,maxAudio);
+  assert.throws(()=>normalizeVideoGenerationRequest({
+   provider:"runway",model,operation:"video-to-video",sourceVideoAssetId:"source",
+   referenceVideoAssetIds:Array.from({length:maxVideos+1},(_,i)=>"overflow-"+i)
+  }),VideoGenerationValidationError);
+ }
+});
