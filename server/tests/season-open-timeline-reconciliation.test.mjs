@@ -211,3 +211,24 @@ test("marks source revision stale when root and stack tokens conflict",()=>{
   assert.equal(report.hasChanges,true);
   assert.ok(report.warnings.some(item=>item.includes("revision metadata conflicts")));
 });
+
+
+test("disabled clips retain their timeline duration and sequence position during reconciliation",()=>{
+  const {assembly,otio}=fixture(),track=picture(otio);
+  const disabledId=track.children[0].metadata.executive_visuals.shotId;
+  track.children[0].enabled=false;
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.equal(report.valid,true);
+  assert.deepEqual(report.disabledShotIds,[disabledId]);
+  assert.ok(report.missingShotIds.includes(disabledId));
+  assert.equal(report.reorderedShots.length,0);
+  assert.equal(report.durationChanges.length,0);
+  assert.ok(report.warnings.some(item=>item.includes("1 shot(s) are disabled")));
+});
+
+test("disabled clips cannot bypass rational timing validation",()=>{
+  const {assembly,otio}=fixture(),clip=picture(otio).children[0];
+  clip.enabled=false;
+  clip.source_range.duration.rate=0;
+  assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/positive rational duration/);
+});
