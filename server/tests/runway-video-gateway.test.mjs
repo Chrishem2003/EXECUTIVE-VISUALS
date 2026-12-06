@@ -525,3 +525,25 @@ test("Seedance 2.5 Flash image-to-video supports keyframes and bounded reference
   durationSeconds:8,aspectRatio:"16:9",resolution:"4k"
  }),error=>error.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
 });
+
+
+test("Runway accepts the RUNWAY_API_KEY alias used by provider readiness",async()=>{
+ const previous={enabled:process.env.VIDEO_GATEWAY_ENABLED,remote:process.env.VIDEO_GATEWAY_ALLOW_REMOTE,key:process.env.RUNWAY_API_KEY,legacy:process.env.RUNWAYML_API_SECRET};
+ process.env.VIDEO_GATEWAY_ENABLED="true";
+ process.env.VIDEO_GATEWAY_ALLOW_REMOTE="true";
+ process.env.RUNWAY_API_KEY="test-api-key";
+ delete process.env.RUNWAYML_API_SECRET;
+ const calls=[];
+ const fetchImpl=async(url,options={})=>{
+  calls.push({url:String(url),authorization:options.headers?.Authorization});
+  return new Response(JSON.stringify({id:"123e4567-e89b-42d3-a456-426614174001"}),{status:200});
+ };
+ try{
+  const task=await submitRunwayVideoTask({model:"seedance2_5_flash",prompt:"A quiet sunrise",durationSeconds:5,fetchImpl});
+  assert.equal(task.taskId,"123e4567-e89b-42d3-a456-426614174001");
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].authorization,"Bearer test-api-key");
+ }finally{
+  for(const [key,value] of Object.entries({VIDEO_GATEWAY_ENABLED:previous.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:previous.remote,RUNWAY_API_KEY:previous.key,RUNWAYML_API_SECRET:previous.legacy}))if(value===undefined)delete process.env[key];else process.env[key]=value;
+ }
+});
