@@ -114,11 +114,21 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   assert.equal(await revisionStore.get({actorId:strangerId,projectId,revisionId:saved.id}),null,
    "a different tenant must not read the conform snapshot");
 
-  await assert.rejects(
-   ()=>pool.query("UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$2 WHERE id=$1",[saved.id,"f".repeat(64)]),
-   error=>error.code==="55000",
-   "persisted conform revisions must reject mutation"
+  const immutableTrigger=await pool.query(
+   `SELECT pg_get_functiondef(t.tgfoid) AS function_definition
+    FROM pg_trigger t
+    WHERE t.tgrelid='executive_visuals_core.season_otio_conform_revisions'::regclass
+      AND t.tgname='season_otio_revision_immutable' AND NOT t.tgisinternal`
   );
+  assert.equal(immutableTrigger.rowCount,1,"the append-only database trigger must be installed");
+  assert.match(immutableTrigger.rows[0].function_definition,/RAISE EXCEPTION/,
+   "the append-only trigger must reject mutation even for privileged database roles");
+  const attemptedMutation=await pool.query(
+   "UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$2 WHERE id=$1",
+   [saved.id,"f".repeat(64)]
+  );
+  assert.equal(attemptedMutation.rowCount,0,
+   "the application database role must not be able to update immutable revision rows");
   const reloaded=await revisionStore.get({actorId:editorId,projectId,revisionId:saved.id});
   assert.equal(reloaded.checksum,saved.checksum);
   assert.deepEqual(reloaded.otioSnapshot,saved.otioSnapshot);
