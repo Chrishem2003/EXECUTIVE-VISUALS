@@ -150,6 +150,7 @@ export function createSupabaseNeonWorkflowApi({
    if(err instanceof SupabaseWorkflowAccessError)return error(404,err.code,err.message);
    if(err instanceof SupabaseWorkflowRevisionConflictError)return error(409,err.code,err.message,{expectedRevision:err.expectedRevision,currentRevision:err.currentRevision});
    if(err instanceof TypeError)return error(400,"WORKFLOW_INPUT_INVALID",err.message);
+   if(err?.code==="SUPABASE_WORKFLOW_DATABASE_ERROR"&&[401,403,404].includes(err.status))return error(err.status===401?401:404,"WORKFLOW_NOT_FOUND","Workflow not found.");
    return error(503,"WORKFLOW_API_UNAVAILABLE","The Supabase workflow or Neon execution service could not confirm this operation.");
   }
  }
