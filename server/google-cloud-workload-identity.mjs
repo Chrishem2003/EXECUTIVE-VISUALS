@@ -7,7 +7,7 @@ const validEmail=value=>typeof value==="string"&&/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.
 
 function parsePrefix(raw){
  let match;try{match=/^gs:\/\/([a-z0-9][a-z0-9._-]{1,220})\/([a-z0-9/_-]{1,500})$/i.exec(String(raw||""));}catch{}
- if(!match||!match[2].endsWith("/")||match[2].split("/").some(part=>!part||part==="."||part===".."))throw fail("Google Veo requires a private GCS output prefix ending in a slash.","GOOGLE_CLOUD_GCS_PREFIX_INVALID");
+ if(!match||!match[2].endsWith("/")||match[2].split("/").slice(0,-1).some(part=>!part||part==="."||part===".."))throw fail("Google Veo requires a private GCS output prefix ending in a slash.","GOOGLE_CLOUD_GCS_PREFIX_INVALID");
  return Object.freeze({bucket:match[1],prefix:match[2]});
 }
 
