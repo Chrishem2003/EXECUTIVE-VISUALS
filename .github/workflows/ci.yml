@@ -46,6 +46,8 @@ jobs:
         run: npm run verify:workflow-provider-cost
       - name: Verify private Neon workflow asset ingestion and authorization
         run: npm run verify:workflow-assets
+      - name: Verify browser Neon workflow asset upload lifecycle
+        run: npm run verify:neon-workflow-asset-client
       - name: Verify isolated Neon storage round-trip acceptance contract
         run: npm run test:neon-storage-roundtrip
       - name: Verify campaign format compiler
