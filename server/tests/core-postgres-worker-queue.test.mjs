@@ -49,7 +49,7 @@ test("worker queue fences renew, assert, cancellation and settlement by lease to
  await assert.rejects(queue.settle("job-1","worker-a",TOKEN,{status:"queued"}),/Unsupported/);
 });
 test("worker queue releases a fenced lease into the approval-review state",async()=>{
- const {pool,calls}=poolWith(async(sql)=>({rows:[{paused:true}]}));
+ const {pool,calls}=poolWith(async(sql)=>({rows:[{status:"reviewing"}]}));
  const queue=createCorePostgresWorkerQueue({pool});
  assert.equal(await queue.pauseForApproval("job-1","worker-a",TOKEN,{details:{runId:"run-1",nodeId:"approval"}}),"reviewing");
  assert.ok(calls.some(x=>x.sql.includes("pause_job_for_approval_v1")));
