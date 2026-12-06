@@ -232,3 +232,26 @@ test("disabled clips cannot bypass rational timing validation",()=>{
   clip.source_range.duration.rate=0;
   assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/positive rational duration/);
 });
+
+
+test("disabled foreign shot identities are reported as unknown and cannot disappear from review",()=>{
+  const {assembly,otio}=fixture(),clip=picture(otio).children[0];
+  clip.enabled=false;
+  clip.metadata.executive_visuals.shotId="foreign-disabled-shot";
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.deepEqual(report.disabledShotIds,["foreign-disabled-shot"]);
+  assert.deepEqual(report.unknownClipIds,["foreign-disabled-shot"]);
+  assert.equal(report.matchedShotCount,assembly.summary.totalShots-1);
+  assert.ok(report.warnings.some(item=>item.includes("not in the selected season")));
+});
+
+test("duplicate shot identities are detected across disabled and enabled clips",()=>{
+  const {assembly,otio}=fixture(),track=picture(otio);
+  const duplicateId=track.children[0].metadata.executive_visuals.shotId;
+  track.children[0].enabled=false;
+  track.children[1].metadata.executive_visuals.shotId=duplicateId;
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.equal(report.valid,false);
+  assert.deepEqual(report.duplicateShotIds,[duplicateId]);
+  assert.ok(report.issues[0].includes("duplicate shot IDs"));
+});
