@@ -7,7 +7,7 @@ function fakeQueue(overrides={}){
  const calls=[];
  return {calls,async claim(worker,options){calls.push(["claim",worker,options]);return job;},
   async renew(){calls.push(["renew"]);return true;},async assertLease(){calls.push(["assert"]);return true;},
-  async cancellationRequested(){return false;},async pauseForApproval(...args){calls.push(["pause",...args]);return true;},
+  async cancellationRequested(){return false;},async pauseForApproval(...args){calls.push(["pause",...args]);return "reviewing";},
   async settle(...args){calls.push(["settle",...args]);return true;},
   async recoverExpired(){return 0;},...overrides};
 }
