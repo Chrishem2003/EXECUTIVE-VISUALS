@@ -231,8 +231,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
           `UPDATE executive_visuals_core.workflow_runs SET status=$2,error_json=$3,updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),completed_at=CASE WHEN $4 THEN to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END WHERE id=$1 RETURNING id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id,error_json,created_at,updated_at,completed_at`,
           [id,nextStatus,error===null?null:json(error,"run.error"),terminal]
         );
-        const jobStatus=({queued:"queued",running:"running",awaiting_approval:"reviewing",completed:"succeeded",partial:"partial",failed:"failed",blocked:"blocked",cancelled:"cancelled"})[nextStatus];
-        if(jobStatus)await client.query(`UPDATE executive_visuals_core.jobs SET status=$2,updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),completed_at=CASE WHEN $3 THEN to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END WHERE id=$1`,[current.job_id,jobStatus,terminal]);
+        // Job ownership, lease and terminal state are exclusively managed by the fenced worker queue.
         return mapRun(result.rows[0]);
       });
     },
