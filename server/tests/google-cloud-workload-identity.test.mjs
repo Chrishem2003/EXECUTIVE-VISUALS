@@ -76,7 +76,8 @@ test("refuses GCS objects outside the configured private output prefix before si
   "gs://private-veo-bucket/executive-visuals/veo/../private.mp4",
   "https://storage.googleapis.com/private-veo-bucket/executive-visuals/veo/out.mp4"
  ]){
-  await assert.rejects(()=>identity.resolveGcsOutputUrl({uri,projectId:"p",location:"us-central1",model:"veo-3.1-generate-001"}),{code:"GOOGLE_CLOUD_GCS_OBJECT_OUT_OF_SCOPE"});
+  const expected=uri.startsWith("gs://")?"GOOGLE_CLOUD_GCS_OBJECT_OUT_OF_SCOPE":"GOOGLE_CLOUD_GCS_OBJECT_INVALID";
+  await assert.rejects(()=>identity.resolveGcsOutputUrl({uri,projectId:"p",location:"us-central1",model:"veo-3.1-generate-001"}),{code:expected});
  }
  assert.equal(calls,0);
 });
