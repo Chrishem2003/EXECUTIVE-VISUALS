@@ -580,3 +580,50 @@ test("Aleph 2.0 editing requires source rights and rejects unsupported clip leng
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,operation:"generate",rightsConfirmed:true}},requestId:"aleph2-no-generate",values:{prompt:"A cinematic product reveal"}}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,durationSeconds:31,rightsConfirmed:true}},requestId:"aleph2-too-long"}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
 });
+
+
+test("builds a direct Seedance 2.5 Flash text-to-video request at the selected 480p tier with native audio",()=>{
+ const request=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{provider:"runway",model:"seedance2_5_flash",operation:"generate",durationSeconds:8,aspectRatio:"16:9",resolution:"480p",audio:true}},
+  projectId:"project-1",requestId:"runway-seedance-flash-text",values:{prompt:"A cinematic product launch"}
+ });
+ assert.equal(request.provider,"runway");
+ assert.equal(request.model,"seedance2_5_flash");
+ assert.equal(request.operation,"text-to-video");
+ assert.equal(request.input.resolution,"480p");
+ assert.equal(request.input.audio,true);
+ assert.equal(request.input.durationSeconds,8);
+});
+
+test("maps Seedance 2.5 Flash video edit and extend modes to 720p source-preserving requests",()=>{
+ const edit=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",mode:"edit",duration:"auto",durationSeconds:5,resolution:"provider_default",sourceVideoAssetId:"private-flash-source",rightsConfirmed:true}},
+  projectId:"project-1",requestId:"runway-seedance-flash-edit",values:{prompt:"Change the jacket to red"}
+ });
+ assert.equal(edit.operation,"video-to-video");
+ assert.equal(edit.input.mode,"edit");
+ assert.equal(edit.input.duration,"auto");
+ assert.equal(edit.input.durationSeconds,30);
+ assert.equal(edit.input.resolution,"720p");
+ const extend=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",mode:"extend",duration:"auto",durationSeconds:5,resolution:"provider_default",sourceVideoAssetId:"private-flash-source",rightsConfirmed:true}},
+  projectId:"project-1",requestId:"runway-seedance-flash-extend",values:{prompt:"Continue the same scene"}
+ });
+ assert.equal(extend.input.mode,"extend");
+ assert.equal(extend.input.duration,"auto");
+ assert.equal(extend.input.durationSeconds,30);
+ assert.equal(extend.input.resolution,"720p");
+});
+
+test("rejects Flash draft, 1080p and 4K from the workflow contract",()=>{
+ for(const config of [
+  {draft:true,resolution:"480p"},
+  {resolution:"1080p"},
+  {resolution:"4k"}
+ ]){
+  assert.throws(()=>createVideoWorkflowCloudRequest({
+   node:{kind:"video.generate",config:{provider:"runway",model:"seedance2_5_flash",durationSeconds:8,aspectRatio:"16:9",...config}},
+   projectId:"project-1",requestId:"runway-seedance-flash-invalid-"+String(config.resolution||"draft"),values:{prompt:"A cinematic scene"}
+  }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED"||error.code==="VIDEO_WORKFLOW_CLOUD_INVALID_REQUEST");
+ }
+});
