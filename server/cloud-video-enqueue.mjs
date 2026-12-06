@@ -337,6 +337,11 @@ export function createCloudVideoEnqueue({
         : undefined;
       const directUsesSourceDuration = runwayDirectVideoEditEnabled &&
         (model === "kling_4" || ["seedance2_5", "seedance2_5_flash"].includes(model) && input.mode === "edit");
+      const directSeedanceOutputDuration = runwayDirectVideoEditEnabled && ["seedance2_5", "seedance2_5_flash"].includes(model)
+        ? input.mode === "edit" ? sourceDurationSeconds
+          : input.mode === "extend" ? input.duration === "auto" ? 30 : input.duration
+          : input.durationSeconds
+        : undefined;
       const pricingInput = {
         ...input,
         ...(["seedance2_5", "seedance2_5_flash"].includes(model) ? {
@@ -347,6 +352,7 @@ export function createCloudVideoEnqueue({
         } : {}),
         ...(verifiedReferenceVideoMetadata ? { referenceVideoSeconds: verifiedReferenceVideoMetadata.totalBillableDurationSeconds } : {}),
         ...(verifiedSourceMetadata ? {
+        ...(directSeedanceOutputDuration !== undefined ? { durationSeconds: directSeedanceOutputDuration } : {}),
         ...(directUsesSourceDuration || runwayEditEnabled || runwayUpscaleEnabled || runwayHdrEnabled || runwayRouterVideoEditEnabled
           ? { durationSeconds: sourceDurationSeconds } : {}),
         ...(["seedance2_5", "seedance2_5_flash"].includes(model) ? { inputVideoSeconds: sourceDurationSeconds } : {}),
@@ -431,6 +437,7 @@ export function createCloudVideoEnqueue({
             if (flash && input.draft === true) throw new Error("Seedance 2.5 Flash does not support draft mode.");
             if (flash && input.resolution !== undefined && !["provider_default", "720p"].includes(input.resolution)) throw new Error("Seedance 2.5 Flash video-to-video renders at 720p.");
             if (flash && (input.referenceVideoAssetIds?.length || input.referenceImageAssetIds?.length || input.referenceAudioAssetIds?.length)) throw new Error("Seedance 2.5 Flash video-to-video extra reference collections are not enabled in this worker.");
+            if (flash && input.mode === "extend" && input.duration === undefined) throw new Error("Seedance 2.5 Flash extend mode requires an explicit duration or duration='auto'.");
             if (input.mode === "edit" && input.duration !== "auto") throw new Error("Seedance edit mode requires duration='auto'.");
             if (input.mode === "extend" && input.duration !== "auto" && (!Number.isInteger(input.duration) || input.duration < 4 || input.duration > 30)) throw new Error("Seedance extend duration must be auto or 4–30 seconds.");
             if (input.mode === "reference") buildRunwayVideoPayload({
