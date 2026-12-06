@@ -62,7 +62,7 @@ export function createCorePostgresWorkerProcess({
    const payload=output&&typeof output==="object"&&Object.hasOwn(output,"output")?output.output:output??{};
    if(status==="awaiting_approval"){
     const paused=await queue.pauseForApproval(job.id,worker,job.leaseToken,{details:payload});
-    return {claimed:true,jobId:job.id,status:paused?"awaiting_approval":"lease_lost",recovered};
+    return {claimed:true,jobId:job.id,status:paused==="reviewing"?"awaiting_approval":paused==="cancelled"?"cancelled":"lease_lost",recovered};
    }
    const settled=await queue.settle(job.id,worker,job.leaseToken,{status,output:payload});
    return {claimed:true,jobId:job.id,status:settled?status:"lease_lost",recovered};
