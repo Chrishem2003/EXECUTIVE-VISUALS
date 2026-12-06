@@ -89,6 +89,19 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
       error => error instanceof CorePostgresPermissionError
     );
     assert.equal(await repository.removeProjectMember("rls-owner-a", "rls-project-a", "rls-new-member"), true);
+    const membershipAudit = await withCorePostgresActorTransaction(pool, "rls-owner-a", client =>
+      client.query(
+        `SELECT event_type, subject_id, details_json
+         FROM executive_visuals_core.audit_events
+         WHERE project_id = $1 AND subject_id = $2
+         ORDER BY id ASC`,
+        ["rls-project-a", "rls-new-member"]
+      )
+    );
+    assert.deepEqual(membershipAudit.rows.map(row => row.event_type), [
+      "project.member.added", "project.member.role_changed", "project.member.removed"
+    ]);
+    assert.equal(JSON.parse(membershipAudit.rows[0].details_json).role, "viewer");
     assert.equal(await repository.getProject("rls-new-member", "rls-project-a"), null);
     assert.equal(await repository.removeProjectMember("rls-owner-a", "rls-project-a", "rls-new-member"), false);
 
