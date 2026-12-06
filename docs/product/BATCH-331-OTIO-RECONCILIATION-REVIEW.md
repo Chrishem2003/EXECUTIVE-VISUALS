@@ -10,7 +10,7 @@ The review is read-only. It does not alter the series plan, shot durations, epis
 
 - Confirms the OTIO Timeline.1 root and exactly one identifiable picture track.
 - Rejects a project, series or season identity mismatch when identity metadata is present.
-- Uses stable Executive Visuals shot IDs and episode IDs retained in clip metadata.
+- Uses stable Executive Visuals shot IDs and episode IDs retained in clip metadata; a visible `[EVSHOT:…]` clip-name token recovers identity when an editor strips custom metadata.
 - Compares imported clip durations at the season master frame rate.
 - Reports reordered shots, trims, missing shots, unknown additions, duplicate IDs, disabled shots, explicit gaps and clips whose metadata was stripped.
 - Uses stack-level identity metadata when an editor removes the timeline-root metadata.
@@ -31,4 +31,4 @@ The report is evidence for an editor to inspect. It never applies a changed cut 
 
 ## Verification
 
-Eleven focused tests cover unchanged round-trip, trims/reorders, removed/unknown/unmapped clips, foreign project/season rejection, duplicate IDs, malformed timing, Clip.2 compatibility, stack identity fallback, explicit gaps, transition handling and non-execution safety flags. The suite is wired into `npm run verify:series`.
+Twelve focused tests cover unchanged round-trip, trims/reorders, removed/unknown/unmapped clips, foreign project/season rejection, duplicate IDs, malformed timing, Clip.2 compatibility, stack identity fallback, explicit gaps, transition handling and non-execution safety flags. The suite is wired into `npm run verify:series`.
