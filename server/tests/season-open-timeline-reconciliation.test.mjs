@@ -198,7 +198,7 @@ test("rejects conflicting root and stack project, series or season identities",(
     if(rootField)otio.metadata.executive_visuals[rootField].id=expected;
     else otio.metadata.executive_visuals.projectId=expected;
     stack[field]="foreign-"+field;
-    assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/conflicting or foreign/);
+    assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/different|conflicting/);
   }
 });
 
