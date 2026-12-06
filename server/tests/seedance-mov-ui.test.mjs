@@ -22,7 +22,8 @@ test("governed video submission and cost preflight carry the selected output con
 });
 
 test("provider adapter forwards MOV only for verified Seedance profiles and blocks incompatible models",()=>{
- assert.match(adapter,/input\.outputFormat==="mov"&&!\["seedance2_5","seedance2_5_flash"\]\.includes\(selectedModel\)/);
+ assert.match(adapter,/const isSeedanceOutput = \["seedance2_5","seedance2_5_flash"\]\.includes\(selectedModel\)/);
+ assert.match(adapter,/input\.outputFormat === "mov" && !isSeedanceOutput/);
  assert.match(adapter,/outputFormat: input\.outputFormat \|\| "mp4"/);
  assert.match(gateway,/outputFormat==="mov"&&!\["seedance2_5","seedance2_5_flash"\]\.includes\(id\)/);
 });
