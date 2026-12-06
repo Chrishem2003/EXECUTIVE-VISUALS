@@ -139,6 +139,13 @@ export function normalizeVideoGenerationRequest(input) {
   if (request.sourceVideoAssetId && request.referenceVideoAssetIds.includes(request.sourceVideoAssetId)) {
     throw new VideoGenerationValidationError("The source video cannot also be supplied as a reference video");
   }
+  const selectedPrivateAssetIds = [
+    request.sourceVideoAssetId, request.startFrameAssetId, request.endFrameAssetId,
+    ...request.referenceAssetIds, ...request.referenceVideoAssetIds, ...request.referenceAudioAssetIds
+  ].filter(Boolean);
+  if (new Set(selectedPrivateAssetIds).size !== selectedPrivateAssetIds.length) {
+    throw new VideoGenerationValidationError("A private asset cannot be reused across source, frame, image, video or audio roles");
+  }
   if (input.keyframeAssetIds != null) request.keyframeAssetIds = assetIds(input.keyframeAssetIds, "keyframeAssetIds", 5);
   if (input.keyframes != null) {
     if (!Array.isArray(input.keyframes) || input.keyframes.length > 5) {
