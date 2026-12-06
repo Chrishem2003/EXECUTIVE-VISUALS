@@ -2901,6 +2901,29 @@ document.addEventListener("submit",async event=>{
   finally{state.corePostgresPilotBusy=false;render();}
   return;
  }
+ if(form.id==="core-postgres-member-add"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,data=new FormData(form),memberId=String(data.get("memberId")||"").trim(),role=String(data.get("role")||"viewer");
+  if(!projectId)return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Adding existing account to the staging project…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({memberId,role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership added. The database enforces owner-only membership changes.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be added.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.matches("[data-core-postgres-member-update]")){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,memberId=form.dataset.memberId||"",role=String(new FormData(form).get("role")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Updating project member role…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project role updated.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project role could not be updated.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
  if(form.id==="core-postgres-workspace-save"){
   event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
   const projectId=state.corePostgresPilotSelectedId;
@@ -2926,6 +2949,17 @@ document.addEventListener("change",event=>{
  void Promise.all([loadCorePostgresPilotWorkspace(target.value),loadCorePostgresPilotMembers(target.value)]).then(()=>{state.corePostgresPilotMessage="Saved workspace revision and team access loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace or team access could not be loaded.";render();});
 });
 document.addEventListener("click",event=>{
+ const remove=(event.target as HTMLElement).closest<HTMLElement>("[data-core-postgres-member-remove]");
+ if(remove){
+  const projectId=state.corePostgresPilotSelectedId,memberId=remove.dataset.corePostgresMemberRemove||"";
+  if(!projectId||!memberId||state.corePostgresPilotBusy)return;
+  if(!confirm("Remove this existing account from the isolated staging project? Its user account and other projects will not be affected."))return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Removing project membership…";render();
+  void apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"DELETE"}).then(async()=>{
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership removed. The account itself was not deleted.";
+  }).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be removed.";}).finally(()=>{state.corePostgresPilotBusy=false;render();});
+  return;
+ }
  if(!(event.target as HTMLElement).closest("[data-core-postgres-pilot-reload]"))return;
  const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
  state.corePostgresPilotMessage="Reloading the latest committed revision…";render();
