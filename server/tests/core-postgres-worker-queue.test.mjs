@@ -48,6 +48,12 @@ test("worker queue fences renew, assert, cancellation and settlement by lease to
  assert.equal(settlement.values[3],"succeeded");assert.equal(settlement.values[4],'{"assetId":"asset-1"}');
  await assert.rejects(queue.settle("job-1","worker-a",TOKEN,{status:"queued"}),/Unsupported/);
 });
+test("worker queue releases a fenced lease into the approval-review state",async()=>{
+ const {pool,calls}=poolWith(async(sql)=>({rows:[{paused:true}]}));
+ const queue=createCorePostgresWorkerQueue({pool});
+ assert.equal(await queue.pauseForApproval("job-1","worker-a",TOKEN,{details:{runId:"run-1",nodeId:"approval"}}),true);
+ assert.ok(calls.some(x=>x.sql.includes("pause_job_for_approval_v1")));
+});
 test("worker queue exposes bounded expired-lease recovery and actor-scoped cancellation",async()=>{
  const {pool,calls}=poolWith(async(sql)=>sql.includes("recover_expired_jobs")?{rows:[{recovered:3}]}:{rows:[{status:"running"}]});
  const queue=createCorePostgresWorkerQueue({pool});
