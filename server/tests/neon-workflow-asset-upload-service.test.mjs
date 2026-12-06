@@ -65,9 +65,6 @@ test("finalizes only after the repository verifies stored bytes and registers te
 
 test("does not register or retain an uploaded object with mismatched bytes",async()=>{
  const f=fixture();
- const broken=createNeonWorkflowAssetUploadService({
-  assets:{...{}},storage:{},authorizeProjectWrite:async()=>true,authorizeProjectRead:async()=>true
- });
  const failing=createNeonWorkflowAssetUploadService({
   assets:{reserveUpload:async()=>{},completeUpload:async()=>{throw new Error("must not register");},cancelUpload:async()=>({cancelled:true,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"})},
   storage:{createSignedUploadUrl:async()=>"https://storage.example/upload",createSignedUrl:async()=>"https://storage.example/download",
