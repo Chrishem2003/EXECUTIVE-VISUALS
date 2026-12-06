@@ -876,12 +876,12 @@ test("Seedance 2.5 Flash image-to-video reference mode enforces 10-image and 5-a
  const client=createCloudVideoEnqueue({...base,env,fetchImpl:async()=>response([resultRow])});
  const directInput={...input,provider:"runway",model:"seedance2_5_flash",operation:"image-to-video",
   prompt:"Animate these visual references",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",
-  referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i),
-  referenceAudioAssetIds:Array.from({length:5},(_,i)=>"audio-"+i),outputFormat:"mp4"};
+  referenceImageAssetIds:Array.from({length:10},(_,i)=>"a0000000-0000-4000-8000-"+String(i+1).padStart(12,"0")),
+  referenceAudioAssetIds:Array.from({length:5},(_,i)=>"b0000000-0000-4000-8000-"+String(i+1).padStart(12,"0")),outputFormat:"mp4"};
  const queued=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",input:directInput,reservedAmount:1.2,currency:"USD",env}));
  assert.equal(queued.status,"queued");
  await assert.rejects(()=>client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
-  input:{...directInput,referenceImageAssetIds:Array.from({length:11},(_,i)=>"image-"+i)},
+  input:{...directInput,referenceImageAssetIds:Array.from({length:11},(_,i)=>"a0000000-0000-4000-8000-"+String(i+1).padStart(12,"0"))},
   reservedAmount:1.2,currency:"USD",env})),error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT"||error.code==="VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
 });
 
