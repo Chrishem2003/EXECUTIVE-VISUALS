@@ -42,7 +42,7 @@ AS $$
   FROM executive_visuals_core.projects AS p
   WHERE p.id = p_project_id
     AND executive_visuals_core.project_access_role(p.id) IS NOT NULL
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION executive_visuals_core.project_can_read(p_project_id TEXT)
 RETURNS BOOLEAN
