@@ -92,12 +92,10 @@ export function reconcileSeasonOpenTimelineIO(
     : null;
   const identityIssues: string[] = [];
   const warnings: string[] = [];
-  const validateIdentity = (values: unknown[], expected: string, label: string, missingMessage: string) => {
+  const validateIdentity = (values: unknown[], expected: string, mismatchMessage: string, missingMessage: string) => {
     const present = values.filter(nonBlank);
     if (!present.length) warnings.push(missingMessage);
-    else if (present.some(value => value !== expected)) {
-      identityIssues.push("The imported timeline has conflicting or foreign " + label + " identity metadata.");
-    }
+    else if (present.some(value => value !== expected)) identityIssues.push(mismatchMessage);
   };
   if (sourceRevisionMatches === false) {
     warnings.push("The series or season plan changed after this OTIO was exported, or its revision metadata conflicts. Review every difference before any future conform.");
@@ -107,19 +105,19 @@ export function reconcileSeasonOpenTimelineIO(
   validateIdentity(
     [rootIdentity?.projectId, stackIdentity?.projectId],
     assembly.projectId,
-    "private project",
+    "The imported timeline belongs to a different private project or has conflicting project identity metadata.",
     "The editor removed project identity metadata; verify that this file belongs to the selected project."
   );
   validateIdentity(
     [importedSeries?.id, stackIdentity?.seriesId],
     assembly.series.id,
-    "series",
+    "The imported timeline belongs to a different series or has conflicting series identity metadata.",
     "Series identity metadata is missing; shot IDs will be used for reconciliation."
   );
   validateIdentity(
     [importedSeason?.id, stackIdentity?.seasonId],
     assembly.season.id,
-    "season",
+    "The imported timeline belongs to a different season or has conflicting season identity metadata.",
     "Season identity metadata is missing; shot IDs will be used for reconciliation."
   );
   if (identityIssues.length) throw new Error(identityIssues.join(" "));
