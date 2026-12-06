@@ -41,7 +41,7 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
   const migrationTables = new Map();
   for (const [file, content] of contents) {
     if (!MIGRATION_PATH.test(file)) continue;
-    const expression = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:"?[a-z_][\w$]*"?)\.)?("?[\\w$]+"?)/gi;
+    const expression = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:"?[a-z_][\w$]*"?)\.)?("?[\w$]+"?)/gi;
     for (const match of content.matchAll(expression)) {
       const table = cleanIdentifier(match[2]);
       const schema = (match[1] || "").replaceAll(".", "").replaceAll('"', "").toLowerCase() || null;
