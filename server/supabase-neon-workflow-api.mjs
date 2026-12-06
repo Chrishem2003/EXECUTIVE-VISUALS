@@ -26,7 +26,7 @@ export function createSupabaseNeonWorkflowApi({
     typeof projectAccess?.authorize!=="function")throw new Error("Supabase/Neon workflow API requires canonical workflow and project authorization repositories.");
  if(typeof idFactory!=="function"||typeof validateGraph!=="function"||typeof planTarget!=="function")throw new TypeError("Workflow API dependencies are invalid.");
 
- async function handle({method,path,user,readJson=async()=>({}),searchParams=null,headers={}}={}){
+ async function handle({method,path,user,readJson=async()=>({}),searchParams=null,headers={},accessToken=null}={}){
   const collection=path==="/api/workflows";
   const runDetail=path.match(/^\/api\/workflow-runs\/([^/]+)(?:\/(approve|cancel))?$/);
   const runStart=path.match(/^\/api\/workflows\/([^/]+)\/run$/);
@@ -34,13 +34,14 @@ export function createSupabaseNeonWorkflowApi({
   const workflowDetail=path.match(/^\/api\/workflows\/([^/]+)$/);
   if(!collection&&!runDetail&&!runStart&&!runList&&!workflowDetail)return null;
   if(!id(user?.id))return error(401,"AUTH_REQUIRED","Sign in to access workflows.");
+  if(typeof accessToken!=="string"||!accessToken.trim())return error(401,"SUPABASE_SESSION_REQUIRED","A verified Supabase user session is required for workflow access.");
   const actorId=user.id;
   try{
    if(collection){
     if(method==="GET"){
      const projectId=searchParams?.get("projectId")||null;
      if(projectId!==null&&!id(projectId))return error(400,"PROJECT_ID_INVALID","Project identifier is invalid.");
-     const workflows=await workflowRepository.list({actorId,projectId,limit:100});
+     const workflows=await workflowRepository.list({actorId,projectId,limit:100,accessToken});
      return response(200,{workflows,backend:"supabase"});
     }
     if(method==="POST"){
@@ -51,7 +52,7 @@ export function createSupabaseNeonWorkflowApi({
      if(!object(body.graph)||!Array.isArray(body.graph.nodes)||!Array.isArray(body.graph.edges))return error(400,"WORKFLOW_INPUT_INVALID","A workflow graph with node and edge arrays is required.");
      const validation=validateGraph(body.graph);
      if(!validation.valid)return response(422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}});
-     const workflow=await workflowRepository.create({actorId,projectId,name:body.name,graph:body.graph});
+     const workflow=await workflowRepository.create({actorId,projectId,name:body.name,graph:body.graph,accessToken});
      return response(201,{workflow,backend:"supabase"});
     }
     return error(405,"METHOD_NOT_ALLOWED","Use GET or POST for workflows.");
@@ -60,7 +61,7 @@ export function createSupabaseNeonWorkflowApi({
     const workflowId=decode(workflowDetail[1],"Workflow ID");
     if(!id(workflowId))return error(400,"WORKFLOW_ID_INVALID","Workflow identifier is invalid.");
     if(method==="GET"){
-     const workflow=await workflowRepository.get({actorId,workflowId});
+     const workflow=await workflowRepository.get({actorId,workflowId,accessToken});
      return workflow?response(200,{workflow,backend:"supabase"}):error(404,"WORKFLOW_NOT_FOUND","Workflow not found.");
     }
     if(method==="PUT"){
@@ -71,7 +72,7 @@ export function createSupabaseNeonWorkflowApi({
       const validation=validateGraph(body.graph);
       if(!validation.valid)return response(422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}});
      }
-     const workflow=await workflowRepository.update({actorId,workflowId,expectedRevision:Number(body.revision),name:body.name,graph:body.graph});
+     const workflow=await workflowRepository.update({actorId,workflowId,expectedRevision:Number(body.revision),name:body.name,graph:body.graph,accessToken});
      return response(200,{workflow,backend:"supabase"});
     }
     return error(405,"METHOD_NOT_ALLOWED","Use GET or PUT for a workflow.");
@@ -94,7 +95,7 @@ export function createSupabaseNeonWorkflowApi({
     for(const nodeId of plan.reusedNodeIds||[]){
      const node=workflow.graph.nodes.find(item=>item.id===nodeId);
      for(const assetId of node?.lockedOutputIds||[]){
-      const asset=await projectAccess.getAsset({actorId,projectId:workflow.projectId,assetId:String(assetId)});
+      const asset=await projectAccess.getAsset({actorId,projectId:workflow.projectId,assetId:String(assetId),accessToken});
       if(!asset)return error(422,"LOCKED_OUTPUT_MISSING","A locked node references an output asset that is not accessible.");
      }
     }
