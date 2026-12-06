@@ -501,6 +501,13 @@ export async function editRunwayVideo({
   prompt,
   keyframes = [],
   outputFormat = "mp4",
+  durationSeconds = 5,
+  duration,
+  mode = "reference",
+  aspectRatio = "16:9",
+  resolution = "provider_default",
+  draft = false,
+  audio,
   fetchImpl = fetch,
   sleepImpl = sleep,
   now = Date.now
@@ -532,7 +539,7 @@ export async function editRunwayVideo({
       }
     }
   }
-  const payload = buildRunwayVideoToVideoPayload({ model, videoUri: resolvedVideoUri, prompt, keyframes: resolvedKeyframes, outputFormat });
+  const payload = buildRunwayVideoToVideoPayload({ model, videoUri: resolvedVideoUri, prompt, keyframes: resolvedKeyframes, outputFormat, durationSeconds, duration, mode, aspectRatio, resolution, draft, audio });
   const headers = { authorization: "Bearer " + key, "content-type": "application/json", "X-Runway-Version": API_VERSION };
   const submitted = await requestJson(API_BASE + "/video_to_video", {
     method: "POST", headers, body: JSON.stringify(payload), timeoutMs: 30000, fetchImpl
