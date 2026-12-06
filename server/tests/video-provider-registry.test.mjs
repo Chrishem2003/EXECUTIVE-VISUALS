@@ -391,3 +391,20 @@ test("Kling 3.0 Standard, Pro and 4K expose only the implemented multi-shot and 
   assert.deepEqual(model.constraints.multiPromptSegmentCharacters,{min:3,max:512});
  }
 });
+
+
+test("Runway registry describes Seedance 2.5 Flash as a gated model with exact price and reference limits",()=>{
+ const model=getVideoProviderModel("runway","seedance2_5_flash");
+ assert.ok(model);
+ assert.equal(model.availability,"disabled");
+ assert.equal(model.capabilities.textToVideo,true);
+ assert.equal(model.capabilities.imageToVideo,true);
+ assert.equal(model.capabilities.videoToVideo,true);
+ assert.equal(model.capabilities.maxReferenceImages,10);
+ assert.equal(model.capabilities.maxReferenceVideos,5);
+ assert.equal(model.capabilities.maxReferenceAudio,5);
+ assert.deepEqual(model.capabilities.resolutions,["480p","720p"]);
+ assert.equal(model.constraints.minimumCredits,52);
+ assert.equal(model.constraints.inputVideoCreditsPerSecondByResolution["720p"],10);
+ assert.equal(model.constraints.outputCreditsPerSecondByResolution["720p"],20);
+});
