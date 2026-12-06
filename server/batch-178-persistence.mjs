@@ -61,7 +61,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
    if(!args.ownerId||!args.projectScopeId||args.provider!=="elevenlabs"||!["speech.generate","sound_effect.generate"].includes(args.operation)||
       !/^[a-f0-9]{64}$/i.test(String(args.requestHash||""))||!args.quoteId||!args.reservationId||!args.rateCardVersion||
       !Number.isFinite(args.providerCostCeilingUsd)||args.providerCostCeilingUsd<=0||
-      !args.commercialPolicySnapshot||args.commercialPolicySnapshot.provider!=="elevenlabs"||args.commercialPolicySnapshot.operation!==args.operation)
+      !args.commercialPolicySnapshot||args.commercialPolicySnapshot.provider!=="elevenlabs"||args.commercialPolicySnapshot.operation!==args.operation||typeof args.commercialPolicySnapshot.model!=="string"||!args.commercialPolicySnapshot.model.trim())
     throw fail("Audio journal requires a scoped operation, quote, reservation, cost ceiling and policy snapshot.","ELEVENLABS_SUBMISSION_JOURNAL_INVALID");
    const id=randomUUID(),createdAt=now().toISOString();
    const result=db.prepare(`INSERT OR IGNORE INTO provider_audio_submissions(
@@ -70,7 +70,7 @@ export function createBatch178Persistence({db,now=()=>new Date()}={}){
      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'submitting',?,?)`).run(id,args.ownerId,args.projectScopeId,args.provider,args.operation,args.requestHash,args.quoteId,args.reservationId,args.rateCardVersion,args.providerCostCeilingUsd,json(args.commercialPolicySnapshot),createdAt,createdAt);
    if(result.changes===1)return Object.freeze({created:true,id,state:"submitting"});
    const existing=db.prepare("SELECT * FROM provider_audio_submissions WHERE owner_id=? AND provider=? AND request_hash=?").get(args.ownerId,args.provider,args.requestHash);
-   if(!existing||existing.project_scope_id!==args.projectScopeId||existing.operation!==args.operation||existing.quote_id!==args.quoteId||existing.reservation_id!==args.reservationId)
+   if(!existing||existing.project_scope_id!==args.projectScopeId||existing.operation!==args.operation||existing.quote_id!==args.quoteId||existing.reservation_id!==args.reservationId||Number(existing.provider_cost_ceiling_usd)!==args.providerCostCeilingUsd||JSON.stringify(parse(existing.commercial_policy_snapshot_json,null))!==JSON.stringify(args.commercialPolicySnapshot))
     throw fail("Audio request idempotency key conflicts with an existing journal record.","ELEVENLABS_SUBMISSION_REPLAY");
    return Object.freeze({created:false,id:existing.id,state:existing.state});
   },
