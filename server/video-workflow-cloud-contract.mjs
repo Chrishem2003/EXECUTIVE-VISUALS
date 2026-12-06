@@ -84,6 +84,8 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  }
  const aspectRatio=String(config.aspectRatio||"16:9");
  const requestedResolution=String(config.resolution||"provider_default");
+ if(model==="seedance2_5_flash"&&!["provider_default","480p","720p"].includes(requestedResolution))throw fail("Seedance 2.5 Flash supports only 480p and 720p output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(model==="seedance2_5_flash"&&operation==="video-to-video"&&mode!=="reference"&&!["provider_default","720p"].includes(requestedResolution))throw fail("Seedance 2.5 Flash extend/edit output is fixed at 720p.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const draft=config.draft===true;
  const draftTargetResolution=draft?String(config.draftTargetResolution||(requestedResolution==="provider_default"?"1080p":requestedResolution)):"";
  if(draft&&draftTargetResolution!=="1080p")throw fail("Seedance draft enhancement is fixed at 1080p; 4K requires a separate full generation.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
