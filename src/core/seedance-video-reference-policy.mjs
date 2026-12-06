@@ -35,13 +35,16 @@ export function normalizeSeedanceVideoReferenceSelection({
   if (operation === "video-to-video" && startFrame) {
     throw new Error("A source-video edit cannot also select a first-frame image.");
   }
-  const maxImages = limits.images - (operation === "image-to-video" && startFrame ? 1 : 0);
+  const maxImages = limits.images;
   const maxVideos = operation === "video-to-video" ? limits.videoEditVideos : limits.videos;
   const images = normalizeAssetIds(referenceImageAssetIds, "Seedance reference images", maxImages);
   const videos = normalizeAssetIds(referenceVideoAssetIds, "Seedance reference videos", maxVideos);
   const audio = normalizeAssetIds(referenceAudioAssetIds, "Seedance reference audio", limits.audio);
   if (operation === "image-to-video" && videos.length) {
     throw new Error("Seedance image-to-video does not accept reference videos.");
+  }
+  if (operation === "image-to-video" && startFrame && (images.length || audio.length)) {
+    throw new Error("Seedance first/last-frame mode cannot be mixed with reference images or audio.");
   }
   const all = [startFrame, ...images, ...videos, ...audio].filter(Boolean);
   if (new Set(all).size !== all.length) {
