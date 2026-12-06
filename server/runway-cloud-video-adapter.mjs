@@ -549,6 +549,9 @@ export function createRunwayCloudVideoAdapter({
       if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
         const promptLimit = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
         const hasMultiPrompt = Array.isArray(input.multiPrompt) && input.multiPrompt.length > 0;
+        if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) && hasMultiPrompt) {
+          throw fail("Seedance video-to-video accepts one promptText, not multi-shot prompt arrays.", "RUNWAY_INPUT_INVALID");
+        }
         if ((!hasMultiPrompt && (typeof input.prompt !== "string" || !input.prompt.trim())) || typeof input.prompt === "string" && input.prompt.length > promptLimit) {
           throw fail("Video-edit prompt is empty or exceeds the selected model's limit.", "RUNWAY_INPUT_INVALID");
         }
