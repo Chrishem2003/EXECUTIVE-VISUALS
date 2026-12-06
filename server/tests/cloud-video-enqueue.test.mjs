@@ -619,7 +619,7 @@ test("Aleph 2 enqueue is enabled only for the reviewed video-to-video MP4 contra
  assert.equal(calls[0].body.p_model,"aleph2");
  assert.equal(calls[0].body.p_input.operation,"video-to-video");
  await assert.rejects(()=>client.enqueue(args({model:"aleph2",input:{...alephInput,operation:"text-to-video"},reservedAmount:3})),error=>error.code==="VIDEO_GENERATION_UNSUPPORTED_CAPABILITY");
- await assert.rejects(()=>client.enqueue(args({model:"aleph2",input:{...alephInput,outputFormat:"prores"},reservedAmount:3})),/supports MP4 outputs/);
+ await assert.rejects(()=>client.enqueue(args({model:"aleph2",input:{...alephInput,outputFormat:"prores"},reservedAmount:3})),/does not support this output container/);
  assert.equal(calls.length,1);
 });
 
