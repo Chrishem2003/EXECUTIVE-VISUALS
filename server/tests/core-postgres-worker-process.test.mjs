@@ -7,7 +7,8 @@ function fakeQueue(overrides={}){
  const calls=[];
  return {calls,async claim(worker,options){calls.push(["claim",worker,options]);return job;},
   async renew(){calls.push(["renew"]);return true;},async assertLease(){calls.push(["assert"]);return true;},
-  async cancellationRequested(){return false;},async settle(...args){calls.push(["settle",...args]);return true;},
+  async cancellationRequested(){return false;},async pauseForApproval(...args){calls.push(["pause",...args]);return true;},
+  async settle(...args){calls.push(["settle",...args]);return true;},
   async recoverExpired(){return 0;},...overrides};
 }
 test("worker process executes a registered handler and settles only under its lease",async()=>{
@@ -39,9 +40,10 @@ test("worker process applies capped exponential retry delay",async()=>{
  assert.equal(queue.calls.find(x=>x[0]==="settle")[4].retryDelaySeconds,20);
 });
 test("worker process releases its lease when a handler pauses for approval",async()=>{
- const queue=fakeQueue({async pauseForApproval(){return true;}});
+ const queue=fakeQueue();
  const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>({status:"awaiting_approval",output:{nodeId:"approval"}})}});
  assert.equal((await worker.runOnce()).status,"awaiting_approval");
+ assert.equal(queue.calls.some(x=>x[0]==="pause"),true);
  assert.equal(queue.calls.some(x=>x[0]==="settle"),false);
 });
 test("worker process terminally fails permanent handler errors",async()=>{
