@@ -374,7 +374,7 @@ export function createRunwayCloudVideoAdapter({
         throw fail("Seedance and Kling video edits require probed source metadata before submission.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
       }
       if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
-        if (metadata.durationSeconds > 30 || Math.min(metadata.width, metadata.height) < 480) {
+        if (metadata.durationSeconds > 30 || selectedModel === "seedance2_5_flash" && metadata.durationSeconds < 2 || Math.min(metadata.width, metadata.height) < 480) {
           throw fail("Seedance source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
         }
         if (selectedModel === "seedance2_5_flash" && (
