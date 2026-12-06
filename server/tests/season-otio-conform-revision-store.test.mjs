@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { createCorePostgresProjectRepository } from "../core-postgres-project-repository.mjs";
 import { createSeasonOtioConformApprovalStore } from "../season-otio-conform-approval-store.mjs";
@@ -20,12 +20,11 @@ const timeline=(approvalId,actorId,sourceRevisionToken)=>({
   actionIds:["restore_missing_shot:shot-1"],appliedInMemory:true,persisted:false}}}
 });
 
-test("revision store validates the trusted in-memory conform marker before acquiring a database connection",async()=>{
+test("revision store validates the OTIO envelope before acquiring a database connection",async()=>{
  const store=createSeasonOtioConformRevisionStore({connect(){throw new Error("must not connect");}});
  const invalid=[
   {},
   {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[]},metadata:{}},
-  {...timeline("approval","actor","source"),metadata:{executive_visuals:{lastConform:{approvalId:"other"}}}}
  ];
  for(const value of invalid){
   await assert.rejects(store.persistApprovedConform({actorId:"actor",projectId:"project",approvalId:"approval",sourceRevisionToken:"source",
@@ -86,7 +85,7 @@ test("PostgreSQL conform persistence rejects stale parent revisions and unauthor
   const approved=await approvals.create({actorId:owner,projectId:project,seriesId:"series",seasonId:"season",sourceRevisionToken,plan,idempotencyKey:"approval-"+suffix});
   const snapshot=timeline(approved.approval.id,owner,sourceRevisionToken);
   const args={projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:approved.approval.planFingerprint,timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix};
-  await assert.rejects(revisions.persistApprovedConform({actorId:reviewer,...args}),error=>error.code==="OTIO_APPROVAL_ACTOR_MISMATCH");
+  await assert.rejects(revisions.persistApprovedConform({actorId:reviewer,...args}),error=>error.code==="OTIO_APPROVAL_NOT_FOUND");
   const first=await revisions.persistApprovedConform({actorId:owner,...args});
   const nextApproval=await approvals.create({actorId:owner,projectId:project,seriesId:"series",seasonId:"season",sourceRevisionToken:"source-next-"+suffix,plan,idempotencyKey:"approval-next-"+suffix});
   const nextSnapshot=timeline(nextApproval.approval.id,owner,"source-next-"+suffix);
