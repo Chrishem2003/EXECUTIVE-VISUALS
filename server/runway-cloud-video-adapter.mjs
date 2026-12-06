@@ -375,9 +375,15 @@ export function createRunwayCloudVideoAdapter({
       }
       if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
         if (metadata.durationSeconds > 30 || Math.min(metadata.width, metadata.height) < 480) {
-          throw fail("Seedance 2.5 source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
+          throw fail("Seedance source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
         }
-        if (keyframes.length) throw fail("Seedance 2.5 video-to-video keyframe overlays are not supported by this worker path.", "RUNWAY_INPUT_INVALID");
+        if (selectedModel === "seedance2_5_flash" && (
+          input.referenceVideoAssetIds?.length || input.referenceImageAssetIds?.length || input.referenceAudioAssetIds?.length
+        )) throw fail("Seedance 2.5 Flash video-to-video extra reference collections are not enabled in this worker path.", "RUNWAY_INPUT_INVALID");
+        if (selectedModel === "seedance2_5_flash" && input.outputFormat !== undefined && input.outputFormat !== "mp4") {
+          throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
+        }
+        if (keyframes.length) throw fail("Seedance video-to-video keyframe overlays are not supported by this worker path.", "RUNWAY_INPUT_INVALID");
         const mode = input.mode || "reference";
         if (!["reference", "extend", "edit"].includes(mode)) throw fail("Seedance 2.5 video mode must be reference, extend or edit.", "RUNWAY_INPUT_INVALID");
         if (mode === "edit" && input.duration !== "auto") throw fail("Seedance 2.5 edit mode requires duration='auto'.", "RUNWAY_INPUT_INVALID");
@@ -528,6 +534,7 @@ export function createRunwayCloudVideoAdapter({
           const flash = selectedModel === "seedance2_5_flash";
           const mode = input.mode || "reference";
           if (flash && input.draft === true) throw fail("Seedance 2.5 Flash does not support draft mode.", "RUNWAY_INPUT_INVALID");
+          if (flash && input.outputFormat !== undefined && input.outputFormat !== "mp4") throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
           if (!flash && input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
           if (!flash && input.draft === true && input.resolution !== "480p") throw fail("Seedance draft previews are fixed at 480p.", "RUNWAY_INPUT_INVALID");
           if (flash && input.resolution !== undefined && !["provider_default", "720p"].includes(input.resolution)) {
