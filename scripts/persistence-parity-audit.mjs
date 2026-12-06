@@ -115,7 +115,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`SQLite tables without a same-name migration definition: ${missing.length}`);
     for (const item of inventory.sqlite.tables) console.log(`- ${item.sqliteTable}: ${item.status}`);
     console.log(`Direct SQLite runtime references: ${inventory.sqlite.directRuntimeReferences.length}`);
-    console.log(`db.mjs importers: ${inventory.sqlite.dbModuleImporters.length}`);\n    console.log(`SQLite SQL access references: ${inventory.sqlite.dataAccessReferences.length}`);
+    console.log(`db.mjs importers: ${inventory.sqlite.dbModuleImporters.length}`);
+    console.log(`SQLite SQL access references: ${inventory.sqlite.dataAccessReferences.length}`);
     console.log(`Local filesystem persistence references: ${inventory.localFilesystemPersistenceReferences.length}`);
     console.log("WARNING: same-name matches are candidates only; schema and behavioral parity are not asserted.");
   }
