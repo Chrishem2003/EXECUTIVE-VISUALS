@@ -66,7 +66,7 @@ function canonicalRevisionJson(value: unknown): string {
   if (typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, item]) => item !== undefined && typeof item !== "function" && typeof item !== "symbol")
-      .sort(([left], [right]) => left.localeCompare(right));
+      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
     return "{" + entries.map(([key, item]) => JSON.stringify(key) + ":" + canonicalRevisionJson(item)).join(",") + "}";
   }
   return "null";
