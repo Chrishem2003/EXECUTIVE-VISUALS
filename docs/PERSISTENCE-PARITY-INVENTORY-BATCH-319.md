@@ -34,6 +34,22 @@ The scanner inventories:
 
 A same-name table is deliberately labelled a **candidate**, not parity. The report does not connect to a database, read secrets, apply migrations or mutate data.
 
+## First exact-head CI inventory result
+
+The scanner ran against the repository source tree on the Batch 319 branch:
+
+- 829 source/migration files scanned.
+- 27 SQLite table definitions found in `server/db.mjs`.
+- 16 same-name PostgreSQL migration definitions found; each still requires column/constraint/index/trigger/RLS/transaction review.
+- 11 SQLite tables had no same-name PostgreSQL migration definition in the scanned migrations.
+- 12 direct SQLite runtime references, 19 imports of `server/db.mjs`, and 27 local database/media persistence configuration references were found.
+
+**Same-name migration candidates (16):** `assets`, `audit_events`, `campaign_delivery_packs`, `consents`, `job_events`, `jobs`, `project_members`, `project_workspace_documents`, `projects`, `reviews`, `timelines`, `video_generation_approvals`, `video_pipeline_checkpoints`, `workflow_node_runs`, `workflow_runs`, `workflows`.
+
+**No same-name migration definition found (11):** `control_remediation_actions`, `control_remediation_evidence`, `control_remediation_history`, `creative_graph_snapshots`, `creative_project_artifacts`, `evidence_record_events`, `evidence_records`, `model_usage_events`, `sessions`, `transformation_plans`, `users`.
+
+The 16 candidates are not marked complete. The 11 missing names are an immediate schema-design backlog, not permission to create parallel tables without reviewing existing related systems. In particular, identity/session tables must be reconciled with the selected identity provider, and financial/evidence/creative records must reuse existing canonical ledgers and artifact repositories.
+
 ## Migration sequence (no production or hosted writes)
 
 1. **Inventory and freeze the source contract.** Record every SQLite table, index, trigger, repository method, write path, worker dependency and file-backed media path. Extend the static scanner findings with a manually reviewed write-path map.
