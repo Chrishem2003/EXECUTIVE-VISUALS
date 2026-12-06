@@ -66,7 +66,7 @@ export function createElevenLabsAudioAdapter({
   try{
    reservation=requireReservation(await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,input,estimate,rateCard:selectedRateCard}));
    if(typeof recordAudioSubmission!=="function"||typeof markAudioSubmission!=="function")throw fail("Speech and SFX require a durable pre-submission audio journal.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
-   const journal=await recordAudioSubmission({ownerId:input.ownerId,projectScopeId:input.projectId,provider:"elevenlabs",operation,requestHash,quoteId:reservation.quoteId,reservationId:reservation.reservationId,rateCardVersion:selectedRateCard.version,state:"submitting"});
+   const journal=await recordAudioSubmission({ownerId:input.ownerId,projectScopeId:input.projectId,provider:"elevenlabs",operation,requestHash,quoteId:reservation.quoteId,reservationId:reservation.reservationId,rateCardVersion:selectedRateCard.version,providerCostCeilingUsd:reservation.providerCostCeilingUsd,state:"submitting"});
    if(!journal?.created)throw fail("This exact audio request already has a durable submission record; reconcile it instead of submitting again.","ELEVENLABS_SUBMISSION_REPLAY");
    const result=await run(reservation);
    providerCompleted=true;
@@ -147,10 +147,14 @@ export function createElevenLabsAudioAdapter({
     providerCreated=true;
     const providerProjectId=safeId(payload.project_id),languageId=safeId(payload.language_ids?.[0]);
     if(!providerProjectId||!languageId)throw fail("ElevenLabs returned an incomplete dubbing project handle.","ELEVENLABS_TASK_INVALID");
-    await persistDubbingTask({provider:"elevenlabs",ownerId,projectId:providerProjectId,projectScopeId:projectId,sourceAssetId:assetId,languageId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version});
+    await persistDubbingTask({provider:"elevenlabs",ownerId,projectId:providerProjectId,projectScopeId:projectId,sourceAssetId:assetId,languageId,targetLanguage:target,sourceLanguage:source||null,sourceAudioSeconds,quoteId:reservation.quoteId,reservationId:reservation.reservationId,requestHash,rateCardVersion:selectedRateCard.version,providerCostCeilingUsd:reservation.providerCostCeilingUsd});
     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:providerProjectId,projectScopeId:projectId,languageId,reservationId:reservation.reservationId,targetLanguage:target});
    }catch(error){
-    if(!providerCreated&&error?.code!=="ELEVENLABS_SUBMISSION_UNKNOWN"){
+    const ambiguous=["ELEVENLABS_SUBMISSION_UNKNOWN","ELEVENLABS_TEMPORARY_ERROR","ELEVENLABS_UNAVAILABLE"].includes(error?.code);
+    if(providerCreated||ambiguous){
+     try{if(typeof markAudioSubmission==="function")await markAudioSubmission({ownerId,requestHash,state:"reconciliation_required",errorCode:error?.code||"ELEVENLABS_DUBBING_CREATE_UNRESOLVED"});}catch{}
+    }else if(error?.code!=="ELEVENLABS_SUBMISSION_REPLAY"){
+     try{if(typeof markAudioSubmission==="function")await markAudioSubmission({ownerId,requestHash,state:"failed",errorCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
      try{await releaseReservation({reservationId:reservation.reservationId,reasonCode:error?.code||"ELEVENLABS_DUBBING_CREATE_FAILED"});}catch{}
     }
     throw error;
@@ -166,6 +170,7 @@ export function createElevenLabsAudioAdapter({
   },
   async completeDubbing({projectId,languageId,ownerId,projectScopeId}={}){
    assertEnabled();
+   requireScope(ownerId,projectScopeId);
    if(typeof getDubbingTask!=="function"||typeof claimDubbingCompletion!=="function"||typeof markDubbingState!=="function")throw fail("Dubbing completion requires durable lookup, atomic claim and state persistence.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
    const task=await getDubbingTask({projectId,languageId,ownerId,projectScopeId});
    if(!task||task.provider!=="elevenlabs"||!task.reservationId||task.ownerId!==ownerId)throw fail("Dubbing task is not authorized for this owner.","ELEVENLABS_TASK_FORBIDDEN");
