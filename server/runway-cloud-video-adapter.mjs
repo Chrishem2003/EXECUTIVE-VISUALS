@@ -258,6 +258,10 @@ export function createRunwayCloudVideoAdapter({
           input.provider !== "runway" || input.model !== selectedModel) {
         throw fail("Runway job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
       }
+      const isSeedanceOutput = ["seedance2_5","seedance2_5_flash"].includes(selectedModel);
+      if (isSeedanceOutput && input.outputFormat !== undefined && !["mp4","mov"].includes(input.outputFormat)) throw fail("Seedance output format must be MP4 or MOV.", "RUNWAY_INPUT_INVALID");
+      if (input.outputFormat === "mov" && !isSeedanceOutput) throw fail("MOV output is supported only by verified Seedance profiles.", "RUNWAY_INPUT_INVALID");
+      if (input.outputFormat === "mov" && input.draft === true) throw fail("Seedance draft previews are delivered as MP4 only.", "RUNWAY_INPUT_INVALID");
       const isVideoEdit = input.operation === "video-to-video";
       const isVideoUpscale = input.operation === "video-upscale";
       const isVideoHdr = input.operation === "video-to-hdr";
@@ -399,9 +403,6 @@ export function createRunwayCloudVideoAdapter({
       if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
         if (metadata.durationSeconds > 30 || selectedModel === "seedance2_5_flash" && metadata.durationSeconds < 2 || Math.min(metadata.width, metadata.height) < 480) {
           throw fail("Seedance source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
-        }
-        if (selectedModel === "seedance2_5_flash" && input.outputFormat !== undefined && input.outputFormat !== "mp4") {
-          throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
         }
         if (keyframes.length) throw fail("Seedance video-to-video keyframe overlays are not supported by this worker path.", "RUNWAY_INPUT_INVALID");
         const mode = input.mode || "reference";
@@ -570,7 +571,6 @@ export function createRunwayCloudVideoAdapter({
           const flash = selectedModel === "seedance2_5_flash";
           const mode = input.mode || "reference";
           if (flash && input.draft === true) throw fail("Seedance 2.5 Flash does not support draft mode.", "RUNWAY_INPUT_INVALID");
-          if (flash && input.outputFormat !== undefined && input.outputFormat !== "mp4") throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
           if (!flash && input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
           if (!flash && input.draft === true && input.resolution !== "480p") throw fail("Seedance draft previews are fixed at 480p.", "RUNWAY_INPUT_INVALID");
           if (flash && input.resolution !== undefined && !["provider_default", "720p"].includes(input.resolution)) {
@@ -584,7 +584,7 @@ export function createRunwayCloudVideoAdapter({
               [...references, ...referenceVideos, ...referenceAudio].some(item => !isRunwayUri(item?.uri))) {
             throw fail("Seedance video-to-video references must be authorized Runway uploads within the selected model limits.", "RUNWAY_INPUT_INVALID");
           }
-          body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(), mode,
+          body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(), mode, ...(input.outputFormat === "mov" ? { outputFormat: "mov" } : {}),
             ...(references.length ? { references } : {}),
             ...(referenceVideos.length ? { referenceVideos } : {}),
             ...(referenceAudio.length ? { referenceAudio } : {}),
@@ -595,7 +595,8 @@ export function createRunwayCloudVideoAdapter({
               model: selectedModel, prompt: String(input.prompt || "").trim(),
               durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
               aspectRatio: input.aspectRatio || "16:9",
-              resolution: flash ? "720p" : input.resolution || "provider_default", draft: !flash && input.draft === true
+              resolution: flash ? "720p" : input.resolution || "provider_default", draft: !flash && input.draft === true,
+              outputFormat: input.outputFormat || "mp4"
             });
             body = { ...body, duration: referencePayload.duration, ratio: referencePayload.ratio };
           } else if (mode === "extend") {
@@ -691,6 +692,7 @@ export function createRunwayCloudVideoAdapter({
             promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
               Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
             referenceAudio: input.referenceAudio,
+            outputFormat: input.outputFormat || "mp4",
             durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
             aspectRatio: input.aspectRatio || "16:9",
             resolution: input.resolution || "provider_default", draft: input.draft === true,
@@ -712,7 +714,8 @@ export function createRunwayCloudVideoAdapter({
           shotType: input.shotType || "customize",
           references: input.references,
           referenceVideos: input.referenceVideos,
-          referenceAudio: input.referenceAudio
+          referenceAudio: input.referenceAudio,
+          outputFormat: input.outputFormat || "mp4"
         });
       }
       if (typeof input.audio === "boolean" && ["seedance2_5", "seedance2_5_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {

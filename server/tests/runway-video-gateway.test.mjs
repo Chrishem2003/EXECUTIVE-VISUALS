@@ -744,3 +744,15 @@ test("Seedance 2.5 Flash advertises and validates its video-to-video reference, 
   prompt:"Flash does not accept this overlay",keyframes:[{uri:"runway://ephemeral/keyframe",at:0.5}]
  }),error=>error.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
 });
+
+
+test("Seedance 2.5 and Flash carry MOV output across text, image and video-to-video",()=>{
+ const text=buildRunwayVideoPayload({model:"seedance2_5_flash",prompt:"A cinematic product reveal",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",outputFormat:"mov"});
+ assert.equal(text.outputFormat,"mov");
+ const image=buildRunwayImageToVideoPayload({model:"seedance2_5_flash",prompt:"Animate the product frame",promptImage:"data:image/png;base64,iVBORw0KGgo=",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",outputFormat:"mov"});
+ assert.equal(image.outputFormat,"mov");
+ const video=buildRunwayVideoToVideoPayload({model:"seedance2_5_flash",videoUri:"runway://upload/source",prompt:"Preserve the subject and motion",mode:"reference",durationSeconds:5,aspectRatio:"16:9",outputFormat:"mov"});
+ assert.equal(video.outputFormat,"mov");
+ assert.throws(()=>buildRunwayVideoPayload({model:"kling_4",prompt:"A scene",outputFormat:"mov"}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Preview",mode:"reference",durationSeconds:5,aspectRatio:"16:9",draft:true,outputFormat:"mov"}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+});

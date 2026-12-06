@@ -224,7 +224,7 @@ test("enqueue rejects mismatched request scope and invalid budget inputs before 
   await assert.rejects(() => client.enqueue(args({ reservedAmount: 0.59 })), error =>
     error.code === "VIDEO_BUDGET_BELOW_PROVIDER_ESTIMATE" && error.estimate.amount === 0.6
   );
-  await assert.rejects(() => client.enqueue(args({ input: { ...input, outputFormat: "prores" } })), /supports MP4 outputs/);
+  await assert.rejects(() => client.enqueue(args({ input: { ...input, outputFormat: "prores" } })), /does not support this output container/);
   await assert.rejects(() => client.enqueue(args({ input: { ...input, durationSeconds: 11 } })), /pricing bounds/);
   await assert.rejects(() => client.enqueue(args({ currency: "EUR" })), /must match the verified provider price/);
   await assert.rejects(() => client.enqueue(args({
@@ -619,7 +619,7 @@ test("Aleph 2 enqueue is enabled only for the reviewed video-to-video MP4 contra
  assert.equal(calls[0].body.p_model,"aleph2");
  assert.equal(calls[0].body.p_input.operation,"video-to-video");
  await assert.rejects(()=>client.enqueue(args({model:"aleph2",input:{...alephInput,operation:"text-to-video"},reservedAmount:3})),error=>error.code==="VIDEO_GENERATION_UNSUPPORTED_CAPABILITY");
- await assert.rejects(()=>client.enqueue(args({model:"aleph2",input:{...alephInput,outputFormat:"prores"},reservedAmount:3})),/supports MP4 outputs/);
+ await assert.rejects(()=>client.enqueue(args({model:"aleph2",input:{...alephInput,outputFormat:"prores"},reservedAmount:3})),/does not support this output container/);
  assert.equal(calls.length,1);
 });
 
@@ -637,12 +637,13 @@ test("direct Seedance 2.5 durable enqueue requires exact worker gates and a pric
  const directInput={
   ...input,provider:"runway",model:"seedance2_5",operation:"text-to-video",
   prompt:"A cinematic sequence",durationSeconds:5,aspectRatio:"16:9",
-  resolution:"720p",audio:true,audioMode:"generated",outputFormat:"mp4"
+  resolution:"720p",audio:true,audioMode:"generated",outputFormat:"mov"
  };
  const result=await client.enqueue(args({provider:"runway",model:"seedance2_5",input:directInput,reservedAmount:10,currency:"USD"}));
  assert.equal(result.jobId,resultRow.job_id);
  assert.equal(calls.length,1);
  assert.equal(calls[0].url,"https://example.supabase.co/rest/v1/rpc/enqueue_video_generation_job");
+ assert.equal(JSON.parse(calls[0].options.body).p_input.outputFormat,"mov");
 });
 test("direct Kling 3 durable enqueue is blocked unless its exact model is allowlisted",async()=>{
  const client=createCloudVideoEnqueue({

@@ -63,6 +63,9 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  if(!prompt)throw fail("Runway direct generation requires a non-empty prompt.","PROMPT_REQUIRED");
  const promptLimit=["seedance2_5","seedance2_5_flash"].includes(model)?15000:["kling_4","kling_4_flash"].includes(model)?26000:model==="gemini_omni_flash_1.2"?4000:model.startsWith("kling3.0_")?2500:1000;
  if(prompt.length>promptLimit)throw fail("Prompt exceeds the selected Runway model limit of "+promptLimit+" characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const outputFormat=String(config.outputFormat||"mp4");
+ if(!["mp4","mov"].includes(outputFormat)||outputFormat==="mov"&&!["seedance2_5","seedance2_5_flash"].includes(model))throw fail("MOV output is supported only by verified Seedance 2.5 profiles.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(draftEnhancement&&outputFormat!=="mp4"||config.draft===true&&outputFormat!=="mp4")throw fail("Seedance draft previews and enhancements are delivered as MP4 only.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const mode=String(config.mode||"reference");
  const durationValue=config.duration;
  let durationSeconds=Number(config.durationSeconds??5);
@@ -116,14 +119,14 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  if(["seedance2_5","seedance2_5_flash"].includes(model)&&operation==="video-to-video"&&mode!=="reference"){
   // Extend and edit keep the source framing and do not accept a ratio or output resolution.
  }else if(operation==="image-to-video"){
-  buildRunwayImageToVideoPayload({model,prompt,promptImage:"data:image/png;base64,AA==",durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
+  buildRunwayImageToVideoPayload({model,prompt,promptImage:"data:image/png;base64,AA==",durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft,outputFormat});
  }else if(!(["aleph2","kling_4","kling_4_flash"].includes(model)&&operation==="video-to-video")){
-  buildRunwayVideoPayload({model,prompt,durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
+  buildRunwayVideoPayload({model,prompt,durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft,outputFormat});
  }
  const audioMode=seedance&&referenceAudioAssetIds.length?"reference":model==="kling_4"?"provider_default":audio===false?"none":audio===true?"generated":"provider_default";
  const normalized=normalizeVideoGenerationRequest({
   requestId,projectId:projectId.trim(),provider:"runway",model,operation,prompt,
-  durationSeconds,aspectRatio,resolution,audioMode,outputFormat:"mp4",
+  durationSeconds,aspectRatio,resolution,audioMode,outputFormat,
   ...(sourceVideoAssetId?{sourceVideoAssetId}:{}),
   ...(startFrameAssetId?{startFrameAssetId}:{}),
   ...(referenceImageAssetIds.length?{referenceAssetIds:referenceImageAssetIds}:{}),

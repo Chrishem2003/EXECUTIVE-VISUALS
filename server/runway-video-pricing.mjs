@@ -128,8 +128,8 @@ export function estimateRunwayVideoCredits(options={}) {
     }
     const outputMegapixels=outputWidth*outputHeight/1000000;
     outputSurcharge=(outputMegapixels>4?40:20)*duration;
-  } else if(outputFormat==="mov"&&model!=="seedance2_5") {
-    throw fail("MOV output without a professional surcharge is supported only for Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  } else if(outputFormat==="mov"&&!["seedance2_5","seedance2_5_flash"].includes(model)) {
+    throw fail("MOV output without a professional surcharge is supported only for Seedance 2.5 and Seedance 2.5 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   }
 
   switch(model) {

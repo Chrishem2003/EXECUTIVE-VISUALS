@@ -241,9 +241,9 @@ test("Seedance 2.5 Flash enforces its supported resolutions, minimum duration an
  assert.throws(()=>estimateRunwayVideoCredits({
   model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",inputType:"video",pricingDate:"2026-12-06"
  }),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
- assert.throws(()=>estimateRunwayVideoCredits({
-  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",outputFormat:"mov",pricingDate:"2026-12-06"
- }),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+ const mov=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",outputFormat:"mov",pricingDate:"2026-12-06"});
+ assert.equal(mov.estimatedCredits,100);
+ assert.equal(mov.estimatedUsd,1);
 });
 
 test("Seedance 2.5 Flash keeps image and audio references free under their bounded counts",()=>{

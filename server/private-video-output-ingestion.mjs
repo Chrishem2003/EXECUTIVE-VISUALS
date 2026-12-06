@@ -35,7 +35,7 @@ export function createFfprobeVideoOutputValidator({
       !Number.isInteger(maxHeight) || maxHeight < 16 || maxHeight > 16384) {
     throw new Error("FFprobe video validator configuration is invalid.");
   }
-  return async function validateMedia({ path, contentType, size } = {}) {
+  return async function validateMedia({ path, contentType, size, input = {} } = {}) {
     if (typeof path !== "string" || !path || !Number.isSafeInteger(size) || size < 1 || !RESPONSE_TYPES.has(contentType)) {
       return { valid: false, reason: "INPUT_INVALID" };
     }
@@ -74,13 +74,18 @@ export function createFfprobeVideoOutputValidator({
     }
     let mediaType;
     if (formatNames.some(name => ["webm", "matroska"].includes(name))) mediaType = "video/webm";
-    else if (formatNames.some(name => ["mov", "mp4", "m4v", "3gp"].includes(name))) mediaType = contentType === "video/quicktime" ? "video/quicktime" : "video/mp4";
-    else return { valid: false, reason: "CONTAINER_UNSUPPORTED" };
+    else if (formatNames.some(name => ["mov", "mp4", "m4v", "3gp"].includes(name))) {
+      mediaType = contentType === "video/quicktime" || contentType === "application/octet-stream" && input?.outputFormat === "mov"
+        ? "video/quicktime" : "video/mp4";
+    } else return { valid: false, reason: "CONTAINER_UNSUPPORTED" };
     if (contentType !== "application/octet-stream" &&
         (contentType === "video/webm" && mediaType !== "video/webm" ||
          contentType === "video/mp4" && mediaType !== "video/mp4" ||
          contentType === "video/quicktime" && mediaType !== "video/quicktime")) {
       return { valid: false, reason: "MIME_CONTAINER_MISMATCH" };
+    }
+    if (input?.outputFormat === "mov" && mediaType !== "video/quicktime" || input?.outputFormat === "mp4" && mediaType === "video/quicktime") {
+      return { valid: false, reason: "OUTPUT_FORMAT_MISMATCH" };
     }
     return {
       valid: true,
