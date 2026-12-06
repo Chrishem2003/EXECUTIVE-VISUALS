@@ -110,7 +110,7 @@ test("workflow creation fails closed without durable definitions and history/app
  const canonicalRouteGate=source.indexOf("if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute)");
  const createGuard=source.indexOf('if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute)');
  const createLookup=createRoute.indexOf('db.prepare("SELECT * FROM workflows');
- assert.ok(durableApi>=0&&canonicalRouteGate>durableApi&&createGuard>canonicalRouteGate&&createStart>createGuard&&createLookup>=0,
+ assert.ok(canonicalRouteGate>=0&&durableApi>canonicalRouteGate&&createGuard>durableApi&&createStart>createGuard&&createLookup>=0,
   "Supabase/Neon API and canonical route gate must run before any SQLite workflow definition lookup");
  assert.match(source.slice(createGuard,createStart),/DURABLE_WORKFLOW_DEFINITIONS_REQUIRED/);
  assert.doesNotMatch(createRoute,/cloudWorkflowRepository|cloudProjectRepository|cloudProjectsPostgresEnabled/,"the route must not reference uncomposed repository variables");
