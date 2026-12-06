@@ -267,6 +267,9 @@ export function createRunwayCloudVideoAdapter({
         (Array.isArray(input.referenceImageAssetIds) && input.referenceImageAssetIds.length > 0) ||
         (Array.isArray(input.referenceVideoAssetIds) && input.referenceVideoAssetIds.length > 0) ||
         (Array.isArray(input.referenceAudioAssetIds) && input.referenceAudioAssetIds.length > 0) ||
+        (Array.isArray(input.references) && input.references.length > 0) ||
+        (Array.isArray(input.referenceVideos) && input.referenceVideos.length > 0) ||
+        (Array.isArray(input.referenceAudio) && input.referenceAudio.length > 0) ||
         Boolean(input.referenceAudioAssetId) || Boolean(input.referenceImageDataUrl) || Boolean(input.sourceVideoAssetId) ||
         Boolean(input.startFrameAssetId) || Boolean(input.endFrameAssetId) ||
         (Array.isArray(input.keyframeAssetIds) && input.keyframeAssetIds.length > 0);
@@ -277,6 +280,26 @@ export function createRunwayCloudVideoAdapter({
       const prepared = await prepareInput(input, context);
       if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {
         throw fail("Runway private input preparation returned an invalid payload.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      let seedanceVideoEditReferenceInputs = null;
+      if (isVideoEdit && ["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
+        for (const [items, label] of [
+          [prepared.referenceImages, "Seedance image references"],
+          [prepared.referenceVideos, "Seedance video references"],
+          [prepared.referenceAudio, "Seedance audio references"]
+        ]) {
+          if (items !== undefined && !Array.isArray(items)) throw fail(label + " must be an array.", "RUNWAY_INPUT_INVALID");
+        }
+        const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
+        const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
+        const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
+        const limits = selectedModel === "seedance2_5"
+          ? { images: 30, videos: 9, audio: 10 }
+          : { images: 10, videos: 4, audio: 5 };
+        if (images.length > limits.images || videos.length > limits.videos || audio.length > limits.audio) {
+          throw fail("Seedance video-to-video reference collections exceed the selected model limits.", "RUNWAY_INPUT_INVALID");
+        }
+        seedanceVideoEditReferenceInputs = { images, videos, audio };
       }
       if (isVeo) {
         if (isImageToVideo) {
@@ -377,9 +400,6 @@ export function createRunwayCloudVideoAdapter({
         if (metadata.durationSeconds > 30 || selectedModel === "seedance2_5_flash" && metadata.durationSeconds < 2 || Math.min(metadata.width, metadata.height) < 480) {
           throw fail("Seedance source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
         }
-        if (selectedModel === "seedance2_5_flash" && (
-          input.referenceVideoAssetIds?.length || input.referenceImageAssetIds?.length || input.referenceAudioAssetIds?.length
-        )) throw fail("Seedance 2.5 Flash video-to-video extra reference collections are not enabled in this worker path.", "RUNWAY_INPUT_INVALID");
         if (selectedModel === "seedance2_5_flash" && input.outputFormat !== undefined && input.outputFormat !== "mp4") {
           throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
         }
@@ -387,7 +407,20 @@ export function createRunwayCloudVideoAdapter({
         const mode = input.mode || "reference";
         if (!["reference", "extend", "edit"].includes(mode)) throw fail("Seedance 2.5 video mode must be reference, extend or edit.", "RUNWAY_INPUT_INVALID");
         if (mode === "edit" && input.duration !== "auto") throw fail("Seedance 2.5 edit mode requires duration='auto'.", "RUNWAY_INPUT_INVALID");
-        return { ...input, videoUri, mode, sourceMetadata };
+        const referenceInputs = seedanceVideoEditReferenceInputs || { images: [], videos: [], audio: [] };
+        const resolveReferences = async (items, label) => {
+          const resolved = [];
+          for (const item of items) {
+            const uri = item?.buffer ? await uploadEphemeral(item) : item?.uri;
+            if (!isRunwayUri(uri)) throw fail(label + " must resolve to authorized Runway ephemeral uploads.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+            resolved.push({ uri });
+          }
+          return resolved;
+        };
+        const references = await resolveReferences(referenceInputs.images, "Seedance image references");
+        const referenceVideos = await resolveReferences(referenceInputs.videos, "Seedance video references");
+        const referenceAudio = await resolveReferences(referenceInputs.audio, "Seedance audio references");
+        return { ...input, videoUri, mode, sourceMetadata, references, referenceVideos, referenceAudio };
       }
       if (selectedModel === "kling_4") {
         const aspect = metadata.width / metadata.height;
@@ -540,7 +573,18 @@ export function createRunwayCloudVideoAdapter({
           if (flash && input.resolution !== undefined && !["provider_default", "720p"].includes(input.resolution)) {
             throw fail("Seedance 2.5 Flash video-to-video renders at 720p in this adapter.", "RUNWAY_INPUT_INVALID");
           }
+          const references = Array.isArray(input.references) ? input.references : [];
+          const referenceVideos = Array.isArray(input.referenceVideos) ? input.referenceVideos : [];
+          const referenceAudio = Array.isArray(input.referenceAudio) ? input.referenceAudio : [];
+          const limits = flash ? { images: 10, videos: 4, audio: 5 } : { images: 30, videos: 9, audio: 10 };
+          if (references.length > limits.images || referenceVideos.length > limits.videos || referenceAudio.length > limits.audio ||
+              [...references, ...referenceVideos, ...referenceAudio].some(item => !isRunwayUri(item?.uri))) {
+            throw fail("Seedance video-to-video references must be authorized Runway uploads within the selected model limits.", "RUNWAY_INPUT_INVALID");
+          }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(), mode,
+            ...(references.length ? { references } : {}),
+            ...(referenceVideos.length ? { referenceVideos } : {}),
+            ...(referenceAudio.length ? { referenceAudio } : {}),
             ...(!flash && input.draft === true ? { draft: true } : {}),
             ...(typeof input.audio === "boolean" ? { audio: input.audio } : {}) };
           if (mode === "reference") {
