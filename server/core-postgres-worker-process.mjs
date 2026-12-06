@@ -48,7 +48,11 @@ export function createCorePostgresWorkerProcess({
    const output=await handler({job,signal:controller.signal,workerId:worker,assertLease:()=>queue.assertLease(job.id,worker,job.leaseToken),heartbeat});
    clearInterval(timer);
    if(heartbeatPromise)await heartbeatPromise;
-   if(leaseLost)return {claimed:true,jobId:job.id,status:"lease_lost"};
+   if(leaseLost||!await queue.assertLease(job.id,worker,job.leaseToken))return {claimed:true,jobId:job.id,status:"lease_lost"};
+   if(cancelled||await queue.cancellationRequested(job.id,worker,job.leaseToken)){
+    const settled=await queue.settle(job.id,worker,job.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED",message:"Cancellation was requested before the handler completed."}});
+    return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost"};
+   }
    const status=output&&typeof output==="object"&&["succeeded","partial","blocked","needs_input","cancelled"].includes(output.status)?output.status:"succeeded";
    const payload=output&&typeof output==="object"&&Object.hasOwn(output,"output")?output.output:output??{};
    const settled=await queue.settle(job.id,worker,job.leaseToken,{status,output:payload});
