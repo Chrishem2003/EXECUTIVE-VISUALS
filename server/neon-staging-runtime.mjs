@@ -37,6 +37,7 @@ export async function createNeonStagingRuntime({
   workerProcessOptions = {},
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
+  workflowWorkspaceContext = null,
   workflowQuoteService = null,
   workflowQuoteNode = null,
   workflowProviderRateCardResolver = null,
@@ -81,6 +82,7 @@ export async function createNeonStagingRuntime({
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
+    if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
     if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
     if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
@@ -173,7 +175,7 @@ export async function createNeonStagingRuntime({
     const workflowWorkerRequested = env.NEON_WORKFLOW_WORKER_ENABLED === "true";
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
-      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage, workspaceContext: workflowWorkspaceContext });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
@@ -217,7 +219,7 @@ export async function createNeonStagingRuntime({
             ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
             ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
             ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
-            "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED",
+            ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
             ...(workflowExecutionApplication ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
             ...(typeof resolvedWorkflowSettlementResolver === "function" ? [] : [
               "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
