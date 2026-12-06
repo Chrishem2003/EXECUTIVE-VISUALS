@@ -253,6 +253,17 @@ export async function importCorePostgresSnapshot({
       const target = byTable.get(tableName);
       if (!target) throw new Error("Target schema is missing table: " + tableName);
       const targetByName = new Map(target.map(column => [column.column_name, column]));
+      const selfReferences = source.foreignKeys.filter(key => key.table === tableName);
+      if (selfReferences.length) {
+        const primaryKeys = source.columns.filter(column => column.primaryKeyOrder > 0);
+        if (!primaryKeys.length) throw new Error("Self-referencing table has no primary key for safe two-pass import: " + tableName);
+        for (const reference of selfReferences) {
+          const sourceColumn = source.columns.find(column => column.name === reference.from);
+          if (!sourceColumn || sourceColumn.notNull) {
+            throw new Error("Self-referencing foreign key must be nullable for safe two-pass import: " + tableName + "." + reference.from);
+          }
+        }
+      }
       for (const column of source.columns) {
         const targetColumn = targetByName.get(column.name);
         if (!targetColumn) throw new Error("Target schema is missing column " + tableName + "." + column.name);
@@ -297,6 +308,10 @@ export async function importCorePostgresSnapshot({
         const actualKeys = Object.keys(row).sort();
         if (JSON.stringify(expectedKeys) !== JSON.stringify(actualKeys)) throw new Error("Snapshot row shape changed during import: " + tableName);
         const values = columns.map(column => decodeValue(row[column]));
+        for (const reference of table.foreignKeys.filter(key => key.table === tableName)) {
+          const selfIndex = columns.indexOf(reference.from);
+          if (selfIndex >= 0 && values[selfIndex] !== null) values[selfIndex] = null;
+        }
         for (const column of table.columns) {
           const targetColumn = byTable.get(tableName).find(item => item.column_name === column.name);
           if (targetColumn?.is_nullable === "NO" && values[columns.indexOf(column.name)] === null) {
@@ -309,6 +324,29 @@ export async function importCorePostgresSnapshot({
       if (inserted !== table.rowCount) throw new Error("Imported row count mismatch: " + tableName);
       if (byteCount !== table.bytes || fileHash.digest("hex") !== table.sha256) {
         throw new Error("Snapshot table integrity changed during import: " + tableName);
+      }
+    }
+
+    // Restore self-referencing foreign keys after all rows exist. This is needed
+    // for asset derivatives whose parent may sort after the child by primary key.
+    for (const tableName of manifest.importOrder) {
+      const table = tableMetadata.get(tableName);
+      const selfReferences = table.foreignKeys.filter(key => key.table === tableName);
+      if (!selfReferences.length) continue;
+      const primaryKeys = table.columns.filter(column => column.primaryKeyOrder > 0)
+        .sort((a, b) => a.primaryKeyOrder - b.primaryKeyOrder);
+      const setSql = selfReferences.map((reference, index) => pgQuote(reference.from) + " = $" + (index + 1)).join(", ");
+      const whereSql = primaryKeys.map((column, index) => pgQuote(column.name) + " = $" + (selfReferences.length + index + 1)).join(" AND ");
+      const updateSql = "UPDATE " + schema + "." + pgQuote(tableName) + " SET " + setSql + " WHERE " + whereSql;
+      const filePath = join(resolve(directory), table.file);
+      const input = createReadStream(filePath);
+      const lines = createInterface({ input, crlfDelay: Infinity });
+      for await (const line of lines) {
+        const row = JSON.parse(line);
+        const values = selfReferences.map(reference => decodeValue(row[reference.from]));
+        if (values.every(value => value === null)) continue;
+        const keys = primaryKeys.map(column => decodeValue(row[column.name]));
+        await client.query(updateSql, [...values, ...keys]);
       }
     }
 
