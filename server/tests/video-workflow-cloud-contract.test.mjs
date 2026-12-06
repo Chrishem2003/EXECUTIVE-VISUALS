@@ -707,9 +707,9 @@ test("direct Flash references require rights confirmation and unique asset roles
  }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
 });
 
-test("Video Studio exposes private Flash image, video and audio reference selectors only for generation",()=>{
+test("Video Studio exposes private Seedance image, video and audio references for source edits",()=>{
  const app=readFileSync(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
- for(const token of ["data-seedance-flash-reference-panel","name=\"referenceImageAssetIds\"","name=\"referenceVideoAssetIds\"","name=\"referenceAudioAssetIds\"","normalizeSeedanceFlashReferenceSelection","flashReferencesEnabled"]){
-  assert.ok(app.includes(token),"missing Flash multimodal Studio control: "+token);
+ for(const token of ["data-seedance-reference-panel","name=\"referenceImageAssetIds\"","name=\"referenceVideoAssetIds\"","name=\"referenceAudioAssetIds\"","normalizeSeedanceVideoReferenceSelection","seedanceReferencesEnabled","video-to-video"]){
+  assert.ok(app.includes(token),"missing Seedance multimodal Studio control: "+token);
  }
 });
