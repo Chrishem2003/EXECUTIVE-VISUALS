@@ -45,7 +45,7 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  const referenceAudioAssetIds=seedance?assetList(config.referenceAudioAssetIds??values.referenceAudioAssetIds,"Seedance reference audio",audioLimit):[];
  if(startFrameAssetId&&referenceVideoAssetIds.length)throw fail("Seedance image-to-video does not accept reference videos.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(startFrameAssetId&&referenceImageAssetIds.length>=imageLimit)throw fail("The first frame uses one of the selected Seedance profile's image-reference slots.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const selectedAssetIds=[startFrameAssetId,...referenceImageAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds].filter(Boolean);
+ const selectedAssetIds=[sourceVideoAssetId,startFrameAssetId,...referenceImageAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds].filter(Boolean);
  if(new Set(selectedAssetIds).size!==selectedAssetIds.length)throw fail("A private media asset cannot be assigned to multiple Seedance reference roles.","VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
  if(draftEnhancement&&(model!=="seedance2_5"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(String(config.draftTaskId||""))||
     !/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(String(config.sourceDraftJobId||""))))
