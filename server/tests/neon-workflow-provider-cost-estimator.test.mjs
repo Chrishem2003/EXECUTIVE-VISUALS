@@ -66,8 +66,9 @@ test("does not require a video resolution for non-video billable dimensions",asy
   request:{model:"seedance2_5",prompt:"audio reference processing"},
   usage:{audioSeconds:5}}});
  const result=await f.estimator();
- assert.equal(result.estimatedAmount,"0.200000");
- assert.equal(result.pricingEvidence.totalMinor,20);
+ assert.equal(result.estimatedAmount,"0.800000");
+ assert.equal(result.pricingEvidence.lines[0].amountMinor,20);
+ assert.equal(result.pricingEvidence.totalMinor,80);
 });
 test("applies a per-generation minimum when measured usage is below it",async()=>{
  const f=fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5",ratio:"1920:1080"},usage:{outputVideoSeconds:1}}});
@@ -90,7 +91,7 @@ test("supports integer token and image rates without floating-point underchargin
 test("fails closed when rate card is missing, stale, not effective or scope-mismatched",async()=>{
  await assert.rejects(fixture({card:null}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_NOT_FOUND");
  await assert.rejects(fixture({card:{...runwayCard,sourceCheckedAt:"2026-10-01T00:00:00.000Z"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_SOURCE_STALE");
- await assert.rejects(fixture({card:{...runwayCard,effectiveFrom:"2026-12-04T00:00:00.000Z"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_NOT_EFFECTIVE");
+ await assert.rejects(fixture({card:{...runwayCard,effectiveFrom:"2026-12-07T00:00:00.000Z"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_NOT_EFFECTIVE");
  await assert.rejects(fixture({card:{...runwayCard,model:"another-model"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_SCOPE_MISMATCH");
 });
 
