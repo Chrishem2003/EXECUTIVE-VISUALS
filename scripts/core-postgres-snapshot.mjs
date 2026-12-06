@@ -259,8 +259,9 @@ export async function importCorePostgresSnapshot({
         if (!primaryKeys.length) throw new Error("Self-referencing table has no primary key for safe two-pass import: " + tableName);
         for (const reference of selfReferences) {
           const sourceColumn = source.columns.find(column => column.name === reference.from);
-          if (!sourceColumn || sourceColumn.notNull) {
-            throw new Error("Self-referencing foreign key must be nullable for safe two-pass import: " + tableName + "." + reference.from);
+          const targetColumn = targetByName.get(reference.from);
+          if (!sourceColumn || sourceColumn.notNull || targetColumn?.is_nullable !== "YES") {
+            throw new Error("Self-referencing foreign key must be nullable in both schemas for safe two-pass import: " + tableName + "." + reference.from);
           }
         }
       }
