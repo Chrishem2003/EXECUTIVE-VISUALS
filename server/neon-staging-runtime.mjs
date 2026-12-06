@@ -179,7 +179,7 @@ export async function createNeonStagingRuntime({
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
+        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
         workflowProviderCostEstimator, workflowAuthorizeProjectWrite,
