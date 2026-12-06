@@ -40,4 +40,4 @@ No source database was read from Render, no SQLite backup was assumed to exist, 
 
 ## Next batch
 
-Implement the approval-gated importer for an empty isolated staging schema, with exact schema comparison, explicit target-host allowlisting, transaction rollback, row-count verification and sequence repair. It must refuse production targets and non-empty schemas. A separate human-approved backup/restore rehearsal is still required before any real customer data is copied.
+Batch 325 adds an approval-gated importer for empty isolated staging schemas, with column/type compatibility checks, explicit target-host allowlisting, transactional rollback, in-flight hash verification, row-count checks and identity-sequence repair. A separate human-approved backup/restore rehearsal is still required before any real customer data is copied.
