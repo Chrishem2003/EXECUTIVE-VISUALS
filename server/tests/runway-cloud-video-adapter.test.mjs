@@ -471,7 +471,7 @@ test("Seedance 2.5 reference video-to-video draft is fixed at 480p", async () =>
   });
   assert.deepEqual(body, {
     model: "seedance2_5", videoUri: "runway://ephemeral/source", promptText: "Continue the approved scene",
-    mode: "reference", draft: true, duration: 6, ratio: "480:854"
+    mode: "reference", draft: true, duration: 6, ratio: "854:480"
   });
 });
 
