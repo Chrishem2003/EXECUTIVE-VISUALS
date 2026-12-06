@@ -27,7 +27,7 @@ Cloud Projects now displays the member list, accepts an existing Supabase accoun
 
 ## Verification
 
-- API unit tests cover list/add/update/remove, invalid roles, duplicate members, unknown accounts, inaccessible projects and permission failures.
+- API unit tests cover list/add/update/remove, invalid roles, duplicate members, unknown accounts, inaccessible projects and permission failures. Live PostgreSQL integration tests verify the append-only audit sequence for member addition, role change and removal.
 - Disposable PostgreSQL 17 integration tests cover live RLS membership permissions.
 - Pilot UI contract tests cover the staging-only controls and explicit no-email-invite boundary.
 - Full typecheck/build and all product/server verification batches.
