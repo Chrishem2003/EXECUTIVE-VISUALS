@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createCorePostgresSeriesProductionApi } from "../core-postgres-series-production-api.mjs";
+import { createCorePostgresTimelineApi } from "../core-postgres-timeline-api.mjs";
 import { Pool } from "pg";
 import {
   CorePostgresPermissionError,
@@ -110,6 +111,34 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
       method:"GET",path:seriesPath,user:{id:"rls-other-b",email:"other@example.invalid"},readJson:async()=>({})
     });
     assert.equal(crossTenantRead.status,404);
+    const timelineApi=createCorePostgresTimelineApi({repository});
+    const timelineId="timeline-postgres-"+randomUUID();
+    const timelinePath="/api/core-postgres/projects/"+projectId+"/timelines/"+timelineId;
+    const timelineDocument={id:timelineId,projectId,name:"RLS-backed episode timeline",revision:1,
+      frameRate:{numerator:24,denominator:1},width:1920,height:1080,pixelAspectRatio:1,
+      tracks:[{id:"picture",name:"Picture",kind:"video",enabled:true,locked:false,clips:[]}],
+      markers:[{id:"scene-1",name:"Opening",start:{value:0,rate:1},duration:{value:60,rate:1}}],
+      createdAt:"2026-12-06T10:00:00.000Z",updatedAt:"2026-12-06T10:00:00.000Z"};
+    const timelineSaved=await timelineApi.handle({
+      method:"PUT",path:timelinePath,user:{id:"rls-owner-a",email:"owner@example.invalid"},
+      readJson:async()=>({timeline:timelineDocument,expectedWorkspaceRevision:1})
+    });
+    assert.equal(timelineSaved.status,200);
+    assert.equal(timelineSaved.body.timeline.revision,1);
+    const timelineViewerRead=await timelineApi.handle({
+      method:"GET",path:timelinePath,user:{id:"rls-viewer-a",email:"viewer@example.invalid"},readJson:async()=>({})
+    });
+    assert.equal(timelineViewerRead.status,200);
+    assert.deepEqual(timelineViewerRead.body.timeline,timelineSaved.body.timeline);
+    const timelineViewerWrite=await timelineApi.handle({
+      method:"PUT",path:timelinePath,user:{id:"rls-viewer-a",email:"viewer@example.invalid"},
+      readJson:async()=>({timeline:{...timelineDocument,name:"Unauthorized timeline edit"},expectedWorkspaceRevision:2})
+    });
+    assert.equal(timelineViewerWrite.status,403);
+    const timelineCrossTenant=await timelineApi.handle({
+      method:"GET",path:timelinePath,user:{id:"rls-other-b",email:"other@example.invalid"},readJson:async()=>({})
+    });
+    assert.equal(timelineCrossTenant.status,404);
 
 
     await repository.ensureActorIdentity("rls-new-member", {
@@ -183,8 +212,9 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
       assert.equal(persistedDocument?.revision, 3);
       assert.deepEqual(persistedDocument?.document, { version: 3 });
       const persistedSeriesWorkspace=await restartedRepository.readWorkspaceDocument("rls-owner-a",projectId);
-      assert.equal(persistedSeriesWorkspace?.revision,1);
+      assert.equal(persistedSeriesWorkspace?.revision,2);
       assert.deepEqual(persistedSeriesWorkspace?.document.seriesProductionPlans[seriesPlan.id],seriesPlan);
+      assert.deepEqual(persistedSeriesWorkspace?.document.timelineDocuments[timelineId],timelineSaved.body.timeline);
     } finally {
       await restartedPool.end();
     }
