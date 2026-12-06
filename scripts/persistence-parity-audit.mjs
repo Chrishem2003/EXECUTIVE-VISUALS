@@ -105,7 +105,7 @@ export async function buildPersistenceParityInventory(root = process.cwd()) {
   };
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1].replaceAll("\\", "/")) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const inventory = await buildPersistenceParityInventory();
   if (process.argv.includes("--json")) process.stdout.write(JSON.stringify(inventory, null, 2) + "\n");
   else {
