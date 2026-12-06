@@ -148,3 +148,31 @@ test("dubbing nodes require a durably journaled provider task handle",async()=>{
  assert.deepEqual(output,{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId});
  assert.equal(calls,1);
 });
+
+test("knowledge search reads the authorized Supabase workspace document and preserves evidence",async()=>{
+ let lookup;
+ const workspace={revision:12,updatedAt:"2026-12-06T10:00:00.000Z",document:{
+  researchSources:[{id:"source-1",title:"Market report",url:"https://example.com/report",sourceType:"report",rights:"licensed"}],
+  knowledgeRecords:[{id:"record-1",title:"Uganda creator market",content:"Creators need reliable video tools and local payment options.",kind:"research",status:"approved",tags:["Uganda","creators"],sourceIds:["source-1"],updatedAt:"2026-12-05T00:00:00.000Z"}]
+ }};
+ const execute=createNeonWorkflowNodeExecutor({workspaceContext:async input=>{lookup=input;return workspace;}});
+ const output=await execute({node:{id:"search-1",kind:"knowledge.search",config:{query:"Uganda creators",limit:5},outputs:[{id:"result"}]},job,run});
+ assert.deepEqual(lookup,{ownerId,projectId,signal:undefined});
+ assert.equal(output.document.matchedCount,1);
+ assert.equal(output.records[0].id,"record-1");
+ assert.equal(output.sources[0].id,"source-1");
+ assert.match(output.text,/UNTRUSTED_RESEARCH_DATA_JSON/);
+ assert.equal(output.workspaceRevision,12);
+});
+
+test("knowledge search fails closed when the Supabase workspace resolver is absent",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"search-1",kind:"knowledge.search",config:{query:"market"}},job,run}),
+  error=>error.code==="WORKFLOW_WORKSPACE_CONTEXT_NOT_READY"&&error.blocked===true);
+});
+
+test("knowledge search rejects unavailable workspace documents without inventing context",async()=>{
+ const execute=createNeonWorkflowNodeExecutor({workspaceContext:async()=>null});
+ await assert.rejects(()=>execute({node:{id:"search-1",kind:"knowledge.search",config:{query:"market"}},job,run}),
+  error=>error.code==="WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE"&&error.blocked===true);
+});
