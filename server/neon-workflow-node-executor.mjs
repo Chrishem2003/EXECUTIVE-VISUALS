@@ -1,3 +1,4 @@
+import { searchProjectKnowledge, formatKnowledgeForWorkflow } from "./knowledge-search.mjs";
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const blocked=(message,code="WORKFLOW_NODE_ADAPTER_NOT_READY")=>Object.assign(new Error(message),{code,blocked:true});
 const MAX_TEXT=30000;
@@ -58,7 +59,8 @@ function requiredEstimate(value){
  * customer-credit/provider-budget reservations, consent, private ingestion and
  * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,workspaceContext=null}={}){
+  if(workspaceContext!==null&&typeof workspaceContext!=="function")throw new TypeError("Supabase workspace context must be a function.");
   if(audioAdapter!==null&&(audioAdapter.provider!=="elevenlabs"||
     typeof audioAdapter.generateSpeech!=="function"||
     typeof audioAdapter.generateSoundEffect!=="function"||
@@ -109,6 +111,20 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
+    }else if(node.kind==="knowledge.search"){
+      if(typeof workspaceContext!=="function")throw blocked("Supabase project workspace context is not configured in this worker.","WORKFLOW_WORKSPACE_CONTEXT_NOT_READY");
+      const {ownerId,projectId}=workflowScope(job,run);
+      const query=String(values.query??values.text??values.input??config.query??"").trim();
+      if(!query||query.length>2000)throw blocked("Knowledge search requires a query between 1 and 2,000 characters.","KNOWLEDGE_QUERY_REQUIRED");
+      const context=await workspaceContext({ownerId,projectId,signal});
+      if(!object(context?.document))throw blocked("The authorized Supabase workspace document is unavailable.","WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE");
+      const result=searchProjectKnowledge(context.document,query,{limit:config.limit??10});
+      output=outputFor(node,result);
+      output.document=result;output.records=result.records;
+      output.sources=result.records.flatMap(record=>record.evidence);
+      output.text=formatKnowledgeForWorkflow(result);
+      output.workspaceRevision=Number(context.revision)||0;
+      output.workspaceUpdatedAt=context.updatedAt||null;
     }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
