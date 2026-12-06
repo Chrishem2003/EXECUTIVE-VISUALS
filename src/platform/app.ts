@@ -2878,4 +2878,49 @@ document.addEventListener("click",event=>{
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download="executive-visuals-agency-action-plan-"+asOfDate+".csv";link.click();URL.revokeObjectURL(url);
 });
+document.addEventListener("submit",async event=>{
+ const form=event.target as HTMLFormElement;
+ if(form.id==="core-postgres-project-create"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const data=new FormData(form),name=String(data.get("name")||"").trim(),description=String(data.get("description")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Creating an isolated PostgreSQL project…";render();
+  try{
+   const result=await apiRequest<{project:{id:string;name:string}}>("/api/core-postgres/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,description})});
+   state.corePostgresPilotSelectedId=result.project.id;
+   await loadCorePostgresPilotProjects();
+   state.corePostgresPilotMessage="Project created and read back from PostgreSQL. This is isolated staging data.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"PostgreSQL project creation failed.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.id==="core-postgres-workspace-save"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId;
+  if(!projectId){state.corePostgresPilotMessage="Select a PostgreSQL project first.";render();return;}
+  let documentValue:unknown;
+  try{documentValue=JSON.parse(String(new FormData(form).get("document")||""));}catch{state.corePostgresPilotMessage="Workspace document must be valid JSON. No changes were saved.";render();return;}
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Saving a revision with optimistic concurrency protection…";render();
+  try{
+   const result=await apiRequest<{workspace:{revision:number;document:unknown}}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({document:documentValue,expectedRevision:state.corePostgresPilotRevision})});
+   state.corePostgresPilotRevision=result.workspace.revision;state.corePostgresPilotDocument=result.workspace.document;
+   await loadCorePostgresPilotProjects();
+   state.corePostgresPilotMessage="Revision "+result.workspace.revision+" saved and confirmed from PostgreSQL.";
+  }catch(error){
+   state.corePostgresPilotMessage=error instanceof ApiError&&error.status===409?"Another editor saved a newer revision. Reload the latest document before trying again.":error instanceof Error?error.message:"PostgreSQL workspace save failed.";
+  }finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+});
+document.addEventListener("change",event=>{
+ const target=event.target as HTMLSelectElement;
+ if(target.id!=="core-postgres-project-select")return;
+ state.corePostgresPilotSelectedId=target.value;state.corePostgresPilotMessage="Loading the selected PostgreSQL workspace…";render();
+ void loadCorePostgresPilotWorkspace(target.value).then(()=>{state.corePostgresPilotMessage="Saved workspace revision loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace could not be loaded.";render();});
+});
+document.addEventListener("click",event=>{
+ if(!(event.target as HTMLElement).closest("[data-core-postgres-pilot-reload]"))return;
+ const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
+ state.corePostgresPilotMessage="Reloading the latest committed revision…";render();
+ void loadCorePostgresPilotWorkspace(projectId).then(()=>{state.corePostgresPilotMessage="Latest committed revision loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace reload failed.";render();});
+});
 render();initNavigation();window.addEventListener("ev:admin-operations-capability",()=>renderNav());void initializeAdminOperationsCapability();void initRuntime();
