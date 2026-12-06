@@ -31,6 +31,10 @@ function fakePool(overrides = {}) {
         async query(sql) {
           assert.match(String(sql), /prosecdef/);
           assert.match(String(sql), /pg_temp/);
+          assert.match(String(sql), /search_path=pg_catalog, executive_visuals, pg_temp/);
+          assert.match(String(sql), /search_path=pg_catalog, pg_temp/);
+          assert.match(String(sql), /WHERE cfg IN/);
+          assert.doesNotMatch(String(sql), /right\\s*\\(\\s*cfg\\s*,\\s*7\\s*\\)/i);
           assert.match(String(sql), /has_function_privilege/);
           assert.match(String(sql), /has_schema_privilege/);
           assert.match(String(sql), /n\.nspowner/);

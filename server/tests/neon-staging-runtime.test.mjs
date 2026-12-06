@@ -283,7 +283,7 @@ test("composes Neon queue, submission and financial adapters without network act
   const pool = {
     async query(sql) {
       calls.push(sql);
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -319,7 +319,7 @@ test("composes Neon queue, submission and financial adapters without network act
 test("readiness includes private storage when an adapter is explicitly supplied", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -340,7 +340,7 @@ test("Neon runtime exposes the multi-shot approval bridge only with an explicit 
   const pool = {
     async query(sql) {
       if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -366,7 +366,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
   let storageReady = false;
   const pool = {
     async query(sql) {
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -414,7 +414,7 @@ test("Neon approval dispatch readiness fails closed when the worker or private s
   const pool = {
     async query(sql) {
       if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -442,7 +442,7 @@ test("application dispatch can be ready without an embedded worker process", asy
   const pool = {
     async query(sql) {
       if (sql.includes("video_generation_approvals")) return { rows: [{ approvals_ready: true, shots_ready: true }] };
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
@@ -468,7 +468,7 @@ test("application dispatch can be ready without an embedded worker process", asy
 test("dedicated worker can start without the web process approval bridge", async () => {
   const pool = {
     async query(sql) {
-      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass('executive_visuals.workflow_assets')")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
       if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
       if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
       if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };

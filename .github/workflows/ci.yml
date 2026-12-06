@@ -51,7 +51,7 @@ jobs:
       - name: Verify browser Neon workflow asset upload lifecycle
         run: npm run verify:neon-workflow-asset-client
       - name: Verify isolated Neon storage round-trip acceptance contract
-        run: npm run test:neon-storage-roundtrip
+        run: npm run verify:neon-storage
       - name: Verify campaign format compiler
         run: npm run test:campaign-format-compiler
       - name: Verify campaign delivery preflight and editor approval gate
