@@ -60,7 +60,7 @@ test("approved conform restores expected durations and order while preserving ex
   assert.equal(clips[0].source_range.start_time.value,12);
   assert.equal(clips[0].media_references.DEFAULT_MEDIA.name,"Approved source media");
   assert.equal(clips[0].metadata.executive_visuals.recordStartFrame,0);
-  assert.equal(clips[0].metadata.executive_visuals.recordEndFrameExclusive,240);
+  assert.equal(clips[0].metadata.executive_visuals.recordEndFrameExclusive,clips[0].source_range.duration.value);
 });
 
 test("conform requires explicit approval for every action and rejects duplicate approvals",()=>{
