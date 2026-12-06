@@ -6,7 +6,7 @@ BEGIN
     CREATE ROLE ev_core_app NOLOGIN;
   END IF;
 END;
-$;
+$$;
 ALTER ROLE ev_core_app LOGIN PASSWORD 'test-only';
 
 GRANT USAGE ON SCHEMA executive_visuals_core TO ev_core_app;
