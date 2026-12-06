@@ -28,6 +28,7 @@ export type SeasonOtioReconciliationReport = {
   durationChanges: SeasonOtioReconciliationChange[];
   reorderedShots: SeasonOtioReconciliationChange[];
   disabledShotIds: string[];
+  nameFallbackClipCount: number;
   gaps: Array<{startFrame:number;durationFrames:number}>;
   warnings: string[];
   issues: string[];
@@ -142,6 +143,7 @@ export function reconcileSeasonOpenTimelineIO(
   const unmappedClipNames: string[] = [];
   const duplicateShotIds: string[] = [];
   const disabledShotIds: string[] = [];
+  let nameFallbackClipCount = 0;
   const durationChanges: SeasonOtioReconciliationChange[] = [];
   const reorderedShots: SeasonOtioReconciliationChange[] = [];
   const gaps: Array<{startFrame:number;durationFrames:number}> = [];
@@ -170,8 +172,11 @@ export function reconcileSeasonOpenTimelineIO(
     }
     const metadata = object(clip.metadata);
     const custom = object(metadata?.executive_visuals);
-    const shotId = custom?.shotId;
+    const metadataShotId = custom?.shotId;
     const clipName = nonBlank(clip.name) ? clip.name : "Unnamed imported clip";
+    const nameIdentity = clipName.match(/\\[EVSHOT:([A-Za-z0-9._:-]{1,128})\\]$/);
+    const shotId = nonBlank(metadataShotId) ? metadataShotId : nameIdentity?.[1];
+    if (!nonBlank(metadataShotId) && nonBlank(shotId)) nameFallbackClipCount++;
     if (!nonBlank(shotId)) {
       unmappedClipNames.push(clipName);
       const unmatchedFrames = frameCount(object(clip.source_range)?.duration, fps);
@@ -219,6 +224,7 @@ export function reconcileSeasonOpenTimelineIO(
   }
 
   const missingShotIds = expected.filter(item => !seen.has(item.shotId)).map(item => item.shotId);
+  if (nameFallbackClipCount) warnings.push(nameFallbackClipCount + " clip(s) were matched using the stable ID embedded in the clip name because editor metadata was unavailable.");
   if (unmappedClipNames.length) warnings.push(unmappedClipNames.length + " imported clip(s) have no preserved Executive Visuals shot ID and cannot be matched automatically.");
   if (unknownClipIds.length) warnings.push(unknownClipIds.length + " imported clip(s) reference shot IDs that are not in the selected season.");
   if (disabledShotIds.length) warnings.push(disabledShotIds.length + " shot(s) are disabled in the imported editor timeline.");
@@ -243,6 +249,7 @@ export function reconcileSeasonOpenTimelineIO(
     durationChanges,
     reorderedShots,
     disabledShotIds,
+    nameFallbackClipCount,
     gaps,
     warnings,
     issues,
