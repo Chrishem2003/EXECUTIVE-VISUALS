@@ -84,37 +84,44 @@ export function reconcileSeasonOpenTimelineIO(
   const tracksRoot = object(root.tracks);
   const stackMetadata = object(tracksRoot?.metadata);
   const stackIdentity = object(stackMetadata?.executive_visuals);
-  const importedProjectId = nonBlank(rootIdentity?.projectId) ? rootIdentity.projectId : stackIdentity?.projectId;
   const importedSeries = object(rootIdentity?.series);
   const importedSeason = object(rootIdentity?.season);
-  const importedSeriesId = nonBlank(importedSeries?.id) ? importedSeries.id : stackIdentity?.seriesId;
-  const importedSeasonId = nonBlank(importedSeason?.id) ? importedSeason.id : stackIdentity?.seasonId;
-  const importedRevisionToken = nonBlank(rootIdentity?.sourceRevisionToken)
-    ? rootIdentity.sourceRevisionToken : stackIdentity?.sourceRevisionToken;
-  const sourceRevisionMatches = nonBlank(importedRevisionToken)
-    ? importedRevisionToken === assembly.sourceRevisionToken : null;
+  const revisionTokens = [rootIdentity?.sourceRevisionToken, stackIdentity?.sourceRevisionToken].filter(nonBlank);
+  const sourceRevisionMatches = revisionTokens.length
+    ? revisionTokens.every(token => token === assembly.sourceRevisionToken) && new Set(revisionTokens).size === 1
+    : null;
   const identityIssues: string[] = [];
   const warnings: string[] = [];
+  const validateIdentity = (values: unknown[], expected: string, label: string, missingMessage: string) => {
+    const present = values.filter(nonBlank);
+    if (!present.length) warnings.push(missingMessage);
+    else if (present.some(value => value !== expected)) {
+      identityIssues.push("The imported timeline has conflicting or foreign " + label + " identity metadata.");
+    }
+  };
   if (sourceRevisionMatches === false) {
-    warnings.push("The series or season plan changed after this OTIO was exported. Review every difference against the current plan before any future conform.");
+    warnings.push("The series or season plan changed after this OTIO was exported, or its revision metadata conflicts. Review every difference before any future conform.");
   } else if (sourceRevisionMatches === null) {
     warnings.push("The source revision token is missing; the imported timeline cannot be proven to match the exact plan version that was exported.");
   }
-  if (nonBlank(importedProjectId) && importedProjectId !== assembly.projectId) {
-    identityIssues.push("The imported timeline belongs to a different private project.");
-  } else if (!nonBlank(importedProjectId)) {
-    warnings.push("The editor removed project identity metadata; verify that this file belongs to the selected project.");
-  }
-  if (nonBlank(importedSeriesId) && importedSeriesId !== assembly.series.id) {
-    identityIssues.push("The imported timeline belongs to a different series.");
-  } else if (!nonBlank(importedSeriesId)) {
-    warnings.push("Series identity metadata is missing; shot IDs will be used for reconciliation.");
-  }
-  if (nonBlank(importedSeasonId) && importedSeasonId !== assembly.season.id) {
-    identityIssues.push("The imported timeline belongs to a different season.");
-  } else if (!nonBlank(importedSeasonId)) {
-    warnings.push("Season identity metadata is missing; shot IDs will be used for reconciliation.");
-  }
+  validateIdentity(
+    [rootIdentity?.projectId, stackIdentity?.projectId],
+    assembly.projectId,
+    "private project",
+    "The editor removed project identity metadata; verify that this file belongs to the selected project."
+  );
+  validateIdentity(
+    [importedSeries?.id, stackIdentity?.seriesId],
+    assembly.series.id,
+    "series",
+    "Series identity metadata is missing; shot IDs will be used for reconciliation."
+  );
+  validateIdentity(
+    [importedSeason?.id, stackIdentity?.seasonId],
+    assembly.season.id,
+    "season",
+    "Season identity metadata is missing; shot IDs will be used for reconciliation."
+  );
   if (identityIssues.length) throw new Error(identityIssues.join(" "));
 
   const tracks = Array.isArray(tracksRoot?.children) ? tracksRoot.children : [];
