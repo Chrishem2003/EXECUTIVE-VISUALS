@@ -82,7 +82,7 @@ export function createSupabaseNeonWorkflowApi({
     if(!executionApplication)return error(503,"NEON_WORKFLOW_API_UNAVAILABLE","The durable Neon workflow execution application is not configured.");
     const workflowId=decode(runStart[1],"Workflow ID");
     if(!id(workflowId))return error(400,"WORKFLOW_ID_INVALID","Workflow identifier is invalid.");
-    const workflow=await workflowRepository.get({actorId,workflowId});
+    const workflow=await workflowRepository.get({actorId,workflowId,accessToken});
     if(!workflow)return error(404,"WORKFLOW_NOT_FOUND","Workflow not found.");
     if(!workflow.projectId)return error(422,"WORKFLOW_PROJECT_REQUIRED","Durable workflow execution requires a project-backed workflow.");
     if(!await projectAccess.authorize({actorId,projectId:workflow.projectId,action:"write"}))return error(404,"WORKFLOW_NOT_FOUND","Workflow not found.");
@@ -115,7 +115,7 @@ export function createSupabaseNeonWorkflowApi({
     if(!executionApplication)return error(503,"NEON_WORKFLOW_API_UNAVAILABLE","The durable Neon workflow execution application is not configured.");
     const workflowId=decode(runList[1],"Workflow ID");
     if(!id(workflowId))return error(400,"WORKFLOW_ID_INVALID","Workflow identifier is invalid.");
-    const workflow=await workflowRepository.get({actorId,workflowId});
+    const workflow=await workflowRepository.get({actorId,workflowId,accessToken});
     if(!workflow)return error(404,"WORKFLOW_NOT_FOUND","Workflow not found.");
     return executionApplication.list({workflowId,actorId,projectId:workflow.projectId});
    }
