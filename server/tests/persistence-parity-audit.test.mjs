@@ -32,7 +32,7 @@ test("inventory is read-only, identifies SQLite tables and only marks same-name 
     assert.equal(result.sqlite.tables.find(item => item.sqliteTable === "assets").status, "no_same_name_migration_definition_found");
     assert.equal(result.sqlite.dbModuleImporters.includes("server/index.mjs"), true);
     assert.equal(result.sqlite.directRuntimeReferences.some(item => item.file === "server/db.mjs"), true);
-    assert.equal(result.sqlite.dataAccessReferences.some(item => item.file === "server/db.mjs" && /SELECT \\* FROM projects/.test(item.text)), true);
+    assert.equal(result.sqlite.dataAccessReferences.some(item => item.file === "server/db.mjs" && /SELECT \* FROM projects/.test(item.text)), true);
     assert.equal(result.localFilesystemPersistenceReferences.some(item => item.file === "server/index.mjs"), true);
     assert.equal(result.safety.sameNameIsNotSchemaParity, true);
   } finally {
