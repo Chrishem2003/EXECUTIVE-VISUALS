@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createCorePostgresWorkerProcess } from "../core-postgres-worker-process.mjs";
+
+const job={id:"job-1",jobType:"image.process",leaseToken:"lease-token"};
+function fakeQueue(overrides={}){
+ const calls=[];
+ return {calls,async claim(worker,options){calls.push(["claim",worker,options]);return job;},
+  async renew(){calls.push(["renew"]);return true;},async assertLease(){calls.push(["assert"]);return true;},
+  async cancellationRequested(){return false;},async settle(...args){calls.push(["settle",...args]);return true;},
+  async recoverExpired(){return 0;},...overrides};
+}
+test("worker process executes a registered handler and settles only under its lease",async()=>{
+ const queue=fakeQueue();
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async({job:claimed})=>({assetId:claimed.id})}});
+ const result=await worker.runOnce();
+ assert.deepEqual(result,{claimed:true,jobId:"job-1",status:"succeeded"});
+ const settle=queue.calls.find(x=>x[0]==="settle");
+ assert.equal(settle[4].status,"succeeded");assert.deepEqual(settle[4].output,{assetId:"job-1"});
+});
+test("worker process schedules bounded retry for transient handler failure",async()=>{
+ const queue=fakeQueue();
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>{throw Object.assign(new Error("temporary"),{retryable:true,code:"TEMPORARY"});}},retryDelaySeconds:17});
+ const result=await worker.runOnce();
+ assert.equal(result.status,"retry");
+ const settle=queue.calls.find(x=>x[0]==="settle");
+ assert.equal(settle[4].status,"retry");assert.equal(settle[4].retryDelaySeconds,17);
+});
+test("worker process terminally fails permanent handler errors",async()=>{
+ const queue=fakeQueue();
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>{throw Object.assign(new Error("invalid input"),{retryable:false});}}});
+ assert.equal((await worker.runOnce()).status,"failed");
+ assert.equal(queue.calls.find(x=>x[0]==="settle")[4].status,"failed");
+});
+test("worker process does not commit output after losing its lease",async()=>{
+ const queue=fakeQueue({async assertLease(){return false;}});
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>({assetId:"must-not-publish"})}});
+ assert.equal((await worker.runOnce()).status,"lease_lost");
+ assert.equal(queue.calls.some(x=>x[0]==="settle"),false);
+});
+test("worker process stops claiming and drains its current cycle",async()=>{
+ const queue=fakeQueue({async claim(){return null;}});
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>({})},idlePollMs:10});
+ const loop=worker.run();
+ await new Promise(resolve=>setTimeout(resolve,15));
+ await worker.stop();await loop;
+ assert.equal(worker.isStopping(),true);
+});
