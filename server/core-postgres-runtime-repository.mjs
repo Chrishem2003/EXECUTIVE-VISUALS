@@ -134,7 +134,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
         const result=await client.query(
           `UPDATE executive_visuals_core.workflows SET name=$2,graph_json=$3,graph_hash=$4,revision=revision+1,updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
            WHERE id=$1 AND revision=$5 RETURNING id,owner_id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at`,
-          [id,name===undefined?null:text(name,"workflow.name",180),graphJson,graphHash,expectedRevision]
+          [id,text(name,"workflow.name",180),graphJson,graphHash,expectedRevision]
         );
         if(result.rows[0])return mapWorkflow(result.rows[0]);
         const current=await client.query("SELECT revision FROM executive_visuals_core.workflows WHERE id=$1",[id]);
