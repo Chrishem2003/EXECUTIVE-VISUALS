@@ -385,6 +385,7 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
 const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkflowRepository&&supabaseProjectAccessRepository
  ?createSupabaseNeonWorkflowApi({
    workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseProjectAccessRepository,
+   assetRepository:neonStagingApprovalRuntime.runtime?.workflowAssets||null,
    executionApplication:neonStagingApprovalRuntime.dispatch?.workflowExecutions||null
   })
  :null;
