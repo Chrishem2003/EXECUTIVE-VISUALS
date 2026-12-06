@@ -54,6 +54,8 @@ jobs:
         run: npm run verify:campaign-launch-readiness
       - name: Verify performance-to-creative experiment planner
         run: npm run verify:campaign-experiment-plan
+      - name: Verify isolated PostgreSQL pilot workspace UI contract
+        run: npm run verify:core-postgres-pilot-ui
 
   core-postgres-schema:
     runs-on: ubuntu-latest
