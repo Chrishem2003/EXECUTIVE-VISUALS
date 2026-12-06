@@ -102,6 +102,9 @@ export function createNeonStagingProviderAdapters({
       const identity = createGoogleCloudWorkloadIdentity({
         outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI,
         serviceAccountEmail: env.GOOGLE_CLOUD_SERVICE_ACCOUNT_EMAIL || "",
+        expectedProjectId: env.GOOGLE_CLOUD_PROJECT_ID || "",
+        expectedLocation: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+        expectedModel: env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
         fetchImpl,
         timeoutMs: Math.min(timeoutMs, 15000)
       });
