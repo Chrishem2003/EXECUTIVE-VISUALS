@@ -1909,6 +1909,8 @@ body{
 .agency-form-grid small{font-size:10px;color:var(--muted)}
 .agency-engagement-list{display:grid;gap:12px}
 .agency-engagement-card{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.agency-engagement-actions{display:flex;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.agency-engagement-actions button{min-height:36px;font-size:12px}
 .agency-engagement-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 .agency-engagement-head>div:first-child>small{font-size:10px;color:var(--gold);text-transform:uppercase;letter-spacing:.07em}
 .agency-engagement-head h4{margin:4px 0;font-size:15px}
