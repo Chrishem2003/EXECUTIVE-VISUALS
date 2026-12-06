@@ -15,6 +15,7 @@ const SPECS={
 };
 function policyFor(source,model,operation){
  const value=typeof source==="function"?source({provider:"elevenlabs",model,operation}):
+  Array.isArray(source)?source.find(item=>item?.provider==="elevenlabs"&&item?.model===model&&item?.operation===operation):
   source?.[operation]?.[model]||source?.[operation]||source;
  if(!value||typeof value!=="object"||Array.isArray(value))throw fail("An approved commercial policy is required for this ElevenLabs operation.","PROVIDER_PROFIT_POLICY_INVALID");
  return value;
