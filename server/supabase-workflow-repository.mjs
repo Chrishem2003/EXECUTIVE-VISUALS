@@ -81,10 +81,13 @@ export function createSupabaseWorkflowRepository({
   },
   async update({actorId,workflowId,expectedRevision,name,graph}={}){
    validId(actorId,"Actor ID");validId(workflowId,"Workflow ID");
-   const current=await this.get({actorId,workflowId});
-   if(!current)throw new SupabaseWorkflowAccessError();
-   if(current.projectId!==null&&!await authorized(actorId,current.projectId,"write"))throw new SupabaseWorkflowAccessError("Editor access is required to update this workflow.");
-   if(current.projectId===null&&current.ownerId!==actorId)throw new SupabaseWorkflowAccessError();
+   const currentRows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1");
+   const currentRow=Array.isArray(currentRows)?currentRows[0]:null;
+   if(!currentRow)throw new SupabaseWorkflowAccessError();
+   if(currentRow.project_id===null||currentRow.project_id===undefined){
+    if(currentRow.owner_id!==actorId)throw new SupabaseWorkflowAccessError();
+   }else if(!await authorized(actorId,currentRow.project_id,"write"))throw new SupabaseWorkflowAccessError("Editor access is required to update this workflow.");
+   const current=map(currentRow);
    if(!Number.isInteger(expectedRevision)||expectedRevision!==current.revision)throw new SupabaseWorkflowRevisionConflictError(expectedRevision,current.revision);
    const nextName=name===undefined?current.name:name;
    if(typeof nextName!=="string"||!nextName.trim()||nextName.trim().length>160)throw new TypeError("Workflow name must contain 1–160 characters.");
