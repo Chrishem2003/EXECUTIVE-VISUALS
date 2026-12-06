@@ -13,7 +13,7 @@ function fakePool(queryImpl){
 test("runtime repository registers private object metadata only with a normalized key and digest",async()=>{
  const {calls,pool}=fakePool(async(sql,values)=>sql.includes("INSERT INTO executive_visuals_core.assets")?{rows:[{id:values[0],owner_id:values[1],project_id:values[2],original_name:values[3],media_type:values[4],byte_size:values[5],sha256:values[6],storage_path:values[7],derivative_of:values[8],metadata_json:values[9],created_at:"now",deleted_at:null}]}:{rows:[]});
  const repo=createCorePostgresRuntimeRepository(pool);
- const asset=await repo.createAsset("actor-1",{id:"asset-1",projectId:"project-1",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12,sha256:"a".repeat(64),storagePath:"private/actor-1/asset-1",metadata:{verified:true}});
+ const asset=await repo.createAsset("actor-1",{id:"asset-1",projectId:"project-1",originalName:"clip.mp4",mediaType:"video/mp4",byteSize:12,sha256:"a".repeat(64),storagePath:"project-1/asset-1/clip.mp4",metadata:{verified:true}});
  assert.equal(asset.id,"asset-1");assert.equal(asset.byteSize,12);assert.equal(asset.metadata.verified,true);
  assert.ok(calls.some(x=>x.sql==="COMMIT"));
  await assert.rejects(repo.createAsset("actor-1",{id:"bad",originalName:"x",mediaType:"video/mp4",byteSize:1,sha256:"bad",storagePath:"../escape"}),/sha256/);
@@ -65,7 +65,7 @@ test("runtime API repository integration enforces tenant scope, idempotency, run
   await repo.ensureActorIdentity("rls-owner-a",{email:"rls-owner-a@example.invalid",authSource:"supabase"});
   await repo.ensureActorIdentity("rls-other-b",{email:"rls-other-b@example.invalid",authSource:"supabase"});
   await projects.createProject("rls-owner-a",{id:projectId,name:"Batch 377 integration",settings:{}});
-  const asset=await repo.createAsset("rls-owner-a",{id:"batch377-asset-"+suffix,projectId,originalName:"frame.png",mediaType:"image/png",byteSize:8,sha256:"b".repeat(64),storagePath:"private/batch377/"+suffix+"/frame.png",metadata:{fixture:true}});
+  const asset=await repo.createAsset("rls-owner-a",{id:"batch377-asset-"+suffix,projectId,originalName:"frame.png",mediaType:"image/png",byteSize:8,sha256:"b".repeat(64),storagePath:projectId+"/assets/frame.png",metadata:{fixture:true}});
   assert.equal((await repo.getAsset("rls-owner-a",asset.id)).id,asset.id);
   assert.equal(await repo.getAsset("rls-other-b",asset.id),null);
   const graph={nodes:[{id:"approval",kind:"approval"}],edges:[]};
