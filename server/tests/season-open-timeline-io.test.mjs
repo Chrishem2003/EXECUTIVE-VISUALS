@@ -4,8 +4,8 @@ import { buildSeriesProductionPlan } from "../../src/core/series-production.ts";
 import { buildSeasonEditAssembly } from "../../src/core/season-edit-assembly.ts";
 import { buildSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-io.ts";
 
-function makeAssembly() {
-  const series = buildSeriesProductionPlan({
+function makeSeries() {
+  return buildSeriesProductionPlan({
     title:"Northstar Stories", premise:"A short-form documentary series about independent makers.",
     format:"documentary", genre:"Documentary", seasonCount:1, episodesPerSeason:3,
     episodeRuntimeSeconds:60, shotLengthSeconds:10, aspectRatio:"16:9", frameRate:24,
@@ -14,6 +14,9 @@ function makeAssembly() {
     cameraLanguage:"Observational handheld", shotComposition:"Naturalistic compositions",
     pacing:"Measured", colorGrade:"Warm neutral"
   });
+}
+function makeAssembly() {
+  const series=makeSeries();
   return buildSeasonEditAssembly(series,series.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T13:00:00.000Z"));
 }
 
@@ -97,4 +100,27 @@ test("exports legacy Clip.1 schema when requested for older OTIO readers",()=>{
 
 test("rejects an unsupported OTIO clip schema option",()=>{
   assert.throws(()=>buildSeasonOpenTimelineIO(makeAssembly(),{clipSchema:"Clip.3"}),/supported OpenTimelineIO clip schema/);
+});
+
+
+function reverseObjectKeys(value) {
+  if(Array.isArray(value))return value.map(reverseObjectKeys);
+  if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).reverse().map(key=>[key,reverseObjectKeys(value[key])]));
+  return value;
+}
+
+test("source revision token is stable when JSON object key order changes",()=>{
+  const original=makeSeries(),reordered=reverseObjectKeys(JSON.parse(JSON.stringify(original)));
+  const first=buildSeasonEditAssembly(original,original.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T13:00:00.000Z"));
+  const second=buildSeasonEditAssembly(reordered,reordered.seasons[0].id,"private-project-1",()=>new Date("2026-12-06T13:00:00.000Z"));
+  assert.match(first.sourceRevisionToken,/^fnv1a64c-v1-[0-9a-f]{16}$/);
+  assert.equal(first.sourceRevisionToken,second.sourceRevisionToken);
+});
+
+test("source revision token includes season arcs and creative brief changes",()=>{
+  const series=makeSeries(),seasonId=series.seasons[0].id;
+  const first=buildSeasonEditAssembly(series,seasonId,"private-project-1");
+  series.seasonArcs={...(series.seasonArcs||{}),[seasonId]:"A newly approved season arc."};
+  const second=buildSeasonEditAssembly(series,seasonId,"private-project-1");
+  assert.notEqual(first.sourceRevisionToken,second.sourceRevisionToken);
 });
