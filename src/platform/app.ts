@@ -715,7 +715,7 @@ async function loadCorePostgresPilotProjects(){
  if(state.corePostgresPilotSelectedId){
   await loadCorePostgresPilotWorkspace(state.corePostgresPilotSelectedId);
   await loadCorePostgresPilotMembers(state.corePostgresPilotSelectedId);
- }else{state.corePostgresPilotDocument={};state.corePostgresPilotRevision=0;state.corePostgresPilotMembers=[];}
+ }else{state.corePostgresPilotDocument={};state.corePostgresPilotRevision=0;state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];}
 }
 function renderCorePostgresPilot():string{
  if(!state.corePostgresPilotEnabled)return "";
