@@ -47,6 +47,7 @@ try{
  const legacy=db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts) VALUES('legacy','u1','media.probe','running','{}',1,2)").run();
  assert.equal(recoverExpiredJobs(db,now),1,"legacy running rows without leases must be recovered");
  assert.equal(db.prepare("SELECT status FROM jobs WHERE id='legacy'").get().status,"queued");
+ db.prepare("UPDATE jobs SET status='succeeded' WHERE id='legacy'").run();
 
  db.prepare("INSERT INTO workflows(id,owner_id,name,graph_json,graph_hash) VALUES('wf-blocked','u1','Blocked workflow','{}','hash')").run();
  db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts,lease_expires_at) VALUES('workflow-blocked','u1','workflow.execute','running','{}',1,2,'2026-10-31T11:59:00.000Z')").run();
