@@ -46,3 +46,12 @@ This is a storage data-plane round trip, not a complete customer asset authoriza
 ## Evidence source
 
 The adapter under test is the existing `server/neon-object-storage.mjs`; its unit suite remains `server/tests/neon-object-storage.test.mjs`. This acceptance is deliberately additive and does not replace the existing provider abstraction.
+
+
+## Batch 270 — workflow environment contract
+
+The manually dispatched GitHub Actions workflow must pass all six storage settings to the acceptance script. In particular, `NEON_STORAGE_CORS_ORIGIN` is required by the script for a real browser preflight but was missing from the workflow environment mapping. The workflow now reads it from the `staging` GitHub Environment variable `NEON_STORAGE_CORS_ORIGIN`.
+
+Configure that variable as the exact HTTPS origin of the staging application (scheme and host only, no path or trailing slash). Do not store it as a secret. The S3 endpoint, access key ID and secret access key remain GitHub Environment secrets; region, bucket and CORS origin are non-secret environment variables.
+
+Runs are serialized with a staging-specific concurrency group so overlapping acceptance jobs cannot interfere with the external storage probe. The script continues to fail closed if any required setting is missing or if the preflight does not allow the exact origin and signed headers.

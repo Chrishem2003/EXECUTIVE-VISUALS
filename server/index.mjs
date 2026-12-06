@@ -1477,11 +1477,12 @@ export function createAppServer() {
           const action=path.endsWith("/complete")?"workflow_asset.upload_completed"
             :path.endsWith("/cancel")?"workflow_asset.upload_cancelled"
             :path.endsWith("/download-url")?"workflow_asset.download_url_issued":"workflow_asset.upload_started";
-          if(!path.endsWith("/download-url")){
-            audit(db,user.id,action,"asset",result.body.assetId,
-              {projectId,byteSize:requestBody?.byteSize||null,mediaType:requestBody?.mediaType||null,
-               cleanupPending:result.body.cleanupPending===true},projectId);
-          }
+          audit(db,user.id,action,"asset",result.body.assetId,
+            {projectId,
+             byteSize:result.body.byteSize??requestBody?.byteSize??null,
+             mediaType:result.body.mediaType??requestBody?.mediaType??null,
+             expiresInSeconds:path.endsWith("/download-url")?(result.body.expiresInSeconds??null):null,
+             cleanupPending:result.body.cleanupPending===true},projectId);
         }
         send(res,result.status,result.body,cors);return;
       }

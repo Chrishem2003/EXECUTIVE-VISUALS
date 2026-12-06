@@ -57,6 +57,8 @@ on:
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   pull_request:
     paths:
@@ -113,6 +115,8 @@ on:
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
