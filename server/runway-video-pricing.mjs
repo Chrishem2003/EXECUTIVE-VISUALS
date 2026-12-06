@@ -76,6 +76,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(model==="seedance2_5"&&imageCount>30)throw fail("Seedance 2.5 accepts at most 30 reference images.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5_flash"&&audioCount>5)throw fail("Seedance 2.5 Flash accepts at most 5 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5_flash"&&imageCount>10)throw fail("Seedance 2.5 Flash accepts at most 10 reference images.","RUNWAY_PRICE_INVALID_INPUT");
+  if(model==="seedance2_5_flash"&&hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("Seedance 2.5 Flash audio must be a boolean when specified.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="grok_imagine_1_5") {
     if(imageCount>7||audioCount>3||billableImageReferences>7)throw fail("Grok Imagine Video 1.5 accepts at most 7 image and 3 audio references.","RUNWAY_PRICE_INVALID_INPUT");
     if(audioCount>0&&billableImageReferences===0)throw fail("Grok Imagine Video 1.5 audio references require at least one image reference or start frame.","RUNWAY_PRICE_INPUT_REQUIRED");
