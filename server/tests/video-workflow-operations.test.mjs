@@ -93,3 +93,10 @@ test("main Video Studio uses the shared operation policy for source-video edits"
   assert.match(app, /getVideoWorkflowOperationOptions\("runway",id\)\.some\(value=>value\.id==="video-to-video"\)/);
   assert.match(app, /if\(runwayVideoEdit&&!sourceVideoAssetId\)throw new Error\("Choose a private project source video for this edit operation\."\)/);
 });
+
+
+test("Seedance 2.5 Flash exposes generation and source-video transformation but not draft enhancement",()=>{
+ assert.deepEqual(getVideoWorkflowOperationOptions("runway","seedance2_5_flash").map(option=>option.id),[
+  "generate","video-to-video"
+ ]);
+});
