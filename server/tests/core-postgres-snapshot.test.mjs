@@ -158,7 +158,7 @@ test("import holds an exclusive empty-target gate inside one transaction", async
 const transferConnectionString = process.env.CORE_POSTGRES_TRANSFER_TEST_URL;
 test("imports a verified snapshot transactionally into an empty disposable PostgreSQL schema and repairs identity sequences", { skip: !transferConnectionString }, async () => {
   const { root, source } = await fixture();
-  const pool = new Pool({ connectionString: transferConnectionString, max: 1, ssl: false });
+  const pool = new Pool({ connectionString: transferConnectionString, max: 2, ssl: false });
   const schemaName = "ev_transfer_" + randomUUID().replaceAll("-", "");
   const rollbackSchema = "ev_transfer_rollback_" + randomUUID().replaceAll("-", "");
   const q = value => '"' + value.replaceAll('"', '""') + '"';
@@ -171,10 +171,16 @@ test("imports a verified snapshot transactionally into an empty disposable Postg
     await pool.query("CREATE TABLE " + q(schemaName) + ".assets (id TEXT PRIMARY KEY, derivative_of TEXT REFERENCES " + q(schemaName) + ".assets(id), name TEXT NOT NULL)");
     const output = join(root, "snapshot");
     await exportCorePostgresSnapshot({ sourcePath: source, outputDirectory: output });
-    const imported = await importCorePostgresSnapshot({
+    const concurrentAttempts = await Promise.allSettled([0, 1].map(() => importCorePostgresSnapshot({
       directory: output, pool, approval: true, targetLabel: "isolated-staging",
       allowedHost: "localhost", connectionHost: "localhost", schemaName
-    });
+    })));
+    const successes = concurrentAttempts.filter(result => result.status === "fulfilled");
+    const failures = concurrentAttempts.filter(result => result.status === "rejected");
+    assert.equal(successes.length, 1, "exactly one concurrent importer may populate an empty target");
+    assert.equal(failures.length, 1, "the competing importer must be refused after the first commits");
+    assert.match(failures[0].reason.message, /not empty/);
+    const imported = successes[0].value;
     assert.equal(imported.imported, true);
     assert.equal(imported.totalRows, 7);
     const events = await pool.query("SELECT id, event_type FROM " + q(schemaName) + ".audit_events");
