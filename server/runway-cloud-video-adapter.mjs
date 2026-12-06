@@ -324,7 +324,8 @@ export function createRunwayCloudVideoAdapter({
         if (!isRunwayUri(videoUri)) throw fail("HDR conversion requires a Runway ephemeral URI resolved from the authorized source asset.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         return { ...input, videoUri };
       }
-      if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) && input.operation === "text-to-video" &&
+      if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) &&
+          ["text-to-video", "video-to-video"].includes(input.operation) &&
           (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
         const references = [];
         const referenceVideos = [];
@@ -333,7 +334,9 @@ export function createRunwayCloudVideoAdapter({
         const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
         const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
         const maxImages = selectedModel === "seedance2_5" ? 30 : 10;
-        const maxVideos = selectedModel === "seedance2_5" ? 10 : 5;
+        const maxVideos = input.operation === "video-to-video"
+          ? (selectedModel === "seedance2_5" ? 9 : 4)
+          : (selectedModel === "seedance2_5" ? 10 : 5);
         const maxAudio = selectedModel === "seedance2_5" ? 10 : 5;
         if (images.length > maxImages || videos.length > maxVideos || audio.length > maxAudio) {
           throw fail("Seedance reference collections exceed the selected model limits.", "RUNWAY_INPUT_INVALID");
@@ -377,9 +380,6 @@ export function createRunwayCloudVideoAdapter({
         if (metadata.durationSeconds > 30 || selectedModel === "seedance2_5_flash" && metadata.durationSeconds < 2 || Math.min(metadata.width, metadata.height) < 480) {
           throw fail("Seedance source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
         }
-        if (selectedModel === "seedance2_5_flash" && (
-          input.referenceVideoAssetIds?.length || input.referenceImageAssetIds?.length || input.referenceAudioAssetIds?.length
-        )) throw fail("Seedance 2.5 Flash video-to-video extra reference collections are not enabled in this worker path.", "RUNWAY_INPUT_INVALID");
         if (selectedModel === "seedance2_5_flash" && input.outputFormat !== undefined && input.outputFormat !== "mp4") {
           throw fail("Seedance 2.5 Flash video-to-video currently supports MP4 ingestion only.", "RUNWAY_INPUT_INVALID");
         }
