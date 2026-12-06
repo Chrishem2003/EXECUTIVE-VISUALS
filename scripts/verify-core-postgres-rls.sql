@@ -123,21 +123,19 @@ END;
 $$;
 
 SELECT set_config('app.current_user_id', 'rls-reviewer-a', true);
-DO $$
+DO $
+DECLARE affected_rows INTEGER;
 BEGIN
   IF (SELECT count(*) FROM executive_visuals_core.projects) <> 1 THEN
     RAISE EXCEPTION 'RLS_REVIEWER_PROJECT_READ_FAILED';
   END IF;
-  BEGIN
-    UPDATE executive_visuals_core.project_workspace_documents
-    SET document_json = '{"reviewer_write":true}'
-    WHERE project_id = 'rls-project-a';
-    RAISE EXCEPTION 'RLS_REVIEWER_DOCUMENT_WRITE_WAS_ALLOWED';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  UPDATE executive_visuals_core.project_workspace_documents
+  SET document_json = '{"reviewer_write":true}'
+  WHERE project_id = 'rls-project-a';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN RAISE EXCEPTION 'RLS_REVIEWER_DOCUMENT_WRITE_WAS_ALLOWED'; END IF;
 END;
-$$;
+$;
 
 SELECT set_config('app.current_user_id', 'rls-viewer-a', true);
 DO $$
