@@ -34,9 +34,9 @@ test("rejects missing required fields and empty or unknown formats",()=>{
  assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["vertical_short","unknown"]}),RangeError);
  assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["toString"]}),RangeError);
 });
-test("creates distinct story structures for all four strategic angles",()=>{
+test("creates distinct story structures in the objective-aware product-launch order",()=>{
  const result=buildCampaignVariantMatrix({...base,formats:["square"]});
- assert.deepEqual(result.variants.map(item=>item.angle),["curiosity","demonstration","objection","problem_solution"]);
+ assert.deepEqual(result.variants.map(item=>item.angle),["demonstration","problem_solution","objection","curiosity"]);
  assert.equal(result.objective,"product_launch");
  assert.equal(result.strategy.primaryKpi,"Qualified product-page visits and launch conversion rate");
  assert.equal(new Set(result.variants.map(item=>item.hook)).size,4);
