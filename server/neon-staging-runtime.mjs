@@ -132,7 +132,7 @@ export async function createNeonStagingRuntime({
           creditsForUsd: ({ ownerId, projectId, currency, amountMicros }) => quoteCustomerCredits({ ownerId, projectId, currency, amountMicros })
         })
       : null);
-    const workflowExecutionApplication = typeof resolvedWorkflowQuoteService === "function" && typeof workflowAuthorizeProjectWrite === "function"
+    const workflowExecutionApplication = typeof workflowAuthorizeProjectWrite === "function"
       ? createNeonWorkflowExecutionApplication({
           repository: workflowExecutions,
           quoteWorkflow: resolvedWorkflowQuoteService,
