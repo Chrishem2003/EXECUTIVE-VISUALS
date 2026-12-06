@@ -78,8 +78,8 @@ export function createProviderAwareCloudVideoWorkerComposition({
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) {
     throw new Error("Provider-aware cloud video worker timeout is invalid.");
   }
-  if (!Array.isArray(runwayModels) || runwayModels.length > 13 ||
-      runwayModels.some(model => typeof model !== "string" || !["gen4.5", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(model)) ||
+  if (!Array.isArray(runwayModels) || runwayModels.length > 14 ||
+      runwayModels.some(model => typeof model !== "string" || !["gen4.5", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(model)) ||
       new Set(runwayModels).size !== runwayModels.length) {
     throw new Error("Runway model registration must be a unique list of explicitly supported model profiles.");
   }
