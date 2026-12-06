@@ -21,7 +21,9 @@ const encodeValue = value => {
 };
 const validManifest = value =>
   value && typeof value === "object" && value.format === FORMAT && value.version === VERSION &&
-  Array.isArray(value.tables) && Array.isArray(value.importOrder) && typeof value.schemaFingerprint === "string";
+  Array.isArray(value.tables) && Array.isArray(value.importOrder) &&
+  /^[a-f0-9]{64}$/.test(value.schemaFingerprint || "") &&
+  Number.isSafeInteger(value.tableCount) && Number.isSafeInteger(value.totalRows);
 
 function dependencyOrder(tables) {
   const names = new Set(tables.map(table => table.name));
@@ -136,7 +138,12 @@ export async function exportCorePostgresSnapshot({ sourcePath, outputDirectory, 
 export async function verifyCorePostgresSnapshot(directory) {
   if (typeof directory !== "string" || !directory.trim()) throw new TypeError("Snapshot directory is required.");
   const root = resolve(directory);
-  const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
+  const rootStat = await lstat(root);
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error("Snapshot path must be a real directory, not a symbolic link.");
+  const manifestPath = join(root, "manifest.json");
+  const manifestStat = await lstat(manifestPath);
+  if (!manifestStat.isFile() || manifestStat.isSymbolicLink()) throw new Error("Snapshot manifest must be a regular file.");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   if (!validManifest(manifest)) throw new Error("Snapshot manifest format or version is invalid.");
   if (!Number.isSafeInteger(manifest.tableCount) || !Number.isSafeInteger(manifest.totalRows) ||
       manifest.tableCount < 1 || manifest.totalRows < 0) throw new Error("Snapshot manifest totals are invalid.");
@@ -157,7 +164,8 @@ export async function verifyCorePostgresSnapshot(directory) {
     if (columnNames.some(name => typeof name !== "string" || !IDENTIFIER.test(name)) ||
         new Set(columnNames).size !== columnNames.length) throw new Error("Snapshot column metadata is invalid: " + table.name);
     const filePath = join(root, table.file);
-    const fileStat = await stat(filePath);
+    const fileStat = await lstat(filePath);
+    if (!fileStat.isFile() || fileStat.isSymbolicLink()) throw new Error("Snapshot table must be a regular file: " + table.name);
     if (fileStat.size !== table.bytes) throw new Error("Snapshot byte count mismatch: " + table.name);
     const hash = createHash("sha256");
     let rowCount = 0;
