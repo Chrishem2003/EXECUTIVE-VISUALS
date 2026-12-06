@@ -4,6 +4,7 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
 import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
+import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -136,6 +137,7 @@ const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefre
 const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
 const corePostgresSeasonOtioApprovalStore=corePostgresPool?createSeasonOtioConformApprovalStore(corePostgresPool):null;
 const corePostgresSeasonOtioApprovalApi=createCorePostgresSeasonOtioApprovalApi({store:corePostgresSeasonOtioApprovalStore,repository:corePostgresProjectRepository});
+const corePostgresSeriesProductionApi=createCorePostgresSeriesProductionApi({repository:corePostgresProjectRepository});
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
 if(googleGeminiFilesEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore||!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY)){
  throw new Error("Gemini Files uploads require verified Supabase sessions and server-side Supabase credentials.");
@@ -859,6 +861,15 @@ export function createAppServer() {
       });
       if(corePostgresApiResponse){
         send(res,corePostgresApiResponse.status,corePostgresApiResponse.body,cors);return;
+      }
+      const corePostgresSeriesResponse=await corePostgresSeriesProductionApi.handle({
+        method:req.method,
+        path,
+        user,
+        readJson:()=>readJson(req)
+      });
+      if(corePostgresSeriesResponse){
+        send(res,corePostgresSeriesResponse.status,corePostgresSeriesResponse.body,cors);return;
       }
       const corePostgresOtioApprovalResponse=await corePostgresSeasonOtioApprovalApi.handle({
         method:req.method,
