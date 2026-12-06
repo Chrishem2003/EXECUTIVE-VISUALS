@@ -706,3 +706,16 @@ test("Video Studio exposes shared Seedance image, video and audio references for
  }
  assert.match(app,/Video-to-video reserves one video slot for the source clip/);
 });
+
+
+test("preserves MOV selection in Seedance workflow contracts and rejects it for other models",()=>{
+ const request=createVideoWorkflowCloudRequest({
+  ...base,
+  node:{...node,config:{provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",outputFormat:"mov"}}
+ });
+ assert.equal(request.input.outputFormat,"mov");
+ assert.throws(()=>createVideoWorkflowCloudRequest({
+  ...base,
+  node:{...node,config:{provider:"runway",model:"kling_4",operation:"text-to-video",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",outputFormat:"mov"}}
+ }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+});
