@@ -241,3 +241,34 @@ test("Neon provider registration refuses exact rate cards without commercial mar
   const storage = createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,bucket:env.NEON_STORAGE_BUCKET,fetchImpl:async()=>{throw new Error("no network");}});
   assert.throws(()=>createNeonStagingProviderAdapters({env:unsafe,storage,fetchImpl:async()=>{throw new Error("no network");}}),/commercial pricing policy, target gross margin and positive customer-credit conversion/);
 });
+
+
+test("Google Veo composes with opt-in metadata-server workload identity and private GCS signing",()=>{
+ const base={
+  ...env,FAL_VIDEO_MODEL:"",FAL_KEY:"",FAL_BILLING_KEY:"",
+  GOOGLE_VEO_VIDEO_ENABLED:"true",GOOGLE_VEO_VIDEO_ALLOW_REMOTE:"true",
+  GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED:"true",GOOGLE_CLOUD_PROJECT_ID:"executive-visuals-staging",
+  GOOGLE_CLOUD_LOCATION:"us-central1",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://private-veo-bucket/executive-visuals/veo/",
+  PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify([
+   {provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",currency:"USD",
+    sourceUrl:"https://cloud.google.com/vertex-ai/pricing",version:"veo-2026-12",observedAt:"2026-12-01T00:00:00Z",
+    expiresAt:"2027-01-01T00:00:00Z",unit:"seconds",amountPerUnit:0.1}
+  ]),
+  PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON:JSON.stringify([
+   {provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",creditsPerUsd:100,targetGrossMargin:0.55}
+  ])
+ };
+ let networkCalls=0;
+ const fetchImpl=async()=>{networkCalls++;throw new Error("workload identity must not call metadata until execution");};
+ const storage=createNeonObjectStorage({
+  endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl
+ });
+ const result=createNeonStagingProviderAdapters({env:base,storage,fetchImpl});
+ assert.deepEqual(result.adapters.map(adapter=>adapter.provider+":"+adapter.model),["google-veo:veo-3.1-generate-001"]);
+ assert.equal(result.readiness.providers[0].billing,"exact-operation-rate-card-and-task-usage");
+ assert.equal(typeof result.adapters[0].submit,"function");
+ assert.equal(typeof result.adapters[0].getStatus,"function");
+ assert.equal(networkCalls,0);
+});
