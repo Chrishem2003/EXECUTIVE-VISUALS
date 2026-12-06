@@ -112,3 +112,29 @@ test("project/workspace repository enforces RLS and survives a pool restart", { 
     if (!poolClosed) await pool.end();
   }
 });
+
+test("actor identity upsert is transaction-scoped and accepts only verified auth sources", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes("INSERT INTO executive_visuals_core.users")) {
+        return { rows: [{ id: values[0], email: values[1], auth_source: values[2] }] };
+      }
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: "RELEASE" }); }
+  };
+  const repository = createCorePostgresProjectRepository({ async connect() { return client; } });
+  const identity = await repository.ensureActorIdentity("verified-user-1", {
+    email: "creator@example.com",
+    authSource: "supabase"
+  });
+  assert.deepEqual(identity, { id: "verified-user-1", email: "creator@example.com", authSource: "supabase" });
+  assert.match(calls[2].sql, /INSERT INTO executive_visuals_core\.users/);
+  assert.deepEqual(calls[2].values, ["verified-user-1", "creator@example.com", "supabase"]);
+  await assert.rejects(repository.ensureActorIdentity("verified-user-1", {
+    email: "creator@example.com",
+    authSource: "untrusted"
+  }), /authSource/);
+});
