@@ -4,6 +4,7 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
+import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -386,7 +387,7 @@ if(neonWorkflowBridgeEnabled){
 const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
  ?neonStagingApprovalRuntime.dispatch
  :cloudVideoGenerationDispatch;
-const sqliteWorkflowDispatchExcludedJobTypes=(corePostgresProjectsEnabled||neonWorkflowBridgeEnabled)?["workflow.execute"]:[];
+const sqliteWorkflowDispatchExcludedJobTypes=getLegacyQueueExcludedJobTypes({corePostgresProjectsEnabled});
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
@@ -1746,6 +1747,10 @@ export function createAppServer() {
         }
       }
 
+      if(shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled})){
+        fail(res,503,"CORE_POSTGRES_WORKFLOW_EXECUTOR_NOT_READY","The legacy SQLite workflow API is disabled while the PostgreSQL runtime is enabled. Durable executor and UI integration must pass staging acceptance before this route can be enabled.");
+        return;
+      }
       if(path==="/api/workflows"&&req.method==="GET"){
         const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
         send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
