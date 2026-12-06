@@ -35,6 +35,12 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
+    WHERE conrelid=table_oid AND conname='season_otio_revision_project_identity_unique'
+  ) THEN
+    RAISE EXCEPTION 'season OTIO revision project identity constraint is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
     WHERE conrelid=table_oid AND conname='season_otio_revision_sequence_unique'
   ) THEN
     RAISE EXCEPTION 'season OTIO revision sequence uniqueness constraint is missing';
