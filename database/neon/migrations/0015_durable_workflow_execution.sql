@@ -1,5 +1,20 @@
 BEGIN;
 
+-- These are non-login capability roles. Runtime login identities receive
+-- membership through the deployment-specific Neon role setup; passwords are
+-- never created or changed by application migrations.
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='executive_visuals_api_login') THEN
+    CREATE ROLE executive_visuals_api_login NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='executive_visuals_worker_login') THEN
+    CREATE ROLE executive_visuals_worker_login NOLOGIN;
+  END IF;
+END
+$roles$;
+GRANT USAGE ON SCHEMA executive_visuals TO executive_visuals_api_login,executive_visuals_worker_login;
+
 -- Execution records live beside the actual Neon queue. Supabase remains the
 -- canonical project/workflow-definition store; the API copies an immutable
 -- validated graph snapshot into this database when it starts a run.
