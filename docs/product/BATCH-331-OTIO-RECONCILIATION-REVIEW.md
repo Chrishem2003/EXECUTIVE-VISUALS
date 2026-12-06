@@ -12,7 +12,9 @@ The review is read-only. It does not alter the series plan, shot durations, epis
 - Rejects a project, series or season identity mismatch when identity metadata is present.
 - Uses stable Executive Visuals shot IDs and episode IDs retained in clip metadata.
 - Compares imported clip durations at the season master frame rate.
-- Reports reordered shots, trims, missing shots, unknown additions, duplicate IDs, disabled shots and clips whose metadata was stripped.
+- Reports reordered shots, trims, missing shots, unknown additions, duplicate IDs, disabled shots, explicit gaps and clips whose metadata was stripped.
+- Uses stack-level identity metadata when an editor removes the timeline-root metadata.
+- Rejects transition overlaps for manual conform rather than guessing how an NLE applied handles.
 - Warns when an editor removes project/series/season identity metadata.
 - Requires whole-frame durations and rejects malformed rational timing.
 
@@ -29,4 +31,4 @@ The report is evidence for an editor to inspect. It never applies a changed cut 
 
 ## Verification
 
-Seven focused tests cover unchanged round-trip, trims/reorders, removed/unknown/unmapped clips, foreign project/season rejection, duplicate IDs, malformed timing and non-execution safety flags. The suite is wired into `npm run verify:series`.
+Nine focused tests cover unchanged round-trip, trims/reorders, removed/unknown/unmapped clips, foreign project/season rejection, duplicate IDs, malformed timing, Clip.2 compatibility, stack identity fallback, explicit gaps, transition handling and non-execution safety flags. The suite is wired into `npm run verify:series`.
