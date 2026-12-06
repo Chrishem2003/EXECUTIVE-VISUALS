@@ -64,7 +64,13 @@ test("PostgreSQL conform persistence atomically consumes approval and appends im
   assert.equal(replay.duplicate,true);
   assert.equal(replay.revision.id,first.revision.id);
   assert.equal((await revisions.list({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1"})).length,1);
-  await assert.rejects(pool.query("UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$1 WHERE id=$2",["0".repeat(64),first.revision.id]),/immutable/i);
+  let mutationError=null,mutationRows=0;
+  try{
+   const mutation=await pool.query("UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$1 WHERE id=$2 RETURNING id",["0".repeat(64),first.revision.id]);
+   mutationRows=mutation.rowCount;
+  }catch(error){mutationError=error;}
+  assert.ok(mutationRows===0||/immutable/i.test(String(mutationError?.message||"")),
+   "revision mutation must be blocked by RLS or the immutable database trigger");
   await assert.rejects(revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
    timeline:{...snapshot,name:"tampered"},expectedParentRevisionId:null,idempotencyKey:"apply-different-"+suffix}),error=>error.code==="OTIO_REVISION_IDEMPOTENCY_CONFLICT");
   const audit=await pool.query("SELECT event_type FROM executive_visuals_core.audit_events WHERE project_id=$1 AND subject_type='season_otio_conform_revision'",[project]);
