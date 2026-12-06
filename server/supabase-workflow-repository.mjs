@@ -22,10 +22,11 @@ export function createSupabaseWorkflowRepository({
  if(!url||!serviceRoleKey||typeof fetchImpl!=="function"||typeof projectAccess?.authorize!=="function")throw new Error("Supabase workflow repository requires server credentials and project authorization.");
  if(typeof idFactory!=="function"||typeof clock!=="function")throw new TypeError("Workflow ID factory and clock must be functions.");
  const base=new URL(url).origin;
- async function request(path,{method="GET",body=null}={}){
+ async function request(path,{method="GET",body=null,accessToken=null}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
    const headers={...supabaseServerAuthHeaders(serviceRoleKey),"accept-profile":"executive_visuals","content-profile":"executive_visuals",accept:"application/json"};
+   if(typeof accessToken==="string"&&accessToken.trim())headers.authorization=/^Bearer\s/i.test(accessToken)?accessToken.trim():"Bearer "+accessToken.trim();
    if(body!==null){headers["content-type"]="application/json";headers.prefer="return=representation";}
    const response=await fetchImpl(base+"/rest/v1/"+path,{method,headers,...(body===null?{}:{body:JSON.stringify(body)}),signal:controller.signal});
    const raw=await response.text();let data=null;
@@ -48,9 +49,9 @@ export function createSupabaseWorkflowRepository({
   return normalized;
  }
  return Object.freeze({
-  async get({actorId,workflowId}={}){
+  async get({actorId,workflowId,accessToken=null}={}){
    validId(actorId,"Actor ID");validId(workflowId,"Workflow ID");
-   const rows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1");
+   const rows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1",{accessToken});
    const row=Array.isArray(rows)?rows[0]:null;
    if(!row)return null;
    if(row.project_id===null||row.project_id===undefined){
@@ -58,22 +59,22 @@ export function createSupabaseWorkflowRepository({
    }else if(!await authorized(actorId,row.project_id,"read"))return null;
    return map(row);
   },
-  async list({actorId,projectId=null,limit=50}={}){
+  async list({actorId,projectId=null,limit=50,accessToken=null}={}){
    validId(actorId,"Actor ID");
    if(projectId!==null)validId(projectId,"Project ID");
    limit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:50));
    if(projectId!==null&&!await authorized(actorId,projectId,"read"))return [];
    const scope=projectId===null?"owner_id=eq."+encodeURIComponent(actorId)+"&project_id=is.null":"project_id=eq."+encodeURIComponent(projectId);
-   const rows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&"+scope+"&order=updated_at.desc&limit="+limit);
+   const rows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&"+scope+"&order=updated_at.desc&limit="+limit,{accessToken});
    return (Array.isArray(rows)?rows:[]).filter(row=>projectId!==null||row.owner_id===actorId).map(map);
   },
-  async create({actorId,projectId=null,name,graph}={}){
+  async create({actorId,projectId=null,name,graph,accessToken=null}={}){
    validId(actorId,"Actor ID");if(projectId!==null)validId(projectId,"Project ID");
    if(projectId!==null&&!await authorized(actorId,projectId,"write"))throw new SupabaseWorkflowAccessError("Editor access is required to create a project workflow.");
    if(typeof name!=="string"||!name.trim()||name.trim().length>160)throw new TypeError("Workflow name must contain 1–160 characters.");
    const id=idFactory();validId(id,"Workflow ID");
    const persistedGraph=normalizeGraph(graph,id,projectId),graphHash=digest(persistedGraph);
-   const rows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at",{method:"POST",body:{
+   const rows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at",{method:"POST",accessToken,body:{
     id,owner_id:actorId,project_id:projectId,name:name.trim(),revision:1,graph:persistedGraph,graph_hash:graphHash
    }});
    if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==id||rows[0].owner_id!==actorId)throw new Error("Supabase workflow creation returned an invalid record.");
@@ -81,7 +82,7 @@ export function createSupabaseWorkflowRepository({
   },
   async update({actorId,workflowId,expectedRevision,name,graph}={}){
    validId(actorId,"Actor ID");validId(workflowId,"Workflow ID");
-   const currentRows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1");
+   const currentRows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1",{accessToken});
    const currentRow=Array.isArray(currentRows)?currentRows[0]:null;
    if(!currentRow)throw new SupabaseWorkflowAccessError();
    if(currentRow.project_id===null||currentRow.project_id===undefined){
@@ -94,10 +95,10 @@ export function createSupabaseWorkflowRepository({
    const persistedGraph=graph===undefined?current.graph:normalizeGraph(graph,workflowId,current.projectId);
    const graphHash=graph===undefined?current.graphHash:digest(persistedGraph);
    const rows=await request("workflows?id=eq."+encodeURIComponent(workflowId)+"&revision=eq."+expectedRevision+"&select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at",{
-    method:"PATCH",body:{name:nextName.trim(),graph:persistedGraph,graph_hash:graphHash,revision:expectedRevision+1,updated_at:clock().toISOString()}
+    method:"PATCH",accessToken,body:{name:nextName.trim(),graph:persistedGraph,graph_hash:graphHash,revision:expectedRevision+1,updated_at:clock().toISOString()}
    });
    if(!Array.isArray(rows)||rows.length!==1){
-    const latestRows=await request("workflows?select=revision&id=eq."+encodeURIComponent(workflowId)+"&limit=1");
+    const latestRows=await request("workflows?select=revision&id=eq."+encodeURIComponent(workflowId)+"&limit=1",{accessToken});
     const latestRow=Array.isArray(latestRows)?latestRows[0]:null;
     throw new SupabaseWorkflowRevisionConflictError(expectedRevision,latestRow?Number(latestRow.revision):null);
    }
