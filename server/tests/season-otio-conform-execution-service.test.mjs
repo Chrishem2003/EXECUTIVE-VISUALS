@@ -8,7 +8,7 @@ import { reconcileSeasonOpenTimelineIO } from "../../src/core/season-open-timeli
 import { buildSeasonOtioConformPlan } from "../../src/core/season-otio-conform-plan.ts";
 import { createSeasonOtioConformExecutionService } from "../season-otio-conform-execution-service.mjs";
 
-const PROJECT="project-001",ACTOR="actor-001",APPROVAL="approval-001",SERIES="series-001",SEASON="season-001";
+const PROJECT="project-001",ACTOR="actor-001",APPROVAL="approval-001";
 function fixture(){
  const series=buildSeriesProductionPlan({
   title:"Northstar Stories",premise:"A short-form documentary series about independent makers.",
@@ -19,18 +19,18 @@ function fixture(){
   cameraLanguage:"Observational handheld",shotComposition:"Naturalistic compositions",
   pacing:"Measured",colorGrade:"Warm neutral"
  });
- series.id=SERIES;series.seasons[0].id=SEASON;
- const assembly=buildSeasonEditAssembly(series,SEASON,PROJECT,()=>new Date("2026-12-06T13:00:00.000Z"));
+ const seriesId=series.id,seasonId=series.seasons[0].id;
+ const assembly=buildSeasonEditAssembly(series,seasonId,PROJECT,()=>new Date("2026-12-06T13:00:00.000Z"));
  const timeline=buildSeasonOpenTimelineIO(assembly);
  const picture=timeline.tracks.children.find(track=>track.metadata.executive_visuals.lane==="picture");
  picture.children.splice(2,1);
  const plan=buildSeasonOtioConformPlan(reconcileSeasonOpenTimelineIO(assembly,timeline));
  const planFingerprint=createHash("sha256").update(JSON.stringify(plan),"utf8").digest("hex");
- const approval={id:APPROVAL,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ const approval={id:APPROVAL,projectId:PROJECT,seriesId,seasonId,
   sourceRevisionToken:assembly.sourceRevisionToken,planFingerprint,planSnapshot:plan,
   approvedActionIds:plan.actions.map(action=>action.id),approvedBy:ACTOR,
   status:"approved",createdAt:"2026-12-06T13:30:00.000Z"};
- return {series,timeline,assembly,plan,approval};
+ return {series,seriesId,seasonId,timeline,assembly,plan,approval};
 }
 function serviceFor(fx,{authorized=true,source=fx.series,approval=fx.approval,revisionResult=null}={}){
  const calls={loaded:0,authorized:0,persisted:0,record:null};
@@ -38,7 +38,7 @@ function serviceFor(fx,{authorized=true,source=fx.series,approval=fx.approval,re
  const revisionStore={async persistApprovedConform(input){calls.persisted++;calls.record=input;return revisionResult||{revision:{id:"revision-001",revision:1,checksum:"a".repeat(64)},duplicate:false};}};
  const service=createSeasonOtioConformExecutionService({
   approvalStore,revisionStore,
-  async loadAuthoritativeSeason(input){calls.loaded++;assert.equal(input.projectId,PROJECT);return {projectId:PROJECT,series:source};},
+  async loadAuthoritativeSeason(input){calls.loaded++;assert.equal(input.projectId,PROJECT);assert.equal(input.seriesId,fx.seriesId);assert.equal(input.seasonId,fx.seasonId);return {projectId:PROJECT,series:source};},
   async authorizeProject(input){calls.authorized++;assert.equal(input.actorId,ACTOR);return authorized;},
   now:()=>new Date("2026-12-06T14:00:00.000Z")
  });
@@ -48,7 +48,7 @@ function serviceFor(fx,{authorized=true,source=fx.series,approval=fx.approval,re
 test("approved conform reloads authoritative season, rebuilds the plan and atomically persists the approved OTIO snapshot",async()=>{
  const fx=fixture(),{service,calls}=serviceFor(fx);
  const before=JSON.stringify(fx.timeline);
- const result=await service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,
+ const result=await service.apply({actorId:ACTOR,projectId:PROJECT,seriesId:fx.seriesId,seasonId:fx.seasonId,
   approvalId:APPROVAL,importedTimeline:fx.timeline,expectedParentRevisionId:null,idempotencyKey:"apply-001"});
  assert.equal(calls.authorized,1);assert.equal(calls.loaded,1);assert.equal(calls.persisted,1);
  assert.equal(JSON.stringify(fx.timeline),before);
