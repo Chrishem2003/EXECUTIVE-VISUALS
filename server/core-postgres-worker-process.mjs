@@ -65,7 +65,7 @@ export function createCorePostgresWorkerProcess({
    clearInterval(timer);
    if(heartbeatPromise)await heartbeatPromise.catch(()=>{});
    if(leaseLost)return {claimed:true,jobId:job.id,status:"lease_lost"};
-   if(cancelled||error?.code==="JOB_CANCEL_REQUESTED"){
+   if(cancelled||error?.code==="JOB_CANCEL_REQUESTED"||await queue.cancellationRequested(job.id,worker,job.leaseToken)){
     const settled=await queue.settle(job.id,worker,job.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED",message:"Cancellation was requested before the handler completed."}});
     return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost"};
    }
