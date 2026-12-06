@@ -9,7 +9,7 @@ function governed(overrides={}){
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-api-key",enabled:true,allowRemote:true,rateCard:RATE,
   fetchImpl:async(url,options)=>{calls.provider.push({url,options});return new Response(new Uint8Array([1,2,3,4]),{status:200,headers:{"content-type":"audio/mpeg"}});},
-  authorizeAndReserve:async(input)=>{calls.reserve=input;return{approved:true,reservationId:"reservation-001",quoteId:"quote-001",customerCreditsReserved:true,providerBudgetReserved:true,providerCostCeilingUsd:0.5};},
+  authorizeAndReserve:async(input)=>{calls.reserve=input;return{approved:true,operation:input.operation,reservationId:"reservation-001",quoteId:"quote-001",customerCreditsReserved:true,providerBudgetReserved:true,providerCostCeilingUsd:0.5,commercialPolicySnapshot:{provider:"elevenlabs",model:input.input.modelId||(input.operation==="dubbing.create"?"dubbing_v2":"eleven_multilingual_v2"),operation:input.operation,targetGrossMargin:0.6,creditsPerUsd:1000}};},
   settleActualCost:async(input)=>{calls.settle.push(input);return{settled:true,customerCreditsSettled:true,providerBudgetSettled:true,reference:"settlement-001"};},
   releaseReservation:async(input)=>{calls.release.push(input);return{released:true};},
   resolveVoice:async(input)=>{calls.voice.push(input);return{authorized:true,consentVerified:true,voiceId:input.voiceId};},
