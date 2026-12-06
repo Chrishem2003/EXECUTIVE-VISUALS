@@ -1,5 +1,5 @@
 -- Disposable PostgreSQL integration test for core application RLS.
--- Run as the database owner after 0001 and 0002 migrations.
+-- Run as the database owner after migrations 0001 through 0004.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ev_core_app') THEN
@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core TO ev_core_app;
 
 DO $$
 DECLARE
-  expected_tables INTEGER := 29;
+  expected_tables INTEGER := 30;
   protected_tables INTEGER;
   bypass_rls BOOLEAN;
   app_owns_tables BOOLEAN;
@@ -40,6 +40,36 @@ BEGIN
       AND c.relrowsecurity
   ) THEN
     RAISE EXCEPTION 'CORE_RLS_SUPABASE_SESSIONS_NOT_ENABLED';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'executive_visuals_core'
+      AND c.relname = 'season_otio_conform_revisions'
+      AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SEASON_OTIO_REVISIONS_NOT_ENABLED';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'season_otio_conform_revisions'
+      AND policyname = 'season_otio_revisions_project_read' AND cmd = 'SELECT'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'season_otio_conform_revisions'
+      AND policyname = 'season_otio_revisions_editor_insert' AND cmd = 'INSERT'
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SEASON_OTIO_REVISION_POLICIES_MISSING';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger t
+    JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'executive_visuals_core'
+      AND c.relname = 'season_otio_conform_revisions'
+      AND t.tgname = 'season_otio_revision_immutable' AND NOT t.tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SEASON_OTIO_REVISION_IMMUTABILITY_TRIGGER_MISSING';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
