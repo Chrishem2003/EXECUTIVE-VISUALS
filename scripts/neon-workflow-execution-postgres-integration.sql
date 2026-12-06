@@ -154,6 +154,139 @@ SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive
   \echo 'Approval wait did not atomically block and release the queue lease'
   \quit 1
 \endif
+
+-- Queued cancellation finalizes the run, queue job and pending checkpoints atomically.
+SET ROLE executive_visuals_api_login;
+SELECT * FROM executive_visuals.create_workflow_execution_v1(
+ '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+ 1,repeat('1',64),
+ '{"nodes":[{"id":"queued-node","kind":"prompt"},{"id":"queued-approval","kind":"approval"}],"edges":[]}'::jsonb,
+ '[{"nodeId":"queued-node"},{"nodeId":"queued-approval"}]'::jsonb,3
+) \gset queued_
+SELECT status AS status,cancellation_requested AS requested,replayed AS replayed,reason AS reason
+FROM executive_visuals.cancel_workflow_execution_v1(
+ :'queued_run_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cancel-queued-001'
+) \gset queued_cancel_
+SELECT (:'queued_cancel_status'='cancelled' AND :'queued_cancel_requested'='f'
+  AND :'queued_cancel_reason'='cancelled_before_execution') AS queued_cancel_ok \gset
+\if :queued_cancel_ok
+\else
+  \echo 'Queued workflow cancellation did not finalize atomically'
+  \quit 1
+\endif
+SELECT replayed AS replayed FROM executive_visuals.cancel_workflow_execution_v1(
+ :'queued_run_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cancel-queued-001'
+) \gset queued_replay_
+\if :queued_replay_replayed
+\else
+  \echo 'Queued workflow cancellation replay was not idempotent'
+  \quit 1
+\endif
+RESET ROLE;
+SELECT (
+ r.status='cancelled' AND j.status='cancelled' AND j.cancel_requested_at IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM executive_visuals.workflow_node_runs n WHERE n.run_id=r.id AND n.status<>'skipped')
+) AS queued_cancel_persisted
+FROM executive_visuals.workflow_runs r JOIN executive_visuals.jobs j ON j.id=r.job_id
+WHERE r.id='11111111-1111-4111-8111-111111111111' \gset
+\if :queued_cancel_persisted
+\else
+  \echo 'Queued workflow cancellation did not persist all terminal states'
+  \quit 1
+\endif
+
+-- Processing cancellation requests a stop; the active worker must acknowledge
+-- its current lease before the run and queue job can become terminal.
+SET ROLE executive_visuals_api_login;
+SELECT * FROM executive_visuals.create_workflow_execution_v1(
+ '33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+ 1,repeat('3',64),
+ '{"nodes":[{"id":"active-node","kind":"prompt"},{"id":"pending-node","kind":"approval"}],"edges":[]}'::jsonb,
+ '[{"nodeId":"active-node"},{"nodeId":"pending-node"}]'::jsonb,3
+) \gset active_
+RESET ROLE;
+UPDATE executive_visuals.jobs SET status='processing',lease_owner='workflow-cancel-ci',
+ lease_token='55555555-5555-4555-8555-555555555555',
+ lease_expires_at=clock_timestamp()+interval '5 minutes',
+ lease_heartbeat_at=clock_timestamp()
+WHERE id=:'active_job_id'::uuid AND status='queued';
+SET ROLE executive_visuals_worker_login;
+SELECT executive_visuals.set_workflow_run_state_v1(:'active_job_id'::uuid,'workflow-cancel-ci',
+ '55555555-5555-4555-8555-555555555555','33333333-3333-4333-8333-333333333333','running',NULL) AS changed \gset active_start_
+\if :active_start_changed
+\else
+  \echo 'Processing cancellation fixture could not start its workflow run'
+  \quit 1
+\endif
+SELECT executive_visuals.set_workflow_node_state_v1(:'active_job_id'::uuid,'workflow-cancel-ci',
+ '55555555-5555-4555-8555-555555555555','33333333-3333-4333-8333-333333333333',
+ 'active-node','pending','running',1,NULL,NULL,NULL) AS changed \gset active_node_
+\if :active_node_changed
+\else
+  \echo 'Processing cancellation fixture could not start its active node'
+  \quit 1
+\endif
+RESET ROLE;
+SET ROLE executive_visuals_api_login;
+SELECT status AS status,cancellation_requested AS requested,reason AS reason
+FROM executive_visuals.cancel_workflow_execution_v1(
+ '33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cancel-active-001'
+) \gset active_cancel_
+SELECT (:'active_cancel_status'='cancellation_requested' AND :'active_cancel_requested'='t'
+ AND :'active_cancel_reason'='cancellation_requested') AS active_cancel_ok \gset
+\if :active_cancel_ok
+\else
+  \echo 'Processing workflow cancellation did not request a worker stop'
+  \quit 1
+\endif
+RESET ROLE;
+SELECT (
+ j.status='processing' AND j.cancel_requested_at IS NOT NULL AND r.status='running'
+ AND EXISTS(SELECT 1 FROM executive_visuals.workflow_node_runs n WHERE n.run_id=r.id AND n.node_id='active-node' AND n.status='running')
+ AND EXISTS(SELECT 1 FROM executive_visuals.workflow_node_runs n WHERE n.run_id=r.id AND n.node_id='pending-node' AND n.status='skipped')
+) AS active_cancel_waits_for_worker
+FROM executive_visuals.workflow_runs r JOIN executive_visuals.jobs j ON j.id=r.job_id
+WHERE r.id='33333333-3333-4333-8333-333333333333' \gset
+\if :active_cancel_waits_for_worker
+\else
+  \echo 'Processing cancellation did not preserve the active lease while skipping pending work'
+  \quit 1
+\endif
+SET ROLE executive_visuals_worker_login;
+SELECT executive_visuals.set_workflow_node_state_v1(:'active_job_id'::uuid,'workflow-cancel-ci',
+ '55555555-5555-4555-8555-555555555555','33333333-3333-4333-8333-333333333333',
+ 'active-node','running','skipped',1,NULL,NULL,
+ '{"code":"WORKFLOW_CANCELLED","message":"Worker acknowledged cancellation."}'::jsonb) AS changed \gset active_skip_
+\if :active_skip_changed
+\else
+  \echo 'Active node could not be skipped under its current lease'
+  \quit 1
+\endif
+SELECT executive_visuals.set_workflow_run_state_v1(:'active_job_id'::uuid,'workflow-cancel-ci',
+ '55555555-5555-4555-8555-555555555555','33333333-3333-4333-8333-333333333333','cancelled',NULL) AS changed \gset active_finish_
+\if :active_finish_changed
+\else
+  \echo 'Worker could not atomically finalize cancellation'
+  \quit 1
+\endif
+RESET ROLE;
+SELECT (
+ r.status='cancelled' AND j.status='cancelled' AND j.lease_token IS NULL
+ AND NOT EXISTS(SELECT 1 FROM executive_visuals.workflow_node_runs n WHERE n.run_id=r.id AND n.status<>'skipped')
+) AS active_cancel_persisted
+FROM executive_visuals.workflow_runs r JOIN executive_visuals.jobs j ON j.id=r.job_id
+WHERE r.id='33333333-3333-4333-8333-333333333333' \gset
+\if :active_cancel_persisted
+\else
+  \echo 'Worker-acknowledged cancellation did not finalize all durable states'
+  \quit 1
+\endif
+
 SELECT (
   has_function_privilege('executive_visuals_api_login',
     'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE')
@@ -163,6 +296,10 @@ SELECT (
     'executive_visuals.list_workflow_executions_v1(uuid,uuid)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
+  AND has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
