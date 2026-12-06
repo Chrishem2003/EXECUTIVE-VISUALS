@@ -162,7 +162,8 @@
     "verify:campaign-launch-readiness": "node --test server/tests/campaign-launch-readiness.test.mjs",
     "verify:campaign-experiment-plan": "node --experimental-strip-types --test server/tests/campaign-experiment-plan.test.mjs",
     "verify:campaign-delivery-persistence": "node --test server/tests/campaign-delivery-persistence.test.mjs",
-    "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs"
+    "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs",
+    "verify:core-postgres-project-repository": "node --test server/tests/core-postgres-project-repository.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
