@@ -345,6 +345,13 @@ export function createRunwayCloudVideoAdapter({
         for (const item of images) references.push({ uri: await uploadEphemeral(item) });
         for (const item of videos) referenceVideos.push({ uri: await uploadEphemeral(item) });
         for (const item of audio) referenceAudio.push({ uri: await uploadEphemeral(item) });
+        if (input.operation === "video-to-video") {
+          let videoUri = prepared.videoUri;
+          if (prepared.sourceVideo) videoUri = await uploadEphemeral(prepared.sourceVideo);
+          if (!isRunwayUri(videoUri)) throw fail("Seedance video-to-video requires a private ephemeral source-video upload.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+          return { ...input, videoUri, references, referenceVideos, referenceAudio,
+            ...(prepared.sourceMetadata ? { sourceMetadata: prepared.sourceMetadata } : {}) };
+        }
         return { ...input, references, referenceVideos, referenceAudio };
       }
       if (!isVideoEdit && !isVideoUpscale) return prepared;
