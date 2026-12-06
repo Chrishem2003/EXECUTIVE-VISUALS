@@ -436,9 +436,10 @@ export function createRunwaySourceAssetResolver({
         ...metadata
       };
     },
-    async resolveReferenceVideoMetadata({ ownerId, projectId = null, assetIds } = {}) {
-      if (!Array.isArray(assetIds) || assetIds.length > 10 || new Set(assetIds).size !== assetIds.length) {
-        throw fail("Seedance accepts up to 10 distinct reference videos.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+    async resolveReferenceVideoMetadata({ ownerId, projectId = null, assetIds, maxCount = 10 } = {}) {
+      if (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 10 ||
+          !Array.isArray(assetIds) || assetIds.length > maxCount || new Set(assetIds).size !== assetIds.length) {
+        throw fail("Seedance reference-video count exceeds the selected model and operation limit.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
       }
       const videos = [];
       let totalBillableDurationSeconds = 0;
