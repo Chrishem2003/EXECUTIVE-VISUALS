@@ -58,7 +58,6 @@ export function estimateRunwayVideoCredits(options={}) {
   }
   const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:30});
   if(!["text","image","video"].includes(inputType))throw fail("inputType must be text, image or video.","RUNWAY_PRICE_INVALID_INPUT");
-  if(videoCount>0&&!["seedance2_5","seedance2_5_flash"].includes(model))throw fail("Reference-video count validation is supported only for verified Seedance profiles.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="ruby"&&sourceDynamicRange!=="sdr")throw fail("Ruby requires an explicitly verified SDR source video.","RUNWAY_PRICE_INPUT_REQUIRED");
   if(model!=="ruby"&&sourceDynamicRange!==undefined)throw fail("sourceDynamicRange is supported only by Ruby HDR pricing.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   const frameRates=new Set([24,25,30,48,50,60,120,"23_98","29_97","59_94"]);
@@ -70,6 +69,7 @@ export function estimateRunwayVideoCredits(options={}) {
   const imageCount=count(referenceImageCount,"referenceImageCount");
   const audioCount=count(referenceAudioCount,"referenceAudioCount");
   const videoCount=count(referenceVideoCount,"referenceVideoCount");
+  if(videoCount>0&&!["seedance2_5","seedance2_5_flash"].includes(model))throw fail("Reference-video count validation is supported only for verified Seedance profiles.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(typeof hasStartFrame!=="boolean")throw fail("hasStartFrame must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   const hasImageStartFrame=hasStartFrame||inputType==="image";
   const billableImageReferences=imageCount+(hasImageStartFrame?1:0);
