@@ -18,6 +18,11 @@ CREATE TABLE IF NOT EXISTS season_otio_conform_approvals (
   created_at TEXT NOT NULL DEFAULT (to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),
   consumed_at TEXT,
   revoked_at TEXT,
+  CONSTRAINT season_otio_approval_status_timestamps_check CHECK (
+    (status='approved' AND consumed_at IS NULL AND revoked_at IS NULL)
+    OR (status='consumed' AND consumed_at IS NOT NULL AND revoked_at IS NULL)
+    OR (status='revoked' AND revoked_at IS NOT NULL AND consumed_at IS NULL)
+  ),
   UNIQUE(project_id, approved_by, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS season_otio_approvals_project_season_idx
