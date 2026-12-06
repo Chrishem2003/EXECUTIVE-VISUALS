@@ -38,6 +38,12 @@ test("worker process applies capped exponential retry delay",async()=>{
  assert.equal((await worker.runOnce()).status,"retry");
  assert.equal(queue.calls.find(x=>x[0]==="settle")[4].retryDelaySeconds,20);
 });
+test("worker process releases its lease when a handler pauses for approval",async()=>{
+ const queue=fakeQueue({async pauseForApproval(){return true;}});
+ const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>({status:"awaiting_approval",output:{nodeId:"approval"}})}});
+ assert.equal((await worker.runOnce()).status,"awaiting_approval");
+ assert.equal(queue.calls.some(x=>x[0]==="settle"),false);
+});
 test("worker process terminally fails permanent handler errors",async()=>{
  const queue=fakeQueue();
  const worker=createCorePostgresWorkerProcess({queue,workerId:"worker-a",handlers:{"image.process":async()=>{throw Object.assign(new Error("invalid input"),{retryable:false});}}});
