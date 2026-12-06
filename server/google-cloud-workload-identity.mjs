@@ -15,6 +15,9 @@ export function createGoogleCloudWorkloadIdentity({
  fetchImpl=globalThis.fetch,
  outputStorageUri=process.env.GOOGLE_VEO_OUTPUT_GCS_URI,
  serviceAccountEmail=process.env.GOOGLE_CLOUD_SERVICE_ACCOUNT_EMAIL||"",
+ expectedProjectId=process.env.GOOGLE_CLOUD_PROJECT_ID||"",
+ expectedLocation=process.env.GOOGLE_CLOUD_LOCATION||"",
+ expectedModel=process.env.GOOGLE_VEO_MODEL||"",
  metadataBaseUrl="http://metadata.google.internal/computeMetadata/v1",
  timeoutMs=8000,
  now=()=>new Date(),
@@ -60,6 +63,7 @@ export function createGoogleCloudWorkloadIdentity({
   const match=/^gs:\/\/([a-z0-9][a-z0-9._-]{1,220})\/(.+)$/i.exec(uri);
   if(!match||match[1]!==prefix.bucket||!match[2].startsWith(prefix.prefix)||match[2].split("/").some(part=>part==="."||part==="..")||match[2].includes("\\")||/[?#]/.test(match[2]))throw fail("Veo output object is outside the configured private GCS prefix.","GOOGLE_CLOUD_GCS_OBJECT_OUT_OF_SCOPE");
   if(typeof projectId!=="string"||!projectId.trim()||typeof location!=="string"||!location.trim()||typeof model!=="string"||!model.trim())throw fail("Veo output signing scope is incomplete.","GOOGLE_CLOUD_GCS_OBJECT_INVALID");
+  if(expectedProjectId&&projectId!==expectedProjectId||expectedLocation&&location!==expectedLocation||expectedModel&&model!==expectedModel)throw fail("Veo output signing scope does not match the configured staging identity.","GOOGLE_CLOUD_GCS_SCOPE_MISMATCH");
   const email=await resolveServiceAccountEmail(),token=await getAccessToken();
   const date=now();if(!(date instanceof Date)||!Number.isFinite(date.getTime()))throw fail("Google Cloud signing clock is invalid.","GOOGLE_CLOUD_IDENTITY_CONFIGURATION_INVALID");
   const iso=date.toISOString().replace(/[:-]|\.\d{3}/g,""),dateStamp=iso.slice(0,8),credentialScope=dateStamp+"/auto/storage/goog4_request";
