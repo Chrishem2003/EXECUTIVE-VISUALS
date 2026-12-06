@@ -681,7 +681,7 @@ test("Seedance reference video-to-video prices output, probed source and probed 
    return response([resultRow]);
   }
  });
- const directInput={...input,provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"source-video",mode:"reference",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",audio:true,audioMode:"reference",referenceImageAssetIds:["reference-image"],referenceVideoAssetIds:[referenceVideoId],referenceAudioAssetIds:["reference-audio"],outputFormat:"mp4"};
+ const directInput={...input,provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"source-video",mode:"reference",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",audioMode:"reference",referenceImageAssetIds:["reference-image"],referenceVideoAssetIds:[referenceVideoId],referenceAudioAssetIds:["reference-audio"],outputFormat:"mp4"};
  const result=await client.enqueue(args({provider:"runway",model:"seedance2_5",input:directInput,reservedAmount:10,currency:"USD"}));
  assert.equal(result.jobId,resultRow.job_id);
 });
