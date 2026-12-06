@@ -24,7 +24,7 @@ test("revision store validates the OTIO envelope before acquiring a database con
  const store=createSeasonOtioConformRevisionStore({connect(){throw new Error("must not connect");}});
  const invalid=[
   {},
-  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[]},metadata:{}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"invalid"}},
  ];
  for(const value of invalid){
   await assert.rejects(store.persistApprovedConform({actorId:"actor",projectId:"project",approvalId:"approval",sourceRevisionToken:"source",
