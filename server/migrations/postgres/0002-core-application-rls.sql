@@ -41,7 +41,8 @@ AS $$
   SELECT p.owner_id
   FROM executive_visuals_core.projects AS p
   WHERE p.id = p_project_id
-$$;
+    AND executive_visuals_core.project_access_role(p.id) IS NOT NULL
+$;
 
 CREATE OR REPLACE FUNCTION executive_visuals_core.project_can_read(p_project_id TEXT)
 RETURNS BOOLEAN
@@ -145,10 +146,6 @@ CREATE POLICY projects_editor_update ON executive_visuals_core.projects
     executive_visuals_core.project_can_edit(id)
     AND owner_id = executive_visuals_core.project_owner_id(id)
   );
-DROP POLICY IF EXISTS projects_owner_delete ON executive_visuals_core.projects;
-CREATE POLICY projects_owner_delete ON executive_visuals_core.projects
-  FOR DELETE USING (executive_visuals_core.project_access_role(id) = 'owner');
-
 DROP POLICY IF EXISTS project_members_project_select ON executive_visuals_core.project_members;
 CREATE POLICY project_members_project_select ON executive_visuals_core.project_members
   FOR SELECT USING (executive_visuals_core.project_can_read(project_id));
@@ -261,13 +258,6 @@ CREATE POLICY jobs_project_update ON executive_visuals_core.jobs
     owner_id = executive_visuals_core.current_actor_id()
     OR executive_visuals_core.project_can_edit(project_id)
   );
-DROP POLICY IF EXISTS jobs_project_delete ON executive_visuals_core.jobs;
-CREATE POLICY jobs_project_delete ON executive_visuals_core.jobs
-  FOR DELETE USING (
-    owner_id = executive_visuals_core.current_actor_id()
-    OR executive_visuals_core.project_access_role(project_id) = 'owner'
-  );
-
 DROP POLICY IF EXISTS workflow_runs_project_read ON executive_visuals_core.workflow_runs;
 CREATE POLICY workflow_runs_project_read ON executive_visuals_core.workflow_runs
   FOR SELECT USING (
@@ -290,13 +280,6 @@ CREATE POLICY workflow_runs_project_update ON executive_visuals_core.workflow_ru
     owner_id = executive_visuals_core.current_actor_id()
     OR executive_visuals_core.project_can_edit(project_id)
   );
-DROP POLICY IF EXISTS workflow_runs_project_delete ON executive_visuals_core.workflow_runs;
-CREATE POLICY workflow_runs_project_delete ON executive_visuals_core.workflow_runs
-  FOR DELETE USING (
-    owner_id = executive_visuals_core.current_actor_id()
-    OR executive_visuals_core.project_access_role(project_id) = 'owner'
-  );
-
 DROP POLICY IF EXISTS workflow_node_runs_parent_read ON executive_visuals_core.workflow_node_runs;
 CREATE POLICY workflow_node_runs_parent_read ON executive_visuals_core.workflow_node_runs
   FOR SELECT USING (
@@ -335,21 +318,18 @@ CREATE POLICY workflow_node_runs_parent_update ON executive_visuals_core.workflo
           OR executive_visuals_core.project_can_edit(wr.project_id))
     )
   );
-DROP POLICY IF EXISTS workflow_node_runs_parent_delete ON executive_visuals_core.workflow_node_runs;
-CREATE POLICY workflow_node_runs_parent_delete ON executive_visuals_core.workflow_node_runs
-  FOR DELETE USING (
-    EXISTS (
-      SELECT 1 FROM executive_visuals_core.workflow_runs AS wr
-      WHERE wr.id = run_id
-        AND (wr.owner_id = executive_visuals_core.current_actor_id()
-          OR executive_visuals_core.project_access_role(wr.project_id) = 'owner')
-    )
-  );
-
 -- Append-only events and financial/evidence records.
 DROP POLICY IF EXISTS job_events_owner_read ON executive_visuals_core.job_events;
 CREATE POLICY job_events_owner_read ON executive_visuals_core.job_events
-  FOR SELECT USING (owner_id = executive_visuals_core.current_actor_id());
+  FOR SELECT USING (
+    owner_id = executive_visuals_core.current_actor_id()
+    OR EXISTS (
+      SELECT 1 FROM executive_visuals_core.jobs AS j
+      WHERE j.id = job_id
+        AND (j.owner_id = executive_visuals_core.current_actor_id()
+          OR executive_visuals_core.project_can_read(j.project_id))
+    )
+  );
 DROP POLICY IF EXISTS job_events_owner_insert ON executive_visuals_core.job_events;
 CREATE POLICY job_events_owner_insert ON executive_visuals_core.job_events
   FOR INSERT WITH CHECK (
