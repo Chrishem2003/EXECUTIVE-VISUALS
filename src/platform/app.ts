@@ -549,6 +549,10 @@ async function createEpisodeTimeline(episodeId:string){
  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),episode=series?.seasons.flatMap(season=>season.episodes).find(item=>item.id===episodeId);
  if(!series||!episode){state.cloudMessage="Open a valid series episode first.";render();return;}
  if(!await publishSeriesToCloud())return;
+ if(state.corePostgresPilotEnabled){
+  state.cloudMessage="The series plan is safely saved in PostgreSQL. Episode timeline persistence is a separate integration step and has not been enabled in this isolated pilot.";
+  state.tab="cloud";render();return;
+ }
  try{
   const timeline=buildEpisodeTimelineDocument(series,episode,state.cloudProjectId);
   await apiRequest<{timeline:{id:string;name:string;revision:number}}>("/api/cloud/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId:state.cloudProjectId,name:timeline.name,timeline})});
