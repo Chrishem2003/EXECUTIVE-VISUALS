@@ -422,8 +422,8 @@ export function createCloudVideoEnqueue({
           invalid.code = "VIDEO_GENERATION_UNSUPPORTED_CAPABILITY";
           throw invalid;
         }
-        if (requestedOutputFormat !== "mp4") {
-          const unsupported = new Error("Direct Seedance and Kling worker profiles currently deliver MP4 only.");
+        if (!supportedOutputFormats.includes(requestedOutputFormat)) {
+          const unsupported = new Error("Direct worker profile does not support the requested output container.");
           unsupported.code = "VIDEO_PRICE_OUTPUT_FORMAT_UNSUPPORTED";
           throw unsupported;
         }
