@@ -901,3 +901,24 @@ test("Seedance 2.5 Flash video-to-video reserves the source probe separately and
  await assert.rejects(()=>invalid.enqueue(args({provider:"runway",model:"seedance2_5_flash",input:directInput,reservedAmount:3,currency:"USD",env})),
   error=>error.code==="VIDEO_SOURCE_METADATA_INVALID");
 });
+
+
+test("Seedance 2.5 Flash automatic extend reserves the maximum output while edit follows probed source duration",async()=>{
+ const metadata={ownerId,projectId,assetId:"source-video",mediaType:"video/mp4",
+  durationSeconds:8.5,width:1920,height:1080,sourceWidth:1920,sourceHeight:1080,frameRate:30};
+ const env={CLOUD_VIDEO_WORKER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",
+  VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_API_KEY:"private-test-credential",RUNWAY_VIDEO_MODELS:"seedance2_5_flash"};
+ const client=createCloudVideoEnqueue({...base,env,resolveRunwaySourceMetadata:async()=>metadata,fetchImpl:async()=>response([resultRow])});
+ const common={...input,provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
+  sourceVideoAssetId:"source-video",resolution:"720p",outputFormat:"mp4"};
+ const extended=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
+  input:{...common,mode:"extend",duration:"auto"},reservedAmount:7,currency:"USD",env}));
+ assert.equal(extended.status,"queued");
+ const edited=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
+  input:{...common,mode:"edit",duration:"auto"},reservedAmount:3,currency:"USD",env}));
+ assert.equal(edited.status,"queued");
+ await assert.rejects(()=>client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
+  input:{...common,mode:"extend",duration:"auto"},reservedAmount:6,currency:"USD",env})),
+  error=>error.code==="VIDEO_BUDGET_BELOW_PROVIDER_ESTIMATE"&&error.estimate.amount===6.9);
+});
