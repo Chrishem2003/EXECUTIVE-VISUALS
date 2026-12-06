@@ -77,7 +77,7 @@
     "verify:video-shot-preflight": "node --test server/tests/video-shot-preflight.test.mjs",
     "verify:video-generation-approval": "node --test server/tests/video-generation-approval.test.mjs",
     "verify:runway-durable-tasks": "node --test server/tests/runway-video-gateway.test.mjs",
-    "verify:runway-model-profiles": "node --test server/tests/runway-video-gateway.test.mjs server/tests/provider-registry.test.mjs server/tests/provider-capability-atlas.test.mjs",
+    "verify:runway-model-profiles": "node --test server/tests/runway-video-gateway.test.mjs server/tests/provider-registry.test.mjs server/tests/provider-capability-atlas.test.mjs server/tests/runway-cloud-video-adapter.test.mjs server/tests/cloud-video-provider-worker-composition.test.mjs",
     "verify:cloud-video-generation": "node --test server/tests/cloud-video-generation-dispatch.test.mjs server/tests/cloud-video-generation-executor.test.mjs server/tests/cloud-video-generation-migration-contract.test.mjs server/tests/cloud-video-generation-repositories.test.mjs server/tests/cloud-video-generation-dispatch-route.test.mjs server/tests/cloud-video-generation-worker.test.mjs server/tests/cloud-worker-process.test.mjs server/tests/video-generation-approval.test.mjs && node --test server/tests/cloud-video-generation-executor-budget.test.mjs",
     "verify:cloudflare-edge": "node --test cloudflare/production-worker.test.mjs",
     "verify:d1": "node --check scripts/verify-d1-staging-live.mjs && node --experimental-strip-types --test server/tests/d1-repository.test.mjs server/tests/d1-staging-workspace.test.mjs cloudflare/worker.test.mjs",
