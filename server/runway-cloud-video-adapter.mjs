@@ -350,9 +350,11 @@ export function createRunwayCloudVideoAdapter({
           if (prepared.sourceVideo) videoUri = await uploadEphemeral(prepared.sourceVideo);
           if (!isRunwayUri(videoUri)) throw fail("Seedance video-to-video requires a private ephemeral source-video upload.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
           return { ...input, videoUri, references, referenceVideos, referenceAudio,
-            ...(prepared.sourceMetadata ? { sourceMetadata: prepared.sourceMetadata } : {}) };
+            ...(prepared.sourceMetadata ? { sourceMetadata: prepared.sourceMetadata, inputVideoSeconds: prepared.sourceMetadata.durationSeconds } : {}),
+            ...(Number.isFinite(prepared.referenceVideoSeconds) ? { referenceVideoSeconds: prepared.referenceVideoSeconds } : {}) };
         }
-        return { ...input, references, referenceVideos, referenceAudio };
+        return { ...input, references, referenceVideos, referenceAudio,
+          ...(Number.isFinite(prepared.referenceVideoSeconds) ? { referenceVideoSeconds: prepared.referenceVideoSeconds } : {}) };
       }
       if (!isVideoEdit && !isVideoUpscale) return prepared;
       if (isVideoUpscale) {
