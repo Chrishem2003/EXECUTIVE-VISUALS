@@ -27,7 +27,7 @@ test("composes durable workflow execution storage but never advertises dispatch 
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,false);
  assert.equal(status.workflowExecution.dispatchReady,false);
- assert.equal(status.workflowExecution.blocker,"NEON_WORKFLOW_WORKER_DISABLED");
+ assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.ok(status.workflowExecution.blockers.includes("SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"));
  assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_WORKER_DISABLED"));
  await runtime.close();
@@ -367,7 +367,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,true);
- assert.equal(status.workflowExecution.blocker,"NEON_WORKFLOW_DISPATCH_DISABLED");
+ assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.equal(status.workflowExecution.dispatchReady,false);
  await runtime.close();
 });
@@ -393,7 +393,10 @@ test("API dispatch readiness requires the explicit external worker release asser
  const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
- assert.equal(status.workflowExecution.dispatchReady,true);
- assert.equal(status.workflowExecution.blocker,null);
+ assert.equal(status.workflowExecution.dispatchReady,false);
+ assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_CREDIT_RESERVATION_NOT_PORTED"));
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_PROVIDER_BUDGET_RESERVATION_NOT_PORTED"));
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED"));
  await runtime.close();
 });
