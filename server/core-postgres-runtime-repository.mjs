@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { CorePostgresPermissionError, WorkspaceRevisionConflictError, withCorePostgresActorTransaction } from "./core-postgres-project-repository.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/i;
-const JOB_STATUSES = new Set(["queued","running","reviewing","succeeded","partial","failed","cancelled","blocked","needs_input"]);
 const RUN_STATUSES = new Set(["queued","running","awaiting_approval","completed","partial","failed","blocked","cancelled"]);
 const NODE_STATUSES = new Set(["pending","running","completed","failed","blocked","awaiting_approval","skipped"]);
 const NODE_TRANSITIONS = Object.freeze({
@@ -173,6 +172,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
           const existing=await client.query(`SELECT id,owner_id,project_id,job_type,status,progress,input_json,output_json,error_json,idempotency_key,attempt_count,max_attempts,available_at,created_at,updated_at,started_at,completed_at FROM executive_visuals_core.jobs WHERE owner_id=$1 AND idempotency_key=$2 LIMIT 1`,[String(actorId).trim(),key]);
           job=mapJob(existing.rows[0]);
           if(!job)throw new CorePostgresRuntimeTransitionError("Idempotency key is already reserved but its job is not visible.","CORE_POSTGRES_IDEMPOTENCY_CONFLICT");
+          if(job.input?.workflowId!==wf.id)throw new CorePostgresRuntimeTransitionError("Idempotency key was already used for a different workflow.","CORE_POSTGRES_IDEMPOTENCY_CONFLICT");
           const existingRun=await client.query(`SELECT id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id,error_json,created_at,updated_at,completed_at FROM executive_visuals_core.workflow_runs WHERE job_id=$1 LIMIT 1`,[job.id]);
           run=mapRun(existingRun.rows[0]);
           if(!run)throw new CorePostgresRuntimeTransitionError("Existing idempotent job has no workflow run.","CORE_POSTGRES_RUN_LEDGER_INCOMPLETE");
