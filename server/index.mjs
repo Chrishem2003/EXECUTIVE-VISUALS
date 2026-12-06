@@ -411,6 +411,7 @@ if(neonWorkflowBridgeEnabled){
 const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
  ?neonStagingApprovalRuntime.dispatch
  :cloudVideoGenerationDispatch;
+const sqliteWorkflowDispatchExcludedJobTypes=supabaseWorkflowDefinitionsEnabled?["workflow.execute"]:[];
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
@@ -637,8 +638,8 @@ function evidencePersistenceGuard(res,cors) {
   return false;
 }
 async function processNextJob() {
-  recoverExpiredJobs(db);
-  const current=claimNextJob(db,WORKER_ID);
+  recoverExpiredJobs(db,now(),{excludeJobTypes:sqliteWorkflowDispatchExcludedJobTypes});
+  const current=claimNextJob(db,WORKER_ID,90000,now(),{excludeJobTypes:sqliteWorkflowDispatchExcludedJobTypes});
   if(!current)return;
   const job=current;
   addJobEvent(db,job.id,job.owner_id,"job.started",{attempt:current.attempt_count,workerLease:true});
@@ -1845,14 +1846,23 @@ export function createAppServer() {
         });
         if(assetUploadResponse){send(res,assetUploadResponse.status,assetUploadResponse.body,cors);return;}
       }
-      if(supabaseNeonWorkflowApi){
+      const durableWorkflowRoute=/^\/api\/(?:workflows(?:\/|$)|workflow-runs(?:\/|$))/.test(path);
+      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
+        if(!supabaseNeonWorkflowApi){
+          fail(res,503,"DURABLE_WORKFLOW_API_NOT_READY","Canonical Supabase workflow definitions are enabled, but the authenticated Supabase/Neon API composition is not ready. SQLite workflow fallback is disabled.");
+          return;
+        }
         const durableWorkflowResponse=await supabaseNeonWorkflowApi.handle({
           method:req.method,path,user,searchParams:url.searchParams,headers:req.headers,accessToken:supabaseAccessToken,
           readJson:()=>readJson(req,4*1024*1024)
         });
-        if(durableWorkflowResponse){send(res,durableWorkflowResponse.status,durableWorkflowResponse.body,cors);return;}
+        if(!durableWorkflowResponse){
+          fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","This workflow route is not implemented by the canonical Supabase/Neon API. SQLite workflow fallback is disabled.");
+          return;
+        }
+        send(res,durableWorkflowResponse.status,durableWorkflowResponse.body,cors);return;
       }
-      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&!supabaseNeonWorkflowApi&&/^\/api\/(?:workflows(?:\/|$)|workflow-runs(?:\/|$))/.test(path)){
+      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
         fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable Neon execution requires the Supabase workflow-definition and project-membership repositories. No SQLite workflow fallback was attempted.");
         return;
       }
