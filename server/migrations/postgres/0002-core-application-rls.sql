@@ -154,10 +154,7 @@ DROP POLICY IF EXISTS supabase_sessions_token_or_expired_delete ON executive_vis
 CREATE POLICY supabase_sessions_token_or_expired_delete ON executive_visuals_core.supabase_sessions
   FOR DELETE USING (
     token_hash = NULLIF(current_setting('app.current_session_token_hash', true), '')
-    OR (
-      user_id = executive_visuals_core.current_actor_id()
-      AND expires_at <= to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-    )
+    OR user_id = executive_visuals_core.current_actor_id()
   );
 
 -- Project membership is the single source of workspace read/edit/review authority.
