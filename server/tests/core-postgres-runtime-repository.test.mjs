@@ -32,6 +32,16 @@ test("workflow repository snapshots canonical graph and persists idempotent run/
  assert.ok(calls.some(x=>x.sql==="COMMIT"));
  assert.ok(calls.some(x=>x.sql.includes("workflow.queued")));
 });
+test("idempotency replay rejects a key already bound to another workflow",async()=>{
+ const {pool}=fakePool(async(sql,values)=>{
+  if(sql.includes("FROM executive_visuals_core.workflows WHERE id=$1"))return {rows:[{id:"wf-new",owner_id:"actor-1",project_id:"project-1",name:"New",revision:1,graph_json:"{}",graph_hash:"a".repeat(64),created_at:"t",updated_at:"t"}]};
+  if(sql.includes("INSERT INTO executive_visuals_core.jobs"))return {rows:[]};
+  if(sql.includes("FROM executive_visuals_core.jobs WHERE owner_id=$1"))return {rows:[{id:"job-existing",owner_id:"actor-1",project_id:"project-1",job_type:"workflow.execute",status:"queued",progress:0,input_json:JSON.stringify({workflowId:"wf-old"}),idempotency_key:"same-key",attempt_count:0,max_attempts:2,created_at:"t",updated_at:"t"}]};
+  return {rows:[]};
+ });
+ const repo=createCorePostgresRuntimeRepository(pool);
+ await assert.rejects(repo.enqueueWorkflowRun("actor-1",{workflowId:"wf-new",idempotencyKey:"same-key"}),error=>error instanceof CorePostgresRuntimeTransitionError&&error.code==="CORE_POSTGRES_IDEMPOTENCY_CONFLICT");
+});
 test("workflow run and node transitions reject illegal terminal rewrites",async()=>{
  let runStatus="running",nodeStatus="completed";
  const {pool}=fakePool(async(sql,values)=>{
