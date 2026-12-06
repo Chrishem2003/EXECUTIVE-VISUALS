@@ -204,7 +204,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
       const id=text(runId,"runId",256);
       if(!RUN_STATUSES.has(nextStatus))throw new TypeError("Unsupported workflow run status.");
       return withCorePostgresActorTransaction(pool,actorId,async client=>{
-        const currentResult=await client.query("SELECT status,job_id FROM executive_visuals_core.workflow_runs WHERE id=$1 LIMIT 1",[id]);
+        const currentResult=await client.query("SELECT status,job_id FROM executive_visuals_core.workflow_runs WHERE id=$1 LIMIT 1 FOR UPDATE",[id]);
         const current=currentResult.rows[0];
         if(!current)return null;
         if(expectedStatus&&current.status!==expectedStatus)throw new CorePostgresRuntimeTransitionError("Workflow run status changed before this transition.","WORKFLOW_RUN_REVISION_CONFLICT");
@@ -224,7 +224,9 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
       if(!NODE_STATUSES.has(status))throw new TypeError("Unsupported workflow node status.");
       if(!Number.isSafeInteger(attempt)||attempt<0||attempt>100)throw new TypeError("attempt must be a non-negative integer.");
       return withCorePostgresActorTransaction(pool,actorId,async client=>{
-        const currentResult=await client.query("SELECT id,status,attempt FROM executive_visuals_core.workflow_node_runs WHERE run_id=$1 AND node_id=$2 LIMIT 1",[run,node]);
+        const parent=await client.query("SELECT id FROM executive_visuals_core.workflow_runs WHERE id=$1 LIMIT 1 FOR UPDATE",[run]);
+        if(!parent.rows[0])return null;
+        const currentResult=await client.query("SELECT id,status,attempt FROM executive_visuals_core.workflow_node_runs WHERE run_id=$1 AND node_id=$2 LIMIT 1 FOR UPDATE",[run,node]);
         const current=currentResult.rows[0];
         if(current&&!NODE_TRANSITIONS[current.status]?.has(status))throw new CorePostgresRuntimeTransitionError("Workflow node cannot transition from "+current.status+" to "+status+".");
         if(!current&&status!=="pending"&&status!=="running")throw new CorePostgresRuntimeTransitionError("A workflow node must be created pending or running.");
