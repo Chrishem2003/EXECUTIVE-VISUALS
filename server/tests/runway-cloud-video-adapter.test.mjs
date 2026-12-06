@@ -583,6 +583,8 @@ test("Seedance 2.5 reference video-to-video uploads and submits private multimod
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/seedance-ref-4");
   assert.equal(prepared.sourceMetadata.width, 1920);
+  assert.equal(prepared.inputVideoSeconds,8);
+  assert.equal(prepared.referenceVideoSeconds,6);
   assert.deepEqual(prepared.references,[{uri:"runway://ephemeral/seedance-ref-1"}]);
   assert.deepEqual(prepared.referenceVideos,[{uri:"runway://ephemeral/seedance-ref-2"}]);
   assert.deepEqual(prepared.referenceAudio,[{uri:"runway://ephemeral/seedance-ref-3"}]);
