@@ -260,6 +260,17 @@ export async function importCorePostgresSnapshot({
       if (!byTable.has(tableName)) throw new Error("Target schema is missing table: " + tableName);
       await client.query("LOCK TABLE " + schema + "." + pgQuote(tableName) + " IN ACCESS EXCLUSIVE MODE");
     }
+    // Re-read the schema after acquiring locks so the compatibility check cannot
+    // use metadata observed before a concurrent DDL transaction completed.
+    const lockedTargetColumns = await client.query(
+      "SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default, is_identity FROM information_schema.columns WHERE table_schema = $1 ORDER BY table_name, ordinal_position",
+      [schemaName]
+    );
+    byTable.clear();
+    for (const column of lockedTargetColumns.rows) {
+      if (!byTable.has(column.table_name)) byTable.set(column.table_name, []);
+      byTable.get(column.table_name).push(column);
+    }
     for (const tableName of manifest.importOrder) {
       const source = tableMetadata.get(tableName);
       const target = byTable.get(tableName);
