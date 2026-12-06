@@ -174,7 +174,7 @@ export function reconcileSeasonOpenTimelineIO(
     const custom = object(metadata?.executive_visuals);
     const metadataShotId = custom?.shotId;
     const clipName = nonBlank(clip.name) ? clip.name : "Unnamed imported clip";
-    const nameIdentity = clipName.match(/\\[EVSHOT:([A-Za-z0-9._:-]{1,128})\\]$/);
+    const nameIdentity = clipName.match(/\[EVSHOT:([A-Za-z0-9._:-]{1,128})\]$/);
     const shotId = nonBlank(metadataShotId) ? metadataShotId : nameIdentity?.[1];
     if (!nonBlank(metadataShotId) && nonBlank(shotId)) nameFallbackClipCount++;
     if (!nonBlank(shotId)) {
