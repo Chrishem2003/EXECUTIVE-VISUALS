@@ -187,6 +187,37 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals_core.request_job_cancellation_v1(p_job_id TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals_core
+AS $function$
+DECLARE
+  v_now TEXT := to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_job executive_visuals_core.jobs%ROWTYPE;
+BEGIN
+  IF executive_visuals_core.current_actor_id() IS NULL THEN
+    RAISE EXCEPTION 'AUTHENTICATED_ACTOR_REQUIRED' USING ERRCODE='42501';
+  END IF;
+  UPDATE executive_visuals_core.jobs AS j
+  SET status=CASE WHEN j.status='queued' THEN 'cancelled' ELSE j.status END,
+      cancel_requested_at=CASE WHEN j.status='running' THEN v_now ELSE j.cancel_requested_at END,
+      completed_at=CASE WHEN j.status='queued' THEN v_now ELSE j.completed_at END,
+      updated_at=v_now
+  WHERE j.id=p_job_id AND j.status IN ('queued','running')
+    AND (j.owner_id=executive_visuals_core.current_actor_id()
+      OR executive_visuals_core.project_can_edit(j.project_id))
+  RETURNING j.* INTO v_job;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  INSERT INTO executive_visuals_core.job_events(job_id,owner_id,event_type,event_json)
+  VALUES (v_job.id,v_job.owner_id,
+    CASE WHEN v_job.status='cancelled' THEN 'job.cancelled' ELSE 'job.cancel_requested' END,
+    json_build_object('actorId',executive_visuals_core.current_actor_id())::text);
+  RETURN v_job.status;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals_core.recover_expired_jobs_v1(p_limit INTEGER DEFAULT 100)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -230,6 +261,7 @@ REVOKE ALL ON FUNCTION executive_visuals_core.assert_job_lease_v1(TEXT,TEXT,TEXT
 REVOKE ALL ON FUNCTION executive_visuals_core.job_cancellation_requested_v1(TEXT,TEXT,TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals_core.settle_job_v1(TEXT,TEXT,TEXT,TEXT,TEXT,TEXT,INTEGER) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals_core.recover_expired_jobs_v1(INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals_core.request_job_cancellation_v1(TEXT) FROM PUBLIC;
 
 DO $grant$
 BEGIN
@@ -240,6 +272,7 @@ BEGIN
     GRANT EXECUTE ON FUNCTION executive_visuals_core.job_cancellation_requested_v1(TEXT,TEXT,TEXT) TO ev_core_app;
     GRANT EXECUTE ON FUNCTION executive_visuals_core.settle_job_v1(TEXT,TEXT,TEXT,TEXT,TEXT,TEXT,INTEGER) TO ev_core_app;
     GRANT EXECUTE ON FUNCTION executive_visuals_core.recover_expired_jobs_v1(INTEGER) TO ev_core_app;
+    GRANT EXECUTE ON FUNCTION executive_visuals_core.request_job_cancellation_v1(TEXT) TO ev_core_app;
   END IF;
 END;
 $grant$;
