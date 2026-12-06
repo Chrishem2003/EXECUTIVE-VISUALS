@@ -93,3 +93,19 @@ test("main Video Studio uses the shared operation policy for source-video edits"
   assert.match(app, /getVideoWorkflowOperationOptions\("runway",id\)\.some\(value=>value\.id==="video-to-video"\)/);
   assert.match(app, /if\(runwayVideoEdit&&!sourceVideoAssetId\)throw new Error\("Choose a private project source video for this edit operation\."\)/);
 });
+
+
+test("Seedance 2.5 Flash exposes generation and source-video transformation but not draft enhancement",()=>{
+ assert.deepEqual(getVideoWorkflowOperationOptions("runway","seedance2_5_flash").map(option=>option.id),[
+  "generate","video-to-video"
+ ]);
+});
+
+
+test("Video Studio wires Flash profile, source modes, native audio and source-duration submission",()=>{
+ const app=readFileSync(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
+ assert.match(app,/"seedance2_5_flash":\{ratios:\["16:9","9:16","1:1","4:3","3:4","21:9"\],resolutions:\["480p","720p"\],min:4,max:30,prompt:15000\}/);
+ assert.match(app,/id==="seedance2_5_flash"\|\|isKling3/);
+ assert.match(app,/\["seedance2_5","seedance2_5_flash"\]\.includes\(model\)&&operation==="video-to-video"/);
+ assert.match(app,/\["seedance2_5","seedance2_5_flash"\]\.includes\(id\)&&op==="video-to-video"/);
+});
