@@ -386,6 +386,7 @@ if(neonWorkflowBridgeEnabled){
 const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
  ?neonStagingApprovalRuntime.dispatch
  :cloudVideoGenerationDispatch;
+const sqliteWorkflowDispatchExcludedJobTypes=(corePostgresProjectsEnabled||neonWorkflowBridgeEnabled)?["workflow.execute"]:[];
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
@@ -605,8 +606,8 @@ function evidencePersistenceGuard(res,cors) {
   return false;
 }
 async function processNextJob() {
-  recoverExpiredJobs(db);
-  const current=claimNextJob(db,WORKER_ID);
+  recoverExpiredJobs(db,now(),{excludeJobTypes:sqliteWorkflowDispatchExcludedJobTypes});
+  const current=claimNextJob(db,WORKER_ID,90000,now(),{excludeJobTypes:sqliteWorkflowDispatchExcludedJobTypes});
   if(!current)return;
   const job=current;
   addJobEvent(db,job.id,job.owner_id,"job.started",{attempt:current.attempt_count,workerLease:true});
