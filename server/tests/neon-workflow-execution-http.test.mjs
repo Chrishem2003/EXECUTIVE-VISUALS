@@ -99,6 +99,9 @@ test("requires a pending checkpoint and never calls durable approval when none e
 
 test("workflow creation fails closed without durable definitions and history/approval routes never fall back to SQLite in Neon mode",async()=>{
  const source=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
+ const durableApiSource=await readFile(new URL("../supabase-neon-workflow-api.mjs",import.meta.url),"utf8");
+ assert.match(durableApiSource,/runDetail\[2\]==="approve"/);
+ assert.match(durableApiSource,/runDetail\[2\]==="cancel"/);
  assert.match(source,/const neonWebRuntimeEnv=\{\.\.\.process\.env,NEON_WORKFLOW_WORKER_ENABLED:"false"\}/,"web API must not start the dedicated workflow worker");
  const createStart=source.indexOf("const workflowRunMatch");
  const listStart=source.indexOf("const workflowRunsMatch");
@@ -121,9 +124,6 @@ test("workflow creation fails closed without durable definitions and history/app
  assert.ok(createGuard>=0&&listSql>createGuard,"global Neon admission guard must execute before any local SQLite workflow history query");
  assert.doesNotMatch(listRoute,/responseRuns=\[\.\.\.durableRuns/);
  assert.ok(createGuard>=0&&detailSql>createGuard,"global Neon admission guard must execute before any local SQLite workflow detail or approval query");
- assert.match(detailRoute,/approveNeonWorkflowRun/);
- assert.match(detailRoute,/cancelNeonWorkflowRun/);
- assert.match(detailRoute,/workflowRunDetail\[2\]==="cancel"/);
  assert.ok(createGuard<detailSql,"global Neon admission guard must block legacy SQLite cancellation lookup");
 });
 
