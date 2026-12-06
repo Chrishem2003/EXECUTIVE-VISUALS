@@ -48,7 +48,16 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
      ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'submitting')
      ON CONFLICT(owner_id,provider,request_hash) DO NOTHING RETURNING id,state`,
      [randomUUID(),a.ownerId,a.projectScopeId,a.provider,a.operation,a.requestHash,a.quoteId,a.reservationId,a.rateCardVersion,a.providerCostCeilingUsd,a.commercialPolicySnapshot]);
-   return {created:r.rowCount===1,id:r.rows[0]?.id||null,state:r.rows[0]?.state||"existing"};
+   if(r.rowCount===1)return {created:true,id:r.rows[0].id,state:r.rows[0].state};
+   const existingResult=await pool.query("SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider=$2 AND request_hash=$3 LIMIT 1",[a.ownerId,a.provider,a.requestHash]);
+   const existing=existingResult.rows[0];
+   if(!existing||existing.project_scope_id!==a.projectScopeId||existing.operation!==a.operation||
+      existing.quote_id!==a.quoteId||existing.reservation_id!==a.reservationId||
+      Number(existing.provider_cost_ceiling_usd)!==a.providerCostCeilingUsd||
+      JSON.stringify(parseJson(existing.commercial_policy_snapshot))!==JSON.stringify(a.commercialPolicySnapshot)){
+    throw fail("Audio request idempotency key conflicts with an existing journal record.","ELEVENLABS_SUBMISSION_REPLAY");
+   }
+   return {created:false,id:existing.id,state:existing.state};
   },
   async markAudioSubmission({ownerId,requestHash,state,assetId,errorCode}={}){
    assertUuid(ownerId,"Owner ID");
