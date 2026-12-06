@@ -7,6 +7,15 @@ import { createNeonVideoGenerationRepositories } from "./neon-postgres-video-app
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
+import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
+import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
+import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financial-quote-service.mjs";
+import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
+import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
+import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
+import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
+import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
+import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -25,7 +34,26 @@ export async function createNeonStagingRuntime({
   workerAdapters = null,
   workerAuthorizeJob = null,
   workerId = null,
-  workerProcessOptions = {}
+  workerProcessOptions = {},
+  workflowNodeExecutor = null,
+  createWorkflowNodeExecutor = null,
+  workflowQuoteService = null,
+  workflowQuoteNode = null,
+  workflowProviderRateCardResolver = null,
+  workflowDescribeProviderNode = null,
+  workflowProviderRateCardMaxAgeDays = 30,
+  workflowQuoteTtlMinutes = 30,
+  workflowAuthorizeProjectWrite = null,
+  workflowAuthorizeProjectRead = null,
+  workflowAuthorizeProjectApproval = null,
+  workflowAudit = null,
+  workflowSettlementResolver = null,
+  workflowProviderEvidenceResolver = null,
+  workflowAssetUploadUrlTtlSeconds = 300,
+  workflowAssetDownloadUrlTtlSeconds = 300,
+  workflowAssetBrowserCorsVerified = env.NEON_WORKFLOW_ASSET_CORS_VERIFIED === "true",
+  workflowAssetConditionalPutVerified = env.NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED === "true",
+  workflowWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -53,7 +81,69 @@ export async function createNeonStagingRuntime({
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
-    const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
+    if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
+    if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
+    if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
+    if (workflowDescribeProviderNode !== null && typeof workflowDescribeProviderNode !== "function") throw new Error("Workflow provider-node descriptor must be a function.");
+    if ((workflowProviderRateCardResolver === null) !== (workflowDescribeProviderNode === null)) throw new Error("Workflow provider rate-card resolution requires both a rate-card resolver and a provider-node descriptor.");
+    if (workflowQuoteService !== null && (workflowQuoteNode !== null || workflowProviderRateCardResolver !== null)) throw new Error("Configure either a complete workflow quote service or a quote-node estimator integration, not both.");
+    if (workflowQuoteNode !== null && workflowProviderRateCardResolver !== null) throw new Error("Configure either a custom workflow quote-node estimator or the verified provider rate-card integration, not both.");
+    if ((workflowQuoteNode !== null || workflowProviderRateCardResolver !== null) && typeof quoteCustomerCredits !== "function") throw new Error("Workflow quote-node estimators require the server-side customer-credit policy.");
+    if (workflowAuthorizeProjectWrite !== null && typeof workflowAuthorizeProjectWrite !== "function") throw new Error("Workflow project authorization must be a function.");
+    if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
+    if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
+    if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
+    if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
+    if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
+    if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
+    if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
+    const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
+    const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowAssetUploads = storage && typeof workflowAuthorizeProjectWrite === "function"
+      ? createNeonWorkflowAssetUploadService({
+          assets: workflowAssets, storage,
+          authorizeProjectWrite: workflowAuthorizeProjectWrite,
+          authorizeProjectRead: workflowAuthorizeProjectRead || workflowAuthorizeProjectWrite,
+          assertUploadReady: async () => (await checkReadiness()).workflowExecution?.assetUploadReady === true,
+          assertDownloadReady: async () => (await checkReadiness()).workflowExecution?.assetDownloadReady === true,
+          uploadUrlTtlSeconds: workflowAssetUploadUrlTtlSeconds,
+          downloadUrlTtlSeconds: workflowAssetDownloadUrlTtlSeconds
+        })
+      : null;
+    const workflowProviderCostEstimator = workflowProviderRateCardResolver
+      ? createNeonWorkflowProviderCostEstimator({
+          describeNode: workflowDescribeProviderNode,
+          resolveRateCard: workflowProviderRateCardResolver,
+          maxSourceAgeDays: workflowProviderRateCardMaxAgeDays
+        })
+      : null;
+    const resolvedWorkflowQuoteNode = workflowQuoteNode || workflowProviderCostEstimator;
+    const resolvedWorkflowQuoteService = workflowQuoteService || (typeof resolvedWorkflowQuoteNode === "function"
+      ? createNeonWorkflowFinancialQuoteService({
+          quoteNode: resolvedWorkflowQuoteNode,
+          resolveApprovedBudget: workflowExecutions.resolveApprovedBudget,
+          creditsForUsd: ({ currency, amountMicros }) => quoteCustomerCredits({ currency, amountMicros }),
+          quoteTtlMinutes: workflowQuoteTtlMinutes
+        })
+      : null);
+    const resolvedWorkflowSettlementResolver = workflowSettlementResolver || (workflowProviderEvidenceResolver
+      ? createNeonWorkflowProviderCostSettlementResolver({
+          resolveProviderEvidence: workflowProviderEvidenceResolver,
+          creditsForUsd: ({ ownerId, projectId, currency, amountMicros }) => quoteCustomerCredits({ ownerId, projectId, currency, amountMicros })
+        })
+      : null);
+    const workflowExecutionApplication = typeof workflowAuthorizeProjectWrite === "function"
+      ? createNeonWorkflowExecutionApplication({
+          repository: workflowExecutions,
+          quoteWorkflow: resolvedWorkflowQuoteService,
+          authorizeProjectWrite: workflowAuthorizeProjectWrite,
+          authorizeProjectRead: workflowAuthorizeProjectRead || workflowAuthorizeProjectWrite,
+          authorizeProjectApproval: workflowAuthorizeProjectApproval || workflowAuthorizeProjectWrite,
+          audit: workflowAudit || undefined,
+          isDispatchReady: async () => (await checkReadiness()).workflowExecution?.dispatchReady === true
+        })
+      : null;
+    const workerRequested = workerAdapters !== null;
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
     }
@@ -80,16 +170,64 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
+    const workflowWorkerRequested = env.NEON_WORKFLOW_WORKER_ENABLED === "true";
+    let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
+    if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
+    }
+    if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
+      resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
+        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
+        authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
+        videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
+        workflowProviderCostEstimator, workflowAuthorizeProjectWrite,
+        workflowSettlementResolver: resolvedWorkflowSettlementResolver, workflowExecutionApplication
+      });
+    }
+    if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
+      throw new Error("Neon workflow worker requires an explicit node executor, project authorization contract and worker identity.");
+    }
+    const workflowWorker = workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor === "function"
+      ? createNeonWorkflowWorker({
+          workerId, queue, repository: workflowExecutions, authorizeJob: workerAuthorizeJob,
+          executeNode: resolvedWorkflowNodeExecutor, resolveFinancialSettlement: resolvedWorkflowSettlementResolver,
+          leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
+          heartbeatIntervalMs: workflowWorkerProcessOptions.heartbeatIntervalMs || 15000
+        })
+      : null;
+    const workflowWorkerProcess = workflowWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
+      : null;
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
-        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null)
+        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
+        workflowExecutions.checkReadiness(),
+        workflowAssets.checkReadiness()
       ]);
+      const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
+      const workflowBlockers = Object.freeze(workflowExecutionStatus.ready !== true
+        ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
+        : [
+            ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
+            ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
+            ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
+            "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED",
+            ...(workflowExecutionApplication ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
+            ...(typeof resolvedWorkflowSettlementResolver === "function" ? [] : [
+              "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
+              "WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED",
+              "WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"
+            ]),
+            ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" ? [] : ["NEON_WORKFLOW_DISPATCH_DISABLED"])
+          ]);
+      const workflowDispatchReady = env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
+        workflowRuntimeReady && workflowBlockers.length === 0;
       return Object.freeze({
         backend: "neon-postgres",
         branch: "executive-visuals-staging",
@@ -103,7 +241,35 @@ export async function createNeonStagingRuntime({
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
+        workflowExecution: Object.freeze({
+          backend: "neon-postgres",
+          storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
+          assetRegistryReady: workflowAssetStatus.ready === true,
+          assetUploadConfigured: Boolean(workflowAssetUploads),
+          assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
+          assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
+            : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"
+            : workflowAssetStatus.ready !== true ? "WORKFLOW_ASSET_REGISTRY_NOT_READY"
+            : workflowAssetBrowserCorsVerified !== true ? "WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED" : null,
+          assetUploadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true && workflowAssetConditionalPutVerified === true),
+          assetUploadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
+            : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"
+            : workflowAssetStatus.ready !== true ? "WORKFLOW_ASSET_REGISTRY_NOT_READY"
+            : workflowAssetBrowserCorsVerified !== true ? "WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED"
+            : workflowAssetConditionalPutVerified !== true ? "WORKFLOW_ASSET_CONDITIONAL_PUT_NOT_VERIFIED" : null,
+          runtimeReady: workflowRuntimeReady,
+          dispatchReady: workflowDispatchReady,
+          roleKind: workflowExecutionStatus.roleKind,
+          blocker: workflowBlockers[0] || null,
+          blockers: workflowBlockers,
+          repository: workflowExecutionStatus,
+          assets: workflowAssetStatus
+        }),
         storage: storageStatus,
+        workflowWorker: Object.freeze({
+          configured: Boolean(workflowWorker),
+          ...(workflowWorkerProcess?.status() || { running: false, cycles: 0, claimed: 0, finished: 0, recovered: 0, failures: 0, stopRequested: false, lastCycleAt: null, lastRecoveryAt: null, lastErrorCode: null })
+        }),
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -120,6 +286,16 @@ export async function createNeonStagingRuntime({
       financials,
       videoEnqueue,
       videoApprovals,
+      workflowExecutions,
+      workflowAssets,
+      workflowAssetUploads,
+      workflowQuoteService: resolvedWorkflowQuoteService,
+      workflowProviderCostEstimator,
+      workflowAuthorizeProjectWrite,
+      workflowExecutionApplication,
+      workflowSettlementResolver: resolvedWorkflowSettlementResolver,
+      workflowProviderEvidenceResolver,
+      workflowWorker,
       customerCredits: financials,
       storage,
       videoWorker,
@@ -137,10 +313,25 @@ export async function createNeonStagingRuntime({
         if (!workerProcess) return Object.freeze({ stopped: true, configured: false });
         return workerProcess.stop();
       },
+      async startWorkflowWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true ||
+            readiness.workflowExecution?.assetRegistryReady !== true || readiness.workflowExecution?.dispatchReady !== true) {
+          throw new Error("Neon workflow worker cannot start until durable tables, quote admission, provider settlement and the dispatch gate are ready.");
+        }
+        return workflowWorkerProcess.start();
+      },
+      async stopWorkflowWorker() {
+        if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowWorkerProcess.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
+        if (workflowWorkerProcess) await workflowWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
