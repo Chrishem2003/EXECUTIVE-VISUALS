@@ -57,8 +57,24 @@ export type SeasonEditAssembly = {
   };
 };
 
+function canonicalRevisionJson(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return JSON.stringify(value) ?? "null";
+  }
+  if (Array.isArray(value)) return "[" + value.map(canonicalRevisionJson).join(",") + "]";
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined && typeof item !== "function" && typeof item !== "symbol")
+      .sort(([left], [right]) => left.localeCompare(right));
+    return "{" + entries.map(([key, item]) => JSON.stringify(key) + ":" + canonicalRevisionJson(item)).join(",") + "}";
+  }
+  return "null";
+}
+
 function buildSourceRevisionToken(series: SeriesProductionPlan, season: SeriesProductionPlan["seasons"][number]): string {
-  const payload = JSON.stringify({
+  const payload = canonicalRevisionJson({
+    schemaVersion: series.schemaVersion,
     seriesId: series.id,
     seriesTitle: series.title,
     premise: series.premise,
@@ -68,6 +84,7 @@ function buildSourceRevisionToken(series: SeriesProductionPlan, season: SeriesPr
     seriesUpdatedAt: series.updatedAt,
     defaults: series.defaults,
     storyBible: series.storyBible ?? null,
+    seasonArcs: series.seasonArcs ?? null,
     season
   });
   // FNV-1a 64-bit is a deterministic change token, not a security or integrity hash.
@@ -76,7 +93,7 @@ function buildSourceRevisionToken(series: SeriesProductionPlan, season: SeriesPr
     hash ^= BigInt(payload.charCodeAt(index));
     hash = BigInt.asUintN(64, hash * 0x100000001b3n);
   }
-  return "fnv1a64-" + hash.toString(16).padStart(16, "0");
+  return "fnv1a64c-v1-" + hash.toString(16).padStart(16, "0");
 }
 
 /**
