@@ -4,7 +4,7 @@ import { CorePostgresRuntimeTransitionError } from "./core-postgres-runtime-repo
 
 const response=(status,body)=>({status,body});
 const error=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
-export function createCorePostgresRuntimeApi({repository,idFactory=randomUUID}={}){
+export function createCorePostgresRuntimeApi({repository,idFactory=randomUUID,workflowExecutionEnabled=false}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
   const workflowCollection=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/workflows$/);
   const workflowRuns=path.match(/^\/api\/core-postgres\/workflows\/([^/]+)\/runs$/);
@@ -35,6 +35,7 @@ export function createCorePostgresRuntimeApi({repository,idFactory=randomUUID}={
    }
    if(workflowRuns){
     if(method!=="POST")return error(405,"METHOD_NOT_ALLOWED","Use POST to queue a workflow run.");
+    if(workflowExecutionEnabled!==true)return error(503,"CORE_POSTGRES_WORKER_NOT_READY","Durable workflow admission is disabled until the PostgreSQL executor, worker and financial lifecycle pass staging acceptance.");
     let workflowId;try{workflowId=decodeURIComponent(workflowRuns[1]);}catch{return error(400,"WORKFLOW_ID_INVALID","Workflow identifier is invalid.");}
     const workflow=await repository.getWorkflow(user.id,workflowId);
     if(!workflow)return error(404,"WORKFLOW_NOT_FOUND","Workflow not found.");
