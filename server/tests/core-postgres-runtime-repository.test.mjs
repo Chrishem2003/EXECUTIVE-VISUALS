@@ -47,6 +47,7 @@ test("workflow run and node transitions reject illegal terminal rewrites",async(
  const {pool}=fakePool(async(sql,values)=>{
   if(sql.includes("SELECT status,job_id FROM executive_visuals_core.workflow_runs"))return {rows:[{status:runStatus,job_id:"job-1"}]};
   if(sql.includes("UPDATE executive_visuals_core.workflow_runs")){runStatus=values[1];return {rows:[{id:"run-1",workflow_id:"wf-1",owner_id:"actor-1",project_id:"project-1",workflow_revision:1,snapshot_hash:"h",snapshot_json:"{}",status:runStatus,job_id:"job-1",created_at:"t",updated_at:"t"}]};}
+  if(sql.includes("SELECT id FROM executive_visuals_core.workflow_runs"))return {rows:[{id:"run-1"}]};
   if(sql.includes("SELECT id,status,attempt FROM executive_visuals_core.workflow_node_runs"))return {rows:[{id:"node-1",status:nodeStatus,attempt:1}]};
   return {rows:[]};
  });
