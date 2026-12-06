@@ -98,7 +98,7 @@ DECLARE
   table_name TEXT;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
-    'users','sessions','projects','project_workspace_documents','project_members','assets',
+    'users','sessions','supabase_sessions','projects','project_workspace_documents','project_members','assets',
     'workflows','jobs','workflow_runs','workflow_node_runs','job_events',
     'video_generation_approvals','model_usage_events','evidence_records','evidence_record_events',
     'campaign_delivery_packs','creative_project_artifacts','creative_graph_snapshots','audit_events',
@@ -131,6 +131,34 @@ CREATE POLICY sessions_self_insert ON executive_visuals_core.sessions
 DROP POLICY IF EXISTS sessions_self_delete ON executive_visuals_core.sessions;
 CREATE POLICY sessions_self_delete ON executive_visuals_core.sessions
   FOR DELETE USING (user_id = executive_visuals_core.current_actor_id());
+
+-- Encrypted Supabase credentials are accessed only through a transaction-local
+-- opaque token-hash capability. Insert and cleanup remain actor-scoped.
+DROP POLICY IF EXISTS supabase_sessions_token_select ON executive_visuals_core.supabase_sessions;
+CREATE POLICY supabase_sessions_token_select ON executive_visuals_core.supabase_sessions
+  FOR SELECT USING (
+    token_hash = NULLIF(current_setting('app.current_session_token_hash', true), '')
+  );
+DROP POLICY IF EXISTS supabase_sessions_actor_insert ON executive_visuals_core.supabase_sessions;
+CREATE POLICY supabase_sessions_actor_insert ON executive_visuals_core.supabase_sessions
+  FOR INSERT WITH CHECK (user_id = executive_visuals_core.current_actor_id());
+DROP POLICY IF EXISTS supabase_sessions_token_update ON executive_visuals_core.supabase_sessions;
+CREATE POLICY supabase_sessions_token_update ON executive_visuals_core.supabase_sessions
+  FOR UPDATE USING (
+    token_hash = NULLIF(current_setting('app.current_session_token_hash', true), '')
+  )
+  WITH CHECK (
+    token_hash = NULLIF(current_setting('app.current_session_token_hash', true), '')
+  );
+DROP POLICY IF EXISTS supabase_sessions_token_or_expired_delete ON executive_visuals_core.supabase_sessions;
+CREATE POLICY supabase_sessions_token_or_expired_delete ON executive_visuals_core.supabase_sessions
+  FOR DELETE USING (
+    token_hash = NULLIF(current_setting('app.current_session_token_hash', true), '')
+    OR (
+      user_id = executive_visuals_core.current_actor_id()
+      AND expires_at <= to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    )
+  );
 
 -- Project membership is the single source of workspace read/edit/review authority.
 DROP POLICY IF EXISTS projects_member_select ON executive_visuals_core.projects;
