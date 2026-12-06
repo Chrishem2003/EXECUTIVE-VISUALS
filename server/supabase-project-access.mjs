@@ -16,7 +16,7 @@ export function createSupabaseProjectAccessRepository({
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
    const headers={...supabaseServerAuthHeaders(serviceRoleKey),"accept-profile":"executive_visuals","content-profile":"executive_visuals",accept:"application/json"};
-   if(typeof accessToken==="string"&&accessToken.trim())headers.authorization=/^Bearer\\s/i.test(accessToken)?accessToken.trim():"Bearer "+accessToken.trim();
+   if(typeof accessToken==="string"&&accessToken.trim())headers.authorization=/^Bearer\s/i.test(accessToken)?accessToken.trim():"Bearer "+accessToken.trim();
    const response=await fetchImpl(base+"/rest/v1/"+path,{method:"GET",headers,signal:controller.signal});
    const raw=await response.text();let data=null;
    if(raw){try{data=JSON.parse(raw);}catch{throw new Error("Supabase project access returned invalid database data.");}}
