@@ -50,3 +50,9 @@ test("matches renamed campaigns by stable platform ID and otherwise by normalize
   const result=buildCampaignPerformanceLearning(current,[previous]);
   assert.equal(result?.campaignChanges[1].matchedBy,"name");
 });
+
+test("withholds comparisons when either report lacks explicit date coverage", () => {
+  const previous=snapshot(2,"2026-11-16T10:00:00.000Z",null,null);
+  const current=snapshot(3,"2026-11-24T10:00:00.000Z","2026-11-08","2026-11-14");
+  assert.equal(buildCampaignPerformanceLearning(current,[previous])?.status,"period_unavailable");
+});
