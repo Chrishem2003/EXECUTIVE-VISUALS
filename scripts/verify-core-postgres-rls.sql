@@ -41,6 +41,29 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'CORE_RLS_SUPABASE_SESSIONS_NOT_ENABLED';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_token_select'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_actor_insert'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_token_update'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'executive_visuals_core'
+      AND tablename = 'supabase_sessions'
+      AND policyname = 'supabase_sessions_token_or_expired_delete'
+  ) THEN
+    RAISE EXCEPTION 'CORE_RLS_SUPABASE_SESSION_POLICIES_MISSING';
+  END IF;
 
   SELECT rolsuper OR rolbypassrls INTO bypass_rls
   FROM pg_roles WHERE rolname = 'ev_core_app';
