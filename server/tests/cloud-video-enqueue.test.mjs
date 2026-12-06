@@ -913,12 +913,12 @@ test("Seedance 2.5 Flash automatic extend reserves the maximum output while edit
  const common={...input,provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
   sourceVideoAssetId:"source-video",resolution:"720p",outputFormat:"mp4"};
  const extended=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
-  input:{...common,mode:"extend",duration:"auto"},reservedAmount:7,currency:"USD",env}));
+  input:{...common,mode:"extend",duration:"auto"},reservedAmount:7,currency:"USD",env,idempotencyKey:"extend-auto"}));
  assert.equal(extended.status,"queued");
  const edited=await client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
-  input:{...common,mode:"edit",duration:"auto"},reservedAmount:3,currency:"USD",env}));
+  input:{...common,mode:"edit",duration:"auto"},reservedAmount:3,currency:"USD",env,idempotencyKey:"edit-auto"}));
  assert.equal(edited.status,"queued");
  await assert.rejects(()=>client.enqueue(args({provider:"runway",model:"seedance2_5_flash",
-  input:{...common,mode:"extend",duration:"auto"},reservedAmount:6,currency:"USD",env})),
+  input:{...common,mode:"extend",duration:"auto"},reservedAmount:6,currency:"USD",env,idempotencyKey:"extend-underfunded"})),
   error=>error.code==="VIDEO_BUDGET_BELOW_PROVIDER_ESTIMATE"&&error.estimate.amount===6.9);
 });
