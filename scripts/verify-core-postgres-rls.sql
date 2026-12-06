@@ -123,7 +123,7 @@ END;
 $$;
 
 SELECT set_config('app.current_user_id', 'rls-reviewer-a', true);
-DO $
+DO $$
 DECLARE affected_rows INTEGER;
 BEGIN
   IF (SELECT count(*) FROM executive_visuals_core.projects) <> 1 THEN
@@ -135,7 +135,7 @@ BEGIN
   GET DIAGNOSTICS affected_rows = ROW_COUNT;
   IF affected_rows <> 0 THEN RAISE EXCEPTION 'RLS_REVIEWER_DOCUMENT_WRITE_WAS_ALLOWED'; END IF;
 END;
-$;
+$$;
 
 SELECT set_config('app.current_user_id', 'rls-viewer-a', true);
 DO $$
