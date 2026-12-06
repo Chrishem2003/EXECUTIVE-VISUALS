@@ -143,7 +143,7 @@ export async function createNeonStagingRuntime({
           isDispatchReady: async () => (await checkReadiness()).workflowExecution?.dispatchReady === true
         })
       : null;
-    const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
+    const workerRequested = workerAdapters !== null;
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
     }
