@@ -215,7 +215,7 @@ export function createCorePostgresRuntimeRepository(pool,{idFactory=randomUUID}=
           [id,nextStatus,error===null?null:json(error,"run.error"),terminal]
         );
         const jobStatus=({queued:"queued",running:"running",awaiting_approval:"reviewing",completed:"succeeded",partial:"partial",failed:"failed",blocked:"blocked",cancelled:"cancelled"})[nextStatus];
-        if(jobStatus)await client.query("UPDATE executive_visuals_core.jobs SET status=$2,updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),completed_at=CASE WHEN $3 THEN to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END WHERE id=$1",[current.job_id,jobStatus,terminal]);
+        if(jobStatus)await client.query(`UPDATE executive_visuals_core.jobs SET status=$2,updated_at=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),completed_at=CASE WHEN $3 THEN to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END WHERE id=$1`,[current.job_id,jobStatus,terminal]);
         return mapRun(result.rows[0]);
       });
     },
