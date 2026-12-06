@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 export function createCorePostgresWorkerProcess({
  queue,workerId="core-worker-"+randomUUID(),handlers,
  leaseSeconds=90,heartbeatMs=30000,idlePollMs=1500,
- retryDelaySeconds=5,logger={info(){},warn(){},error(){}}
+ retryDelaySeconds=5,recoveryIntervalMs=60000,recoveryLimit=100,logger={info(){},warn(){},error(){}}
 }={}){
  if(!queue||!["claim","renew","assertLease","cancellationRequested","settle","recoverExpired"].every(name=>typeof queue[name]==="function"))throw new TypeError("Core PostgreSQL worker requires the complete fenced queue contract.");
  if(!handlers||typeof handlers!=="object"||Array.isArray(handlers))throw new TypeError("Worker handlers must be a job-type map.");
@@ -17,19 +17,23 @@ export function createCorePostgresWorkerProcess({
  if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new TypeError("leaseSeconds must be between 15 and 900.");
  if(!Number.isInteger(heartbeatMs)||heartbeatMs<1000||heartbeatMs>=leaseSeconds*1000/2)throw new TypeError("heartbeatMs must be at least 1 second and less than half the lease.");
  if(!Number.isInteger(idlePollMs)||idlePollMs<10||idlePollMs>60000)throw new TypeError("idlePollMs must be between 10 and 60000.");
- if(!Number.isInteger(retryDelaySeconds)||retryDelaySeconds<0||retryDelaySeconds>86400)throw new TypeError("retryDelaySeconds must be between 0 and 86400.");
+ if(!Number.isInteger(retryDelaySeconds)||retryDelaySeconds<0||retryDelaySeconds>3600)throw new TypeError("retryDelaySeconds must be between 0 and 3600.");
+ if(!Number.isInteger(recoveryIntervalMs)||recoveryIntervalMs<1000||recoveryIntervalMs>86400000)throw new TypeError("recoveryIntervalMs must be between 1000 and 86400000.");
+ if(!Number.isInteger(recoveryLimit)||recoveryLimit<1||recoveryLimit>1000)throw new TypeError("recoveryLimit must be between 1 and 1000.");
  const worker=String(workerId).trim();
  if(!worker||worker.length>128)throw new TypeError("workerId must be a non-empty string of at most 128 characters.");
- let stopping=false,activeCycle=null,loopPromise=null;
+ let stopping=false,activeCycle=null,loopPromise=null,lastRecoveryAt=0;
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  async function runOnce(){
   if(stopping)return {claimed:false,reason:"stopping"};
+  let recovered=0;
+  if(Date.now()-lastRecoveryAt>=recoveryIntervalMs){recovered=await queue.recoverExpired({limit:recoveryLimit});lastRecoveryAt=Date.now();}
   const job=await queue.claim(worker,{leaseSeconds,jobTypes});
-  if(!job)return {claimed:false};
+  if(!job)return {claimed:false,recovered};
   const handler=handlers[job.jobType];
   if(typeof handler!=="function"){
    await queue.settle(job.id,worker,job.leaseToken,{status:"failed",error:{code:"WORKER_HANDLER_MISSING",message:"No handler is registered for this job type."}});
-   return {claimed:true,jobId:job.id,status:"failed"};
+   return {claimed:true,jobId:job.id,status:"failed",recovered};
   }
   const controller=new AbortController();
   let leaseLost=false,cancelled=false,heartbeatPromise=null;
@@ -48,15 +52,15 @@ export function createCorePostgresWorkerProcess({
    const output=await handler({job,signal:controller.signal,workerId:worker,assertLease:()=>queue.assertLease(job.id,worker,job.leaseToken),heartbeat});
    clearInterval(timer);
    if(heartbeatPromise)await heartbeatPromise;
-   if(leaseLost||!await queue.assertLease(job.id,worker,job.leaseToken))return {claimed:true,jobId:job.id,status:"lease_lost"};
+   if(leaseLost||!await queue.assertLease(job.id,worker,job.leaseToken))return {claimed:true,jobId:job.id,status:"lease_lost",recovered};
    if(cancelled||await queue.cancellationRequested(job.id,worker,job.leaseToken)){
     const settled=await queue.settle(job.id,worker,job.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED",message:"Cancellation was requested before the handler completed."}});
-    return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost"};
+    return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost",recovered};
    }
    const status=output&&typeof output==="object"&&["succeeded","partial","blocked","needs_input","cancelled"].includes(output.status)?output.status:"succeeded";
    const payload=output&&typeof output==="object"&&Object.hasOwn(output,"output")?output.output:output??{};
    const settled=await queue.settle(job.id,worker,job.leaseToken,{status,output:payload});
-   return {claimed:true,jobId:job.id,status:settled?status:"lease_lost"};
+   return {claimed:true,jobId:job.id,status:settled?status:"lease_lost",recovered};
   }catch(error){
    clearInterval(timer);
    if(heartbeatPromise)await heartbeatPromise.catch(()=>{});
@@ -69,9 +73,9 @@ export function createCorePostgresWorkerProcess({
    const settled=await queue.settle(job.id,worker,job.leaseToken,{
     status:retryable?"retry":"failed",
     error:{code:String(error?.code||"WORKER_HANDLER_FAILED").slice(0,100),message:String(error?.message||error).slice(0,2000)},
-    retryDelaySeconds
+    retryDelaySeconds:Math.min(3600,retryDelaySeconds*Math.pow(2,Math.max(0,Number(job.attemptCount||1)-1)))
    });
-   return {claimed:true,jobId:job.id,status:settled?(retryable?"retry":"failed"):"lease_lost"};
+   return {claimed:true,jobId:job.id,status:settled?(retryable?"retry":"failed"):"lease_lost",recovered};
   }
  }
  async function run(){
