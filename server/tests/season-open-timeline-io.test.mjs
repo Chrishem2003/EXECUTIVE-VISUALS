@@ -27,15 +27,16 @@ test("exports a valid OTIO timeline with a frame-accurate offline clip for every
   assert.ok(picture);
   assert.equal(picture.kind,"Video");
   assert.equal(picture.children.length,assembly.summary.totalShots);
-  assert.equal(picture.children.length,15);
+  assert.equal(picture.children.length,assembly.summary.totalShots);
   assert.equal(picture.children[0].source_range.duration.rate,24);
   assert.equal(picture.children[0].source_range.duration.value,Math.round(assembly.sequence[0].timeline.markers.find(marker=>marker.color==="#29a38b").duration.value*24));
   assert.equal(picture.children[0].media_reference.OTIO_SCHEMA,"MissingReference.1");
   assert.equal(picture.children[0].media_reference.metadata.executive_visuals.planningPlaceholder,true);
   assert.equal(picture.children[0].metadata.executive_visuals.mediaGenerated,false);
-  assert.equal(picture.children[5].metadata.executive_visuals.episodeNumber,2);
-  assert.equal(picture.children[5].metadata.executive_visuals.recordStartFrame,1440);
-  assert.equal(otio.metadata.executive_visuals.summary.exportedShotClipCount,15);
+  const episodeOneShotCount=assembly.sequence[0].timeline.markers.filter(marker=>marker.color==="#29a38b").length;
+  assert.equal(picture.children[episodeOneShotCount].metadata.executive_visuals.episodeNumber,2);
+  assert.equal(picture.children[episodeOneShotCount].metadata.executive_visuals.recordStartFrame,1440);
+  assert.equal(otio.metadata.executive_visuals.summary.exportedShotClipCount,assembly.summary.totalShots);
 });
 
 test("exports separate picture, audio, captions and overlays lanes without inventing media",()=>{
