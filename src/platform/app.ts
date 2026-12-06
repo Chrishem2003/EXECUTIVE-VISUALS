@@ -450,7 +450,7 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
   :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
  const approvalControls=state.corePostgresPilotEnabled&&review.revision
   ?(review.revision?'<div class="notice"><b>Persisted revision '+review.revision.revision+'</b> · '+esc(review.revision.id)+' · SHA-256 '+esc(review.revision.checksum.slice(0,16))+'…</div><button type="button" class="secondary" data-series-otio-download-applied>Download persisted OTIO snapshot ↓</button>'
-   :review.approvalId?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':'')
+   :review.approvalId?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button><button type="button" class="secondary" data-series-otio-revoke>Revoke approval</button>':'')
    :'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>')
   :state.corePostgresPilotEnabled&&approvalEligible&&plan.actionCount>0? (review.approvalId?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':''):'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>')
   :state.corePostgresPilotEnabled?'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>':'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>';
@@ -503,6 +503,19 @@ async function applySeasonOtioReview(){
   review.appliedTimeline=result.revision.otioSnapshot;review.approvalStatus="consumed";
   seriesExportMessage="Approved conform persisted as revision "+result.revision.revision+". The original imported OTIO and authoritative series plan were not mutated; no media or provider jobs were submitted.";
  }catch(error){seriesExportMessage="Conform was not applied: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+async function revokeSeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review?.approvalId||review.approvalStatus!=="approved"||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){seriesExportMessage="Select the same PostgreSQL project used for this approval.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Revoking the durable conform approval…";render();
+ try{
+  const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals/"+encodeURIComponent(review.approvalId)+"/revoke";
+  const result=await apiRequest<{approval:{id:string;status:"revoked"}}>(path,{method:"POST"});
+  review.approvalStatus=result.approval.status;
+  seriesExportMessage="Approval revoked. This conform can no longer be applied; create a fresh review and approval if changes are still required.";
+ }catch(error){seriesExportMessage="Could not revoke approval: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
 function downloadAppliedSeasonOtio(){
@@ -2173,6 +2186,8 @@ const seasonOtioApproveButton=t.closest<HTMLElement>("[data-series-otio-approve]
 if(seasonOtioApproveButton){void approveSeasonOtioReview();return;}
 const seasonOtioApplyButton=t.closest<HTMLElement>("[data-series-otio-apply]");
 if(seasonOtioApplyButton){void applySeasonOtioReview();return;}
+const seasonOtioRevokeButton=t.closest<HTMLElement>("[data-series-otio-revoke]");
+if(seasonOtioRevokeButton){void revokeSeasonOtioReview();return;}
 const seasonOtioDownloadButton=t.closest<HTMLElement>("[data-series-otio-download-applied]");
 if(seasonOtioDownloadButton){downloadAppliedSeasonOtio();return;}
 const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
@@ -3107,6 +3122,21 @@ document.addEventListener("change",event=>{
    const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
    const plan=buildSeasonOtioConformPlan(report);
    seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:reviewProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan,importedTimeline:parsed};
+   if(state.corePostgresPilotEnabled){
+    try{
+     const approvals=await apiRequest<{approvals:Array<{id:string;seriesId:string;seasonId:string;sourceRevisionToken:string;status:"approved"|"consumed"|"revoked";createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/season-otio-approvals");
+     const prior=approvals.approvals.filter(item=>item.seriesId===series.id&&item.seasonId===season.id&&item.sourceRevisionToken===assembly.sourceRevisionToken).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+     if(prior){
+      seasonOtioReview.approvalId=prior.id;seasonOtioReview.approvalStatus=prior.status;
+      if(prior.status==="consumed"){
+       const base="/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/series/"+encodeURIComponent(series.id)+"/seasons/"+encodeURIComponent(season.id)+"/otio-conform";
+       const history=await apiRequest<{revisions:Array<{id:string;revision:number;checksum:string;approvalId:string;otioSnapshot:unknown}>}>(base+"/revisions");
+       const persisted=history.revisions.find(item=>item.approvalId===prior.id);
+       if(persisted){seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};seasonOtioReview.appliedTimeline=persisted.otioSnapshot;}
+      }
+     }
+    }catch(error){seriesExportMessage="OTIO review created, but the durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
+   }
    const details=[
     "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
     "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
