@@ -2,7 +2,7 @@ import { resolveSupabaseServerKey, supabaseServerAuthHeaders } from "./supabase-
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
 import { getVideoProviderModel } from "./video-provider-registry.mjs";
 import { assertVideoCapabilities, normalizeVideoGenerationRequest } from "./video-generation-contract.mjs";
-import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload } from "./runway-video-gateway.mjs";
+import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload, buildRunwayVideoToVideoPayload } from "./runway-video-gateway.mjs";
 const SCHEMA = "executive_visuals";
 const RPC = Object.freeze({
   enqueue: "enqueue_video_generation_job",
@@ -208,9 +208,11 @@ export function createCloudVideoEnqueue({
         throw disabled;
       }
       let verifiedReferenceVideoMetadata = null;
-      if (["seedance2_5", "seedance2_5_flash"].includes(model) && input.operation === "text-to-video" &&
+      if (["seedance2_5", "seedance2_5_flash"].includes(model) &&
+          ["text-to-video", "video-to-video"].includes(input.operation) &&
           Array.isArray(input.referenceVideoAssetIds) && input.referenceVideoAssetIds.length > 0) {
-        const maxReferenceVideos = model === "seedance2_5" ? 10 : 5;
+        const maxReferenceVideos = input.operation === "video-to-video"
+          ? (model === "seedance2_5" ? 9 : 4) : (model === "seedance2_5" ? 10 : 5);
         if (input.referenceVideoAssetIds.length > maxReferenceVideos) {
           const invalid = new Error("The selected Seedance model accepts at most " + maxReferenceVideos + " private video references.");
           invalid.code = "VIDEO_REFERENCE_COUNT_INVALID";
@@ -348,7 +350,8 @@ export function createCloudVideoEnqueue({
           referenceImageCount: Array.isArray(input.referenceAssetIds ?? input.referenceImageAssetIds)
             ? (input.referenceAssetIds ?? input.referenceImageAssetIds).length : 0,
           referenceAudioCount: Array.isArray(input.referenceAudioAssetIds)
-            ? input.referenceAudioAssetIds.length : input.referenceAudioAssetId ? 1 : 0
+            ? input.referenceAudioAssetIds.length : input.referenceAudioAssetId ? 1 : 0,
+          referenceVideoCount: Array.isArray(input.referenceVideoAssetIds) ? input.referenceVideoAssetIds.length : 0
         } : {}),
         ...(verifiedReferenceVideoMetadata ? { referenceVideoSeconds: verifiedReferenceVideoMetadata.totalBillableDurationSeconds } : {}),
         ...(verifiedSourceMetadata ? {
@@ -373,7 +376,7 @@ export function createCloudVideoEnqueue({
         durationSeconds: pricingInput.durationSeconds,
         outputFormat: input.outputFormat, resolution: input.resolution ?? (runwayUpscaleEnabled ? "2k" : input.resolution), audio: input.audio,
         inputVideoSeconds: pricingInput.inputVideoSeconds, referenceVideoSeconds: pricingInput.referenceVideoSeconds,
-        referenceImageCount: pricingInput.referenceImageCount, referenceAudioCount: pricingInput.referenceAudioCount,
+        referenceImageCount: pricingInput.referenceImageCount, referenceAudioCount: pricingInput.referenceAudioCount, referenceVideoCount: pricingInput.referenceVideoCount,
         hasStartFrame: Boolean(input.startFrameAssetId) || input.hasStartFrame === true, outputFrames: pricingInput.outputFrames,
         sourceWidth: pricingInput.sourceWidth ?? input.sourceWidth, sourceHeight: pricingInput.sourceHeight ?? input.sourceHeight,
         sourceDynamicRange: model === "ruby" ? (pricingInput.sourceDynamicRange ?? input.sourceDynamicRange) : undefined, outputWidth: input.outputWidth,
@@ -401,12 +404,6 @@ export function createCloudVideoEnqueue({
         const promptLimit = ["seedance2_5", "seedance2_5_flash"].includes(model) ? 15000 : ["kling_4", "kling_4_flash"].includes(model) ? 26000 : 2500;
         const seedanceImageAssetIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const seedanceAudioAssetIds = input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : []);
-        if (["seedance2_5", "seedance2_5_flash"].includes(model) && Array.isArray(input.referenceVideoAssetIds) &&
-            input.referenceVideoAssetIds.length > 0 && input.operation !== "text-to-video") {
-          const invalid = new Error("Seedance reference videos are supported only by text-to-video in this worker.");
-          invalid.code = "VIDEO_GENERATION_UNSUPPORTED_CAPABILITY";
-          throw invalid;
-        }
         const hasSeedanceReferenceInputs = ["seedance2_5", "seedance2_5_flash"].includes(model) &&
           (input.operation === "text-to-video" &&
             ((Array.isArray(seedanceImageAssetIds) && seedanceImageAssetIds.length > 0) ||
@@ -436,13 +433,27 @@ export function createCloudVideoEnqueue({
             if (!["reference", "extend", "edit"].includes(input.mode)) throw new Error("Seedance source edit mode must be reference, extend or edit.");
             if (flash && input.draft === true) throw new Error("Seedance 2.5 Flash does not support draft mode.");
             if (flash && input.resolution !== undefined && !["provider_default", "720p"].includes(input.resolution)) throw new Error("Seedance 2.5 Flash video-to-video renders at 720p.");
-            if (flash && (input.referenceVideoAssetIds?.length || input.referenceImageAssetIds?.length || input.referenceAudioAssetIds?.length)) throw new Error("Seedance 2.5 Flash video-to-video extra reference collections are not enabled in this worker.");
+            const maxImages = flash ? 10 : 30;
+            const maxVideos = flash ? 4 : 9;
+            const maxAudio = flash ? 5 : 10;
+            if ((input.referenceAssetIds?.length || 0) > maxImages ||
+                (input.referenceImageAssetIds?.length || 0) > maxImages ||
+                (input.referenceVideoAssetIds?.length || 0) > maxVideos ||
+                (input.referenceAudioAssetIds?.length || 0) > maxAudio) {
+              throw new Error("Seedance video-to-video references exceed the selected profile's image, video or audio limits.");
+            }
+            if (input.referenceVideoAssetIds?.includes(input.sourceVideoAssetId)) throw new Error("The source video cannot also be supplied as a reference video.");
             if (flash && input.mode === "extend" && input.duration === undefined) throw new Error("Seedance 2.5 Flash extend mode requires an explicit duration or duration='auto'.");
             if (input.mode === "edit" && input.duration !== "auto") throw new Error("Seedance edit mode requires duration='auto'.");
             if (input.mode === "extend" && input.duration !== "auto" && (!Number.isInteger(input.duration) || input.duration < 4 || input.duration > 30)) throw new Error("Seedance extend duration must be auto or 4–30 seconds.");
-            if (input.mode === "reference") buildRunwayVideoPayload({
-              model, prompt: input.prompt, durationSeconds: input.durationSeconds,
-              aspectRatio: input.aspectRatio, resolution: flash ? "720p" : input.resolution
+            buildRunwayVideoToVideoPayload({
+              model, videoUri: "runway://upload/preflight-source", prompt: input.prompt,
+              mode: input.mode, durationSeconds: input.durationSeconds, duration: input.duration,
+              aspectRatio: input.aspectRatio, resolution: flash ? "720p" : input.resolution,
+              draft: input.draft === true, audio: input.audio,
+              references: (input.referenceAssetIds ?? input.referenceImageAssetIds ?? []).map((_, index) => ({ uri: "runway://upload/preflight-image-" + index })),
+              referenceVideos: (input.referenceVideoAssetIds ?? []).map((_, index) => ({ uri: "runway://upload/preflight-video-" + index })),
+              referenceAudio: (input.referenceAudioAssetIds ?? []).map((_, index) => ({ uri: "runway://upload/preflight-audio-" + index }))
             });
           } else if (model === "kling_4") {
             if (input.multiPrompt !== undefined || input.audio !== undefined) throw new Error("Kling 4 video editing does not accept multi-shot or audio-toggle fields.");
