@@ -9,6 +9,18 @@ function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_sc
 function localeRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_id,sourceAssetId:r.source_asset_id,sourceLocale:r.source_locale,targetLocale:r.target_locale,glossaryVersion:r.glossary_version,voiceConsentRef:r.voice_consent_ref,stages:parseJson(r.stages_json)||[],stageOutputs:parseJson(r.stage_outputs_json)||{},revision:Number(r.revision),createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function vectorRow(r){return r?{id:r.id,projectId:r.project_id,title:r.title,revision:Number(r.revision),svg:r.svg_text,contentHash:r.content_hash,width:Number(r.width),height:Number(r.height),createdAt:r.created_at}:null;}
 function assertUuid(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","BATCH178_ID_INVALID");}
+function assertAudioCommercialPolicySnapshot(value,operation){
+ if(!value||typeof value!=="object"||Array.isArray(value)||value.provider!=="elevenlabs"||value.operation!==operation||
+    typeof value.model!=="string"||!value.model.trim()||
+    !Number.isFinite(value.targetGrossMargin)||value.targetGrossMargin<=0||value.targetGrossMargin>=1||
+    !Number.isFinite(value.minimumMarkup)||value.minimumMarkup<0||
+    !Number.isSafeInteger(value.creditsPerUsd)||value.creditsPerUsd<1||
+    !Number.isFinite(value.operatingCostUsd)||value.operatingCostUsd<0||
+    !Number.isFinite(value.paymentFeeRate)||value.paymentFeeRate<0||value.paymentFeeRate>=1||
+    !Number.isFinite(value.paymentFeeFixedUsd)||value.paymentFeeFixedUsd<0)throw fail("Audio submission requires a validated immutable commercial policy snapshot.","ELEVENLABS_COMMERCIAL_POLICY_REQUIRED");
+ return value;
+}
+
 export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
  if(!pool||typeof pool.query!=="function")throw new TypeError("A Neon PostgreSQL query pool is required.");
  async function tx(work){if(typeof pool.connect!=="function")throw new TypeError("A Neon PostgreSQL pool with transaction connections is required for writes.");const client=await pool.connect();try{await client.query("BEGIN");const result=await work(client);await client.query("COMMIT");return result;}catch(error){try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}}
@@ -16,6 +28,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async recordDubbingSubmission(a={}){
    assertUuid(a.ownerId,"Owner ID");if(a.projectScopeId)assertUuid(a.projectScopeId,"Project ID");
    if(!Number.isFinite(a.providerCostCeilingUsd)||a.providerCostCeilingUsd<=0)throw fail("Dubbing requires a bounded provider-cost ceiling.","ELEVENLABS_COST_CEILING_REQUIRED");
+   assertAudioCommercialPolicySnapshot(a.commercialPolicySnapshot,"dubbing.create");
    try{const r=await pool.query(`INSERT INTO executive_visuals.provider_audio_submissions(id,owner_id,project_scope_id,provider,operation,request_hash,source_asset_id,target_language,source_language,source_audio_seconds,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,commercial_policy_snapshot,state)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'submitting') RETURNING id,state`,
     [randomUUID(),a.ownerId,a.projectScopeId||null,a.provider,a.operation||"dubbing.create",a.requestHash,a.sourceAssetId,a.targetLanguage,a.sourceLanguage||null,a.sourceAudioSeconds,a.quoteId,a.reservationId,a.rateCardVersion,a.providerCostCeilingUsd,a.commercialPolicySnapshot]);
@@ -29,6 +42,7 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
       typeof a.quoteId!=="string"||!a.quoteId.trim()||typeof a.reservationId!=="string"||!a.reservationId.trim()||
       typeof a.rateCardVersion!=="string"||!a.rateCardVersion.trim()||
       !Number.isFinite(a.providerCostCeilingUsd)||a.providerCostCeilingUsd<=0)throw fail("Audio submission journal requires a scoped operation, quote, reservation and cost ceiling.","ELEVENLABS_SUBMISSION_JOURNAL_INVALID");
+   assertAudioCommercialPolicySnapshot(a.commercialPolicySnapshot,a.operation);
    const r=await pool.query(`INSERT INTO executive_visuals.provider_audio_submissions(
       id,owner_id,project_scope_id,provider,operation,request_hash,quote_id,reservation_id,rate_card_version,provider_cost_ceiling_usd,commercial_policy_snapshot,state
      ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'submitting')
