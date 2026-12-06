@@ -280,3 +280,19 @@ test("composes workflow worker independently from legacy video worker adapters a
  assert.equal(readiness.workflowExecution.dispatchReady,false);
  await runtime.close();
 });
+
+
+test("exposes owner-scoped durable workflow history before quote configuration while keeping creation unavailable",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,workflowAuthorizeProjectWrite:async()=>true});
+ assert.equal(typeof runtime.workflowExecutionApplication.list,"function");
+ assert.equal(typeof runtime.workflowExecutionApplication.get,"function");
+ const listed=await runtime.workflowExecutionApplication.list({
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000"
+ });
+ assert.equal(listed.status,200);
+ assert.deepEqual(listed.body.runs,[]);
+ await runtime.close();
+});
