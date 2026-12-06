@@ -9,10 +9,11 @@ import { createCorePostgresWorkerQueue } from "../core-postgres-worker-queue.mjs
 test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease fencing",{skip:!process.env.CORE_POSTGRES_TEST_URL},async()=>{
  const pool=new Pool({connectionString:process.env.CORE_POSTGRES_TEST_URL,max:2,ssl:false});
  const projects=createCorePostgresProjectRepository(pool),runtime=createCorePostgresRuntimeRepository(pool),queue=createCorePostgresWorkerQueue({pool});
- const suffix=randomUUID(),actor="worker-owner-"+suffix,workflowId="worker-wf-"+suffix;
+ const suffix=randomUUID(),actor="worker-owner-"+suffix,projectId="worker-project-"+suffix,workflowId="worker-wf-"+suffix;
  try{
   await runtime.ensureActorIdentity(actor,{email:actor+"@example.invalid",authSource:"supabase"});
-  const workflow=await runtime.createWorkflow(actor,{id:workflowId,projectId:null,name:"Worker queue integration",graph:{nodes:[],edges:[]}});
+  await projects.createProject(actor,{id:projectId,name:"Worker queue integration",settings:{}});
+  const workflow=await runtime.createWorkflow(actor,{id:workflowId,projectId,name:"Worker queue integration",graph:{nodes:[],edges:[]}});
   const first=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-first-"+suffix});
   const claimed=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
   assert.equal(claimed.id,first.job.id);assert.equal(claimed.attemptCount,1);assert.ok(claimed.leaseToken);
