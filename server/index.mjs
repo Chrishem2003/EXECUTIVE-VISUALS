@@ -43,6 +43,9 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
+import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
+import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -115,6 +118,14 @@ const EXTENSIONS = {
 const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","media.ai-upscale","media.video-ai-upscale","timeline.render"]);
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
+const supabaseWorkflowDefinitionsEnabled=process.env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true";
+const supabaseProjectAccessRepository=AUTH_MODE==="supabase"&&process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY
+ ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch})
+ :null;
+const supabaseWorkflowRepository=supabaseProjectAccessRepository
+ ?createSupabaseWorkflowRepository({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,projectAccess:supabaseProjectAccessRepository})
+ :null;
+if(supabaseWorkflowDefinitionsEnabled&&!supabaseWorkflowRepository)throw new Error("CLOUD_WORKFLOWS_POSTGRES_ENABLED requires verified Supabase authentication and the server-side workflow repository.");
 const db = openDatabase(DB_FILE);
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
@@ -339,11 +350,25 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
  db,queue:createCloudQueue(),repositories:createCloudVideoGenerationRepositories(),canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
  audit:(ownerId,...args)=>audit(db,ownerId,...args)
 }):null;
+const workflowAuthorizeProjectWrite=supabaseProjectAccessRepository
+ ?async({ownerId,projectId})=>supabaseProjectAccessRepository.authorize({actorId:ownerId,projectId,action:"write"})
+ :null;
+const workflowAuthorizeProjectRead=supabaseProjectAccessRepository
+ ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"read"})
+ :null;
+const workflowAuthorizeProjectApproval=supabaseProjectAccessRepository
+ ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"approval"})
+ :null;
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
+ authorizeProjectWrite:workflowAuthorizeProjectWrite,authorizeProjectRead:workflowAuthorizeProjectRead,
+ authorizeProjectApproval:workflowAuthorizeProjectApproval,
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
+  workerAuthorizeJob:workflowAuthorizeProjectWrite
+   ?async({ownerId,projectId})=>workflowAuthorizeProjectWrite({ownerId,projectId})
+   :null,
   storageOptions:{
    endpoint:process.env.NEON_STORAGE_ENDPOINT,
    region:process.env.NEON_STORAGE_REGION,
@@ -353,6 +378,12 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkflowRepository&&supabaseProjectAccessRepository
+ ?createSupabaseNeonWorkflowApi({
+   workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseProjectAccessRepository,
+   executionApplication:neonStagingApprovalRuntime.dispatch?.workflowExecutions||null
+  })
+ :null;
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
@@ -1790,6 +1821,17 @@ export function createAppServer() {
           audit(db,user.id,"timeline.archived","timeline",record.id,{},record.project_id);
           send(res,200,{ok:true},cors);return;
         }
+      }
+      if(supabaseNeonWorkflowApi){
+        const durableWorkflowResponse=await supabaseNeonWorkflowApi.handle({
+          method:req.method,path,user,searchParams:url.searchParams,headers:req.headers,
+          readJson:()=>readJson(req,4*1024*1024)
+        });
+        if(durableWorkflowResponse){send(res,durableWorkflowResponse.status,durableWorkflowResponse.body,cors);return;}
+      }
+      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&!supabaseNeonWorkflowApi&&/^\/api\/(?:workflows(?:\/|$)|workflow-runs(?:\/|$))/.test(path)){
+        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable Neon execution requires the Supabase workflow-definition and project-membership repositories. No SQLite workflow fallback was attempted.");
+        return;
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
