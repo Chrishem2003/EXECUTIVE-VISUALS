@@ -42,6 +42,7 @@ export function createRunwaySourceAssetResolver({
   if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function") throw new Error("Runway source resolver requires fetch and ffprobe execution.");
   if (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 500 * 1024 * 1024 ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway source resolver limits are invalid.");
+  const isNeonStorage = String(storageProvider).toLowerCase() === "neon";
   let expectedOrigin, expectedPathPrefix;
   try {
     if (String(storageProvider).toLowerCase() === "r2") {
@@ -76,13 +77,23 @@ export function createRunwaySourceAssetResolver({
         !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes) {
       throw fail("Source asset is not available in this job's exact owner/project scope.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
+    // Neon workflow assets and the legacy Neon-backed cloud registry both
+    // persist a SHA-256 at publication. Never let a Neon source reach a
+    // provider when its integrity anchor is absent or malformed.
+    if (isNeonStorage && !/^[a-f0-9]{64}$/i.test(String(asset.sha256 || ""))) {
+      throw fail("Neon private source asset has no valid stored SHA-256.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
+    }
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
     const signed = await assets.createSignedUrl({ ownerId, projectId, assetId, expiresIn: 300 });
     if (!signed?.asset || signed.asset.id !== assetId ||
         (signed.asset.projectId || null) !== (asset.projectId || null) ||
         signed.asset.objectPath !== asset.objectPath ||
-        signed.asset.storageBucket !== "executive-visuals-media") {
+        signed.asset.storageBucket !== "executive-visuals-media" ||
+        signed.asset.mediaType !== asset.mediaType ||
+        signed.asset.size !== asset.size ||
+        signed.asset.sha256 !== asset.sha256 ||
+        (asset.ownerId && signed.asset.ownerId !== asset.ownerId)) {
       throw fail("Private source signing returned a mismatched asset record.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     let url;
@@ -135,7 +146,7 @@ export function createRunwaySourceAssetResolver({
     if (bytes.length !== asset.size || bytes.length > maxBytes) {
       throw fail("Private source asset size does not match its stored record.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
     }
-    if (typeof asset.sha256 === "string" && /^[a-f0-9]{64}$/i.test(asset.sha256)) {
+    if (isNeonStorage || (typeof asset.sha256 === "string" && /^[a-f0-9]{64}$/i.test(asset.sha256))) {
       const digest = createHash("sha256").update(bytes).digest("hex");
       if (digest !== asset.sha256.toLowerCase()) {
         throw fail("Private source asset SHA-256 does not match its stored record.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
