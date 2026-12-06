@@ -663,14 +663,25 @@ test("direct Kling 3 durable enqueue is blocked unless its exact model is allowl
   error=>error.code==="RUNWAY_DIRECT_REMOTE_DISABLED");
 });
 
-test("Seedance reference video-to-video prices output and probed input duration separately",async()=>{
+test("Seedance reference video-to-video prices output, probed source and probed reference duration",async()=>{
+ const referenceVideoId="reference-video";
  const client=createCloudVideoEnqueue({
   ...base,
   env:{CLOUD_VIDEO_WORKER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",RUNWAYML_API_SECRET:"private-test-credential",RUNWAY_VIDEO_MODELS:"seedance2_5"},
   resolveRunwaySourceMetadata:async()=>({ownerId,projectId,assetId:"source-video",mediaType:"video/mp4",durationSeconds:10.2,width:1920,height:1080,sourceWidth:1920,sourceHeight:1080,frameRate:30}),
-  fetchImpl:async()=>response([resultRow])
+  resolveRunwayReferenceVideoMetadata:async({assetIds})=>({
+   ownerId,projectId,totalBillableDurationSeconds:6,
+   videos:assetIds.map(assetId=>({ownerId,projectId,assetId,durationSeconds:6,width:1920,height:1080,billableDurationSeconds:6}))
+  }),
+  fetchImpl:async(url,options={})=>{
+   const body=options.body?JSON.parse(options.body):null;
+   assert.deepEqual(body?.p_input?.referenceVideoAssetIds,[referenceVideoId]);
+   assert.deepEqual(body?.p_input?.referenceAssetIds,["reference-image"]);
+   assert.deepEqual(body?.p_input?.referenceAudioAssetIds,["reference-audio"]);
+   return response([resultRow]);
+  }
  });
- const directInput={...input,provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"source-video",mode:"reference",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",audio:true,audioMode:"generated",outputFormat:"mp4"};
+ const directInput={...input,provider:"runway",model:"seedance2_5",operation:"video-to-video",sourceVideoAssetId:"source-video",mode:"reference",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",audio:true,audioMode:"reference",referenceImageAssetIds:["reference-image"],referenceVideoAssetIds:[referenceVideoId],referenceAudioAssetIds:["reference-audio"],outputFormat:"mp4"};
  const result=await client.enqueue(args({provider:"runway",model:"seedance2_5",input:directInput,reservedAmount:10,currency:"USD"}));
  assert.equal(result.jobId,resultRow.job_id);
 });
