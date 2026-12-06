@@ -53,6 +53,7 @@ on:
       - feat/governed-neon-audio-workflow-batch-181
       - feat/neon-workflow-financial-gating-batch-244
       - feat/neon-workflow-financial-ledger-batch-245
+      - feat/neon-workflow-financial-quote-immutability-batch-249
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
