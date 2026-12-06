@@ -965,7 +965,7 @@ function renderCampaignPerformanceImportPanel():string{
  const persistedSnapshot=(savedPack as CampaignDeliveryPackWithPerformance|undefined)?.performanceSnapshot||null;
  const report=imported||persistedSnapshot?.report||null,totals=report?.totals;
  const targets=imported?campaignPerformanceExperimentTargets:persistedSnapshot?.experimentThresholds||campaignPerformanceExperimentTargets;
- const currentRevision=state.campaignPackRecord?.revision??((state.campaignPackHistory[0]?.revision||0)+1);
+ const currentRevision=imported?Math.max(0,...state.campaignPackHistory.map(item=>item.revision))+1:(state.campaignPackRecord?.revision??state.campaignPackHistory[0]?.revision??1);
  const currentLearningSnapshot=report&&totals?{
   revision:imported?currentRevision:state.campaignPackRecord?.revision??state.campaignPackHistory[0]?.revision??currentRevision,
   capturedAt:imported?report.importedAt:persistedSnapshot?.capturedAt||report.importedAt,
