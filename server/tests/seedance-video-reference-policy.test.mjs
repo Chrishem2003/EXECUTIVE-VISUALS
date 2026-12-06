@@ -42,15 +42,19 @@ test("Seedance Flash video-to-video enforces 10 image, 4 extra video and 5 audio
  }),/at most 4/);
 });
 
-test("image-to-video counts the first frame in the image-reference limit",()=>{
+test("image-to-video reference mode accepts image limits while keyframe mode stays separate",()=>{
  assert.doesNotThrow(()=>normalizeSeedanceVideoReferenceSelection({
-  model:"seedance2_5_flash",operation:"image-to-video",startFrameAssetId:"first",
-  referenceImageAssetIds:Array.from({length:9},(_,i)=>"image-"+i)
+  model:"seedance2_5_flash",operation:"image-to-video",
+  referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i)
  }));
  assert.throws(()=>normalizeSeedanceVideoReferenceSelection({
   model:"seedance2_5_flash",operation:"image-to-video",startFrameAssetId:"first",
-  referenceImageAssetIds:Array.from({length:10},(_,i)=>"image-"+i)
- }),/at most 9/);
+  referenceImageAssetIds:["image"]
+ }),/cannot be mixed/);
+ assert.throws(()=>normalizeSeedanceVideoReferenceSelection({
+  model:"seedance2_5_flash",operation:"image-to-video",startFrameAssetId:"first",
+  referenceAudioAssetIds:["audio"]
+ }),/cannot be mixed/);
 });
 
 test("image-to-video rejects video references and source edits reject first-frame roles",()=>{
