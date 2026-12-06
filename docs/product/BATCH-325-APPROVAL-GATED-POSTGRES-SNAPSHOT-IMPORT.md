@@ -15,7 +15,7 @@ Execution requires all of the following:
 - `CORE_POSTGRES_IMPORT_ALLOWED_HOST` exactly matching the URL hostname.
 - A verified snapshot and a target schema whose mapped tables are all empty.
 
-The CLI hardcodes the destination schema to `executive_visuals_core`. The importer never truncates, deletes or updates target rows. A failed row, hash, type, constraint or count check rolls back the transaction. Re-running against a populated schema is refused.
+The CLI hardcodes the destination schema to `executive_visuals_core`. The importer begins its transaction before inspecting target data, disables row-security filtering locally (so hidden rows fail closed), then acquires access-exclusive locks on every mapped target table in deterministic order before checking that all are empty. Competing import attempts therefore serialize: the second attempt sees the first attempt's committed rows and refuses to proceed. The importer never truncates, deletes or updates pre-existing target rows. A failed row, hash, type, constraint or count check rolls back the transaction. Re-running against a populated schema is refused.
 
 ## Commands
 
