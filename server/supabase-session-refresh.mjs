@@ -22,11 +22,11 @@ export function createSupabaseSessionRefreshCoordinator({store,refreshSession,ge
     return user?.id===latest.userId?{stored:latest,user}:null;
    }
    if(!await store.rotate(token,rotated)){
-    const latest=store.get(token);if(!latest)return null;
+    const latest=await store.get(token);if(!latest)return null;
     const user=await getUser({...config,accessToken:latest.accessToken});
     return user?.id===latest.userId?{stored:latest,user}:null;
    }
-   const latest=store.get(token);if(!latest)return null;
+   const latest=await store.get(token);if(!latest)return null;
    return{stored:latest,user:rotated.user};
   })();
   inFlight.set(token,operation);
