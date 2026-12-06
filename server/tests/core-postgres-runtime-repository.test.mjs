@@ -70,6 +70,7 @@ test("workflow run and node transitions reject illegal terminal rewrites",async(
 test("runtime API repository integration enforces tenant scope, idempotency, run and usage persistence",{skip:!process.env.CORE_POSTGRES_TEST_URL},async()=>{
  const pool=new Pool({connectionString:process.env.CORE_POSTGRES_TEST_URL,max:1,ssl:false});
  const repo=createCorePostgresRuntimeRepository(pool);
+ const queue=createCorePostgresWorkerQueue({pool});
  const projects=createCorePostgresProjectRepository(pool);
  const suffix=randomUUID();
  const projectId="batch377-"+suffix,workflowId="batch377-wf-"+suffix;
@@ -87,6 +88,8 @@ test("runtime API repository integration enforces tenant scope, idempotency, run
   const first=await repo.enqueueWorkflowRun("rls-owner-a",{workflowId,idempotencyKey:"batch377-"+suffix});
   const replay=await repo.enqueueWorkflowRun("rls-owner-a",{workflowId,idempotencyKey:"batch377-"+suffix});
   assert.equal(first.replayed,false);assert.equal(replay.replayed,true);assert.equal(replay.run.id,first.run.id);assert.equal(replay.job.id,first.job.id);
+  const claimed=await queue.claim("batch377-runtime-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(claimed.id,first.job.id);assert.equal(claimed.input.runId,first.run.id);
   const pending=await repo.saveWorkflowNodeRun("rls-owner-a",{runId:first.run.id,nodeId:"approval",status:"pending",input:{prompt:"approved source only"}});
   assert.equal(pending.status,"pending");
   const running=await repo.saveWorkflowNodeRun("rls-owner-a",{runId:first.run.id,nodeId:"approval",status:"running",attempt:1,input:{prompt:"approved source only"}});
@@ -97,9 +100,10 @@ test("runtime API repository integration enforces tenant scope, idempotency, run
   assert.equal(completed.status,"running");
   const final=await repo.transitionWorkflowRun("rls-owner-a",first.run.id,"completed",{expectedStatus:"running"});
   assert.equal(final.status,"completed");
+  assert.equal(await queue.settle(claimed.id,"batch377-runtime-worker",claimed.leaseToken,{status:"succeeded",output:{workflowRunId:first.run.id}}),true);
   await repo.appendModelUsageEvent("rls-owner-a",{projectId,jobId:first.job.id,workflowRunId:first.run.id,nodeId:"approval",provider:"test",capability:"approval",model:"fixture",durationMs:1,usage:{totalTokens:0}});
   const details=await repo.getWorkflowRun("rls-owner-a",first.run.id);
-  assert.equal(details.status,"completed");assert.equal(details.nodes.length,1);assert.equal(details.job.status,"queued");
+  assert.equal(details.status,"completed");assert.equal(details.nodes.length,1);assert.equal(details.job.status,"succeeded");
   assert.equal(await repo.getWorkflowRun("rls-other-b",first.run.id),null);
   await assert.rejects(repo.createWorkflow("rls-other-b",{id:"batch377-denied-"+suffix,projectId,name:"Denied",graph}),/permission|denied|violat|new row/i);
  }finally{await pool.end();}
