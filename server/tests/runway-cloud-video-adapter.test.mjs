@@ -1270,13 +1270,13 @@ test("submits Seedance 2.5 Flash text-to-video through the durable cloud adapter
  const result=await adapter.submit({
   provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
   prompt:"A premium commercial close-up of a glass artist",durationSeconds:8,
-  aspectRatio:"16:9",resolution:"720p"
+  aspectRatio:"16:9",resolution:"720p",outputFormat:"mov"
  });
  assert.deepEqual(result,{taskId:id,status:"queued"});
  assert.equal(call.url,"https://api.dev.runwayml.com/v1/text_to_video");
  assert.deepEqual(JSON.parse(call.options.body),{
   model:"seedance2_5_flash",promptText:"A premium commercial close-up of a glass artist",
-  ratio:"1280:720",duration:8
+  ratio:"1280:720",duration:8,outputFormat:"mov"
  });
 });
 
@@ -1300,7 +1300,7 @@ test("prepares a private first frame and submits Seedance 2.5 Flash image-to-vid
  });
  const input={provider:"runway",model:"seedance2_5_flash",operation:"image-to-video",
   prompt:"Animate the approved product frame",startFrameAssetId:"first-frame",
-  durationSeconds:8,aspectRatio:"9:16",resolution:"720p"};
+  durationSeconds:8,aspectRatio:"9:16",resolution:"720p",outputFormat:"mov"};
  const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
  assert.deepEqual(prepared.promptImageKeyframes,[{uri:"runway://ephemeral/flash-frame",position:"first"}]);
  assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
@@ -1308,7 +1308,7 @@ test("prepares a private first frame and submits Seedance 2.5 Flash image-to-vid
  assert.deepEqual(JSON.parse(call.options.body),{
   model:"seedance2_5_flash",promptText:"Animate the approved product frame",
   promptImage:[{uri:"runway://ephemeral/flash-frame",position:"first"}],
-  duration:8,ratio:"720:1280"
+  duration:8,ratio:"720:1280",outputFormat:"mov"
  });
 });
 
@@ -1416,7 +1416,7 @@ test("Seedance 2.5 Flash reference video-to-video resolves a private source and 
  const input={
   provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
   sourceVideoAssetId:"source-video",prompt:"Continue the same cinematic scene",
-  mode:"reference",durationSeconds:8,aspectRatio:"16:9",resolution:"provider_default",audio:false
+  mode:"reference",durationSeconds:8,aspectRatio:"16:9",resolution:"provider_default",audio:false,outputFormat:"mov"
  };
  const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
  assert.equal(prepared.videoUri,"runway://ephemeral/seedance-flash-source");
@@ -1425,7 +1425,7 @@ test("Seedance 2.5 Flash reference video-to-video resolves a private source and 
  assert.deepEqual(submitted,{
   model:"seedance2_5_flash",videoUri:"runway://ephemeral/seedance-flash-source",
   promptText:"Continue the same cinematic scene",mode:"reference",
-  duration:8,ratio:"1280:720",audio:false
+  duration:8,ratio:"1280:720",audio:false,outputFormat:"mov"
  });
 });
 
