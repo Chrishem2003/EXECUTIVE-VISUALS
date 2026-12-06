@@ -43,8 +43,8 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
  const referenceImageAssetIds=seedance?assetList(config.referenceImageAssetIds??values.referenceImageAssetIds??values.references,"Seedance reference images",imageLimit):[];
  const referenceVideoAssetIds=seedance?assetList(config.referenceVideoAssetIds??values.referenceVideoAssetIds,"Seedance reference videos",videoLimit):[];
  const referenceAudioAssetIds=seedance?assetList(config.referenceAudioAssetIds??values.referenceAudioAssetIds,"Seedance reference audio",audioLimit):[];
- if(startFrameAssetId&&referenceVideoAssetIds.length)throw fail("Seedance image-to-video does not accept reference videos.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(startFrameAssetId&&referenceImageAssetIds.length>=imageLimit)throw fail("The first frame uses one of the selected Seedance profile's image-reference slots.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(startFrameAssetId&&(referenceVideoAssetIds.length||referenceImageAssetIds.length||referenceAudioAssetIds.length))throw fail("Seedance first/last-frame mode cannot be mixed with reference images, videos or audio.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(!startFrameAssetId&&referenceVideoAssetIds.length&&input.operation==="image-to-video")throw fail("Seedance image-to-video does not accept reference videos.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const selectedAssetIds=[sourceVideoAssetId,startFrameAssetId,...referenceImageAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds].filter(Boolean);
  if(new Set(selectedAssetIds).size!==selectedAssetIds.length)throw fail("A private media asset cannot be assigned to multiple Seedance reference roles.","VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
  if(draftEnhancement&&(model!=="seedance2_5"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(String(config.draftTaskId||""))||
@@ -122,7 +122,9 @@ function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,mo
    referenceAudio:referenceAudioAssetIds.map((_,index)=>({uri:"runway://upload/preflight-audio-"+index}))
   });
  }else if(operation==="image-to-video"){
-  buildRunwayImageToVideoPayload({model,prompt,promptImage:"data:image/png;base64,AA==",durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
+  const imageReferences=referenceImageAssetIds.map((_,index)=>({uri:"runway://upload/preflight-image-"+index}));
+  const audioReferences=referenceAudioAssetIds.map((_,index)=>({uri:"runway://upload/preflight-audio-"+index}));
+  buildRunwayImageToVideoPayload({model,prompt,promptImage:imageReferences.length?imageReferences:"data:image/png;base64,AA==",referenceAudio:audioReferences,durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft});
  }else if(!(["aleph2","kling_4","kling_4_flash"].includes(model)&&operation==="video-to-video")){
   buildRunwayVideoPayload({model,prompt,durationSeconds,aspectRatio,resolution,multiPrompt,shotType,draft,
    references:referenceImageAssetIds.map((_,index)=>({uri:"runway://upload/preflight-image-"+index})),
