@@ -104,3 +104,23 @@ test("editorial reconciliation never imports media or authorizes paid work",()=>
   assert.equal(report.creditsReserved,false);
   assert.equal(report.publicationApproved,false);
 });
+
+
+test("accepts current Clip.2 schema and falls back to stack-level project identity",()=>{
+  const {assembly,otio}=fixture();
+  otio.tracks.children.forEach(track=>track.children?.forEach(clip=>{clip.OTIO_SCHEMA="Clip.2";}));
+  delete otio.metadata.executive_visuals.projectId;
+  delete otio.metadata.executive_visuals.series;
+  delete otio.metadata.executive_visuals.season;
+  const report=reconcileSeasonOpenTimelineIO(assembly,otio);
+  assert.equal(report.valid,true);
+  assert.equal(report.hasChanges,false);
+  assert.equal(report.warnings.length,0);
+});
+
+test("rejects a foreign project when root identity was removed but stack identity remains",()=>{
+  const {assembly,otio}=fixture();
+  delete otio.metadata.executive_visuals.projectId;
+  otio.tracks.metadata.executive_visuals.projectId="foreign-project";
+  assert.throws(()=>reconcileSeasonOpenTimelineIO(assembly,otio),/different private project/);
+});
