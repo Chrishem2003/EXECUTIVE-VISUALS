@@ -1586,3 +1586,15 @@ body{
 .wf-private-asset-picker select,.wf-private-asset-picker input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line,#d8dce5);border-radius:7px;background:var(--panel,#fff);color:inherit;font:inherit}
 .wf-private-asset-picker select:focus-visible,.wf-private-asset-picker input:focus-visible{outline:2px solid var(--accent,#7655d8);outline-offset:2px}
 .wf-private-asset-picker p,.wf-asset-library-empty{margin:0;color:var(--muted,#727782);font-size:.82rem;line-height:1.45}
+
+
+/* Ray 3.2 multi-keyframe composer: ordered private anchors with clear frame-position controls. */
+.luma-keyframe-composer{display:grid;gap:14px;margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel-muted,rgba(127,127,127,.045))}
+.luma-keyframe-composer h3{margin:0;font-size:1.05rem}
+.luma-keyframe-composer>p{margin:0;max-width:760px;line-height:1.55}
+.luma-keyframe-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(130px,.7fr) auto;align-items:end;gap:12px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel,rgba(0,0,0,.12))}
+.luma-keyframe-row label{display:grid;gap:6px;min-width:0}
+.luma-keyframe-row select,.luma-keyframe-row input{width:100%;min-width:0}
+.luma-keyframe-remove{display:flex;align-items:end}
+.luma-keyframe-composer [data-luma-keyframe-count]{align-self:center;font-size:.78rem}
+@media(max-width:700px){.luma-keyframe-row{grid-template-columns:minmax(0,1fr) minmax(110px,.65fr)}.luma-keyframe-remove{grid-column:1/-1;justify-content:flex-end}}

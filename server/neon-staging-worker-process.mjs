@@ -6,6 +6,8 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
+import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { createNeonLumaProviderFileRepository } from "./neon-luma-provider-file-repository.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
@@ -28,6 +30,7 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
+  providerDependencies = {},
   createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
   createRuntime = createNeonStagingRuntime
 } = {}) {
@@ -97,22 +100,52 @@ export async function startNeonStagingWorkerProcess({
       return activeWorkflowAssets.get(args);
     }
   });
-  const provider = createProviderAdapters({ env: workerEnv, fetchImpl, workflowAssets: workflowAssetsProxy });
-  if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
-      !provider.storage || typeof provider.authorizeJob !== "function") {
-    throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
+  if (!providerDependencies || typeof providerDependencies !== "object" || Array.isArray(providerDependencies)) {
+    throw new Error("Neon staging worker provider dependencies must be an object.");
   }
+  let resolvedProviderDependencies = { ...providerDependencies };
+  let providerDatabasePool = null;
+  let provider = null;
+  let providerReadiness = null;
   let runtime = null;
   let closed = false;
   let shutdownPromise = null;
   const listeners = [];
   try {
+    const lumaRequested = workerEnv.LUMA_VIDEO_ENABLED === "true" && workerEnv.LUMA_VIDEO_ALLOW_REMOTE === "true";
+    const hasInjectedLumaRepository = resolvedProviderDependencies.lumaFileRepository ||
+      resolvedProviderDependencies.lumaFileService || resolvedProviderDependencies.lumaPrepareInput;
+    if (lumaRequested && !hasInjectedLumaRepository) {
+      providerDatabasePool = await createNeonPostgresPool({
+        connectionString: workerEnv.NEON_DATABASE_URL,
+        Pool,
+        max: boundedInteger(workerEnv.NEON_POSTGRES_POOL_MAX, 3, 1, 10, "NEON_POSTGRES_POOL_MAX"),
+        applicationName: "executive-visuals-neon-luma-provider-files"
+      });
+      resolvedProviderDependencies.lumaFileRepository = createNeonLumaProviderFileRepository({
+        pool: providerDatabasePool
+      });
+    }
+    provider = createProviderAdapters({
+      env: workerEnv, fetchImpl, workflowAssets: workflowAssetsProxy,
+      providerDependencies: resolvedProviderDependencies
+    });
+    if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
+        !provider.storage || typeof provider.authorizeJob !== "function") {
+      throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
+    }
+    providerReadiness = typeof provider.checkReadiness === "function"
+      ? await provider.checkReadiness()
+      : Object.freeze({ ready: true });
+    if (providerReadiness?.ready !== true) {
+      throw new Error("Neon staging provider-file metadata is not ready on the isolated worker database.");
+    }
     const quoteCustomerCredits = createNeonCustomerCreditQuotePolicy({ env: workerEnv });
     if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof createWorkflowNodeExecutor !== "function") {
       throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor factory; no workflow jobs will be claimed.");
     }
     runtime = await createRuntime({
-      env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
+      env: workerEnv, Pool, pool: providerDatabasePool || undefined, storage: provider.storage, includeStorage: true,
       createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
         ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
         : null,
@@ -169,8 +202,12 @@ export async function startNeonStagingWorkerProcess({
       closed = true;
       shutdownPromise = (async () => {
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
-        await runtime.close();
-        activeWorkflowAssets = null;
+        try {
+          await runtime.close();
+        } finally {
+          if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
+          activeWorkflowAssets = null;
+        }
       })();
       return shutdownPromise;
     };
@@ -188,14 +225,16 @@ export async function startNeonStagingWorkerProcess({
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
       workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
+      providerReadiness,
       workflowWorker: workflowStarted ? "started" : "disabled",
       workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled"
     }) + "\n");
-    return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
+    return Object.freeze({ runtime, readiness, providerReadiness, workerId, close, isClosed: () => closed });
   } catch (error) {
     if (runtime && typeof runtime.close === "function") {
       try { await runtime.close(); } catch {}
     }
+    if (providerDatabasePool) { try { await providerDatabasePool.end(); } catch {} }
     throw error;
   }
 }

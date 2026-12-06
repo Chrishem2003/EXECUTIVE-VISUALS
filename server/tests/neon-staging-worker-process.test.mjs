@@ -89,6 +89,62 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   assert.equal(proc.handlers.size, 0);
 });
 
+test("Luma staging shares the dedicated Neon worker pool with its private provider-file repository", async () => {
+  const proc = processStub();
+  const lumaEnv = {
+    ...baseEnv,
+    LUMA_VIDEO_ENABLED: "true",
+    LUMA_VIDEO_ALLOW_REMOTE: "true",
+    LUMA_AGENTS_API_KEY: "luma-test-key",
+    LUMA_USD_PER_CREDIT: "0.003",
+    LUMA_OUTPUT_HOSTS: "cdn.lumalabs.ai"
+  };
+  let createdPoolOptions = null;
+  let createdPool = null;
+  let poolEndCount = 0;
+  let poolEnded = false;
+  class FakePool {
+    constructor(options) { createdPoolOptions = options; createdPool = this; }
+    async query() { return { rows: [] }; }
+    async end() {
+      if (!poolEnded) { poolEnded = true; poolEndCount += 1; }
+    }
+  }
+  let providerDependenciesReceived = null;
+  let runtimeArgs = null;
+  let providerReadinessCalls = 0;
+  const lumaProvider = {
+    ...provider,
+    async checkReadiness() {
+      providerReadinessCalls += 1;
+      return { ready: true, lumaProviderFiles: { ready: true } };
+    }
+  };
+  const runtime = {
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging" }; },
+    async startVideoWorker() { return { started: true }; },
+    async close() { await runtimeArgs.pool.end(); }
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: lumaEnv, processRef: proc, workerId: "worker-luma-test", Pool: FakePool,
+    createProviderAdapters(args) {
+      providerDependenciesReceived = args.providerDependencies;
+      return lumaProvider;
+    },
+    async createRuntime(args) { runtimeArgs = args; return runtime; }
+  });
+  assert.equal(typeof createdPoolOptions.connectionString, "string");
+  assert.equal(createdPoolOptions.connectionString.includes("executive_visuals_worker_login"), true);
+  assert.equal(createdPoolOptions.max, 3);
+  assert.equal(typeof providerDependenciesReceived.lumaFileRepository.createAttempt, "function");
+  assert.equal(typeof providerDependenciesReceived.lumaFileRepository.checkReadiness, "function");
+  assert.equal(runtimeArgs.pool, createdPool);
+  assert.equal(providerReadinessCalls, 1);
+  assert.equal(worker.providerReadiness.ready, true);
+  await worker.close();
+  assert.equal(poolEndCount, 1);
+});
+
 test("fails closed and closes the runtime when staging readiness is incomplete", async () => {
   let closed = 0;
   await assert.rejects(startNeonStagingWorkerProcess({
