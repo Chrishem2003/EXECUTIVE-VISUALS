@@ -7,7 +7,7 @@ const project="223e4567-e89b-42d3-a456-426614174000";
 const workflowId="323e4567-e89b-42d3-a456-426614174000";
 const runId="423e4567-e89b-42d3-a456-426614174000";
 const graph={id:workflowId,projectId:project,nodes:[{id:"prompt",kind:"prompt",config:{text:"Hello"},outputs:[{id:"text"}]}],edges:[]};
-function fixture(){
+function fixture({assetRepository=null,planTarget=(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})}={}){
  const calls=[];
  const workflow={id:workflowId,ownerId:actor,projectId:project,name:"Campaign",revision:4,graph,graphHash:"a".repeat(64)};
  const workflowRepository={
@@ -24,10 +24,10 @@ function fixture(){
   async approve(input){calls.push(["approve",input]);return {status:202,body:{status:"queued"}};},
   async cancel(input){calls.push(["cancel",input]);return {status:202,body:{status:"cancellation_requested"}};}
  };
- const apiBase=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,executionApplication,idFactory:()=>runId,
-  validateGraph:()=>({valid:true}),planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})});
+ const apiBase=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,assetRepository,executionApplication,idFactory:()=>runId,
+  validateGraph:()=>({valid:true}),planTarget});
  const api={handle:input=>apiBase.handle({accessToken:"user-access-token",...input})};
- return{api,apiBase,calls};
+ return{api,apiBase,calls,workflow};
 }
 test("serves workflow definitions from Supabase and creates them through the canonical repository",async()=>{
  const f=fixture();
@@ -44,6 +44,17 @@ test("creates immutable Neon execution snapshots from Supabase workflow definiti
  assert.equal(request.workflowId,workflowId);assert.equal(request.projectId,project);assert.equal(request.revision,4);
  assert.equal(request.snapshotHash.length,64);assert.deepEqual(request.snapshot.runPlan.executionOrder,["prompt"]);
  assert.equal(request.nodes[0].status,"pending");
+});
+test("requires ready Neon registry assets before reusing locked workflow outputs",async()=>{
+ const f=fixture({planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:[],reusedNodeIds:["prompt"]})});
+ f.workflow.graph.nodes[0].lockedOutputIds=["523e4567-e89b-42d3-a456-426614174000"];
+ const blocked=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(blocked.status,503);assert.equal(blocked.body.error.code,"NEON_WORKFLOW_ASSET_REGISTRY_UNAVAILABLE");
+ const ready=fixture({assetRepository:{async get(input){assert.equal(input.ownerId,actor);assert.equal(input.projectId,project);return{...input,state:"ready"};}},
+  planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:[],reusedNodeIds:["prompt"]})});
+ ready.workflow.graph.nodes[0].lockedOutputIds=["523e4567-e89b-42d3-a456-426614174000"];
+ const accepted=await ready.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(accepted.status,202);
 });
 test("same idempotency key maps to the same immutable run identity",async()=>{
  const f=fixture();
