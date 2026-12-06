@@ -157,6 +157,10 @@ jobs:
         env:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
         run: npm run verify:core-postgres-season-otio-approvals
+      - name: Verify approved OTIO conform application, concurrency, revision lineage and tenant isolation
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-season-otio-execution
       - name: Verify checksummed snapshot export and isolated PostgreSQL import
         env:
           CORE_POSTGRES_TRANSFER_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/executive_visuals_core_test
