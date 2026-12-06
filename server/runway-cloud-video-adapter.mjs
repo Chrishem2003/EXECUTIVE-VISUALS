@@ -258,8 +258,9 @@ export function createRunwayCloudVideoAdapter({
           input.provider !== "runway" || input.model !== selectedModel) {
         throw fail("Runway job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
       }
-      if (input.outputFormat !== undefined && !["mp4","mov"].includes(input.outputFormat)) throw fail("Runway output format must be MP4 or MOV.", "RUNWAY_INPUT_INVALID");
-      if (input.outputFormat === "mov" && !["seedance2_5","seedance2_5_flash"].includes(selectedModel)) throw fail("MOV output is supported only by verified Seedance profiles.", "RUNWAY_INPUT_INVALID");
+      const isSeedanceOutput = ["seedance2_5","seedance2_5_flash"].includes(selectedModel);
+      if (isSeedanceOutput && input.outputFormat !== undefined && !["mp4","mov"].includes(input.outputFormat)) throw fail("Seedance output format must be MP4 or MOV.", "RUNWAY_INPUT_INVALID");
+      if (input.outputFormat === "mov" && !isSeedanceOutput) throw fail("MOV output is supported only by verified Seedance profiles.", "RUNWAY_INPUT_INVALID");
       if (input.outputFormat === "mov" && input.draft === true) throw fail("Seedance draft previews are delivered as MP4 only.", "RUNWAY_INPUT_INVALID");
       const isVideoEdit = input.operation === "video-to-video";
       const isVideoUpscale = input.operation === "video-upscale";
