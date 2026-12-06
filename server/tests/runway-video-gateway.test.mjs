@@ -535,7 +535,7 @@ test("Runway accepts the RUNWAY_API_KEY alias used by provider readiness",async(
  delete process.env.RUNWAYML_API_SECRET;
  const calls=[];
  const fetchImpl=async(url,options={})=>{
-  calls.push({url:String(url),authorization:options.headers?.Authorization});
+  calls.push({url:String(url),authorization:options.headers?.authorization});
   return new Response(JSON.stringify({id:"123e4567-e89b-42d3-a456-426614174001"}),{status:200});
  };
  try{
