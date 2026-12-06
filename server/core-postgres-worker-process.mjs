@@ -10,7 +10,7 @@ export function createCorePostgresWorkerProcess({
  leaseSeconds=90,heartbeatMs=undefined,idlePollMs=1500,
  retryDelaySeconds=5,recoveryIntervalMs=60000,recoveryLimit=100,logger={info(){},warn(){},error(){}}
 }={}){
- if(!queue||!["claim","renew","assertLease","cancellationRequested","settle","recoverExpired"].every(name=>typeof queue[name]==="function"))throw new TypeError("Core PostgreSQL worker requires the complete fenced queue contract.");
+ if(!queue||!["claim","renew","assertLease","cancellationRequested","pauseForApproval","settle","recoverExpired"].every(name=>typeof queue[name]==="function"))throw new TypeError("Core PostgreSQL worker requires the complete fenced queue contract.");
  if(!handlers||typeof handlers!=="object"||Array.isArray(handlers))throw new TypeError("Worker handlers must be a job-type map.");
  const jobTypes=Object.keys(handlers);
  if(jobTypes.length<1||jobTypes.length>100||jobTypes.some(type=>!type.trim()||typeof handlers[type]!=="function"))throw new TypeError("Worker requires 1 to 100 named job handlers.");
@@ -58,8 +58,12 @@ export function createCorePostgresWorkerProcess({
     const settled=await queue.settle(job.id,worker,job.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED",message:"Cancellation was requested before the handler completed."}});
     return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost",recovered};
    }
-   const status=output&&typeof output==="object"&&["succeeded","partial","blocked","needs_input","cancelled"].includes(output.status)?output.status:"succeeded";
+   const status=output&&typeof output==="object"&&["succeeded","partial","blocked","needs_input","cancelled","awaiting_approval"].includes(output.status)?output.status:"succeeded";
    const payload=output&&typeof output==="object"&&Object.hasOwn(output,"output")?output.output:output??{};
+   if(status==="awaiting_approval"){
+    const paused=await queue.pauseForApproval(job.id,worker,job.leaseToken,{details:payload});
+    return {claimed:true,jobId:job.id,status:paused?"awaiting_approval":"lease_lost",recovered};
+   }
    const settled=await queue.settle(job.id,worker,job.leaseToken,{status,output:payload});
    return {claimed:true,jobId:job.id,status:settled?status:"lease_lost",recovered};
   }catch(error){
