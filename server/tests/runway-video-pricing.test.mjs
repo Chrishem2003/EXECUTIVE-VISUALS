@@ -205,3 +205,58 @@ test("Seedance 2.5 reference audio and image counts are accepted without per-ref
   referenceAudioCount: 11, pricingDate: date
  }), e => e.code === "RUNWAY_PRICE_INVALID_INPUT");
 });
+
+
+test("prices Seedance 2.5 Flash output and input video at its separate 480p/720p rates",()=>{
+ const output720=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-06"});
+ assert.equal(output720.estimatedCredits,100);
+ assert.equal(output720.estimatedUsd,1);
+ const output480=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"480p",pricingDate:"2026-12-06"});
+ assert.equal(output480.estimatedCredits,65);
+ const withReference=estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceVideoSeconds:6,pricingDate:"2026-12-06"
+ });
+ assert.equal(withReference.estimatedCredits,160);
+ const sourceEdit=estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:8,resolution:"720p",inputType:"video",
+  inputVideoSeconds:9,pricingDate:"2026-12-06"
+ });
+ assert.equal(sourceEdit.estimatedCredits,250);
+ assert.equal(sourceEdit.estimatedUsd,2.5);
+});
+
+test("Seedance 2.5 Flash enforces its supported resolutions, minimum duration and reference limits",()=>{
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:3,resolution:"720p",pricingDate:"2026-12-06"
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-06"
+ }),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceImageCount:11,pricingDate:"2026-12-06"
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceAudioCount:6,pricingDate:"2026-12-06"
+ }),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",inputType:"video",pricingDate:"2026-12-06"
+ }),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",outputFormat:"mov",pricingDate:"2026-12-06"
+ }),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
+
+test("Seedance 2.5 Flash keeps image and audio references free under their bounded counts",()=>{
+ const baseline=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-06"});
+ const withReferences=estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",
+  referenceImageCount:10,referenceAudioCount:5,pricingDate:"2026-12-06"
+ });
+ assert.equal(withReferences.estimatedCredits,baseline.estimatedCredits);
+});
+
+test("Seedance 2.5 Flash rejects a non-boolean native audio setting",()=>{
+ assert.throws(()=>estimateRunwayVideoCredits({
+  model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",audio:"yes",pricingDate:"2026-12-06"
+ }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+});

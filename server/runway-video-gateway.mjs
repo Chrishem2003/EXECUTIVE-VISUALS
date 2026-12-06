@@ -54,7 +54,7 @@ export function listRunwayVideoModels(){
   return Object.entries(MODEL_PROFILES).map(([id,profile])=>({
     id,label:profile.label,minDurationSeconds:profile.minDurationSeconds,
     maxDurationSeconds:profile.maxDurationSeconds,aspectRatios:[...profile.aspectRatios],
-    resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
+    resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2","seedance2_5_flash"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
     readiness:"adapter-supported; credentials and remote opt-in required"
   }));
 }
@@ -364,7 +364,7 @@ export async function uploadRunwayEphemeralAsset({
   return Object.freeze({ runwayUri, filename: safeName, mimeType: type, byteSize: buffer.length, expiresInHours: 24 });
 }
 
-const VIDEO_TO_VIDEO_MODELS = new Set(["aleph2"]);
+const VIDEO_TO_VIDEO_MODELS = new Set(["aleph2","seedance2_5_flash"]);
 const RUNWAY_UPLOAD_URI = /^runway:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]{1,4980}$/;
 
 function assertRunwayUploadUri(value, label) {
@@ -386,7 +386,11 @@ export function buildRunwayVideoToVideoPayload({
   prompt,
   keyframes = [],
   outputFormat = "mp4",
-  durationSeconds,
+  durationSeconds = 5,
+  duration,
+  mode = "reference",
+  aspectRatio = "16:9",
+  audio
 } = {}) {
   const id = String(model || "").trim();
   if (!VIDEO_TO_VIDEO_MODELS.has(id)) {
@@ -394,12 +398,43 @@ export function buildRunwayVideoToVideoPayload({
   }
   const source = assertRunwayUploadUri(videoUri, "Source video");
   const text = typeof prompt === "string" ? prompt.trim() : "";
-  if (!text || text.length > 1000) {
-    throw fail("Video-edit prompts must contain 1 to 1000 characters.", "VIDEO_GATEWAY_INVALID_INPUT");
+  const promptLimit = id === "seedance2_5_flash" ? 15000 : 1000;
+  if (!text || text.length > promptLimit) {
+    throw fail("Video-edit prompts must contain 1 to " + promptLimit + " characters.", "VIDEO_GATEWAY_INVALID_INPUT");
   }
   if (!Array.isArray(keyframes) || keyframes.length > 5) {
     throw fail("Video editing accepts at most five keyframe guidance images.", "VIDEO_GATEWAY_INVALID_INPUT");
   }
+  if (outputFormat !== "mp4") {
+    throw fail("Only MP4 output is currently supported by the private media ingestor.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+  }
+  if (id === "seedance2_5_flash") {
+    if (keyframes.length) throw fail("Seedance 2.5 Flash video-to-video does not accept timestamped keyframe overlays in this adapter.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    if (!["reference", "extend", "edit"].includes(mode)) throw fail("Seedance 2.5 Flash mode must be reference, extend or edit.", "VIDEO_GATEWAY_INVALID_INPUT");
+    if (audio !== undefined && typeof audio !== "boolean") throw fail("Seedance audio must be a boolean when specified.", "VIDEO_GATEWAY_INVALID_INPUT");
+    const body = { model: id, videoUri: source, promptText: text, mode, outputFormat: "mp4" };
+    if (mode === "reference") {
+      if (!Number.isInteger(durationSeconds) || durationSeconds < 4 || durationSeconds > 30) {
+        throw fail("Seedance 2.5 Flash reference mode duration must be 4–30 seconds.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+      }
+      const ratio = ratioFor(id, aspectRatio, "720p");
+      if (!ratio) throw fail("Seedance 2.5 Flash reference mode aspect ratio is unsupported.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+      body.duration = durationSeconds;
+      body.ratio = ratio;
+    } else if (mode === "extend") {
+      const nextDuration = duration !== undefined ? duration : durationSeconds === undefined ? "auto" : durationSeconds;
+      if (nextDuration !== "auto" && (!Number.isInteger(nextDuration) || nextDuration < 4 || nextDuration > 30)) {
+        throw fail("Seedance 2.5 Flash extend duration must be auto or 4–30 seconds.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+      }
+      body.duration = nextDuration;
+    } else {
+      if (duration !== "auto") throw fail("Seedance 2.5 Flash edit mode requires duration='auto'.", "VIDEO_GATEWAY_INVALID_INPUT");
+      body.duration = "auto";
+    }
+    if (audio !== undefined) body.audio = audio;
+    return Object.freeze(body);
+  }
+  if (keyframes.length > 5) throw fail("Video editing accepts at most five keyframe guidance images.", "VIDEO_GATEWAY_INVALID_INPUT");
   let previousAt = -1;
   const normalizedKeyframes = keyframes.map((frame, index) => {
     if (!frame || typeof frame !== "object" || Array.isArray(frame)) {
@@ -412,9 +447,6 @@ export function buildRunwayVideoToVideoPayload({
     previousAt = frame.at;
     return Object.freeze({ uri, at: frame.at });
   });
-  if (outputFormat !== "mp4") {
-    throw fail("Only MP4 output is currently supported by the private media ingestor.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
-  }
   if (durationSeconds != null && (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 30)) {
     throw fail("Source video duration must be between 1 and 30 seconds.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   }

@@ -460,7 +460,7 @@ test("Seedance 2.5 Flash exposes its distinct documented limits and multimodal c
  assert.equal(model.minDurationSeconds,4);
  assert.equal(model.maxDurationSeconds,30);
  assert.deepEqual(model.resolutions,["provider_default","480p","720p"]);
- assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+ assert.deepEqual(model.inputModes,["text-to-video","image-to-video","video-to-video"]);
  const caps=getRunwayVideoCapabilities("seedance2_5_flash");
  assert.equal(caps.maxReferenceImages,10);
  assert.equal(caps.maxReferenceVideos,5);
@@ -546,4 +546,39 @@ test("Runway accepts the RUNWAY_API_KEY alias used by provider readiness",async(
  }finally{
   for(const [key,value] of Object.entries({VIDEO_GATEWAY_ENABLED:previous.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:previous.remote,RUNWAY_API_KEY:previous.key,RUNWAYML_API_SECRET:previous.legacy}))if(value===undefined)delete process.env[key];else process.env[key]=value;
  }
+});
+
+
+test("Seedance 2.5 Flash advertises and validates its video-to-video reference, extend and edit modes",()=>{
+ const model=listRunwayVideoModels().find(item=>item.id==="seedance2_5_flash");
+ assert.ok(model.inputModes.includes("video-to-video"));
+ const reference=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/source-video",
+  prompt:"Continue the scene with consistent wardrobe and lighting",
+  mode:"reference",durationSeconds:8,aspectRatio:"9:16",audio:true
+ });
+ assert.deepEqual(reference,{
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/source-video",
+  promptText:"Continue the scene with consistent wardrobe and lighting",
+  mode:"reference",outputFormat:"mp4",duration:8,ratio:"720:1280",audio:true
+ });
+ const extend=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/source-video",
+  prompt:"Extend the scene into the next beat",mode:"extend",duration:"auto"
+ });
+ assert.equal(extend.duration,"auto");
+ assert.equal("ratio" in extend,false);
+ const edit=buildRunwayVideoToVideoPayload({
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/source-video",
+  prompt:"Replace the background with a quiet mountain road",mode:"edit",duration:"auto"
+ });
+ assert.equal(edit.duration,"auto");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/source-video",
+  prompt:"Invalid edit duration",mode:"edit"
+ }),error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/source-video",
+  prompt:"Flash does not accept this overlay",keyframes:[{uri:"runway://ephemeral/keyframe",at:0.5}]
+ }),error=>error.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
 });
