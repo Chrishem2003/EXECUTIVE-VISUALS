@@ -590,7 +590,7 @@ test("Seedance 2.5 reference video-to-video uploads and submits private multimod
   assert.deepEqual(submitted, {
     model: "seedance2_5", videoUri: "runway://ephemeral/seedance-ref-4",
     promptText: "Continue the same cinematic scene", mode: "reference",
-    duration: 8, ratio: "1280:720", audio: false,
+    outputFormat: "mp4", duration: 8, ratio: "1280:720", audio: false,
     references:[{uri:"runway://ephemeral/seedance-ref-1"}],
     referenceVideos:[{uri:"runway://ephemeral/seedance-ref-2"}],
     referenceAudio:[{uri:"runway://ephemeral/seedance-ref-3"}]
