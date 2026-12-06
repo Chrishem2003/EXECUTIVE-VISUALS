@@ -80,7 +80,7 @@ export function createSupabaseWorkflowRepository({
    if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==id||rows[0].owner_id!==actorId)throw new Error("Supabase workflow creation returned an invalid record.");
    return map(rows[0]);
   },
-  async update({actorId,workflowId,expectedRevision,name,graph}={}){
+  async update({actorId,workflowId,expectedRevision,name,graph,accessToken=null}={}){
    validId(actorId,"Actor ID");validId(workflowId,"Workflow ID");
    const currentRows=await request("workflows?select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at&id=eq."+encodeURIComponent(workflowId)+"&limit=1",{accessToken});
    const currentRow=Array.isArray(currentRows)?currentRows[0]:null;
