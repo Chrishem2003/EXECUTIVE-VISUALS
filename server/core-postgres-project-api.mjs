@@ -114,8 +114,13 @@ export function createCorePostgresProjectApi({ repository, idFactory = randomUUI
         if (error instanceof CorePostgresPermissionError || error?.code === "42501") {
           return errorResponse(403, "PROJECT_PERMISSION_DENIED", "Your project role does not permit this operation.");
         }
-        if (error?.code === "23505") return errorResponse(409, "PROJECT_MEMBER_ALREADY_EXISTS", "This account is already a member of the project.");
-        if (error?.code === "23503") return errorResponse(404, "PROJECT_MEMBER_ACCOUNT_NOT_FOUND", "The account was not found or is not eligible for this workspace.");
+        if (error?.code === "23505") {
+          return errorResponse(409, membersMatch ? "PROJECT_MEMBER_ALREADY_EXISTS" : "PROJECT_ALREADY_EXISTS",
+            membersMatch ? "This account is already a member of the project." : "A project with this identifier already exists.");
+        }
+        if (membersMatch && error?.code === "23503") {
+          return errorResponse(404, "PROJECT_MEMBER_ACCOUNT_NOT_FOUND", "The account was not found or is not eligible for this workspace.");
+        }
         if (error instanceof TypeError || error?.code === "22P02") {
           return errorResponse(400, "CORE_POSTGRES_INPUT_INVALID", error.message || "Project input is invalid.");
         }
