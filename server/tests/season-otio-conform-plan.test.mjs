@@ -7,7 +7,7 @@ import { reconcileSeasonOpenTimelineIO } from "../../src/core/season-open-timeli
 import { buildSeasonOtioConformPlan } from "../../src/core/season-otio-conform-plan.ts";
 
 function fixture() {
-  const series = buildSeasonProductionPlan({
+  const series = buildSeriesProductionPlan({
     title:"Northstar Stories", premise:"A short-form documentary series about independent makers.",
     format:"documentary", genre:"Documentary", seasonCount:1, episodesPerSeason:3,
     episodeRuntimeSeconds:60, shotLengthSeconds:10, aspectRatio:"16:9", frameRate:24,
