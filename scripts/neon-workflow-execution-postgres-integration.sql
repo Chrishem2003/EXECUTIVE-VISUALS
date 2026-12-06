@@ -66,6 +66,7 @@ BEGIN
 END;
 $financial_immutability$;
 
+
 SELECT job_id AS workflow_job_id FROM executive_visuals.workflow_runs
 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' \gset
 
@@ -81,6 +82,7 @@ SELECT (status='processing') AS lease_ready FROM executive_visuals.jobs WHERE id
 \endif
 
 SET ROLE executive_visuals_worker_login;
+
 SELECT executive_visuals.set_workflow_run_state_v1(:'workflow_job_id'::uuid,'workflow-ci',
   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','dddddddd-dddd-4ddd-8ddd-dddddddddddd','running',NULL) AS changed \gset
 \if :changed
@@ -218,6 +220,92 @@ SELECT (status='queued' AND lease_token IS NULL) AS job_finalized FROM executive
 \if :job_finalized
 \else
   \echo 'Approval wait did not atomically block and release the queue lease'
+  \quit 1
+\endif
+
+-- Financial settlement is lease-fenced and idempotent after approval resumes the run.
+UPDATE executive_visuals.jobs SET status='processing',lease_owner='workflow-financial-ci',
+  lease_token='66666666-6666-4666-8666-666666666666',
+  lease_expires_at=clock_timestamp()+interval '5 minutes',lease_heartbeat_at=clock_timestamp()
+WHERE id=:'resume_job_id'::uuid AND status='queued';
+SET ROLE executive_visuals_worker_login;
+SELECT (context->>'quoteHash'=repeat('f',64)
+  AND jsonb_array_length(context->'providerBudgetReservations')=1
+  AND context->>'state'='reserved'
+  AND context->>'jobId'<>context->>'admissionJobId') AS financial_context_ready
+FROM (SELECT executive_visuals.get_workflow_financial_settlement_context_v1(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd') AS context) c \gset
+\if :financial_context_ready
+\else
+  \echo 'Worker financial settlement context was not scoped or lease-fenced'
+  \quit 1
+\endif
+SELECT executive_visuals.set_workflow_run_state_v1(:'resume_job_id'::uuid,'workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd','running',NULL) AS changed \gset settlement_start_
+\if :settlement_start_changed
+\else
+  \echo 'Financial settlement fixture could not start the resumed workflow'
+  \quit 1
+\endif
+SELECT executive_visuals.set_workflow_node_state_v1(:'resume_job_id'::uuid,'workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'prompt','pending','running',1,NULL,NULL,NULL) AS changed \gset settlement_node_start_
+\if :settlement_node_start_changed
+\else
+  \echo 'Financial settlement fixture could not start the provider node'
+  \quit 1
+\endif
+SELECT executive_visuals.set_workflow_node_state_v1(:'resume_job_id'::uuid,'workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'prompt','running','completed',1,NULL,'{"providerTaskId":"task-001"}'::jsonb,NULL) AS changed \gset settlement_node_finish_
+\if :settlement_node_finish_changed
+\else
+  \echo 'Financial settlement fixture could not complete the provider node'
+  \quit 1
+\endif
+SELECT * FROM executive_visuals.finalize_workflow_execution_financials_v1(
+  :'resume_job_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'completed',600,
+  '[{"nodeId":"prompt","provider":"runway","model":"model-router","currency":"USD","actualAmount":1.0,"evidenceType":"provider_task_receipt","evidenceReference":"ci://provider-receipt","evidenceId":"provider-receipt-001","providerTaskId":"task-001"}]'::jsonb,
+  '{"render":"ok"}'::jsonb,NULL
+) \gset settlement_
+\if :settlement_finalized
+\else
+  \echo 'Workflow financial settlement did not finalize under its lease'
+  \quit 1
+\endif
+SELECT * FROM executive_visuals.finalize_workflow_execution_financials_v1(
+  :'resume_job_id'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','workflow-financial-ci',
+  '66666666-6666-4666-8666-666666666666','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'completed',600,
+  '[{"nodeId":"prompt","provider":"runway","model":"model-router","currency":"USD","actualAmount":1.0,"evidenceType":"provider_task_receipt","evidenceReference":"ci://provider-receipt","evidenceId":"provider-receipt-001","providerTaskId":"task-001"}]'::jsonb,
+  '{"render":"ok"}'::jsonb,NULL
+) \gset settlement_replay_
+\if :settlement_replay_replayed
+\else
+  \echo 'Workflow financial settlement replay was not idempotent'
+  \quit 1
+\endif
+RESET ROLE;
+SELECT (
+  r.status='completed' AND j.status='succeeded' AND j.lease_token IS NULL
+  AND q.state='settled' AND q.actual_credits=600 AND q.provider_cost_total=1.0
+  AND c.state='settled' AND c.actual_credits=600
+  AND p.reserved_amount=0 AND p.spent_amount=1.0
+  AND (SELECT count(*) FROM executive_visuals.workflow_provider_cost_ledger l WHERE l.run_id=r.id)=1
+  AND (SELECT count(*) FROM executive_visuals.billing_credit_ledger l WHERE l.idempotency_key='workflow-credit-finalize:'||c.id::text)=1
+) AS financial_settlement_persisted
+FROM executive_visuals.workflow_runs r
+JOIN executive_visuals.jobs j ON j.id=r.job_id
+JOIN executive_visuals.workflow_financial_quotes q ON q.run_id=r.id
+JOIN executive_visuals.billing_credit_reservations c ON c.job_id=q.job_id
+JOIN executive_visuals.video_generation_budget_policies p ON p.owner_id=q.owner_id AND p.project_id=q.project_id AND p.provider='runway' AND p.model='model-router'
+WHERE r.id='dddddddd-dddd-4ddd-8ddd-dddddddddddd' \gset
+\if :financial_settlement_persisted
+\else
+  \echo 'Workflow financial settlement did not reconcile provider spend, customer credits and terminal state'
   \quit 1
 \endif
 
@@ -365,6 +453,12 @@ SELECT (
     'executive_visuals.resume_workflow_after_approval_v1(uuid,uuid,text,uuid,text,jsonb,integer)','EXECUTE')
   AND has_function_privilege('executive_visuals_api_login',
     'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)','EXECUTE')
+  AND NOT has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.cancel_workflow_execution_v1(uuid,uuid,uuid,uuid,text)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_api_login',
@@ -375,6 +469,10 @@ SELECT (
     'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE')
   AND has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE')
+  AND has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.finalize_workflow_execution_financials_v1(uuid,uuid,text,uuid,uuid,text,bigint,jsonb,jsonb,jsonb)','EXECUTE')
+  AND has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.get_workflow_financial_settlement_context_v1(uuid,text,uuid,uuid)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE')
   AND NOT has_function_privilege('executive_visuals_worker_login',

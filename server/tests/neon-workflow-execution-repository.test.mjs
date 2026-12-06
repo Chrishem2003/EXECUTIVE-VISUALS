@@ -7,6 +7,7 @@ const id="123e4567-e89b-42d3-a456-426614174000";
 const runId="223e4567-e89b-42d3-a456-426614174000";
 const workflowId="323e4567-e89b-42d3-a456-426614174000";
 const projectId="423e4567-e89b-42d3-a456-426614174000";
+const jobId="623e4567-e89b-42d3-a456-426614174000";
 const lease="523e4567-e89b-42d3-a456-426614174000";
 const hash="a".repeat(64);
 const snapshot={nodes:[{id:"prompt",kind:"prompt"}],edges:[]};
@@ -102,11 +103,11 @@ test("lost lease and compare-and-set misses are not retried",async()=>{
 });
 
 test("readiness verifies complete schema and mutually exclusive API/worker grants",async()=>{
- const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,api_create_allowed:true,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
+ const api={role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,cancel_ready:true,financial_finalize_ready:true,financial_context_ready:true,api_create_allowed:true,api_legacy_create_allowed:false,worker_financial_finalize_allowed:false,worker_financial_context_allowed:false,api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,api_cancel_allowed:true,worker_run_allowed:false,worker_node_allowed:false};
  const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[api]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  assert.equal((await repository.checkReadiness()).roleKind,"api");
- const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true};
+ const worker={...api,role_name:"executive_visuals_worker_login",api_create_allowed:false,api_read_allowed:false,api_list_allowed:false,api_resume_allowed:false,api_cancel_allowed:false,worker_run_allowed:true,worker_node_allowed:true,worker_financial_finalize_allowed:true,worker_financial_context_allowed:true};
  const workerRepository=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[worker]})}});
  assert.equal((await workerRepository.checkReadiness()).ready,true);
  assert.equal((await workerRepository.checkReadiness()).roleKind,"worker");
@@ -175,4 +176,47 @@ test("workflow cancellation migration is lease-aware and API-only",async()=>{
  assert.ok(sql.includes("v_job.cancel_requested_at IS NOT NULL AND p_status<>'cancelled'"));
  assert.ok(sql.includes("p_expected_status='running' AND p_status IN ('completed','skipped')"));
  assert.match(sql,/FROM PUBLIC/);
+});
+
+test("finalizes workflow provider costs and customer credits through the lease-fenced settlement RPC",async()=>{
+ let call;
+ const providerEvidence=[{nodeId:"prompt",provider:"runway",model:"model-router",currency:"USD",actualAmount:1.25,
+  evidenceType:"provider_task_receipt",evidenceReference:"ci://receipt",evidenceId:"receipt-001",providerTaskId:"task-001"}];
+ const output={render:"complete"};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{
+  call={sql,values};
+  return{rows:[{run_id:runId,job_id:jobId,status:"completed",finalized:true,replayed:false,
+    quote_hash:"f".repeat(64),provider_cost_total:"1.25",credit_adjustment:"400",available_credits:"9400"}]};
+ }}});
+ const result=await repository.finalizeFinancials({jobId,ownerId:id,workerId:"worker-1",leaseToken:lease,runId,
+  status:"completed",actualCredits:600,providerEvidence,output});
+ assert.deepEqual(result,{runId,jobId,status:"completed",finalized:true,replayed:false,quoteHash:"f".repeat(64),
+  providerCostTotal:1.25,creditAdjustment:400,availableCredits:9400});
+ assert.match(call.sql,/finalize_workflow_execution_financials_v1/);
+ assert.deepEqual(call.values,[jobId,id,"worker-1",lease,runId,"completed",600,
+  JSON.stringify([{...providerEvidence[0],actualAmount:"1.250000"}]),JSON.stringify(output),null]);
+});
+
+test("rejects invalid, duplicate or unsupported workflow settlement evidence before database access",async()=>{
+ let calls=0;
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ const base={jobId,ownerId:id,workerId:"worker-1",leaseToken:lease,runId,status:"completed",actualCredits:100,
+  output:{ok:true},providerEvidence:[{nodeId:"prompt",provider:"runway",model:"model-router",currency:"USD",actualAmount:1,
+   evidenceType:"provider_task_receipt",evidenceReference:"receipt",evidenceId:"receipt-001",providerTaskId:"task-001"}]};
+ await assert.rejects(repository.finalizeFinancials({...base,providerEvidence:[...base.providerEvidence,...base.providerEvidence]}),/unique/);
+ await assert.rejects(repository.finalizeFinancials({...base,providerEvidence:[{...base.providerEvidence[0],evidenceType:"unsupported"}]}),/not supported/);
+ await assert.rejects(repository.finalizeFinancials({...base,providerEvidence:[{...base.providerEvidence[0],providerTaskId:null}]}),/required/);
+ await assert.rejects(repository.finalizeFinancials({...base,status:"completed",output:null}),/requires an output/);
+ assert.equal(calls,0);
+});
+
+test("reads immutable financial quote context only through the active worker lease",async()=>{
+ let call;
+ const context={runId,jobId,ownerId:id,quoteHash:"f".repeat(64),snapshotHash:"a".repeat(64),state:"reserved",
+  providerReservations:[{nodeId:"prompt"}],providerBudgetReservations:[{nodeId:"prompt",reservedAmount:1.5}]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{context}]};}}});
+ const result=await repository.getFinancialSettlementContext({jobId,ownerId:id,workerId:"worker-1",leaseToken:lease,runId});
+ assert.equal(result.quoteHash,context.quoteHash);
+ assert.match(call.sql,/get_workflow_financial_settlement_context_v1/);
+ assert.deepEqual(call.values,[id,"worker-1",lease,runId]);
 });

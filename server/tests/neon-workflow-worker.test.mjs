@@ -144,7 +144,8 @@ test("persists cancellation and exits without executing any node",async()=>{
  const result=await f.worker.runCycle();
  assert.equal(result.status,"cancelled");
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
- assert.equal(f.calls.nodeStates.length,0);
+ assert.ok(f.calls.nodeStates.length>0);
+ assert.ok(f.calls.nodeStates.every(input=>input.status==="skipped"));
 });
 
 test("restores reused skipped-node outputs outside the selected execution order",async()=>{
@@ -283,4 +284,35 @@ test("cancellation between lease check and node claim prevents the next node fro
  assert.equal(executions,0);
  assert.equal(f.rows[0].status,"skipped");
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+});
+
+test("routes successful terminal execution through lease-fenced financial settlement when configured",async()=>{
+ const f=fixture();
+ f.calls.financialFinalizations=[];
+ f.repository.finalizeFinancials=async input=>{f.calls.financialFinalizations.push(input);return {finalized:true};};
+ f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
+ const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+  executeNode:async({node})=>({nodeId:node.id,ok:true}),
+  resolveFinancialSettlement:async({status,outputs})=>({actualCredits:50,providerEvidence:[{
+   nodeId:"a",provider:"runway",model:"model-router",currency:"USD",actualAmount:0.25,
+   evidenceType:"provider_task_receipt",evidenceReference:"ci://receipt",evidenceId:"receipt-1",providerTaskId:"task-1"
+  }]})
+ });
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(f.calls.financialFinalizations.length,1);
+ assert.equal(f.calls.financialFinalizations[0].status,"completed");
+ assert.equal(f.calls.financialFinalizations[0].actualCredits,50);
+ assert.equal(f.calls.runStates.at(-1).status,"running");
+});
+
+test("rejects an incomplete financial settlement resolver before terminal state mutation",async()=>{
+ const f=fixture();
+ f.repository.finalizeFinancials=async()=>{throw new Error("must not be called");};
+ f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
+ const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+  executeNode:async({node})=>({nodeId:node.id}),resolveFinancialSettlement:async()=>({actualCredits:1,providerEvidence:null})
+ });
+ await assert.rejects(worker.runCycle(),/incomplete receipt/);
+ assert.equal(f.calls.runStates.at(-1).status,"running");
 });
