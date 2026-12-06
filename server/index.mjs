@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createCorePostgresProjectRepository, CorePostgresPermissionError, WorkspaceRevisionConflictError } from "./core-postgres-project-repository.mjs";
+import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -841,53 +842,14 @@ export function createAppServer() {
       }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
-      if(path==="/api/core-postgres/projects"||/^\/api\/core-postgres\/projects\/[^/]+\/workspace$/.test(path)){
-        if(!corePostgresProjectRepository){fail(res,503,"CORE_POSTGRES_PROJECTS_DISABLED","The isolated PostgreSQL project workspace is not enabled on this deployment.");return;}
-        try{
-          await corePostgresProjectRepository.ensureActorIdentity(user.id,{
-            email:user.email||user.id+"@supabase.invalid",
-            authSource:"supabase"
-          });
-          if(path==="/api/core-postgres/projects"&&req.method==="GET"){
-            const projects=await corePostgresProjectRepository.listProjects(user.id);
-            send(res,200,{projects,backend:"postgres",cutover:"feature_gated"},cors);return;
-          }
-          if(path==="/api/core-postgres/projects"&&req.method==="POST"){
-            const body=await readJson(req);
-            const name=String(body.name||"").trim().slice(0,180);
-            if(!name){fail(res,400,"PROJECT_NAME_REQUIRED","Project name is required.");return;}
-            const project=await corePostgresProjectRepository.createProject(user.id,{
-              id:randomUUID(),name,description:String(body.description||"").slice(0,4000),settings:body.settings??{}
-            });
-            send(res,201,{project,backend:"postgres",cutover:"feature_gated"},cors);return;
-          }
-          const workspaceMatch=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/workspace$/);
-          if(workspaceMatch){
-            let projectId;
-            try{projectId=decodeURIComponent(workspaceMatch[1]);}catch{fail(res,400,"PROJECT_ID_INVALID","Project identifier is invalid.");return;}
-            if(!projectId||projectId.length>256){fail(res,400,"PROJECT_ID_INVALID","Project identifier is invalid.");return;}
-            const project=await corePostgresProjectRepository.getProject(user.id,projectId);
-            if(!project){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-            if(req.method==="GET"){
-              const workspace=await corePostgresProjectRepository.readWorkspaceDocument(user.id,projectId);
-              send(res,200,{projectId,workspace,backend:"postgres",cutover:"feature_gated"},cors);return;
-            }
-            if(req.method==="PUT"){
-              const body=await readJson(req);
-              if(!Object.prototype.hasOwnProperty.call(body,"document")){fail(res,400,"WORKSPACE_DOCUMENT_REQUIRED","A workspace document is required.");return;}
-              const expectedRevision=body.expectedRevision===undefined?null:body.expectedRevision;
-              const workspace=await corePostgresProjectRepository.saveWorkspaceDocument(user.id,projectId,body.document,expectedRevision);
-              send(res,200,{projectId,workspace,backend:"postgres",cutover:"feature_gated"},cors);return;
-            }
-            fail(res,405,"METHOD_NOT_ALLOWED","Use GET or PUT for a project workspace document.");return;
-          }
-        }catch(error){
-          if(error instanceof WorkspaceRevisionConflictError){fail(res,409,error.code,error.message,{expectedRevision:error.expectedRevision,currentRevision:error.currentRevision});return;}
-          if(error instanceof CorePostgresPermissionError||error?.code==="42501"){fail(res,403,"PROJECT_PERMISSION_DENIED","Your project role does not permit this operation.");return;}
-          if(error instanceof TypeError){fail(res,400,"CORE_POSTGRES_INPUT_INVALID",error.message);return;}
-          process.stderr.write("Core PostgreSQL project route failed: "+String(error?.code||error?.message||"CORE_POSTGRES_UNAVAILABLE")+"\\n");
-          fail(res,503,"CORE_POSTGRES_UNAVAILABLE","The PostgreSQL project workspace is temporarily unavailable.");return;
-        }
+      const corePostgresApiResponse=await createCorePostgresProjectApi({repository:corePostgresProjectRepository}).handle({
+        method:req.method,
+        path,
+        user,
+        readJson:()=>readJson(req)
+      });
+      if(corePostgresApiResponse){
+        send(res,corePostgresApiResponse.status,corePostgresApiResponse.body,cors);return;
       }
 
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
