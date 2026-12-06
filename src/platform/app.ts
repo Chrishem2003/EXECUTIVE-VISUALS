@@ -449,10 +449,64 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
   :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
  const approvalControls=state.corePostgresPilotEnabled&&approvalEligible&&plan.actionCount>0
   ?(review.revision?'<div class="notice"><b>Persisted revision '+review.revision.revision+'</b> · '+esc(review.revision.id)+' · SHA-256 '+esc(review.revision.checksum.slice(0,16))+'…</div><button type="button" class="secondary" data-series-otio-download-applied>Download persisted OTIO snapshot ↓</button>'
-   :review.approvalId?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div><button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>'
+   :review.approvalId?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':'')
    :'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>')
   :state.corePostgresPilotEnabled?'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>':'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>';
  return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+approvalControls+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">The imported OTIO remains unchanged. Applying a conform persists an approved, checksummed revision only; it does not import media, submit provider jobs, reserve credits or publish.</p></section>';
+}
+let seasonOtioActionBusy=false;
+async function approveSeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){
+  seriesExportMessage="Select the same isolated PostgreSQL project used for this review before requesting approval.";render();return;
+ }
+ const series=state.seriesPlans.find(item=>item.id===review.seriesId);
+ if(!series){seriesExportMessage="The reviewed series is no longer available.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Rechecking the source revision and creating the durable approval…";render();
+ try{
+  const assembly=buildSeasonEditAssembly(series,review.seasonId,review.projectId);
+  if(assembly.sourceRevisionToken!==review.sourceRevisionToken)throw new Error("The source series changed after review. Import the edited OTIO again and rebuild the conform plan.");
+  const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals";
+  const result=await apiRequest<{approval:{id:string;status:"approved"|"consumed"|"revoked"};duplicate:boolean}>(path,{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({seriesId:review.seriesId,seasonId:review.seasonId,sourceRevisionToken:review.sourceRevisionToken,plan:review.plan,idempotencyKey:"otio-approval-"+uid()})
+  });
+  review.approvalId=result.approval.id;review.approvalStatus=result.approval.status;
+  seriesExportMessage="Durable conform approval "+(result.duplicate?"reused":"created")+". Review the approved action set, then explicitly apply it to persist a revision.";
+ }catch(error){seriesExportMessage="Could not create conform approval: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+async function applySeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review?.approvalId||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){
+  seriesExportMessage="Select the same isolated PostgreSQL project used for this approval.";render();return;
+ }
+ if(review.approvalStatus!=="approved"){seriesExportMessage="This approval is no longer available for application.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Reloading revision history and applying the approved conform…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform";
+  const history=await apiRequest<{revisions:Array<{id:string}>}>(base+"/revisions");
+  const expectedParentRevisionId=history.revisions[0]?.id??null;
+  review.applyIdempotencyKey=review.applyIdempotencyKey||"otio-apply-"+uid();
+  const result=await apiRequest<{revision:{id:string;revision:number;checksum:string;otioSnapshot:unknown};duplicate:boolean}>(base+"/apply",{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({approvalId:review.approvalId,importedTimeline:review.importedTimeline,expectedParentRevisionId,idempotencyKey:review.applyIdempotencyKey})
+  });
+  review.revision={id:result.revision.id,revision:result.revision.revision,checksum:result.revision.checksum};
+  review.appliedTimeline=result.revision.otioSnapshot;review.approvalStatus="consumed";
+  seriesExportMessage="Approved conform persisted as revision "+result.revision.revision+". The original imported OTIO and authoritative series plan were not mutated; no media or provider jobs were submitted.";
+ }catch(error){seriesExportMessage="Conform was not applied: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+function downloadAppliedSeasonOtio(){
+ const review=seasonOtioReview;
+ if(!review?.appliedTimeline||!review.revision)return;
+ const blob=new Blob([JSON.stringify(review.appliedTimeline,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+review.revision.revision+".otio";
+ link.click();URL.revokeObjectURL(url);
 }
 function series(){
  const active=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
@@ -2110,6 +2164,12 @@ if(aiEpisodeButton){
  });
  return;
 }
+const seasonOtioApproveButton=t.closest<HTMLElement>("[data-series-otio-approve]");
+if(seasonOtioApproveButton){void approveSeasonOtioReview();return;}
+const seasonOtioApplyButton=t.closest<HTMLElement>("[data-series-otio-apply]");
+if(seasonOtioApplyButton){void applySeasonOtioReview();return;}
+const seasonOtioDownloadButton=t.closest<HTMLElement>("[data-series-otio-download-applied]");
+if(seasonOtioDownloadButton){downloadAppliedSeasonOtio();return;}
 const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
 if(seasonReviewExport&&seasonOtioReview){
  const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan};
