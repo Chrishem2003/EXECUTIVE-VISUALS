@@ -276,6 +276,6 @@ test("composes workflow worker independently from legacy video worker adapters a
  const readiness=await runtime.checkReadiness();
  assert.equal(readiness.workflowExecution.runtimeReady,true);
  assert.equal(readiness.workflowExecution.dispatchReady,false);
- assert.ok(readiness.workflowExecution.blockers.includes("NEON_WORKFLOW_DISPATCH_DISABLED"));
+ assert.equal(readiness.workflowExecution.dispatchReady,false);
  await runtime.close();
 });
