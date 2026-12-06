@@ -18,7 +18,7 @@ test("consumed approval recovery restores its immutable revision and snapshot",(
 
 test("approval revocation is explicit and replacement approval gets a new idempotency key",()=>{
  assert.match(app,/data-series-otio-revoke/);
- assert.match(app,/\/season-otio-approvals\/\+encodeURIComponent\(review\.approvalId\)\+"\/revoke"/);
+ assert.match(app,/season-otio-approvals\/"\+encodeURIComponent\(review\.approvalId\)\+"\/revoke/);
  assert.match(app,/review\.approvalIdempotencyKey=undefined/);
  assert.match(app,/review\.approvalStatus==="revoked"/);
 });
