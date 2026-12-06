@@ -24,6 +24,7 @@ export function createGoogleCloudWorkloadIdentity({
  if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)throw fail("Google Cloud metadata timeout is invalid.","GOOGLE_CLOUD_IDENTITY_CONFIGURATION_INVALID");
  if(!Number.isInteger(signedUrlTtlSeconds)||signedUrlTtlSeconds<60||signedUrlTtlSeconds>3600)throw fail("Google Cloud signed URL lifetime must be 60–3600 seconds.","GOOGLE_CLOUD_IDENTITY_CONFIGURATION_INVALID");
  const prefix=parsePrefix(outputStorageUri);
+ if(serviceAccountEmail&&!validEmail(serviceAccountEmail))throw fail("Configured Google Cloud service account email is invalid.","GOOGLE_CLOUD_IDENTITY_CONFIGURATION_INVALID");
  let metadata;try{metadata=new URL(metadataBaseUrl);}catch{throw fail("Google metadata server URL is invalid.","GOOGLE_CLOUD_IDENTITY_CONFIGURATION_INVALID");}
  if(!["http:","https:"].includes(metadata.protocol)||metadata.username||metadata.password||metadata.search||metadata.hash)throw fail("Google metadata server URL is invalid.","GOOGLE_CLOUD_IDENTITY_CONFIGURATION_INVALID");
  const root=metadata.toString().replace(/\/$/,"");
