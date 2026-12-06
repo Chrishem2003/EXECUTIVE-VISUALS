@@ -395,3 +395,30 @@ test("Runway Model Router refuses a conflicting explicit multi-model allowlist",
  assert.match(video.reason,/Clear RUNWAY_VIDEO_MODELS/);
  assert.equal(findProviderForCapability(catalog,"video.generate",{allowRemote:true}),null);
 });
+
+
+test("Runway Seedance 2.5 Flash is discoverable but remains unavailable until explicitly allowlisted",()=>{
+ const unconfigured=getProviderCatalog({
+  VIDEO_GATEWAY_PROVIDER:"runway",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_VIDEO_ALLOW_REMOTE:"true",RUNWAY_API_KEY:"test-only-secret",
+  RUNWAY_VIDEO_MODELS:"seedance2_5"
+ });
+ const flash=unconfigured.providers.find(item=>item.id==="video").availableModels.find(item=>item.id==="seedance2_5_flash");
+ assert.ok(flash);
+ assert.equal(flash.available,false);
+ assert.equal(flash.readiness,"not_configured");
+ const configured=getProviderCatalog({
+  VIDEO_GATEWAY_PROVIDER:"runway",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_VIDEO_ALLOW_REMOTE:"true",RUNWAY_API_KEY:"test-only-secret",
+  RUNWAY_VIDEO_MODELS:"seedance2_5_flash",
+  CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true"
+ });
+ const selected=configured.providers.find(item=>item.id==="video");
+ const allowed=selected.availableModels.find(item=>item.id==="seedance2_5_flash");
+ assert.equal(allowed.available,true);
+ assert.equal(allowed.executionVerified,true);
+ assert.equal(allowed.minDurationSeconds,4);
+ assert.equal(allowed.maxDurationSeconds,30);
+ assert.deepEqual(allowed.resolutions,["provider_default","480p","720p"]);
+ assert.equal(JSON.stringify(configured).includes("test-only-secret"),false);
+});

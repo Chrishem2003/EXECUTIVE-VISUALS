@@ -111,6 +111,13 @@ jobs:
           set -euo pipefail
           container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0002-core-application-rls.sql
+      - name: Apply durable season OTIO approval migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0003-season-otio-conform-approvals.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-otio-approval-schema.sql
       - name: Verify tenant isolation and owner/editor/reviewer/viewer permissions
         shell: bash
         run: |
@@ -123,6 +130,8 @@ jobs:
           set -euo pipefail
           container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0002-core-application-rls.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0003-season-otio-conform-approvals.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-otio-approval-schema.sql
           docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-rls.sql
 
       - name: Verify async project/workspace repository, tenant isolation and pool restart durability
@@ -130,11 +139,15 @@ jobs:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
         run: npm run verify:core-postgres-project-repository
       - name: Verify PostgreSQL session adapter and async server syntax
-        run: node --check server/supabase-postgres-session-store.mjs && node --check server/supabase-session-refresh.mjs && node --check server/index.mjs
+        run: node --check server/supabase-postgres-session-store.mjs && node --check server/supabase-session-refresh.mjs && node --check server/core-postgres-season-otio-approval-api.mjs && node --check server/season-otio-conform-approval-store.mjs && node --check server/index.mjs
       - name: Verify encrypted PostgreSQL Supabase session lifecycle and RLS
         env:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
         run: npm run verify:core-postgres-session-store
+      - name: Verify durable season OTIO approval lifecycle and tenant RLS
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-season-otio-approvals
       - name: Verify checksummed snapshot export and isolated PostgreSQL import
         env:
           CORE_POSTGRES_TRANSFER_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/executive_visuals_core_test

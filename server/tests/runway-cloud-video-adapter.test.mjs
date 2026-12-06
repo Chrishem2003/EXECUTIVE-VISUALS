@@ -1244,3 +1244,195 @@ test("marks documented Runway 429 rate limits as explicitly retryable", async ()
     error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60
   );
 });
+
+
+test("submits Seedance 2.5 Flash text-to-video through the durable cloud adapter",async()=>{
+ let call;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  fetchImpl:async(url,options)=>{call={url:String(url),options};return new Response(JSON.stringify({id,estimatedCost:{credits:24}}),{status:200});}
+ });
+ const result=await adapter.submit({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  prompt:"A premium commercial close-up of a glass artist",durationSeconds:8,
+  aspectRatio:"16:9",resolution:"720p"
+ });
+ assert.deepEqual(result,{taskId:id,status:"queued"});
+ assert.equal(call.url,"https://api.dev.runwayml.com/v1/text_to_video");
+ assert.deepEqual(JSON.parse(call.options.body),{
+  model:"seedance2_5_flash",promptText:"A premium commercial close-up of a glass artist",
+  ratio:"1280:720",duration:8
+ });
+});
+
+test("prepares a private first frame and submits Seedance 2.5 Flash image-to-video",async()=>{
+ let call;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  prepareInput:async(input)=>({
+   firstFrame:{buffer:Buffer.alloc(512),filename:"frame.png",mimeType:"image/png"}
+  }),
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);
+   if(target.endsWith("/uploads"))return new Response(JSON.stringify({
+    uploadUrl:"https://uploads.runway.example/signed-flash-frame",
+    fields:{key:"flash-frame"},runwayUri:"runway://ephemeral/flash-frame"
+   }),{status:200});
+   if(target==="https://uploads.runway.example/signed-flash-frame")return new Response(null,{status:204});
+   if(target.endsWith("/image_to_video")){call={url:target,options};return new Response(JSON.stringify({id}),{status:200});}
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const input={provider:"runway",model:"seedance2_5_flash",operation:"image-to-video",
+  prompt:"Animate the approved product frame",startFrameAssetId:"first-frame",
+  durationSeconds:8,aspectRatio:"9:16",resolution:"720p"};
+ const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+ assert.deepEqual(prepared.promptImageKeyframes,[{uri:"runway://ephemeral/flash-frame",position:"first"}]);
+ assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+ assert.equal(call.url,"https://api.dev.runwayml.com/v1/image_to_video");
+ assert.deepEqual(JSON.parse(call.options.body),{
+  model:"seedance2_5_flash",promptText:"Animate the approved product frame",
+  promptImage:[{uri:"runway://ephemeral/flash-frame",position:"first"}],
+  duration:8,ratio:"720:1280"
+ });
+});
+
+
+test("uploads private Seedance 2.5 Flash references within its smaller multimodal limits",async()=>{
+ let submittedBody;
+ const uploads=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  prepareInput:async()=>({
+   referenceImages:[{buffer:Buffer.alloc(512),filename:"character.png",mimeType:"image/png"}],
+   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4",durationSeconds:5}],
+   referenceAudio:[{buffer:Buffer.alloc(512),filename:"ambience.wav",mimeType:"audio/wav"}]
+  }),
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);
+   if(target.endsWith("/uploads")){
+    const index=uploads.length+1;uploads.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({
+     uploadUrl:"https://uploads.runway.example/seedance-flash-"+index,
+     fields:{key:"flash-ref-"+index},runwayUri:"runway://ephemeral/seedance-flash-"+index
+    }),{status:200});
+   }
+   if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+   if(target.endsWith("/text_to_video")){submittedBody=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  durationSeconds:8,aspectRatio:"16:9",resolution:"720p"
+ },{job:{owner_id:"owner-1"}});
+ assert.equal(uploads.length,3);
+ assert.equal(prepared.references.length,1);
+ assert.equal(prepared.referenceVideos.length,1);
+ assert.equal(prepared.referenceAudio.length,1);
+ await adapter.submit(prepared);
+ assert.equal(submittedBody.model,"seedance2_5_flash");
+ assert.equal(submittedBody.references.length,1);
+ assert.equal(submittedBody.referenceVideos.length,1);
+ assert.equal(submittedBody.referenceAudio.length,1);
+});
+
+test("uploads Seedance 2.5 Flash image-to-video references without frame positions",async()=>{
+ let submittedBody;
+ const uploads=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  prepareInput:async()=>({
+   imageReferenceMode:true,
+   referenceImages:[{buffer:Buffer.alloc(512),filename:"subject.png",mimeType:"image/png"}],
+   referenceAudio:[{buffer:Buffer.alloc(512),filename:"ambience.wav",mimeType:"audio/wav"}]
+  }),
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);
+   if(target.endsWith("/uploads")){
+    const index=uploads.length+1;
+    return new Response(JSON.stringify({
+     uploadUrl:"https://uploads.runway.example/seedance-flash-i2v-"+index,
+     fields:{key:"flash-i2v-"+index},runwayUri:"runway://ephemeral/seedance-flash-i2v-"+index
+    }),{status:200});
+   }
+   if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+   if(target.endsWith("/image_to_video")){submittedBody=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"runway",model:"seedance2_5_flash",operation:"image-to-video",
+  prompt:"Animate the supplied reference subject",durationSeconds:8,
+  aspectRatio:"16:9",resolution:"720p"
+ },{job:{owner_id:"owner-1"}});
+ assert.equal(prepared.promptImageReferences.length,1);
+ assert.equal(prepared.referenceAudio.length,1);
+ await adapter.submit(prepared);
+ assert.equal(submittedBody.model,"seedance2_5_flash");
+ assert.equal(submittedBody.promptImage.length,1);
+ assert.equal(submittedBody.referenceAudio.length,1);
+ assert.equal(submittedBody.ratio,"1280:720");
+});
+
+
+test("Seedance 2.5 Flash reference video-to-video resolves a private source and renders at 720p",async()=>{
+ let submitted;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  prepareInput:async input=>{
+   assert.equal(input.sourceVideoAssetId,"source-video");
+   return {
+    sourceVideo:{buffer:Buffer.alloc(512),filename:"source.mp4",mimeType:"video/mp4"},
+    sourceMetadata:{durationSeconds:8,width:1920,height:1080,frameRate:30}
+   };
+  },
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);
+   if(target.endsWith("/uploads"))return new Response(JSON.stringify({
+    uploadUrl:"https://uploads.runway.example/seedance-flash-source",
+    fields:{key:"seedance-flash-source"},runwayUri:"runway://ephemeral/seedance-flash-source"
+   }),{status:200});
+   if(target==="https://uploads.runway.example/seedance-flash-source")return new Response(null,{status:204});
+   if(target.endsWith("/video_to_video")){submitted=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const input={
+  provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
+  sourceVideoAssetId:"source-video",prompt:"Continue the same cinematic scene",
+  mode:"reference",durationSeconds:8,aspectRatio:"16:9",resolution:"provider_default",audio:false
+ };
+ const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+ assert.equal(prepared.videoUri,"runway://ephemeral/seedance-flash-source");
+ assert.equal(prepared.sourceMetadata.width,1920);
+ assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+ assert.deepEqual(submitted,{
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/seedance-flash-source",
+  promptText:"Continue the same cinematic scene",mode:"reference",
+  duration:8,ratio:"1280:720",audio:false
+ });
+});
+
+for(const mode of ["extend","edit"]){
+ test("Seedance 2.5 Flash "+mode+" video-to-video omits the fixed reference ratio",async()=>{
+  let submitted;
+  const adapter=createRunwayCloudVideoAdapter({
+   ...base,model:"seedance2_5_flash",
+   fetchImpl:async(url,options={})=>{
+    if(String(url).endsWith("/video_to_video")){submitted=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+    throw new Error("unexpected URL "+String(url));
+   }
+  });
+  const result=await adapter.submit({
+   provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
+   videoUri:"runway://ephemeral/seedance-flash-source",prompt:"Make the scene more cinematic",
+   mode,duration:"auto"
+  });
+  assert.deepEqual(result,{taskId:id,status:"queued"});
+  assert.deepEqual(submitted,{
+   model:"seedance2_5_flash",videoUri:"runway://ephemeral/seedance-flash-source",
+   promptText:"Make the scene more cinematic",mode,duration:"auto"
+  });
+ });
+}
