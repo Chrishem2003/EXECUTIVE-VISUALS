@@ -382,8 +382,10 @@ export function createCloudVideoEnqueue({
       });
 
       const requestedOutputFormat = input.outputFormat ?? (runwayHdrEnabled ? "hdr10" : "mp4");
-      if (runwayHdrEnabled ? !["hdr10", "hlg"].includes(requestedOutputFormat) : requestedOutputFormat !== "mp4") {
-        const unsupported = new Error("The selected hosted video adapter supports MP4 outputs; Ruby HDR is limited to hdr10 and hlg profiles.");
+      const seedanceMovSupported = provider === "runway" && ["seedance2_5", "seedance2_5_flash"].includes(model);
+      const supportedOutputFormats = runwayHdrEnabled ? ["hdr10", "hlg"] : seedanceMovSupported ? ["mp4", "mov"] : ["mp4"];
+      if (!supportedOutputFormats.includes(requestedOutputFormat)) {
+        const unsupported = new Error("The selected hosted video adapter does not support this output container. Seedance 2.5/Flash support MP4 and MOV; Ruby HDR is limited to hdr10 and hlg profiles.");
         unsupported.code = "VIDEO_PRICE_OUTPUT_FORMAT_UNSUPPORTED";
         throw unsupported;
       }
