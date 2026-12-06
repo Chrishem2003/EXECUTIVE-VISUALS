@@ -37,12 +37,12 @@ test("builds a portable season package with exact episode, scene, shot and runti
 });
 test("carries story-bible continuity rules and approved reference IDs into each episode shot package",()=>{
   let series=completeDirection(makeSeries());
-  series=upsertStoryBibleEntry(series,{kind:"character",name:"Mara",description:"Recurring presenter with a calm, practical delivery.",visualRules:"Keep the same red jacket, hairstyle and natural voice.",referenceAssetIds:["approved-image-asset"],tags:["presenter"]});
-  const entry=series.storyBible.entries[0],episode=series.seasons[0].episodes[0];
-  for(const scene of episode.scenes) for(const shot of scene.shots) series=setEpisodeStoryBibleBindings(series,episode.id,scene.id,shot.id,[entry.id]);
+  series=upsertStoryBibleEntry(series,{kind:"character",name:"Mara",description:"Recurring presenter with a calm, practical delivery.",visualRules:"Keep the same red jacket, hairstyle and natural voice.",referenceAssetIds:["reference-image-asset"],tags:["presenter"]});
+  const entry=series.storyBible.entries[0];
+  for(const episode of series.seasons[0].episodes) for(const scene of episode.scenes) for(const shot of scene.shots) series=setEpisodeStoryBibleBindings(series,episode.id,scene.id,shot.id,[entry.id]);
   const pack=buildSeriesSeasonProductionPack(series,series.seasons[0].id),firstShot=pack.episodes[0].shotPackage.shots[0];
   assert.ok(firstShot.continuityContext.some(value=>value.includes("Mara")&&value.includes("red jacket")));
-  assert.ok(firstShot.referenceAssetIds.includes("approved-image-asset"));
+  assert.ok(firstShot.referenceAssetIds.includes("reference-image-asset"));
   assert.equal(pack.summary.continuityCoveragePercent,100);
   assert.equal(pack.safeguards.providerSubmitted,false); assert.equal(pack.safeguards.creditsReserved,false);
   assert.equal(pack.safeguards.mediaRendered,false); assert.equal(pack.safeguards.publicationApproved,false);
