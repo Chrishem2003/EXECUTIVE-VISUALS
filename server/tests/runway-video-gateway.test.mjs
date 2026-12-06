@@ -241,11 +241,21 @@ test("governed Seedance video-to-video submission forwards server-authorized ref
  const original={enabled:process.env.VIDEO_GATEWAY_ENABLED,remote:process.env.VIDEO_GATEWAY_ALLOW_REMOTE,key:process.env.RUNWAYML_API_SECRET,timeout:process.env.VIDEO_GATEWAY_TIMEOUT_MS};
  process.env.VIDEO_GATEWAY_ENABLED="true";process.env.VIDEO_GATEWAY_ALLOW_REMOTE="true";process.env.RUNWAYML_API_SECRET="test";process.env.VIDEO_GATEWAY_TIMEOUT_MS="10000";
  const mp4=Buffer.concat([Buffer.from("0000ftyp"),Buffer.alloc(16)]),calls=[];
+ let uploadCounter=0;
  const fetchImpl=async(url,options={})=>{
   const u=String(url);
   let body=null;
   if(typeof options.body==="string"){try{body=JSON.parse(options.body);}catch{}}
   calls.push({url:u,body});
+  if(u.endsWith("/uploads")){
+   uploadCounter+=1;
+   return new Response(JSON.stringify({
+    runwayUri:"runway://upload/reference-"+uploadCounter,
+    uploadUrl:"https://upload.runway.example/"+uploadCounter,
+    fields:{key:"test"}
+   }),{status:200});
+  }
+  if(u.startsWith("https://upload.runway.example/"))return new Response(null,{status:204});
   if(u.endsWith("/video_to_video"))return new Response(JSON.stringify({id:"123e4567-e89b-42d3-a456-426614174010",estimatedCost:{credits:31}}),{status:200});
   if(u.includes("/tasks/"))return new Response(JSON.stringify({status:"SUCCEEDED",model:"seedance2_5",output:["https://cdn.example.cloudfront.net/seedance-edited.mp4"]}),{status:200});
   if(u==="https://cdn.example.cloudfront.net/seedance-edited.mp4")return new Response(mp4,{status:200,headers:{"content-type":"video/mp4"}});
@@ -255,15 +265,16 @@ test("governed Seedance video-to-video submission forwards server-authorized ref
   await editRunwayVideo({
    model:"seedance2_5",videoUri:"runway://upload/source",prompt:"Keep the character consistent with the supplied references",
    mode:"reference",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",
-   references:[{uri:"runway://upload/character"}],
-   referenceVideos:[{uri:"runway://upload/motion"}],
-   referenceAudio:[{uri:"runway://upload/voice"}],
+   references:[{buffer:Buffer.alloc(512),filename:"character.png",mimeType:"image/png"}],
+   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
+   referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg"}],
    fetchImpl,sleepImpl:async()=>{},now:(()=>{let n=0;return()=>n+=100;})()
   });
   const submitted=calls.find(c=>c.url.endsWith("/video_to_video"));
-  assert.equal(submitted.body.references[0].uri,"runway://upload/character");
-  assert.equal(submitted.body.referenceVideos[0].uri,"runway://upload/motion");
-  assert.equal(submitted.body.referenceAudio[0].uri,"runway://upload/voice");
+  assert.equal(uploadCounter,3);
+  assert.equal(submitted.body.references[0].uri,"runway://upload/reference-1");
+  assert.equal(submitted.body.referenceVideos[0].uri,"runway://upload/reference-2");
+  assert.equal(submitted.body.referenceAudio[0].uri,"runway://upload/reference-3");
  }finally{
   for(const [key,value] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key,VIDEO_GATEWAY_TIMEOUT_MS:original.timeout}))if(value===undefined)delete process.env[key];else process.env[key]=value;
  }
