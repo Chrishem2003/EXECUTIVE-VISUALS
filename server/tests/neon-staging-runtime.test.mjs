@@ -349,8 +349,11 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",
   ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"};
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"audio-journal-test",workerAuthorizeJob:async()=>true,
-  workflowAudioAdapterOptions:{
-   gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
+  workflowAudioAdapterOptions:async runtimeContext=>{
+   assert.equal(typeof runtimeContext.workflowProviderOperations.beginOperation,"function");
+   assert.equal(typeof runtimeContext.workflowAssets.register,"function");
+   assert.equal(typeof runtimeContext.workflowExecutions.getFinancialSettlementContext,"function");
+   return {gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
     generateSoundEffect:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",requestId:"elevenlabs-request-2"}),
     createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"}),
     getDubbingProject:async()=>({status:"completed"}),getDubbingLanguage:async()=>({status:"completed",outputs:{}}),
@@ -364,6 +367,7 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
    resolveActualCost:async()=>({amount:0.12,currency:"USD",evidenceId:"elevenlabs-request-1",evidenceReference:"elevenlabs:tts:request-1"}),
    settleOperation:async()=>({settled:true}),
    resolveSourceAsset:async()=>({buffer:Buffer.from("source"),filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4})
+   };
   },
   createWorkflowNodeExecutor:async context=>{audioAdapter=context.audioAdapter;assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");return async()=>({ok:true});}
  });
