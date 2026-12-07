@@ -31,11 +31,11 @@ test("composes direct Google Veo adapter with the metadata workload identity and
  const submitted=await adapter.submit(prepared);
  assert.equal(submitted.status,"queued");
  assert.match(calls[0].url,/aiplatform.googleapis.com/);
+ assert.equal(calls[0].options.headers.authorization,"Bearer short-lived-access-token");
+ const status=await adapter.getStatus(submitted.taskId);
  assert.ok(calls[1].url.endsWith("/models/veo-3.1-fast-generate-001:fetchPredictOperation"));
  assert.equal(calls[1].options.method,"POST");
  assert.deepEqual(JSON.parse(calls[1].options.body),{operationName:submitted.taskId});
- assert.equal(calls[0].options.headers.authorization,"Bearer short-lived-access-token");
- const status=await adapter.getStatus(submitted.taskId);
  assert.equal(status.status,"succeeded");
  assert.equal(status.outputUrls[0].startsWith("https://storage.googleapis.com/"),true);
  assert.equal(status.usage.durationSeconds,8);
