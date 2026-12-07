@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readCloudWorkerConfig,createCloudWorkerSupervisor } from "../cloud-worker-process.mjs";
+import { readCloudWorkerConfig,createCloudWorkerSupervisor,createCloudStorageCleanupMaintenanceTask } from "../cloud-worker-process.mjs";
 
 const env={CLOUD_WORKER_ENABLED:"true",CLOUD_MEDIA_WORKER_ENABLED:"true",CLOUD_TIMELINE_WORKER_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"server-secret"};
 test("cloud worker config remains disabled unless explicitly enabled",()=>{assert.throws(()=>readCloudWorkerConfig({...env,CLOUD_WORKER_ENABLED:"false"}),/disabled/);});
@@ -196,4 +196,22 @@ test("cloud worker supervisor supports maintenance-only operation",async()=>{
  assert.deepEqual(calls,["gemini-cleanup"]);
  assert.ok(events.some(event=>event.kind==="maintenance"&&event.result.deleted===2));
  await supervisor.stop();
+});
+
+test("cloud storage cleanup maintenance task applies the configured bounded batch size",async()=>{
+ const calls=[];
+ const assetRepository={async reconcilePendingStorageCleanup(options){calls.push(options);return{examined:options.limit,removed:0,results:[]};}};
+ const task=createCloudStorageCleanupMaintenanceTask({assetRepository,limit:37});
+ const result=await task();
+ assert.deepEqual(calls,[{limit:37}]);
+ assert.equal(result.examined,37);
+});
+test("cloud storage cleanup maintenance task clamps injected limits and propagates ledger failures",async()=>{
+ const calls=[];
+ const assetRepository={async reconcilePendingStorageCleanup(options){calls.push(options.limit);if(options.limit===100)throw new Error("ledger unavailable");return{examined:0,removed:0,results:[]};}};
+ await createCloudStorageCleanupMaintenanceTask({assetRepository,limit:-1})();
+ await assert.rejects(createCloudStorageCleanupMaintenanceTask({assetRepository,limit:1000})(),/ledger unavailable/);
+ await createCloudStorageCleanupMaintenanceTask({assetRepository,limit:2.5})();
+ assert.deepEqual(calls,[1,100,100]);
+ assert.throws(()=>createCloudStorageCleanupMaintenanceTask({assetRepository:{}}),/durable asset repository/);
 });
