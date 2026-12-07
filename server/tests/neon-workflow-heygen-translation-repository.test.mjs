@@ -11,7 +11,7 @@ test("registers a language task through the tenant and reservation-scoped Neon R
  const result=await repository.registerTask({runId:id,jobId:id,nodeId:"translate-1",ownerId,projectId,sourceAssetId:id,providerTranslationId:"translation_123456",targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2});
  assert.deepEqual(result,{recorded:true,taskId:id,replayed:false});
  assert.match(call.sql,/register_workflow_video_translation_task_v1/);
- assert.equal(call.values[3],ownerId);assert.equal(call.values[6],id);assert.equal(call.values[7],"translation_123456");
+ assert.equal(call.values[3],ownerId);assert.equal(call.values[6],"translation_123456");assert.equal(call.values[7],"Spanish (Spain)");
  assert.equal(call.values[9],1);assert.equal(call.values[12],2);
 });
 
