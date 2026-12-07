@@ -104,7 +104,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,
    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"heygen",model:"video-translation",operation:"video.translate"});
   if(object(prior)&&prior.state==="completed"&&object(prior.result))return prior.result;
-  if(!object(prior)||prior.state!=="new")throw fail("HeyGen translation request is already reserved or ambiguous; duplicate creation is blocked.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
+  if(!object(prior)||prior.state!=="new"||!UUID.test(String(prior.reservationId||"")))throw fail("HeyGen translation request requires a newly reserved, immutable provider budget reservation before submission.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
   const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId,requireShortLivedUrl:true});
   const expiresAt=Date.parse(source?.expiresAt||"");
   if(!object(source)||source.verified!==true||typeof source.url!=="string"||!Number.isFinite(source.durationSeconds)||
@@ -147,7 +147,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   let journal;
   try{
    journal=await resolvedRecordTranslationTasks({ownerId,projectId,job,run,node,financialContext,sourceAssetId,sourceDurationSeconds:source.durationSeconds,
-    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,reservationId:receipt.reservationId||null,
+    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,reservationId:prior.reservationId,
     translationIds:submitted.translationIds,targetLanguages:languages,provider:"heygen",model:"video-translation",operation:"video.translate"});
   }catch(error){
    await markTranslationReconciliation({ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",
