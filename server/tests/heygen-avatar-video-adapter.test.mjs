@@ -88,6 +88,53 @@ test("HeyGen Avatar V requires consent for the selected avatar and reference loo
   {code:"VIDEO_JOB_INPUT_INVALID"});
 });
 
+test("HeyGen revalidates identity and voice consent at submission and makes no provider call after revocation",async()=>{
+ let authorizationCalls=0,submissionCalls=0;
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-key",model:"avatar-iv",enabled:true,allowRemote:true,outputHosts:["cdn.heygen.com"],
+  authorizeAvatar:async()=>{authorizationCalls++;return authorizationCalls===1
+   ?{authorized:true,consentVerified:true}
+   :{authorized:false,consentVerified:false};},
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",
+   pricingVersion:"heygen-card-v1",rateCardSnapshot:{version:"heygen-card-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),
+  fetchImpl:async()=>{submissionCalls++;return Response.json({data:{video_id:"video-123"}});}
+ });
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1",owner_id:"owner-1",project_id:"project-1"}});
+ assert.equal(authorizationCalls,1);
+ await assert.rejects(()=>instance.submit(prepared,{job:{id:"job-1"}}),{code:"HEYGEN_AVATAR_CONSENT_REQUIRED"});
+ assert.equal(authorizationCalls,2);
+ assert.equal(submissionCalls,0);
+});
+
+test("built-in project-scoped consent resolver authorizes Avatar V through the final submission boundary",async()=>{
+ const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
+ const consent={kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"signed-release:avatar-v",expiresAt:"2027-01-01"};
+ const calls=[];
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-key",model:"avatar-v",enabled:true,allowRemote:true,outputHosts:["cdn.heygen.com"],
+  now:()=>new Date("2026-12-07T00:00:00Z"),
+  resolveIdentityProfile:async()=>({id:"identity-1",ownerId,projectId,state:"ready",providerAvatarId:"avatar_123",providerLookId:"look_456",consent}),
+  resolvePrivateAsset:async()=>{throw new Error("Avatar V must not resolve an image asset");},
+  resolveVoiceProfile:async()=>({id:"voice-profile-1",ownerId,projectId,state:"ready",providerVoiceId:"voice_123",consent}),
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",pricingVersion:"card-v1",rateCardSnapshot:{version:"card-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),
+  fetchImpl:async(url,options)=>{calls.push({url:String(url),options});const parsed=new URL(String(url));
+   if(parsed.pathname.startsWith("/v3/avatars/looks/"))return Response.json({data:{id:decodeURIComponent(parsed.pathname.split("/").at(-1)),status:"completed",supported_api_engines:["avatar_v"]}});
+   if(parsed.pathname==="/v3/videos")return Response.json({data:{video_id:"video-avatar-v"}});
+   return Response.json({data:{status:"processing"}});
+  }
+ });
+ const request={provider:"heygen",model:"avatar-v",requestHash:"e".repeat(64),providerInput:{type:"avatar",avatar_id:"avatar_123",
+  voice_id:"voice_123",script:"A product introduction",durationSeconds:30,resolution:"1080p",aspect_ratio:"9:16",
+  engine:{type:"avatar_v",reference_look_id:"look_456",more_blinking:true}}};
+ const prepared=await instance.prepareInput(request,{job:{id:"job-avatar-v",owner_id:ownerId,project_id:projectId}});
+ assert.equal(prepared.authorizationContext.requiredApiEngine,"avatar_v");
+ const submitted=await instance.submit(prepared,{job:{id:"job-avatar-v"}});
+ assert.equal(submitted.taskId,"video-avatar-v");
+ assert.equal(calls.filter(x=>new URL(x.url).pathname==="/v3/videos").length,1);
+});
+
 test("HeyGen refuses missing identity consent and non-allowlisted output URLs",async()=>{
  const denied=adapter({authorizeAvatar:async()=>({authorized:false,consentVerified:false})});
  await assert.rejects(()=>denied.instance.prepareInput(input),{code:"HEYGEN_AVATAR_CONSENT_REQUIRED"});
@@ -95,6 +142,26 @@ test("HeyGen refuses missing identity consent and non-allowlisted output URLs",a
  const prepared=await unsafe.instance.prepareInput(input);
  const submitted=await unsafe.instance.submit(prepared,{job:{id:"job-1"}});
  await assert.rejects(()=>unsafe.instance.getStatus(submitted.taskId),{code:"VIDEO_OUTPUT_URL_REJECTED"});
+});
+
+test("built-in HeyGen resolver re-reads authoritative consent and blocks an expired release at submission",async()=>{
+ const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
+ let identityConsent={kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"release:avatar:42",expiresAt:"2027-01-01"};
+ let providerCalls=0;
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-key",model:"avatar-iv",enabled:true,allowRemote:true,outputHosts:["cdn.heygen.com"],
+  now:()=>new Date("2026-12-07T00:00:00Z"),
+  resolveIdentityProfile:async()=>({id:"identity-1",ownerId,projectId,state:"ready",consent:identityConsent}),
+  resolvePrivateAsset:async({assetId})=>({id:assetId,ownerId,projectId,state:"ready",mediaType:"image/png"}),
+  resolveVoiceProfile:async()=>({id:"voice-profile-1",ownerId,projectId,state:"ready",providerVoiceId:"voice-123",consent:identityConsent}),
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",pricingVersion:"card-v1",rateCardSnapshot:{version:"card-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),
+  fetchImpl:async()=>{providerCalls++;return Response.json({data:{video_id:"video-123"}});}
+ });
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1",owner_id:ownerId,project_id:projectId}});
+ identityConsent={...identityConsent,expiresAt:"2026-12-06"};
+ await assert.rejects(()=>instance.submit(prepared,{job:{id:"job-1"}}),{code:"IDENTITY_PERMISSION_EXPIRED"});
+ assert.equal(providerCalls,0);
 });
 
 test("HeyGen avatar adapter can use the built-in project-scoped identity and voice consent resolver",async()=>{
