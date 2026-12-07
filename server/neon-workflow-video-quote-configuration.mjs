@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {createVideoWorkflowCloudRequest} from "./video-workflow-cloud-contract.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -36,7 +37,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
   if(typeof projectId!=="string"||!projectId.trim()||typeof runId!=="string"||!runId.trim()){
    throw fail("WORKFLOW_VIDEO_QUOTE_SCOPE_INVALID","Runway workflow quote requires immutable project and run identities.");
   }
-  const requestId="workflow-"+runId.replace(/-/g,"").slice(0,24)+"-"+String(nodeId||node.id).replace(/[^A-Za-z0-9._:-]/g,"").slice(0,48);
+  const requestId="workflow-"+createHash("sha256").update(runId+":"+String(nodeId||node.id)).digest("hex").slice(0,48);
   const request=createVideoWorkflowCloudRequest({node,values:{},projectId,requestId});
   return Object.freeze({
    provider:request.provider,model:request.model,request:request.input,
