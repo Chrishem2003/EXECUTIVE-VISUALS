@@ -66,7 +66,7 @@ test("requires a non-billable preflight under the reserved amount before generat
 });
 
 test("holds ambiguous provider outcomes for reconciliation instead of resubmitting",async()=>{
- const f=fixture();f.provider.generate=async()=>{throw new Error("connection lost");};
+ const f=fixture();f.provider.generate=async()=>{f.calls.push(["generate"]);throw new Error("connection lost");};
  const checkpoints=[];
  const adapter=createNeonWorkflowImageNodeAdapter({adapters:[f.provider],assets:f.assets,storage:f.storage,authorizeJob:async()=>true});
  await assert.rejects(()=>adapter.execute(executeInput({checkpoints})),e=>e.code==="WORKFLOW_IMAGE_SUBMISSION_REQUIRES_RECONCILIATION");
