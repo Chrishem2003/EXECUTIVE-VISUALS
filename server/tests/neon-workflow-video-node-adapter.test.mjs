@@ -119,7 +119,7 @@ test("rechecks the worker lease after persisting submit intent and before provid
 
 
 test("supports USD-only provider ceilings and carries immutable rate-card policy into settlement",async()=>{
- const veoNode={...node,config:{...node.config,provider:"google-veo",model:"veo-3.1-generate-001"}};
+ const veoNode={...node,config:{...node.config,provider:"google-veo",model:"veo-3.1-generate-001",durationSeconds:8}};
  const veoRequest=createVideoWorkflowCloudRequest({node:veoNode,values:{},projectId,requestId});
  const veoHash=digest({provider:"google-veo",model:"veo-3.1-generate-001",nodeId:veoNode.id,request:veoRequest.input});
  const veoFinancial={...financialContext,providerReservations:[{
