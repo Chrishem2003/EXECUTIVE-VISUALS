@@ -28,6 +28,8 @@ test("provider operation transitions are lease-independent, explicit and fail cl
  assert.match(migration,/state='submitting'/);
  assert.match(migration,/state='submitted'/);
  assert.match(migration,/state='completed'/);
+ assert.match(migration,/jsonb_each_text\(p_usage\)/);
+ assert.match(migration,/item\.value::numeric<=0/);
  assert.match(migration,/WHEN v_row\.state='completed' THEN 'completed'[\s\S]*ELSE 'reconciliation_required'/);
 });
 
