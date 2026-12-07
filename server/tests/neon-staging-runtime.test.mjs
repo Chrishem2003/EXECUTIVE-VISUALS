@@ -352,7 +352,9 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
   workflowAudioAdapterOptions:{
    gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
     generateSoundEffect:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",requestId:"elevenlabs-request-2"}),
-    createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"})},
+    createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"}),
+    getDubbingProject:async()=>({status:"completed"}),getDubbingLanguage:async()=>({status:"completed",outputs:{}}),
+    downloadDubbingOutput:async()=>({buffer:Buffer.from("ID3audio"),text:"",mediaType:"audio/mpeg",extension:"mp3"})},
    authorizeJob:async()=>true,
    verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash}),
    beginOperation:async()=>({state:"new"}),
