@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
+import {createNeonWorkflowProviderCostEstimator,createNeonWorkflowProviderActualCostResolver} from "../neon-workflow-provider-cost-estimator.mjs";
 
 const now=()=>new Date("2026-12-06T12:00:00.000Z");
 const fingerprint=createHash("sha256").update("Runway Dev official Seedance 2.5 pricing page checked 2026-12-06: 480p 20 credits/sec, 720p 30 credits/sec, 1080p 68 credits/sec, 4K 110 credits/sec; video references 10, 15, 34, 57 credits/sec; minimum 80 credits; image/audio references free.").digest("hex");
