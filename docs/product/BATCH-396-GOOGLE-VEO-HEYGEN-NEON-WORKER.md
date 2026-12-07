@@ -16,8 +16,8 @@ Both use the existing private-output ingestor, owner-scoped Supabase asset autho
 - Supports a short-lived Google Cloud metadata-server access token or injected workload-identity token resolver.
 - Signs bounded GCS output URLs through the IAM Credentials `signBlob` API; output hosts are separately allowlisted before private ingestion.
 - Stores the provider operation name as the durable task identity and polls the existing long-running operation.
-- Exact model/operation rate cards and commercial policy snapshots are required before submission.
-- Actual usage is reconciled against the same immutable rate-card and commercial-policy snapshot persisted with the submission checkpoint.
+- The exact provider/model rate card from the canonical Neon workflow quote service is required before submission.
+- Actual usage is reconciled against the same immutable provider rate-card snapshot and workflow quote checkpoint persisted with the submission.
 
 The metadata-server implementation is intended for a Google Cloud worker with an attached service account. A Render worker does not provide the Google metadata server; on Render, the host must inject a supported workload-identity token and GCS URL signer. No service-account key fallback is implemented.
 
@@ -27,7 +27,7 @@ The metadata-server implementation is intended for a Google Cloud worker with an
 - Avatar IV accepts an owned image asset ID, script, voice ID and bounded explicit duration estimate; it does not accept an arbitrary external image URL.
 - A project-scoped authorizer must confirm both authorization and consent for the likeness/image and voice before the provider request.
 - Provider output URLs are host-allowlisted and ingested into the existing private Neon asset bucket.
-- Exact model rate cards and commercial policy snapshots are required before submission.
+- The exact provider/model rate card from the canonical Neon workflow quote service is required before submission.
 - The task's reported duration is reconciled against the persisted rate-card snapshot.
 
 HeyGen remains unregistrable unless the dedicated worker host injects the consent authorizer. No implicit consent, avatar identity lookup, or default allow policy is created.
