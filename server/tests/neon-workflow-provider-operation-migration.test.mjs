@@ -6,6 +6,7 @@ const migration=await readFile(new URL("../../database/neon/migrations/0026_work
 const rateCardMigration=await readFile(new URL("../../database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql",import.meta.url),"utf8");
 const snapshotMigration=rateCardMigration;
 const reconciliation=await readFile(new URL("../../database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
+const workflow=await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
  assert.match(migration,/CREATE TABLE executive_visuals\.workflow_provider_operations/);
@@ -76,4 +77,14 @@ test("ambiguous provider submissions have an explicit idempotent reconciliation 
  assert.match(reconciliation,/p_error_code !~ '\^\[A-Z0-9_\]\{1,100\}\$'/);
  assert.match(reconciliation,/REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(reconciliation,/GRANT EXECUTE ON FUNCTION[\s\S]*TO executive_visuals_worker_login/);
+});
+
+test("Batch 408 PostgreSQL CI applies dubbing evidence, rate-card snapshot and reconciliation migrations in order",()=>{
+ const positions=[
+  workflow.indexOf("0027_workflow_dubbing_financial_evidence.sql"),
+  workflow.indexOf("0028_workflow_provider_operation_rate_card_snapshot.sql"),
+  workflow.indexOf("0029_workflow_provider_operation_reconciliation.sql")
+ ];
+ assert.ok(positions.every(position=>position>=0),"all Batch 408 migrations must be applied by PostgreSQL CI");
+ assert.ok(positions[0]<positions[1]&&positions[1]<positions[2],"Batch 408 migrations must run in dependency order");
 });
