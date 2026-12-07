@@ -71,6 +71,38 @@ test("Veo submits a long-running Vertex operation and privately ingests signed G
  assert.equal(costCalls.at(-1).maxProviderCostUsd,1.5);
 });
 
+test("Veo rejects operation resources outside the exact configured operations collection",async()=>{
+ let calls=0;
+ const {instance}=adapter({fetchImpl:async()=>{calls++;return Response.json({name:"projects/other-project/locations/us-central1/operations/op-123"});}});
+ const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A cinematic mountain sunrise",durationSeconds:8,resolution:"720p",aspectRatio:"16:9"
+ }});
+ await assert.rejects(()=>instance.submit(prepared),{code:"VIDEO_PROVIDER_TASK_INVALID"});
+ assert.equal(calls,1);
+ await assert.rejects(()=>instance.getStatus("projects/ev-staging-project/locations/us-central1/models/evil"),{code:"VIDEO_PROVIDER_TASK_INVALID"});
+ assert.equal(calls,1);
+});
+
+test("Veo refuses completed outputs outside its exact private GCS prefix before signing",async()=>{
+ let signingCalls=0;
+ const {instance}=adapter({
+  resolveGcsOutputUrl:async()=>{signingCalls++;return "https://storage.googleapis.com/ev-private-bucket/veo/staging-evil/output.mp4";},
+  fetchImpl:async()=>Response.json({done:true,response:{videos:[{gcsUri:"gs://ev-private-bucket/veo/staging-evil/output.mp4",durationSeconds:8}]}})
+ });
+ await assert.rejects(()=>instance.getStatus("projects/ev-staging-project/locations/us-central1/operations/op-123"),{code:"VIDEO_OUTPUT_URL_REJECTED"});
+ assert.equal(signingCalls,0);
+});
+
+test("Veo rejects dot-segment GCS object paths inside the configured output prefix",async()=>{
+ let signingCalls=0;
+ const {instance}=adapter({
+  resolveGcsOutputUrl:async()=>{signingCalls++;return "https://storage.googleapis.com/ev-private-bucket/other.mp4";},
+  fetchImpl:async()=>Response.json({done:true,response:{videos:[{gcsUri:"gs://ev-private-bucket/veo/staging/../other.mp4",durationSeconds:8}]}})
+ });
+ await assert.rejects(()=>instance.getStatus("projects/ev-staging-project/locations/us-central1/operations/op-123"),{code:"VIDEO_OUTPUT_URL_REJECTED"});
+ assert.equal(signingCalls,0);
+});
+
 test("Veo refuses non-allowlisted signed output URLs",async()=>{
  const {instance}=adapter({resolveGcsOutputUrl:async()=>"https://storage.googleapis.com.attacker.invalid/output.mp4"});
  const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{prompt:"x",durationSeconds:8,resolution:"720p",aspectRatio:"16:9"}});
