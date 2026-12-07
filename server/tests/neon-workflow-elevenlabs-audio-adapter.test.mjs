@@ -52,7 +52,7 @@ test("dubbing accepts private file bytes and records a queued project receipt",a
  assert.equal(seen.options.headers["xi-api-key"],"secret");
 });
 
-function makeAdapter(events=[]){
+function makeAdapter(events=[],overrides={}){
  const gateway={generateSpeech:async input=>{events.push("provider");return {buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:12,model:"eleven_multilingual_v2"};},
   generateSoundEffect:async()=>({buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4}),
   createDubbing:async()=>({projectId:"proj_1234567890",languageId:"es",targetLanguage:"es",status:"queued"})};
@@ -66,7 +66,7 @@ function makeAdapter(events=[]){
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
   resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
-  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null});
+  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null,...overrides});
 }
 
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{
@@ -74,6 +74,19 @@ test("governed speech journals before provider call, privately publishes, and se
  const result=await adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
  assert.equal(result.provider,"elevenlabs");assert.equal(result.settlement.settled,true);assert.equal(result.actualAmount,0.05);
  assert.deepEqual(events,["journal","provider","publish"]);
+});
+
+
+test("speech and sound effects pass structured billable usage into durable actual-cost evidence",async()=>{
+ const captured=[],adapter=makeAdapter([],{
+  resolveActualCost:async input=>{captured.push(input.usage);return{amount:0.05,currency:"USD",evidenceId:"ledger-"+captured.length,evidenceReference:"ledger:elevenlabs:"+captured.length};}
+ });
+ const speech=await adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
+ const effect=await adapter.generateSoundEffect({ownerId,projectId,job,run,node:{...node,id:"sound-1",kind:"audio.sound_effect.generate"},
+  prompt:"Thunder",durationSeconds:6,estimate,idempotencyKey:"workflow:"+run.id+":sound-1"});
+ assert.deepEqual(captured,[{characterCount:12},{audioMinutes:0.1}]);
+ assert.deepEqual(speech.usage,{characterCount:12});
+ assert.deepEqual(effect.usage,{audioMinutes:0.1});
 });
 
 test("ambiguous prior speech submission is blocked rather than billed twice",async()=>{
