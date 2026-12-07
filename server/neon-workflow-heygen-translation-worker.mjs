@@ -1,0 +1,38 @@
+export function createNeonWorkflowHeyGenTranslationWorker({
+ workerId,repository,lifecycle,maxAttempts=6,leaseSeconds=90,
+ heartbeatIntervalMs=Math.max(1000,Math.floor(leaseSeconds*1000/3))
+}={}){
+ if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new TypeError("HeyGen translation worker requires a bounded worker identity.");
+ if(typeof repository?.claimNextCompletion!=="function")throw new TypeError("HeyGen translation worker requires a durable task repository.");
+ if(typeof lifecycle?.completeClaimedTranslation!=="function"||typeof lifecycle?.renewTranslationCompletion!=="function")
+  throw new TypeError("HeyGen translation worker requires the lease-fenced completion lifecycle.");
+ if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900||
+  !Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)
+  throw new TypeError("HeyGen translation retry or lease configuration is invalid.");
+ async function runCycle(){
+  const event=await repository.claimNextCompletion(workerId,leaseSeconds);
+  if(!event)return Object.freeze({claimed:false,finished:false,status:"idle"});
+  const lease={...event,workerId,leaseSeconds};
+  let leaseLost=false,heartbeatWork=Promise.resolve(),taskLease=lease;
+  const controller=new AbortController();
+  const heartbeat=setInterval(()=>{
+   heartbeatWork=heartbeatWork.then(async()=>{
+    if(leaseLost)return;
+    if(await lifecycle.renewTranslationCompletion(taskLease)!==true){leaseLost=true;controller.abort();}
+   }).catch(()=>{leaseLost=true;controller.abort();});
+  },heartbeatIntervalMs);
+  heartbeat.unref?.();
+  try{
+   const result=await lifecycle.completeClaimedTranslation({lease,workerId,leaseSeconds,signal:controller.signal,
+    onLease:registered=>{taskLease=registered;}});
+   await heartbeatWork;
+   if(leaseLost)throw Object.assign(new Error("HeyGen translation completion lease was lost."),{code:"HEYGEN_TRANSLATION_LEASE_LOST"});
+   return Object.freeze({claimed:true,finished:result?.status==="completed",status:result?.status||"processing",result});
+  }catch(error){
+   await heartbeatWork;
+   if(leaseLost)throw Object.assign(new Error("HeyGen translation completion lease was lost."),{code:"HEYGEN_TRANSLATION_LEASE_LOST"});
+   return Object.freeze({claimed:true,finished:false,status:"reconciliation_required",errorCode:error?.code||"HEYGEN_TRANSLATION_COMPLETION_FAILED"});
+  }finally{clearInterval(heartbeat);}
+ }
+ return Object.freeze({provider:"heygen",runCycle});
+}
