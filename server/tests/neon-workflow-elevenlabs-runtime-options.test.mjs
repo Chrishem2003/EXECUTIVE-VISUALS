@@ -61,6 +61,12 @@ test("runtime factory is disabled unless remote execution, provider enablement a
  assert.equal(createNeonWorkflowElevenLabsRuntimeOptionsFactory({env:{ELEVENLABS_ENABLED:"false",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"x"}}),null);
 });
 
+test("blocks asynchronous dubbing until signed webhook delivery is fully configured",async()=>{
+ const {optionsPromise}=makeRuntimeOptions();const options=await optionsPromise;
+ await assert.rejects(options.gateway.createDubbing({buffer:Buffer.from("source"),filename:"source.mp3",mimeType:"audio/mpeg",targetLanguage:"es"}),
+  error=>error.code==="ELEVENLABS_DUBBING_WEBHOOK_CONFIGURATION_REQUIRED");
+});
+
 test("verifies estimates against the exact tenant/node reservation and source-fingerprinted rate-card snapshot",async()=>{
  const {optionsPromise}=makeRuntimeOptions();const options=await optionsPromise;
  const approved=await options.verifyEstimate({ownerId,projectId,job:{id:jobId},run:{id:runId},node:{id:"speech-1"},
