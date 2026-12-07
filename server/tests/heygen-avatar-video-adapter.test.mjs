@@ -55,7 +55,7 @@ test("HeyGen submits with an idempotency key and returns only allowlisted output
 test("HeyGen Avatar V requires consent for the selected avatar and reference look and submits the v3 engine config",async()=>{
  let authorization;
  const {instance,calls}=adapter({model:"avatar-v",authorizeAvatar:async args=>{
-  authorization=args;return{authorized:true,consentVerified:true};
+  authorization=args;return{authorized:true,consentVerified:true,supportedApiEngines:["avatar_v"]};
  }});
  const avatarVInput={provider:"heygen",model:"avatar-v",requestHash:"d".repeat(64),providerInput:{
   type:"avatar",avatar_id:"avatar_123",voice_id:"voice_123",script:"A product introduction",durationSeconds:30,
@@ -70,6 +70,8 @@ test("HeyGen Avatar V requires consent for the selected avatar and reference loo
   rateCardSnapshot:{version:"heygen-avatar-v-card-v1",provider:"heygen",model:"avatar-v",currency:"USD"}
  }}});
  assert.equal(quote.model,"avatar-v");
+ const ineligible=adapter({model:"avatar-v",authorizeAvatar:async()=>({authorized:true,consentVerified:true,supportedApiEngines:["avatar_iv"]})});
+ await assert.rejects(()=>ineligible.instance.prepareInput(avatarVInput),{code:"HEYGEN_AVATAR_ENGINE_UNSUPPORTED"});
  await instance.submit(prepared,{job:{id:"job-v"}});
  const body=JSON.parse(calls[0].options.body);
  assert.deepEqual(body.engine,{type:"avatar_v",reference_look_id:"look_456",more_blinking:true});
