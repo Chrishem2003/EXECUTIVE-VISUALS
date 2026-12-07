@@ -291,6 +291,49 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(
+ p_run_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid,p_settlement_id text,
+ p_settlement_reference text,p_node_actual_amount numeric,p_currency text
+) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_count integer; v_expected integer; v_reservation_id uuid; v_actual numeric; v_reserved numeric;
+BEGIN
+ IF p_run_id IS NULL OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256 OR
+  p_owner_id IS NULL OR p_project_id IS NULL OR p_settlement_id IS NULL OR char_length(btrim(p_settlement_id)) NOT BETWEEN 1 AND 256 OR
+  p_settlement_reference IS NULL OR char_length(btrim(p_settlement_reference)) NOT BETWEEN 1 AND 1000 OR
+  p_node_actual_amount IS NULL OR p_node_actual_amount<0 OR p_currency IS DISTINCT FROM 'USD' THEN
+  RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NODE_SETTLEMENT_INVALID' USING ERRCODE='22023';
+ END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_run_id::text||':'||p_node_id,0));
+ SELECT count(*),max(target_language_count),min(reservation_id),sum(actual_amount)
+ INTO v_count,v_expected,v_reservation_id,v_actual
+ FROM executive_visuals.workflow_video_translation_tasks
+ WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id
+  AND state IN ('output_ingested','completed');
+ IF v_count=0 OR v_count<>v_expected OR EXISTS(
+  SELECT 1 FROM executive_visuals.workflow_video_translation_tasks t
+  WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.owner_id=p_owner_id AND t.project_id=p_project_id
+   AND (t.state NOT IN ('output_ingested','completed') OR t.reservation_id<>v_reservation_id OR t.target_language_count<>v_expected)
+ ) THEN RETURN false; END IF;
+ SELECT reserved_amount INTO v_reserved FROM executive_visuals.workflow_provider_budget_reservations WHERE id=v_reservation_id;
+ IF v_reserved IS NULL OR v_actual IS NULL OR v_actual>v_reserved+0.000001 OR abs(v_actual-p_node_actual_amount)>0.000001 THEN
+  RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NODE_COST_EXCEEDS_RESERVATION' USING ERRCODE='23514';
+ END IF;
+ IF EXISTS(SELECT 1 FROM executive_visuals.workflow_video_translation_tasks
+  WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id AND state='completed'
+   AND (node_settlement_id<>p_settlement_id OR node_settlement_reference<>p_settlement_reference OR abs(node_actual_amount-p_node_actual_amount)>0.000001)
+ ) THEN RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NODE_SETTLEMENT_CONFLICT' USING ERRCODE='23505'; END IF;
+ UPDATE executive_visuals.workflow_video_translation_tasks SET state='completed',
+  node_settlement_id=p_settlement_id,node_settlement_reference=p_settlement_reference,
+  node_actual_amount=p_node_actual_amount,node_settled_at=clock_timestamp(),updated_at=clock_timestamp()
+ WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id AND state='output_ingested';
+ GET DIAGNOSTICS v_count=ROW_COUNT;
+ RETURN true;
+END;
+$function$;
+
 REVOKE ALL ON executive_visuals.workflow_video_translation_tasks FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) FROM PUBLIC;
@@ -299,7 +342,7 @@ REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_c
 REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;\nREVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) TO executive_visuals_worker_login;
@@ -308,6 +351,6 @@ GRANT EXECUTE ON FUNCTION executive_visuals.claim_next_workflow_video_translatio
 GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) TO executive_visuals_worker_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) TO executive_visuals_worker_login;\nGRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) TO executive_visuals_worker_login;
 
 COMMIT;
