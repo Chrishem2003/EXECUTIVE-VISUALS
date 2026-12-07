@@ -47,6 +47,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.workflowExecution.imageExecutionReady, false);
   assert.equal(status.workflowExecution.imageExecutionBlocker, "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
   assert.equal(status.workflowExecution.videoExecutionReady, false, "video stays unavailable without a verified Runway workflow adapter, quote and settlement path");
+  assert.equal(status.workflowExecution.videoTranslationExecutionReady, false, "HeyGen translation stays unavailable until its durable completion worker is registered");
   assert.equal(status.workflowExecution.audioExecutionBlocker, "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
 
   await runtime.close();
@@ -345,4 +346,26 @@ test("dubbing webhook worker requires explicit opt-in and a complete lease-fence
  const pool={async query(){throw new Error("composition must not query PostgreSQL");},async end(){}};
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){}};
  await assert.rejects(()=>createNeonStagingRuntime({env,pool,workflowAudioAdapter:audioAdapter,workflowDubbingWebhookWorkerEnabled:true,workerId:"dubbing-worker"}),/complete governed audio adapter and worker identity/);
+});
+
+test("Neon runtime rejects a HeyGen translation adapter without its full completion lifecycle",async()=>{
+ const pool={async query(){throw new Error("composition must not query the database");},async end(){}};
+ await assert.rejects(()=>createNeonStagingRuntime({env,pool,
+  createWorkflowTranslationAdapter:async({repository})=>{
+   assert.equal(typeof repository.registerTask,"function");
+   assert.equal(typeof repository.claimNextCompletion,"function");
+   return{provider:"heygen",supported:true,createTranslation:async()=>({}),completeTranslation:async()=>{},renewTranslationCompletion:async()=>{}};
+  }}),/submission adapter and lease-fenced completion lifecycle together/);
+});
+
+test("Neon runtime requires independent HeyGen translation and worker gates before enabling its completion worker",async()=>{
+ const pool={async query(){throw new Error("gates must fail before readiness I/O");},async end(){}};
+ const complete=async()=>({status:"completed"});
+ const renew=async()=>true;
+ const adapter={provider:"heygen",supported:true,createTranslation:async()=>({}),
+  completeTranslation:complete,completeClaimedTranslation:complete,renewTranslationCompletion:renew};
+ await assert.rejects(()=>createNeonStagingRuntime({env,pool,workflowTranslationAdapter:adapter,
+  workflowTranslationWorkerEnabled:true,workflowTranslationWorkerId:"heygen-worker",
+  workflowTranslationRepository:{registerTask:async()=>{},getTasksByNode:async()=>[],claimNextCompletion:async()=>null,
+   finishCompletion:async()=>{},checkReadiness:async()=>({ready:true})}}),/explicit worker gate/);
 });
