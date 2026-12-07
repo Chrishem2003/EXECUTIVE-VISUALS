@@ -16,6 +16,24 @@ function usage(value){
   throw fail("Provider operation usage must contain supported positive bounded billable dimensions.","WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
  return value;
 }
+function rateCardSnapshot(value,provider,model){
+ if(!object(value)||value.provider!==provider||value.model!==model||value.currency!=="USD"||
+  typeof value.version!=="string"||!value.version.trim()||value.version.length>80||
+  !["character_block","minute"].includes(value.billingUnit)||
+  !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
+  !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
+  typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+  (value.sourceUrl!==undefined&&value.sourceUrl!==""&&!/^https:\/\//i.test(value.sourceUrl))||
+  !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
+  (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
+  !HASH.test(String(value.sourceFingerprint||""))||!object(value.rates)||
+  Object.keys(value.rates).length<1||Object.keys(value.rates).length>80||
+  Object.entries(value.rates).some(([key,amount])=>!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(key)||!Number.isSafeInteger(amount)||amount<0)||
+  !Number.isFinite(Date.parse(value.verifiedAt))||Date.parse(value.verifiedAt)<Date.parse(value.sourceCheckedAt)||
+  !Number.isInteger(value.sourceFreshnessMaxDays)||value.sourceFreshnessMaxDays<1||value.sourceFreshnessMaxDays>365)
+  throw fail("Provider operation requires the exact verified source-fingerprinted USD rate-card snapshot.","WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
+ return value;
+}
 function result(value){
  if(!object(value)||value.submissionState!=="completed"||value.evidenceType!=="provider_task_receipt"||
   value.currency!=="USD"||typeof value.provider!=="string"||!value.provider.trim()||
@@ -39,7 +57,7 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
   async checkReadiness(){
    const result=await query(`select
     to_regclass('executive_visuals.workflow_provider_operations') is not null as table_ready,
-    to_regprocedure('executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric)') is not null as begin_ready,
+    to_regprocedure('executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb)') is not null as begin_ready,
     to_regprocedure('executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)') is not null as submitting_ready,
     to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') is not null as submission_ready,
     to_regprocedure('executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)') is not null as complete_ready,
@@ -55,13 +73,14 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
     nodeId=text(input.nodeId,"Workflow node ID",256),provider=text(input.provider,"Provider",100).toLowerCase(),
     model=text(input.model,"Provider model",160),operation=text(input.operation,"Provider operation",32),
     idempotencyKey=text(input.idempotencyKey,"Provider idempotency key",180),
-    requestHash=String(input.requestHash||"").toLowerCase(),maximumUsd=Number(input.maximumUsd);
+    requestHash=String(input.requestHash||"").toLowerCase(),maximumUsd=Number(input.maximumUsd),
+    safeRateCardSnapshot=rateCardSnapshot(input.rateCardSnapshot,provider,model);
    if(!HASH.test(requestHash)||idempotencyKey!=="workflow:"+runId+":"+nodeId||!OPERATIONS.has(operation)||
     !/^[a-z0-9][a-z0-9._-]{0,99}$/.test(provider)||!Number.isFinite(maximumUsd)||maximumUsd<=0||maximumUsd>1000000||
     Math.round(maximumUsd*1_000_000)!==maximumUsd*1_000_000)
     throw fail("Provider operation admission does not match its immutable quote and workflow identity.","WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID");
-   const response=await query("select * from executive_visuals.begin_workflow_provider_operation_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8,$9,$10,$11::numeric)",
-    [runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey,requestHash,maximumUsd.toFixed(6)]);
+   const response=await query("select * from executive_visuals.begin_workflow_provider_operation_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8,$9,$10,$11::numeric,$12::jsonb)",
+    [runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey,requestHash,maximumUsd.toFixed(6),JSON.stringify(safeRateCardSnapshot)]);
    const row=response.rows?.[0];
    if(!row||!UUID.test(String(row.operation_id||""))||!["new","completed","reconciliation_required"].includes(row.state)||
     typeof row.replayed!=="boolean"||(row.state==="completed"&&!object(row.result)))
@@ -100,7 +119,8 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
    if(value===null)return null;
    if(!object(value)||value.runId!==runId||value.nodeId!==nodeId||value.ownerId!==ownerId||
     value.projectId!==projectId||value.provider!==provider.toLowerCase()||value.operation!==operation||
-    !UUID.test(String(value.id||"")))
+    !UUID.test(String(value.id||""))||!object(value.rateCardSnapshot)||value.rateCardSnapshot.provider!==value.provider||
+    value.rateCardSnapshot.model!==value.model||value.rateCardSnapshot.currency!=="USD")
     throw fail("Neon provider-operation lookup returned a cross-tenant or malformed record.","NEON_WORKFLOW_PROVIDER_OPERATION_INVALID_RECEIPT");
    return Object.freeze(value);
   }
