@@ -196,7 +196,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(!targetLanguages.length||targetLanguages.length>12||targetLanguages.some(language=>typeof language!=="string"||!language.trim()))
         throw blocked("Video translation requires between 1 and 12 explicit target languages.","WORKFLOW_VIDEO_TRANSLATION_LANGUAGES_REQUIRED");
       const result=await translationAdapter.createTranslation({ownerId,projectId,sourceAssetId,targetLanguages,
-        inputLanguage:config.inputLanguage,mode:config.mode||"speed",estimate,signal,idempotencyKey,job,run,node,financialContext,
+        inputLanguage:config.inputLanguage,mode:config.mode||"speed",sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,
+        estimate,signal,idempotencyKey,job,run,node,financialContext,
         onSubmitting:async detail=>persistCheckpoint({submissionState:"submitting",provider:"heygen",model:"video-translation",
           operation:"video.translate",requestHash:detail.requestHash})});
       if(!object(result)||result.provider!=="heygen"||!Array.isArray(result.translationIds)||
