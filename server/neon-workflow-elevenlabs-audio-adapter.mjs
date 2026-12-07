@@ -7,6 +7,7 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
 const fail=(message,code)=>Object.assign(new Error(message),{code,blocked:true});
 const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is invalid.","ELEVENLABS_INPUT_INVALID");return value.trim();};
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const billableAudioMinutes=seconds=>Number((Math.floor(seconds*1_000_000/60)/1_000_000).toFixed(6));
 
 function audioFormat(buffer){
  if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("ElevenLabs returned empty or oversized audio.","ELEVENLABS_AUDIO_INVALID");
@@ -235,7 +236,7 @@ export function createNeonWorkflowElevenLabsAdapter({
   },
   async generateSoundEffect(input){
    const modelId=String(input.modelId||"eleven_text_to_sound_v3");
-   return runAudio({...input,markReconciliationRequired,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:Number((seconds/60).toFixed(6))};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,loop:input.loop===true,modelId})});
+   return runAudio({...input,markReconciliationRequired,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:billableAudioMinutes(seconds)};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,loop:input.loop===true,modelId})});
   },
   async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Dubbing requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");
