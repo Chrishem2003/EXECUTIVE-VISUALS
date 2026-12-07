@@ -2,9 +2,9 @@ const fail=(message,code)=>Object.assign(new Error(message),{code});
 const ID=/^[a-z0-9][a-z0-9._-]{0,100}$/i;
 const MODELS=new Set(["veo-3.1-generate-001","veo-3.1-fast-generate-001"]);
 const escapeRegex=value=>String(value).replaceAll(".","\\.");
-function isOperationResourceName(value,projectId,location){
+function isOperationResourceName(value,projectId,location,model){
  if(typeof value!=="string")return false;
- const pattern=new RegExp("^projects/"+escapeRegex(projectId)+"/locations/"+escapeRegex(location)+"/operations/[A-Za-z0-9._~-]{1,200}$");
+ const pattern=new RegExp("^projects/"+escapeRegex(projectId)+"/locations/"+escapeRegex(location)+"/publishers/google/models/"+escapeRegex(model)+"/operations/[A-Za-z0-9._~-]{1,200}$");
  return pattern.test(value);
 }
 function isWithinOutputPrefix(uri,prefix){
@@ -73,12 +73,12 @@ export function createGoogleVeoCloudVideoAdapter({
    const instances=[{prompt:p.prompt}];
    const operation=await request(root+":predictLongRunning",{method:"POST",body:{instances,parameters},signal});
    const name=operation.name;
-   if(!isOperationResourceName(name,projectId,location))throw fail("Google Veo returned an invalid operation resource name outside the configured operations collection.","VIDEO_PROVIDER_TASK_INVALID");
+   if(!isOperationResourceName(name,projectId,location,model))throw fail("Google Veo returned an invalid operation resource name outside the configured operations collection.","VIDEO_PROVIDER_TASK_INVALID");
    return {taskId:name,status:"queued"};
   },
   async getStatus(taskId,{signal}={}){
-   assertEnabled();if(!isOperationResourceName(taskId,projectId,location))throw fail("Google Veo operation is outside the configured project, region or operations collection.","VIDEO_PROVIDER_TASK_INVALID");
-   const operation=await request("https://"+location+"-aiplatform.googleapis.com/v1/"+taskId,{signal});
+   assertEnabled();if(!isOperationResourceName(taskId,projectId,location,model))throw fail("Google Veo operation is outside the configured project, region or operations collection.","VIDEO_PROVIDER_TASK_INVALID");
+   const operation=await request(root+":fetchPredictOperation",{method:"POST",body:{operationName:taskId},signal});
    if(!operation.done)return {taskId,status:"running"};
    if(operation.error)return {taskId,status:"failed",failure:String(operation.error.message||"Google Veo operation failed.").slice(0,500),failureCode:"GOOGLE_VEO_GENERATION_FAILED"};
    const uris=outputUris(operation.response||operation);

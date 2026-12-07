@@ -18,7 +18,7 @@ test("composes direct Google Veo adapter with the metadata workload identity and
   ingestOutputs:async input=>({assets:[{assetId:"private-output"}],provider:input.provider}),
   fetchImpl:async(url,options)=>{
    calls.push({url:String(url),options});
-   if(String(url).endsWith(":predictLongRunning"))return Response.json({name:"projects/executive-visuals-staging/locations/us-central1/operations/123"});
+   if(String(url).endsWith(":predictLongRunning"))return Response.json({name:"projects/executive-visuals-staging/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/123"});
    return Response.json({done:true,response:{videos:[{gcsUri:"gs://ev-staging-bucket/veo-output/result.mp4",durationSeconds:8}]}});
   }});
  assert.equal(composed.provider,"google-veo");
@@ -33,6 +33,9 @@ test("composes direct Google Veo adapter with the metadata workload identity and
  assert.match(calls[0].url,/aiplatform.googleapis.com/);
  assert.equal(calls[0].options.headers.authorization,"Bearer short-lived-access-token");
  const status=await adapter.getStatus(submitted.taskId);
+ assert.ok(calls[1].url.endsWith("/models/veo-3.1-fast-generate-001:fetchPredictOperation"));
+ assert.equal(calls[1].options.method,"POST");
+ assert.deepEqual(JSON.parse(calls[1].options.body),{operationName:submitted.taskId});
  assert.equal(status.status,"succeeded");
  assert.equal(status.outputUrls[0].startsWith("https://storage.googleapis.com/"),true);
  assert.equal(status.usage.durationSeconds,8);
