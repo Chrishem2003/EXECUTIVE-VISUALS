@@ -59,6 +59,22 @@ test("Replicate output host allowlist rejects untrusted delivery URLs",async()=>
  await assert.rejects(()=>adapter.getStatus("pred_123"),error=>error.code==="VIDEO_OUTPUT_URL_REJECTED");
 });
 
+test("Replicate rejects normalized private asset references and raw external media URLs",async()=>{
+ const adapter=createReplicateCloudVideoAdapter({model,version,apiToken:"test-token",enabled:true,allowRemote:true,
+  outputHosts:["replicate.delivery"],ingestOutputs:async()=>({assetIds:[]}),resolveActualCost:async()=>({})});
+ for(const invalid of [
+  {...input,referenceImageAssetIds:["623e4567-e89b-42d3-a456-426614174000"]},
+  {...input,referenceVideoAssetIds:["623e4567-e89b-42d3-a456-426614174000"]},
+  {...input,providerInput:{prompt:"animate",image:"https://private.example/frame.png"}},
+  {...input,providerInput:{prompt:"animate",init_image:"data:image/png;base64,AAAA"}},
+  {...input,providerInput:{prompt:"fetch https://attacker.example/secret"}}
+ ]){
+  await assert.rejects(()=>adapter.prepareInput(invalid),error=>error.code==="VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+ }
+ await assert.rejects(()=>adapter.submit({...input,providerInput:{prompt:"animate",video_url:"https://private.example/input.mp4"}}),
+  error=>error.code==="VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+});
+
 test("Replicate execution and reference-media paths fail closed when their gates/resolvers are absent",async()=>{
  const disabled=createReplicateCloudVideoAdapter({model,version,apiToken:"test-token",enabled:false,allowRemote:false,
   outputHosts:["replicate.delivery"],ingestOutputs:async()=>({assetIds:[]}),resolveActualCost:async()=>({})});
