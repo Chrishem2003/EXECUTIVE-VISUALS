@@ -61,6 +61,12 @@ export function duplicateVectorShape(document,id,newId){
  if(!shape)throw fail("Vector layer was not found.","VECTOR_LAYER_NOT_FOUND");
  return addVectorShape(doc,{...shape,id:newId,x:shape.x+16,y:shape.y+16});
 }
+export function duplicateVectorShapes(document,ids,newIds){
+ const doc=validateVectorDocument(document);
+ if(!Array.isArray(ids)||ids.length<1||ids.length>100||ids.some(id=>typeof id!=="string")||new Set(ids).size!==ids.length||!Array.isArray(newIds)||newIds.length!==ids.length||newIds.some(id=>!ID.test(String(id||"")))||new Set(newIds).size!==newIds.length||newIds.some(id=>doc.shapes.some(shape=>shape.id===id)))throw fail("Duplicated vector selection requires unique layer IDs.","VECTOR_LAYER_DUPLICATE");
+ const selected=ids.map(id=>{const shape=doc.shapes.find(item=>item.id===id);if(!shape)throw fail("One or more selected vector layers were not found.","VECTOR_LAYER_NOT_FOUND");return shape;});
+ return selected.reduce((next,shape,index)=>addVectorShape(next,{...shape,id:newIds[index],x:shape.x+16,y:shape.y+16}),doc);
+}
 export function alignVectorShapeToArtboard(document,id,alignment){
  const doc=validateVectorDocument(document);
  const shape=doc.shapes.find(item=>item.id===id);

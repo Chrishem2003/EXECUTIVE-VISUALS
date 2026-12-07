@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto,createHash} from "node:crypto";
 import {
- addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
+ addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,duplicateVectorShapes,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
 } from "../../src/core/vector-document.mjs";
 
@@ -33,6 +33,24 @@ test("duplicates the selected vector layer with a new identity and non-destructi
  assert.equal(original.shapes.length,1,"source document must remain immutable");
  assert.throws(()=>duplicateVectorShape(original,"headline","headline"),{code:"VECTOR_LAYER_DUPLICATE"});
  assert.throws(()=>duplicateVectorShape(original,"missing","copy"),{code:"VECTOR_LAYER_NOT_FOUND"});
+});
+
+test("duplicates a selected group with new identities and preserves relative geometry and styling",()=>{
+ const original=addVectorShape(addVectorShape(doc(),createVectorShape("rect","a",{x:100,y:120,width:80,height:60,fill:"#123456"})),createVectorShape("text","b",{x:260,y:300,text:"Launch",fill:"#abcdef"}));
+ const duplicated=duplicateVectorShapes(original,["a","b"],["a-copy","b-copy"]);
+ assert.deepEqual(duplicated.shapes.map(shape=>shape.id),["a","b","a-copy","b-copy"]);
+ assert.equal(duplicated.shapes[2].x,116);assert.equal(duplicated.shapes[2].y,136);
+ assert.equal(duplicated.shapes[3].x,276);assert.equal(duplicated.shapes[3].y,316);
+ assert.equal(duplicated.shapes[2].fill,"#123456");assert.equal(duplicated.shapes[3].text,"Launch");
+ assert.equal(duplicated.shapes[2].x-duplicated.shapes[3].x,-160);
+ assert.equal(original.shapes.length,2);
+ const reversed=duplicateVectorShapes(original,["b","a"],["b-reverse","a-reverse"]);
+ assert.equal(reversed.shapes[2].id,"b-reverse");assert.equal(reversed.shapes[2].text,"Launch");
+ assert.equal(reversed.shapes[3].id,"a-reverse");assert.equal(reversed.shapes[3].fill,"#123456");
+ assert.throws(()=>duplicateVectorShapes(original,["a","missing"],["a2","b2"]),{code:"VECTOR_LAYER_NOT_FOUND"});
+ assert.throws(()=>duplicateVectorShapes(original,["a","b"],["same","same"]),{code:"VECTOR_LAYER_DUPLICATE"});
+ assert.throws(()=>duplicateVectorShapes(original,["a","b"],["a","new-b"]),{code:"VECTOR_LAYER_DUPLICATE"});
+ assert.throws(()=>duplicateVectorShapes(original,["a","b"],["only-one"]),{code:"VECTOR_LAYER_DUPLICATE"});
 });
 
 test("aligns a selected layer to each artboard edge and center without mutating the source",()=>{

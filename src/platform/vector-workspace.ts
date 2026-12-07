@@ -1,7 +1,7 @@
 import {apiRequest} from "../core/api";
 import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
- addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
+ addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShapes,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
  type VectorDocument,type VectorShape,type VectorShapeType
 } from "../core/vector-document.mjs";
@@ -103,7 +103,7 @@ function handleAction(action:string){
   else if(action==="add-ellipse")add("ellipse");
   else if(action==="add-line")add("line");
   else if(action==="add-text")add("text");
-  else if(action==="duplicate"&&selectedId){const next=duplicateVectorShape(vectorDoc,selectedId,id());selectedId=next.shapes.at(-1)?.id||"";selectedIds=selectedId?[selectedId]:[];commit(next,"Layer duplicated.");}
+  else if(action==="duplicate"&&selectedId){const sourceIds=selectedIds.length?selectedIds:[selectedId],newIds=sourceIds.map(()=>id()),next=duplicateVectorShapes(vectorDoc,sourceIds,newIds);selectedId=newIds[0]||"";selectedIds=newIds;commit(next,newIds.length>1?"Selected layers duplicated.":"Layer duplicated.");}
   else if(action==="snap-grid-8"&&selectedId)commit(snapVectorShapeToGrid(vectorDoc,selectedId,8),"Layer snapped to the 8 px grid.");
   else if(selectedIds.length&&action in ({ "align-left":true,"align-center-horizontal":true,"align-right":true,"align-top":true,"align-center-vertical":true,"align-bottom":true } as const)){const alignment=({ "align-left":"left","align-center-horizontal":"center-horizontal","align-right":"right","align-top":"top","align-center-vertical":"center-vertical","align-bottom":"bottom" } as const)[action as "align-left"|"align-center-horizontal"|"align-right"|"align-top"|"align-center-vertical"|"align-bottom"];commit(selectedIds.length===1?alignVectorShapeToArtboard(vectorDoc,selectedIds[0],alignment):alignVectorShapesToArtboard(vectorDoc,selectedIds,alignment),selectedIds.length===1?"Layer aligned to artboard.":"Selected layers aligned as a group.");}
    else if(action==="delete"&&selectedId){const idsToDelete=selectedIds.length?selectedIds:[selectedId];let next=vectorDoc;for(const layerId of idsToDelete)next=removeVectorShape(next,layerId);commit(next,idsToDelete.length>1?"Selected layers deleted.":"Layer deleted.");selectedId="";selectedIds=[];render();}
