@@ -118,6 +118,8 @@ test("runs governed speech generation and persists only a settled private asset 
  assert.equal(calls[0].text,"Hello world");
  assert.equal(calls[0].idempotencyKey,"workflow:run-1:speech-1");
  assert.deepEqual(output,{audio:assetId,assetId,mediaType:"audio",provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",usage:{inputCharacters:11},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"evidence-1",evidenceReference:"elevenlabs:req_1234567890",evidenceType:"provider_task_receipt",settled:true});
+ assert.equal(checkpoints[0].submissionState,"submitting");
+ assert.equal(checkpoints[1].submissionState,"completed");
  assert.equal(checks,2);
 });
 
