@@ -110,7 +110,7 @@ const SESSION_DAYS = 30;
 const ALLOWED_MEDIA = new Set([
   "image/jpeg","image/png","image/webp","image/gif",
   "video/mp4","video/webm","video/quicktime","video/x-matroska",
-  "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg",
+  "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","audio/flac",
   "application/pdf","text/plain","text/vtt","application/json"
 ]);
 const EXTENSIONS = {
