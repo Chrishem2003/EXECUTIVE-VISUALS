@@ -28,22 +28,22 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
  for(const adapter of adapters){
   if(!object(adapter)||typeof adapter.provider!=="string"||typeof adapter.model!=="string"||
     typeof adapter.submit!=="function"||typeof adapter.getStatus!=="function"||
-    typeof adapter.ingestOutputs!=="function"||typeof adapter.resolveActualCost!=="function"||
-    typeof adapter.preflight!=="function"){
+    typeof adapter.ingestOutputs!=="function"||typeof adapter.resolveActualCost!=="function"){
    throw new TypeError("Workflow video adapters require exact provider/model, preflight, submit, poll, private ingestion and actual-cost reconciliation.");
   }
   const key=adapter.provider.toLowerCase()+":"+adapter.model;
   if(registry.has(key))throw new TypeError("Workflow video provider/model adapters must be unique.");
   registry.set(key,adapter);
  }
- const supported=registry.size>0;
+ const workflowProviders=Array.from(registry.entries()).filter(entry=>typeof entry[1].preflight==="function").map(entry=>entry[0]);
+ const supported=workflowProviders.length>0;
  async function authorize({job,operation,provider,model}){
   let allowed=false;
   try{allowed=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,provider,model,operation})===true;}catch{}
   if(!allowed)throw fail("Owner/project authorization failed for workflow video "+operation+".","VIDEO_TENANT_AUTHORIZATION_DENIED");
  }
  return Object.freeze({
-  provider:"multi-provider",model:"registered",providers:Object.freeze([...registry.keys()]),supported,
+  provider:"multi-provider",model:"registered",providers:Object.freeze(workflowProviders),supported,
   async execute({node,values={},job,run,financialContext,idempotencyKey,checkpointOutput=null,persistCheckpoint,signal,assertLease}={}){
    if(!supported)throw fail("No governed video provider adapters are registered in this staging worker.","WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
    if(idempotencyKey!=="workflow:"+String(run?.id||"")+":"+String(node?.id||""))throw fail("Workflow video idempotency scope does not match the immutable run and node.","WORKFLOW_VIDEO_IDEMPOTENCY_SCOPE_INVALID");
@@ -88,6 +88,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     throw fail("The current video node request differs from the exact immutable request used for financial approval.","WORKFLOW_VIDEO_QUOTE_REQUEST_MISMATCH");
    }
    const adapter=registry.get(provider+":"+model);
+   if(!adapter||typeof adapter.preflight!=="function"){
+    throw fail("The requested provider/model has no immutable workflow quote preflight and is not enabled for durable workflow execution.","WORKFLOW_VIDEO_MODEL_UNSUPPORTED");
+   }
    const providerJob={...job,job_type:"video.generate",input:{
     ...request.input,provider,model,requestHash:request.requestHash,
     estimated_cost:{amount:reservedAmount,currency:"USD"},workflowRunId:run.id,workflowNodeId:node.id
