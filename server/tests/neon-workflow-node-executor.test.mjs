@@ -261,3 +261,11 @@ test("routes video nodes through the injected adapter with lease-fenced checkpoi
  assert.equal(output.providerTaskId,"task-1");
  assert.equal(output.evidenceReference,"receipt-1");
 });
+
+test("replays a completed dubbing task as a private audio output instead of a queued provider handle",async()=>{
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
+  async createDubbing(){return {provider:"elevenlabs",status:"completed",projectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",assetId};}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run});
+ assert.deepEqual(output,{task:assetId,status:"completed",provider:"elevenlabs",providerProjectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",sourceAssetId:assetId,assetId,audio:assetId,subtitleAssetId:null,settled:true,replayed:true});
+});
