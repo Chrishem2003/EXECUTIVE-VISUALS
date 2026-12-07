@@ -17,24 +17,24 @@ export function createNeonWorkflowHeyGenTranslationWorker({
    await repository.finishCompletion({...lease,state:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_MAX_ATTEMPTS_EXCEEDED"});
    return Object.freeze({claimed:true,finished:false,status:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_MAX_ATTEMPTS_EXCEEDED"});
   }
-  let leaseLost=false,heartbeatWork=Promise.resolve(),taskLease=lease;
+  let leaseLost=false,leaseReleased=false,heartbeatWork=Promise.resolve(),taskLease=lease;
   const controller=new AbortController();
   const heartbeat=setInterval(()=>{
    heartbeatWork=heartbeatWork.then(async()=>{
-    if(leaseLost)return;
+    if(leaseLost||leaseReleased)return;
     if(await lifecycle.renewTranslationCompletion(taskLease)!==true){leaseLost=true;controller.abort();}
    }).catch(()=>{leaseLost=true;controller.abort();});
   },heartbeatIntervalMs);
   heartbeat.unref?.();
   try{
    const result=await lifecycle.completeClaimedTranslation({lease,workerId,leaseSeconds,signal:controller.signal,
-    onLease:registered=>{taskLease=registered;}});
+    onLease:registered=>{if(registered===null)leaseReleased=true;else taskLease=registered;}});
    await heartbeatWork;
-   if(leaseLost)throw Object.assign(new Error("HeyGen translation completion lease was lost."),{code:"HEYGEN_TRANSLATION_LEASE_LOST"});
+   if(leaseLost&&!leaseReleased)throw Object.assign(new Error("HeyGen translation completion lease was lost."),{code:"HEYGEN_TRANSLATION_LEASE_LOST"});
    return Object.freeze({claimed:true,finished:result?.status==="completed",status:result?.status||"processing",result});
   }catch(error){
    await heartbeatWork;
-   if(leaseLost)throw Object.assign(new Error("HeyGen translation completion lease was lost."),{code:"HEYGEN_TRANSLATION_LEASE_LOST"});
+   if(leaseLost&&!leaseReleased)throw Object.assign(new Error("HeyGen translation completion lease was lost."),{code:"HEYGEN_TRANSLATION_LEASE_LOST"});
    return Object.freeze({claimed:true,finished:false,status:"reconciliation_required",errorCode:error?.code||"HEYGEN_TRANSLATION_COMPLETION_FAILED"});
   }finally{clearInterval(heartbeat);}
  }
