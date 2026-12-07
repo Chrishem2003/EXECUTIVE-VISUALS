@@ -14,7 +14,11 @@ BEGIN
   IF to_regclass('executive_visuals.workflow_provider_operations') IS NULL THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_TABLE_MISSING';
   END IF;
-  v_begin := to_regprocedure('executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric)');
+  v_begin := to_regprocedure('executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb)');
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals'
+    AND table_name='workflow_provider_operations' AND column_name='rate_card_snapshot') THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RATE_CARD_SNAPSHOT_COLUMN_MISSING';
+  END IF;
   IF v_begin IS NULL
     OR to_regprocedure('executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)') IS NULL
     OR to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') IS NULL
@@ -70,7 +74,8 @@ BEGIN
   IF position('workflow_provider_budget_reservations' in v_definition)=0
     OR position('workflow_provider_budget_approvals' in v_definition)=0
     OR position('request_hash' in v_definition)=0
-    OR position('expires_at' in v_definition)=0 THEN
+    OR position('expires_at' in v_definition)=0
+    OR position('rate_card_snapshot' in v_definition)=0 THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_APPROVAL_BINDING_MISSING';
   END IF;
 END;
