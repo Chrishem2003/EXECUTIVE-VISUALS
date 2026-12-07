@@ -86,7 +86,8 @@ export function createGoogleVeoCloudVideoAdapter({
   },
   async preflight(input,{job,quoteLine}={}){
    const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
-   const quote=await resolveActualCost({mode:"estimate",provider:"google-veo",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount),rateCardSnapshot});
+   const costInput=Object.fromEntries(Object.entries(input||{}).filter(([key])=>key!=="referenceImages"));
+   const quote=await resolveActualCost({mode:"estimate",provider:"google-veo",model,input:costInput,maxProviderCostUsd:Number(job?.estimated_cost?.amount),rateCardSnapshot});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("A current model/resolution/audio-specific Veo rate card is required.","VIDEO_BUDGET_COST_UNRESOLVED");
    return {provider:"google-veo",estimatedUsd:quote.estimatedUsd,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,rateCardSnapshot:quote.rateCardSnapshot,estimated:true,billable:false};
   },
