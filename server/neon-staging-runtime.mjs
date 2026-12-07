@@ -18,6 +18,7 @@ import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
 import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
+import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-provider-adapters.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -42,6 +43,8 @@ export async function createNeonStagingRuntime({
   workflowVideoAuthorizeJob = null,
   workflowImageAdapters = null,
   workflowImageAuthorizeJob = null,
+  workflowImageResolveGeminiActualCost = null,
+  workflowImageResolveFalActualCost = null,
   workflowVideoCapabilityReady = false,
   workerId = null,
   workerProcessOptions = {},
@@ -124,8 +127,14 @@ export async function createNeonStagingRuntime({
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
     const imageNodeWorkerEnabled = env.NEON_WORKFLOW_WORKER_ENABLED === "true" || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true";
-    const workflowImageAdapterCandidate = workflowImageAdapter || (imageNodeWorkerEnabled && Array.isArray(workflowImageAdapters) && typeof imageNodeAuthorize === "function"
-      ? createNeonWorkflowImageNodeAdapter({ adapters: workflowImageAdapters, assets: workflowAssets, storage, authorizeJob: imageNodeAuthorize }) : null);
+    const imageRemoteEnabled = env.IMAGE_GATEWAY_ENABLED === "true" && env.IMAGE_GATEWAY_ALLOW_REMOTE === "true";
+    const composedImageAdapters = Array.isArray(workflowImageAdapters) ? workflowImageAdapters :
+      (imageNodeWorkerEnabled && imageRemoteEnabled ? createNeonWorkflowImageProviderAdapters({
+        env, resolveGeminiActualCost: workflowImageResolveGeminiActualCost,
+        resolveFalActualCost: workflowImageResolveFalActualCost
+      }) : []);
+    const workflowImageAdapterCandidate = workflowImageAdapter || (imageNodeWorkerEnabled && composedImageAdapters.length > 0 && typeof imageNodeAuthorize === "function"
+      ? createNeonWorkflowImageNodeAdapter({ adapters: composedImageAdapters, assets: workflowAssets, storage, authorizeJob: imageNodeAuthorize }) : null);
     const resolvedWorkflowImageAdapter = workflowImageAdapterCandidate?.supported === true && typeof workflowImageAdapterCandidate.execute === "function" ? workflowImageAdapterCandidate : null;
     const workflowImageAdapterReady = Boolean(resolvedWorkflowImageAdapter);
     if (workflowImageAdapter !== null && !workflowImageAdapterReady) throw new Error("Neon workflow image requires a verified governed image adapter.");
