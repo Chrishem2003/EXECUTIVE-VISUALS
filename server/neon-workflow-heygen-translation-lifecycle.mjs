@@ -121,6 +121,7 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
    await repository.finishCompletion({...lease,workerId,state:"output_ingested",actualAmount:evidence.amount,currency:evidence.currency,
     evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,
     providerTaskId:task.providerTranslationId});
+   onLease(null);
    const languageTasks=await repository.getTasksByNode({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,projectId:task.projectScopeId});
    const expectedLanguages=Number(task.targetLanguageCount);
    if(!Number.isInteger(expectedLanguages)||expectedLanguages<1||expectedLanguages>12||
