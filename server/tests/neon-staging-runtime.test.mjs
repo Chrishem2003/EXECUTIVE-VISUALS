@@ -359,7 +359,13 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
     getDubbingProject:async()=>({status:"completed"}),getDubbingLanguage:async()=>({status:"completed",outputs:{}}),
     downloadDubbingOutput:async()=>({buffer:Buffer.from("ID3audio"),text:"",mediaType:"audio/mpeg",extension:"mp3"})},
    authorizeJob:async()=>true,
-   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash}),
+   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash,rateCardSnapshot:{
+    provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"speech-v1",billingUnit:"character_block",
+    sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"test-only reviewed rate card",
+    sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",
+    sourceFingerprint:requestHash,effectiveFrom:"2026-01-01T00:00:00.000Z",effectiveTo:null,
+    verifiedAt:"2026-12-07T00:00:00.000Z",sourceFreshnessMaxDays:365,rates:{characterBlockMinor:8}
+   }}),
    beginOperation:async()=>({state:"new"}),
    markSubmitting:async()=>({recorded:true}),
    recordSubmission:async()=>({recorded:true}),
