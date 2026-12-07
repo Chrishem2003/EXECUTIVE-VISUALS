@@ -15,7 +15,8 @@ ALTER TABLE executive_visuals.workflow_provider_operations
     AND rate_card_snapshot->>'currency'='USD'
     AND NULLIF(btrim(rate_card_snapshot->>'version'),'') IS NOT NULL
     AND rate_card_snapshot->>'billingUnit' IN ('character_block','minute')
-    AND rate_card_snapshot->>'sourceFingerprint' ~ '^[a-f0-9]{64}$'
+    AND length(COALESCE(rate_card_snapshot->>'sourceFingerprint',''))=64
+    AND rate_card_snapshot->>'sourceFingerprint' !~ '[^a-f0-9]'
     AND jsonb_typeof(rate_card_snapshot->'rates')='object'
   ));
 
@@ -48,12 +49,31 @@ BEGIN
     OR p_rate_card_snapshot->>'model' IS DISTINCT FROM p_model
     OR p_rate_card_snapshot->>'currency' IS DISTINCT FROM 'USD'
     OR NULLIF(btrim(p_rate_card_snapshot->>'version'),'') IS NULL
+    OR NULLIF(btrim(p_rate_card_snapshot->>'billingUnit'),'') IS NULL
     OR p_rate_card_snapshot->>'billingUnit' NOT IN ('character_block','minute')
+    OR NULLIF(btrim(p_rate_card_snapshot->>'sourceType'),'') IS NULL
     OR p_rate_card_snapshot->>'sourceType' NOT IN ('provider_pricing','provider_contract','admin_verified')
+    OR NULLIF(btrim(p_rate_card_snapshot->>'verificationStatus'),'') IS NULL
     OR p_rate_card_snapshot->>'verificationStatus' NOT IN ('source_linked','contract_attested','admin_attested')
+    OR (p_rate_card_snapshot->>'sourceType'='provider_pricing' AND p_rate_card_snapshot->>'verificationStatus'<>'source_linked')
+    OR (p_rate_card_snapshot->>'sourceType'='provider_contract' AND p_rate_card_snapshot->>'verificationStatus'<>'contract_attested')
+    OR (p_rate_card_snapshot->>'sourceType'='admin_verified' AND p_rate_card_snapshot->>'verificationStatus'<>'admin_attested')
     OR NULLIF(btrim(p_rate_card_snapshot->>'sourceReference'),'') IS NULL
-    OR (p_rate_card_snapshot->>'sourceType'='provider_pricing' AND p_rate_card_snapshot->>'sourceUrl' NOT LIKE 'https://%')
-    OR p_rate_card_snapshot->>'sourceFingerprint' !~ '^[a-f0-9]{64}
+    OR (p_rate_card_snapshot->>'sourceType'='provider_pricing' AND
+      (NULLIF(btrim(p_rate_card_snapshot->>'sourceUrl'),'') IS NULL OR p_rate_card_snapshot->>'sourceUrl' NOT LIKE 'https://%'))
+    OR length(COALESCE(p_rate_card_snapshot->>'sourceFingerprint',''))<>64
+    OR p_rate_card_snapshot->>'sourceFingerprint' ~ '[^a-f0-9]'
+    OR NULLIF(btrim(p_rate_card_snapshot->>'sourceCheckedAt'),'') IS NULL
+    OR NULLIF(btrim(p_rate_card_snapshot->>'effectiveFrom'),'') IS NULL
+    OR NULLIF(btrim(p_rate_card_snapshot->>'verifiedAt'),'') IS NULL
+    OR jsonb_typeof(p_rate_card_snapshot->'rates')<>'object'
+    OR jsonb_object_length(p_rate_card_snapshot->'rates') NOT BETWEEN 1 AND 80
+    OR CASE
+      WHEN NULLIF(btrim(p_rate_card_snapshot->>'sourceFreshnessMaxDays'),'') IS NULL THEN true
+      WHEN p_rate_card_snapshot->>'sourceFreshnessMaxDays' ~ '[^0-9]' THEN true
+      ELSE (p_rate_card_snapshot->>'sourceFreshnessMaxDays')::integer NOT BETWEEN 1 AND 365
+    END
+    THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
 
@@ -94,218 +114,6 @@ BEGIN
   IF v_row.job_id<>p_job_id OR v_row.owner_id<>p_owner_id OR v_row.project_id<>p_project_id
     OR v_row.model<>p_model OR v_row.idempotency_key<>p_idempotency_key
     OR v_row.request_hash<>p_request_hash OR v_row.maximum_usd<>p_maximum_usd OR v_row.rate_card_snapshot IS DISTINCT FROM p_rate_card_snapshot THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
-  END IF;
-
-  RETURN QUERY SELECT v_row.id,
-    CASE WHEN v_row.state='new' THEN 'new'
-         WHEN v_row.state='completed' THEN 'completed'
-         ELSE 'reconciliation_required' END,
-    v_row.result,(v_inserted=0);
-END;
-$function$;
-    OR NULLIF(btrim(p_rate_card_snapshot->>'sourceCheckedAt'),'') IS NULL
-    OR NULLIF(btrim(p_rate_card_snapshot->>'effectiveFrom'),'') IS NULL
-    OR NULLIF(btrim(p_rate_card_snapshot->>'verifiedAt'),'') IS NULL
-    OR jsonb_typeof(p_rate_card_snapshot->'rates')<>'object'
-    OR jsonb_object_length(p_rate_card_snapshot->'rates') NOT BETWEEN 1 AND 80
-    OR NOT (CASE WHEN p_rate_card_snapshot->>'sourceFreshnessMaxDays' ~ '^[0-9]+
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM executive_visuals.workflow_runs r
-    WHERE r.id=p_run_id AND r.job_id=p_job_id AND r.owner_id=p_owner_id AND r.project_id=p_project_id
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_SCOPE_INVALID' USING ERRCODE='42501';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1
-    FROM executive_visuals.workflow_provider_budget_reservations b
-    JOIN executive_visuals.workflow_provider_budget_approvals a ON a.id=b.approval_id
-    WHERE b.run_id=p_run_id AND b.job_id=p_job_id AND b.owner_id=p_owner_id AND b.project_id=p_project_id
-      AND b.node_id=p_node_id AND b.provider=p_provider AND b.model=p_model AND b.currency='USD'
-      AND b.state='reserved' AND b.reserved_amount=p_maximum_usd
-      AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.node_id=p_node_id
-      AND a.provider=p_provider AND a.model=p_model AND a.request_hash=p_request_hash
-      AND a.currency='USD' AND a.approved_max_amount>=p_maximum_usd AND a.expires_at>clock_timestamp()
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESERVATION_INVALID' USING ERRCODE='23514';
-  END IF;
-
-  INSERT INTO executive_visuals.workflow_provider_operations(
-    run_id,job_id,owner_id,project_id,node_id,provider,model,operation,idempotency_key,request_hash,maximum_usd
-  ) VALUES (
-    p_run_id,p_job_id,p_owner_id,p_project_id,p_node_id,p_provider,p_model,p_operation,p_idempotency_key,p_request_hash,p_maximum_usd
-  ) ON CONFLICT (run_id,node_id,provider,operation) DO NOTHING;
-  GET DIAGNOSTICS v_inserted = ROW_COUNT;
-
-  SELECT * INTO v_row FROM executive_visuals.workflow_provider_operations
-  WHERE run_id=p_run_id AND node_id=p_node_id AND provider=p_provider AND operation=p_operation
-  FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_JOURNAL_FAILED' USING ERRCODE='55000';
-  END IF;
-  IF v_row.job_id<>p_job_id OR v_row.owner_id<>p_owner_id OR v_row.project_id<>p_project_id
-    OR v_row.model<>p_model OR v_row.idempotency_key<>p_idempotency_key
-    OR v_row.request_hash<>p_request_hash OR v_row.maximum_usd<>p_maximum_usd THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
-  END IF;
-
-  RETURN QUERY SELECT v_row.id,
-    CASE WHEN v_row.state='new' THEN 'new'
-         WHEN v_row.state='completed' THEN 'completed'
-         ELSE 'reconciliation_required' END,
-    v_row.result,(v_inserted=0);
-END;
-$function$;
-      THEN (p_rate_card_snapshot->>'sourceFreshnessMaxDays')::integer BETWEEN 1 AND 365 ELSE false END)
-    OR CASE WHEN jsonb_typeof(p_rate_card_snapshot->'rates')='object' THEN EXISTS (
-      SELECT 1 FROM jsonb_each_text(p_rate_card_snapshot->'rates') AS item(key,value)
-      WHERE item.key !~ '^[A-Za-z][A-Za-z0-9_]{0,79}
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM executive_visuals.workflow_runs r
-    WHERE r.id=p_run_id AND r.job_id=p_job_id AND r.owner_id=p_owner_id AND r.project_id=p_project_id
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_SCOPE_INVALID' USING ERRCODE='42501';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1
-    FROM executive_visuals.workflow_provider_budget_reservations b
-    JOIN executive_visuals.workflow_provider_budget_approvals a ON a.id=b.approval_id
-    WHERE b.run_id=p_run_id AND b.job_id=p_job_id AND b.owner_id=p_owner_id AND b.project_id=p_project_id
-      AND b.node_id=p_node_id AND b.provider=p_provider AND b.model=p_model AND b.currency='USD'
-      AND b.state='reserved' AND b.reserved_amount=p_maximum_usd
-      AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.node_id=p_node_id
-      AND a.provider=p_provider AND a.model=p_model AND a.request_hash=p_request_hash
-      AND a.currency='USD' AND a.approved_max_amount>=p_maximum_usd AND a.expires_at>clock_timestamp()
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESERVATION_INVALID' USING ERRCODE='23514';
-  END IF;
-
-  INSERT INTO executive_visuals.workflow_provider_operations(
-    run_id,job_id,owner_id,project_id,node_id,provider,model,operation,idempotency_key,request_hash,maximum_usd
-  ) VALUES (
-    p_run_id,p_job_id,p_owner_id,p_project_id,p_node_id,p_provider,p_model,p_operation,p_idempotency_key,p_request_hash,p_maximum_usd
-  ) ON CONFLICT (run_id,node_id,provider,operation) DO NOTHING;
-  GET DIAGNOSTICS v_inserted = ROW_COUNT;
-
-  SELECT * INTO v_row FROM executive_visuals.workflow_provider_operations
-  WHERE run_id=p_run_id AND node_id=p_node_id AND provider=p_provider AND operation=p_operation
-  FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_JOURNAL_FAILED' USING ERRCODE='55000';
-  END IF;
-  IF v_row.job_id<>p_job_id OR v_row.owner_id<>p_owner_id OR v_row.project_id<>p_project_id
-    OR v_row.model<>p_model OR v_row.idempotency_key<>p_idempotency_key
-    OR v_row.request_hash<>p_request_hash OR v_row.maximum_usd<>p_maximum_usd THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
-  END IF;
-
-  RETURN QUERY SELECT v_row.id,
-    CASE WHEN v_row.state='new' THEN 'new'
-         WHEN v_row.state='completed' THEN 'completed'
-         ELSE 'reconciliation_required' END,
-    v_row.result,(v_inserted=0);
-END;
-$function$;
-        OR CASE WHEN item.value ~ '^[0-9]+
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM executive_visuals.workflow_runs r
-    WHERE r.id=p_run_id AND r.job_id=p_job_id AND r.owner_id=p_owner_id AND r.project_id=p_project_id
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_SCOPE_INVALID' USING ERRCODE='42501';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1
-    FROM executive_visuals.workflow_provider_budget_reservations b
-    JOIN executive_visuals.workflow_provider_budget_approvals a ON a.id=b.approval_id
-    WHERE b.run_id=p_run_id AND b.job_id=p_job_id AND b.owner_id=p_owner_id AND b.project_id=p_project_id
-      AND b.node_id=p_node_id AND b.provider=p_provider AND b.model=p_model AND b.currency='USD'
-      AND b.state='reserved' AND b.reserved_amount=p_maximum_usd
-      AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.node_id=p_node_id
-      AND a.provider=p_provider AND a.model=p_model AND a.request_hash=p_request_hash
-      AND a.currency='USD' AND a.approved_max_amount>=p_maximum_usd AND a.expires_at>clock_timestamp()
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESERVATION_INVALID' USING ERRCODE='23514';
-  END IF;
-
-  INSERT INTO executive_visuals.workflow_provider_operations(
-    run_id,job_id,owner_id,project_id,node_id,provider,model,operation,idempotency_key,request_hash,maximum_usd
-  ) VALUES (
-    p_run_id,p_job_id,p_owner_id,p_project_id,p_node_id,p_provider,p_model,p_operation,p_idempotency_key,p_request_hash,p_maximum_usd
-  ) ON CONFLICT (run_id,node_id,provider,operation) DO NOTHING;
-  GET DIAGNOSTICS v_inserted = ROW_COUNT;
-
-  SELECT * INTO v_row FROM executive_visuals.workflow_provider_operations
-  WHERE run_id=p_run_id AND node_id=p_node_id AND provider=p_provider AND operation=p_operation
-  FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_JOURNAL_FAILED' USING ERRCODE='55000';
-  END IF;
-  IF v_row.job_id<>p_job_id OR v_row.owner_id<>p_owner_id OR v_row.project_id<>p_project_id
-    OR v_row.model<>p_model OR v_row.idempotency_key<>p_idempotency_key
-    OR v_row.request_hash<>p_request_hash OR v_row.maximum_usd<>p_maximum_usd THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
-  END IF;
-
-  RETURN QUERY SELECT v_row.id,
-    CASE WHEN v_row.state='new' THEN 'new'
-         WHEN v_row.state='completed' THEN 'completed'
-         ELSE 'reconciliation_required' END,
-    v_row.result,(v_inserted=0);
-END;
-$function$; THEN item.value::numeric>1000000000 ELSE true END
-    ) ELSE true END THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM executive_visuals.workflow_runs r
-    WHERE r.id=p_run_id AND r.job_id=p_job_id AND r.owner_id=p_owner_id AND r.project_id=p_project_id
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_SCOPE_INVALID' USING ERRCODE='42501';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1
-    FROM executive_visuals.workflow_provider_budget_reservations b
-    JOIN executive_visuals.workflow_provider_budget_approvals a ON a.id=b.approval_id
-    WHERE b.run_id=p_run_id AND b.job_id=p_job_id AND b.owner_id=p_owner_id AND b.project_id=p_project_id
-      AND b.node_id=p_node_id AND b.provider=p_provider AND b.model=p_model AND b.currency='USD'
-      AND b.state='reserved' AND b.reserved_amount=p_maximum_usd
-      AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.node_id=p_node_id
-      AND a.provider=p_provider AND a.model=p_model AND a.request_hash=p_request_hash
-      AND a.currency='USD' AND a.approved_max_amount>=p_maximum_usd AND a.expires_at>clock_timestamp()
-  ) THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESERVATION_INVALID' USING ERRCODE='23514';
-  END IF;
-
-  INSERT INTO executive_visuals.workflow_provider_operations(
-    run_id,job_id,owner_id,project_id,node_id,provider,model,operation,idempotency_key,request_hash,maximum_usd
-  ) VALUES (
-    p_run_id,p_job_id,p_owner_id,p_project_id,p_node_id,p_provider,p_model,p_operation,p_idempotency_key,p_request_hash,p_maximum_usd
-  ) ON CONFLICT (run_id,node_id,provider,operation) DO NOTHING;
-  GET DIAGNOSTICS v_inserted = ROW_COUNT;
-
-  SELECT * INTO v_row FROM executive_visuals.workflow_provider_operations
-  WHERE run_id=p_run_id AND node_id=p_node_id AND provider=p_provider AND operation=p_operation
-  FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_JOURNAL_FAILED' USING ERRCODE='55000';
-  END IF;
-  IF v_row.job_id<>p_job_id OR v_row.owner_id<>p_owner_id OR v_row.project_id<>p_project_id
-    OR v_row.model<>p_model OR v_row.idempotency_key<>p_idempotency_key
-    OR v_row.request_hash<>p_request_hash OR v_row.maximum_usd<>p_maximum_usd THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
   END IF;
 
