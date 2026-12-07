@@ -36,8 +36,8 @@ BEGIN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_STATE_INVALID' USING ERRCODE='22023';
  END IF;
  IF p_state='completed' AND (
-  p_actual_amount IS NULL OR p_actual_amount<0 OR p_currency<>'USD' OR
-  p_evidence_type<>'provider_task_receipt' OR p_evidence_id IS NULL OR char_length(btrim(p_evidence_id)) NOT BETWEEN 1 AND 256 OR
+  p_actual_amount IS NULL OR p_actual_amount<0 OR p_currency IS NULL OR p_currency<>'USD' OR
+  p_evidence_type IS NULL OR p_evidence_type<>'provider_task_receipt' OR p_evidence_id IS NULL OR char_length(btrim(p_evidence_id)) NOT BETWEEN 1 AND 256 OR
   p_evidence_reference IS NULL OR char_length(btrim(p_evidence_reference)) NOT BETWEEN 1 AND 1000 OR
   p_provider_task_id IS NULL OR char_length(btrim(p_provider_task_id)) NOT BETWEEN 1 AND 256
  ) THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_SETTLEMENT_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
