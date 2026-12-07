@@ -136,6 +136,12 @@ export function createNeonWorkflowWorker({
     }
     let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
+    const hasPendingVideoSubmission=()=>ordered.some(node=>{
+      if(node.kind!=="video.generate")return false;
+      const checkpoint=checkpoints.get(node.id);
+      return checkpoint&&!["completed","skipped"].includes(checkpoint.status)&&
+        ["submitting","submitted"].includes(checkpoint.output?.submissionState);
+    });
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
     const finalizeRun=async({status,output=null,error=null}={})=>{
@@ -190,7 +196,9 @@ export function createNeonWorkflowWorker({
         if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
         if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
           cancellationObserved=true;
-          if(!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
+          // An already-submitted provider task must be reconciled before cancellation
+          // can settle the parent workflow; keep its worker lease alive and resume polling.
+          if(!hasPendingVideoSubmission()&&!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
         }
       }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
     },heartbeatIntervalMs);
@@ -199,7 +207,7 @@ export function createNeonWorkflowWorker({
       if(changed)return;
       if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
         cancellationObserved=true;
-        await finalizeCancellation();
+        if(!hasPendingVideoSubmission())await finalizeCancellation();
       }
       throw fail(message,"WORKFLOW_LEASE_LOST");
     };
@@ -212,7 +220,7 @@ export function createNeonWorkflowWorker({
       if(heartbeatError)throw fail("Workflow worker lease renewal failed.","WORKFLOW_LEASE_LOST");
       if(!ignoreCancellation&&await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
         cancellationObserved=true;
-        await finalizeCancellation();
+        if(!hasPendingVideoSubmission())await finalizeCancellation();
       }
     };
     try{
@@ -296,11 +304,17 @@ export function createNeonWorkflowWorker({
             return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
           }
           if(cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
-            await finalizeCancellation();
+            if(!hasPendingVideoSubmission())await finalizeCancellation();
           }
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
+          if(cancellationObserved&&hasPendingVideoSubmission()&&error?.blocked===true){
+            const quarantined=await queue.quarantine(jobId,workerId,leaseToken,detail);
+            if(quarantined!==true)throw fail("An ambiguous provider task could not be quarantined for cancellation reconciliation.","WORKFLOW_LEASE_LOST");
+            activeNode=null;
+            return Object.freeze({claimed:true,finished:true,status:"quarantined",runId:execution.run.id,nodeId:node.id,code:detail.code});
+          }
           if(error?.code==="WORKFLOW_NODE_DEFERRED"){
             const current=checkpoints.get(node.id);
             const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
