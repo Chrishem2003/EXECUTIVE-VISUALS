@@ -256,27 +256,3 @@ BEGIN
 END;
 $function$;
 
-CREATE TABLE executive_visuals.workflow_dubbing_webhook_inbox (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  provider text NOT NULL DEFAULT 'elevenlabs' CHECK (provider='elevenlabs'),
-  event_hash text NOT NULL CHECK (event_hash ~ '^[a-f0-9]{64}$'),
-  event_type text NOT NULL CHECK (event_type IN ('dubbing_project_ready','dubbing_project_failed','dubbing_language_completed','dubbing_language_failed')),
-  provider_project_id text NOT NULL,
-  provider_language_id text NOT NULL,
-  owner_id uuid NOT NULL,
-  project_id uuid NOT NULL,
-  event_timestamp bigint NOT NULL CHECK (event_timestamp>0),
-  event_data jsonb NOT NULL CHECK (jsonb_typeof(event_data)='object' AND octet_length(event_data::text)<=8192),
-  state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','processing','processed','reconciliation_required')),
-  attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count>=0),
-  available_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  claim_worker text,
-  claim_token uuid,
-  lease_expires_at timestamptz,
-  last_error_code text,
-  received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  UNIQUE(provider,event_hash,provider_language_id),
-  CHECK ((claim_worker IS NULL)=(claim_token IS NULL)),
-  CHECK ((claim_token IS NULL)=(lease_expires_at IS NULL))
-);
