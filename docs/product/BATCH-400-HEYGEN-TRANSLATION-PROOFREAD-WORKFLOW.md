@@ -12,7 +12,7 @@
 - Add a PostgreSQL repository, lease-heartbeating completion worker, private video/caption ingestion lifecycle and crash-safe reuse of already-ingested outputs.
 - Per-language provider costs are recorded first; the shared reservation is settled exactly once only after every target-language output is privately ingested. The aggregate actual cost must remain within the single approved workflow reservation.
 - A new `video.translate` workflow node is typed, quote-described and routed only through the injected governed HeyGen adapter.
-- Quote usage is measured as source-video seconds multiplied by target-language count and resolved against an exact `heygen:video-translation` rate card.
+- Quote usage is measured as source-video seconds multiplied by target-language count and resolved against an exact `heygen:video-translation` rate card. Duration can be connected from a media-probe node and is revalidated against the resolved private asset before submission.
 - Neon staging runtime composition rejects partial translation adapters and keeps the node unavailable until a lease-fenced completion lifecycle is injected.
 
 ## Provider contract
