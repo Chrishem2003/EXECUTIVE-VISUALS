@@ -208,6 +208,25 @@ export function createNeonStagingProviderAdapters({
       env, fetchImpl, ingestOutputs
     }));
   }
+  if (veoRequested) {
+    const model = env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001";
+    const cost = operationResolver("google-veo", model, ["input.durationSeconds", "usage.durationSeconds"]);
+    adapters.push(createGoogleVeoCloudVideoAdapter({
+      projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+      model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
+      getAccessToken: googleAccessTokenResolver, resolveGcsOutputUrl: gcsOutputUrlResolver,
+      resolveActualCost: cost, ingestOutputs, fetchImpl, outputHosts: veoOutputHosts, timeoutMs
+    }));
+  }
+  if (heygenRequested) {
+    const model = env.HEYGEN_VIDEO_MODEL || "avatar-iv";
+    const cost = operationResolver("heygen", model, ["input.durationSeconds", "usage.durationSeconds"]);
+    adapters.push(createHeyGenAvatarVideoAdapter({
+      apiKey: env.HEYGEN_API_KEY, model, enabled: true, allowRemote: true,
+      fetchImpl, ingestOutputs, resolveActualCost: cost, authorizeAvatar,
+      outputHosts: heygenOutputHosts, timeoutMs
+    }));
+  }
   if (runwayRouterRequested) {
     const sourceResolver = createRunwaySourceAssetResolver({
       assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
@@ -247,12 +266,18 @@ export function createNeonStagingProviderAdapters({
       model: adapters.length === 1 ? adapters[0].model : null,
       providers: Object.freeze(adapters.map(adapter => Object.freeze({
         provider: adapter.provider, model: adapter.model,
-        billing: adapter.provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost"
+        billing: adapter.provider === "fal" ? "fal-task-usage" :
+          adapter.provider === "runway" ? "runway-model-router-task-cost" :
+          adapter.provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
+          adapter.provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" : "provider-specific-task-cost"
       }))),
       storage: "neon-private",
       metadata: "supabase",
       billing: adapters.length === 1
-        ? (adapters[0].provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost")
+        ? (adapters[0].provider === "fal" ? "fal-task-usage" :
+          adapters[0].provider === "runway" ? "runway-model-router-task-cost" :
+          adapters[0].provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
+          adapters[0].provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" : "provider-specific-task-cost")
         : "provider-specific-task-cost"
     })
   });
