@@ -3,7 +3,7 @@ import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
  addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
- type VectorDocument,type VectorShapeType
+ type VectorDocument,type VectorShape,type VectorShapeType
 } from "../core/vector-document.mjs";
 
 const DRAFT_KEY="executive-visuals:vector-studio:draft:v1";
@@ -114,7 +114,7 @@ function handleChange(target:HTMLElement){
  if(target.matches("[data-vector-title]")){commit(validateVectorDocument({...vectorDoc,title:(target as HTMLInputElement).value}),"Design title updated.");return;}
  const field=target.getAttribute("data-vector-field"),shape=selected();if(!field||!shape)return;
  const input=target as HTMLInputElement,raw=input.type==="number"?Number(input.value):input.value;
- try{commit(updateVectorShape(vectorDoc,shape.id,{[field]:raw}),"Layer updated.");}catch(error){notice=error instanceof Error?error.message:"Layer update failed.";render();}
+ try{commit(updateVectorShape(vectorDoc,shape.id,{[field]:raw} as Partial<VectorShape>),"Layer updated.");}catch(error){notice=error instanceof Error?error.message:"Layer update failed.";render();}
 }
 function handlePointerDown(event:PointerEvent){
  const target=event.target as Element|null,shapeElement=target?.closest<SVGElement>("#vector-artboard [id]");
