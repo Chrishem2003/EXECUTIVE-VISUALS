@@ -150,3 +150,36 @@ test("supports USD-only provider ceilings and carries immutable rate-card policy
  assert.deepEqual(costArgs.preflightQuote.commercialPolicySnapshot,policy);
  assert.equal(checkpoint.submissionState,"completed");
 });
+
+
+test("executes HeyGen through the governed video registry and replays its immutable rate card",async()=>{
+ const heyNode={...node,id:"heygen-main",config:{provider:"heygen",model:"avatar-iv",script:"A short product introduction",imageAssetId:assetId,voiceId:"voice-123",durationSeconds:12,resolution:"1080p",aspectRatio:"16:9"}};
+ const heyRequest=createVideoWorkflowCloudRequest({node:heyNode,values:{},projectId,requestId});
+ const heyHash=digest({provider:"heygen",model:"avatar-iv",nodeId:heyNode.id,request:heyRequest.input});
+ const heyFinancial={...financialContext,providerReservations:[{
+  nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",requestHash:heyHash,approvalId,reservedAmount:"0.050000"
+ }],providerBudgetReservations:[{
+  nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",state:"reserved",approvalId,reservedAmount:"0.050000"
+ }],quoteSnapshot:{providerLines:[{
+  nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",requestHash:heyHash,approvalId,reservedAmount:"0.050000"
+ }]}};
+ const rateCardSnapshot={version:"heygen-card-v1",provider:"heygen",model:"avatar-iv",currency:"USD"};
+ const preflightQuote={billable:false,estimatedUsd:0.02,priceCeilingCredits:null,priceCeilingUsd:0.05,maximumProviderCostUsd:0.05,
+  currency:"USD",model:"avatar-iv",provider:"heygen",pricingVersion:"heygen-card-v1",rateCardSnapshot};
+ let costArgs;const checkpoints=[];
+ const adapter={provider:"heygen",model:"avatar-iv",
+  async prepareInput(input){return input;},async preflight(){return preflightQuote;},
+  async submit(){return{taskId:"heygen-task-1",status:"queued"};},
+  async getStatus(taskId){return{taskId,status:"succeeded",outputUrls:["https://cdn.heygen.com/video.mp4"],usage:{durationSeconds:12}};},
+  async resolveActualCost(args){costArgs=args;return{amount:0.03,currency:"USD",evidenceReference:"heygen:task-1:heygen-card-v1"};},
+  async ingestOutputs(){return{assetIds:[assetId],usage:{durationSeconds:12}};}
+ };
+ const worker=createNeonWorkflowVideoNodeAdapter({adapters:[adapter],authorizeJob:async()=>true});
+ const output=await worker.execute({node:heyNode,values:{},job,run,financialContext:heyFinancial,
+  idempotencyKey:"workflow:"+runId+":"+heyNode.id,persistCheckpoint:async value=>{checkpoints.push(value);},assertLease:async()=>true});
+ assert.equal(output.provider,"heygen");
+ assert.equal(output.actualAmount,0.03);
+ assert.equal(checkpoints[0].preflightQuote.rateCardSnapshot.version,"heygen-card-v1");
+ assert.equal(checkpoints[1].preflightQuote.rateCardSnapshot.version,"heygen-card-v1");
+ assert.equal(costArgs.preflightQuote.rateCardSnapshot.version,"heygen-card-v1");
+});
