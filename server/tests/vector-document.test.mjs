@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {webcrypto} from "node:crypto";
+import {
+ addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,moveVectorShape,
+ removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
+} from "../../src/core/vector-document.mjs";
+
+const assetId="123e4567-e89b-42d3-a456-426614174000",projectId="223e4567-e89b-42d3-a456-426614174000";
+const doc=()=>createVectorDocument({title:"Launch artwork",width:1080,height:1080});
+
+test("vector document model supports validated layers, exact edits, ordering and deletion",()=>{
+ let value=doc();
+ const rect=createVectorShape("rect","rect-1");
+ const text=createVectorShape("text","text-1",{text:"Launch"});
+ value=addVectorShape(value,rect);value=addVectorShape(value,text);
+ assert.equal(value.shapes.length,2);
+ value=updateVectorShape(value,"rect-1",{x:240,fill:"#123abc"});
+ assert.equal(value.shapes[0].x,240);assert.equal(value.shapes[0].fill,"#123abc");
+ value=moveVectorShape(value,"rect-1","front");assert.equal(value.shapes.at(-1).id,"rect-1");
+ value=removeVectorShape(value,"text-1");assert.deepEqual(value.shapes.map(x=>x.id),["rect-1"]);
+});
+
+test("vector schema rejects unsafe shapes, duplicate IDs, unsupported properties and out-of-range geometry",()=>{
+ assert.throws(()=>validateVectorDocument({...doc(),shapes:[createVectorShape("rect","dup"),createVectorShape("ellipse","dup")]}),{code:"VECTOR_DOCUMENT_INVALID"});
+ assert.throws(()=>createVectorShape("rect","bad",{fill:"url(https://evil.invalid)"}),{code:"VECTOR_DOCUMENT_INVALID"});
+ assert.throws(()=>createVectorShape("rect","bad",{x:9000}),{code:"VECTOR_DOCUMENT_INVALID"});
+ assert.throws(()=>updateVectorShape(doc(),"missing",{onload:"alert(1)"}),{code:"VECTOR_DOCUMENT_INVALID"});
+ assert.throws(()=>validateVectorDocument({...doc(),shapes:Array.from({length:101},(_,i)=>createVectorShape("rect","r"+i))}),{code:"VECTOR_DOCUMENT_INVALID"});
+});
+
+test("SVG export escapes text and emits only the supported vector primitives",()=>{
+ const value=addVectorShape(doc(),createVectorShape("text","headline",{text:'<script>alert("x")</script>',fill:"#111111"}));
+ const svg=serializeVectorSvg(value);
+ assert.match(svg,/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+ assert.match(svg,/&lt;script&gt;/);
+ assert.doesNotMatch(svg,/<script|onload=|javascript:/i);
+ assert.match(svg,/<text id="headline"/);
+});
+
+test("private vector document upload reserves, uploads and completes an immutable project asset",async()=>{
+ const value=addVectorShape(doc(),createVectorShape("rect","rect-1"));
+ const calls=[],uploads=[];
+ const apiRequest=async(path,options={})=>{
+  calls.push({path,options});
+  if(path==="/api/workflow-assets/uploads")return {assetId,uploadUrl:"https://storage.neon.example/signed-upload",headers:{"content-type":"application/json","if-none-match":"*"}};
+  if(path.endsWith("/complete"))return {asset:{id:assetId,projectId,mediaType:"application/json",size:uploads[0].byteLength}};
+  throw new Error("unexpected API route");
+ };
+ const fetchImpl=async(url,options)=>{uploads.push(new Uint8Array(options.body));return new Response(null,{status:200});};
+ const asset=await uploadVectorDocumentAsset({document:value,projectId,apiRequest,fetchImpl,cryptoImpl:webcrypto});
+ assert.equal(asset.id,assetId);assert.equal(asset.projectId,projectId);
+ assert.equal(calls.length,2);assert.equal(calls[0].options.method,"POST");assert.equal(calls[1].options.method,"POST");
+ assert.equal(uploads.length,1);
+ const saved=JSON.parse(new TextDecoder().decode(uploads[0]));
+ assert.equal(saved.shapes[0].id,"rect-1");
+ assert.equal(calls[1].options.body.includes('"sha256"'),true);
+});
+
+test("private vector upload aborts its reservation when signed upload fails",async()=>{
+ const calls=[];
+ const apiRequest=async(path)=>{calls.push(path);if(path==="/api/workflow-assets/uploads")return {assetId,uploadUrl:"https://storage.neon.example/upload",headers:{}};return {aborted:true};};
+ await assert.rejects(()=>uploadVectorDocumentAsset({document:doc(),projectId,apiRequest,
+  fetchImpl:async()=>new Response(null,{status:403}),cryptoImpl:webcrypto}),{code:"VECTOR_SAVE_UPLOAD_FAILED"});
+ assert.ok(calls.some(path=>path.endsWith("/abort")));
+});
+
+test("private vector document download verifies project scope, byte size and schema",async()=>{
+ const value=addVectorShape(doc(),createVectorShape("text","headline",{text:"Saved"}));
+ const bytes=new TextEncoder().encode(JSON.stringify(value));
+ const apiRequest=async path=>({url:"https://storage.neon.example/signed-read",asset:{id:assetId,projectId,mediaType:"application/json",size:bytes.length}});
+ const loaded=await downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:async()=>new Response(bytes)});
+ assert.deepEqual(loaded,value);
+ await assert.rejects(()=>downloadVectorDocumentAsset({assetId,projectId:"323e4567-e89b-42d3-a456-426614174000",apiRequest,fetchImpl:async()=>new Response(bytes)}),{code:"VECTOR_LOAD_INVALID"});
+});
