@@ -22,6 +22,7 @@ import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-p
 import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
 import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
+import { createNeonWorkflowElevenLabsFinancialCallbacks } from "./neon-workflow-elevenlabs-financial-callbacks.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 import { createNeonWorkflowElevenLabsQuoteConfiguration } from "./neon-workflow-elevenlabs-quote-configuration.mjs";
 
@@ -113,6 +114,15 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = { ...workflowAudioAdapterOptions };
+      const financialCallbacks = createNeonWorkflowElevenLabsFinancialCallbacks();
+      if (!audioOptions.verifyEstimate) audioOptions.verifyEstimate = financialCallbacks.verifyEstimate;
+      if (!audioOptions.resolveActualCost) audioOptions.resolveActualCost = financialCallbacks.resolveActualCost;
+      if (!audioOptions.authorizeJob && typeof workflowAuthorizeProjectWrite === "function") {
+        audioOptions.authorizeJob = async ({ ownerId, projectId }) => {
+          const result = await workflowAuthorizeProjectWrite({ actorId: ownerId, projectId });
+          return result === true || result?.allowed === true;
+        };
+      }
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
       if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
