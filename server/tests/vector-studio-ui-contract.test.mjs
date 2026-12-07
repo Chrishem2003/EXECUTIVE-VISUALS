@@ -39,6 +39,7 @@ test("Vector Studio supports duplicate and keyboard layer editing with a bounded
 
 test("Vector Studio imports editable SVG files through the bounded safe parser",()=>{
  assert.match(core,/parseVectorSvg/);
+ assert.match(core,/name==="circle"/);
  assert.match(workspace,/accept="image\/svg\+xml,\.svg,application\/json,\.json"/);
  assert.match(workspace,/parseVectorSvg\(text\)/);
  assert.match(workspace,/file\.size>1024\*1024/);
