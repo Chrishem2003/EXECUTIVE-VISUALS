@@ -45,6 +45,12 @@ test("Vector Studio supports modifier-based multi-selection and group alignment"
  assert.match(workspace,/preserves their relative spacing/);
 });
 
+test("Vector Studio drags a multi-selection as one group",()=>{
+ assert.match(core,/moveVectorShapes/);
+ assert.match(workspace,/Selected layers repositioned/);
+ assert.match(workspace,/for\(const member of drag\.members\)/);
+});
+
 test("Vector Studio exposes a deterministic 8 px grid snap action",()=>{
  assert.match(core,/snapVectorShapeToGrid/);
  assert.ok(workspace.includes('data-vector-action="snap-grid-8"'));
