@@ -29,6 +29,16 @@ test("Veo validates exact model input and computes quote from approved duration"
  assert.equal(preflight.estimatedUsd,0.4);
  assert.equal(preflight.pricingVersion,"veo-card-v1");
  await assert.rejects(()=>instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{prompt:"x",durationSeconds:7}}),{code:"VIDEO_JOB_INPUT_INVALID"});
+ const safety=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A calm family-friendly scene",durationSeconds:8,resolution:"720p",aspectRatio:"16:9",personGeneration:"disallow",seed:4294967295
+ }});
+ assert.equal(safety.providerInput.personGeneration,"disallow");
+ await assert.rejects(()=>instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"x",durationSeconds:8,personGeneration:"allow_all"
+ }}),{code:"VIDEO_JOB_INPUT_INVALID"});
+ await assert.rejects(()=>instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"x",durationSeconds:8,seed:4294967296
+ }}),{code:"VIDEO_JOB_INPUT_INVALID"});
 });
 
 test("Veo submits the requested sample count and aggregates actual billable output seconds",async()=>{
@@ -60,6 +70,7 @@ test("Veo submits a long-running Vertex operation and privately ingests signed G
  assert.equal(submitted.status,"queued");
  assert.match(calls[0].url,/predictLongRunning$/);
  assert.equal(JSON.parse(calls[0].options.body).parameters.storageUri,"gs://ev-private-bucket/veo/staging/");
+ assert.equal(JSON.parse(calls[0].options.body).parameters.personGeneration,"allow_adult");
  const task=await instance.getStatus(submitted.taskId);
  assert.equal(task.status,"succeeded");
  assert.match(calls[1].url,/models\\/veo-3\\.1-generate-001:fetchPredictOperation$/);
@@ -72,6 +83,15 @@ test("Veo submits a long-running Vertex operation and privately ingests signed G
  const cost=await instance.resolveActualCost({task,providerTaskId:submitted.taskId,job:{estimated_cost:{amount:2}},preflightQuote:{maximumProviderCostUsd:1.5,rateCardSnapshot:{version:"veo-card-v1"}}});
  assert.equal(cost.amount,0.31);
  assert.equal(costCalls.at(-1).maxProviderCostUsd,1.5);
+});
+
+test("Veo forwards an explicit disallow person-generation safety setting",async()=>{
+ const {instance,calls}=adapter();
+ const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A product-only studio scene",durationSeconds:8,resolution:"720p",aspectRatio:"16:9",personGeneration:"disallow"
+ }});
+ await instance.submit(prepared);
+ assert.equal(JSON.parse(calls[0].options.body).parameters.personGeneration,"disallow");
 });
 
 test("Veo rejects operation resources outside the exact configured operations collection",async()=>{
