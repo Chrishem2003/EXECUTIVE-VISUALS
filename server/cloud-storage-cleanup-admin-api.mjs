@@ -12,8 +12,15 @@ function safeUrl(value){
  return parsed.origin;
 }
 function parseDate(value,label){
- if(typeof value!=="string"||value.length>40||!Number.isFinite(Date.parse(value))||!/^\d{4}-\d{2}-\d{2}T/.test(value))
-  throw new Error("Storage cleanup admin "+label+" must be an ISO timestamp.");
+ const match=typeof value==="string"&&value.length<=40
+  ?value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/)
+  :null;
+ if(!match)throw new Error("Storage cleanup admin "+label+" must be an ISO timestamp with an explicit timezone.");
+ const [,year,month,day,hour,minute,second="0"]=match;
+ const y=Number(year),m=Number(month),d=Number(day),h=Number(hour),min=Number(minute),sec=Number(second);
+ const daysInMonth=m>=1&&m<=12?new Date(Date.UTC(y,m,0)).getUTCDate():0;
+ if(d<1||d>daysInMonth||h>23||min>59||sec>59||!Number.isFinite(Date.parse(value)))
+  throw new Error("Storage cleanup admin "+label+" must be a valid calendar timestamp.");
  return new Date(value).toISOString();
 }
 function safeLimit(value){
