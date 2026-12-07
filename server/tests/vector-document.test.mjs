@@ -62,6 +62,18 @@ test("imports a safe editable SVG subset with geometry, style, text and backgrou
  assert.equal(imported.shapes[2].width,200);assert.equal(imported.shapes[2].height,40);
  assert.equal(imported.shapes[3].text,"Hello & welcome");assert.equal(imported.shapes[3].y,268);
 });
+test("serializes and reimports editable artwork without losing supported layer properties",()=>{
+ const original=validateVectorDocument({schemaVersion:1,title:"Round trip",width:640,height:480,background:"#ffffff",shapes:[
+  createVectorShape("rect","box",{x:10,y:20,width:100,height:80,fill:"#123456",stroke:"#abcdef",strokeWidth:3,opacity:.8}),
+  createVectorShape("ellipse","circle",{x:200,y:100,width:80,height:60,fill:"#fedcba"}),
+  createVectorShape("line","line",{x:20,y:200,width:120,height:30,stroke:"#20242d",strokeWidth:4}),
+  createVectorShape("text","label",{x:30,y:300,text:"Hello & welcome",fontSize:32,fontFamily:"Arial",fontWeight:"700",fill:"#20242d"})
+ ]});
+ const imported=parseVectorSvg(serializeVectorSvg(original));
+ assert.equal(imported.width,original.width);assert.equal(imported.height,original.height);assert.equal(imported.background,original.background);assert.equal(imported.title,original.title);
+ assert.deepEqual(imported.shapes,original.shapes);
+});
+
 test("rejects active SVG content, unsupported elements and oversized input",()=>{
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><script>alert(1)</script></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><path d="M0 0"/></svg>'),{code:"VECTOR_SVG_IMPORT"});
