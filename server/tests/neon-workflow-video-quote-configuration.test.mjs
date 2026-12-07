@@ -144,3 +144,35 @@ test("quotes Google Veo and HeyGen from exact provider/model rate cards and pres
  assert.equal(heygenQuote.estimatedAmount,"0.960000");
  assert.equal(heygenVQuote.estimatedAmount,"1.320000");
 });
+
+test("quotes HeyGen localization by source-video seconds multiplied by target-language count",async()=>{
+ const translationCard={...card,provider:"heygen",model:"video-translation",rateCardVersion:"heygen-translation-v1",
+  billingUnit:"video_second",pricingDimensions:{referenceVideoSecondMinor:5}};
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([translationCard])}});
+ const node={id:"translate-1",kind:"video.translate",config:{provider:"heygen",model:"video-translation",
+  sourceAssetId:"323e4567-e89b-42d3-a456-426614174000",sourceDurationSeconds:60,
+  targetLanguages:["es-ES","fr-FR"],mode:"precision"},inputs:[{id:"video",type:"video"}],outputs:[{id:"translations",type:"structured-data"}]};
+ const snapshot={nodes:[node],edges:[]};
+ const args={node,nodeId:node.id,runId:"423e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot};
+ const described=await config.describeNode(args);
+ assert.equal(described.provider,"heygen");
+ assert.equal(described.model,"video-translation");
+ assert.equal(described.usage.referenceVideoSeconds,120);
+ assert.equal(described.request.sourceDurationSeconds,60);
+ assert.deepEqual(described.request.targetLanguages,["es-ES","fr-FR"]);
+ const quote=await createNeonWorkflowProviderCostEstimator({describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
+  now:()=>new Date("2026-12-07T00:00:00.000Z")})(args);
+ assert.equal(quote.pricingEvidence.rateCardSnapshot.version,"heygen-translation-v1");
+ assert.equal(quote.pricingEvidence.lines[0].dimension,"referenceVideoSeconds");
+ assert.equal(quote.estimatedAmount,"6.000000");
+});
+
+test("refuses HeyGen translation quotes without source duration or exact target language list",async()=>{
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([card])}});
+ const node={id:"translate-1",kind:"video.translate",config:{sourceAssetId:"323e4567-e89b-42d3-a456-426614174000",
+  targetLanguages:["es-ES"]},inputs:[],outputs:[]};
+ await assert.rejects(()=>config.describeNode({node,nodeId:node.id,runId:"423e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot:{nodes:[node],edges:[]}}),
+  error=>error.code==="WORKFLOW_VIDEO_TRANSLATION_QUOTE_USAGE_INVALID");
+});
