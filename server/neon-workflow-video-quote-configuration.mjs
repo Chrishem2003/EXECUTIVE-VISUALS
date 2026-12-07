@@ -70,9 +70,12 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
   const card=cards.find(item=>String(item.provider||"").toLowerCase()===String(provider||"").toLowerCase()&&item.model===model);
   return card?JSON.parse(JSON.stringify(card)):null;
  };
- const describeNode=async({node,nodeId,runId,projectId}={})=>{
+ const describeNode=async({node,nodeId,runId,projectId,snapshot}={})=>{
   if(!object(node)||node.kind!=="video.generate")return null;
   if(String(node.config?.provider||"").toLowerCase()!=="runway"||String(node.config?.model||"")!=="model-router")return null;
+  if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
+   throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Runway workflow quote requires the immutable workflow graph.");
+  }
   if(typeof projectId!=="string"||!projectId.trim()||typeof runId!=="string"||!runId.trim()){
    throw fail("WORKFLOW_VIDEO_QUOTE_SCOPE_INVALID","Runway workflow quote requires immutable project and run identities.");
   }
