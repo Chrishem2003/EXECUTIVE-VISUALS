@@ -65,7 +65,7 @@ test("Veo submits the requested sample count and aggregates actual billable outp
 
 test("Veo resolves up to three owner/project-scoped private PNG and JPEG references into provider payload",async()=>{
  const resolverCalls=[];
- const {instance,calls}=adapter({
+ const {instance,calls,costCalls}=adapter({
   resolveReferenceImageDataUrl:async args=>{
    resolverCalls.push(args);
    return args.assetId==="ref-jpeg"?"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
@@ -76,6 +76,9 @@ test("Veo resolves up to three owner/project-scoped private PNG and JPEG referen
   prompt:"A cinematic product launch",durationSeconds:8,referenceImageAssetIds:["ref-png","ref-jpeg"]
  }},{job});
  assert.equal(prepared.referenceImages.length,2);
+ await instance.preflight(prepared,{job:{estimated_cost:{amount:2}}});
+ assert.equal(costCalls[0].input.referenceImages,undefined);
+ assert.deepEqual(costCalls[0].input.providerInput.referenceImageAssetIds,["ref-png","ref-jpeg"]);
  assert.deepEqual(resolverCalls.map(x=>({assetId:x.assetId,ownerId:x.ownerId,projectId:x.projectId})),[
   {assetId:"ref-png",ownerId:"owner-1",projectId:"project-1"},
   {assetId:"ref-jpeg",ownerId:"owner-1",projectId:"project-1"}
