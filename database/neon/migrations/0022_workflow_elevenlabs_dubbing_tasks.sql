@@ -82,7 +82,8 @@ AS $function$
 DECLARE v_id uuid; v_inserted integer;
 BEGIN
  IF p_run_id IS NULL OR p_job_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL OR p_source_asset_id IS NULL
-  OR p_reservation_id IS NULL OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
+  OR p_reservation_id IS NULL OR p_provider_project_id IS NULL OR p_provider_language_id IS NULL
+  OR p_target_language IS NULL OR p_request_hash IS NULL OR p_operation IS NULL OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
   OR p_provider_project_id !~ '^proj_[A-Za-z0-9_-]{8,120}$'
   OR p_provider_language_id !~ '^lang_[A-Za-z0-9_-]{8,120}$'
   OR p_target_language !~ '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$'
@@ -154,7 +155,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_task executive_visuals.workflow_dubbing_tasks%ROWTYPE;
 BEGIN
- IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+ IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_LEASE_ARGUMENTS_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT * INTO v_task FROM executive_visuals.workflow_dubbing_tasks
@@ -202,7 +203,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
 BEGIN
- IF p_checkpoint NOT IN ('audio_ingested','outputs_ingested') OR p_asset_id IS NULL THEN
+ IF p_checkpoint IS NULL OR p_checkpoint NOT IN ('audio_ingested','outputs_ingested') OR p_asset_id IS NULL THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_CHECKPOINT_ARGUMENTS_INVALID' USING ERRCODE='22023';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM executive_visuals.workflow_assets a WHERE a.id=p_asset_id AND a.owner_id=p_owner_id
@@ -237,7 +238,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
 BEGIN
- IF p_state NOT IN ('processing','completed','reconciliation_required') THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_STATE_INVALID' USING ERRCODE='22023'; END IF;
+ IF p_state IS NULL OR p_state NOT IN ('processing','completed','reconciliation_required') THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_STATE_INVALID' USING ERRCODE='22023'; END IF;
  UPDATE executive_visuals.workflow_dubbing_tasks SET state=p_state,
   completion_checkpoint=CASE WHEN p_state='completed' THEN 'settled' ELSE completion_checkpoint END,
   provider_revision=coalesce(p_provider_revision,provider_revision),output_revision=coalesce(p_output_revision,output_revision),
@@ -256,3 +257,145 @@ BEGIN
 END;
 $function$;
 
+
+CREATE OR REPLACE FUNCTION executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1(
+ p_event_hash text,p_event_type text,p_provider_project_id text,p_provider_language_id text,
+ p_event_timestamp bigint,p_event_data jsonb
+) RETURNS TABLE(accepted boolean,replayed boolean,event_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_inserted integer; v_total integer; v_event_id uuid;
+BEGIN
+ IF p_event_hash IS NULL OR p_event_hash !~ '^[a-f0-9]{64}$'
+  OR p_event_type IS NULL OR p_event_type NOT IN ('dubbing_project_ready','dubbing_project_failed','dubbing_language_completed','dubbing_language_failed')
+  OR p_provider_project_id IS NULL OR p_provider_project_id !~ '^proj_[A-Za-z0-9_-]{8,120}$'
+  OR p_event_timestamp IS NULL OR p_event_timestamp<=0
+  OR p_event_data IS NULL OR jsonb_typeof(p_event_data)<>'object' OR octet_length(p_event_data::text)>8192
+  OR (p_event_type LIKE 'dubbing_language_%' AND (p_provider_language_id IS NULL OR p_provider_language_id !~ '^lang_[A-Za-z0-9_-]{8,120}$')) THEN
+  RAISE EXCEPTION 'WORKFLOW_DUBBING_WEBHOOK_INPUT_INVALID' USING ERRCODE='22023';
+ END IF;
+ WITH targets AS (
+  SELECT t.* FROM executive_visuals.workflow_dubbing_tasks t
+  WHERE t.provider='elevenlabs' AND t.provider_project_id=p_provider_project_id
+   AND (p_provider_language_id IS NULL OR t.provider_language_id=p_provider_language_id)
+ ), inserted AS (
+  INSERT INTO executive_visuals.workflow_dubbing_webhook_inbox(
+   provider,event_hash,event_type,provider_project_id,provider_language_id,owner_id,project_id,event_timestamp,event_data
+  )
+  SELECT 'elevenlabs',p_event_hash,p_event_type,p_provider_project_id,t.provider_language_id,
+   t.owner_id,t.project_id,p_event_timestamp,p_event_data
+  FROM targets t
+  ON CONFLICT(provider,event_hash,provider_language_id) DO NOTHING
+  RETURNING id
+ )
+ SELECT count(*)::integer,min(id) INTO v_inserted,v_event_id FROM inserted;
+ SELECT count(*)::integer,min(id) INTO v_total,v_event_id
+ FROM executive_visuals.workflow_dubbing_webhook_inbox
+ WHERE provider='elevenlabs' AND event_hash=p_event_hash AND provider_project_id=p_provider_project_id;
+ IF v_total=0 THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_WEBHOOK_TARGET_NOT_FOUND' USING ERRCODE='P0002'; END IF;
+ RETURN QUERY SELECT true,(v_inserted=0),v_event_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION executive_visuals.claim_workflow_elevenlabs_dubbing_webhook_v1(
+ p_worker text,p_lease_seconds integer DEFAULT 90
+) RETURNS TABLE(id uuid,claim_token uuid,owner_id uuid,project_id uuid,event_type text,
+ provider_project_id text,provider_language_id text,attempt_count integer)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_event executive_visuals.workflow_dubbing_webhook_inbox%ROWTYPE;
+BEGIN
+ IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128
+  OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+  RAISE EXCEPTION 'WORKFLOW_DUBBING_WEBHOOK_CLAIM_INVALID' USING ERRCODE='22023';
+ END IF;
+ SELECT * INTO v_event FROM executive_visuals.workflow_dubbing_webhook_inbox
+ WHERE (state='queued' AND available_at<=clock_timestamp())
+  OR (state='processing' AND lease_expires_at<=clock_timestamp())
+ ORDER BY received_at,id LIMIT 1 FOR UPDATE SKIP LOCKED;
+ IF NOT FOUND THEN RETURN; END IF;
+ UPDATE executive_visuals.workflow_dubbing_webhook_inbox SET state='processing',attempt_count=attempt_count+1,
+  claim_worker=p_worker,claim_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+  updated_at=clock_timestamp()
+ WHERE workflow_dubbing_webhook_inbox.id=v_event.id
+ RETURNING workflow_dubbing_webhook_inbox.id,workflow_dubbing_webhook_inbox.claim_token,
+  workflow_dubbing_webhook_inbox.owner_id,workflow_dubbing_webhook_inbox.project_id,
+  workflow_dubbing_webhook_inbox.event_type,workflow_dubbing_webhook_inbox.provider_project_id,
+  workflow_dubbing_webhook_inbox.provider_language_id,workflow_dubbing_webhook_inbox.attempt_count
+ INTO id,claim_token,owner_id,project_id,event_type,provider_project_id,provider_language_id,attempt_count;
+ RETURN NEXT;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION executive_visuals.renew_workflow_elevenlabs_dubbing_webhook_v1(
+ p_event_id uuid,p_worker text,p_claim_token uuid,p_lease_seconds integer DEFAULT 90
+) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_count integer;
+BEGIN
+ IF p_event_id IS NULL OR p_claim_token IS NULL OR p_worker IS NULL
+  OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+  RAISE EXCEPTION 'WORKFLOW_DUBBING_WEBHOOK_RENEW_INVALID' USING ERRCODE='22023';
+ END IF;
+ UPDATE executive_visuals.workflow_dubbing_webhook_inbox SET
+  lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
+ WHERE id=p_event_id AND state='processing' AND claim_worker=p_worker AND claim_token=p_claim_token
+  AND lease_expires_at>clock_timestamp();
+ GET DIAGNOSTICS v_count=ROW_COUNT;
+ RETURN v_count=1;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION executive_visuals.finish_workflow_elevenlabs_dubbing_webhook_v1(
+ p_event_id uuid,p_worker text,p_claim_token uuid,p_state text,p_error_code text DEFAULT NULL,p_retry_seconds integer DEFAULT 0
+) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_count integer;
+BEGIN
+ IF p_event_id IS NULL OR p_claim_token IS NULL OR p_worker IS NULL
+  OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128
+  OR p_state IS NULL OR p_state NOT IN ('queued','processed','reconciliation_required')
+  OR p_retry_seconds IS NULL OR p_retry_seconds NOT BETWEEN 0 AND 86400 THEN
+  RAISE EXCEPTION 'WORKFLOW_DUBBING_WEBHOOK_FINISH_INVALID' USING ERRCODE='22023';
+ END IF;
+ UPDATE executive_visuals.workflow_dubbing_webhook_inbox SET state=p_state,
+  available_at=CASE WHEN p_state='queued' THEN clock_timestamp()+make_interval(secs=>p_retry_seconds) ELSE available_at END,
+  last_error_code=CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code,100) END,
+  claim_worker=NULL,claim_token=NULL,lease_expires_at=NULL,updated_at=clock_timestamp()
+ WHERE id=p_event_id AND state='processing' AND claim_worker=p_worker AND claim_token=p_claim_token
+  AND lease_expires_at>clock_timestamp();
+ GET DIAGNOSTICS v_count=ROW_COUNT;
+ RETURN v_count=1;
+END;
+$function$;
+
+REVOKE ALL ON executive_visuals.workflow_dubbing_tasks,executive_visuals.workflow_dubbing_webhook_inbox FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_dubbing_output_v1(text,text,uuid,uuid,text,uuid,uuid,uuid,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,text,text,integer,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1(text,text,text,text,bigint,jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_elevenlabs_dubbing_webhook_v1(text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,text,text,integer) FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.checkpoint_workflow_dubbing_output_v1(text,text,uuid,uuid,text,uuid,uuid,uuid,text) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,text,text,integer,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1(text,text,text,text,bigint,jsonb) TO executive_visuals_api_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_elevenlabs_dubbing_webhook_v1(text,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,text,text,integer) TO executive_visuals_worker_login;
+
+COMMIT;
