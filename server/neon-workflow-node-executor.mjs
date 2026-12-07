@@ -7,6 +7,7 @@ const MAX_OUTPUT_BYTES=256*1024;
 const nodeCapabilityRequirements=Object.freeze({
   text:"always",prompt:"always",merge:"always",batch:"always",
   upload:"privateAssets",reference:"privateAssets","knowledge.search":"workspace",
+  "video.generate":"video",
   "voice.generate":"audio","audio.speech.generate":"audio",
   "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio",
   approval:"control"
@@ -14,7 +15,6 @@ const nodeCapabilityRequirements=Object.freeze({
 const unsupportedNodeReasons=Object.freeze({
   "llm.prompt":"WORKFLOW_LLM_ADAPTER_NOT_REGISTERED",
   "image.generate":"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",
-  "video.generate":"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
   "voice.transcribe":"WORKFLOW_TRANSCRIPTION_ADAPTER_NOT_REGISTERED",
   "voice.translate":"WORKFLOW_TRANSLATION_ADAPTER_NOT_REGISTERED",
   "voice.caption":"WORKFLOW_CAPTION_ADAPTER_NOT_REGISTERED",
@@ -36,18 +36,20 @@ const unsupportedNodeReasons=Object.freeze({
  * than the visual canvas palette: unsupported nodes must never be queued.
  */
 export function getNeonWorkflowNodeCapabilities({
-  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false
+  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,videoExecutionReady=false
 }={}){
   const nodes={};
   for(const [kind,requirement] of Object.entries(nodeCapabilityRequirements)){
     const ready=requirement==="always"||requirement==="control"||
       requirement==="privateAssets"&&assetRegistryReady===true&&privateStorageReady===true||
       requirement==="workspace"&&workspaceContextReady===true||
-      requirement==="audio"&&audioExecutionReady===true;
+      requirement==="audio"&&audioExecutionReady===true||
+      requirement==="video"&&videoExecutionReady===true;
     const reasonCode=ready?null:requirement==="privateAssets"
       ?(!assetRegistryReady?"NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY":"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY")
       :requirement==="workspace"?"SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"
-      :requirement==="audio"?"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED":null;
+      :requirement==="audio"?"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
+      :requirement==="video"?"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED":null;
     nodes[kind]=Object.freeze({ready,requirement,reasonCode});
   }
   for(const [kind,reasonCode] of Object.entries(unsupportedNodeReasons)){
@@ -116,8 +118,9 @@ function requiredEstimate(value){
  * customer-credit/provider-budget reservations, consent, private ingestion and
  * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,workspaceContext=null}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,videoAdapter=null,workspaceContext=null}={}){
   if(workspaceContext!==null&&typeof workspaceContext!=="function")throw new TypeError("Supabase workspace context must be a function.");
+  if(videoAdapter!==null&&(videoAdapter.supported!==true||typeof videoAdapter.execute!=="function"))throw new TypeError("Neon workflow video execution requires a verified provider adapter.");
   if(audioAdapter!==null&&(audioAdapter.provider!=="elevenlabs"||
     typeof audioAdapter.generateSpeech!=="function"||
     typeof audioAdapter.generateSoundEffect!=="function"||
@@ -168,6 +171,18 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
+    }else if(node.kind==="video.generate"){
+      if(!videoAdapter)throw blocked("Governed Runway video execution is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_ADAPTER_NOT_READY");
+      workflowScope(job,run);
+      const result=await videoAdapter.execute({node,values,job,run,financialContext,
+        idempotencyKey,checkpointOutput,persistCheckpoint,signal,assertLease});
+      if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
+        typeof result.providerTaskId!=="string"||typeof result.evidenceReference!=="string"||
+        !Number.isFinite(result.actualAmount)||result.currency!=="USD"){
+        throw blocked("Video provider output was not privately ingested and financially reconciled.","WORKFLOW_VIDEO_RESULT_UNVERIFIED");
+      }
+      output=outputFor(node,result.assetIds[0]);
+      Object.assign(output,{...result,asset:result.assetIds[0],assetId:result.assetIds[0],video:result.assetIds[0],assets:result.assetIds});
     }else if(node.kind==="knowledge.search"){
       if(typeof workspaceContext!=="function")throw blocked("Supabase project workspace context is not configured in this worker.","WORKFLOW_WORKSPACE_CONTEXT_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
