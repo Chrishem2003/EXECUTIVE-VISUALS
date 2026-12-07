@@ -49,6 +49,8 @@ test("duplicates a selected group with new identities and preserves relative geo
  assert.equal(reversed.shapes[3].id,"a-reverse");assert.equal(reversed.shapes[3].fill,"#123456");
  assert.throws(()=>duplicateVectorShapes(original,["a","missing"],["a2","b2"]),{code:"VECTOR_LAYER_NOT_FOUND"});
  assert.throws(()=>duplicateVectorShapes(original,["a","b"],["same","same"]),{code:"VECTOR_LAYER_DUPLICATE"});
+ assert.throws(()=>duplicateVectorShapes(original,["a","b"],["a","new-b"]),{code:"VECTOR_LAYER_DUPLICATE"});
+ assert.throws(()=>duplicateVectorShapes(original,["a","b"],["only-one"]),{code:"VECTOR_LAYER_DUPLICATE"});
 });
 
 test("aligns a selected layer to each artboard edge and center without mutating the source",()=>{
