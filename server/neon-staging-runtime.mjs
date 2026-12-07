@@ -410,6 +410,8 @@ export async function createNeonStagingRuntime({
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
+        dubbing: workflowDubbingStatus || { configured: false, ready: false },
+        dubbingWebhookWorker: Object.freeze({ configured: Boolean(workflowDubbingWebhookWorker), ...(workflowDubbingWebhookProcess?.status() || { running: false, cycles: 0, claimed: 0, finished: 0, recovered: 0, failures: 0, stopRequested: false, lastCycleAt: null, lastRecoveryAt: null, lastErrorCode: null }) }),
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
