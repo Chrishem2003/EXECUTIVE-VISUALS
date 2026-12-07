@@ -54,7 +54,7 @@ test("Veo submits the requested sample count and aggregates actual billable outp
 });
 
 test("Veo submits a long-running Vertex operation and privately ingests signed GCS output",async()=>{
- const {instance,calls}=adapter();
+ const {instance,calls,costCalls}=adapter();
  const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",requestHash:"b".repeat(64),providerInput:{prompt:"A cinematic mountain sunrise",durationSeconds:8,resolution:"720p",aspectRatio:"16:9"}});
  const submitted=await instance.submit(prepared);
  assert.equal(submitted.status,"queued");
