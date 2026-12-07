@@ -43,10 +43,12 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
     to_regprocedure('executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)') is not null as submitting_ready,
     to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') is not null as submission_ready,
     to_regprocedure('executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)') is not null as complete_ready,
-    to_regprocedure('executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)') is not null as get_ready`);
+    to_regprocedure('executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)') is not null as get_ready,
+    to_regprocedure('executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)') is not null as reconciliation_ready`);
    const row=result.rows?.[0]||{};
    const checks={table:row.table_ready===true,begin:row.begin_ready===true,markSubmitting:row.submitting_ready===true,
-    recordSubmission:row.submission_ready===true,complete:row.complete_ready===true,get:row.get_ready===true};
+    recordSubmission:row.submission_ready===true,complete:row.complete_ready===true,get:row.get_ready===true,
+    reconciliation:row.reconciliation_ready===true};
    return Object.freeze({ready:Object.values(checks).every(Boolean),checks:Object.freeze(checks)});
   },
   async beginOperation(input={}){
@@ -89,6 +91,14 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
    const response=await query("select executive_visuals.complete_workflow_provider_operation_v1($1::uuid,$2::uuid,$3::uuid,$4::jsonb) as completed",
     [operationId,ownerId,projectId,JSON.stringify(safeResult)]);
    return Object.freeze({settled:response.rows?.[0]?.completed===true});
+  },
+  async markReconciliationRequired({operationId,ownerId,projectId,errorCode="PROVIDER_OPERATION_AMBIGUOUS"}={}){
+   id(operationId,"Provider operation ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
+   if(typeof errorCode!=="string"||!/^[A-Z0-9_]{1,100}$/.test(errorCode))
+    throw fail("Provider operation reconciliation error code is invalid.","WORKFLOW_PROVIDER_OPERATION_RECONCILIATION_INPUT_INVALID");
+   const response=await query("select executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1($1::uuid,$2::uuid,$3::uuid,$4) as recorded",
+    [operationId,ownerId,projectId,errorCode]);
+   return Object.freeze({recorded:response.rows?.[0]?.recorded===true});
   },
   async getOperation({runId,nodeId,ownerId,projectId,provider,operation}={}){
    id(runId,"Workflow run ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
