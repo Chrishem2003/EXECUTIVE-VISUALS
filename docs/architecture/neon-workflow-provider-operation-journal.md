@@ -33,3 +33,7 @@ No raw table grants are issued. All SQL RPCs are SECURITY DEFINER functions with
 The Neon workflow execution integration workflow now runs on pull requests that touch the workflow runtime, migrations, SQL integration scripts, tests or package verification gate. The disposable PostgreSQL migration sequence includes migration 0025 (HeyGen translation tasks) and migration 0026 (provider-operation journal), then verifies the translation schema, provider-operation RPC set and API/worker privilege boundary.
 
 This is source-controlled implementation and disposable-CI verification only. It does not apply migration 0026 to hosted staging or production. Hosted migration application still requires explicit staging approval and successful backup/restore readiness.
+
+## Runtime readiness
+
+The Neon staging runtime exposes the provider-operation repository and reports its migration/RPC readiness separately. A registered ElevenLabs adapter is not advertised as executable until this journal is ready. The check does not mutate the database or apply migrations.
