@@ -19,3 +19,5 @@ All Replicate environment gates default to disabled. No provider request, creden
 Exact-head quality, PostgreSQL and provider workflow checks must pass before this batch is merged into the Batch 431 integration candidate.
 
 The consolidated Batch 431/433 candidate is reviewed against the canonical Batch 379 feature branch; exact-head CI and PostgreSQL acceptance are required before merge.
+
+Temporary CI validation is performed through the dedicated `ci/batch-433-validation` base branch; only the canonical Batch 431/433 PR is eligible for merging.
