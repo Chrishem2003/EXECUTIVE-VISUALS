@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {createNeonWorkflowVideoNodeAdapter} from "../neon-workflow-video-node-adapter.mjs";
+import {createVideoWorkflowCloudRequest} from "../video-workflow-cloud-contract.mjs";
+
+const ownerId="123e4567-e89b-42d3-a456-426614174000";
+const projectId="223e4567-e89b-42d3-a456-426614174000";
+const runId="323e4567-e89b-42d3-a456-426614174000";
+const jobId="423e4567-e89b-42d3-a456-426614174000";
+const approvalId="523e4567-e89b-42d3-a456-426614174000";
+const assetId="623e4567-e89b-42d3-a456-426614174000";
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
+const node={id:"video-main",kind:"video.generate",config:{provider:"runway",model:"model-router",prompt:"A cinematic aerial sunrise over a mountain lake",durationSeconds:5,aspectRatio:"16:9",resolution:"720p"},outputs:[{id:"video",type:"asset"}]};
+const run={id:runId,ownerId,projectId};
+const job={id:jobId,owner_id:ownerId,project_id:projectId,job_type:"workflow.execute"};
+const requestId="workflow-"+createHash("sha256").update(runId+":"+node.id).digest("hex").slice(0,48);
+const request=createVideoWorkflowCloudRequest({node,values:{},projectId,requestId});
+const requestHash=digest({provider:"runway",model:"model-router",nodeId:node.id,request:request.input});
+const financialContext={state:"reserved",runId,ownerId,projectId,providerReservations:[{
+ nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",requestHash,approvalId,reservedAmount:"0.050000"
+}],quoteSnapshot:{providerLines:[{
+ nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",requestHash,approvalId,reservedAmount:"0.050000"
+}]}};
+
+function adapterFixture({statuses=[{status:"queued"}],submitError=null,preflightUsd=0.02}={}){
+ const calls={authorize:[],prepare:0,preflight:0,submit:0,poll:0,cost:0,ingest:0};
+ const adapter={
+  provider:"runway",model:"model-router",minimumPollIntervalMs:5000,
+  async prepareInput(input){calls.prepare++;return input;},
+  async preflight(){calls.preflight++;return {billable:false,estimatedUsd:preflightUsd,currency:"USD",model:"model-router",provider:"runway",configId:"dry-run"};},
+  async submit(){calls.submit++;if(submitError)throw submitError;return {taskId:"runway-task-1",status:"queued",metadata:{routing:{model:"gen4.5"}}};},
+  async getStatus(taskId){calls.poll++;assert.equal(taskId,"runway-task-1");return {...statuses[Math.min(calls.poll-1,statuses.length-1)],taskId};},
+  async resolveActualCost(){calls.cost++;return {amount:0.03,currency:"USD",evidenceReference:"runway:usage:task-1"};},
+  async ingestOutputs(){calls.ingest++;return {assetIds:[assetId],usage:{outputSeconds:5}};}
+ };
+ const videoAdapter=createNeonWorkflowVideoNodeAdapter({adapters:[adapter],authorizeJob:async input=>{calls.authorize.push(input.operation);return true;}});
+ return {videoAdapter,calls};
+}
+
+test("persists the non-idempotent submission boundary and resumes by polling without a duplicate POST",async()=>{
+ const f=adapterFixture({statuses:[{status:"queued"},{status:"succeeded",outputUrls:["https://provider.invalid/output.mp4"]}]});
+ let checkpoint=null;
+ const persistCheckpoint=async output=>{checkpoint=output;};
+ const input={node,values:{},job,run,financialContext,idempotencyKey:"workflow:"+runId+":"+node.id,
+  checkpointOutput:null,persistCheckpoint,assertLease:async()=>true};
+ await assert.rejects(()=>f.videoAdapter.execute(input),error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds>=5);
+ assert.equal(checkpoint.submissionState,"submitted");
+ assert.equal(checkpoint.providerTaskId,"runway-task-1");
+ assert.equal(f.calls.submit,1);
+ const output=await f.videoAdapter.execute({...input,checkpointOutput:checkpoint});
+ assert.equal(output.submissionState,"completed");
+ assert.equal(output.providerTaskId,"runway-task-1");
+ assert.equal(output.actualAmount,0.03);
+ assert.equal(output.assetIds[0],assetId);
+ assert.equal(output.evidenceReference,"runway:usage:task-1");
+ assert.equal(f.calls.submit,1,"resuming a submitted node must never repeat provider POST");
+ assert.equal(f.calls.poll,2);
+ assert.equal(f.calls.cost,1);
+ assert.equal(f.calls.ingest,1);
+ assert.ok(f.calls.authorize.includes("submit"));
+ assert.ok(f.calls.authorize.includes("publish"));
+});
+
+test("holds an ambiguous submission in submitting state and refuses automatic replay",async()=>{
+ const f=adapterFixture({submitError:new Error("connection reset after request write")});
+ let checkpoint=null;
+ const input={node,values:{},job,run,financialContext,idempotencyKey:"workflow:"+runId+":"+node.id,
+  checkpointOutput:null,persistCheckpoint:async output=>{checkpoint=output;},assertLease:async()=>true};
+ await assert.rejects(()=>f.videoAdapter.execute(input),error=>error.code==="WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION"&&error.blocked===true);
+ assert.equal(checkpoint.submissionState,"submitting");
+ await assert.rejects(()=>f.videoAdapter.execute({...input,checkpointOutput:checkpoint}),
+  error=>error.code==="WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION"&&error.blocked===true);
+ assert.equal(f.calls.submit,1);
+});
+
+test("rejects an immutable quote mismatch before provider calls",async()=>{
+ const f=adapterFixture();
+ const mismatched={...financialContext,providerReservations:[{...financialContext.providerReservations[0],requestHash:"a".repeat(64)}]};
+ await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext:mismatched,
+  persistCheckpoint:async()=>{},assertLease:async()=>true}),
+  error=>error.code==="WORKFLOW_VIDEO_QUOTE_MISMATCH"||error.code==="WORKFLOW_VIDEO_QUOTE_REQUEST_MISMATCH");
+ assert.equal(f.calls.submit,0);
+ assert.equal(f.calls.preflight,0);
+});
+
+test("blocks a provider dry-run quote above the approved workflow reservation",async()=>{
+ const f=adapterFixture({preflightUsd:0.08});
+ await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext,
+  persistCheckpoint:async()=>{},assertLease:async()=>true}),
+  error=>error.code==="WORKFLOW_VIDEO_PREFLIGHT_REJECTED"&&error.blocked===true);
+ assert.equal(f.calls.submit,0);
+});
