@@ -187,7 +187,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    throw fail("Audio operation lacks a verified, source-linked USD quote and approved maximum.","ELEVENLABS_QUOTE_UNVERIFIED");
   const auth=await authorizeJob({ownerId,projectId,jobId:job.id,run,node,financialContext,provider:"elevenlabs",model:modelId,operation});
   if(auth!==true)throw fail("Owner/project authorization denied ElevenLabs operation.","ELEVENLABS_AUTHORIZATION_DENIED");
-  const begun=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:modelId,operation});
+  const begun=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,rateCardSnapshot:approved.rateCardSnapshot,provider:"elevenlabs",model:modelId,operation});
   if(!object(begun)||!["new","completed"].includes(begun.state))throw fail("A prior ElevenLabs submission is pending or ambiguous; automatic resubmission is blocked for billing reconciliation.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
   if(begun.state==="completed")return begun.result;
   if(signal?.aborted)throw fail("Audio generation was cancelled before provider submission.","ELEVENLABS_CANCELLED");
@@ -238,7 +238,7 @@ export function createNeonWorkflowElevenLabsAdapter({
      return Object.freeze({provider:"elevenlabs",status:"queued",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,replayed:true,financialState:existing.state});
     }
    }
-   const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
+   const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,rateCardSnapshot:approved.rateCardSnapshot,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(object(prior)&&prior.state==="completed"&&object(prior.result))return prior.result;
    if(!object(prior)||prior.state!=="new")throw fail("Dubbing request already exists or is ambiguous; duplicate project creation is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
    if(signal?.aborted)throw fail("Dubbing was cancelled before provider submission.","ELEVENLABS_CANCELLED");
