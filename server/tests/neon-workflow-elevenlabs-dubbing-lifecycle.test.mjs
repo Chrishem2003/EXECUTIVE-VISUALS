@@ -96,3 +96,15 @@ test("lease renewal is owner/project and claim-token fenced",async()=>{
  assert.equal(await lifecycle.renewDubbingCompletion({providerProjectId,providerLanguageId,ownerId,projectScopeId,workerId:"dubbing-worker-1",claimToken,leaseSeconds:90}),true);
  assert.equal(calls.renew[0].claimToken,claimToken);
 });
+
+test("stale dubbing output revision is never published or settled",async()=>{
+ const {lifecycle,calls}=harness({gateway:{
+  getDubbingProject:async()=>({projectId:providerProjectId,status:"ready"}),
+  getDubbingLanguage:async()=>({projectId:providerProjectId,languageId:providerLanguageId,status:"completed",targetLanguage:"es",outputs:{lossless_audio:"https://storage.googleapis.com/bucket/audio.wav?X-Goog-Signature=abc"},revision:3,outputRevision:2}),
+  downloadDubbingOutput:async()=>{throw new Error("stale output must not be downloaded");}
+ }});
+ const result=await lifecycle.completeDubbing(input);
+ assert.equal(result.status,"stale");
+ assert.equal(calls.audio.length,0);assert.equal(calls.settle.length,0);
+ assert.equal(calls.states[0].errorCode,"ELEVENLABS_DUBBING_OUTPUT_STALE");
+});
