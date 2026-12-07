@@ -10,6 +10,7 @@ const DIMENSION_RATES=Object.freeze({
  referenceVideoSeconds:"referenceVideoSecondMinor",
  inputVideoSeconds:"inputVideoSecondMinor",
  audioSeconds:"audioSecondMinor",
+ audioMinutes:"audioMinuteMinor",
  characterCount:"characterBlockMinor",
  requestCount:"requestUnitMinor"
 });
