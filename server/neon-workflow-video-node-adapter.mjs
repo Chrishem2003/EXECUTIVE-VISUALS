@@ -99,6 +99,8 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    if(receipt.submissionState==="completed"){
     if(receipt.provider!==provider||receipt.model!==model||typeof receipt.providerTaskId!=="string"||
       !Array.isArray(receipt.assetIds)||receipt.assetIds.length<1||receipt.assetIds.some(id=>!UUID.test(String(id)))||
+      !Array.isArray(receipt.usageTags)||receipt.usageTags.length>10||
+      receipt.usageTags.some(tag=>typeof tag!=="string"||tag.length>64||!/^[a-zA-Z0-9_.\-/:]{3,64}$/.test(tag))||
       !Number.isFinite(receipt.actualAmount)||receipt.actualAmount<0||receipt.actualAmount>reservedAmount+0.000001||
       receipt.currency!=="USD"||typeof receipt.evidenceReference!=="string"||!receipt.evidenceReference.trim()){
      throw fail("Completed workflow video checkpoint does not contain a valid provider receipt and private asset set.","WORKFLOW_VIDEO_RECEIPT_MISMATCH");
@@ -185,9 +187,10 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     throw fail("Runway output ingestion did not verify and publish every private output asset.","WORKFLOW_VIDEO_OUTPUT_INGESTION_FAILED");
    }
    const completed=Object.freeze({submissionState:"completed",requestHash:reservation.requestHash,provider,model,providerTaskId,
-    assetIds:Object.freeze([...ingested.assetIds]),actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",
-    evidenceType:"provider_task_receipt",evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,
-    usage:ingested.usage||null,routedModel:task.model||submissionMetadata.routing?.model||null});
+    assetIds:Object.freeze([...ingested.assetIds]),usageTags:Object.freeze(Array.isArray(submissionMetadata.usageTags)?[...submissionMetadata.usageTags]:[]),
+    actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
+    evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,usage:ingested.usage||null,
+    routedModel:task.model||submissionMetadata.routing?.model||null});
    await assertLease();
    await persistCheckpoint(completed);
    return completed;
