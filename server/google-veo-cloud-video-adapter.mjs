@@ -1,6 +1,17 @@
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const ID=/^[a-z0-9][a-z0-9._-]{0,100}$/i;
 const MODELS=new Set(["veo-3.1-generate-001","veo-3.1-fast-generate-001"]);
+const escapeRegex=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,"\\const MODELS=new Set(["veo-3.1-generate-001","veo-3.1-fast-generate-001"]);");
+function isOperationResourceName(value,projectId,location){
+ if(typeof value!=="string")return false;
+ const pattern=new RegExp("^projects/"+escapeRegex(projectId)+"/locations/"+escapeRegex(location)+"/operations/[A-Za-z0-9._~-]{1,200}$");
+ return pattern.test(value);
+}
+function isWithinOutputPrefix(uri,prefix){
+ if(typeof uri!=="string"||!uri.startsWith(prefix))return false;
+ const relative=uri.slice(prefix.length);
+ return Boolean(relative)&&!/[?#\\\\]/.test(relative)&&relative.split("/").every(segment=>segment&&segment!=="."&&segment!=="..");
+}
 function safeUrl(raw,hosts){let u;try{u=new URL(raw);}catch{throw fail("Google Veo output URL is invalid.","VIDEO_OUTPUT_URL_REJECTED");}if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!hosts.some(h=>u.hostname===h||u.hostname.endsWith("."+h)))throw fail("Google Veo output host is not allowlisted for private ingestion.","VIDEO_OUTPUT_URL_REJECTED");return u.toString();}
 function outputUris(value,out=[]){if(Array.isArray(value)){for(const x of value)outputUris(x,out);}else if(value&&typeof value==="object"){if(typeof value.gcsUri==="string")out.push(value.gcsUri);for(const [k,v] of Object.entries(value))if(k!=="gcsUri")outputUris(v,out);}return [...new Set(out)];}
 function outputDurationSeconds(value){
@@ -62,18 +73,18 @@ export function createGoogleVeoCloudVideoAdapter({
    const instances=[{prompt:p.prompt}];
    const operation=await request(root+":predictLongRunning",{method:"POST",body:{instances,parameters},signal});
    const name=operation.name;
-   if(typeof name!=="string"||!name.startsWith("projects/"+projectId+"/locations/"+location+"/"))throw fail("Google Veo returned an invalid operation resource name.","VIDEO_PROVIDER_TASK_INVALID");
+   if(!isOperationResourceName(name,projectId,location))throw fail("Google Veo returned an invalid operation resource name outside the configured operations collection.","VIDEO_PROVIDER_TASK_INVALID");
    return {taskId:name,status:"queued"};
   },
   async getStatus(taskId,{signal}={}){
-   assertEnabled();if(typeof taskId!=="string"||!taskId.startsWith("projects/"+projectId+"/locations/"+location+"/"))throw fail("Google Veo operation is outside the configured project and region.","VIDEO_PROVIDER_TASK_INVALID");
+   assertEnabled();if(!isOperationResourceName(taskId,projectId,location))throw fail("Google Veo operation is outside the configured project, region or operations collection.","VIDEO_PROVIDER_TASK_INVALID");
    const operation=await request("https://"+location+"-aiplatform.googleapis.com/v1/"+taskId,{signal});
    if(!operation.done)return {taskId,status:"running"};
    if(operation.error)return {taskId,status:"failed",failure:String(operation.error.message||"Google Veo operation failed.").slice(0,500),failureCode:"GOOGLE_VEO_GENERATION_FAILED"};
    const uris=outputUris(operation.response||operation);
    if(!uris.length||uris.length>4)throw fail("Google Veo completed without a bounded GCS output collection.","VIDEO_OUTPUT_COLLECTION_INVALID");
    const urls=[];
-   for(const uri of uris){if(!uri.startsWith("gs://"))throw fail("Google Veo output is not a GCS object URI.","VIDEO_OUTPUT_URL_REJECTED");const signed=await resolveGcsOutputUrl({uri,projectId,location,model});urls.push(safeUrl(signed,outputHosts));}
+   for(const uri of uris){if(!isWithinOutputPrefix(uri,outputStorageUri))throw fail("Google Veo output is outside the configured private GCS prefix.","VIDEO_OUTPUT_URL_REJECTED");const signed=await resolveGcsOutputUrl({uri,projectId,location,model});urls.push(safeUrl(signed,outputHosts));}
    const clipDurationSeconds=outputDurationSeconds(operation.response||operation);
    const durationSeconds=clipDurationSeconds?clipDurationSeconds*urls.length:null;
    return {status:"succeeded",taskId,outputUrls:urls,provider:"google-veo",model,
