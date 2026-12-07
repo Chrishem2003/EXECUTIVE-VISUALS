@@ -28,7 +28,7 @@ function connectedVideoValues(snapshot,node){
  const values={},nodes=new Map((snapshot.nodes||[]).filter(object).map(item=>[item.id,item]));
  const incoming=(snapshot.edges||[]).filter(edge=>edge?.targetNodeId===node.id);
  const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
-  "sourcevideo","sourcevideoassetid","video","startframe","startframeassetid","image",
+  "sourcevideo","sourcevideoassetid","sourceassetid","video","startframe","startframeassetid","image",
   "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
   "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","durationseconds"]);
  for(const edge of incoming){
@@ -45,6 +45,7 @@ function connectedVideoValues(snapshot,node){
   if(["prompt","text","script","input"].includes(key)&&typeof value==="string")values.prompt=value;
   else if(["negativeprompt","negativeprompttext"].includes(key)&&typeof value==="string")values.negativePrompt=value;
   else if(["sourcevideo","sourcevideoassetid","video"].includes(key)&&typeof value==="string")values.sourceVideoAssetId=value;
+  else if(key==="sourceassetid"&&typeof value==="string")values.sourceAssetId=value;
   else if(["startframe","startframeassetid","image"].includes(key)&&typeof value==="string")values.startFrameAssetId=value;
   else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
   else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
@@ -79,9 +80,9 @@ const boundedCards=raw=>{
 };
 
 /**
- * Build a deterministic Runway Model Router quote descriptor and a resolver
- * for administrator-attested, source-fingerprinted USD rate cards. No provider
- * or database requests are made while constructing this configuration.
+ * Build deterministic image, video and ElevenLabs audio quote descriptors
+ * backed by administrator-attested, source-fingerprinted USD rate cards.
+ * No provider or database requests are made while constructing this config.
  */
 export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
  const cards=boundedCards(env.NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON);
@@ -131,6 +132,49 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    };
    return Object.freeze({provider,model,request:Object.freeze(request),
     usage:Object.freeze({referenceVideoSeconds:sourceDurationSeconds*targetLanguages.length})});
+  }
+  if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
+   const config=object(node.config)?node.config:{},values=connectedVideoValues(snapshot,node);
+   const text=String(config.text??values.text??values.script??values.prompt??"").trim();
+   const voiceId=String(config.voiceId||"").trim();
+   const model=String(config.modelId||"eleven_multilingual_v2");
+   const outputFormat=String(config.outputFormat||"mp3_44100_128");
+   const allowedModels=new Set(["eleven_multilingual_v2","eleven_turbo_v2_5","eleven_flash_v2_5"]);
+   if(!text||text.length>10000||! /^[A-Za-z0-9_-]{1,100}$/.test(voiceId)||!allowedModels.has(model)||
+      !["mp3_22050_32","mp3_44100_128","mp3_44100_192"].includes(outputFormat))
+    throw fail("WORKFLOW_ELEVENLABS_SPEECH_QUOTE_INVALID","ElevenLabs speech quote requires bounded text, an authorized voice ID, an enabled model and output format.");
+   const settings=object(config.settings)?config.settings:{};
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({text,voiceId,modelId:model,outputFormat,settings}),
+    usage:Object.freeze({characterCount:text.length})});
+  }
+  if(node.kind==="audio.sound_effect.generate"){
+   const config=object(node.config)?node.config:{},values=connectedVideoValues(snapshot,node);
+   const prompt=String(config.prompt??values.prompt??values.text??"").trim();
+   const durationSeconds=Number(config.durationSeconds);
+   const promptInfluence=Number(config.promptInfluence??0.3);
+   const model=String(config.modelId||"eleven_text_to_sound_v2");
+   if(!prompt||prompt.length>2000||model!=="eleven_text_to_sound_v2"||
+      !Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30||
+      !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
+    throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,modelId:model}),
+    usage:Object.freeze({audioMinutes:Number((durationSeconds/60).toFixed(6))})});
+  }
+  if(node.kind==="audio.dubbing.create"){
+   const config=object(node.config)?node.config:{};
+   const values=connectedVideoValues(snapshot,node);
+   const sourceAssetId=String(config.sourceAssetId||values.sourceAssetId||"").trim();
+   const targetLanguage=String(config.targetLanguage||"").trim();
+   const sourceLanguage=String(config.sourceLanguage||"").trim();
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceVideoDurationSeconds);
+   const model=String(config.modelId||"dubbing_v2");
+   const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+   if(!sourceAssetId||sourceAssetId.length>160||!languagePattern.test(targetLanguage)||
+      sourceLanguage&&!languagePattern.test(sourceLanguage)||model!=="dubbing_v2"||
+      !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)
+    throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 0.5–10,800 second source duration.");
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
+    usage:Object.freeze({audioMinutes:Number((sourceDurationSeconds/60).toFixed(6))})});
   }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");

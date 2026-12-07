@@ -88,8 +88,17 @@ test("ambiguous prior speech submission is blocked rather than billed twice",asy
 
 test("dubbing requires private source resolution and durable task journal",async()=>{
  const events=[],adapter=makeAdapter(events);
- const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
+ const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
  assert.equal(result.status,"queued");assert.equal(result.provider,"elevenlabs");
+});
+
+
+test("dubbing refuses to submit when private source duration differs from the approved quote",async()=>{
+ const events=[],adapter=makeAdapter(events);
+ await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},
+  sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",sourceDurationSeconds:4.2,
+  estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),error=>error.code==="ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+ assert.deepEqual(events,[]);
 });
 
 test("dubbing retries replay the existing immutable workflow task without another provider POST",async()=>{
@@ -105,7 +114,7 @@ test("dubbing retries replay the existing immutable workflow task without anothe
   recordDubbingTask:async()=>({recorded:true}),
   getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
  });
- const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId,targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
+ const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId,targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
  assert.equal(result.replayed,true);assert.equal(result.projectId,"proj_1234567890");assert.equal(result.languageId,"lang_1234567890");
  assert.equal(providerCalls,0);assert.equal(beginCalls,0);
 });
@@ -119,5 +128,5 @@ test("dubbing workflow-node replay rejects a changed request hash or source asse
   resolveSourceAsset:async()=>({buffer:mp3,mimeType:"audio/mpeg",durationSeconds:4}),recordDubbingTask:async()=>({recorded:true}),
   getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"b".repeat(64),sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
  });
- await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
+ await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
 });

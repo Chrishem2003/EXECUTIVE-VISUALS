@@ -10,6 +10,8 @@ const DIMENSION_RATES=Object.freeze({
  referenceVideoSeconds:"referenceVideoSecondMinor",
  inputVideoSeconds:"inputVideoSecondMinor",
  audioSeconds:"audioSecondMinor",
+ audioMinutes:"audioMinuteMinor",
+ characterCount:"characterBlockMinor",
  requestCount:"requestUnitMinor"
 });
 const BASE_RATES=Object.freeze({
@@ -108,13 +110,13 @@ function estimateLines(rateCard,usage,request){
  const lines=[];
  for(const [quantityField,rateField] of [...Object.entries(BASE_RATES),...Object.entries(DIMENSION_RATES)]){
   if(usage[quantityField]===undefined||usage[quantityField]===null)continue;
-  const integerOnly=["inputTokens","outputTokens","imageCount","requestCount"].includes(quantityField);
+  const integerOnly=["inputTokens","outputTokens","imageCount","characterCount","requestCount"].includes(quantityField);
   const quantity=quantityMicros(usage[quantityField],quantityField,{integerOnly});
   if(quantity===0)continue;
   const qualityRateField=resolution&&(quantityField==="outputVideoSeconds"||quantityField==="referenceVideoSeconds")?rateField.replace(/Minor$/,"")+resolution+"Minor":null;
   const rate=qualityRateField&&rateCard.rates[qualityRateField]!==undefined?rateCard.rates[qualityRateField]:rateCard.rates[rateField];
   if(rate===undefined)fail("WORKFLOW_RATE_CARD_DIMENSION_MISSING","Rate card "+rateCard.provider+"/"+rateCard.model+" is missing "+(qualityRateField||rateField)+" required by this request.");
-  const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
+  const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:quantityField==="characterCount"?1000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
   if(!Number.isSafeInteger(amountMinor)||amountMinor<0||amountMinor>MAX_MINOR)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider cost line exceeds the supported range.");
   lines.push({dimension:quantityField,quantity:quantity/1_000_000,rateMinor:rate,amountMinor});
  }

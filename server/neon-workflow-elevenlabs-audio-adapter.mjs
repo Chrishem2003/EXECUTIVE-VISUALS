@@ -82,6 +82,14 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   finally{clearTimeout(timeout);reader.releaseLock();}
   return Buffer.concat(chunks,size);
  }
+ async function readBoundedJson(response,label){
+  const bytes=await readBoundedBody(response,1024*1024,label);
+  try{
+   const value=JSON.parse(bytes.toString("utf8"));
+   if(!object(value))throw new Error("not an object");
+   return value;
+  }catch{throw fail(label+" is invalid JSON.","ELEVENLABS_RESPONSE_INVALID");}
+ }
  async function createDubbing({buffer,filename,mimeType,targetLanguage,sourceLanguage,reference,modelId="dubbing_v2"}={}){
   if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("Dubbing source must be a verified private audio/video asset under 50 MiB.","ELEVENLABS_DUBBING_SOURCE_INVALID");
   const language=bounded(targetLanguage,"Target language",20);
@@ -97,9 +105,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   if(webhookIds.length>3||webhookIds.some(value=>!/^[A-Za-z0-9_-]{1,120}$/.test(value)))throw fail("Configured ElevenLabs dubbing webhook IDs are invalid; at most three IDs are supported.","ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID");
   for(const webhookId of webhookIds)form.append("webhook_ids",webhookId);
   const response=await request("/v1/dubbing/project",{body:form,headers:{},json:false});
-  const length=Number(response.headers.get("content-length")||0);
-  if(length>1024*1024)throw fail("ElevenLabs dubbing receipt is oversized.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
-  const payload=await response.json();
+  const payload=await readBoundedJson(response,"Dubbing project receipt");
   if(!object(payload)||typeof payload.project_id!=="string"||!/^proj_[A-Za-z0-9_-]{8,120}$/.test(payload.project_id)||payload.status!=="queued")
    throw fail("ElevenLabs returned an invalid dubbing project receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   const languages=Array.isArray(payload.language_ids)?payload.language_ids:[];
@@ -151,7 +157,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   const project=bounded(projectId,"Dubbing project ID",128),language=bounded(targetLanguage,"Target language",20);
   if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(language))throw fail("Dubbing project or target language is invalid.","ELEVENLABS_INPUT_INVALID");
   const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language",{body:{target_language:language},headers:{"content-type":"application/json"}});
-  const payload=await response.json();
+  const payload=await readBoundedJson(response,"Dubbing language receipt");
   if(!object(payload)||payload.project_id!==project||typeof payload.language_id!=="string"||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(payload.language_id)||!["queued","processing","completed"].includes(payload.status))throw fail("ElevenLabs returned an invalid language-target receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   return Object.freeze({projectId:project,languageId:payload.language_id,targetLanguage:language,status:payload.status});
  }
@@ -214,7 +220,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const modelId=String(input.modelId||"eleven_text_to_sound_v2");
    return runAudio({...input,operation:"sound_effect",modelId,generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
   },
-  async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
+  async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Dubbing requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");
    const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash))throw fail("Dubbing lacks a verified source-linked USD quote.","ELEVENLABS_QUOTE_UNVERIFIED");
@@ -235,8 +241,10 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(signal?.aborted)throw fail("Dubbing was cancelled before provider submission.","ELEVENLABS_CANCELLED");
    const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId});
    if(!object(source)||!Buffer.isBuffer(source.buffer)||!source.buffer.length||source.buffer.length>MAX_AUDIO_BYTES||typeof source.mimeType!=="string")throw fail("Dubbing source is not a verified private asset in this tenant.","ELEVENLABS_DUBBING_SOURCE_INVALID");
-   const sourceAudioSeconds=Number(source.durationSeconds);
+   const sourceAudioSeconds=Number(source.durationSeconds),quotedSourceAudioSeconds=Number(sourceDurationSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)throw fail("Dubbing requires verified source duration metadata before provider submission.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   if(!Number.isFinite(quotedSourceAudioSeconds)||quotedSourceAudioSeconds<0.5||quotedSourceAudioSeconds>10800)throw fail("Dubbing requires a source-duration-bound immutable quote.","ELEVENLABS_SOURCE_DURATION_QUOTE_REQUIRED");
+   if(Math.round(sourceAudioSeconds*10)!==Math.round(quotedSourceAudioSeconds*10))throw fail("Verified private media duration differs from the approved quote; request a fresh quote before dubbing.","ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",idempotencyKey,requestHash:approved.requestHash});

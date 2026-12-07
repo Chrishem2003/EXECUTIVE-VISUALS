@@ -59,3 +59,27 @@ test("lossless dubbing FLAC output is signature-checked and retained as audio/fl
  const result=await gateway.downloadDubbingOutput({url:"https://storage.googleapis.com/bucket/output.flac?X-Goog-Signature=longsignedvalue",kind:"audio"});
  assert.equal(result.mediaType,"audio/flac");assert.equal(result.extension,"flac");
 });
+
+test("dubbing project creation bounds streamed chunked JSON receipts before parsing",async()=>{
+ const payload=JSON.stringify({project_id:projectId,status:"queued",language_ids:[languageId]});
+ const gateway=createElevenLabsAudioGateway({env,fetchImpl:async()=>new Response(new ReadableStream({
+  start(controller){controller.enqueue(new TextEncoder().encode(payload));controller.close();}
+ }),{status:201})});
+ const result=await gateway.createDubbing({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",targetLanguage:"es"});
+ assert.equal(result.projectId,projectId);
+ await assert.rejects(()=>createElevenLabsAudioGateway({env,fetchImpl:async()=>new Response(new Uint8Array(1024*1024+1),{status:201})})
+  .createDubbing({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",targetLanguage:"es"}),
+  {code:"ELEVENLABS_RESPONSE_TOO_LARGE"});
+});
+
+test("additional language creation bounds chunked JSON and rejects malformed receipts",async()=>{
+ const payload=JSON.stringify({project_id:projectId,language_id:languageId,target_language:"fr",status:"queued"});
+ const gateway=createElevenLabsAudioGateway({env,fetchImpl:async()=>new Response(new ReadableStream({
+  start(controller){controller.enqueue(new TextEncoder().encode(payload));controller.close();}
+ }),{status:201})});
+ const result=await gateway.createDubbingLanguage({projectId,targetLanguage:"fr"});
+ assert.equal(result.languageId,languageId);
+ const malformed=createElevenLabsAudioGateway({env,fetchImpl:async()=>new Response("{not-json",{status:201})});
+ await assert.rejects(()=>malformed.createDubbingLanguage({projectId,targetLanguage:"fr"}),
+  {code:"ELEVENLABS_RESPONSE_INVALID"});
+});
