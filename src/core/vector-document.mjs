@@ -143,6 +143,8 @@ export function parseVectorSvg(source){
   return out;
  };
  const rootAttrs=attrs(root[1]);
+ const assertAttrs=(value,allowed)=>{for(const key of Object.keys(value))if(!allowed.has(key))throw fail("SVG attribute "+key+" is not supported.","VECTOR_SVG_IMPORT");};
+ assertAttrs(rootAttrs,new Set(["xmlns","width","height","viewBox","aria-label","role"]));
  const number=(value,fallback,label)=>{if(value==null)return fallback;const match=String(value).match(/^(-?(?:\d+\.?\d*|\.\d+))(?:px)?$/);if(!match)throw fail("SVG "+label+" must use plain pixel dimensions.","VECTOR_SVG_IMPORT");return Number(match[1]);};
  let width=number(rootAttrs.width,null,"width"),height=number(rootAttrs.height,null,"height");
  if((width==null||height==null)&&rootAttrs.viewBox){const v=rootAttrs.viewBox.trim().split(/[ ,]+/).map(Number);if(v.length===4&&v.every(Number.isFinite)){width=width??v[2];height=height??v[3];}}
@@ -161,6 +163,7 @@ export function parseVectorSvg(source){
   }
   if(open)throw fail("Nested SVG shapes are not supported.","VECTOR_SVG_IMPORT");
   const a=attrs(raw);
+  assertAttrs(a,name==="text"?new Set(["id","x","y","font-size","font-family","font-weight","fill","stroke","stroke-width","opacity"]):name==="rect"?new Set(["id","x","y","width","height","fill","stroke","stroke-width","opacity"]):name==="ellipse"?new Set(["id","cx","cy","rx","ry","fill","stroke","stroke-width","opacity"]):new Set(["id","x1","y1","x2","y2","stroke","stroke-width","opacity"]));
   if(name==="text"){open={name,attrs:a};plain="";continue;}
   if(!raw.trim().endsWith("/"))throw fail("SVG shapes must be self-closing except text.","VECTOR_SVG_IMPORT");
   if(name==="rect"&&(a.width==="100%"||a.width===String(width))&&(a.height==="100%"||a.height===String(height))&&number(a.x,0,"background x")===0&&number(a.y,0,"background y")){if(a.fill&&a.fill!=="none"){if(!/^#[0-9a-f]{6}$/i.test(a.fill))throw fail("SVG background color is unsupported.","VECTOR_SVG_IMPORT");background=a.fill;}continue;}
