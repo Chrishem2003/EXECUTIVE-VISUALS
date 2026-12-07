@@ -125,3 +125,19 @@ test("requires source freshness bounds and trusted resolver callbacks",()=>{
  assert.throws(()=>createNeonWorkflowProviderCostEstimator({describeNode:async()=>null}),/rate-card resolver/);
  assert.throws(()=>createNeonWorkflowProviderCostEstimator({describeNode:async()=>null,resolveRateCard:async()=>null,maxSourceAgeDays:0}),/freshness/);
 });
+
+test("quotes ElevenLabs character blocks, sound-effect seconds and dubbing minutes",async()=>{
+ const base={provider:"elevenlabs",currency:"USD",rateCardVersion:"audio-v1",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"finance-approved-audio-rate-card",sourceFingerprint:"a".repeat(64),sourceCheckedAt:"2026-12-07T00:00:00.000Z",effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null};
+ const cases=[
+  {model:"eleven_multilingual_v2",billingUnit:"character_block",pricingDimensions:{characterBlockMinor:25},usage:{characterBlocks:3},expected:"0.750000"},
+  {model:"sound_effects_v2",billingUnit:"second",pricingDimensions:{soundEffectSecondMinor:5},usage:{soundEffectSeconds:4},expected:"0.200000"},
+  {model:"dubbing_v2",billingUnit:"minute",pricingDimensions:{dubbingMinuteMinor:30},usage:{dubbingMinutes:2},expected:"0.600000"}
+ ];
+ for(const item of cases){
+  const quote=await createNeonWorkflowProviderCostEstimator({
+   describeNode:async()=>({provider:"elevenlabs",model:item.model,request:{operation:item.model},usage:item.usage}),
+   resolveRateCard:async()=>({...base,model:item.model,billingUnit:item.billingUnit,pricingDimensions:item.pricingDimensions})
+  })({});
+  assert.equal(quote.estimatedAmount,item.expected);
+ }
+});
