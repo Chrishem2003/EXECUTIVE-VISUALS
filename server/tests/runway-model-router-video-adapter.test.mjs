@@ -146,6 +146,7 @@ test("submits a live routed task and durably returns the complete routing decisi
   assert.equal(result.taskId, id);
   assert.deepEqual(result.metadata, {
     routeType: "runway-model-router", configId: "production-video", routing, usageTags: [],
+    priceCeilingCredits:50,priceCeilingUsd:0.5,
     estimatedCredits: 50, estimatedAmount: 0.5, approvedMaxAmount: 0.5
   });
 });
@@ -198,6 +199,16 @@ test("rejects mismatched router config and missing task identity", async () => {
     adapter.submit({ provider: "runway", model: "model-router", prompt: "Test" }),
     error => error.code === "RUNWAY_ROUTER_RESPONSE_INVALID"
   );
+});
+
+test("refuses a live router whose hard cap changed after the non-billable preflight",async()=>{
+ const changedRouting={...routing,resolvedSettings:{...routing.resolvedSettings,priceCeiling:75}};
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async()=>new Response(JSON.stringify({id,routing:changedRouting}))
+ });
+ await assert.rejects(()=>adapter.submit({provider:"runway",model:"model-router",prompt:"Test"},
+  {job:{input:{estimated_cost:{amount:0.75}}},preflightQuote:{priceCeilingCredits:50,priceCeilingUsd:0.5}}),
+  error=>error.code==="RUNWAY_ROUTER_RESPONSE_INVALID");
 });
 
 test("is disabled by default and requires private output ingestion", async () => {
