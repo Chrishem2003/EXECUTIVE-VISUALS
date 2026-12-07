@@ -79,7 +79,7 @@ test("validates date filters and rejects malformed cursors and limits before que
  for(const query of [
   {limit:"0"},{limit:"101"},{limit:"2.5"},{cursor:"bad"},
   {from:"2026-12-08T00:00:00Z",to:"2026-12-07T00:00:00Z"},
-  {from:"yesterday"}
+  {from:"yesterday"},{from:"2026-12-07T12:00"},{from:"2026-02-30T00:00:00Z"}
  ]){
   const result=await f.api.handle({method:"GET",path:"/api/admin/storage-cleanup/quarantine",user:admin,query});
   assert.equal(result.status,400);
