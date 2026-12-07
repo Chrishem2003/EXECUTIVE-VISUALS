@@ -12,7 +12,7 @@ test("registers a language task through the tenant and reservation-scoped Neon R
  assert.deepEqual(result,{recorded:true,taskId:id,replayed:false});
  assert.match(call.sql,/register_workflow_video_translation_task_v1/);
  assert.equal(call.values[3],ownerId);assert.equal(call.values[6],"translation_123456");assert.equal(call.values[7],"Spanish (Spain)");
- assert.equal(call.values[9],1);assert.equal(call.values[12],2);
+ assert.equal(call.values[8],1);assert.equal(call.values[11],2);
 });
 
 test("reads the per-language task list for one immutable workflow node",async()=>{
