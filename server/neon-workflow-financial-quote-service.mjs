@@ -51,7 +51,9 @@ function pricingEvidence(value,provider,model){
   const snapshot=value.rateCardSnapshot;
   if(!object(snapshot)||snapshot.provider!==provider||snapshot.model!==model||snapshot.currency!=="USD"||
     snapshot.version!==value.rateCardVersion||snapshot.billingUnit!==value.billingUnit||snapshot.sourceType!==value.sourceType||
-    snapshot.verificationStatus!==value.verificationStatus||snapshot.sourceReference!==value.sourceReference||
+    snapshot.verificationStatus!==value.verificationStatus||snapshot.sourceReference!==value.sourceReference||snapshot.sourceUrl!==(value.sourceUrl||"")||
+    Date.parse(snapshot.sourceCheckedAt)!==Date.parse(value.sourceCheckedAt)||Date.parse(snapshot.effectiveFrom)!==Date.parse(value.effectiveFrom)||
+    (snapshot.effectiveTo?Date.parse(snapshot.effectiveTo):null)!==(value.effectiveTo?Date.parse(value.effectiveTo):null)||
     String(snapshot.sourceFingerprint||"").toLowerCase()!==String(value.sourceFingerprint).toLowerCase()||
     !object(snapshot.rates)||Object.entries(snapshot.rates).length<1||Object.entries(snapshot.rates).length>80||
     Object.entries(snapshot.rates).some(([key,rate])=>!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(key)||!Number.isSafeInteger(rate)||rate<0)||
