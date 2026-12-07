@@ -19,7 +19,7 @@ function pricingEvidence(value){
    !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
    !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
    typeof value.rateCardVersion!=="string"||!value.rateCardVersion.trim()||value.rateCardVersion.length>80||
-   !["tokens_per_million","image","video_second","render_second","request","frame","minute","character_block","mixed"].includes(value.billingUnit)||
+   !["tokens_per_million","image","video_second","render_second","request","frame","second","minute","character_block","mixed"].includes(value.billingUnit)||
    value.currency!=="USD"||!Number.isSafeInteger(value.totalMinor)||value.totalMinor<1||
    !Number.isSafeInteger(value.subtotalMinor)||value.subtotalMinor<0||
    !Number.isSafeInteger(value.minimumGenerationMinor)||value.minimumGenerationMinor<0||
