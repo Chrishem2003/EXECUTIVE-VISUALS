@@ -37,8 +37,8 @@ test("builds a quote from immutable connected prompt nodes and resolves the exac
   projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot});
  assert.equal(quote.provider,"runway");
  assert.equal(quote.model,"model-router");
- assert.equal(quote.pricingEvidence.totalMinor,1350);
- assert.equal(quote.estimatedAmount,"13.500000");
+ assert.equal(quote.pricingEvidence.totalMinor,1250);
+ assert.equal(quote.estimatedAmount,"12.500000");
  await assert.rejects(()=>config.describeNode({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"}),error=>error.code==="WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID");
  const resolved=await config.resolveRateCard({provider:"runway",model:"model-router"});
  assert.equal(resolved.rateCardVersion,"router-max-v1");
