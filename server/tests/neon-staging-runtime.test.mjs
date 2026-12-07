@@ -291,6 +291,8 @@ test("composes workflow worker independently from legacy video worker adapters a
    assert.equal(typeof context.queue.claim,"function");
    assert.equal(typeof context.repository.setNodeState,"function");
    assert.equal(typeof context.workflowAssets.get,"function");
+   assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");
+   assert.equal(typeof context.workflowDubbingRepository.getDubbingTaskByNode,"function");
    assert.equal(typeof context.authorizeJob,"function");
    assert.equal(context.audioAdapter,audioAdapter,"the governed audio adapter must be passed into the node-executor factory");
    return async()=>({ok:true});
@@ -299,8 +301,9 @@ test("composes workflow worker independently from legacy video worker adapters a
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  const readiness=await runtime.checkReadiness();
  assert.equal(readiness.workflowExecution.runtimeReady,true);
- assert.equal(readiness.workflowExecution.audioExecutionReady,true);
- assert.equal(readiness.workflowExecution.audioExecutionBlocker,null);
+ assert.equal(readiness.workflowExecution.audioExecutionReady,false);
+ assert.equal(readiness.workflowExecution.audioExecutionBlocker,"NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY");
+ assert.equal(readiness.workflowExecution.providerOperationJournalReady,false);
  assert.equal(readiness.workflowExecution.dispatchReady,false);
  await runtime.close();
 });
