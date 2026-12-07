@@ -52,3 +52,10 @@ test("dubbing project subscribes only to bounded configured workspace webhook ID
  await gateway.createDubbing({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",targetLanguage:"es"});
  assert.deepEqual(seen.body.getAll("webhook_ids"),["webhook_123","webhook_456"]);
 });
+
+test("lossless dubbing FLAC output is signature-checked and retained as audio/flac",async()=>{
+ const flac=Buffer.from("fLaC\u0000\u0000\u0000\u22", "binary");
+ const gateway=createElevenLabsAudioGateway({env,fetchImpl:async()=>new Response(flac,{status:200,headers:{"content-type":"audio/flac"}})});
+ const result=await gateway.downloadDubbingOutput({url:"https://storage.googleapis.com/bucket/output.flac?X-Goog-Signature=longsignedvalue",kind:"audio"});
+ assert.equal(result.mediaType,"audio/flac");assert.equal(result.extension,"flac");
+});
