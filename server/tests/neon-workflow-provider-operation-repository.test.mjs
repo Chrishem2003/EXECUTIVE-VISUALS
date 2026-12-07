@@ -71,6 +71,12 @@ test("rejects unapproved usage dimensions and incomplete provider settlement evi
  const {pool}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
  await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{characterCount:120,privateText:"not billable"}}),
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{characterCount:0}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{audioMinutes:-0.5}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{audioMinutes:"0.5"}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,evidenceType:"unknown"}}),
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:-1}}),
