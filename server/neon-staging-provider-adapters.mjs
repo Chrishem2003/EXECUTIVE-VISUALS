@@ -1,3 +1,4 @@
+import { createNeonVeoReferenceImageResolver } from "./neon-veo-reference-image-resolver.mjs";
 import { createCloudAssetAuthorizer } from "./cloud-asset-auth.mjs";
 import { createCloudAssetService } from "./cloud-asset-service.mjs";
 import { createFfprobeVideoOutputValidator, createPrivateVideoOutputIngestor } from "./private-video-output-ingestion.mjs";
@@ -185,6 +186,10 @@ export function createNeonStagingProviderAdapters({
     maxTotalBytes
   });
   const ingestOutputs = args => outputIngestor.ingest(args);
+  const resolveVeoReferenceImageDataUrl = veoRequested ? createNeonVeoReferenceImageResolver({
+    assets: privateAssets.assets, fetchImpl, storageHost: new URL(env.NEON_STORAGE_ENDPOINT).hostname,
+    maxBytes: 10 * 1024 * 1024, timeoutMs: Math.min(timeoutMs, 10000)
+  }) : null;
   const adapters = [];
   if (falRequested) {
     adapters.push(createFalVideoProviderAdapter({
@@ -198,7 +203,7 @@ export function createNeonStagingProviderAdapters({
       projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
       model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
       getAccessToken: googleAccessTokenResolver, resolveGcsOutputUrl: gcsOutputUrlResolver,
-      resolveActualCost: cost, ingestOutputs, fetchImpl, outputHosts: veoOutputHosts, timeoutMs
+      resolveActualCost: cost, ingestOutputs, resolveReferenceImageDataUrl, fetchImpl, outputHosts: veoOutputHosts, timeoutMs
     }));
   }
   if (heygenRequested) {
