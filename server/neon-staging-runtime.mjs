@@ -37,6 +37,7 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
  */
 export async function createNeonStagingRuntime({
   env = process.env,
+  fetchImpl = globalThis.fetch,
   Pool,
   pool: suppliedPool,
   storage: suppliedStorage = null,
@@ -121,8 +122,76 @@ export async function createNeonStagingRuntime({
     const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
     const workflowDubbingRepository = workflowAudioAdapter !== null || workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true || Boolean(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET) ? createNeonWorkflowDubbingRepository({ pool }) : null;
     let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
+    const workflowDubbingWebhookReceiver = workflowDubbingRepository && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET
+      ? createNeonWorkflowElevenLabsWebhookReceiver({ secret: env.ELEVENLABS_DUBBING_WEBHOOK_SECRET, repository: workflowDubbingRepository })
+      : null;
+    let workflowDubbingWebhookWorker = null;
+    let workflowDubbingWebhookProcess = null;
+    if (workflowTranslationWorkerEnabled !== true && workflowTranslationWorkerEnabled !== false) throw new Error("HeyGen translation worker composition flag must be boolean.");
+    if (createWorkflowTranslationAdapter !== null && typeof createWorkflowTranslationAdapter !== "function") throw new Error("HeyGen translation adapter factory must be a function.");
+    if (workflowTranslationAdapter !== null && createWorkflowTranslationAdapter !== null) throw new Error("Configure either a prebuilt HeyGen translation adapter or its staging factory, not both.");
+    const workflowTranslationRepository = suppliedWorkflowTranslationRepository ||
+      (workflowTranslationAdapter || createWorkflowTranslationAdapter || workflowTranslationWorkerEnabled ? createNeonWorkflowHeyGenTranslationRepository({pool}) : null);
+    const resolvedWorkflowTranslationAdapter = workflowTranslationAdapter ||
+      (typeof createWorkflowTranslationAdapter === "function" ? await createWorkflowTranslationAdapter({env,repository:workflowTranslationRepository}) : null);
+    const resolvedWorkflowTranslationWorkerId = workflowTranslationWorkerId || workerId;
+    const workflowTranslationAdapterReady = Boolean(resolvedWorkflowTranslationAdapter &&
+      resolvedWorkflowTranslationAdapter.provider === "heygen" && resolvedWorkflowTranslationAdapter.supported === true &&
+      typeof resolvedWorkflowTranslationAdapter.createTranslation === "function" &&
+      typeof resolvedWorkflowTranslationAdapter.completeTranslation === "function" &&
+      typeof resolvedWorkflowTranslationAdapter.completeClaimedTranslation === "function" &&
+      typeof resolvedWorkflowTranslationAdapter.renewTranslationCompletion === "function");
+    if ((workflowTranslationAdapter !== null || createWorkflowTranslationAdapter !== null) && !workflowTranslationAdapterReady) {
+      throw new Error("Neon workflow HeyGen translation requires the governed submission adapter and lease-fenced completion lifecycle together.");
+    }
+    if (workflowTranslationWorkerEnabled === true && (env.HEYGEN_TRANSLATION_WORKER_ENABLED !== "true" ||
+      !workflowTranslationAdapterReady || typeof resolvedWorkflowTranslationWorkerId !== "string" || !resolvedWorkflowTranslationWorkerId.trim())) {
+      throw new Error("HeyGen translation completion worker requires its explicit worker gate, complete translation lifecycle and worker identity.");
+    }
+    if (workflowTranslationAdapterReady && (!workflowTranslationRepository ||
+      typeof workflowTranslationRepository.registerTask !== "function" ||
+      typeof workflowTranslationRepository.getTasksByNode !== "function" ||
+      typeof workflowTranslationRepository.claimNextCompletion !== "function" ||
+      typeof workflowTranslationRepository.finishCompletion !== "function" ||
+      typeof workflowTranslationRepository.finishNodeSettlement !== "function" ||
+      typeof workflowTranslationRepository.checkReadiness !== "function")) {
+      throw new Error("Neon workflow HeyGen translation requires its durable PostgreSQL task repository.");
+    }
+    if (workflowTranslationAdapterReady && (env.HEYGEN_TRANSLATION_ENABLED !== "true" || env.HEYGEN_TRANSLATION_ALLOW_REMOTE !== "true")) {
+      throw new Error("Neon workflow HeyGen translation requires both independent provider and remote-execution gates.");
+    }
+    const workflowTranslationWorker = workflowTranslationWorkerEnabled === true
+      ? createNeonWorkflowHeyGenTranslationWorker({workerId:resolvedWorkflowTranslationWorkerId,
+        repository:workflowTranslationRepository,lifecycle:resolvedWorkflowTranslationAdapter,
+        ...workflowTranslationWorkerProcessOptions})
+      : null;
+    const workflowTranslationWorkerProcess = workflowTranslationWorker
+      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,worker:workflowTranslationWorker})
+      : null;
+    if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
+    if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
+    if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
+    if (workflowDescribeProviderNode !== null && typeof workflowDescribeProviderNode !== "function") throw new Error("Workflow provider-node descriptor must be a function.");
+    if ((workflowProviderRateCardResolver === null) !== (workflowDescribeProviderNode === null)) throw new Error("Workflow provider rate-card resolution requires both a rate-card resolver and a provider-node descriptor.");
+    if (workflowQuoteService !== null && (workflowQuoteNode !== null || workflowProviderRateCardResolver !== null)) throw new Error("Configure either a complete workflow quote service or a quote-node estimator integration, not both.");
+    if (workflowQuoteNode !== null && workflowProviderRateCardResolver !== null) throw new Error("Configure either a custom workflow quote-node estimator or the verified provider rate-card integration, not both.");
+    if ((workflowQuoteNode !== null || workflowProviderRateCardResolver !== null) && typeof quoteCustomerCredits !== "function") throw new Error("Workflow quote-node estimators require the server-side customer-credit policy.");
+    if (workflowAuthorizeProjectWrite !== null && typeof workflowAuthorizeProjectWrite !== "function") throw new Error("Workflow project authorization must be a function.");
+    if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
+    if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
+    if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
+    if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
+    if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
+    if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
+    if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
+    const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
+    const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
-      const audioOptions = { ...workflowAudioAdapterOptions };
+      const audioOptions = typeof workflowAudioAdapterOptions === "function"
+        ? await workflowAudioAdapterOptions({ env, fetchImpl, storage, workflowAssets, workflowExecutions, workflowProviderOperations, authorizeJob: workerAuthorizeJob })
+        : { ...workflowAudioAdapterOptions };
+      if (audioOptions) {
       // Compose the existing quote/credit/provider-budget callbacks with the
       // durable provider-operation journal. Speech and sound effects use this
       // synchronous journal; dubbing retains its dedicated webhook/task ledger.
@@ -213,6 +282,12 @@ export async function createNeonStagingRuntime({
           buffer: input.buffer, mediaType: input.mediaType, extension: input.extension, idempotencyKey: input.idempotencyKey, metadata: input.metadata
         });
       }
+      if (!lifecycle.publishDubbingSubtitles && typeof audioOptions.publishDubbingSubtitles === "function") {
+        lifecycle.publishDubbingSubtitles = input => audioOptions.publishDubbingSubtitles({
+          ownerId: input.ownerId, projectId: input.projectScopeId, jobId: input.jobId, runId: input.runId, nodeId: input.nodeId,
+          text: input.text, mediaType: input.mediaType, extension: input.extension, metadata: input.metadata
+        });
+      }
       if (!lifecycle.publishDubbingSubtitles && typeof audioOptions.publishAudioAsset === "function") {
         lifecycle.publishDubbingSubtitles = input => audioOptions.publishAudioAsset({
           ownerId: input.ownerId, projectId: input.projectScopeId, jobId: input.jobId, runId: input.runId, nodeId: input.nodeId,
@@ -220,24 +295,10 @@ export async function createNeonStagingRuntime({
         });
       }
       audioOptions.dubbingLifecycleOptions = lifecycle;
-      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: audioOptions.gateway || createElevenLabsAudioGateway({ env }) });
+      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: audioOptions.gateway || createElevenLabsAudioGateway({ env, fetchImpl }) });
+      }
     }
-    const resolvedDubbingWebhookWorkerId = workflowDubbingWebhookWorkerId || workerId;
-    const workflowDubbingWebhookReceiver = workflowDubbingRepository && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET
-      ? createNeonWorkflowElevenLabsWebhookReceiver({ secret: env.ELEVENLABS_DUBBING_WEBHOOK_SECRET, repository: workflowDubbingRepository })
-      : null;
-    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingRepository || !resolvedWorkflowAudioAdapter || typeof resolvedWorkflowAudioAdapter.completeDubbing !== "function" || typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim())) {
-      throw new Error("ElevenLabs dubbing webhook worker requires the durable task repository, complete governed audio adapter and worker identity.");
-    }
-    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingWebhookReceiver || !String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS || "").trim())) {
-      throw new Error("ElevenLabs dubbing webhook worker requires a configured webhook signing secret and at least one workspace webhook ID.");
-    }
-    const workflowDubbingWebhookWorker = workflowDubbingWebhookWorkerEnabled === true
-      ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
-      : null;
-    const workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
-      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
-      : null;
+
     const workflowAudioAdapterReady = Boolean(resolvedWorkflowAudioAdapter &&
       resolvedWorkflowAudioAdapter.provider === "elevenlabs" &&
       typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
@@ -246,66 +307,20 @@ export async function createNeonStagingRuntime({
     if (workflowAudioAdapter !== null && !workflowAudioAdapterReady) {
       throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
     }
-    if (workflowTranslationWorkerEnabled !== true && workflowTranslationWorkerEnabled !== false) throw new Error("HeyGen translation worker composition flag must be boolean.");
-    if (createWorkflowTranslationAdapter !== null && typeof createWorkflowTranslationAdapter !== "function") throw new Error("HeyGen translation adapter factory must be a function.");
-    if (workflowTranslationAdapter !== null && createWorkflowTranslationAdapter !== null) throw new Error("Configure either a prebuilt HeyGen translation adapter or its staging factory, not both.");
-    const workflowTranslationRepository = suppliedWorkflowTranslationRepository ||
-      (workflowTranslationAdapter || createWorkflowTranslationAdapter || workflowTranslationWorkerEnabled ? createNeonWorkflowHeyGenTranslationRepository({pool}) : null);
-    const resolvedWorkflowTranslationAdapter = workflowTranslationAdapter ||
-      (typeof createWorkflowTranslationAdapter === "function" ? await createWorkflowTranslationAdapter({env,repository:workflowTranslationRepository}) : null);
-    const resolvedWorkflowTranslationWorkerId = workflowTranslationWorkerId || workerId;
-    const workflowTranslationAdapterReady = Boolean(resolvedWorkflowTranslationAdapter &&
-      resolvedWorkflowTranslationAdapter.provider === "heygen" && resolvedWorkflowTranslationAdapter.supported === true &&
-      typeof resolvedWorkflowTranslationAdapter.createTranslation === "function" &&
-      typeof resolvedWorkflowTranslationAdapter.completeTranslation === "function" &&
-      typeof resolvedWorkflowTranslationAdapter.completeClaimedTranslation === "function" &&
-      typeof resolvedWorkflowTranslationAdapter.renewTranslationCompletion === "function");
-    if ((workflowTranslationAdapter !== null || createWorkflowTranslationAdapter !== null) && !workflowTranslationAdapterReady) {
-      throw new Error("Neon workflow HeyGen translation requires the governed submission adapter and lease-fenced completion lifecycle together.");
+    const resolvedDubbingWebhookWorkerId = workflowDubbingWebhookWorkerId || workerId;
+    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingRepository || !resolvedWorkflowAudioAdapter || typeof resolvedWorkflowAudioAdapter.completeDubbing !== "function" || typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim())) {
+      throw new Error("ElevenLabs dubbing webhook worker requires the durable task repository, complete governed audio adapter and worker identity.");
     }
-    if (workflowTranslationWorkerEnabled === true && (env.HEYGEN_TRANSLATION_WORKER_ENABLED !== "true" ||
-      !workflowTranslationAdapterReady || typeof resolvedWorkflowTranslationWorkerId !== "string" || !resolvedWorkflowTranslationWorkerId.trim())) {
-      throw new Error("HeyGen translation completion worker requires its explicit worker gate, complete translation lifecycle and worker identity.");
+    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingWebhookReceiver || !String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS || "").trim())) {
+      throw new Error("ElevenLabs dubbing webhook worker requires a configured webhook signing secret and at least one workspace webhook ID.");
     }
-    if (workflowTranslationAdapterReady && (!workflowTranslationRepository ||
-      typeof workflowTranslationRepository.registerTask !== "function" ||
-      typeof workflowTranslationRepository.getTasksByNode !== "function" ||
-      typeof workflowTranslationRepository.claimNextCompletion !== "function" ||
-      typeof workflowTranslationRepository.finishCompletion !== "function" ||
-      typeof workflowTranslationRepository.finishNodeSettlement !== "function" ||
-      typeof workflowTranslationRepository.checkReadiness !== "function")) {
-      throw new Error("Neon workflow HeyGen translation requires its durable PostgreSQL task repository.");
-    }
-    if (workflowTranslationAdapterReady && (env.HEYGEN_TRANSLATION_ENABLED !== "true" || env.HEYGEN_TRANSLATION_ALLOW_REMOTE !== "true")) {
-      throw new Error("Neon workflow HeyGen translation requires both independent provider and remote-execution gates.");
-    }
-    const workflowTranslationWorker = workflowTranslationWorkerEnabled === true
-      ? createNeonWorkflowHeyGenTranslationWorker({workerId:resolvedWorkflowTranslationWorkerId,
-        repository:workflowTranslationRepository,lifecycle:resolvedWorkflowTranslationAdapter,
-        ...workflowTranslationWorkerProcessOptions})
+    workflowDubbingWebhookWorker = workflowDubbingWebhookWorkerEnabled === true
+      ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
       : null;
-    const workflowTranslationWorkerProcess = workflowTranslationWorker
-      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,worker:workflowTranslationWorker})
+    workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
       : null;
-    if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
-    if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
-    if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
-    if (workflowDescribeProviderNode !== null && typeof workflowDescribeProviderNode !== "function") throw new Error("Workflow provider-node descriptor must be a function.");
-    if ((workflowProviderRateCardResolver === null) !== (workflowDescribeProviderNode === null)) throw new Error("Workflow provider rate-card resolution requires both a rate-card resolver and a provider-node descriptor.");
-    if (workflowQuoteService !== null && (workflowQuoteNode !== null || workflowProviderRateCardResolver !== null)) throw new Error("Configure either a complete workflow quote service or a quote-node estimator integration, not both.");
-    if (workflowQuoteNode !== null && workflowProviderRateCardResolver !== null) throw new Error("Configure either a custom workflow quote-node estimator or the verified provider rate-card integration, not both.");
-    if ((workflowQuoteNode !== null || workflowProviderRateCardResolver !== null) && typeof quoteCustomerCredits !== "function") throw new Error("Workflow quote-node estimators require the server-side customer-credit policy.");
-    if (workflowAuthorizeProjectWrite !== null && typeof workflowAuthorizeProjectWrite !== "function") throw new Error("Workflow project authorization must be a function.");
-    if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
-    if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
-    if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
-    if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
-    if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
-    if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
-    if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
-    const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
-    const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
-    const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
+
     const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
     const imageNodeWorkerEnabled = env.NEON_WORKFLOW_WORKER_ENABLED === "true" || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true";
     const imageRemoteEnabled = env.IMAGE_GATEWAY_ENABLED === "true" && env.IMAGE_GATEWAY_ALLOW_REMOTE === "true";
