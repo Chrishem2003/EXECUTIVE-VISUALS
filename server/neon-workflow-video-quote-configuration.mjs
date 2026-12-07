@@ -157,7 +157,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
       !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
     throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
    return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,modelId:model}),
-    usage:Object.freeze({audioSeconds:durationSeconds})});
+    usage:Object.freeze({audioMinutes:durationSeconds/60})});
   }
   if(node.kind==="audio.dubbing.create"){
    const config=object(node.config)?node.config:{};
@@ -172,7 +172,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
       !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000)
     throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 2–18,000 second source duration.");
    return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
-    usage:Object.freeze({audioSeconds:sourceDurationSeconds})});
+    usage:Object.freeze({audioMinutes:sourceDurationSeconds/60})});
   }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
