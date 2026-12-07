@@ -568,7 +568,7 @@ document.addEventListener("change",event=>{
   for(const name of ["endFrameAssetId","keyframeAssetPicker","keyframeAssetIds","keyframeIndexes"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||activeOperation!=="generate";}
   const draft=form?.querySelector<HTMLInputElement>('[name="videoDraft"]');if(draft)draft.disabled=!(provider==="runway"&&modelValue==="seedance2_5");
   const values=luma?(activeOperation==="reframe"?["360p","540p","720p"]:["360p","540p","720p","1080p"]):
-   modelValue==="model-router"?["provider_default"]:modelValue==="seedance2_5"?["480p","720p","1080p","4k"]:modelValue==="kling_4"?["720p","1080p"]:
+   veo||heygen?["720p","1080p"]:modelValue==="model-router"?["provider_default"]:modelValue==="seedance2_5"?["480p","720p","1080p","4k"]:modelValue==="kling_4"?["720p","1080p"]:
    modelValue==="kling_4_flash"?["720p"]:modelValue==="gemini_omni_flash_1.2"?["360p","720p","1080p","4k"]:modelValue.startsWith("kling3.0_")?["provider_default"]:
    modelValue==="gen4.5"?["provider_default","720p","1080p","4k"]:["provider_default","480p","720p","1080p"];
   const activeMode=videoMode?.value||"reference";
@@ -576,9 +576,26 @@ document.addEventListener("change",event=>{
   if(resolution)resolution.disabled=false;
   if(aspectRatio)aspectRatio.disabled=geminiSourceMode&&activeMode!=="reference";
   if(duration)duration.disabled=geminiSourceMode&&activeMode==="edit";
+  if(duration){
+   const min=veo?4:heygen?1:luma&&activeOperation==="generate"?5:modelValue==="seedance2_5"?4:modelValue==="kling_4"||modelValue.startsWith("kling3.0_")?3:2;
+   const max=veo?8:heygen?300:luma?10:modelValue==="seedance2_5"||modelValue==="kling_4"?30:modelValue.startsWith("kling3.0_")?15:modelValue==="gen4.5"?10:30;
+   duration.min=String(min);duration.max=String(max);duration.step=veo?"2":"1";
+   const current=Number(duration.value);
+   if(!Number.isInteger(current)||current<min||current>max||(veo&&![4,6,8].includes(current)))duration.value=String(veo?8:heygen?12:5);
+  }
+  if(aspectRatio){
+   const previous=aspectRatio.value;
+   const ratios=[...(heygen?["auto"]:[]),"16:9","9:16","1:1","4:3","3:4","21:9"];
+   const selected=ratios.includes(previous)?previous:(heygen?"auto":"16:9");
+   aspectRatio.innerHTML=ratios.map(value=>'<option value="'+value+'" '+(value===selected?"selected":"")+'>'+value+'</option>').join("");
+  }
+  const heygenImage=form?.querySelector<HTMLSelectElement>('[name="heygenImageAssetId"]');if(heygenImage)heygenImage.disabled=!heygen;
+  const heygenVoice=form?.querySelector<HTMLInputElement>('[name="heygenVoiceId"]');if(heygenVoice)heygenVoice.disabled=!heygen;
+  const veoNegative=form?.querySelector<HTMLInputElement>('[name="videoNegativePrompt"]');if(veoNegative)veoNegative.disabled=!veo;
+  const veoAudio=form?.querySelector<HTMLInputElement>('[name="videoGenerateAudio"]');if(veoAudio)veoAudio.disabled=!veo;
   if(resolution){
    const previous=resolution.value;
-   const fallback=luma?"720p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
+   const fallback=luma?"720p":veo?"720p":heygen?"1080p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
    const selected=values.includes(previous)&&!(activeOperation==="reframe"&&previous==="1080p")?previous:fallback;
    resolution.innerHTML=values.map(value=>'<option value="'+value+'" '+(value===selected?"selected":"")+'>'+value+'</option>').join("");
   }
