@@ -32,6 +32,8 @@ The dedicated Neon workflow worker:
 
 Knowledge-search nodes read the authorized Supabase workspace document and use the existing bounded evidence formatter. They do not read the local SQLite workspace.
 
+Audio nodes (`voice.generate`, `audio.speech.generate`, `audio.sound_effect.generate`, and `audio.dubbing.create`) require an explicitly injected, complete governed ElevenLabs adapter. The runtime passes that adapter to both the built-in node executor and a custom executor factory, validates the three required operations at composition time, and reports `audioExecutionReady` plus `audioExecutionBlocker` independently from general workflow dispatch readiness. Audio is an optional capability: its absence does not block unrelated text, knowledge, merge, or private-asset workflows, but an audio node remains fail-closed and makes no provider request without the governed adapter. The adapter itself must own consent, quote/credit and provider-budget reservation, idempotency, private output ingestion, and actual-cost settlement before returning success.
+
 ## Release gates
 
 Keep these flags false until staging acceptance is complete:
