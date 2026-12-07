@@ -84,6 +84,14 @@ export function alignVectorShapesToArtboard(document,ids,alignment){
  const offset=offsets[alignment];
  return validateVectorDocument({...doc,shapes:doc.shapes.map(shape=>ids.includes(shape.id)?normalizeShape({...shape,x:shape.x+offset.x,y:shape.y+offset.y}):shape)});
 }
+export function moveVectorShapes(document,ids,deltaX,deltaY){
+ const doc=validateVectorDocument(document);
+ if(!Array.isArray(ids)||ids.length<1||ids.length>100||ids.some(id=>typeof id!=="string")||new Set(ids).size!==ids.length)throw fail("Vector layer selection is invalid.");
+ const selected=doc.shapes.filter(shape=>ids.includes(shape.id));
+ if(selected.length!==ids.length)throw fail("One or more selected vector layers were not found.","VECTOR_LAYER_NOT_FOUND");
+ const dx=finite(deltaX,"Horizontal movement",-8192,8192),dy=finite(deltaY,"Vertical movement",-8192,8192);
+ return validateVectorDocument({...doc,shapes:doc.shapes.map(shape=>ids.includes(shape.id)?normalizeShape({...shape,x:shape.x+dx,y:shape.y+dy}):shape)});
+}
 export function snapVectorShapeToGrid(document,id,gridSize=8){
  const doc=validateVectorDocument(document);
  const shape=doc.shapes.find(item=>item.id===id);
