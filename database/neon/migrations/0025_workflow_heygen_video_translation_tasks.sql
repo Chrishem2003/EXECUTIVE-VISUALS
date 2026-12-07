@@ -84,7 +84,8 @@ BEGIN
   AND b.state='reserved' AND b.reserved_amount<=p_maximum_usd
  ORDER BY b.created_at DESC LIMIT 1;
  IF EXISTS(SELECT 1 FROM executive_visuals.workflow_video_translation_tasks t
-  WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.target_language_count<>p_target_language_count) THEN
+  WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND
+   (t.target_language_count<>p_target_language_count OR t.reservation_id<>v_reservation_id)) THEN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_LANGUAGE_COUNT_CONFLICT' USING ERRCODE='23514';
  END IF;
  IF v_reservation_id IS NULL OR NOT EXISTS(
@@ -275,7 +276,8 @@ BEGIN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NONTERMINAL_EVIDENCE_INVALID' USING ERRCODE='23514';
  END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET state=p_state,
-  available_at=CASE WHEN p_state IN ('processing','output_ingested') THEN clock_timestamp()+interval '30 seconds' ELSE available_at END,
+  available_at=CASE WHEN p_state='processing' THEN clock_timestamp()+interval '30 seconds'
+   WHEN p_state='output_ingested' THEN clock_timestamp()+interval '5 minutes' ELSE available_at END,
   actual_amount=p_actual_amount,currency=p_currency,evidence_type=p_evidence_type,evidence_id=p_evidence_id,
   evidence_reference=p_evidence_reference,provider_task_id=p_provider_task_id,
   last_error_code=CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code,100) END,
