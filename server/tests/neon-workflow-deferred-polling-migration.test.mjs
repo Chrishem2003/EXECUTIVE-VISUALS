@@ -8,5 +8,7 @@ test("deferred workflow polling migration permits only the fenced running-to-que
  assert.match(sql,/p_status NOT IN \('queued','running','awaiting_approval','completed','partial','failed','blocked','cancelled'\)/);
  assert.match(sql,/v_run\.status='running' AND p_status IN \('queued','awaiting_approval','completed','partial','failed','blocked','cancelled'\)/);
  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.set_workflow_run_state_v1[\s\S]*TO executive_visuals_worker_login/);
+ assert.match(sql,/v_job\.cancel_requested_at IS NOT NULL AND p_status<>'cancelled'/);
+ assert.match(sql,/WORKFLOW_FINANCIAL_FINALIZATION_REQUIRED/);
  assert.doesNotMatch(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.set_workflow_run_state_v1[\s\S]*TO executive_visuals_api_login/);
 });
