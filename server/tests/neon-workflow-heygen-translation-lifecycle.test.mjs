@@ -21,10 +21,7 @@ function lifecycle({providerTask={status:"completed",videoUrl:"https://cdn.heyge
   finishNodeSettlement:async input=>{nodeSettlements.push(input);return true;},
   renewCompletion:async()=>true
  };
- const gateway={getTranslation:async()=>providerTask,downloadTranslationCaption:async()=>({buffer:Buffer.from("1
-00:00:00,000 --> 00:00:01,000
-Hola
-"),mediaType:"application/x-subrip"})};
+ const gateway={getTranslation:async()=>providerTask,downloadTranslationCaption:async()=>({buffer:Buffer.from(["1","00:00:00,000 --> 00:00:01,000","Hola",""].join(String.fromCharCode(10))),mediaType:"application/x-subrip"})};
  const instance=createNeonWorkflowHeyGenTranslationLifecycle({gateway,repository,
   ingestVideoOutput:async input=>{events.push(["video",input]);return{assetId};},
   publishTranslationSubtitle:async input=>{events.push(["subtitle",input]);return{assetId:subtitleAssetId};},
