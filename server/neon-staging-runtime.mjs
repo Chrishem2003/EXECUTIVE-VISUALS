@@ -219,7 +219,9 @@ export async function createNeonStagingRuntime({
     catch (error) { workflowVideoQuoteConfigurationError = String(error?.code || "WORKFLOW_RATE_CARD_CONFIG_INVALID"); }
     try { workflowElevenLabsQuoteConfiguration = createNeonWorkflowElevenLabsQuoteConfiguration({ env }); }
     catch (error) { workflowElevenLabsQuoteConfigurationError = String(error?.code || "WORKFLOW_AUDIO_RATE_CARD_CONFIG_INVALID"); }
-    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || workflowElevenLabsQuoteConfiguration?.resolveRateCard || workflowVideoQuoteConfiguration?.resolveRateCard || null;
+    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || (workflowElevenLabsQuoteConfiguration || workflowVideoQuoteConfiguration
+      ? async context => (await workflowElevenLabsQuoteConfiguration?.resolveRateCard(context)) || (await workflowVideoQuoteConfiguration?.resolveRateCard(context)) || null
+      : null);
     const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || (workflowElevenLabsQuoteConfiguration || workflowVideoQuoteConfiguration
       ? async context => {
         const audioDescriptor = await workflowElevenLabsQuoteConfiguration?.describeNode(context);
