@@ -1,3 +1,5 @@
+import { supabaseServerAuthHeaders } from "./supabase-server-credentials.mjs";
+
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const FIELDS="id,storage_bucket,object_path,reason,attempts,next_attempt_at,last_error,created_at,dead_lettered_at";
 
@@ -10,13 +12,13 @@ function safeUrl(value){
  return parsed.origin;
 }
 function parseDate(value,label){
- if(typeof value!=="string"||value.length>40||!Number.isFinite(Date.parse(value))||!/^\\d{4}-\\d{2}-\\d{2}T/.test(value))
+ if(typeof value!=="string"||value.length>40||!Number.isFinite(Date.parse(value))||!/^\d{4}-\d{2}-\d{2}T/.test(value))
   throw new Error("Storage cleanup admin "+label+" must be an ISO timestamp.");
  return new Date(value).toISOString();
 }
 function safeLimit(value){
  if(value===undefined||value===null||value==="")return 50;
- if(!/^\\d{1,3}$/.test(String(value)))throw new Error("Storage cleanup admin limit must be an integer between 1 and 100.");
+ if(!/^\d{1,3}$/.test(String(value)))throw new Error("Storage cleanup admin limit must be an integer between 1 and 100.");
  const n=Number(value);
  if(!Number.isInteger(n)||n<1||n>100)throw new Error("Storage cleanup admin limit must be an integer between 1 and 100.");
  return n;
@@ -69,7 +71,7 @@ export function createCloudStorageCleanupAdminApi({
   try{
    const response=await fetchImpl(base+"/rest/v1/asset_storage_cleanup?"+params.toString(),{
     method:"GET",
-    headers:{apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,"accept-profile":"executive_visuals",accept:"application/json"},
+    headers:{...supabaseServerAuthHeaders(serviceRoleKey),"accept-profile":"executive_visuals",accept:"application/json"},
     signal:controller.signal
    });
    if(!response.ok)throw new Error("Storage cleanup quarantine query failed (HTTP "+response.status+").");
