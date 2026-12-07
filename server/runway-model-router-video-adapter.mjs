@@ -1,7 +1,27 @@
+import {createHash} from "node:crypto";
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (message, code) => Object.assign(new Error(message), { code });
+
+const WORKFLOW_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function workflowUsageTags(input,context){
+  const jobInput=context?.job?.input;
+  const runId=String(jobInput?.workflowRunId||"");
+  const nodeId=String(jobInput?.workflowNodeId||"");
+  const requestId=String(input?.requestId||"");
+  if(!runId&&!nodeId&&!requestId)return null;
+  if(!WORKFLOW_UUID.test(runId)||!nodeId||nodeId.length>256||!/^workflow-[a-f0-9]{48}$/i.test(requestId)){
+    throw fail("Runway workflow usage attribution requires the immutable run, node and request identities.","RUNWAY_USAGE_TAG_SCOPE_INVALID");
+  }
+  const nodeHash=createHash("sha256").update(nodeId).digest("hex").slice(0,16);
+  const requestHash=createHash("sha256").update(requestId).digest("hex").slice(0,40);
+  const tags=["product:executive-visuals","workflow:"+runId,"node:"+nodeHash,"request:"+requestHash];
+  if(tags.length>10||tags.some(tag=>tag.length>64||!/^[a-zA-Z0-9_.\-/:]{3,64}$/.test(tag))){
+    throw fail("Runway workflow usage tags violate the provider tag contract.","RUNWAY_USAGE_TAG_SCOPE_INVALID");
+  }
+  return tags;
+}
 
 function routerSlug(value) {
   const slug = String(value || "").trim();
@@ -140,7 +160,7 @@ export function createRunwayModelRouterVideoAdapter({
     }
   };
 
-  async function request(path, { method = "GET", body, submission = false } = {}) {
+  async function request(path, { method = "GET", body, submission = false, tags = null } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -151,6 +171,7 @@ export function createRunwayModelRouterVideoAdapter({
           headers: {
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
+            ...(Array.isArray(tags)&&tags.length?{"X-Runway-Tags":tags.join(",")} : {}),
             accept: "application/json",
             ...(body === undefined ? {} : { "content-type": "application/json" })
           },
@@ -199,12 +220,13 @@ export function createRunwayModelRouterVideoAdapter({
       routedInput(merged);
       return merged;
     },
-    async preflight(input) {
+    async preflight(input, context = {}) {
       // Dry-run quotes are explicitly non-billable and may be offered before
       // paid execution is enabled. The submit path still requires both flags.
       assertConfigured();
+      const tags=workflowUsageTags(input,context);
       const response = await request("/generate/video", {
-        method: "POST",
+        method: "POST", tags,
         body: { configId: slug, dryRun: true, input: routedInput(input) }
       });
       if (typeof response.id === "string" && response.id.trim()) {
@@ -228,10 +250,11 @@ export function createRunwayModelRouterVideoAdapter({
         routing
       });
     },
-    async submit(input) {
+    async submit(input, context = {}) {
       assertEnabled();
       const body = { configId: slug, input: routedInput(input) };
-      const response = await request("/generate/video", { method: "POST", body, submission: true });
+      const tags=workflowUsageTags(input,context);
+      const response = await request("/generate/video", { method: "POST", body, submission: true, tags });
       if (typeof response.id !== "string" || !TASK_ID.test(response.id)) {
         throw fail("Runway routed generation omitted a valid task ID; reconcile before retrying.", "RUNWAY_SUBMISSION_UNKNOWN");
       }
@@ -247,6 +270,7 @@ export function createRunwayModelRouterVideoAdapter({
           routeType: "runway-model-router",
           configId: slug,
           routing,
+          usageTags: tags||[],
           estimatedCredits: Number.isFinite(input.estimatedProviderCredits)&&input.estimatedProviderCredits>0
             ? input.estimatedProviderCredits : routing.estimatedCost?.credits,
           estimatedAmount: Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
