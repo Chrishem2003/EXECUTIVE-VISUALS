@@ -48,6 +48,15 @@ test("ingests verified provider events and maps inbox claims",async()=>{
 });
 
 test("readiness checks every required workflow dubbing and webhook RPC",async()=>{
- const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,completion_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true}]};}}});
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,completion_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
+});
+
+test("looks up an existing dubbing task by immutable workflow node before provider resubmission",async()=>{
+ let call;
+ const task={provider:"elevenlabs",ownerId,projectScopeId:projectId,runId:id,nodeId:"dub-1",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"};
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{task}]};}}});
+ assert.deepEqual(await repository.getDubbingTaskByNode({runId:id,nodeId:"dub-1",ownerId,projectId}),task);
+ assert.match(call.sql,/get_workflow_dubbing_task_by_node_v1/);
+ assert.deepEqual(call.values,[id,"dub-1",ownerId,projectId]);
 });
