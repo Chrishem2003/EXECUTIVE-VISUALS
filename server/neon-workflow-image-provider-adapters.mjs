@@ -128,11 +128,11 @@ export function createNeonWorkflowImageProviderAdapters({
      resumeRequestId:checkpointOutput.providerTaskId});
     const output=assertOutput(result,"fal",falModel);
     if(output.providerTaskId!==checkpointOutput.providerTaskId)throw fail("fal recovery returned a different provider request identity.","WORKFLOW_IMAGE_PROVIDER_RECEIPT_MISMATCH");
-    return output;
+    return Object.freeze({...output,submittedAt:checkpointOutput.providerSubmittedAt||output.submittedAt});
    },
    async resolveActualCost({job,generated}){
     const evidence=await billingResolver({providerTaskId:generated.providerTaskId,model:falModel,
-     submittedAt:job.created_at||job.createdAt,job});
+     submittedAt:generated.submittedAt||job.created_at||job.createdAt,job});
     if(!object(evidence)||!Number.isFinite(evidence.amount)||evidence.amount<0||evidence.currency!=="USD"||
        typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim()){
      throw fail("fal billing event is not yet available or is ambiguous; retain the reservation for reconciliation.","WORKFLOW_IMAGE_COST_UNRESOLVED");
