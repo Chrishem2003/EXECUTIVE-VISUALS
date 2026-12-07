@@ -243,11 +243,17 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
           sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey,job,run,node});
-        if(!result||result.provider!=="elevenlabs"||result.status!=="queued"||!result.projectId||!result.languageId){
+        if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
+          !["queued","completed"].includes(result.status)||(result.status==="completed"&&typeof result.assetId!=="string")){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
         }
-        output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
-        Object.assign(output,{status:"queued",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId});
+        if(result.status==="completed"){
+          output=outputFor(node,result.assetId);
+          Object.assign(output,{status:"completed",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,settled:true,replayed:true});
+        }else{
+          output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
+          Object.assign(output,{status:"queued",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,replayed:result.replayed===true});
+        }
       }
     }else if(node.kind==="approval"){
       throw blocked("Approval nodes are paused and resumed by the durable approval repository, not the node adapter.","WORKFLOW_APPROVAL_CONTROLLED");
