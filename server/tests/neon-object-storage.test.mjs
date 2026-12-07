@@ -59,11 +59,6 @@ test("creates short-lived presigned GET URLs without exposing credentials in the
   assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "host");
   assert.match(url.searchParams.get("X-Amz-Signature"), /^[a-f0-9]{64}$/);
 
-  const flacPath = owner + "/" + project + "/" + assetId + "/dubbed.flac";
-  const flacUrl = new URL(await storage.createSignedUploadUrl(flacPath, "audio/flac", 300, {
-    ownerId: owner, projectId: project, assetId, expectedSize: 128
-  }));
-  assert.equal(flacUrl.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
 
   assert.equal(url.searchParams.has("X-Amz-Signature") && url.searchParams.has("X-Amz-Credential"), true);
   await assert.rejects(() => storage.createSignedUrl(path, 10), /expiry/);
@@ -201,6 +196,12 @@ test("creates tenant-bound create-only presigned PUT URLs with signed metadata h
   assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),
     "content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id");
   assert.match(url.searchParams.get("X-Amz-Signature"), /^[a-f0-9]{64}$/);
+  const flacPath = owner + "/" + project + "/" + assetId + "/dubbed.flac";
+  const flacUrl = new URL(await storage.createSignedUploadUrl(flacPath, "audio/flac", 300, {
+    ownerId: owner, projectId: project, assetId, expectedSize: 128
+  }));
+  assert.equal(flacUrl.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
+
   await assert.rejects(() => storage.createSignedUploadUrl(uploadPath, "video/mp4", 10, {
     ownerId: owner, projectId: project, assetId, expectedSize: 4096
   }), /expiry/);
