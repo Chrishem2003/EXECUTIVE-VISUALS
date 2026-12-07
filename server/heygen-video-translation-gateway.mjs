@@ -99,7 +99,7 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
     throw fail("Partial translation requires a valid bounded start and end time.","HEYGEN_TRANSLATION_INPUT_INVALID");
    const body={video:{type:"url",url:video},output_languages:languages,mode,translate_audio_only:translateAudioOnly,
     enable_dynamic_duration:enableDynamicDuration,disable_music_track:removeBackgroundMusic,enable_speech_enhancement:enhanceSpeech,
-    keep_the_same_format:keepSameFormat,enable_caption:true,
+    keep_the_same_format:keepSameFormat,
     ...(inputLanguage?{input_language:bounded(inputLanguage,"Input language",100)}:{}),
     ...(speakerCount?{speaker_num:speakerCount}:{}),
     ...(title?{title:bounded(title,"Translation title",160)}:{}),
