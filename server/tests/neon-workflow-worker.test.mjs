@@ -354,3 +354,18 @@ test("reconciles an already-submitted video task before honoring workflow cancel
  assert.equal(f.calls.runStates.some(state=>state.status==="cancelled"),false);
  assert.equal(deferred.length,1);
 });
+
+
+test("blocks cancellation with an ambiguous provider submission while retaining the reservation receipt",async()=>{
+ const videoGraph={nodes:[{id:"video",kind:"video.generate"}],edges:[]};
+ const receipt={submissionState:"submitting",requestHash:"a".repeat(64),provider:"runway",model:"model-router"};
+ const f=fixture({snapshot:videoGraph,cancelled:true,
+  checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,output:receipt}],
+  executeNode:async()=>{throw Object.assign(new Error("provider submission needs reconciliation"),{code:"WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION",blocked:true});}});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(f.execution.run.status,"blocked");
+ assert.equal(f.rows[0].status,"blocked");
+ assert.deepEqual(f.rows[0].output,receipt);
+ assert.equal(f.calls.runStates.some(state=>state.status==="cancelled"),false);
+});
