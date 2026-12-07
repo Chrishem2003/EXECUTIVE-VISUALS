@@ -58,6 +58,7 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowAudioAdapter = null,
   workflowTranslationAdapter = null,
+  createWorkflowTranslationAdapter = null,
   workflowTranslationRepository: suppliedWorkflowTranslationRepository = null,
   workflowTranslationWorkerEnabled = false,
   workflowTranslationWorkerId = null,
@@ -169,15 +170,20 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
     }
     if (workflowTranslationWorkerEnabled !== true && workflowTranslationWorkerEnabled !== false) throw new Error("HeyGen translation worker composition flag must be boolean.");
+    if (createWorkflowTranslationAdapter !== null && typeof createWorkflowTranslationAdapter !== "function") throw new Error("HeyGen translation adapter factory must be a function.");
+    if (workflowTranslationAdapter !== null && createWorkflowTranslationAdapter !== null) throw new Error("Configure either a prebuilt HeyGen translation adapter or its staging factory, not both.");
     const workflowTranslationRepository = suppliedWorkflowTranslationRepository ||
-      (workflowTranslationAdapter || workflowTranslationWorkerEnabled ? createNeonWorkflowHeyGenTranslationRepository({pool}) : null);
+      (workflowTranslationAdapter || createWorkflowTranslationAdapter || workflowTranslationWorkerEnabled ? createNeonWorkflowHeyGenTranslationRepository({pool}) : null);
+    const resolvedWorkflowTranslationAdapter = workflowTranslationAdapter ||
+      (typeof createWorkflowTranslationAdapter === "function" ? await createWorkflowTranslationAdapter({env,repository:workflowTranslationRepository}) : null);
     const resolvedWorkflowTranslationWorkerId = workflowTranslationWorkerId || workerId;
-    const workflowTranslationAdapterReady = Boolean(workflowTranslationAdapter &&
-      workflowTranslationAdapter.provider === "heygen" && workflowTranslationAdapter.supported === true &&
-      typeof workflowTranslationAdapter.createTranslation === "function" &&
-      typeof workflowTranslationAdapter.completeTranslation === "function" &&
-      typeof workflowTranslationAdapter.renewTranslationCompletion === "function");
-    if (workflowTranslationAdapter !== null && !workflowTranslationAdapterReady) {
+    const workflowTranslationAdapterReady = Boolean(resolvedWorkflowTranslationAdapter &&
+      resolvedWorkflowTranslationAdapter.provider === "heygen" && resolvedWorkflowTranslationAdapter.supported === true &&
+      typeof resolvedWorkflowTranslationAdapter.createTranslation === "function" &&
+      typeof resolvedWorkflowTranslationAdapter.completeTranslation === "function" &&
+      typeof resolvedWorkflowTranslationAdapter.completeClaimedTranslation === "function" &&
+      typeof resolvedWorkflowTranslationAdapter.renewTranslationCompletion === "function");
+    if ((workflowTranslationAdapter !== null || createWorkflowTranslationAdapter !== null) && !workflowTranslationAdapterReady) {
       throw new Error("Neon workflow HeyGen translation requires the governed submission adapter and lease-fenced completion lifecycle together.");
     }
     if (workflowTranslationAdapterReady && (!workflowTranslationRepository ||
@@ -196,7 +202,7 @@ export async function createNeonStagingRuntime({
     }
     const workflowTranslationWorker = workflowTranslationWorkerEnabled === true
       ? createNeonWorkflowHeyGenTranslationWorker({workerId:resolvedWorkflowTranslationWorkerId,
-        repository:workflowTranslationRepository,lifecycle:workflowTranslationAdapter,
+        repository:workflowTranslationRepository,lifecycle:resolvedWorkflowTranslationAdapter,
         ...workflowTranslationWorkerProcessOptions})
       : null;
     const workflowTranslationWorkerProcess = workflowTranslationWorker
@@ -385,7 +391,7 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? workflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
@@ -567,7 +573,7 @@ export async function createNeonStagingRuntime({
       workflowAssets,
       workflowAssetUploads,
       workflowDubbingRepository,
-      workflowTranslationAdapter: workflowTranslationAdapterReady ? workflowTranslationAdapter : null,
+      workflowTranslationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null,
       workflowTranslationRepository,
       workflowTranslationWorker,
       workflowTranslationWorkerProcess,
