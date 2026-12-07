@@ -45,3 +45,10 @@ test("signed dubbing output rejects non-allowlisted hosts and malformed subtitle
  await assert.rejects(()=>gateway.downloadDubbingOutput({url:"https://storage.googleapis.com/bucket/audio.vtt?X-Goog-Signature=longsignedvalue",kind:"subtitle"}),e=>e.code==="ELEVENLABS_SUBTITLE_INVALID");
  assert.equal(calls,1);
 });
+
+test("dubbing project subscribes only to bounded configured workspace webhook IDs",async()=>{
+ let seen;
+ const gateway=createElevenLabsAudioGateway({env:{...env,ELEVENLABS_DUBBING_WEBHOOK_IDS:"webhook_123,webhook_456"},fetchImpl:async(url,options)=>{seen=options;return Response.json({project_id:projectId,status:"queued",language_ids:[languageId]},{status:201});}});
+ await gateway.createDubbing({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",targetLanguage:"es"});
+ assert.deepEqual(seen.body.getAll("webhook_ids"),["webhook_123","webhook_456"]);
+});
