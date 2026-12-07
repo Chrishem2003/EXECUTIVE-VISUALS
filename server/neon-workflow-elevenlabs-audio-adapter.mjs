@@ -172,7 +172,7 @@ export function createNeonWorkflowElevenLabsAdapter({
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
  const dubbingLifecycle=dubbingLifecycleOptions?createNeonWorkflowElevenLabsDubbingLifecycle({gateway,...dubbingLifecycleOptions}):null;
  for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
- async function runAudio({operation,ownerId,projectId,job,run,node,estimate,idempotencyKey,signal,generate,modelId}){
+ async function runAudio({operation,ownerId,projectId,job,run,node,estimate,idempotencyKey,signal,generate,modelId,onSubmitting}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node))throw fail("Audio operation requires canonical tenant, job, run and node identity.","ELEVENLABS_SCOPE_INVALID");
   if(idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Audio idempotency key does not match its immutable workflow node.","ELEVENLABS_IDEMPOTENCY_INVALID");
   if(signal?.aborted)throw fail("Audio generation was cancelled before submission.","ELEVENLABS_CANCELLED");
@@ -187,6 +187,7 @@ export function createNeonWorkflowElevenLabsAdapter({
   if(signal?.aborted)throw fail("Audio generation was cancelled before provider submission.","ELEVENLABS_CANCELLED");
   const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:modelId,operation});
   if(!object(marked)||marked.recorded!==true)throw fail("Durable pre-submission journal could not be confirmed; provider generation is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
+  if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:modelId,operation,idempotencyKey,requestHash:approved.requestHash});
   const submitted=await generate();
   if(!object(submitted)||!Buffer.isBuffer(submitted.buffer))throw fail("ElevenLabs returned no validated audio bytes.","ELEVENLABS_AUDIO_INVALID");
   const receipt=await recordSubmission({ownerId,projectId,runId:run.id,nodeId:node.id,idempotencyKey,provider:"elevenlabs",model:modelId,operation,submittedAt:new Date().toISOString(),usage:{characterCost:submitted.characterCost},providerRequestId:submitted.requestId||null});
@@ -212,7 +213,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const modelId=String(input.modelId||"eleven_text_to_sound_v2");
    return runAudio({...input,operation:"sound_effect",modelId,generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
   },
-  async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,estimate,signal,idempotencyKey,job,run,node}={}){
+  async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,estimate,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Dubbing requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");
    const approved=await verifyEstimate({estimate,ownerId,projectId,job,run,node,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash))throw fail("Dubbing lacks a verified source-linked USD quote.","ELEVENLABS_QUOTE_UNVERIFIED");
@@ -237,6 +238,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)throw fail("Dubbing requires verified source duration metadata before provider submission.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
+   if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",idempotencyKey,requestHash:approved.requestHash});
    const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage,reference:idempotencyKey});
    const recorded=await recordDubbingTask({ownerId,projectId,job,run,node,jobId:job.id,runId:run.id,nodeId:node.id,sourceAssetId,sourceAudioSeconds,sourceLanguage:sourceLanguage||null,idempotencyKey,requestHash:approved.requestHash,providerProjectId:result.projectId,providerLanguageId:result.languageId,targetLanguage:result.targetLanguage,status:result.status,maximumUsd:approved.maximumUsd,operation:"dubbing"});
    if(!object(recorded)||recorded.recorded!==true)throw fail("Dubbing project was created but its durable provider-task journal could not be confirmed; reconcile before retrying.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
