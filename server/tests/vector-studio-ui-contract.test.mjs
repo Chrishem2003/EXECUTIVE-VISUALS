@@ -28,6 +28,9 @@ test("Vector Studio supports duplicate and keyboard layer editing with a bounded
  assert.match(workspace,/event\.key==="Delete"/);
  assert.match(workspace,/ArrowLeft/);
  assert.match(workspace,/event\.shiftKey\?10:1/);
+ assert.match(workspace,/moveVectorShapes\(vectorDoc,ids,delta\.x\*step,delta\.y\*step\)/);
+ assert.match(workspace,/event\.key==="Escape"/);
+ assert.match(workspace,/Selection cleared/);
  assert.match(workspace,/16_777_216/);
 });
 

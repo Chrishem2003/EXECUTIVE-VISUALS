@@ -143,12 +143,13 @@ function handleKeyDown(event:KeyboardEvent){
  if(modifier&&key==="z"){event.preventDefault();handleAction(event.shiftKey?"redo":"undo");return;}
  if(modifier&&key==="y"){event.preventDefault();handleAction("redo");return;}
  if(modifier&&key==="d"&&selectedId){event.preventDefault();handleAction("duplicate");return;}
+ if(event.key==="Escape"){if(selectedIds.length||selectedId){event.preventDefault();selectedId="";selectedIds=[];notice="Selection cleared.";render();}return;}
  if(!selectedId)return;
  if(event.key==="Delete"||event.key==="Backspace"){event.preventDefault();handleAction("delete");return;}
  const movement:Record<string,{x:number;y:number}>={"ArrowLeft":{x:-1,y:0},"ArrowRight":{x:1,y:0},"ArrowUp":{x:0,y:-1},"ArrowDown":{x:0,y:1}};
  const delta=movement[event.key];if(!delta)return;
- event.preventDefault();const shape=selected();if(!shape)return;const step=event.shiftKey?10:1;
- try{commit(updateVectorShape(vectorDoc,shape.id,{x:shape.x+delta.x*step,y:shape.y+delta.y*step}),"Layer nudged.");}
+ event.preventDefault();const shape=selected();if(!shape)return;const step=event.shiftKey?10:1,ids=selectedIds.length?selectedIds:[shape.id];
+ try{commit(ids.length>1?moveVectorShapes(vectorDoc,ids,delta.x*step,delta.y*step):updateVectorShape(vectorDoc,shape.id,{x:shape.x+delta.x*step,y:shape.y+delta.y*step}),ids.length>1?"Selected layers nudged.":"Layer nudged.");}
  catch(error){notice=error instanceof Error?error.message:"Layer movement failed.";render();}
 }
 function handlePointerDown(event:PointerEvent){
