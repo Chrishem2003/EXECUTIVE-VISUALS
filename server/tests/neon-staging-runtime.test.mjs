@@ -347,7 +347,7 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
  },async end(){}};
  let audioAdapter;
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",
-  ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true"};
+  ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"};
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"audio-journal-test",workerAuthorizeJob:async()=>true,
   workflowAudioAdapterOptions:{
    gateway:{generateSpeech:async()=>({buffer:Buffer.from("audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
