@@ -14,6 +14,6 @@ test("administrator workspace exposes quarantine records with read-only operator
 
 test("quarantine UI escapes operator-controlled storage metadata before rendering",()=>{
  assert.match(source,/esc\(item\.objectPath\)/);
- assert.match(source,/esc\(item\.lastError\)/);
+ assert.match(source,/esc\(item\.lastError\|\|/);
  assert.match(source,/esc\(item\.id\)/);
 });
