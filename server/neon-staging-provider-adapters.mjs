@@ -9,6 +9,7 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
 import { createGoogleCloudWorkloadIdentity } from "./google-cloud-workload-identity.mjs";
 import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
+import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
 import { createNeonWorkflowProviderActualCostResolver } from "./neon-workflow-provider-cost-estimator.mjs";
 
 /**
@@ -86,6 +87,7 @@ export function createNeonStagingProviderAdapters({
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
   const veoRequested = env.GOOGLE_VEO_VIDEO_ENABLED === "true";
   const heygenRequested = env.HEYGEN_VIDEO_ENABLED === "true";
+  const replicateRequested = env.REPLICATE_VIDEO_ENABLED === "true";
   const resolveProviderActualCost=createNeonWorkflowProviderActualCostResolver();
   let runwayOutputHosts = [];
   if (runwayRouterRequested) {
@@ -136,6 +138,14 @@ export function createNeonStagingProviderAdapters({
     }
   }
   let heygenOutputHosts = [];
+  let replicateOutputHosts = [];
+  if (replicateRequested) {
+    if (env.REPLICATE_VIDEO_ALLOW_REMOTE !== "true") throw new Error("Replicate requires its explicit remote-execution gate.");
+    replicateOutputHosts = String(env.REPLICATE_OUTPUT_HOSTS || "replicate.delivery").split(",").map(value => value.trim()).filter(Boolean);
+    if (!replicateOutputHosts.length || replicateOutputHosts.length > 100 || replicateOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("Replicate private output ingestion requires a bounded HTTPS host allowlist.");
+    }
+  }
   if (heygenRequested) {
     heygenOutputHosts = String(env.HEYGEN_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
     if (!heygenOutputHosts.length || heygenOutputHosts.length > 100 || heygenOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
@@ -179,7 +189,7 @@ export function createNeonStagingProviderAdapters({
   });
   const outputIngestor = createPrivateVideoOutputIngestor({
     assets: privateAssets.assets,
-    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts, ...veoOutputHosts, ...heygenOutputHosts])],
+    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts, ...veoOutputHosts, ...heygenOutputHosts, ...replicateOutputHosts])],
     validateMedia,
     timeoutMs,
     maxBytesPerOutput,
@@ -194,6 +204,21 @@ export function createNeonStagingProviderAdapters({
   if (falRequested) {
     adapters.push(createFalVideoProviderAdapter({
       env, fetchImpl, ingestOutputs
+    }));
+  }
+  if (replicateRequested) {
+    adapters.push(createReplicateCloudVideoAdapter({
+      model: env.REPLICATE_VIDEO_MODEL,
+      version: env.REPLICATE_VIDEO_VERSION,
+      apiToken: env.REPLICATE_API_TOKEN,
+      enabled: true,
+      allowRemote: true,
+      webhookUrl: env.REPLICATE_WEBHOOK_URL || "",
+      outputHosts: replicateOutputHosts,
+      fetchImpl,
+      ingestOutputs,
+      resolveActualCost: resolveProviderActualCost,
+      timeoutMs
     }));
   }
   if (veoRequested) {
@@ -263,7 +288,8 @@ export function createNeonStagingProviderAdapters({
         billing: adapter.provider === "fal" ? "fal-task-usage" :
           adapter.provider === "runway" ? "runway-model-router-task-cost" :
           adapter.provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
-          adapter.provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" : "provider-specific-task-cost"
+          adapter.provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
+          adapter.provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost"
       }))),
       storage: "neon-private",
       metadata: "supabase",
