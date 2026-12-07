@@ -1,16 +1,16 @@
 import {apiRequest} from "../core/api";
 import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
- addVectorShape,alignVectorShapeToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,snapVectorShapeToGrid,
+ addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
  type VectorDocument,type VectorShape,type VectorShapeType
 } from "../core/vector-document.mjs";
 
 const DRAFT_KEY="executive-visuals:vector-studio:draft:v1";
 let vectorDoc:VectorDocument=createVectorDocument();
-let selectedId="",notice="A clean artboard is ready.",savedAssetId="",busy=false,initialized=false,draftProjectId="";
+let selectedId="",selectedIds:string[]=[],notice="A clean artboard is ready.",savedAssetId="",busy=false,initialized=false,draftProjectId="";
 const undoStack:VectorDocument[]=[],redoStack:VectorDocument[]=[];
-let drag:{id:string;startX:number;startY:number;shapeX:number;shapeY:number;scaleX:number;scaleY:number;element:SVGElement}|null=null;
+let drag:{id:string;startX:number;startY:number;scaleX:number;scaleY:number;members:{id:string;x:number;y:number;element:SVGElement}[]}|null=null;
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]||char));
 const selected=()=>vectorDoc.shapes.find(shape=>shape.id===selectedId)||null;
 const id=()=>globalThis.crypto?.randomUUID?.()||"shape-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
@@ -18,7 +18,7 @@ function draftKey(){return DRAFT_KEY+":"+(getCurrentProjectId()||"unassigned");}
 function loadDraftForCurrentProject(){
  const project=getCurrentProjectId()||"unassigned";
  if(project===draftProjectId)return;
- draftProjectId=project;selectedId="";undoStack.length=0;redoStack.length=0;
+ draftProjectId=project;selectedId="";selectedIds=[];undoStack.length=0;redoStack.length=0;
  try{const saved=localStorage.getItem(draftKey());vectorDoc=saved?validateVectorDocument(JSON.parse(saved)):createVectorDocument();}
  catch{vectorDoc=createVectorDocument();notice="The saved browser draft was invalid and a fresh artboard was opened.";}
 }
@@ -28,7 +28,7 @@ function commit(next:VectorDocument,message="Changes saved to the current draft"
  vectorDoc=validateVectorDocument(next);notice=message;persistDraft();render();
 }
 function renderLayers(){
- return vectorDoc.shapes.map((shape,index)=>'<button type="button" class="vector-layer '+(shape.id===selectedId?"is-selected":"")+'" data-vector-select="'+esc(shape.id)+'"><span class="vector-layer-index">'+String(index+1).padStart(2,"0")+'</span><span><b>'+esc(shape.type==="text"?shape.text:shape.type)+'</b><small>'+esc(shape.type)+' · '+Math.round(shape.x)+', '+Math.round(shape.y)+'</small></span></button>').reverse().join("")||'<p class="vector-empty">Your layers will appear here.</p>';
+ return vectorDoc.shapes.map((shape,index)=>'<button type="button" class="vector-layer '+(selectedIds.includes(shape.id)?"is-selected":"")+'" data-vector-select="'+esc(shape.id)+'"><span class="vector-layer-index">'+String(index+1).padStart(2,"0")+'</span><span><b>'+esc(shape.type==="text"?shape.text:shape.type)+'</b><small>'+esc(shape.type)+' · '+Math.round(shape.x)+', '+Math.round(shape.y)+'</small></span></button>').reverse().join("")||'<p class="vector-empty">Your layers will appear here.</p>';
 }
 function renderInspector(){
  const shape=selected();
@@ -39,7 +39,8 @@ function renderInspector(){
   color("fill","Fill",shape.fill)+color("stroke","Stroke",shape.stroke)+numeric("strokeWidth","Stroke width",shape.strokeWidth,"0.5")+numeric("opacity","Opacity",shape.opacity,"0.05")+
   (shape.type==="text"?'<label>Text<input type="text" maxlength="500" data-vector-field="text" value="'+esc(shape.text)+'"></label>'+numeric("fontSize","Font size",shape.fontSize||48):"")+
   '<div class="vector-layer-actions"><button type="button" data-vector-action="duplicate">Duplicate layer</button><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div>'+
-  '<div class="vector-layer-actions" aria-label="Align selected layer to artboard"><button type="button" data-vector-action="align-left">Align left</button><button type="button" data-vector-action="align-center-horizontal">Center horizontally</button><button type="button" data-vector-action="align-right">Align right</button><button type="button" data-vector-action="align-top">Align top</button><button type="button" data-vector-action="align-center-vertical">Center vertically</button><button type="button" data-vector-action="align-bottom">Align bottom</button></div>'+
+  '<p class="vector-selection-note">'+(selectedIds.length>1?esc(selectedIds.length+" layers selected. Alignment preserves their relative spacing; other inspector edits target the primary layer."):"Select additional layers with Shift or Ctrl/⌘ to align them together.")+'</p>'+
+  '<div class="vector-layer-actions" aria-label="Align selected layers to artboard"><button type="button" data-vector-action="align-left">Align left</button><button type="button" data-vector-action="align-center-horizontal">Center horizontally</button><button type="button" data-vector-action="align-right">Align right</button><button type="button" data-vector-action="align-top">Align top</button><button type="button" data-vector-action="align-center-vertical">Center vertically</button><button type="button" data-vector-action="align-bottom">Align bottom</button></div>'+
   '<div class="vector-layer-actions" aria-label="Grid positioning"><button type="button" data-vector-action="snap-grid-8">Snap position to 8 px grid</button></div></div>';
 }
 function renderVectorMarkup(){
@@ -69,10 +70,14 @@ async function exportPng(){
   downloadBlob(blob,(vectorDoc.title||"vector-design")+".png");notice="PNG export completed.";
  }finally{URL.revokeObjectURL(url);render();}
 }
-function selectLayer(idValue:string){selectedId=idValue;notice="Layer selected.";render();}
+function selectLayer(idValue:string,additive=false){
+ if(additive){selectedIds=selectedIds.includes(idValue)?selectedIds.filter(value=>value!==idValue):[...selectedIds,idValue];if(!selectedIds.includes(selectedId))selectedId=selectedIds.at(-1)||"";}
+ else{selectedId=idValue;selectedIds=[idValue];}
+ notice=selectedIds.length>1?selectedIds.length+" layers selected.":"Layer selected.";render();
+}
 function add(type:VectorShapeType){
  const shape=createVectorShape(type,id());
- try{selectedId=shape.id;commit(addVectorShape(vectorDoc,shape),"Added "+type+" layer.");}catch(error){notice=error instanceof Error?error.message:"Could not add layer.";render();}
+ try{selectedId=shape.id;selectedIds=[shape.id];commit(addVectorShape(vectorDoc,shape),"Added "+type+" layer.");}catch(error){notice=error instanceof Error?error.message:"Could not add layer.";render();}
 }
 async function saveProject(){
  const projectId=getCurrentProjectId();
@@ -89,7 +94,7 @@ async function loadProject(){
  busy=true;notice="Loading private vector document…";render();
  try{
   const loaded=await downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:globalThis.fetch});
-  commit(loaded,"Loaded a private project vector document.");selectedId=loaded.shapes[0]?.id||"";savedAssetId=assetId;render();
+  commit(loaded,"Loaded a private project vector document.");selectedId=loaded.shapes[0]?.id||"";selectedIds=selectedId?[selectedId]:[];savedAssetId=assetId;render();
  }finally{busy=false;render();}
 }
 function handleAction(action:string){
@@ -98,16 +103,16 @@ function handleAction(action:string){
   else if(action==="add-ellipse")add("ellipse");
   else if(action==="add-line")add("line");
   else if(action==="add-text")add("text");
-  else if(action==="duplicate"&&selectedId){const next=duplicateVectorShape(vectorDoc,selectedId,id());selectedId=next.shapes.at(-1)?.id||"";commit(next,"Layer duplicated.");}
+  else if(action==="duplicate"&&selectedId){const next=duplicateVectorShape(vectorDoc,selectedId,id());selectedId=next.shapes.at(-1)?.id||"";selectedIds=selectedId?[selectedId]:[];commit(next,"Layer duplicated.");}
   else if(action==="snap-grid-8"&&selectedId)commit(snapVectorShapeToGrid(vectorDoc,selectedId,8),"Layer snapped to the 8 px grid.");
-  else if(selectedId&&action in ({ "align-left":true,"align-center-horizontal":true,"align-right":true,"align-top":true,"align-center-vertical":true,"align-bottom":true } as const)){const alignment=({ "align-left":"left","align-center-horizontal":"center-horizontal","align-right":"right","align-top":"top","align-center-vertical":"center-vertical","align-bottom":"bottom" } as const)[action as "align-left"|"align-center-horizontal"|"align-right"|"align-top"|"align-center-vertical"|"align-bottom"];commit(alignVectorShapeToArtboard(vectorDoc,selectedId,alignment),"Layer aligned to artboard.");}
-   else if(action==="delete"&&selectedId){commit(removeVectorShape(vectorDoc,selectedId),"Layer deleted.");selectedId="";render();}
+  else if(selectedIds.length&&action in ({ "align-left":true,"align-center-horizontal":true,"align-right":true,"align-top":true,"align-center-vertical":true,"align-bottom":true } as const)){const alignment=({ "align-left":"left","align-center-horizontal":"center-horizontal","align-right":"right","align-top":"top","align-center-vertical":"center-vertical","align-bottom":"bottom" } as const)[action as "align-left"|"align-center-horizontal"|"align-right"|"align-top"|"align-center-vertical"|"align-bottom"];commit(selectedIds.length===1?alignVectorShapeToArtboard(vectorDoc,selectedIds[0],alignment):alignVectorShapesToArtboard(vectorDoc,selectedIds,alignment),selectedIds.length===1?"Layer aligned to artboard.":"Selected layers aligned as a group.");}
+   else if(action==="delete"&&selectedId){const idsToDelete=selectedIds.length?selectedIds:[selectedId];let next=vectorDoc;for(const layerId of idsToDelete)next=removeVectorShape(next,layerId);commit(next,idsToDelete.length>1?"Selected layers deleted.":"Layer deleted.");selectedId="";selectedIds=[];render();}
   else if(action==="layer-up"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"up"),"Layer moved forward.");
   else if(action==="layer-down"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"down"),"Layer moved backward.");
   else if(action==="layer-front"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"front"),"Layer moved to front.");
   else if(action==="layer-back"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"back"),"Layer moved to back.");
-  else if(action==="undo"&&undoStack.length){redoStack.push(vectorDoc);vectorDoc=undoStack.pop()!;selectedId=selectedId&&vectorDoc.shapes.some(s=>s.id===selectedId)?selectedId:"";notice="Undo applied.";persistDraft();render();}
-  else if(action==="redo"&&redoStack.length){undoStack.push(vectorDoc);vectorDoc=redoStack.pop()!;notice="Redo applied.";persistDraft();render();}
+  else if(action==="undo"&&undoStack.length){redoStack.push(vectorDoc);vectorDoc=undoStack.pop()!;selectedId=selectedId&&vectorDoc.shapes.some(s=>s.id===selectedId)?selectedId:"";selectedIds=selectedIds.filter(id=>vectorDoc.shapes.some(s=>s.id===id));notice="Undo applied.";persistDraft();render();}
+  else if(action==="redo"&&redoStack.length){undoStack.push(vectorDoc);vectorDoc=redoStack.pop()!;selectedIds=selectedIds.filter(id=>vectorDoc.shapes.some(s=>s.id===id));notice="Redo applied.";persistDraft();render();}
   else if(action==="export-svg")exportSvg();
   else if(action==="export-png")void exportPng().catch(error=>{notice=error instanceof Error?error.message:"PNG export failed.";render();});
   else if(action==="save-project")void saveProject().catch(error=>{notice=error instanceof Error?error.message:"Project save failed.";render();});
@@ -118,7 +123,7 @@ function handleChange(target:HTMLElement){
  if(target.matches("[data-vector-import]")){
   const input=target as HTMLInputElement,file=input.files?.[0];if(!file)return;
   if(file.size>1024*1024){notice="Vector document import is limited to 1 MiB.";render();input.value="";return;}
-  void file.text().then(text=>{const imported=validateVectorDocument(JSON.parse(text));commit(imported,"Imported vector document JSON.");selectedId=imported.shapes[0]?.id||"";render();}).catch(error=>{notice=error instanceof Error?error.message:"Vector import failed.";render();}).finally(()=>{input.value="";});
+  void file.text().then(text=>{const imported=validateVectorDocument(JSON.parse(text));commit(imported,"Imported vector document JSON.");selectedId=imported.shapes[0]?.id||"";selectedIds=selectedId?[selectedId]:[];render();}).catch(error=>{notice=error instanceof Error?error.message:"Vector import failed.";render();}).finally(()=>{input.value="";});
   return;
  }
  if(target.matches("[data-vector-artboard]")){
@@ -150,19 +155,21 @@ function handlePointerDown(event:PointerEvent){
  const target=event.target as Element|null,shapeElement=target?.closest<SVGElement>("#vector-artboard [id]");
  const shapeId=shapeElement?.id,shape=vectorDoc.shapes.find(item=>item.id===shapeId),svg=document.querySelector<SVGSVGElement>("#vector-artboard");
  if(!shape||!shapeElement||!svg)return;
+ if(!selectedIds.includes(shape.id)){selectedId=shape.id;selectedIds=[shape.id];}
  const bounds=svg.getBoundingClientRect();if(!bounds.width||!bounds.height)return;
- selectedId=shape.id;drag={id:shape.id,startX:event.clientX,startY:event.clientY,shapeX:shape.x,shapeY:shape.y,
-  scaleX:vectorDoc.width/bounds.width,scaleY:vectorDoc.height/bounds.height,element:shapeElement};
+ const members=vectorDoc.shapes.filter(item=>selectedIds.includes(item.id)).map(item=>({id:item.id,x:item.x,y:item.y,element:Array.from(svg.querySelectorAll<SVGElement>("[id]")).find(element=>element.id===item.id)})).filter((item):item is {id:string;x:number;y:number;element:SVGElement}=>Boolean(item.element));
+ if(!members.length)return;
+ drag={id:shape.id,startX:event.clientX,startY:event.clientY,scaleX:vectorDoc.width/bounds.width,scaleY:vectorDoc.height/bounds.height,members};
 }
 function handlePointerMove(event:PointerEvent){
  if(!drag)return;
  const dx=(event.clientX-drag.startX)*drag.scaleX,dy=(event.clientY-drag.startY)*drag.scaleY;
- drag.element.setAttribute("transform","translate("+dx+" "+dy+")");
+ for(const member of drag.members)member.element.setAttribute("transform","translate("+dx+" "+dy+")");
 }
 function handlePointerUp(event:PointerEvent){
  if(!drag)return;
  const current=drag,dx=(event.clientX-current.startX)*current.scaleX,dy=(event.clientY-current.startY)*current.scaleY;drag=null;
- try{commit(updateVectorShape(vectorDoc,current.id,{x:current.shapeX+dx,y:current.shapeY+dy}),"Layer repositioned.");selectedId=current.id;render();}
+ try{commit(current.members.length>1?moveVectorShapes(vectorDoc,current.members.map(member=>member.id),dx,dy):updateVectorShape(vectorDoc,current.id,{x:current.members[0].x+dx,y:current.members[0].y+dy}),current.members.length>1?"Selected layers repositioned.":"Layer repositioned.");selectedId=current.id;render();}
  catch(error){notice=error instanceof Error?error.message:"Layer reposition failed.";render();}
 }
 export function initVectorWorkspace(){
@@ -172,7 +179,7 @@ export function initVectorWorkspace(){
  root.addEventListener("click",event=>{
   const target=event.target as HTMLElement,action=target.closest<HTMLElement>("[data-vector-action]"),layer=target.closest<HTMLElement>("[data-vector-select]");
   if(action){handleAction(action.dataset.vectorAction||"");return;}
-  if(layer){selectLayer(layer.dataset.vectorSelect||"");return;}
+  if(layer){selectLayer(layer.dataset.vectorSelect||"",event instanceof MouseEvent&&(event.shiftKey||event.ctrlKey||event.metaKey));return;}
  });
  root.addEventListener("change",event=>handleChange(event.target as HTMLElement));
  root.addEventListener("pointerdown",handlePointerDown);
