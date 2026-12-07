@@ -226,6 +226,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
+      if(typeof persistCheckpoint!=="function")throw blocked("Audio provider nodes require a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
