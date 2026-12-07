@@ -37,6 +37,8 @@ test("sound effects use the official sound-generation endpoint and validate boun
  assert.equal(result.operation,"sound_effect");
  assert.equal(seen.url,"https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128");
  assert.equal(seen.body.duration_seconds,4);
+ assert.equal(seen.body.model_id,"eleven_text_to_sound_v3");
+ assert.equal(result.model,"eleven_text_to_sound_v3");
  await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:31}),e=>e.code==="ELEVENLABS_INPUT_INVALID");
 });
 
@@ -56,7 +58,8 @@ function makeAdapter(events=[],overrides={}){
  const gateway={generateSpeech:async input=>{events.push("provider");return {buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:12,model:"eleven_multilingual_v2"};},
   generateSoundEffect:async()=>({buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4}),
   createDubbing:async()=>({projectId:"proj_1234567890",languageId:"es",targetLanguage:"es",status:"queued"})};
- return createNeonWorkflowElevenLabsAdapter({gateway,
+ const {gateway:gatewayOverrides={},...adapterOverrides}=overrides;
+ return createNeonWorkflowElevenLabsAdapter({gateway:{...gateway,...gatewayOverrides},
   authorizeJob:async()=>true,
   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
   beginOperation:async()=>({state:"new"}),
@@ -66,8 +69,18 @@ function makeAdapter(events=[],overrides={}){
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
   resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
-  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null,...overrides});
+  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null,...adapterOverrides});
 }
+
+test("workflow sound-effect adapter defaults to ElevenLabs SFX v3",async()=>{
+ let selectedModel;
+ const adapter=makeAdapter([],{
+  gateway:{generateSoundEffect:async input=>{selectedModel=input.modelId;return{buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4};}}
+ });
+ await adapter.generateSoundEffect({ownerId,projectId,job,run,node:{...node,id:"sound-v3",kind:"audio.sound_effect.generate"},
+  prompt:"Rain on a window",durationSeconds:3,estimate,idempotencyKey:"workflow:"+run.id+":sound-v3"});
+ assert.equal(selectedModel,"eleven_text_to_sound_v3");
+});
 
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{
  const events=[],adapter=makeAdapter(events);
