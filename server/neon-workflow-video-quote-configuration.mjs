@@ -62,7 +62,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
  const keys=new Set();
  for(const card of cards){
   const key=String(card.provider||"").toLowerCase()+":"+String(card.model||"");
-  if(!key.startsWith("runway:")||keys.has(key))throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Workflow rate cards must use unique exact provider/model keys.");
+  if(!/^[a-z0-9][a-z0-9._-]{0,99}:[^:]{1,160}$/.test(key)||keys.has(key))throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Workflow rate cards must use unique exact provider/model keys.");
   keys.add(key);
  }
  const resolveRateCard=async({provider,model}={})=>{
