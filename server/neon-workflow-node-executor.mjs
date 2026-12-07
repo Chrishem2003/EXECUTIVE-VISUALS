@@ -199,17 +199,33 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         inputLanguage:config.inputLanguage,mode:config.mode||"speed",estimate,signal,idempotencyKey,job,run,node,financialContext,
         onSubmitting:async detail=>persistCheckpoint({submissionState:"submitting",provider:"heygen",model:"video-translation",
           operation:"video.translate",requestHash:detail.requestHash})});
-      if(!object(result)||result.provider!=="heygen"||result.status!=="queued"||!Array.isArray(result.translationIds)||
-        result.translationIds.length!==targetLanguages.length||result.translationIds.some(id=>typeof id!=="string"||!id.trim())||
-        result.submissionState!=="submitted"||result.financialState!=="reserved")
+      if(!object(result)||result.provider!=="heygen"||!Array.isArray(result.translationIds)||
+        result.translationIds.length!==targetLanguages.length||result.translationIds.some(id=>typeof id!=="string"||!id.trim()))
         throw blocked("HeyGen translation was not durably journaled and linked to every target-language task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
-      output=outputFor(node,{translationIds:result.translationIds,targetLanguages:result.targetLanguages});
-      Object.assign(output,{status:"queued",provider:"heygen",model:"video-translation",operation:"video.translate",
-        translationIds:result.translationIds,targetLanguages:result.targetLanguages,sourceAssetId,
-        submissionState:"submitted",financialState:"reserved",reservationId:result.reservationId||null,
-        replayed:result.replayed===true});
-      await persistCheckpoint(output);
-      throw Object.assign(new Error("HeyGen video translation is processing; workflow execution will resume after each language task is reconciled."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
+      if(result.status==="completed"){
+        if(result.submissionState!=="completed"||result.financialState!=="settled"||result.settled!==true||
+          !Array.isArray(result.assetIds)||result.assetIds.length!==targetLanguages.length||result.assetIds.some(id=>!UUID.test(String(id)))||
+          !Array.isArray(result.evidenceIds)||result.evidenceIds.length!==targetLanguages.length||
+          !Array.isArray(result.evidenceReferences)||result.evidenceReferences.length!==targetLanguages.length)
+          throw blocked("Completed HeyGen translation replay is missing private assets or per-language settlement evidence.","WORKFLOW_VIDEO_TRANSLATION_RESULT_UNVERIFIED");
+        output=outputFor(node,{assetIds:result.assetIds,translationIds:result.translationIds,targetLanguages:result.targetLanguages});
+        Object.assign(output,{status:"completed",provider:"heygen",model:"video-translation",operation:"video.translate",
+          assetIds:result.assetIds,assets:result.assetIds,translationIds:result.translationIds,targetLanguages:result.targetLanguages,
+          sourceAssetId,subtitleAssetIds:result.subtitleAssetIds||[],actualAmounts:result.actualAmounts||[],
+          evidenceIds:result.evidenceIds,evidenceReferences:result.evidenceReferences,
+          submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true});
+        await persistCheckpoint(output);
+      }else{
+        if(result.status!=="queued"||result.submissionState!=="submitted"||result.financialState!=="reserved")
+          throw blocked("HeyGen translation was not durably journaled as a reserved asynchronous task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
+        output=outputFor(node,{translationIds:result.translationIds,targetLanguages:result.targetLanguages});
+        Object.assign(output,{status:"queued",provider:"heygen",model:"video-translation",operation:"video.translate",
+          translationIds:result.translationIds,targetLanguages:result.targetLanguages,sourceAssetId,
+          submissionState:"submitted",financialState:"reserved",reservationId:result.reservationId||null,
+          replayed:result.replayed===true});
+        await persistCheckpoint(output);
+        throw Object.assign(new Error("HeyGen video translation is processing; workflow execution will resume after each language task is reconciled."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
+      }
     }else if(node.kind==="video.generate"){
       if(!videoAdapter)throw blocked("Governed Runway video execution is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_ADAPTER_NOT_READY");
       workflowScope(job,run);
