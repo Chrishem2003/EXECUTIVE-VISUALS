@@ -70,7 +70,10 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("Dubbing source must be a verified private audio/video asset under 50 MiB.","ELEVENLABS_DUBBING_SOURCE_INVALID");
   const language=bounded(targetLanguage,"Target language",20);
   if(!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(language))throw fail("Dubbing target language must be a valid language tag.","ELEVENLABS_INPUT_INVALID");
-  const form=new FormData();form.append("file",new Blob([buffer],{type:bounded(mimeType,"Source media type",100)}),bounded(filename||"source-media.bin","Source filename",160));
+  const safeMime=bounded(mimeType,"Source media type",100).toLowerCase();
+  if(!["audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/aac","audio/webm","video/mp4","video/webm","video/quicktime"].includes(safeMime))throw fail("Dubbing source media type is not supported.","ELEVENLABS_DUBBING_SOURCE_INVALID");
+  const safeFilename=bounded(filename||"source-media.bin","Source filename",160).replace(/[^A-Za-z0-9._-]/g,"_");
+  const form=new FormData();form.append("file",new Blob([buffer],{type:safeMime}),safeFilename);
   form.append("target_language",language);form.append("model_id",bounded(modelId,"Dubbing model",100));
   if(sourceLanguage)form.append("source_language",bounded(sourceLanguage,"Source language",20));
   const response=await request("/v1/dubbing",{body:form,headers:{},json:false});
