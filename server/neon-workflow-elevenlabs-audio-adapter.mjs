@@ -7,6 +7,7 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
 const fail=(message,code)=>Object.assign(new Error(message),{code,blocked:true});
 const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is invalid.","ELEVENLABS_INPUT_INVALID");return value.trim();};
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const billableAudioMinutes=seconds=>Number((Math.floor(seconds*1_000_000/60)/1_000_000).toFixed(6));
 
 function audioFormat(buffer){
  if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("ElevenLabs returned empty or oversized audio.","ELEVENLABS_AUDIO_INVALID");
@@ -59,7 +60,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
    body:{text:input,model_id:bounded(modelId,"Model ID",100),voice_settings:settings},headers:{"content-type":"application/json"}});
   return {...await readAudio(response),provider:"elevenlabs",operation:"speech",model:modelId,voiceId:voice};
  }
- async function generateSoundEffect({prompt,durationSeconds,promptInfluence=0.3,modelId="eleven_text_to_sound_v2"}={}){
+ async function generateSoundEffect({prompt,durationSeconds,promptInfluence=0.3,modelId="eleven_text_to_sound_v3"}={}){
   const text=bounded(prompt,"Sound-effect prompt",2000);
   if(durationSeconds!==undefined&&(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30))throw fail("Sound-effect duration must be between 0.5 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
   if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Sound-effect prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
@@ -233,8 +234,8 @@ export function createNeonWorkflowElevenLabsAdapter({
    return result;
   },
   async generateSoundEffect(input){
-   const modelId=String(input.modelId||"eleven_text_to_sound_v2");
-   return runAudio({...input,markReconciliationRequired,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:Number((seconds/60).toFixed(6))};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
+   const modelId=String(input.modelId||"eleven_text_to_sound_v3");
+   return runAudio({...input,markReconciliationRequired,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:billableAudioMinutes(seconds)};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
   },
   async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Dubbing requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");

@@ -5,7 +5,8 @@ import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider
 
 const cards=[
  {provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"test-tts",billingUnit:"character_block",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"ElevenLabs API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"a".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{characterBlockMinor:8}},
- {provider:"elevenlabs",model:"eleven_text_to_sound_v2",currency:"USD",version:"test-sfx",billingUnit:"minute",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"ElevenLabs API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"b".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{audioMinuteMinor:12}},
+ {provider:"elevenlabs",model:"eleven_text_to_sound_v2",currency:"USD",version:"test-sfx-v2-legacy",billingUnit:"minute",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"fixture-only legacy SFX v2 card",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"b".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{audioMinuteMinor:12}},
+ {provider:"elevenlabs",model:"eleven_text_to_sound_v3",currency:"USD",version:"test-sfx-v3",billingUnit:"minute",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"fixture-only SFX v3 card; production requires separate administrator verification",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"d".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{audioMinuteMinor:15}},
  {provider:"elevenlabs",model:"dubbing_v2",currency:"USD",version:"test-dubbing",billingUnit:"minute",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"ElevenLabs API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"c".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{audioMinuteMinor:220}}
 ];
 const quoteConfig=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify(cards)}});
@@ -23,14 +24,30 @@ test("ElevenLabs speech quote is bound to the exact text, voice, model and chara
 });
 
 test("ElevenLabs sound-effect quote requires explicit duration and prices per minute",async()=>{
- const node={id:"sfx-1",kind:"audio.sound_effect.generate",config:{prompt:"Rain on a metal roof",durationSeconds:30,promptInfluence:0.3,modelId:"eleven_text_to_sound_v2"}};
+ const node={id:"sfx-1",kind:"audio.sound_effect.generate",config:{prompt:"Rain on a metal roof",durationSeconds:30,promptInfluence:0.3,modelId:"eleven_text_to_sound_v3"}};
  const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.model,"eleven_text_to_sound_v3");
  assert.equal(described.usage.audioMinutes,0.5);
  const fractional=await quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:4.1}}));
  assert.equal(fractional.usage.audioMinutes,0.068333);
  const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
- assert.equal(estimate.estimatedAmount,"0.060000");
+ assert.equal(estimate.estimatedAmount,"0.080000");
  await assert.rejects(()=>quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:undefined}})),error=>error.code==="WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID");
+});
+
+test("saved SFX v2 nodes remain bound to their exact legacy rate card",async()=>{
+ const node={id:"sfx-legacy",kind:"audio.sound_effect.generate",config:{prompt:"Legacy effect",durationSeconds:10,promptInfluence:0.3,modelId:"eleven_text_to_sound_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.model,"eleven_text_to_sound_v2");
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"0.020000");
+});
+
+test("SFX v3 refuses approval pricing when only the legacy v2 rate card is configured",async()=>{
+ const legacyOnly=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify(cards.filter(card=>card.model!=="eleven_text_to_sound_v3"))}});
+ const node={id:"sfx-v3-no-card",kind:"audio.sound_effect.generate",config:{prompt:"Rain",durationSeconds:5,modelId:"eleven_text_to_sound_v3"}};
+ const estimate=createNeonWorkflowProviderCostEstimator({describeNode:legacyOnly.describeNode,resolveRateCard:legacyOnly.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")});
+ await assert.rejects(()=>estimate(context(node)),error=>error.code==="WORKFLOW_RATE_CARD_NOT_FOUND");
 });
 
 test("ElevenLabs dubbing quote binds the source, target locale and source-minute usage",async()=>{
