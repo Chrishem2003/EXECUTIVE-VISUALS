@@ -111,7 +111,7 @@ test("submits a live routed task and durably returns the complete routing decisi
   });
   assert.equal(result.taskId, id);
   assert.deepEqual(result.metadata, {
-    routeType: "runway-model-router", configId: "production-video", routing,
+    routeType: "runway-model-router", configId: "production-video", routing, usageTags: [],
     estimatedCredits: 50, estimatedAmount: 0.5, approvedMaxAmount: 0.5
   });
 });
