@@ -242,7 +242,21 @@ export async function createNeonStagingRuntime({
       run, reservation, outputs = {}, checkpoints = []
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
-      const result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      let result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && workflowDubbingRepository && run?.id) {
+        const task = await workflowDubbingRepository.getDubbingTaskByNode({
+          runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId, projectId: run.projectId
+        });
+        if (task) {
+          if (task.state !== "completed") return null;
+          result = {
+            provider: "elevenlabs", model: "dubbing_v2", submissionState: "completed",
+            providerTaskId: task.providerTaskId, evidenceId: task.evidenceId,
+            evidenceReference: task.evidenceReference, actualAmount: Number(task.actualAmount),
+            currency: task.currency
+          };
+        }
+      }
       if (object(result) && result.submissionState === "completed" &&
           result.provider === reservation.provider && result.model === reservation.model &&
           typeof result.providerTaskId === "string" && result.providerTaskId.trim() &&
