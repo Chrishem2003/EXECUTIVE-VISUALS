@@ -47,7 +47,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   const declaredType=String(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
   const allowed=new Set([detected.mediaType,"application/octet-stream"]);
   if(!allowed.has(declaredType))throw fail("ElevenLabs audio content type does not match its binary signature.","ELEVENLABS_AUDIO_INVALID");
-  return {buffer,...detected,characterCost:Number(response.headers.get("character-cost"))||null};
+  return {buffer,...detected,characterCost:Number(response.headers.get("character-cost"))||null,requestId:response.headers.get("request-id")||null};
  }
  async function generateSpeech({text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={}}={}){
   const input=bounded(text,"Speech text",10000),voice=bounded(voiceId,"Voice ID",100);
@@ -115,7 +115,7 @@ export function createNeonWorkflowElevenLabsAdapter({
   if(!object(marked)||marked.recorded!==true)throw fail("Durable pre-submission journal could not be confirmed; provider generation is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
   const submitted=await generate();
   if(!object(submitted)||!Buffer.isBuffer(submitted.buffer))throw fail("ElevenLabs returned no validated audio bytes.","ELEVENLABS_AUDIO_INVALID");
-  const receipt=await recordSubmission({ownerId,projectId,runId:run.id,nodeId:node.id,idempotencyKey,provider:"elevenlabs",model:modelId,operation,submittedAt:new Date().toISOString(),usage:{characterCost:submitted.characterCost}});
+  const receipt=await recordSubmission({ownerId,projectId,runId:run.id,nodeId:node.id,idempotencyKey,provider:"elevenlabs",model:modelId,operation,submittedAt:new Date().toISOString(),usage:{characterCost:submitted.characterCost},providerRequestId:submitted.requestId||null});
   if(!object(receipt)||receipt.recorded!==true)throw fail("Provider submission receipt was not durably recorded.","ELEVENLABS_SUBMISSION_RECEIPT_REQUIRED");
   const published=await publishAudioAsset({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,buffer:submitted.buffer,mediaType:submitted.mediaType,extension:submitted.extension,metadata:{provider:"elevenlabs",model:modelId,operation}});
   if(!object(published)||!UUID.test(String(published.assetId||"")))throw fail("Generated audio was not published as a private tenant-scoped asset.","ELEVENLABS_PRIVATE_ASSET_REQUIRED");
