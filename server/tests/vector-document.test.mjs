@@ -82,6 +82,8 @@ test("rejects active SVG content, unsupported elements and oversized input",()=>
  assert.throws(()=>parseVectorSvg('<!DOCTYPE svg><svg width="100" height="100"></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg("x".repeat(1024*1024+1)),{code:"VECTOR_SVG_IMPORT"});
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100" viewBox="0 0 50 50"></svg>'),{code:"VECTOR_SVG_IMPORT"});
+ const defaults=parseVectorSvg('<svg width="100" height="100"><circle cx="50" cy="50" r="10"/></svg>');
+ assert.equal(defaults.shapes[0].fill,"#000000");
 });
 
 test("aligns a selected layer to each artboard edge and center without mutating the source",()=>{
