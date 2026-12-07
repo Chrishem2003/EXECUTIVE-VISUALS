@@ -125,8 +125,8 @@ export async function uploadVectorDocumentAsset({document,projectId,apiRequest,f
  }
 }
 export async function downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl=globalThis.fetch,cryptoImpl=globalThis.crypto}={}){
- if(typeof assetId!=="string"||!UUID.test(assetId)||typeof projectId!=="string"||!UUID.test(projectId)||typeof apiRequest!=="function"||typeof fetchImpl!=="function")
-  throw fail("Loading a vector document requires a project-scoped asset ID.","VECTOR_LOAD_INVALID");
+ if(typeof assetId!=="string"||!UUID.test(assetId)||typeof projectId!=="string"||!UUID.test(projectId)||typeof apiRequest!=="function"||typeof fetchImpl!=="function"||!cryptoImpl?.subtle)
+  throw fail("Loading a vector document requires a project-scoped asset ID and checksum verification.","VECTOR_LOAD_INVALID");
  const result=await apiRequest("/api/workflow-assets/"+encodeURIComponent(assetId)+"/download?projectId="+encodeURIComponent(projectId));
  if(!result||result.assetId!==assetId||result.mediaType!=="application/json"||
   !Number.isSafeInteger(result.byteSize)||result.byteSize<1||result.byteSize>1024*1024||! /^[a-f0-9]{64}$/i.test(String(result.sha256||""))||typeof result.downloadUrl!=="string")
