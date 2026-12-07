@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {createNeonWorkflowElevenLabsDubbingLifecycle} from "./neon-workflow-elevenlabs-dubbing-lifecycle.mjs";
 
 const MAX_AUDIO_BYTES=50*1024*1024;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -159,11 +160,12 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  */
 export function createNeonWorkflowElevenLabsAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,
- resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting
+ resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,dubbingLifecycleOptions=null
 }={}){
  const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
+ const dubbingLifecycle=dubbingLifecycleOptions?createNeonWorkflowElevenLabsDubbingLifecycle({gateway,...dubbingLifecycleOptions}):null;
  for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
  async function runAudio({operation,ownerId,projectId,job,run,node,estimate,idempotencyKey,signal,generate,modelId}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node))throw fail("Audio operation requires canonical tenant, job, run and node identity.","ELEVENLABS_SCOPE_INVALID");
@@ -195,6 +197,7 @@ export function createNeonWorkflowElevenLabsAdapter({
  }
  return Object.freeze({
   provider:"elevenlabs",
+  ...(dubbingLifecycle||{}),
   async generateSpeech(input){
    const modelId=String(input.modelId||"eleven_multilingual_v2");
    const result=await runAudio({...input,operation:"speech",modelId,generate:()=>gateway.generateSpeech({text:input.text,voiceId:input.voiceId,modelId,outputFormat:input.outputFormat,settings:input.settings})});
