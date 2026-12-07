@@ -149,3 +149,59 @@ test("reconciles actual video usage against the exact approved rate-card snapsho
   task:{usage:{durationSeconds:16,outputCount:2}},request:{resolution:"1080p"},providerTaskId:"op-1",maxProviderCostUsd:2}),
   error=>error.code==="WORKFLOW_RATE_CARD_SNAPSHOT_MISSING");
 });
+
+
+test("reconciles ElevenLabs speech, sound-effect and dubbing usage against each exact approved audio rate-card snapshot",async()=>{
+ const audioCases=[
+  {model:"eleven_multilingual_v2",billingUnit:"character_block",rates:{characterBlockMinor:8,minGenerationMinor:0},
+   usage:{characterCount:1500},expected:"0.120000"},
+  {model:"eleven_text_to_sound_v2",billingUnit:"minute",rates:{audioMinuteMinor:12,minGenerationMinor:0},
+   usage:{audioMinutes:0.5},expected:"0.060000"},
+  {model:"dubbing_v2",billingUnit:"minute",rates:{audioMinuteMinor:220,minGenerationMinor:0},
+   usage:{audioMinutes:1.5},expected:"3.300000"}
+ ];
+ const resolveActualCost=createNeonWorkflowProviderActualCostResolver({now:()=>new Date("2026-12-20T00:00:00.000Z")});
+ for(const item of audioCases){
+  const fingerprint=createHash("sha256").update("ElevenLabs official API pricing checked 2026-12-06 "+item.model).digest("hex");
+  const card={provider:"elevenlabs",model:item.model,currency:"USD",rateCardVersion:"elevenlabs-"+item.model+"-v1",
+   billingUnit:item.billingUnit,effectiveFrom:"2026-12-06T00:00:00.000Z",effectiveTo:null,
+   sourceType:"provider_pricing",sourceReference:"ElevenLabs official API pricing reviewed",
+   sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-06T10:00:00.000Z",
+   sourceFingerprint:fingerprint,verificationStatus:"source_linked",pricingDimensions:item.rates};
+  const estimator=createNeonWorkflowProviderCostEstimator({
+   describeNode:async()=>({provider:"elevenlabs",model:item.model,currency:"USD",
+    request:{model:item.model,operation:item.model==="dubbing_v2"?"dubbing":item.model==="eleven_text_to_sound_v2"?"sound_effect":"speech"},
+    usage:item.usage}),
+   resolveRateCard:async()=>card,now
+  });
+  const quote=await estimator({nodeId:"audio-node"});
+  assert.equal(quote.estimatedAmount,item.expected);
+  const actual=await resolveActualCost({mode:"actual",provider:"elevenlabs",model:item.model,
+   task:{usage:item.usage},input:{providerInput:{model:item.model}},providerTaskId:"elevenlabs-request-"+item.model,
+   maxProviderCostUsd:Number(item.expected)+0.1,rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot});
+  assert.equal(actual.amount,Number(item.expected));
+  assert.deepEqual(actual.usage,item.usage);
+  assert.match(actual.evidenceReference,new RegExp(item.model+"-v1$"));
+  await assert.rejects(()=>resolveActualCost({mode:"actual",provider:"elevenlabs",model:item.model,
+   task:{usage:item.usage},input:{providerInput:{model:item.model}},providerTaskId:"elevenlabs-request-"+item.model,
+   maxProviderCostUsd:0.01,rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot}),
+   error=>error.code==="WORKFLOW_PROVIDER_COST_EXCEEDS_RESERVATION");
+ }
+});
+
+test("rejects actual provider receipts without a supported billable usage dimension",async()=>{
+ const fingerprint=createHash("sha256").update("ElevenLabs official API pricing checked 2026-12-06 speech").digest("hex");
+ const card={provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"elevenlabs-speech-v1",
+  billingUnit:"character_block",sourceType:"provider_pricing",verificationStatus:"source_linked",
+  sourceReference:"ElevenLabs official API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",
+  sourceCheckedAt:"2026-12-06T10:00:00.000Z",sourceFingerprint:fingerprint,
+  effectiveFrom:"2026-12-06T00:00:00.000Z",effectiveTo:null,pricingDimensions:{characterBlockMinor:8,minGenerationMinor:0}};
+ const quote=await createNeonWorkflowProviderCostEstimator({
+  describeNode:async()=>({provider:"elevenlabs",model:"eleven_multilingual_v2",request:{model:"eleven_multilingual_v2"},usage:{characterCount:1000}}),
+  resolveRateCard:async()=>card,now
+ })({nodeId:"speech"});
+ const resolveActualCost=createNeonWorkflowProviderActualCostResolver({now});
+ await assert.rejects(()=>resolveActualCost({mode:"actual",provider:"elevenlabs",model:"eleven_multilingual_v2",
+  task:{usage:{requestId:"req-1"}},providerTaskId:"req-1",maxProviderCostUsd:1,
+  rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot}),error=>error.code==="WORKFLOW_RATE_CARD_USAGE_EMPTY");
+});
