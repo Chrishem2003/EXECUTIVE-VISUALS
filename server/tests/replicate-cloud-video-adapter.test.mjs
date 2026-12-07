@@ -75,6 +75,19 @@ test("Replicate rejects normalized private asset references and raw external med
   error=>error.code==="VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
 });
 
+test("Replicate rejects non-JSON, reserved-key and excessively nested provider input",async()=>{
+ const adapter=createReplicateCloudVideoAdapter({model,version,apiToken:"test-token",enabled:true,allowRemote:true,
+  outputHosts:["replicate.delivery"],ingestOutputs:async()=>({assetIds:[]}),resolveActualCost:async()=>({})});
+ await assert.rejects(()=>adapter.prepareInput({...input,providerInput:{prompt:"safe",constructor:{prototype:{polluted:true}}}}),
+  error=>error.code==="VIDEO_JOB_INPUT_INVALID");
+ await assert.rejects(()=>adapter.prepareInput({...input,providerInput:{prompt:"safe",nested:NaN}}),
+  error=>error.code==="VIDEO_JOB_INPUT_INVALID");
+ let nested={value:"safe"};
+ for(let i=0;i<14;i++)nested={nested};
+ await assert.rejects(()=>adapter.prepareInput({...input,providerInput:{prompt:"safe",nested}}),
+  error=>error.code==="VIDEO_JOB_INPUT_INVALID");
+});
+
 test("Replicate execution and reference-media paths fail closed when their gates/resolvers are absent",async()=>{
  const disabled=createReplicateCloudVideoAdapter({model,version,apiToken:"test-token",enabled:false,allowRemote:false,
   outputHosts:["replicate.delivery"],ingestOutputs:async()=>({assetIds:[]}),resolveActualCost:async()=>({})});
