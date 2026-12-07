@@ -118,29 +118,40 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
    const totalActualAmount=tasks.reduce((sum,row)=>sum+Number(row.actualAmount||0),0);
    if(!Number.isFinite(totalActualAmount)||totalActualAmount<0||totalActualAmount>Number(task.maximumUsd)+0.000001)
     throw fail("Aggregate HeyGen translation cost exceeds the single approved multilingual workflow reservation.","HEYGEN_TRANSLATION_NODE_COST_EXCEEDS_RESERVATION");
+   await repository.finishCompletion({...lease,workerId,state:"output_ingested",actualAmount:evidence.amount,currency:evidence.currency,
+    evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,
+    providerTaskId:task.providerTranslationId});
+   const languageTasks=await repository.getTasksByNode({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,projectId:task.projectScopeId});
+   const expectedLanguages=Number(task.targetLanguageCount);
+   if(!Number.isInteger(expectedLanguages)||expectedLanguages<1||expectedLanguages>12||
+    languageTasks.length!==expectedLanguages||languageTasks.some(item=>item.ownerId!==task.ownerId||
+     item.projectScopeId!==task.projectScopeId||item.runId!==task.runId||item.nodeId!==task.nodeId||
+     item.reservationId!==task.reservationId||Number(item.targetLanguageCount)!==expectedLanguages||
+     !["output_ingested","completed"].includes(item.state)||!Number.isFinite(Number(item.actualAmount))))
+    return Object.freeze({status:"output_ingested",provider:"heygen",translationId:task.providerTranslationId,
+     targetLanguage:task.targetLanguage,assetId,subtitleAssetId,settled:false,awaitingLanguageTasks:true});
+   const nodeActualAmount=languageTasks.reduce((sum,item)=>sum+Number(item.actualAmount),0);
+   if(!Number.isFinite(nodeActualAmount)||nodeActualAmount<0||nodeActualAmount>Number(task.maximumUsd)+0.000001)
+    throw fail("Aggregate HeyGen translation cost exceeds the approved workflow reservation.","HEYGEN_TRANSLATION_NODE_COST_EVIDENCE_INVALID");
+   const nodeEvidenceIds=languageTasks.map(item=>item.evidenceId).sort();
+   const nodeEvidenceReferences=languageTasks.map(item=>item.evidenceReference).sort();
    const settlement=await settleOperation({ownerId:task.ownerId,projectId:task.projectScopeId,job:{id:task.jobId},run:{id:task.runId},
     node:{id:task.nodeId},idempotencyKey:"workflow:"+task.runId+":"+task.nodeId,
-    provider:"heygen",model:"video-translation",operation:"video.translate",
-    providerTaskIds:tasks.map(row=>row.providerTranslationId),assetIds:tasks.map(row=>row.outputAssetId),
-    subtitleAssetIds:tasks.map(row=>row.subtitleAssetId||null),actualAmount:totalActualAmount,currency:"USD",
-    evidenceIds:tasks.map(row=>row.evidenceId),evidenceReferences:tasks.map(row=>row.evidenceReference),
-    reservationId:task.reservationId});
-   if(!object(settlement)||settlement.settled!==true)
-    return Object.freeze({status:"output_ingested",provider:"heygen",translationId:task.providerTranslationId,
-     settled:false,financialState:"settlement_pending"});
-   const settlementId=settlement.evidenceId||settlement.settlementId||settlement.id;
-   const settlementReference=settlement.evidenceReference||settlement.settlementReference||settlement.reference;
-   if(typeof settlementId!=="string"||!settlementId.trim()||typeof settlementReference!=="string"||!settlementReference.trim())
-    throw fail("HeyGen aggregate settlement did not return durable settlement evidence.","HEYGEN_TRANSLATION_NODE_SETTLEMENT_EVIDENCE_REQUIRED");
-   await repository.finishNodeSettlement({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,projectId:task.projectScopeId,
-    settlementId,settlementReference,actualAmount:totalActualAmount,currency:"USD"});
-   releaseLease();
-   return Object.freeze({status:"completed",provider:"heygen",model:"video-translation",operation:"video.translate",
-    translationIds:Object.freeze(tasks.map(row=>row.providerTranslationId)),targetLanguages:Object.freeze(tasks.map(row=>row.targetLanguage)),
-    assetIds:Object.freeze(tasks.map(row=>row.outputAssetId)),subtitleAssetIds:Object.freeze(tasks.map(row=>row.subtitleAssetId||null)),
-    actualAmounts:Object.freeze(tasks.map(row=>Number(row.actualAmount))),evidenceIds:Object.freeze(tasks.map(row=>row.evidenceId)),
-    evidenceReferences:Object.freeze(tasks.map(row=>row.evidenceReference)),actualAmount:totalActualAmount,currency:"USD",
-    settlementId,settlementReference,settled:true,submissionState:"completed",financialState:"settled"});
+    provider:"heygen",model:"video-translation",operation:"video.translate",providerTaskIds:languageTasks.map(item=>item.providerTaskId),
+    outputAssetIds:languageTasks.map(item=>item.outputAssetId),subtitleAssetIds:languageTasks.map(item=>item.subtitleAssetId).filter(Boolean),
+    actualAmount:nodeActualAmount,currency:"USD",evidenceIds:nodeEvidenceIds,evidenceReferences:nodeEvidenceReferences});
+   const settlementId=settlement?.settlementId||settlement?.id||null;
+   const settlementReference=settlement?.settlementReference||settlement?.reference||null;
+   if(!object(settlement)||settlement.settled!==true||typeof settlementId!=="string"||!settlementId.trim()||
+    typeof settlementReference!=="string"||!settlementReference.trim())
+    throw fail("HeyGen translations are privately ingested but aggregate node settlement is not durably confirmed.","HEYGEN_TRANSLATION_SETTLEMENT_REQUIRED");
+   ensureLease();
+   const finalized=await repository.finishNodeSettlement({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,
+    projectId:task.projectScopeId,settlementId,settlementReference,nodeActualAmount,currency:"USD"});
+   if(finalized!==true)throw fail("Aggregate HeyGen settlement was reported but the tenant-scoped node journal did not finalize.","HEYGEN_TRANSLATION_NODE_SETTLEMENT_JOURNAL_FAILED");
+   return Object.freeze({status:"completed",provider:"heygen",model:"video-translation",translationId:task.providerTranslationId,
+    targetLanguage:task.targetLanguage,assetId,subtitleAssetId,settled:true,settlementId,settlementReference,
+    nodeActualAmount,currency:"USD",evidenceIds:Object.freeze(nodeEvidenceIds)});
   }catch(error){
    if(!signal?.aborted&&error?.code!=="HEYGEN_TRANSLATION_LEASE_LOST"&&!outputIngested){
     try{await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:error?.code||"HEYGEN_TRANSLATION_COMPLETION_FAILED"});releaseLease();}catch{}
