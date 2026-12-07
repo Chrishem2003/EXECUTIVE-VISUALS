@@ -69,6 +69,14 @@ test("attributes dry-run and live workflow requests with the same bounded non-PI
  assert.ok(tags.every(tag=>tag.length<=64&&/^[a-zA-Z0-9_.\\-/:]{3,64}$/.test(tag)));
  assert.deepEqual(submitted.metadata.usageTags,tags);
  assert.equal(tags.some(tag=>tag.includes(nodeId)),false,"arbitrary workflow node labels must not leak into provider usage tags");
+ const cost=await adapter.resolveActualCost({job:context.job,input:{requestId},submissionMetadata:submitted.metadata,
+  providerTaskId:id,task:{taskId:id,status:"succeeded",cost:{credits:48}}});
+ assert.match(cost.evidenceReference,/usage-tags:[a-f0-9]{32}$/);
+ const tampered={...submitted.metadata,usageTags:[...tags,"customer:private-name"]};
+ await assert.rejects(()=>adapter.resolveActualCost({job:context.job,input:{requestId},submissionMetadata:tampered,
+  providerTaskId:id,task:{taskId:id,status:"succeeded",cost:{credits:48}}}),
+  error=>error.code==="VIDEO_BUDGET_COST_UNRESOLVED");
+
 });
 
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
