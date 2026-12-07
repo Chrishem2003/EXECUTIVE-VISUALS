@@ -11,7 +11,7 @@ const sourceAssetId="44444444-4444-4444-8444-444444444444";
 const idempotencyKey="workflow:"+run.id+":"+node.id;
 function requestHash(){
  return createHash("sha256").update(JSON.stringify({sourceAssetId,targetLanguages:node.config.targetLanguages,
-  inputLanguage:null,mode:"precision",translateAudioOnly:false,speakerCount:null,brandGlossaryId:null})).digest("hex");
+  inputLanguage:null,mode:"precision",translateAudioOnly:false,speakerCount:null,brandGlossaryId:null,title:null,enableDynamicDuration:true,removeBackgroundMusic:false,enhanceSpeech:false,keepSameFormat:false,startTime:null,endTime:null})).digest("hex");
 }
 function adapter(overrides={}){
  const events=[],tasks={};
@@ -26,7 +26,7 @@ function adapter(overrides={}){
   recordSubmission:async()=>({recorded:true,reservationId:"reservation-1"}),
   recordTranslationTasks:async input=>{events.push("task-journal");tasks.value=input;return{recorded:true,reservationId:"reservation-1",translationIds:input.translationIds};},
   getExistingTranslationTasks:async()=>null,
-  resolveSourceAsset:async()=>({url:"https://private.example.com/source.mp4?sig=short",durationSeconds:60}),
+  resolveSourceAsset:async()=>({verified:true,url:"https://private.example.com/source.mp4?sig=short",durationSeconds:60,expiresAt:new Date(Date.now()+5*60*1000).toISOString()}),
   markTranslationReconciliation:async input=>{events.push("reconciliation");tasks.reconciliation=input;return true;}
  };
  return {instance:createHeyGenVideoTranslationWorkflowAdapter({gateway,...callbacks,...overrides}),events,tasks};
@@ -80,7 +80,7 @@ test("HeyGen workflow persists reconciliation when provider submission cannot be
 });
 
 test("HeyGen workflow blocks a missing provider source URL or unmeasured duration",async()=>{
- const {instance}=adapter({resolveSourceAsset:async()=>({url:"https://attacker.example/source.mp4",durationSeconds:60})});
+ const {instance}=adapter({resolveSourceAsset:async()=>({verified:false,url:"https://attacker.example/source.mp4",durationSeconds:60,expiresAt:new Date(Date.now()+5*60*1000).toISOString()})});
  await assert.rejects(()=>instance.createTranslation({ownerId,projectId,job,run,node,sourceAssetId,
   targetLanguages:node.config.targetLanguages,estimate:{},idempotencyKey}),e=>e.code==="HEYGEN_TRANSLATION_SOURCE_INVALID");
 });
