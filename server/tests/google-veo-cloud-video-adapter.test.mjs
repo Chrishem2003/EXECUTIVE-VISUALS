@@ -100,7 +100,7 @@ test("Veo blocks unscoped, arbitrary URL, raw data URL and excessive private ref
  await assert.rejects(()=>instance.prepareInput(input(["asset-1"])),{code:"VIDEO_REFERENCE_IMAGE_SCOPE_REQUIRED"});
  await assert.rejects(()=>instance.prepareInput(input(["https://attacker.invalid/image.png"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
  await assert.rejects(()=>instance.prepareInput(input(["a","b","c","d"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_COUNT_INVALID"});
- await assert.rejects(()=>instance.prepareInput(input(["asset-1"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
+ await assert.rejects(()=>instance.prepareInput(input(["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
  const raw=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
   prompt:"A product film",durationSeconds:8,referenceImageAssetIds:[]
  }});
