@@ -41,6 +41,23 @@ test("composes direct Google Veo adapter with the metadata workload identity and
  assert.equal(status.usage.durationSeconds,8);
 });
 
+test("Neon Veo composition forwards owner-scoped private reference resolver into provider preparation",async()=>{
+ const resolved=[];
+ const composed=createNeonGoogleVeoWorkflowAdapter({env,identity,
+  resolveReferenceImageDataUrl:async args=>{
+   resolved.push(args);
+   return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+  },
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.1,maximumProviderCostUsd:1,currency:"USD",pricingVersion:"veo-v1",rateCardSnapshot:{version:"veo-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),fetchImpl:async()=>Response.json({name:"projects/executive-visuals-staging/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/123"})
+ });
+ const prepared=await composed.adapter.prepareInput({provider:"google-veo",model:composed.model,providerInput:{
+  prompt:"A product launch",durationSeconds:8,referenceImageAssetIds:["private-asset-1"]
+ }},{job:{owner_id:"owner-1",project_id:"project-1"}});
+ assert.equal(prepared.referenceImages.length,1);
+ assert.deepEqual(resolved,[{assetId:"private-asset-1",ownerId:"owner-1",projectId:"project-1"}]);
+});
+
 test("keeps provider and remote gates off unless explicitly enabled",async()=>{
  const disabled=createNeonGoogleVeoWorkflowAdapter({env:{...env,GOOGLE_VEO_VIDEO_ENABLED:"false"},identity,
   resolveActualCost:async()=>({}),ingestOutputs:async()=>({}),fetchImpl:async()=>Response.json({})});
