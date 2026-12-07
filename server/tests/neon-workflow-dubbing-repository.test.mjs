@@ -48,7 +48,7 @@ test("ingests verified provider events and maps inbox claims",async()=>{
 });
 
 test("readiness checks every required workflow dubbing and webhook RPC",async()=>{
- const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,completion_ready:true,completion_renew_ready:true,checkpoint_ready:true,completion_finish_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true,webhook_renew_ready:true,webhook_finish_ready:true}]};}}});
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,financial_evidence_ready:true,completion_ready:true,completion_renew_ready:true,checkpoint_ready:true,completion_finish_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true,webhook_renew_ready:true,webhook_finish_ready:true}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
 });
 
