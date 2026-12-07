@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 
 const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
 const workspace=await readFile(new URL("../../src/platform/vector-workspace.ts",import.meta.url),"utf8");
+const core=await readFile(new URL("../../src/core/vector-document.mjs",import.meta.url),"utf8");
 
 test("Vector Studio is a lazy-loaded first-class Create workspace",()=>{
  assert.match(app,/id:"vector",label:"Vector Studio",group:"Create"/);
