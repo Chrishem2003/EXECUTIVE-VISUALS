@@ -88,6 +88,25 @@ test("HeyGen Avatar V requires consent for the selected avatar and reference loo
   {code:"VIDEO_JOB_INPUT_INVALID"});
 });
 
+test("HeyGen revalidates identity and voice consent at submission and makes no provider call after revocation",async()=>{
+ let authorizationCalls=0,submissionCalls=0;
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-key",model:"avatar-iv",enabled:true,allowRemote:true,outputHosts:["cdn.heygen.com"],
+  authorizeAvatar:async()=>{authorizationCalls++;return authorizationCalls===1
+   ?{authorized:true,consentVerified:true}
+   :{authorized:false,consentVerified:false};},
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",
+   pricingVersion:"heygen-card-v1",rateCardSnapshot:{version:"heygen-card-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),
+  fetchImpl:async()=>{submissionCalls++;return Response.json({data:{video_id:"video-123"}});}
+ });
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1",owner_id:"owner-1",project_id:"project-1"}});
+ assert.equal(authorizationCalls,1);
+ await assert.rejects(()=>instance.submit(prepared,{job:{id:"job-1"}}),{code:"HEYGEN_AVATAR_CONSENT_REQUIRED"});
+ assert.equal(authorizationCalls,2);
+ assert.equal(submissionCalls,0);
+});
+
 test("HeyGen refuses missing identity consent and non-allowlisted output URLs",async()=>{
  const denied=adapter({authorizeAvatar:async()=>({authorized:false,consentVerified:false})});
  await assert.rejects(()=>denied.instance.prepareInput(input),{code:"HEYGEN_AVATAR_CONSENT_REQUIRED"});
