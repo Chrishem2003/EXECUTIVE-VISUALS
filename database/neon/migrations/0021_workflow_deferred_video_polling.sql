@@ -23,7 +23,7 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND OR v_job.job_type<>'workflow.execute'
     OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN false; END IF;
-  IF v_job.cancel_requested_at IS NOT NULL AND p_status<>'cancelled' THEN RETURN false; END IF;
+  IF v_job.cancel_requested_at IS NOT NULL AND p_status NOT IN ('cancelled','running','queued') THEN RETURN false; END IF;
   IF p_status IN ('completed','partial','failed','cancelled')
     AND EXISTS (SELECT 1 FROM executive_visuals.workflow_financial_quotes q
       WHERE q.run_id=p_run_id AND q.state='reserved') THEN
