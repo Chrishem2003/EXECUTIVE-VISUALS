@@ -70,7 +70,9 @@ try {
   assert(methods.includes("PUT"), "Private bucket CORS policy does not allow browser PUT requests.");
   const allowedHeaders = String(preflight.headers.get("access-control-allow-headers") || "")
     .split(",").map(value => value.trim().toLowerCase());
-  assert(allowedHeaders.includes("*") || requestedHeaders.every(name => allowedHeaders.includes(name)),
+  const headerAllowed = name => allowedHeaders.some(rule =>
+    rule === "*" || rule === name || (rule.endsWith("*") && name.startsWith(rule.slice(0, -1))));
+  assert(requestedHeaders.every(headerAllowed),
     "Private bucket CORS policy does not allow every signed upload header.");
 
   const uploadUrl = await storage.createSignedUploadUrl(path, contentType, 300, {
