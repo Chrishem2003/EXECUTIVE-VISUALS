@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHeyGenAvatarVideoAdapter} from "../heygen-avatar-video-adapter.mjs";
 
-function adapter({model="avatar-iv",authorizeAvatar=async()=>({authorized:true,consentVerified:true}),outputUrl="https://cdn.heygen.com/video.mp4"}={}){
+function adapter({model="avatar-iv",authorizeAvatar=async()=>({authorized:true,consentVerified:true}),outputUrl="https://cdn.heygen.com/video.mp4",supportedApiEngines=["avatar_v"]}={}){
  const calls=[],costCalls=[];
  const instance=createHeyGenAvatarVideoAdapter({
   apiKey:"test-heygen-key",model,enabled:true,allowRemote:true,
@@ -11,9 +11,16 @@ function adapter({model="avatar-iv",authorizeAvatar=async()=>({authorized:true,c
    ?{available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",pricingVersion:"heygen-card-v1",rateCardSnapshot:{version:"heygen-card-v1",provider:"heygen",model,currency:"USD"}}
    :{amount:0.54,currency:"USD",evidenceReference:"heygen:task-1:card-v1",pricingVersion:"heygen-card-v1"};},
   ingestOutputs:async args=>({assets:[{assetId:"private-heygen-output"}],usage:args.task?.usage||null}),
-  fetchImpl:async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify(
-   calls.length===1?{data:{video_id:"video-123"}}:{data:{status:"completed",video_url:outputUrl,duration:12}}
-  ),{status:200,headers:{"content-type":"application/json"}});}
+  fetchImpl:async(url,options)=>{
+   calls.push({url:String(url),options});
+   const parsed=new URL(String(url));
+   const lookMatch=parsed.pathname.match(/^\/v3\/avatars\/looks\/([^/]+)$/);
+   const payload=lookMatch
+    ?{data:{id:decodeURIComponent(lookMatch[1]),status:"completed",supported_api_engines:supportedApiEngines}}
+    :parsed.pathname==="/v3/videos"?{data:{video_id:"video-123"}}
+    :{data:{status:"completed",video_url:outputUrl,duration:12}};
+   return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json"}});
+  }
  });
  return {instance,calls,costCalls};
 }
@@ -55,7 +62,7 @@ test("HeyGen submits with an idempotency key and returns only allowlisted output
 test("HeyGen Avatar V requires consent for the selected avatar and reference look and submits the v3 engine config",async()=>{
  let authorization;
  const {instance,calls}=adapter({model:"avatar-v",authorizeAvatar:async args=>{
-  authorization=args;return{authorized:true,consentVerified:true,supportedApiEngines:["avatar_v"]};
+  authorization=args;return{authorized:true,consentVerified:true};
  }});
  const avatarVInput={provider:"heygen",model:"avatar-v",requestHash:"d".repeat(64),providerInput:{
   type:"avatar",avatar_id:"avatar_123",voice_id:"voice_123",script:"A product introduction",durationSeconds:30,
@@ -70,10 +77,12 @@ test("HeyGen Avatar V requires consent for the selected avatar and reference loo
   rateCardSnapshot:{version:"heygen-avatar-v-card-v1",provider:"heygen",model:"avatar-v",currency:"USD"}
  }}});
  assert.equal(quote.model,"avatar-v");
- const ineligible=adapter({model:"avatar-v",authorizeAvatar:async()=>({authorized:true,consentVerified:true,supportedApiEngines:["avatar_iv"]})});
+ const ineligible=adapter({model:"avatar-v",supportedApiEngines:["avatar_iv"]});
  await assert.rejects(()=>ineligible.instance.prepareInput(avatarVInput),{code:"HEYGEN_AVATAR_ENGINE_UNSUPPORTED"});
  await instance.submit(prepared,{job:{id:"job-v"}});
- const body=JSON.parse(calls[0].options.body);
+ const submittedCall=calls.find(call=>new URL(call.url).pathname==="/v3/videos");
+ assert.equal(calls.filter(call=>new URL(call.url).pathname.startsWith("/v3/avatars/looks/")).length,2);
+ const body=JSON.parse(submittedCall.options.body);
  assert.deepEqual(body.engine,{type:"avatar_v",reference_look_id:"look_456",more_blinking:true});
  await assert.rejects(()=>instance.prepareInput({...avatarVInput,providerInput:{...avatarVInput.providerInput,engine:null}}),
   {code:"VIDEO_JOB_INPUT_INVALID"});
