@@ -92,7 +92,7 @@ export function createNeonWorkflowWorker({
 }={}){
   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Neon workflow worker requires a bounded worker identity.");
   for(const [name,service,methods] of [
-    ["queue",queue,["claim","renew","assertLease","quarantine","recover","cancellationRequested"]],
+    ["queue",queue,["claim","renew","assertLease","quarantine","recover","cancellationRequested","defer"]],
     ["repository",repository,["get","setRunState","setNodeState"]]
   ])for(const method of methods)if(typeof service?.[method]!=="function")throw new Error("Neon workflow worker requires "+name+"."+method+".");
   if(typeof authorizeJob!=="function"||typeof executeNode!=="function")throw new Error("Neon workflow worker requires project authorization and a registered node executor.");
@@ -259,9 +259,23 @@ export function createNeonWorkflowWorker({
           }
         }
         try{
+          let financialContext=null;
+          if(node.kind==="video.generate"){
+            if(typeof repository.getFinancialSettlementContext!=="function")throw fail("Workflow video execution requires the durable financial context repository.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
+            financialContext=await repository.getFinancialSettlementContext({jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id});
+            if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow video execution requires an active immutable provider reservation.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
+          }
+          const persistCheckpoint=async output=>{
+            if(!object(output))throw fail("Workflow submission checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_OUTPUT_INVALID");
+            const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+              expectedStatus:"running",status:"running",attempt,input:nodeInput,output});
+            await requireMutation(changed,"Workflow provider submission receipt could not be persisted under the current lease.");
+            checkpoints.set(node.id,{...checkpoints.get(node.id),status:"running",attempt,input:nodeInput,output});
+          };
           const output=await executeNode({
             node,snapshot:execution.run.snapshot,run:execution.run,job,
             dependencies,outputs:Object.freeze(Object.fromEntries(outputs)),
+            financialContext,checkpointOutput:checkpoint.output||null,persistCheckpoint,
             idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
             signal:abortController.signal,assertLease
           });
@@ -287,6 +301,20 @@ export function createNeonWorkflowWorker({
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
+          if(error?.code==="WORKFLOW_NODE_DEFERRED"){
+            const current=checkpoints.get(node.id);
+            const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+              expectedStatus:"running",status:"pending",attempt,input:nodeInput,output:current?.output||null,error:detail});
+            await requireMutation(saved,"Deferred workflow node checkpoint could not be persisted.");
+            checkpoints.set(node.id,{...current,status:"pending",attempt,input:nodeInput,output:current?.output||null,error:detail});
+            const queued=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"queued",error:detail});
+            await requireMutation(queued,"Workflow run could not be returned to the queue.");
+            const retryAfterSeconds=Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=5&&error.retryAfterSeconds<=900?error.retryAfterSeconds:30;
+            const deferred=await queue.defer(jobId,workerId,leaseToken,retryAfterSeconds,detail);
+            if(deferred!==true)throw fail("Workflow job could not be safely deferred under its current lease.","WORKFLOW_LEASE_LOST");
+            activeNode=null;
+            return Object.freeze({claimed:true,finished:false,status:"deferred",runId:execution.run.id,nodeId:node.id,retryAfterSeconds});
+          }
           const status=error?.blocked===true?"blocked":"failed";
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
             expectedStatus:"running",status,attempt,input:nodeInput,error:detail});
