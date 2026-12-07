@@ -164,8 +164,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
-      maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd??null,currency:preflightQuote.currency,configId:preflightQuote.configId,
-      pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}};
+      ...(Number.isFinite(preflightQuote.maximumProviderCostUsd)?{maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd}:{}),currency:preflightQuote.currency,configId:preflightQuote.configId,
+      ...(typeof preflightQuote.pricingVersion==="string"?{pricingVersion:preflightQuote.pricingVersion}:{}),
+      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{})}};
    }else if(receipt.submissionState!=="submitted"){
     throw fail("Workflow video checkpoint has no safely recoverable provider task receipt.","WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
    }
