@@ -277,9 +277,11 @@ export function createRunwayModelRouterVideoAdapter({
             ? input.estimatedCostMicros/1000000 : Number(input.estimated_cost?.amount||0)||
               Number(routing.estimatedCost?.credits||0)*0.01,
           approvedMaxAmount: Number.isFinite(input.approvedMaxAmount)&&input.approvedMaxAmount>0
-            ? input.approvedMaxAmount : Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
-              ? input.estimatedCostMicros/1000000 : Number(input.estimated_cost?.amount||0)||
-                Number(routing.estimatedCost?.credits||0)*0.01
+            ? input.approvedMaxAmount : Number.isFinite(Number(context?.job?.input?.estimated_cost?.amount))&&
+              Number(context.job.input.estimated_cost.amount)>0 ? Number(context.job.input.estimated_cost.amount) :
+              Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
+                ? input.estimatedCostMicros/1000000 : Number(input.estimated_cost?.amount||0)||
+                  Number(routing.estimatedCost?.credits||0)*0.01
         }
       };
     },
