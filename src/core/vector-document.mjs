@@ -1,5 +1,5 @@
 const MAX_SHAPES=100;
-const ID=/^[A-Za-z0-9_-]{1,64}$/;
+const ID=/^[A-Za-z0-9_-]{1,64}$/;\nconst UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COLOR=/^#[0-9a-f]{6}$/i;
 const FONT_FAMILIES=new Set(["Inter","Arial","Helvetica","Georgia","Times New Roman","Verdana","monospace"]);
 const fail=(message,code="VECTOR_DOCUMENT_INVALID")=>Object.assign(new Error(message),{code});
@@ -99,7 +99,7 @@ export function createVectorShape(type,id,overrides={}){
 }
 export async function uploadVectorDocumentAsset({document,projectId,apiRequest,fetchImpl=globalThis.fetch,cryptoImpl=globalThis.crypto}={}){
  const doc=validateVectorDocument(document);
- if(typeof projectId!=="string"||!projectId.trim()||typeof apiRequest!=="function"||typeof fetchImpl!=="function"||!cryptoImpl?.subtle)
+ if(typeof projectId!=="string"||!UUID.test(projectId)||typeof apiRequest!=="function"||typeof fetchImpl!=="function"||!cryptoImpl?.subtle)
   throw fail("Saving a vector document requires an active project and authenticated private asset upload.","VECTOR_SAVE_UNAVAILABLE");
  const text=JSON.stringify(doc),bytes=new TextEncoder().encode(text),hashBuffer=await cryptoImpl.subtle.digest("SHA-256",bytes);
  const sha256=Array.from(new Uint8Array(hashBuffer),byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -107,7 +107,7 @@ export async function uploadVectorDocumentAsset({document,projectId,apiRequest,f
  const metadata={kind:"vector-document",schemaVersion:1,width:doc.width,height:doc.height,layerCount:doc.shapes.length};
  const started=await apiRequest("/api/workflow-assets/uploads",{method:"POST",headers:{"content-type":"application/json"},
   body:JSON.stringify({projectId,originalName,mediaType:"application/json",byteSize:bytes.byteLength,metadata})});
- if(!started||typeof started.assetId!=="string"||typeof started.uploadUrl!=="string"||!started.uploadUrl.startsWith("https://")||
+ if(!started||typeof started.assetId!=="string"||!UUID.test(started.assetId)||typeof started.uploadUrl!=="string"||!started.uploadUrl.startsWith("https://")||
   !started.headers||typeof started.headers!=="object")throw fail("Private vector upload reservation returned an invalid receipt.","VECTOR_SAVE_RECEIPT_INVALID");
  try{
   const response=await fetchImpl(started.uploadUrl,{method:"PUT",headers:started.headers,body:bytes,redirect:"error"});
@@ -124,7 +124,7 @@ export async function uploadVectorDocumentAsset({document,projectId,apiRequest,f
  }
 }
 export async function downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl=globalThis.fetch}={}){
- if(typeof assetId!=="string"||!ID.test(assetId)||typeof projectId!=="string"||!projectId||typeof apiRequest!=="function"||typeof fetchImpl!=="function")
+ if(typeof assetId!=="string"||!UUID.test(assetId)||typeof projectId!=="string"||!UUID.test(projectId)||typeof apiRequest!=="function"||typeof fetchImpl!=="function")
   throw fail("Loading a vector document requires a project-scoped asset ID.","VECTOR_LOAD_INVALID");
  const result=await apiRequest("/api/workflow-assets/"+encodeURIComponent(assetId)+"/download?projectId="+encodeURIComponent(projectId));
  const asset=result?.asset;
