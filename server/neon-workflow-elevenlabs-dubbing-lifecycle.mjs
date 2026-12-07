@@ -58,14 +58,17 @@ export function createNeonWorkflowElevenLabsDubbingLifecycle({
     const published=await publishDubbingAudio({ownerId,projectScopeId,providerProjectId,providerLanguageId,buffer:audio.buffer,mediaType:audio.mediaType,extension:audio.extension,idempotencyKey:"elevenlabs:dubbing:audio:"+task.requestHash});
     if(!object(published)||typeof published.assetId!=="string"||!published.assetId.trim())throw fail("Dubbed audio was not ingested as a private tenant-scoped asset.","ELEVENLABS_DUBBING_PRIVATE_ASSET_REQUIRED");
     assetId=published.assetId;
+    ensureLease();
     await checkpointDubbingOutput({...lease,assetId,checkpoint:"audio_ingested"});
    }
-   if(!subtitleAssetId&&language.outputs.subtitles&&typeof publishDubbingSubtitles==="function"){
+   if(!subtitleAssetId&&language.outputs.subtitles){
+    if(typeof publishDubbingSubtitles!=="function")throw fail("Dubbing subtitle output exists but private subtitle ingestion is not configured.","ELEVENLABS_DUBBING_SUBTITLE_INGESTION_REQUIRED");
     const subtitles=await gateway.downloadDubbingOutput({url:language.outputs.subtitles,kind:"subtitle"});
     ensureLease();
     const published=await publishDubbingSubtitles({ownerId,projectScopeId,providerProjectId,providerLanguageId,text:subtitles.text,mediaType:subtitles.mediaType,extension:subtitles.extension,idempotencyKey:"elevenlabs:dubbing:subtitles:"+task.requestHash});
     if(!object(published)||typeof published.assetId!=="string"||!published.assetId.trim())throw fail("Dubbed subtitles were not ingested as a private tenant-scoped asset.","ELEVENLABS_DUBBING_SUBTITLE_ASSET_REQUIRED");
     subtitleAssetId=published.assetId;
+    ensureLease();
     await checkpointDubbingOutput({...lease,assetId,subtitleAssetId,checkpoint:"outputs_ingested"});
    }
    ensureLease();
