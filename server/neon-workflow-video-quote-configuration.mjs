@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {createVideoWorkflowCloudRequest} from "./video-workflow-cloud-contract.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const billableAudioMinutes=seconds=>Number((Math.floor(seconds*1_000_000/60)/1_000_000).toFixed(6));
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 function sourceOutput(source,portId){
  if(!object(source)||typeof portId!=="string"||!Array.isArray(source.outputs)||!source.outputs.some(port=>port?.id===portId))return undefined;
@@ -160,7 +161,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
       !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
     throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
    return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,loop,modelId:model}),
-    usage:Object.freeze({audioMinutes:Number((durationSeconds/60).toFixed(6))})});
+    usage:Object.freeze({audioMinutes:billableAudioMinutes(durationSeconds)})});
   }
   if(node.kind==="audio.dubbing.create"){
    const config=object(node.config)?node.config:{};
@@ -176,7 +177,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
       !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)
     throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 0.5–10,800 second source duration.");
    return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
-    usage:Object.freeze({audioMinutes:Number((sourceDurationSeconds/60).toFixed(6))})});
+    usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
   }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
