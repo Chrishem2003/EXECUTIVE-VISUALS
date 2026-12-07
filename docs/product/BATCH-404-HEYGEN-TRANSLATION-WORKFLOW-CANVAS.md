@@ -17,3 +17,5 @@ Saving the workflow node does not contact HeyGen. The durable workflow runtime m
 - Static UI contract tests cover node ports, capability gating, project asset selection, language limits and provider identity.
 - Exact-head GitHub Actions and the stacked Batch 400–403 integration checks remain required.
 - No provider requests, paid usage, live migrations, hosted storage changes, production deployment or production data changes are part of this batch.
+
+- Run history exposes each completed localized video and its caption file as separate authenticated asset links, labelled by target language; pending language tasks remain visible through the durable run status.
