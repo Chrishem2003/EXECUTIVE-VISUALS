@@ -5,9 +5,9 @@ const fail=(code,message)=>{throw Object.assign(new Error(message),{code});};
 const amount=value=>Number(value);
 const safeText=(value,max=1000)=>typeof value==="string"&&value.trim()&&value.length<=max;
 
-function contextLine({financialContext,node,provider,model,ownerId,projectId,run}={}){
+function contextLine({financialContext,job,node,provider,model,ownerId,projectId,run}={}){
  if(!object(financialContext)||financialContext.ownerId!==ownerId||financialContext.projectId!==projectId||
-   financialContext.runId!==run?.id||financialContext.jobId!==run?.jobId&&financialContext.jobId!==run?.job_id||
+   financialContext.runId!==run?.id||financialContext.jobId!==job?.id||
    !object(financialContext.quoteSnapshot)||!Array.isArray(financialContext.providerReservations)||
    !Array.isArray(financialContext.providerBudgetReservations)||!Array.isArray(financialContext.quoteSnapshot.providerLines))
   fail("WORKFLOW_AUDIO_FINANCIAL_CONTEXT_INVALID","ElevenLabs operation requires the current immutable workflow financial context.");
@@ -61,7 +61,7 @@ function billableMinor(context,usage,node,operation){
 export function createNeonWorkflowElevenLabsFinancialCallbacks(){
  return Object.freeze({
   async verifyEstimate({financialContext,ownerId,projectId,job,run,node,provider,model}={}){
-   const line=contextLine({financialContext,ownerId,projectId,run,node,provider,model});
+   const line=contextLine({financialContext,job,ownerId,projectId,run,node,provider,model});
    return Object.freeze({verified:true,currency:"USD",maximumUsd:line.maximumUsd,requestHash:line.requestHash,sourceAudioSeconds:line.sourceAudioSeconds});
   },
   async resolveActualCost({financialContext,ownerId,projectId,job,run,node,provider,model,operation,providerReceipt,usage}={}){
