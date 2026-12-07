@@ -36,9 +36,13 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
     await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:providerTask.failureCode||"HEYGEN_TRANSLATION_PROVIDER_FAILED"});
     return Object.freeze({status:"failed",provider:"heygen",translationId:task.providerTranslationId,settled:false,financialState:"reconciliation_required"});
    }
-   if(providerTask.status!=="completed"||!providerTask.videoUrl){
+   if(providerTask.status!=="completed"){
     await repository.finishCompletion({...lease,workerId,state:"processing"});
     return Object.freeze({status:"processing",provider:"heygen",translationId:task.providerTranslationId});
+   }
+   if(!providerTask.videoUrl){
+    await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_OUTPUT_URL_MISSING"});
+    return Object.freeze({status:"reconciliation_required",provider:"heygen",translationId:task.providerTranslationId,financialState:"reconciliation_required"});
    }
    let assetId=task.outputAssetId||null,subtitleAssetId=task.subtitleAssetId||null;
    if(!assetId){
