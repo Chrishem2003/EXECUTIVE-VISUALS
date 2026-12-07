@@ -191,7 +191,8 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
   const supported=provider==="runway"&&model==="model-router"||
    provider==="google-veo"&&["veo-3.1-generate-001","veo-3.1-fast-generate-001"].includes(model)||
-   provider==="heygen"&&["avatar-iv","avatar-v"].includes(model);
+   provider==="heygen"&&["avatar-iv","avatar-v"].includes(model)||
+   provider==="replicate"&&/^[a-z0-9][a-z0-9._/-]{1,180}$/i.test(model)&&!model.includes("..");
   if(!supported)return null;
   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
    throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Governed video workflow quote requires the immutable workflow graph.");
@@ -206,6 +207,12 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
   const sampleCount=provider==="google-veo"?Number(request.input.providerInput?.sampleCount??1):1;
   if(!Number.isFinite(durationSeconds)||durationSeconds<=0||!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)
    throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Governed video node requires a positive output duration and a bounded output count.");
+  if(provider==="replicate"){
+   const renderSeconds=Number(request.input.estimatedRuntimeSeconds);
+   if(!Number.isFinite(renderSeconds)||renderSeconds<=0||renderSeconds>1800)
+    throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Replicate workflow quotes require an explicit estimatedRuntimeSeconds between 1 and 1,800.");
+   return Object.freeze({provider:request.provider,model,request:request.input,usage:Object.freeze({renderSeconds})});
+  }
   return Object.freeze({
    provider:request.provider,model,request:request.input,
    usage:Object.freeze({outputVideoSeconds:durationSeconds*sampleCount})

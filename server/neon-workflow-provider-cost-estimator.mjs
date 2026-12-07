@@ -186,7 +186,7 @@ export function createNeonWorkflowProviderCostEstimator({
  */
 export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()}={}){
  if(typeof now!=="function")throw new TypeError("Provider actual-cost resolver clock must be a function.");
- return async function resolveProviderActualCost({mode,provider,model,input,task,providerTaskId,maxProviderCostUsd,rateCardSnapshot}={}){
+ return async function resolveProviderActualCost({mode,provider,model,input,task,providerTaskId,maxProviderCostUsd,rateCardSnapshot,usage:estimatedUsage}={}){
   if(!["estimate","actual"].includes(mode))fail("WORKFLOW_RATE_CARD_MODE_INVALID","Provider cost mode must be estimate or actual.");
   provider=requiredText(provider,"Provider",100).toLowerCase();
   model=requiredText(model,"Model",160);
@@ -208,7 +208,8 @@ export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()
    const duration=Number(input?.providerInput?.durationSeconds??input?.durationSeconds);
    const sampleCount=provider==="google-veo"?Number(input?.providerInput?.sampleCount??1):1;
    if(!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Google Veo sampleCount must be an integer from 1 to 4.");
-   const breakdown=estimateLines(card,{outputVideoSeconds:duration*sampleCount},request);
+   const quoteUsage=object(estimatedUsage)?estimatedUsage:{outputVideoSeconds:duration*sampleCount};
+   const breakdown=estimateLines(card,quoteUsage,request);
    const estimatedUsd=Number((breakdown.totalMinor/100).toFixed(6));
    const maximum=Number(maxProviderCostUsd);
    return Object.freeze({available:true,estimatedUsd,currency:"USD",pricingVersion:card.version,
