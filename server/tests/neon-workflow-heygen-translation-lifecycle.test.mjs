@@ -83,8 +83,7 @@ test("actual provider cost above the approved ceiling cannot settle a translatio
 
 test("completed HeyGen translation replay returns its settled private asset without provider calls",async()=>{
  let providerCalls=0;
- const {instance}=lifecycle({taskOverride:{state:"completed",outputAssetId:assetId,subtitleAssetId,
-  actualAmount:0.4,currency:"USD",evidenceId:"evidence-1",evidenceReference:"heygen:receipt:1"}});
+
  const gatewayOnly={getTranslation:async()=>{providerCalls++;}};
  const replay=createNeonWorkflowHeyGenTranslationLifecycle({gateway:gatewayOnly,
   repository:{getTask:async()=>({...task,state:"completed",outputAssetId:assetId,subtitleAssetId,actualAmount:0.4,
