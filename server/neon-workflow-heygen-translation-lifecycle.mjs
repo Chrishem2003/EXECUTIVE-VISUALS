@@ -7,8 +7,8 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
 }={}){
  const required={gateway,repository,ingestVideoOutput,resolveActualCost,settleOperation};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("HeyGen translation lifecycle requires "+name+".");
- for(const name of ["getTranslation"])if(typeof gateway[name]!=="function")throw new TypeError("HeyGen translation lifecycle gateway is missing "+name+".");
- for(const name of ["getTask","claimNextCompletion","renewCompletion","checkpointOutput","finishCompletion"])if(typeof repository[name]!=="function")throw new TypeError("HeyGen translation lifecycle repository is missing "+name+".");
+ if(typeof gateway.getTranslation!=="function")throw new TypeError("HeyGen translation lifecycle gateway is missing getTranslation.");
+ for(const name of ["getTask","getTasksByNode","checkpointOutput","finishCompletion","finishNodeSettlement"])if(typeof repository[name]!=="function")throw new TypeError("HeyGen translation lifecycle repository is missing "+name+".");
  if(publishTranslationSubtitle!==null&&publishTranslationSubtitle!==undefined&&typeof publishTranslationSubtitle!=="function")throw new TypeError("publishTranslationSubtitle must be a function when configured.");
  if(typeof gateway.downloadTranslationCaption!=="function"&&typeof gateway.downloadProofreadSrt!=="function")throw new TypeError("HeyGen translation lifecycle gateway requires bounded subtitle download.");
 
@@ -23,29 +23,43 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
   if(!object(task)||task.provider!=="heygen"||task.ownerId!==lease.ownerId||task.projectScopeId!==lease.projectScopeId||
    task.providerTranslationId!==lease.providerTranslationId||!task.reservationId||!Number.isFinite(Number(task.maximumUsd)))
    throw fail("HeyGen translation task is unauthorized or lacks its original financial reservation.","HEYGEN_TRANSLATION_TASK_FORBIDDEN");
-  if(task.state==="completed"&&task.outputAssetId)return Object.freeze({status:"completed",provider:"heygen",translationId:task.providerTranslationId,
-   targetLanguage:task.targetLanguage,assetId:task.outputAssetId,subtitleAssetId:task.subtitleAssetId||null,settled:true,replayed:true,
-   actualAmount:task.actualAmount,currency:task.currency,evidenceId:task.evidenceId,evidenceReference:task.evidenceReference});
-  try{onLease(Object.freeze({...lease,workerId,leaseSeconds}));}catch{throw fail("HeyGen translation worker could not register its completion heartbeat.","HEYGEN_TRANSLATION_LEASE_INVALID");}
+  const releaseLease=()=>{try{onLease(null);}catch{}};
+  const replayResult=()=>Object.freeze({status:"completed",provider:"heygen",model:"video-translation",
+   translationId:task.providerTranslationId,targetLanguage:task.targetLanguage,assetId:task.outputAssetId,
+   subtitleAssetId:task.subtitleAssetId||null,settled:true,replayed:true,actualAmount:task.actualAmount,
+   currency:task.currency,evidenceId:task.evidenceId,evidenceReference:task.evidenceReference,
+   settlementId:task.nodeSettlementId,settlementReference:task.nodeSettlementReference,
+   nodeActualAmount:task.nodeActualAmount});
+  if(task.state==="completed"&&task.outputAssetId&&task.nodeSettlementId){
+   releaseLease();return replayResult();
+  }
+  try{onLease(Object.freeze({...lease,workerId,leaseSeconds}));}
+  catch{throw fail("HeyGen translation worker could not register its completion heartbeat.","HEYGEN_TRANSLATION_LEASE_INVALID");}
   const ensureLease=()=>{if(signal?.aborted)throw fail("HeyGen translation completion lease was lost or cancelled.","HEYGEN_TRANSLATION_LEASE_LOST");};
+  let outputIngested=task.state==="output_ingested"&&UUID.test(String(task.outputAssetId||""))&&
+   typeof task.evidenceId==="string"&&typeof task.evidenceReference==="string"&&Number.isFinite(Number(task.actualAmount));
+  let assetId=outputIngested?task.outputAssetId:null,subtitleAssetId=outputIngested?(task.subtitleAssetId||null):null;
+  let evidence=outputIngested?{amount:Number(task.actualAmount),currency:task.currency,evidenceId:task.evidenceId,evidenceReference:task.evidenceReference}:null;
   try{
-   ensureLease();
-   const providerTask=await gateway.getTranslation({translationId:task.providerTranslationId});
-   ensureLease();
-   if(providerTask.status==="failed"){
-    await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:providerTask.failureCode||"HEYGEN_TRANSLATION_PROVIDER_FAILED"});
-    return Object.freeze({status:"failed",provider:"heygen",translationId:task.providerTranslationId,settled:false,financialState:"reconciliation_required"});
-   }
-   if(providerTask.status!=="completed"){
-    await repository.finishCompletion({...lease,workerId,state:"processing"});
-    return Object.freeze({status:"processing",provider:"heygen",translationId:task.providerTranslationId});
-   }
-   if(!providerTask.videoUrl){
-    await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_OUTPUT_URL_MISSING"});
-    return Object.freeze({status:"reconciliation_required",provider:"heygen",translationId:task.providerTranslationId,financialState:"reconciliation_required"});
-   }
-   let assetId=task.outputAssetId||null,subtitleAssetId=task.subtitleAssetId||null;
-   if(!assetId){
+   if(!outputIngested){
+    ensureLease();
+    const providerTask=await gateway.getTranslation({translationId:task.providerTranslationId});
+    ensureLease();
+    if(providerTask.status==="failed"){
+     await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:providerTask.failureCode||"HEYGEN_TRANSLATION_PROVIDER_FAILED"});
+     releaseLease();
+     return Object.freeze({status:"failed",provider:"heygen",translationId:task.providerTranslationId,settled:false,financialState:"reconciliation_required"});
+    }
+    if(providerTask.status!=="completed"){
+     await repository.finishCompletion({...lease,workerId,state:"processing"});
+     releaseLease();
+     return Object.freeze({status:"processing",provider:"heygen",translationId:task.providerTranslationId});
+    }
+    if(!providerTask.videoUrl){
+     await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_OUTPUT_URL_MISSING"});
+     releaseLease();
+     return Object.freeze({status:"reconciliation_required",provider:"heygen",translationId:task.providerTranslationId,financialState:"reconciliation_required"});
+    }
     const ingested=await ingestVideoOutput({url:providerTask.videoUrl,ownerId:task.ownerId,projectId:task.projectScopeId,
      jobId:task.jobId,runId:task.runId,nodeId:task.nodeId,sourceAssetId:task.sourceAssetId,
      provider:"heygen",model:"video-translation",providerTaskId:task.providerTranslationId,targetLanguage:task.targetLanguage,
@@ -53,52 +67,87 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
     ensureLease();
     if(!object(ingested)||!UUID.test(String(ingested.assetId||"")))throw fail("Translated video was not ingested as a private tenant-scoped asset.","HEYGEN_TRANSLATION_PRIVATE_ASSET_REQUIRED");
     assetId=ingested.assetId;
-   }
-   if(!subtitleAssetId&&providerTask.captionUrl){
-    if(typeof publishTranslationSubtitle!=="function")throw fail("HeyGen returned captions but private caption ingestion is not configured.","HEYGEN_TRANSLATION_CAPTION_INGESTION_REQUIRED");
-    const subtitles=await (gateway.downloadTranslationCaption||gateway.downloadProofreadSrt).call(gateway,{url:providerTask.captionUrl});
+    if(providerTask.captionUrl){
+     if(typeof publishTranslationSubtitle!=="function")throw fail("HeyGen returned captions but private caption ingestion is not configured.","HEYGEN_TRANSLATION_CAPTION_INGESTION_REQUIRED");
+     const subtitles=await (gateway.downloadTranslationCaption||gateway.downloadProofreadSrt).call(gateway,{url:providerTask.captionUrl});
+     ensureLease();
+     const published=await publishTranslationSubtitle({ownerId:task.ownerId,projectId:task.projectScopeId,jobId:task.jobId,
+      runId:task.runId,nodeId:task.nodeId,sourceAssetId:task.sourceAssetId,providerTranslationId:task.providerTranslationId,
+      targetLanguage:task.targetLanguage,buffer:subtitles.buffer,mediaType:subtitles.mediaType||"application/x-subrip",
+      extension:"srt",idempotencyKey:"heygen:translation:subtitle:"+task.providerTranslationId,
+      metadata:{provider:"heygen",operation:"video.translate.subtitles",targetLanguage:task.targetLanguage,requestHash:task.requestHash}});
+     if(!object(published)||!UUID.test(String(published.assetId||"")))throw fail("Translated captions were not ingested as a private tenant-scoped asset.","HEYGEN_TRANSLATION_CAPTION_ASSET_REQUIRED");
+     subtitleAssetId=published.assetId;
+    }
     ensureLease();
-    const published=await publishTranslationSubtitle({ownerId:task.ownerId,projectId:task.projectScopeId,jobId:task.jobId,
-     runId:task.runId,nodeId:task.nodeId,sourceAssetId:task.sourceAssetId,providerTranslationId:task.providerTranslationId,
-     targetLanguage:task.targetLanguage,buffer:subtitles.buffer,mediaType:subtitles.mediaType||"application/x-subrip",
-     extension:"srt",idempotencyKey:"heygen:translation:subtitle:"+task.providerTranslationId,
-     metadata:{provider:"heygen",operation:"video.translate.subtitles",targetLanguage:task.targetLanguage,requestHash:task.requestHash}});
-    if(!object(published)||!UUID.test(String(published.assetId||"")))throw fail("Translated captions were not ingested as a private tenant-scoped asset.","HEYGEN_TRANSLATION_CAPTION_ASSET_REQUIRED");
-    subtitleAssetId=published.assetId;
+    await repository.checkpointOutput({...lease,workerId,assetId,subtitleAssetId});
+    evidence=await resolveActualCost({ownerId:task.ownerId,projectId:task.projectScopeId,
+     job:{id:task.jobId},run:{id:task.runId},node:{id:task.nodeId},provider:"heygen",model:"video-translation",
+     operation:"video.translate",providerReceipt:{translationId:task.providerTranslationId,status:"completed",
+      targetLanguage:task.targetLanguage,assetId,subtitleAssetId},
+     usage:{referenceVideoSeconds:Number(task.sourceVideoSeconds)},
+     reservationId:task.reservationId,maximumUsd:Number(task.maximumUsd)});
+    if(!object(evidence)||evidence.currency!=="USD"||!Number.isFinite(evidence.amount)||evidence.amount<0||
+     evidence.amount>Number(task.maximumUsd)+0.000001||typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||
+     typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim())
+     throw fail("HeyGen translation lacks authoritative actual-cost evidence within its approved ceiling.","HEYGEN_TRANSLATION_COST_EVIDENCE_INVALID");
+    ensureLease();
+    await repository.finishCompletion({...lease,workerId,state:"output_ingested",actualAmount:evidence.amount,currency:evidence.currency,
+     evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,
+     providerTaskId:task.providerTranslationId});
+    outputIngested=true;
    }
+
    ensureLease();
-   await repository.checkpointOutput({...lease,workerId,assetId,subtitleAssetId});
-   const evidence=await resolveActualCost({ownerId:task.ownerId,projectId:task.projectScopeId,
-    job:{id:task.jobId},run:{id:task.runId},node:{id:task.nodeId},provider:"heygen",model:"video-translation",
-    operation:"video.translate",providerReceipt:{translationId:task.providerTranslationId,status:"completed",
-     targetLanguage:task.targetLanguage,assetId,subtitleAssetId},
-    usage:{referenceVideoSeconds:Number(task.sourceVideoSeconds),targetLanguage:task.targetLanguage},
-    reservationId:task.reservationId,maximumUsd:Number(task.maximumUsd)});
-   if(!object(evidence)||evidence.currency!=="USD"||!Number.isFinite(evidence.amount)||evidence.amount<0||
-    evidence.amount>Number(task.maximumUsd)+0.000001||typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||
-    typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim())
-    throw fail("HeyGen translation lacks authoritative actual-cost evidence within its approved ceiling.","HEYGEN_TRANSLATION_COST_EVIDENCE_INVALID");
+   const tasks=await repository.getTasksByNode({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,projectId:task.projectScopeId});
+   const expected=Number(task.targetLanguageCount||tasks[0]?.targetLanguageCount);
+   if(!Number.isInteger(expected)||expected<1||expected>12||tasks.length>expected)
+    throw fail("HeyGen translation node task count does not match its immutable target-language request.","HEYGEN_TRANSLATION_TASK_SET_INVALID");
+   if(tasks.length<expected||tasks.some(row=>!["output_ingested","completed"].includes(row.state)))
+    return Object.freeze({status:"output_ingested",provider:"heygen",translationId:task.providerTranslationId,
+     targetLanguage:task.targetLanguage,assetId,subtitleAssetId,settled:false,financialState:"reserved"});
+   if(tasks.every(row=>row.state==="completed")){
+    releaseLease();
+    const current=tasks.find(row=>row.providerTranslationId===task.providerTranslationId)||task;
+    return Object.freeze({status:"completed",provider:"heygen",model:"video-translation",translationId:task.providerTranslationId,
+     targetLanguage:task.targetLanguage,assetId:current.outputAssetId,subtitleAssetId:current.subtitleAssetId||null,
+     settled:true,replayed:true,actualAmount:current.actualAmount,currency:current.currency,evidenceId:current.evidenceId,
+     evidenceReference:current.evidenceReference,settlementId:current.nodeSettlementId,
+     settlementReference:current.nodeSettlementReference,nodeActualAmount:current.nodeActualAmount});
+   }
+   const totalActualAmount=tasks.reduce((sum,row)=>sum+Number(row.actualAmount||0),0);
+   if(!Number.isFinite(totalActualAmount)||totalActualAmount<0||totalActualAmount>Number(task.maximumUsd)+0.000001)
+    throw fail("Aggregate HeyGen translation cost exceeds the single approved multilingual workflow reservation.","HEYGEN_TRANSLATION_NODE_COST_EXCEEDS_RESERVATION");
    const settlement=await settleOperation({ownerId:task.ownerId,projectId:task.projectScopeId,job:{id:task.jobId},run:{id:task.runId},
-    node:{id:task.nodeId},idempotencyKey:"workflow:"+task.runId+":"+task.nodeId+":"+task.targetLanguage,
-    provider:"heygen",model:"video-translation",operation:"video.translate",providerTaskId:task.providerTranslationId,
-    assetId,subtitleAssetId,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
-   if(!object(settlement)||settlement.settled!==true)throw fail("Translated output is private but financial settlement remains unresolved.","HEYGEN_TRANSLATION_SETTLEMENT_REQUIRED");
-   ensureLease();
-   await repository.finishCompletion({...lease,workerId,state:"completed",actualAmount:evidence.amount,currency:evidence.currency,
-    evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,
-    providerTaskId:task.providerTranslationId});
-   return Object.freeze({status:"completed",provider:"heygen",model:"video-translation",translationId:task.providerTranslationId,
-    targetLanguage:task.targetLanguage,assetId,subtitleAssetId,settled:true,providerTaskId:task.providerTranslationId,
-    actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
+    node:{id:task.nodeId},idempotencyKey:"workflow:"+task.runId+":"+task.nodeId,
+    provider:"heygen",model:"video-translation",operation:"video.translate",
+    providerTaskIds:tasks.map(row=>row.providerTranslationId),assetIds:tasks.map(row=>row.outputAssetId),
+    subtitleAssetIds:tasks.map(row=>row.subtitleAssetId||null),actualAmount:totalActualAmount,currency:"USD",
+    evidenceIds:tasks.map(row=>row.evidenceId),evidenceReferences:tasks.map(row=>row.evidenceReference),
+    reservationId:task.reservationId});
+   if(!object(settlement)||settlement.settled!==true)
+    return Object.freeze({status:"output_ingested",provider:"heygen",translationId:task.providerTranslationId,
+     settled:false,financialState:"settlement_pending"});
+   const settlementId=settlement.evidenceId||settlement.settlementId||settlement.id;
+   const settlementReference=settlement.evidenceReference||settlement.settlementReference||settlement.reference;
+   if(typeof settlementId!=="string"||!settlementId.trim()||typeof settlementReference!=="string"||!settlementReference.trim())
+    throw fail("HeyGen aggregate settlement did not return durable settlement evidence.","HEYGEN_TRANSLATION_NODE_SETTLEMENT_EVIDENCE_REQUIRED");
+   await repository.finishNodeSettlement({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,projectId:task.projectScopeId,
+    settlementId,settlementReference,actualAmount:totalActualAmount,currency:"USD"});
+   releaseLease();
+   return Object.freeze({status:"completed",provider:"heygen",model:"video-translation",operation:"video.translate",
+    translationIds:Object.freeze(tasks.map(row=>row.providerTranslationId)),targetLanguages:Object.freeze(tasks.map(row=>row.targetLanguage)),
+    assetIds:Object.freeze(tasks.map(row=>row.outputAssetId)),subtitleAssetIds:Object.freeze(tasks.map(row=>row.subtitleAssetId||null)),
+    actualAmounts:Object.freeze(tasks.map(row=>Number(row.actualAmount))),evidenceIds:Object.freeze(tasks.map(row=>row.evidenceId)),
+    evidenceReferences:Object.freeze(tasks.map(row=>row.evidenceReference)),actualAmount:totalActualAmount,currency:"USD",
+    settlementId,settlementReference,settled:true,submissionState:"completed",financialState:"settled"});
   }catch(error){
-   if(!signal?.aborted&&error?.code!=="HEYGEN_TRANSLATION_LEASE_LOST"){
-    try{await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:error?.code||"HEYGEN_TRANSLATION_COMPLETION_FAILED"});}catch{}
+   if(!signal?.aborted&&error?.code!=="HEYGEN_TRANSLATION_LEASE_LOST"&&!outputIngested){
+    try{await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:error?.code||"HEYGEN_TRANSLATION_COMPLETION_FAILED"});releaseLease();}catch{}
    }
    throw error;
   }
  }
- async function renewTranslationCompletion(lease){
-  return repository.renewCompletion(lease);
- }
+ async function renewTranslationCompletion(lease){return repository.renewCompletion(lease);}
  return Object.freeze({provider:"heygen",completeClaimedTranslation,renewTranslationCompletion});
 }
