@@ -58,7 +58,7 @@ CREATE INDEX ev_workflow_video_translation_completion_lease
  WHERE state IN ('processing','output_ingested');
 
 CREATE OR REPLACE FUNCTION executive_visuals.register_workflow_video_translation_task_v1(
- p_run_id uuid,p_job_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid,p_source_asset_id uuid,
+ p_run_id uuid,p_job_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid,p_source_asset_id uuid,p_reservation_id uuid,
  p_provider_translation_id text,p_target_language text,p_target_language_count integer,p_source_video_seconds numeric,p_request_hash text,p_maximum_usd numeric
 ) RETURNS TABLE(task_id uuid,replayed boolean)
 LANGUAGE plpgsql SECURITY DEFINER
@@ -66,7 +66,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_id uuid; v_inserted integer; v_reservation_id uuid;
 BEGIN
- IF p_run_id IS NULL OR p_job_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL OR p_source_asset_id IS NULL
+ IF p_run_id IS NULL OR p_job_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL OR p_source_asset_id IS NULL OR p_reservation_id IS NULL
   OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
   OR p_provider_translation_id IS NULL OR p_provider_translation_id !~ '^[A-Za-z0-9_-]{1,160}$'
   OR p_target_language IS NULL OR char_length(btrim(p_target_language)) NOT BETWEEN 1 AND 100
@@ -78,7 +78,7 @@ BEGIN
  END IF;
  SELECT b.id INTO v_reservation_id
  FROM executive_visuals.workflow_provider_budget_reservations b
- WHERE b.run_id=p_run_id AND b.job_id=p_job_id AND b.node_id=p_node_id
+ WHERE b.id=p_reservation_id AND b.run_id=p_run_id AND b.job_id=p_job_id AND b.node_id=p_node_id
   AND b.owner_id=p_owner_id AND b.project_id=p_project_id
   AND b.provider='heygen' AND b.model='video-translation'
   AND b.state='reserved' AND b.reserved_amount<=p_maximum_usd
@@ -337,7 +337,7 @@ END;
 $function$;
 
 REVOKE ALL ON executive_visuals.workflow_video_translation_tasks FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
-REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) FROM PUBLIC;
