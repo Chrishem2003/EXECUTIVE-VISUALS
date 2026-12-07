@@ -22,6 +22,30 @@ const env = {
   FAL_BILLING_KEY: "fal-billing-test-key"
 };
 
+test("workflow-only provider composition does not require the legacy queue worker gate", () => {
+  const workflowEnv = {
+    ...env,
+    CLOUD_VIDEO_WORKER_ENABLED: "false",
+    FAL_VIDEO_MODEL: "fal-ai/wan/v2.7/text-to-video",
+    FAL_KEY: "fal-test-key",
+    FAL_BILLING_KEY: "fal-billing-test-key"
+  };
+  const result = createNeonStagingProviderAdapters({
+    env: workflowEnv, workflowOnly: true,
+    fetchImpl: async () => { throw new Error("provider composition must not perform network I/O"); },
+    storage: createNeonObjectStorage({
+      endpoint: env.NEON_STORAGE_ENDPOINT, region: env.NEON_STORAGE_REGION,
+      accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+      secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
+      bucket: env.NEON_STORAGE_BUCKET,
+      fetchImpl: async () => { throw new Error("storage construction must not perform network I/O"); }
+    })
+  });
+  assert.deepEqual(result.adapters.map(adapter => adapter.provider + ":" + adapter.model), [
+    "fal:fal-ai/wan/v2.7/text-to-video"
+  ]);
+});
+
 test("composes an exact FAL model, private Neon storage and Supabase authorization without network calls", async () => {
   let networkCalls = 0;
   const fetchImpl = async () => {

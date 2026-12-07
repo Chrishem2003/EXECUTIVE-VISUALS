@@ -42,6 +42,7 @@ export function isNeonStagingRunwayWorkflowAdapterConfigured({env=process.env}={
  */
 export function createNeonStagingProviderAdapters({
   env = process.env,
+  workflowOnly = false,
   fetchImpl = globalThis.fetch,
   storage = null,
   ffprobePath = env.FFPROBE_PATH || "ffprobe",
@@ -57,10 +58,15 @@ export function createNeonStagingProviderAdapters({
       env.NEON_STAGING_BRANCH_NAME !== "executive-visuals-staging") {
     throw new Error("Neon staging provider adapters require the explicitly enabled executive-visuals-staging runtime.");
   }
-  if (env.CLOUD_VIDEO_WORKER_ENABLED !== "true" ||
+  if (workflowOnly !== true && workflowOnly !== false) {
+    throw new Error("Neon provider workflowOnly mode must be an explicit boolean.");
+  }
+  if ((workflowOnly !== true && env.CLOUD_VIDEO_WORKER_ENABLED !== "true") ||
       env.VIDEO_GATEWAY_ENABLED !== "true" ||
       env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
-    throw new Error("Neon video execution requires explicit worker, gateway and remote-execution gates.");
+    throw new Error(workflowOnly
+      ? "Neon workflow video providers require explicit gateway and remote-execution gates."
+      : "Neon video execution requires explicit worker, gateway and remote-execution gates.");
   }
   if (String(env.CLOUD_MEDIA_STORAGE_PROVIDER || "").toLowerCase() !== "neon") {
     throw new Error("Neon staging provider adapters require CLOUD_MEDIA_STORAGE_PROVIDER=neon.");

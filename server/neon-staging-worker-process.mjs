@@ -44,6 +44,11 @@ export async function startNeonStagingWorkerProcess({
   const videoWorkerRequested=env.CLOUD_VIDEO_WORKER_ENABLED==="true"&&
     env.VIDEO_GATEWAY_ENABLED==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true";
   const workflowWorkerRequested=env.NEON_WORKFLOW_WORKER_ENABLED==="true";
+  const workflowVideoProviderRequested=workflowWorkerRequested&&
+    env.VIDEO_GATEWAY_ENABLED==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&
+    (env.GOOGLE_VEO_VIDEO_ENABLED==="true"||env.HEYGEN_VIDEO_ENABLED==="true"||
+     Boolean(String(env.FAL_VIDEO_MODEL||"").trim()||env.FAL_KEY||env.FAL_BILLING_KEY)||
+     env.RUNWAY_MODEL_ROUTER_ENABLED==="true");
   if(!videoWorkerRequested&&!workflowWorkerRequested){
     throw new Error("Neon staging worker has no enabled video or durable workflow worker.");
   }
@@ -54,8 +59,12 @@ export async function startNeonStagingWorkerProcess({
   const projectAccess=workflowWorkerRequested?createSupabaseProjectAccessRepository({
     url:env.SUPABASE_URL,serviceRoleKey:supabaseServerKey,fetchImpl
   }):null;
-  const provider=videoWorkerRequested?createProviderAdapters({env,fetchImpl,authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl}):null;
-  if(videoWorkerRequested&&(!provider||!Array.isArray(provider.adapters)||provider.adapters.length<1||
+  const providerRequested=videoWorkerRequested||workflowVideoProviderRequested;
+  const provider=providerRequested?createProviderAdapters({
+    env,fetchImpl,authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl,
+    workflowOnly:!videoWorkerRequested
+  }):null;
+  if(providerRequested&&(!provider||!Array.isArray(provider.adapters)||provider.adapters.length<1||
     !provider.storage||typeof provider.authorizeJob!=="function")){
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
   }
@@ -79,7 +88,11 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env, Pool, storage: provider?.storage||null, includeStorage: true,
       quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
-      workerAdapters: provider?.adapters||null,
+      workerAdapters: videoWorkerRequested ? provider?.adapters||null : null,
+      workflowVideoAdapters: workflowWorkerRequested ? provider?.adapters||null : null,
+      workflowVideoAuthorizeJob: workflowWorkerRequested && projectAccess
+        ? async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
+        : null,
       workerAuthorizeJob,
       workerId,
       workflowAuthorizeProjectWrite:authorizeProjectWrite,

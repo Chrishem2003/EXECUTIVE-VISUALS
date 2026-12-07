@@ -114,6 +114,33 @@ test("starts a workflow-only worker with Supabase project authorization and work
  await worker.close();assert.equal(closed,1);
 });
 
+test("workflow-only worker forwards configured providers to durable workflow execution without starting legacy queue",async()=>{
+ const proc=processStub();let received,providerArgs,workflowStarted=0,videoStarted=0,closed=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  GOOGLE_VEO_VIDEO_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
+  CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",
+  SUPABASE_SECRET_KEY:"sb_secret_test"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"workflow-video-worker-test",
+  fetchImpl:async()=>{throw new Error("provider and project composition must not make network calls at startup");},
+  createProviderAdapters(args){providerArgs=args;return provider;},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,
+    privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){workflowStarted++;return{started:true};},
+   async startVideoWorker(){videoStarted++;return{started:true};},
+   async close(){closed++;}
+  };}
+ });
+ assert.equal(providerArgs.workflowOnly,true);
+ assert.equal(received.workerAdapters,null);
+ assert.deepEqual(received.workflowVideoAdapters,provider.adapters);
+ assert.equal(received.storage,provider.storage);
+ assert.equal(typeof received.workflowVideoAuthorizeJob,"function");
+ assert.equal(workflowStarted,1);assert.equal(videoStarted,0);
+ await worker.close();assert.equal(closed,1);
+});
+
 test("workflow-only worker refuses to start without canonical Supabase workflow configuration",async()=>{
  let runtimeCreated=false;
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
