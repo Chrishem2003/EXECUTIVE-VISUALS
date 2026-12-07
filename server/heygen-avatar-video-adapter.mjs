@@ -53,7 +53,7 @@ export function createHeyGenAvatarVideoAdapter({
    if(model==="avatar-iv"){
     if(p.type!=="image"||typeof p.image_asset_id!=="string"||!ID.test(p.image_asset_id)||p.audio_url||p.audio_asset_id)
      throw fail("Avatar IV requires a project-owned image asset ID, script and voice ID; external image URLs are not accepted.","VIDEO_JOB_INPUT_INVALID");
-    authorizationContext={job:{owner_id:context?.job?.owner_id,project_id:context?.job?.project_id},avatarId:null,imageAssetId:p.image_asset_id,voiceId:p.voice_id,operation:"avatar_iv",requireImageConsent:true};
+    authorizationContext={job:Object.freeze({owner_id:context?.job?.owner_id,project_id:context?.job?.project_id}),avatarId:null,imageAssetId:p.image_asset_id,voiceId:p.voice_id,operation:"avatar_iv",requireImageConsent:true};
     identity=await consentAuthorizer(authorizationContext);
     providerInput={type:"image",image:{type:"asset_id",asset_id:p.image_asset_id},script:p.script,voice_id:p.voice_id,resolution:p.resolution||"1080p",aspect_ratio:p.aspect_ratio||"auto",...(p.motion_prompt?{motion_prompt:String(p.motion_prompt).slice(0,1000)}:{}),expressiveness:p.expressiveness||"low"};
    }else if(model==="avatar-v"){
@@ -62,7 +62,7 @@ export function createHeyGenAvatarVideoAdapter({
        typeof p.script!=="string"||!p.script.trim()||p.script.length>50000)
      throw fail("HeyGen Avatar V requires a selected avatar, reference look, voice and script.","VIDEO_JOB_INPUT_INVALID");
     assertEnabled();
-    authorizationContext={job:{owner_id:context?.job?.owner_id,project_id:context?.job?.project_id},avatarId:p.avatar_id,referenceLookId:p.engine.reference_look_id,
+    authorizationContext={job:Object.freeze({owner_id:context?.job?.owner_id,project_id:context?.job?.project_id}),avatarId:p.avatar_id,referenceLookId:p.engine.reference_look_id,
      voiceId:p.voice_id,operation:"avatar_video",requiredApiEngine:"avatar_v"};
     identity=await consentAuthorizer(authorizationContext);
     const [avatarLook,referenceLook]=await Promise.all([
@@ -77,7 +77,7 @@ export function createHeyGenAvatarVideoAdapter({
    }else{
     if(p.type!=="avatar"||typeof p.avatar_id!=="string"||!ID.test(p.avatar_id))
      throw fail("Legacy HeyGen avatar videos require a valid avatar ID.","VIDEO_JOB_INPUT_INVALID");
-    authorizationContext={job:{owner_id:context?.job?.owner_id,project_id:context?.job?.project_id},avatarId:p.avatar_id,voiceId:p.voice_id,operation:"avatar_video"};
+    authorizationContext={job:Object.freeze({owner_id:context?.job?.owner_id,project_id:context?.job?.project_id}),avatarId:p.avatar_id,voiceId:p.voice_id,operation:"avatar_video"};
     identity=await consentAuthorizer(authorizationContext);
     providerInput=input.providerInput;
    }
