@@ -80,9 +80,9 @@ const boundedCards=raw=>{
 };
 
 /**
- * Build a deterministic Runway Model Router quote descriptor and a resolver
- * for administrator-attested, source-fingerprinted USD rate cards. No provider
- * or database requests are made while constructing this configuration.
+ * Build deterministic image, video and ElevenLabs audio quote descriptors
+ * backed by administrator-attested, source-fingerprinted USD rate cards.
+ * No provider or database requests are made while constructing this config.
  */
 export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
  const cards=boundedCards(env.NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON);
