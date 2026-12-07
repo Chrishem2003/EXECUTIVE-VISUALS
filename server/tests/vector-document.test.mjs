@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {webcrypto} from "node:crypto";
+import {webcrypto,createHash} from "node:crypto";
 import {
  addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
@@ -65,11 +65,18 @@ test("private vector upload aborts its reservation when signed upload fails",asy
  assert.ok(calls.some(path=>path.endsWith("/abort")));
 });
 
+test("private vector document download rejects a checksum mismatch",async()=>{
+ const bytes=new TextEncoder().encode(JSON.stringify(doc()));
+ const apiRequest=async()=>({downloadUrl:"https://storage.neon.example/signed-read",assetId,mediaType:"application/json",byteSize:bytes.length,sha256:"f".repeat(64)});
+ await assert.rejects(()=>downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:async()=>new Response(bytes),cryptoImpl:webcrypto}),
+  {code:"VECTOR_LOAD_INTEGRITY_FAILED"});
+});
+
 test("private vector document download verifies project scope, byte size and schema",async()=>{
  const value=addVectorShape(doc(),createVectorShape("text","headline",{text:"Saved"}));
- const bytes=new TextEncoder().encode(JSON.stringify(value));
- const apiRequest=async path=>{if(!path.includes("projectId="+encodeURIComponent(projectId)))throw new Error("project access denied");return {downloadUrl:"https://storage.neon.example/signed-read",assetId,mediaType:"application/json",byteSize:bytes.length};};
- const loaded=await downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:async()=>new Response(bytes)});
+ const bytes=new TextEncoder().encode(JSON.stringify(value)),sha256=createHash("sha256").update(bytes).digest("hex");
+ const apiRequest=async path=>{if(!path.includes("projectId="+encodeURIComponent(projectId)))throw new Error("project access denied");return {downloadUrl:"https://storage.neon.example/signed-read",assetId,mediaType:"application/json",byteSize:bytes.length,sha256};};
+ const loaded=await downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:async()=>new Response(bytes),cryptoImpl:webcrypto});
  assert.deepEqual(loaded,value);
- await assert.rejects(()=>downloadVectorDocumentAsset({assetId,projectId:"323e4567-e89b-42d3-a456-426614174000",apiRequest,fetchImpl:async()=>new Response(bytes)}),/project access denied/);
+ await assert.rejects(()=>downloadVectorDocumentAsset({assetId,projectId:"323e4567-e89b-42d3-a456-426614174000",apiRequest,fetchImpl:async()=>new Response(bytes),cryptoImpl:webcrypto}),/project access denied/);
 });
