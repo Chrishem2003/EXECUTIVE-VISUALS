@@ -275,6 +275,11 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
+      const workflowVideoExecutionReady = Boolean(workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
+      const workflowVideoExecutionBlocker = workflowVideoExecutionReady ? null : workflowVideoQuoteConfigurationError ||
+        (!workflowVideoAdapter ? "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED" :
+         !resolvedWorkflowQuoteService ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" :
+         !resolvedWorkflowSettlementResolver ? "WORKFLOW_VIDEO_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
       const workflowBlockers = Object.freeze([
         ...(workflowExecutionStatus.ready === true ? [] : [
@@ -314,8 +319,8 @@ export async function createNeonStagingRuntime({
           privateStorageReady: workflowPrivateStorageReady,
           audioExecutionReady: workflowAudioAdapterReady,
           audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
-          videoExecutionReady: Boolean(workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady),
-          videoExecutionBlocker: workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady ? null : workflowVideoQuoteConfigurationError || "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
+          videoExecutionReady: workflowVideoExecutionReady,
+          videoExecutionBlocker: workflowVideoExecutionBlocker,
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
