@@ -122,6 +122,15 @@ test("cloud worker config validates the storage cleanup sweep interval",()=>{
  assert.throws(()=>readCloudWorkerConfig({...env,CLOUD_STORAGE_CLEANUP_INTERVAL_MS:"7200000"}),/cleanup interval/);
 });
 
+test("cloud worker config exposes a bounded durable storage cleanup batch size",()=>{
+ const config=readCloudWorkerConfig(env);
+ assert.equal(config.storageCleanupBatchLimit,100);
+ assert.equal(readCloudWorkerConfig({...env,CLOUD_STORAGE_CLEANUP_BATCH_LIMIT:"25"}).storageCleanupBatchLimit,25);
+ assert.throws(()=>readCloudWorkerConfig({...env,CLOUD_STORAGE_CLEANUP_BATCH_LIMIT:"0"}),/batch limit/);
+ assert.throws(()=>readCloudWorkerConfig({...env,CLOUD_STORAGE_CLEANUP_BATCH_LIMIT:"101"}),/batch limit/);
+ assert.throws(()=>readCloudWorkerConfig({...env,CLOUD_STORAGE_CLEANUP_BATCH_LIMIT:"2.5"}),/batch limit/);
+});
+
 test("cloud worker supervisor runs maintenance on startup and on its own cadence",async()=>{
  const calls=[],events=[],errors=[];
  const workers=[{async recoverExpired(){calls.push("recover");return 0;},async runCycle(){calls.push("cycle");return{claimed:false};}}];
