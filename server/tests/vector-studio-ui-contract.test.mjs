@@ -37,6 +37,13 @@ test("Vector Studio supports duplicate and keyboard layer editing with a bounded
  assert.match(workspace,/16_777_216/);
 });
 
+test("Vector Studio imports editable SVG files through the bounded safe parser",()=>{
+ assert.match(core,/parseVectorSvg/);
+ assert.match(workspace,/accept="image\/svg\+xml,\.svg,application\/json,\.json"/);
+ assert.match(workspace,/parseVectorSvg\(text\)/);
+ assert.match(workspace,/file\.size>1024\*1024/);
+});
+
 test("Vector Studio exposes precise artboard alignment actions backed by immutable document operations",()=>{
  assert.match(core,/alignVectorShapeToArtboard/);
  for(const action of ["align-left","align-center-horizontal","align-right","align-top","align-center-vertical","align-bottom"])
