@@ -176,3 +176,21 @@ test("refuses HeyGen translation quotes without source duration or exact target 
   projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot:{nodes:[node],edges:[]}}),
   error=>error.code==="WORKFLOW_VIDEO_TRANSLATION_QUOTE_USAGE_INVALID");
 });
+
+test("resolves the exact private source asset and duration from connected upload and media-probe nodes",async()=>{
+ const assetId="323e4567-e89b-42d3-a456-426614174000";
+ const upload={id:"upload-1",kind:"upload",config:{assetId},outputs:[{id:"asset",type:"video"}]};
+ const probe={id:"probe-1",kind:"media.probe",config:{durationSeconds:42},outputs:[{id:"durationSeconds",type:"number"}]};
+ const node={id:"translate-1",kind:"video.translate",config:{provider:"heygen",model:"video-translation",
+  targetLanguages:["es-ES","fr-FR"],mode:"speed"},inputs:[{id:"video",type:"video"},{id:"sourceVideoDurationSeconds",type:"number"}],outputs:[]};
+ const snapshot={nodes:[upload,probe,node],edges:[
+  {sourceNodeId:"upload-1",sourcePortId:"asset",targetNodeId:"translate-1",targetPortId:"video"},
+  {sourceNodeId:"probe-1",sourcePortId:"durationSeconds",targetNodeId:"translate-1",targetPortId:"sourceVideoDurationSeconds"}
+ ]};
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([card])}});
+ const described=await config.describeNode({node,nodeId:node.id,runId:"423e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot});
+ assert.equal(described.request.sourceAssetId,assetId);
+ assert.equal(described.request.sourceDurationSeconds,42);
+ assert.equal(described.usage.referenceVideoSeconds,84);
+});
