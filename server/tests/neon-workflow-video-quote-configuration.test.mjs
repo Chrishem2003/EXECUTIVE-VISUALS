@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonWorkflowVideoQuoteConfiguration} from "../neon-workflow-video-quote-configuration.mjs";
 import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
+import {createNeonWorkflowImageRequestHash} from "../neon-workflow-image-node-adapter.mjs";
 
 const card={provider:"runway",model:"model-router",currency:"USD",rateCardVersion:"router-max-v1",
  billingUnit:"mixed",sourceType:"admin_verified",verificationStatus:"admin_attested",
@@ -72,4 +73,26 @@ test("refuses unrecognized connected inputs rather than silently underquoting th
   edges:[{sourceNodeId:"style-1",sourcePortId:"text",targetNodeId:"video-3",targetPortId:"style"}]};
  await assert.rejects(()=>config.describeNode({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
   projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot}),error=>error.code==="WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED");
+});
+
+
+test("describes image generation from immutable graph inputs with the same request hash used at execution",async()=>{
+ const imageCard={...card,provider:"gemini",model:"gemini-3.1-flash-image",rateCardVersion:"gemini-image-v1",
+  billingUnit:"image",pricingDimensions:{imageUnitMinor:4}};
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([imageCard])}});
+ const node={id:"image-1",kind:"image.generate",config:{provider:"gemini",model:"gemini-3.1-flash-image",prompt:"A cinematic sunrise"},
+  inputs:[{id:"prompt",type:"text"}],outputs:[{id:"image",type:"asset"}]};
+ const snapshot={nodes:[{id:"prompt-1",kind:"prompt",config:{prompt:"A cinematic sunrise"},outputs:[{id:"text",type:"text"}]},node],
+  edges:[{sourceNodeId:"prompt-1",sourcePortId:"text",targetNodeId:"image-1",targetPortId:"prompt"}]};
+ const described=await config.describeNode({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot});
+ assert.equal(described.provider,"gemini");
+ assert.equal(described.model,"gemini-3.1-flash-image");
+ assert.equal(described.usage.imageCount,1);
+ assert.deepEqual(described.request.values,{prompt:"A cinematic sunrise"});
+ const quote=await createNeonWorkflowProviderCostEstimator({describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
+  now:()=>new Date("2026-12-07T00:00:00.000Z")})({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot});
+ assert.deepEqual(quote.request,described.request);
+ assert.equal(createNeonWorkflowImageRequestHash({provider:described.provider,model:described.model,node,values:described.request.values}).length,64);
 });

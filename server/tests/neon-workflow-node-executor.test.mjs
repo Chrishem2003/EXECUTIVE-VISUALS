@@ -217,7 +217,7 @@ test("routes image nodes only through a verified adapter and requires private se
  const imageAdapter={supported:true,async execute(input){
   calls++;
   assert.equal(input.node.kind,"image.generate");
-  return {provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt-1"};
+  return {provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt-1",evidenceId:"image-receipt-id-1"};
  }};
  const execute=createNeonWorkflowNodeExecutor({imageAdapter});
  const output=await execute({node:{id:"image-1",kind:"image.generate",config:{provider:"gemini"},outputs:[{id:"image"}]},job,run});

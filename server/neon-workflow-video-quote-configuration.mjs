@@ -44,6 +44,20 @@ function connectedVideoValues(snapshot,node){
  }
  return values;
 }
+function connectedImageValues(snapshot,node){
+ const values={},nodes=new Map((snapshot.nodes||[]).filter(object).map(item=>[item.id,item]));
+ const incoming=(snapshot.edges||[]).filter(edge=>edge?.targetNodeId===node.id);
+ const requestPorts=new Set(["prompt","text","negativeprompt","negativeprompttext","referenceimage","referenceimageassetid","image","imageassetid","input"]);
+ for(const edge of incoming){
+  const port=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(!requestPorts.has(port))throw fail("WORKFLOW_IMAGE_QUOTE_INPUT_UNRESOLVED","A connected image input is not part of the verified image quote contract.");
+  const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
+  if(value===undefined)throw fail("WORKFLOW_IMAGE_QUOTE_INPUT_UNRESOLVED","A connected image input is dynamic or cannot be reconstructed from the immutable graph; refusing to quote a different request.");
+  const input=(node.inputs||[]).find(item=>item?.id===edge.targetPortId),current=values[edge.targetPortId];
+  values[edge.targetPortId]=current===undefined?value:input?.multiple?(Array.isArray(current)?[...current,value]:[current,value]):[current,value];
+ }
+ return values;
+}
 const boundedCards=raw=>{
  if(typeof raw!=="string"||!raw.trim())return [];
  if(Buffer.byteLength(raw,"utf8")>256*1024)throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Provider rate-card configuration exceeds 256 KiB.");
@@ -74,7 +88,16 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
   return card?JSON.parse(JSON.stringify(card)):null;
  };
  const describeNode=async({node,nodeId,runId,projectId,snapshot}={})=>{
-  if(!object(node)||node.kind!=="video.generate")return null;
+  if(!object(node))return null;
+  if(node.kind==="image.generate"){
+   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
+   if(!provider||!model)return null;
+   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges))
+    throw fail("WORKFLOW_IMAGE_QUOTE_GRAPH_INVALID","Image workflow quote requires the immutable workflow graph.");
+   const values=connectedImageValues(snapshot,node);
+   return Object.freeze({provider,model,request:{config:object(node.config)?node.config:{},values},usage:Object.freeze({imageCount:1})});
+  }
+  if(node.kind!=="video.generate")return null;
   if(String(node.config?.provider||"").toLowerCase()!=="runway"||String(node.config?.model||"")!=="model-router")return null;
   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
    throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Runway workflow quote requires the immutable workflow graph.");

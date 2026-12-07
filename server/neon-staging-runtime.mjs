@@ -17,6 +17,7 @@ import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-uplo
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
+import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -39,6 +40,8 @@ export async function createNeonStagingRuntime({
   workerAuthorizeJob = null,
   workflowVideoAdapters = null,
   workflowVideoAuthorizeJob = null,
+  workflowImageAdapters = null,
+  workflowImageAuthorizeJob = null,
   workflowVideoCapabilityReady = false,
   workerId = null,
   workerProcessOptions = {},
@@ -92,8 +95,7 @@ export async function createNeonStagingRuntime({
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
-    const workflowImageAdapterReady = Boolean(workflowImageAdapter?.supported === true && typeof workflowImageAdapter.execute === "function");
-    if (workflowImageAdapter !== null && !workflowImageAdapterReady) throw new Error("Neon workflow image requires a verified governed image adapter.");
+    if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
     const workflowAudioAdapterReady = Boolean(workflowAudioAdapter &&
       workflowAudioAdapter.provider === "elevenlabs" &&
       typeof workflowAudioAdapter.generateSpeech === "function" &&
@@ -120,6 +122,13 @@ export async function createNeonStagingRuntime({
     if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
+    const imageNodeWorkerEnabled = env.NEON_WORKFLOW_WORKER_ENABLED === "true" || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true";
+    const workflowImageAdapterCandidate = workflowImageAdapter || (imageNodeWorkerEnabled && Array.isArray(workflowImageAdapters) && typeof imageNodeAuthorize === "function"
+      ? createNeonWorkflowImageNodeAdapter({ adapters: workflowImageAdapters, assets: workflowAssets, storage, authorizeJob: imageNodeAuthorize }) : null);
+    const resolvedWorkflowImageAdapter = workflowImageAdapterCandidate?.supported === true && typeof workflowImageAdapterCandidate.execute === "function" ? workflowImageAdapterCandidate : null;
+    const workflowImageAdapterReady = Boolean(resolvedWorkflowImageAdapter);
+    if (workflowImageAdapter !== null && !workflowImageAdapterReady) throw new Error("Neon workflow image requires a verified governed image adapter.");
     const workflowAssetUploads = storage && typeof workflowAuthorizeProjectWrite === "function"
       ? createNeonWorkflowAssetUploadService({
           assets: workflowAssets, storage,
@@ -240,12 +249,12 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: workflowImageAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: workflowImageAdapter,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
