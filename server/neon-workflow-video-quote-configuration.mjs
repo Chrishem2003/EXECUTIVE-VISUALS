@@ -87,7 +87,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
   const request=createVideoWorkflowCloudRequest({node,values,projectId,requestId});
   return Object.freeze({
    provider:request.provider,model:request.model,request:request.input,
-   usage:Object.freeze({outputVideoSeconds:request.input.durationSeconds,requestCount:1})
+   usage:Object.freeze({outputVideoSeconds:request.input.durationSeconds})
   });
  };
  return Object.freeze({resolveRateCard,describeNode,cardCount:cards.length});
