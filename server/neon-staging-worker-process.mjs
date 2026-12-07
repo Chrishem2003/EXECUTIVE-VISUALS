@@ -98,8 +98,8 @@ export async function startNeonStagingWorkerProcess({
     }
     if(workflowWorkerRequested&&(readiness?.workflowExecution?.runtimeReady!==true||
       readiness?.workflowExecution?.storageReady!==true||readiness?.workflowExecution?.assetRegistryReady!==true||
-      readiness?.workflowExecution?.dispatchReady!==true)){
-      throw new Error("Neon workflow worker startup blocked: canonical Supabase definitions, project authorization, private assets, quote admission and financial settlement must all be ready.");
+      readiness?.workflowExecution?.privateStorageReady!==true||readiness?.workflowExecution?.dispatchReady!==true)){
+      throw new Error("Neon workflow worker startup blocked: canonical Supabase definitions, project authorization, private asset registry and object storage, quote admission and financial settlement must all be ready.");
     }
     const starts=[];
     if(videoWorkerRequested)starts.push(["video",await runtime.startVideoWorker()]);
