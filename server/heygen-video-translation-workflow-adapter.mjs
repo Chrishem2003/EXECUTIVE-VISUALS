@@ -55,7 +55,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   if(!Number.isFinite(request.sourceDurationSeconds)||request.sourceDurationSeconds<2||request.sourceDurationSeconds>18000)
    throw fail("HeyGen translation quote requires a verified source duration between 2 seconds and 5 hours.","HEYGEN_TRANSLATION_SOURCE_DURATION_REQUIRED");
   const requestHash=hash(request);
-  const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",requestHash,usage:{targetLanguages:languages}});
+  const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",requestHash,usage:{referenceVideoSeconds:request.sourceDurationSeconds*languages.length}});
   if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||
    typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash)||approved.requestHash!==requestHash)
    throw fail("HeyGen translation requires a verified USD quote and approved maximum before provider submission.","HEYGEN_TRANSLATION_QUOTE_UNVERIFIED");
