@@ -140,7 +140,9 @@ test("supports USD-only provider ceilings and carries immutable rate-card policy
   async resolveActualCost(args){costArgs=args;return{amount:0.03,currency:"USD",evidenceReference:"veo:operation-1:veo-card-v1"};},
   async ingestOutputs(){return{assetIds:[assetId],usage:{durationSeconds:8}};}
  };
- const worker=createNeonWorkflowVideoNodeAdapter({adapters:[adapter],authorizeJob:async()=>true});
+ const unquotedFalAdapter={provider:"fal",model:"fal-test-model",async submit(){},async getStatus(){},async ingestOutputs(){},async resolveActualCost(){}};
+ const worker=createNeonWorkflowVideoNodeAdapter({adapters:[unquotedFalAdapter,adapter],authorizeJob:async()=>true});
+ assert.deepEqual(worker.providers,["google-veo:veo-3.1-generate-001"]);
  const output=await worker.execute({node:veoNode,values:{},job,run,financialContext:veoFinancial,
   idempotencyKey:"workflow:"+runId+":"+veoNode.id,persistCheckpoint:async value=>{checkpoint=value;},assertLease:async()=>true});
  assert.equal(output.priceCeilingCredits,null);
