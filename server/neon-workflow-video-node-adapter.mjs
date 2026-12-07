@@ -46,6 +46,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
   provider:"runway",model:"model-router",supported,
   async execute({node,values={},job,run,financialContext,idempotencyKey,checkpointOutput=null,persistCheckpoint,signal,assertLease}={}){
    if(!supported)throw fail("Runway Model Router is not registered in this staging worker.","WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
+   if(idempotencyKey!=="workflow:"+String(run?.id||"")+":"+String(node?.id||""))throw fail("Workflow video idempotency scope does not match the immutable run and node.","WORKFLOW_VIDEO_IDEMPOTENCY_SCOPE_INVALID");
    if(!object(node)||node.kind!=="video.generate"||!UUID.test(String(job?.owner_id||""))||
      !UUID.test(String(job?.project_id||""))||!UUID.test(String(run?.id||""))||
      run.ownerId!==job.owner_id||run.projectId!==job.project_id){
