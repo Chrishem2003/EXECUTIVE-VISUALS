@@ -84,3 +84,45 @@ test("HeyGen workflow blocks a missing provider source URL or unmeasured duratio
  await assert.rejects(()=>instance.createTranslation({ownerId,projectId,job,run,node,sourceAssetId,
   targetLanguages:node.config.targetLanguages,estimate:{},idempotencyKey}),e=>e.code==="HEYGEN_TRANSLATION_SOURCE_INVALID");
 });
+
+test("workflow adapter can persist one durable task per language through the canonical Neon repository",async()=>{
+ const registered=[];
+ const repository={registerTask:async input=>{registered.push(input);return{recorded:true,taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};},
+  getTasksByNode:async()=>[]};
+ const gateway={createTranslation:async()=>({translationIds:["translation_123456","translation_654321"]}),
+  createProofread:async()=>{},getTranslation:async()=>{},getProofread:async()=>{},getProofreadSrt:async()=>{},
+  updateProofreadSrt:async()=>{},generateFromProofread:async()=>{}};
+ const instance=createHeyGenVideoTranslationWorkflowAdapter({gateway,repository,
+  authorizeJob:async()=>true,verifyEstimate:async input=>({verified:true,currency:"USD",maximumUsd:2,requestHash:input.requestHash}),
+  beginOperation:async()=>({state:"new"}),markSubmitting:async()=>({recorded:true}),recordSubmission:async()=>({recorded:true}),
+  resolveSourceAsset:async()=>({verified:true,url:"https://private.example.com/source.mp4?sig=short",durationSeconds:60,
+   expiresAt:new Date(Date.now()+5*60*1000).toISOString()}),markTranslationReconciliation:async()=>true});
+ const result=await instance.createTranslation({ownerId,projectId,job,run,node,sourceAssetId,
+  targetLanguages:node.config.targetLanguages,mode:"precision",estimate:{},idempotencyKey});
+ assert.equal(result.status,"queued");
+ assert.equal(registered.length,2);
+ assert.deepEqual(registered.map(row=>row.targetLanguage),node.config.targetLanguages);
+ assert.ok(registered.every(row=>row.providerTranslationId&&row.requestHash===requestHash()));
+});
+
+test("workflow adapter replays fully settled per-language task rows as private asset outputs",async()=>{
+ const rows=node.config.targetLanguages.map((targetLanguage,index)=>({provider:"heygen",ownerId,projectScopeId:projectId,
+  requestHash:requestHash(),sourceAssetId,targetLanguage,providerTranslationId:index===0?"translation_123456":"translation_654321",
+  state:"completed",outputAssetId:index===0?"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  subtitleAssetId:null,evidenceId:"evidence-"+index,evidenceReference:"heygen:receipt:"+index}));
+ let providerCalls=0;
+ const gateway={createTranslation:async()=>{providerCalls++;},createProofread:async()=>{},getTranslation:async()=>{},getProofread:async()=>{},
+  getProofreadSrt:async()=>{},updateProofreadSrt:async()=>{},generateFromProofread:async()=>{}};
+ const instance=createHeyGenVideoTranslationWorkflowAdapter({gateway,
+  repository:{registerTask:async()=>({recorded:true}),getTasksByNode:async()=>rows},
+  authorizeJob:async()=>true,verifyEstimate:async input=>({verified:true,currency:"USD",maximumUsd:2,requestHash:input.requestHash}),
+  beginOperation:async()=>({state:"new"}),markSubmitting:async()=>({recorded:true}),recordSubmission:async()=>({recorded:true}),
+  resolveSourceAsset:async()=>({verified:true,url:"https://private.example.com/source.mp4?sig=short",durationSeconds:60,
+   expiresAt:new Date(Date.now()+5*60*1000).toISOString()}),markTranslationReconciliation:async()=>true});
+ const result=await instance.createTranslation({ownerId,projectId,job,run,node,sourceAssetId,
+  targetLanguages:node.config.targetLanguages,mode:"precision",estimate:{},idempotencyKey});
+ assert.equal(result.status,"completed");
+ assert.deepEqual(result.assetIds,rows.map(row=>row.outputAssetId));
+ assert.equal(result.settled,true);
+ assert.equal(providerCalls,0);
+});
