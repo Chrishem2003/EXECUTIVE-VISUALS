@@ -68,7 +68,7 @@ test("HeyGen workflow replays an exact existing task without a second provider r
   targetLanguages:node.config.targetLanguages,translationIds:["translation_123456","translation_654321"],state:"submitted"};
  const {instance}=adapter({getExistingTranslationTasks:async()=>existing,gateway:{createTranslation:async()=>{providerCalls++;}}});
  const result=await instance.createTranslation({ownerId,projectId,job,run,node,sourceAssetId,
-  targetLanguages:node.config.targetLanguages,estimate:{},idempotencyKey});
+  targetLanguages:node.config.targetLanguages,mode:"precision",estimate:{},idempotencyKey});
  assert.equal(result.replayed,true);assert.equal(providerCalls,0);
 });
 
