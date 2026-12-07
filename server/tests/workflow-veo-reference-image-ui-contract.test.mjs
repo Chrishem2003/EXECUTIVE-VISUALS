@@ -15,7 +15,7 @@ test("Veo inspector exposes private project image selection and documented perso
 test("Veo inspector saves no more than three unique private image asset IDs behind the rights confirmation",()=>{
  assert.match(source,/data\.getAll\("veoReferenceImageAssetIds"\)/);
  assert.match(source,/referenceImageAssetIds.length>3/);
- assert.match(source,/new Set(referenceImageAssetIds).size!==referenceImageAssetIds.length/);
+ assert.match(source,/new Set\(referenceImageAssetIds\)\.size!==referenceImageAssetIds\.length/);
  assert.match(source,/Confirm rights to use every Veo reference image before saving/);
  assert.match(source,/config.referenceImageAssetIds=referenceImageAssetIds/);
 });
