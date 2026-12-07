@@ -92,7 +92,7 @@ export function createNeonWorkflowWorker({
 }={}){
   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Neon workflow worker requires a bounded worker identity.");
   for(const [name,service,methods] of [
-    ["queue",queue,["claim","renew","assertLease","quarantine","recover","cancellationRequested","defer"]],
+    ["queue",queue,["claim","renew","assertLease","quarantine","recover","cancellationRequested"]],
     ["repository",repository,["get","setRunState","setNodeState"]]
   ])for(const method of methods)if(typeof service?.[method]!=="function")throw new Error("Neon workflow worker requires "+name+"."+method+".");
   if(typeof authorizeJob!=="function"||typeof executeNode!=="function")throw new Error("Neon workflow worker requires project authorization and a registered node executor.");
@@ -310,6 +310,7 @@ export function createNeonWorkflowWorker({
             const queued=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"queued",error:detail});
             await requireMutation(queued,"Workflow run could not be returned to the queue.");
             const retryAfterSeconds=Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=5&&error.retryAfterSeconds<=900?error.retryAfterSeconds:30;
+            if(typeof queue.defer!=="function")throw fail("Workflow queue does not support safe deferred polling.","WORKFLOW_DEFER_UNAVAILABLE");
             const deferred=await queue.defer(jobId,workerId,leaseToken,retryAfterSeconds,detail);
             if(deferred!==true)throw fail("Workflow job could not be safely deferred under its current lease.","WORKFLOW_LEASE_LOST");
             activeNode=null;
