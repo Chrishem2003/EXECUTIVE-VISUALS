@@ -135,7 +135,8 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,requestId,
      approvedMaxAmount:reservedAmount,preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,
       estimatedUsd:preflightQuote.estimatedUsd,priceCeilingCredits:preflightQuote.priceCeilingCredits,
-      priceCeilingUsd:preflightQuote.priceCeilingUsd,currency:preflightQuote.currency,configId:preflightQuote.configId}});
+      priceCeilingUsd:preflightQuote.priceCeilingUsd,currency:preflightQuote.currency,configId:preflightQuote.configId,
+      pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}});
     await assertLease({ignoreCancellation:true});
     let submitted;
     try{
@@ -157,7 +158,11 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
       currency:preflightQuote.currency,configId:preflightQuote.configId}});
     receipt={submissionState:"submitted",requestHash:reservation.requestHash,provider,model,requestId,
-     providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount};
+     providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
+     preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
+      priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
+      currency:preflightQuote.currency,configId:preflightQuote.configId,
+      pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}};
    }else if(receipt.submissionState!=="submitted"){
     throw fail("Workflow video checkpoint has no safely recoverable provider task receipt.","WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
    }
@@ -184,7 +189,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    }
    await authorize({job:providerJob,operation:"reconcile_cost",provider,model});
    await assertLease();
-   const cost=await adapter.resolveActualCost({job:providerJob,input:request.input,task,providerTaskId,submissionMetadata});
+   const cost=await adapter.resolveActualCost({job:providerJob,input:request.input,task,providerTaskId,submissionMetadata,preflightQuote:receipt.preflightQuote||null});
    if(!object(cost)||!Number.isFinite(cost.amount)||cost.amount<0||cost.amount>reservedAmount+0.000001||
      cost.currency!=="USD"||typeof cost.evidenceReference!=="string"||!cost.evidenceReference.trim()||cost.evidenceReference.length>1000){
     throw fail("Runway actual cost is missing or exceeds the approved workflow provider reservation.","WORKFLOW_VIDEO_COST_UNRESOLVED");
