@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHeyGenAvatarVideoAdapter} from "../heygen-avatar-video-adapter.mjs";
+
+function adapter({authorizeAvatar=async()=>({authorized:true,consentVerified:true}),outputUrl="https://cdn.heygen.com/video.mp4"}={}){
+ const calls=[];
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-heygen-key",model:"avatar-iv",enabled:true,allowRemote:true,
+  outputHosts:["cdn.heygen.com"],authorizeAvatar,
+  resolveActualCost:async args=>args.mode==="estimate"
+   ?{available:true,estimatedUsd:0.7,currency:"USD",pricingVersion:"heygen-card-v1"}
+   :{amount:0.54,currency:"USD",evidenceReference:"heygen:task-1:card-v1",pricingVersion:"heygen-card-v1"},
+  ingestOutputs:async args=>({assets:[{assetId:"private-heygen-output"}],usage:args.task?.usage||null}),
+  fetchImpl:async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify(
+   calls.length===1?{data:{video_id:"video-123"}}:{data:{status:"completed",video_url:outputUrl,duration:12}}
+  ),{status:200,headers:{"content-type":"application/json"}});}
+ });
+ return {instance,calls};
+}
+const input={provider:"heygen",model:"avatar-iv",requestHash:"c".repeat(64),providerInput:{
+ type:"image",image_asset_id:"asset-owned-1",voice_id:"voice-123",script:"Hello from Executive Visuals",
+ durationSeconds:12,resolution:"1080p",aspect_ratio:"16:9",expressiveness:"medium"
+}};
+
+test("HeyGen Avatar IV requires project-scoped consent and an explicit duration quote",async()=>{
+ let authorization;
+ const {instance}=adapter({authorizeAvatar:async args=>{authorization=args;return {authorized:true,consentVerified:true};}});
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1",owner_id:"owner-1",project_id:"project-1"}});
+ assert.equal(authorization.imageAssetId,"asset-owned-1");
+ assert.equal(authorization.requireImageConsent,true);
+ assert.equal(prepared.durationSeconds,12);
+ const quote=await instance.preflight(prepared,{job:{estimated_cost:{amount:2}}});
+ assert.equal(quote.estimatedUsd,0.7);
+ await assert.rejects(()=>instance.prepareInput({...input,providerInput:{...input.providerInput,durationSeconds:0}}),{code:"VIDEO_JOB_INPUT_INVALID"});
+});
+
+test("HeyGen submits with an idempotency key and returns only allowlisted output URLs",async()=>{
+ const {instance,calls}=adapter();
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1"}});
+ const submitted=await instance.submit(prepared,{job:{id:"job-1"}});
+ assert.deepEqual(submitted,{taskId:"video-123",status:"queued"});
+ assert.equal(calls[0].url,"https://api.heygen.com/v3/videos");
+ assert.equal(calls[0].options.headers["Idempotency-Key"],"c".repeat(64));
+ const task=await instance.getStatus(submitted.taskId);
+ assert.equal(task.status,"succeeded");
+ assert.equal(task.usage.durationSeconds,12);
+ assert.equal(task.outputUrls[0],"https://cdn.heygen.com/video.mp4");
+ const ingested=await instance.ingestOutputs({task});
+ assert.equal(ingested.assets[0].assetId,"private-heygen-output");
+ const cost=await instance.resolveActualCost({task,providerTaskId:submitted.taskId});
+ assert.equal(cost.amount,0.54);
+});
+
+test("HeyGen refuses missing identity consent and non-allowlisted output URLs",async()=>{
+ const denied=adapter({authorizeAvatar:async()=>({authorized:false,consentVerified:false})});
+ await assert.rejects(()=>denied.instance.prepareInput(input),{code:"HEYGEN_AVATAR_CONSENT_REQUIRED"});
+ const unsafe=adapter({outputUrl:"https://cdn.heygen.com.attacker.invalid/video.mp4"});
+ const prepared=await unsafe.instance.prepareInput(input);
+ const submitted=await unsafe.instance.submit(prepared,{job:{id:"job-1"}});
+ await assert.rejects(()=>unsafe.instance.getStatus(submitted.taskId),{code:"VIDEO_OUTPUT_URL_REJECTED"});
+});
