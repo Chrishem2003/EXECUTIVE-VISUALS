@@ -261,6 +261,7 @@ export async function createNeonStagingRuntime({
           result.provider === reservation.provider && result.model === reservation.model &&
           typeof result.providerTaskId === "string" && result.providerTaskId.trim() &&
           typeof result.evidenceId === "string" && result.evidenceId.trim() &&
+          result.evidenceType === "provider_task_receipt" &&
           result.currency === "USD" && Number.isFinite(Number(result.actualAmount)) &&
           typeof result.evidenceReference === "string" && result.evidenceReference.trim()) {
         return {
