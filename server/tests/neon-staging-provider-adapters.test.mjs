@@ -230,7 +230,8 @@ test("composes Google Veo and HeyGen only with exact pricing, private output hos
   "google-veo:veo-3.1-generate-001","heygen:avatar-iv","heygen:avatar-v"
  ]);
  assert.deepEqual(result.readiness.providers.map(x=>x.billing),[
-  "google-veo-verified-rate-card-and-task-usage","heygen-verified-rate-card-and-task-usage"
+  "google-veo-verified-rate-card-and-task-usage",
+  "heygen-verified-rate-card-and-task-usage","heygen-verified-rate-card-and-task-usage"
  ]);
  assert.equal(networkCalls,0);
 });
