@@ -35,7 +35,7 @@ test("HeyGen Avatar IV requires project-scoped consent and an explicit duration 
 });
 
 test("HeyGen submits with an idempotency key and returns only allowlisted output URLs",async()=>{
- const {instance,calls}=adapter();
+ const {instance,calls,costCalls}=adapter();
  const prepared=await instance.prepareInput(input,{job:{id:"job-1"}});
  const submitted=await instance.submit(prepared,{job:{id:"job-1"}});
  assert.deepEqual(submitted,{taskId:"video-123",status:"queued"});
