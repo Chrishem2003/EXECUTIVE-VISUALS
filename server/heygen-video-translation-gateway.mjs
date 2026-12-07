@@ -51,7 +51,9 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
   const outputHosts=String(env.HEYGEN_TRANSLATION_OUTPUT_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!allowedHosts.length||allowedHosts.length>20||allowedHosts.some(x=>!/^[a-z0-9.-]{1,253}$/.test(x)))
    throw fail("HeyGen translation requires a bounded allowlist of private source-storage hosts.","HEYGEN_TRANSLATION_SOURCE_HOSTS_REQUIRED");
-  if(!outputHosts.length||outputHosts.length>30||outputHosts.some(x=>!/^[a-z0-9.-]{1,253}$/.test(x)))\n   throw fail("HeyGen translation requires a bounded output-download host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");\n  return {key,timeoutMs,allowedHosts,outputHosts};
+  if(!outputHosts.length||outputHosts.length>30||outputHosts.some(x=>!/^[a-z0-9.-]{1,253}$/.test(x)))
+   throw fail("HeyGen translation requires a bounded output-download host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");
+  return {key,timeoutMs,allowedHosts,outputHosts};
  }
  async function request(path,{method="GET",body,idempotencyKey,accept="application/json"}={}){
   const cfg=config(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeoutMs);
@@ -164,11 +166,14 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
     let parsed;try{parsed=new URL(value);}catch{return null;}
     return parsed.protocol==="https:"&&!parsed.username&&!parsed.password&&cfg.outputHosts.includes(parsed.hostname.toLowerCase())?parsed.href:null;
    };
-   if(!cfg.outputHosts.length)throw fail("HeyGen proofread downloads require an explicit output-host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");\n   const edited=validateOutputUrl(editedSrtUrl),original=validateOutputUrl(originalSrtUrl);
+   if(!cfg.outputHosts.length)throw fail("HeyGen proofread downloads require an explicit output-host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");
+   const edited=validateOutputUrl(editedSrtUrl),original=validateOutputUrl(originalSrtUrl);
    if(!edited&&!original)throw fail("HeyGen proofread response did not contain approved SRT download URLs.","HEYGEN_TRANSLATION_SRT_INVALID");
    return Object.freeze({proofreadId,editedSrtUrl:edited,originalSrtUrl:original});
   },
-  async downloadProofreadSrt({url}={}){\n   const cfg=config();if(!cfg.outputHosts.length)throw fail("HeyGen proofread downloads require an explicit output-host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");\n   const safeUrl=sourceUrl(url,cfg.outputHosts);
+  async downloadProofreadSrt({url}={}){
+   const cfg=config();if(!cfg.outputHosts.length)throw fail("HeyGen proofread downloads require an explicit output-host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");
+   const safeUrl=sourceUrl(url,cfg.outputHosts);
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeoutMs);
    try{
     let response;try{response=await fetchImpl(safeUrl,{method:"GET",headers:{accept:"text/plain, application/x-subrip"},signal:controller.signal,redirect:"error"});}
