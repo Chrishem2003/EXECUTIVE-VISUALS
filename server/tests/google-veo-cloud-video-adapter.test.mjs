@@ -73,7 +73,7 @@ test("Veo submits a long-running Vertex operation and privately ingests signed G
  assert.equal(JSON.parse(calls[0].options.body).parameters.personGeneration,"allow_adult");
  const task=await instance.getStatus(submitted.taskId);
  assert.equal(task.status,"succeeded");
- assert.match(calls[1].url,/models\\/veo-3\\.1-generate-001:fetchPredictOperation$/);
+ assert.ok(calls[1].url.endsWith("/models/veo-3.1-generate-001:fetchPredictOperation"));
  assert.equal(calls[1].options.method,"POST");
  assert.deepEqual(JSON.parse(calls[1].options.body),{operationName:submitted.taskId});
  assert.equal(task.usage.durationSeconds,8);
