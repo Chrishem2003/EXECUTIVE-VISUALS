@@ -589,7 +589,38 @@ document.addEventListener("submit",event=>{
   config.removeBackgroundMusic=data.get("translationRemoveMusic")==="on";
   config.enhanceSpeech=data.get("translationEnhanceSpeech")==="on";
   config.keepSameFormat=data.get("translationKeepFormat")==="on";
- }node.label=String(data.get("label")||node.label).trim().slice(0,120);node.config=config;state.costEstimate=null;state.graph={...state.graph,revision:state.graph.revision+1};state.plan="";void persist().then(paint).catch(error=>{state.message=error.message;paint();});}
+ }else if(node.kind==="audio.speech.generate"){
+  const text=String(data.get("speechText")||"").trim(),voiceId=String(data.get("speechVoiceId")||"").trim();
+  const modelId=String(data.get("speechModel")||"eleven_multilingual_v2"),outputFormat=String(data.get("speechOutputFormat")||"mp3_44100_128");
+  if(!text||text.length>10000)throw new Error("Speech text must contain 1–10,000 characters.");
+  if(!/^[A-Za-z0-9_-]{1,100}$/.test(voiceId))throw new Error("Enter a valid authorized ElevenLabs voice ID.");
+  if(!["eleven_multilingual_v2","eleven_turbo_v2_5","eleven_flash_v2_5"].includes(modelId))throw new Error("Choose an enabled ElevenLabs speech model.");
+  if(!["mp3_22050_32","mp3_44100_128","mp3_44100_192"].includes(outputFormat))throw new Error("Choose a supported MP3 output format.");
+  const settings:Record<string,unknown>={};
+  for(const [field,key] of [["speechStability","stability"],["speechSimilarity","similarity_boost"],["speechStyle","style"]] as const){
+   const raw=String(data.get(field)||"").trim();if(raw!==""){const value=Number(raw);if(!Number.isFinite(value)||value<0||value>1)throw new Error("Voice settings must be between 0 and 1.");settings[key]=value;}
+  }
+  settings.use_speaker_boost=data.get("speechSpeakerBoost")==="on";
+  config.text=text;config.voiceId=voiceId;config.modelId=modelId;config.outputFormat=outputFormat;config.settings=settings;
+ }else if(node.kind==="audio.sound_effect.generate"){
+  const prompt=String(data.get("sfxPrompt")||"").trim(),durationSeconds=Number(data.get("sfxDuration")),promptInfluence=Number(data.get("sfxInfluence")??0.3);
+  if(!prompt||prompt.length>2000)throw new Error("Sound-effect prompt must contain 1–2,000 characters.");
+  if(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30)throw new Error("Sound-effect duration must be between 0.5 and 30 seconds.");
+  if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw new Error("Prompt influence must be between 0 and 1.");
+  config.prompt=prompt;config.durationSeconds=durationSeconds;config.promptInfluence=promptInfluence;config.modelId="eleven_text_to_sound_v2";
+ }else if(node.kind==="audio.dubbing.create"){
+  const sourceAssetId=String(data.get("dubbingSourceAssetId")||"").trim();
+  const source=state.assets.find(asset=>asset.id===sourceAssetId&&/^(audio|video)\//i.test(asset.mediaType));
+  if(!source)throw new Error("Choose a private audio or video asset from the active project.");
+  const targetLanguage=String(data.get("dubbingTargetLanguage")||"").trim(),sourceLanguage=String(data.get("dubbingSourceLanguage")||"").trim();
+  const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+  if(!languagePattern.test(targetLanguage)||sourceLanguage&&!languagePattern.test(sourceLanguage))throw new Error("Enter valid BCP-47 language codes such as es or en-US.");
+  const sourceDurationSeconds=Number(data.get("dubbingSourceDuration"));
+  if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000)throw new Error("Source duration must be between 2 seconds and 5 hours; the server verifies the actual media duration.");
+  config.sourceAssetId=sourceAssetId;config.targetLanguage=targetLanguage;config.sourceLanguage=sourceLanguage||null;
+  config.sourceDurationSeconds=sourceDurationSeconds;config.modelId="dubbing_v2";
+ }
+ node.label=String(data.get("label")||node.label).trim().slice(0,120);node.config=config;state.costEstimate=null;state.graph={...state.graph,revision:state.graph.revision+1};state.plan="";void persist().then(paint).catch(error=>{state.message=error.message;paint();});}
   catch(error){alert(error instanceof Error?error.message:String(error));}
  }
 });
