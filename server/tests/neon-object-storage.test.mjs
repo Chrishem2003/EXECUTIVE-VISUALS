@@ -151,3 +151,33 @@ test("rejects unsafe object paths before making a request", async () => {
   await assert.rejects(() => storage.upload(path, new Uint8Array([1]), "application/x-msdownload"), /Unsupported/);
   assert.equal(calls, 0);
 });
+
+
+test("creates tenant-bound create-only presigned PUT URLs with signed metadata headers", async () => {
+  const project = "323e4567-e89b-42d3-a456-426614174000";
+  const assetId = "423e4567-e89b-42d3-a456-426614174000";
+  const uploadPath = owner + "/" + project + "/" + assetId + "/source_clip.mp4";
+  const storage = createNeonObjectStorage(config);
+  const url = new URL(await storage.createSignedUploadUrl(uploadPath, "video/mp4", 300, {
+    ownerId: owner, projectId: project, assetId, expectedSize: 4096
+  }));
+  assert.equal(url.origin, config.endpoint);
+  assert.equal(url.pathname, "/executive-visuals-media/" + uploadPath);
+  assert.equal(url.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
+  assert.equal(url.searchParams.get("X-Amz-Expires"), "300");
+  assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),
+    "content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id");
+  assert.match(url.searchParams.get("X-Amz-Signature"), /^[a-f0-9]{64}$/);
+  await assert.rejects(() => storage.createSignedUploadUrl(uploadPath, "video/mp4", 10, {
+    ownerId: owner, projectId: project, assetId, expectedSize: 4096
+  }), /expiry/);
+  await assert.rejects(() => storage.createSignedUploadUrl(uploadPath, "video/mp4", 300, {
+    ownerId: owner, projectId: owner, assetId, expectedSize: 4096
+  }), /path must match/);
+  await assert.rejects(() => storage.createSignedUploadUrl(uploadPath, "application/x-msdownload", 300, {
+    ownerId: owner, projectId: project, assetId, expectedSize: 4096
+  }), /Unsupported/);
+  await assert.rejects(() => storage.createSignedUploadUrl(uploadPath, "video/mp4", 300, {
+    ownerId: owner, projectId: project, assetId, expectedSize: 0
+  }), /valid owner/);
+});
