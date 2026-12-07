@@ -1,5 +1,6 @@
 const MAX_SHAPES=100;
-const ID=/^[A-Za-z0-9_-]{1,64}$/;\nconst UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ID=/^[A-Za-z0-9_-]{1,64}$/;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COLOR=/^#[0-9a-f]{6}$/i;
 const FONT_FAMILIES=new Set(["Inter","Arial","Helvetica","Georgia","Times New Roman","Verdana","monospace"]);
 const fail=(message,code="VECTOR_DOCUMENT_INVALID")=>Object.assign(new Error(message),{code});
