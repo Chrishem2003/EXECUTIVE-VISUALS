@@ -322,11 +322,13 @@ BEGIN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NODE_SETTLEMENT_INVALID' USING ERRCODE='22023';
  END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(p_run_id::text||':'||p_node_id,0));
- SELECT count(*),max(target_language_count),min(reservation_id),sum(actual_amount)
- INTO v_count,v_expected,v_reservation_id,v_actual
+ SELECT count(*),max(target_language_count),sum(actual_amount)
+ INTO v_count,v_expected,v_actual
  FROM executive_visuals.workflow_video_translation_tasks
  WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id
   AND state IN ('output_ingested','completed');
+ SELECT reservation_id INTO v_reservation_id FROM executive_visuals.workflow_video_translation_tasks
+ WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id LIMIT 1;
  IF v_count=0 OR v_count<>v_expected OR EXISTS(
   SELECT 1 FROM executive_visuals.workflow_video_translation_tasks t
   WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.owner_id=p_owner_id AND t.project_id=p_project_id
