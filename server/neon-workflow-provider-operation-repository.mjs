@@ -10,8 +10,10 @@ function id(value,label){if(!UUID.test(String(value||"")))throw new Error(label+
 function text(value,label,max){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and bounded.");return value.trim();}
 function usage(value){
  if(!object(value)||Object.keys(value).length<1||Object.keys(value).length>12||
-  Object.keys(value).some(key=>!USAGE_FIELDS.has(key))||Buffer.byteLength(JSON.stringify(value),"utf8")>8192)
-  throw fail("Provider operation usage must contain supported bounded billable dimensions.","WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+  Object.keys(value).some(key=>!USAGE_FIELDS.has(key))||Buffer.byteLength(JSON.stringify(value),"utf8")>8192||
+  Object.entries(value).some(([key,amount])=>typeof amount!=="number"||!Number.isFinite(amount)||amount<=0||amount>1000000000||
+   (["inputTokens","outputTokens","imageCount","characterCount","requestCount"].includes(key)&&!Number.isSafeInteger(amount))))
+  throw fail("Provider operation usage must contain supported positive bounded billable dimensions.","WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
  return value;
 }
 function result(value){
