@@ -94,7 +94,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
      actualAmounts:Object.freeze(existing.rows.map(row=>Number(row.actualAmount))),evidenceIds:Object.freeze(existing.rows.map(row=>row.evidenceId)),
      evidenceReferences:Object.freeze(existing.rows.map(row=>row.evidenceReference)),
      settlementId:existing.rows[0].nodeSettlementId,settlementReference:existing.rows[0].nodeSettlementReference,
-     actualAmount:Number(existing.rows[0].nodeActualAmount),
+     actualAmount:Number(existing.rows[0].nodeActualAmount),currency:"USD",
      settled:true,submissionState:"completed",financialState:"settled",replayed:true});
    }
    return Object.freeze({provider:"heygen",status:"queued",model:"video-translation",operation:"video.translate",
