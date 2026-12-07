@@ -43,6 +43,8 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.videoEnqueue.ready, true);
   assert.equal(calls.length, 5, "legacy adapters plus durable workflow and asset readiness probes");
   assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
+  assert.equal(status.workflowExecution.audioExecutionReady, false);
+  assert.equal(status.workflowExecution.audioExecutionBlocker, "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
 
   await runtime.close();
   await runtime.close();
@@ -266,20 +268,23 @@ test("composes durable workflow application with independent project read, write
 test("composes workflow worker independently from legacy video worker adapters and keeps dispatch gated",async()=>{
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){}};
  const runtime=await createNeonStagingRuntime({
-  env:workerEnv,pool,workerId:"workflow-worker-test",workerAuthorizeJob:async()=>true,
+  env:workerEnv,pool,workerId:"workflow-worker-test",workerAuthorizeJob:async()=>true,workflowAudioAdapter:audioAdapter,
   createWorkflowNodeExecutor:async context=>{
    assert.equal(typeof context.queue.claim,"function");
    assert.equal(typeof context.repository.setNodeState,"function");
    assert.equal(typeof context.workflowAssets.get,"function");
    assert.equal(typeof context.authorizeJob,"function");
+   assert.equal(context.audioAdapter,audioAdapter,"the governed audio adapter must be passed into the node-executor factory");
    return async()=>({ok:true});
   }
  });
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  const readiness=await runtime.checkReadiness();
  assert.equal(readiness.workflowExecution.runtimeReady,true);
- assert.equal(readiness.workflowExecution.dispatchReady,false);
+ assert.equal(readiness.workflowExecution.audioExecutionReady,true);
+ assert.equal(readiness.workflowExecution.audioExecutionBlocker,null);
  assert.equal(readiness.workflowExecution.dispatchReady,false);
  await runtime.close();
 });
@@ -315,4 +320,12 @@ test("workflow worker cannot start until the private object storage readiness pr
  assert.ok(readiness.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"));
  await assert.rejects(runtime.startWorkflowWorker(),/private object storage/);
  await runtime.close();
+});
+
+
+test("rejects incomplete ElevenLabs workflow adapters before worker composition",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ await assert.rejects(createNeonStagingRuntime({
+  env,pool,workflowAudioAdapter:{provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){}}
+ }),/complete governed ElevenLabs adapter/);
 });

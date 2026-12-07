@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createNeonWorkflowNodeExecutor} from "../neon-workflow-node-executor.mjs";
+import {createNeonWorkflowNodeExecutor,getNeonWorkflowNodeCapabilities} from "../neon-workflow-node-executor.mjs";
 
 const ownerId="123e4567-e89b-42d3-a456-426614174000";
 const projectId="223e4567-e89b-42d3-a456-426614174000";
@@ -175,4 +175,26 @@ test("knowledge search rejects unavailable workspace documents without inventing
  const execute=createNeonWorkflowNodeExecutor({workspaceContext:async()=>null});
  await assert.rejects(()=>execute({node:{id:"search-1",kind:"knowledge.search",config:{query:"market"}},job,run}),
   error=>error.code==="WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE"&&error.blocked===true);
+});
+
+
+test("publishes runtime-specific durable node capabilities without overstating provider support",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ assert.equal(unavailable.nodes.text.ready,true);
+ assert.equal(unavailable.nodes.prompt.ready,true);
+ assert.equal(unavailable.nodes.approval.ready,true);
+ assert.equal(unavailable.nodes.reference.ready,false);
+ assert.equal(unavailable.nodes["knowledge.search"].ready,false);
+ assert.equal(unavailable.nodes["audio.speech.generate"].ready,false);
+ assert.equal(unavailable.nodes["video.generate"].ready,false);
+ assert.equal(unavailable.nodes["image.generate"].ready,false);
+
+ const ready=getNeonWorkflowNodeCapabilities({
+  assetRegistryReady:true,privateStorageReady:true,workspaceContextReady:true,audioExecutionReady:true
+ });
+ for(const kind of ["upload","reference","knowledge.search","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"]){
+  assert.equal(ready.nodes[kind].ready,true,kind+" should become ready only when its full dependency is ready");
+ }
+ assert.equal(ready.nodes["video.generate"].ready,false,"video remains unavailable until its own governed adapter is registered");
+ assert.ok(ready.supportedKinds.includes("approval"),"approval is controlled by the durable worker, not the generic node executor");
 });

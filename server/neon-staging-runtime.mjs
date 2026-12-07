@@ -37,6 +37,7 @@ export async function createNeonStagingRuntime({
   workerProcessOptions = {},
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
+  workflowAudioAdapter = null,
   workflowWorkspaceContext = null,
   workflowQuoteService = null,
   workflowQuoteNode = null,
@@ -83,6 +84,14 @@ export async function createNeonStagingRuntime({
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
+    const workflowAudioAdapterReady = Boolean(workflowAudioAdapter &&
+      workflowAudioAdapter.provider === "elevenlabs" &&
+      typeof workflowAudioAdapter.generateSpeech === "function" &&
+      typeof workflowAudioAdapter.generateSoundEffect === "function" &&
+      typeof workflowAudioAdapter.createDubbing === "function");
+    if (workflowAudioAdapter !== null && !workflowAudioAdapterReady) {
+      throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
+    }
     if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
     if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
     if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
@@ -175,11 +184,14 @@ export async function createNeonStagingRuntime({
     const workflowWorkerRequested = env.NEON_WORKFLOW_WORKER_ENABLED === "true";
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
-      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage, workspaceContext: workflowWorkspaceContext });
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
+        assets: workflowAssets, storage, audioAdapter: workflowAudioAdapter, workspaceContext: workflowWorkspaceContext
+      });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: workflowAudioAdapter,
+        workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
         workflowProviderCostEstimator, workflowAuthorizeProjectWrite,
@@ -250,6 +262,8 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           privateStorageReady: workflowPrivateStorageReady,
+          audioExecutionReady: workflowAudioAdapterReady,
+          audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
