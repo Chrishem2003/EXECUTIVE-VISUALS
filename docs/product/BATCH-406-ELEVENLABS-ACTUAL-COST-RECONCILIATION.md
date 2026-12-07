@@ -38,3 +38,5 @@ The synchronous ElevenLabs speech and sound-effect adapter now passes structured
 - Speech records `characterCount`, preferring the provider's positive integer `character-cost` receipt and falling back to the exact submitted text length when the response omits that header.
 - Sound effects record the approved requested duration as `audioMinutes`, normalized to six decimal places.
 - The workflow node output preserves the same structured usage beside the actual-cost evidence so terminal financial settlement can reconcile it against the original reservation.
+
+The audio node result now carries the required `provider_task_receipt` evidence type so the existing Neon workflow terminal financial resolver can accept it alongside the provider task ID, evidence reference, USD amount and immutable usage.
