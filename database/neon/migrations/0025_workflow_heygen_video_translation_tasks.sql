@@ -361,7 +361,7 @@ REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_o
 REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) FROM PUBLIC;
 
-GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) TO executive_visuals_worker_login;
