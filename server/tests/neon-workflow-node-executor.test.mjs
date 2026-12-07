@@ -109,7 +109,7 @@ test("runs governed speech generation and persists only a settled private asset 
   async generateSoundEffect(){},async createDubbing(){}};
  let checks=0;const checkpoints=[];
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;},persistCheckpoint:async value=>{checkpoints.push(value);}});
+ const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,financialContext:{},idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;},persistCheckpoint:async value=>{checkpoints.push(value);}});
  assert.equal(calls.length,1);
  assert.equal(calls[0].ownerId,ownerId);
  assert.equal(calls[0].projectId,projectId);
@@ -138,7 +138,7 @@ test("rejects audio operations without an immutable cost estimate before invokin
 test("rejects an audio provider result without private asset and actual-cost settlement",async()=>{
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>{}}),
+ await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,financialContext:{},persistCheckpoint:async()=>{}}),
   error=>error.code==="WORKFLOW_AUDIO_RESULT_UNVERIFIED"&&error.blocked===true);
 });
 
