@@ -8,13 +8,21 @@ import {
 
 const DRAFT_KEY="executive-visuals:vector-studio:draft:v1";
 let vectorDoc:VectorDocument=createVectorDocument();
-let selectedId="",notice="A clean artboard is ready.",savedAssetId="",busy=false,initialized=false;
+let selectedId="",notice="A clean artboard is ready.",savedAssetId="",busy=false,initialized=false,draftProjectId="";
 const undoStack:VectorDocument[]=[],redoStack:VectorDocument[]=[];
 let drag:{id:string;startX:number;startY:number;shapeX:number;shapeY:number;scaleX:number;scaleY:number;element:SVGElement}|null=null;
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]||char));
 const selected=()=>vectorDoc.shapes.find(shape=>shape.id===selectedId)||null;
 const id=()=>globalThis.crypto?.randomUUID?.()||"shape-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
-function persistDraft(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify(vectorDoc));}catch{notice="Browser draft could not be saved. Export or save the project asset instead.";}}
+function draftKey(){return DRAFT_KEY+":"+(getCurrentProjectId()||"unassigned");}
+function loadDraftForCurrentProject(){
+ const project=getCurrentProjectId()||"unassigned";
+ if(project===draftProjectId)return;
+ draftProjectId=project;selectedId="";undoStack.length=0;redoStack.length=0;
+ try{const saved=localStorage.getItem(draftKey());vectorDoc=saved?validateVectorDocument(JSON.parse(saved)):createVectorDocument();}
+ catch{vectorDoc=createVectorDocument();notice="The saved browser draft was invalid and a fresh artboard was opened.";}
+}
+function persistDraft(){try{localStorage.setItem(draftKey(),JSON.stringify(vectorDoc));}catch{notice="Browser draft could not be saved. Export or save the project asset instead.";}}
 function commit(next:VectorDocument,message="Changes saved to the current draft"){
  undoStack.push(vectorDoc);if(undoStack.length>50)undoStack.shift();redoStack.length=0;
  vectorDoc=validateVectorDocument(next);notice=message;persistDraft();render();
@@ -33,6 +41,7 @@ function renderInspector(){
   '<div class="vector-layer-actions"><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div></div>';
 }
 function renderVectorMarkup(){
+ loadDraftForCurrentProject();
  const projectId=getCurrentProjectId();
  return '<section class="vector-studio">'+
   '<header class="vector-studio-header"><div><div class="eyebrow">VECTOR DESIGN · BRAND & GRAPHIC PRODUCTION</div><h2>Vector Studio</h2><p>Create editable graphics, social layouts, title cards and brand artwork with a clean SVG source and private project saves.</p></div><div class="vector-studio-status"><span class="vector-live-dot"></span><b>'+esc(projectId?"Project selected":"Select a project")+'</b><small>'+esc(notice)+'</small></div></header>'+
@@ -137,7 +146,7 @@ function handlePointerUp(event:PointerEvent){
 }
 export function initVectorWorkspace(){
  if(initialized)return;initialized=true;
- try{const saved=localStorage.getItem(DRAFT_KEY);if(saved)vectorDoc=validateVectorDocument(JSON.parse(saved));}catch{vectorDoc=createVectorDocument();}
+ try{draftProjectId="";loadDraftForCurrentProject();}catch{vectorDoc=createVectorDocument();}
  const root=document.querySelector<HTMLElement>("#view");if(!root)return;
  root.addEventListener("click",event=>{
   const target=event.target as HTMLElement,action=target.closest<HTMLElement>("[data-vector-action]"),layer=target.closest<HTMLElement>("[data-vector-select]");
