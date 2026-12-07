@@ -28,3 +28,7 @@ The candidate combines the following suites:
 7. Full application typecheck, production bundle and product verification matrix.
 
 All verification must run against the exact integration commit before this candidate is merged into the canonical feature branch. Hosted staging acceptance remains a separate, explicitly approved milestone.
+
+## Verification status
+
+Exact-head pull-request verification is required before this integration candidate is merged into the canonical feature branch.
