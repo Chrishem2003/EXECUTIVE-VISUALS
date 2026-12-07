@@ -367,5 +367,5 @@ test("Neon runtime requires independent HeyGen translation and worker gates befo
  await assert.rejects(()=>createNeonStagingRuntime({env:{...env,HEYGEN_TRANSLATION_ENABLED:"true",HEYGEN_TRANSLATION_ALLOW_REMOTE:"true"},pool,workflowTranslationAdapter:adapter,
   workflowTranslationWorkerEnabled:true,workflowTranslationWorkerId:"heygen-worker",
   workflowTranslationRepository:{registerTask:async()=>{},getTasksByNode:async()=>[],claimNextCompletion:async()=>null,
-   finishCompletion:async()=>{},checkReadiness:async()=>({ready:true})}}),/explicit worker gate/);
+   finishCompletion:async()=>{},finishNodeSettlement:async()=>true,checkReadiness:async()=>({ready:true})}}),/explicit worker gate/);
 });
