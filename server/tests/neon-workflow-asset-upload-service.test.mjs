@@ -57,7 +57,7 @@ test("finalizes only after the repository verifies stored bytes and registers te
  const f=fixture();
  const result=await f.service.completeUpload({actorId,projectId,assetId,originalName:name,mediaType:"video/mp4",byteSize:12,sha256,metadata:{source:"editor"}});
  assert.deepEqual(result,{assetId,replayed:false,state:"ready"});
- assert.deepEqual(f.calls[1],["verify",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",{expectedSize:12,expectedSha256:sha256,contentType:"video/mp4"}]);
+ assert.deepEqual(f.calls[1],["verify",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",{expectedSize:12,expectedSha256:sha256,contentType:"video/mp4",expectedMetadata:{ownerId:actorId,projectId,assetId,expectedSize:12}}]);
  assert.deepEqual(f.calls[2],["complete",{assetId,ownerId:actorId,projectId,
   objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",mediaType:"video/mp4",byteSize:12,
   sha256,originalName:name}]);
