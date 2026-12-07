@@ -169,9 +169,6 @@ export async function createNeonStagingRuntime({
       typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
       typeof resolvedWorkflowAudioAdapter.generateSoundEffect === "function" &&
       typeof resolvedWorkflowAudioAdapter.createDubbing === "function");
-    const workflowAudioExecutionReady = workflowAudioAdapterReady && workflowProviderOperationStatus?.ready === true;
-    const workflowAudioExecutionBlocker = !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
-      : workflowProviderOperationStatus?.ready !== true ? "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY" : null;
     if (workflowAudioAdapter !== null && !workflowAudioAdapterReady) {
       throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
     }
@@ -456,6 +453,9 @@ export async function createNeonStagingRuntime({
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
+      const workflowAudioExecutionReady = workflowAudioAdapterReady && workflowProviderOperationStatus?.ready === true;
+      const workflowAudioExecutionBlocker = !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
+        : workflowProviderOperationStatus?.ready !== true ? "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY" : null;
       // A provider adapter alone is not enough: the canvas must not advertise
       // video execution until the durable schema, private asset registry and
       // private object store are all independently verified ready.
