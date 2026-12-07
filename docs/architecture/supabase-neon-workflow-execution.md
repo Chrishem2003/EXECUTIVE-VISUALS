@@ -36,6 +36,8 @@ Audio nodes (`voice.generate`, `audio.speech.generate`, `audio.sound_effect.gene
 
 Before a run is enqueued, the Supabase/Neon API now compares every planned node against a runtime-derived capability manifest. Deterministic text/merge/batch nodes are available directly; private asset nodes require both the owner/project asset registry and private object storage; knowledge search requires the authorized Supabase workspace context; audio nodes require the complete governed ElevenLabs adapter; approval nodes are controlled by the durable worker. Canvas node kinds without a registered durable adapter (including image/video generation, transcription, translation, media transforms, timeline render, upscale, quality and export) are rejected with per-node capability diagnostics before a durable run or queue job is created. This preflight is a safety boundary, not a claim that those provider/media capabilities are implemented.
 
+The authenticated `GET /api/workflows/capabilities` endpoint publishes the same live manifest to the workflow canvas. In canonical Supabase/Neon mode, the canvas disables node types whose required runtime adapters are not ready and displays the blocker code as a tooltip. If capability discovery is unavailable, the canvas reports that condition and the server-side run preflight remains authoritative. Local/non-Neon mode is not forced to use the Neon capability list.
+
 ## Release gates
 
 Keep these flags false until staging acceptance is complete:
