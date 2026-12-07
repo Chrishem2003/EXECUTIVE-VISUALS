@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const migration=await readFile(new URL("../../database/neon/migrations/0026_workflow_provider_operation_journal.sql",import.meta.url),"utf8");
-const reconciliation=await readFile(new URL("../../database/neon/migrations/0027_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
+const reconciliation=await readFile(new URL("../../database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
  assert.match(migration,/CREATE TABLE executive_visuals\.workflow_provider_operations/);
