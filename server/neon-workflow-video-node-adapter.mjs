@@ -125,6 +125,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,requestId,
      approvedMaxAmount:reservedAmount,preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,
       estimatedUsd:preflightQuote.estimatedUsd,currency:preflightQuote.currency,configId:preflightQuote.configId}});
+    await assertLease({ignoreCancellation:true});
     let submitted;
     try{
      submitted=await adapter.submit(providerInput,{job:providerJob,preflightQuote,signal});
