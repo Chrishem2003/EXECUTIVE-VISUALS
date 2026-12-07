@@ -135,8 +135,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,requestId,
      approvedMaxAmount:reservedAmount,preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,
       estimatedUsd:preflightQuote.estimatedUsd,priceCeilingCredits:preflightQuote.priceCeilingCredits,
-      priceCeilingUsd:preflightQuote.priceCeilingUsd,maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd??null,currency:preflightQuote.currency,configId:preflightQuote.configId,
-      pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}});
+      priceCeilingUsd:preflightQuote.priceCeilingUsd,...(Number.isFinite(preflightQuote.maximumProviderCostUsd)?{maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd}:{}),currency:preflightQuote.currency,configId:preflightQuote.configId,
+      ...(typeof preflightQuote.pricingVersion==="string"?{pricingVersion:preflightQuote.pricingVersion}:{}),
+      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{})}});
     await assertLease({ignoreCancellation:true});
     let submitted;
     try{
@@ -204,8 +205,8 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    }
    const completed=Object.freeze({submissionState:"completed",requestHash:reservation.requestHash,provider,model,providerTaskId,
     assetIds:Object.freeze([...ingested.assetIds]),usageTags:Object.freeze(Array.isArray(submissionMetadata.usageTags)?[...submissionMetadata.usageTags]:[]),
-    priceCeilingCredits:submissionMetadata.priceCeilingCredits??receipt.preflightQuote?.priceCeilingCredits??null,priceCeilingUsd:submissionMetadata.priceCeilingUsd??receipt.preflightQuote?.priceCeilingUsd,
-    maximumProviderCostUsd:receipt.preflightQuote?.maximumProviderCostUsd??null,actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
+    priceCeilingCredits:submissionMetadata.priceCeilingCredits??receipt.preflightQuote?.priceCeilingCredits,priceCeilingUsd:submissionMetadata.priceCeilingUsd??receipt.preflightQuote?.priceCeilingUsd,
+    ...(Number.isFinite(receipt.preflightQuote?.maximumProviderCostUsd)?{maximumProviderCostUsd:receipt.preflightQuote.maximumProviderCostUsd}:{}),actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
     evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,usage:ingested.usage||null,
     routedModel:task.model||submissionMetadata.routing?.model||null});
    await assertLease();
