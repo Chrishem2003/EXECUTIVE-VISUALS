@@ -58,7 +58,7 @@ function makeAdapter(events=[]){
   createDubbing:async()=>({projectId:"proj_1234567890",languageId:"es",targetLanguage:"es",status:"queued"})};
  return createNeonWorkflowElevenLabsAdapter({gateway,
   authorizeJob:async()=>true,
-  verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
+  verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64),sourceAudioSeconds:4}),
   beginOperation:async()=>({state:"new"}),
   markSubmitting:async()=>{events.push("journal");return {recorded:true};},
   recordSubmission:async()=>({recorded:true}),
