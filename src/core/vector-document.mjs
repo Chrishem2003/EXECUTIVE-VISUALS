@@ -143,6 +143,7 @@ export function parseVectorSvg(source){
   return out;
  };
  const rootAttrs=attrs(root[1]);
+ if(rootAttrs.xmlns&&rootAttrs.xmlns!=="http://www.w3.org/2000/svg")throw fail("SVG namespace is unsupported.","VECTOR_SVG_IMPORT");
  const assertAttrs=(value,allowed)=>{for(const key of Object.keys(value))if(!allowed.has(key))throw fail("SVG attribute "+key+" is not supported.","VECTOR_SVG_IMPORT");};
  assertAttrs(rootAttrs,new Set(["xmlns","width","height","viewBox","aria-label","role"]));
  const number=(value,fallback,label)=>{if(value==null)return fallback;const match=String(value).match(/^(-?(?:\d+\.?\d*|\.\d+))(?:px)?$/);if(!match)throw fail("SVG "+label+" must use plain pixel dimensions.","VECTOR_SVG_IMPORT");return Number(match[1]);};
