@@ -189,7 +189,7 @@ export async function createNeonStagingRuntime({
     const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = typeof workflowAudioAdapterOptions === "function"
-        ? await workflowAudioAdapterOptions({ env, fetchImpl, storage, workflowAssets, workflowExecutions, workflowProviderOperations, authorizeJob: workerAuthorizeJob })
+        ? await workflowAudioAdapterOptions({ env, fetchImpl, storage, workflowAssets, workflowExecutions, workflowProviderOperations, workflowDubbingRepository, authorizeJob: workerAuthorizeJob })
         : { ...workflowAudioAdapterOptions };
       if (audioOptions) {
       // Compose existing quote/credit/provider-budget callbacks with the
