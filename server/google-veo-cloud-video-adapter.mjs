@@ -31,7 +31,7 @@ async function resolveReferenceImages(providerInput,{job,resolveReferenceImageDa
   const dataUrl=await resolveReferenceImageDataUrl({assetId,ownerId:job.owner_id,projectId:job.project_id});
   if(typeof dataUrl!=="string"||dataUrl.length>14*1024*1024)
    throw fail("Veo private reference resolver returned invalid or oversized image data.","VIDEO_REFERENCE_IMAGE_INVALID");
-  const match=/^data:(image\\/(?:png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+    const match=/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
   if(!match||match[2].length%4!==0)
    throw fail("Veo references must resolve to bounded PNG or JPEG base64 data URLs.","VIDEO_REFERENCE_IMAGE_INVALID");
   resolved.push(Object.freeze({image:Object.freeze({bytesBase64Encoded:match[2],mimeType:match[1]}),referenceType:"asset"}));
