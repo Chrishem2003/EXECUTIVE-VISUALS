@@ -43,6 +43,16 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   const thirdRun=await runtime.getWorkflowRun(actor,third.run.id);
   assert.equal(thirdRun.job.status,"queued");
   assert.equal(thirdRun.job.leaseToken,undefined);
+  // Recovery intentionally applies exponential retry backoff. This test is
+  // isolating lease fencing, so make this recovered job immediately eligible
+  // after verifying that it was requeued; retry timing is covered separately.
+  const reclaimClient=await pool.connect();
+  try{
+   await reclaimClient.query("BEGIN");
+   await reclaimClient.query("SELECT set_config('app.current_user_id',$1,true)",[actor]);
+   await reclaimClient.query("UPDATE executive_visuals_core.jobs SET available_at='2000-01-01T00:00:00.000Z' WHERE id=$1 AND status='queued'",[third.job.id]);
+   await reclaimClient.query("COMMIT");
+  }catch(error){await reclaimClient.query("ROLLBACK");throw error;}finally{reclaimClient.release();}
 
   // A recovered job receives a new lease identity. The expired worker must
   // not be able to renew or settle it after another worker has reclaimed it.
