@@ -758,7 +758,15 @@ export function createAppServer() {
     if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-methods":"GET,POST,PUT,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization,x-file-name,x-project-id,idempotency-key","access-control-max-age":"600",...cors});res.end();return;}
     const url=new URL(req.url||"/","http://localhost");
     const path=url.pathname;
-    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"){
+    if(path==="/api/webhooks/elevenlabs/dubbing"&&req.method==="POST"){
+      const receiver=neonStagingApprovalRuntime.runtime?.workflowDubbingWebhookReceiver;
+      if(!receiver){fail(res,503,"ELEVENLABS_DUBBING_WEBHOOK_NOT_CONFIGURED","The signed Neon dubbing webhook inbox is not configured.");return;}
+      const rawBody=(await readRawBody(req,256*1024)).toString("utf8");
+      const signature=String(req.headers["elevenlabs-signature"]||"");
+      const result=await receiver.handle({rawBody,signature});
+      send(res,result.status,result.body,cors);return;
+    }
+    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"&&path!=="/api/webhooks/elevenlabs/dubbing"){
       const forwardedProto=String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim();
       const scheme=forwardedProto==="https"||req.socket.encrypted?"https":"http";
       try{
