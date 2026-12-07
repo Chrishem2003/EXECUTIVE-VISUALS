@@ -99,3 +99,15 @@ test("blocks a provider dry-run quote above the approved workflow reservation",a
   error=>error.code==="WORKFLOW_VIDEO_PREFLIGHT_REJECTED"&&error.blocked===true);
  assert.equal(f.calls.submit,0);
 });
+
+
+test("rechecks the worker lease after persisting submit intent and before provider POST",async()=>{
+ const f=adapterFixture();
+ let checkpoint=null,leaseChecks=0;
+ await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext,
+  persistCheckpoint:async output=>{checkpoint=output;},
+  assertLease:async()=>{leaseChecks++;if(leaseChecks===3)throw Object.assign(new Error("lease lost"),{code:"WORKFLOW_LEASE_LOST"});}
+ }),error=>error.code==="WORKFLOW_LEASE_LOST");
+ assert.equal(checkpoint.submissionState,"submitting");
+ assert.equal(f.calls.submit,0);
+});
