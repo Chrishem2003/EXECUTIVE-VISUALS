@@ -127,7 +127,8 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
     enableDynamicDuration:request.enableDynamicDuration,removeBackgroundMusic:request.removeBackgroundMusic,enhanceSpeech:request.enhanceSpeech,
     keepSameFormat:request.keepSameFormat,startTime:request.startTime??undefined,endTime:request.endTime??undefined,idempotencyKey});
   }catch(error){
-   if(["HEYGEN_TRANSLATION_TIMEOUT","HEYGEN_TRANSLATION_UNAVAILABLE","HEYGEN_TRANSLATION_SERVER_ERROR","HEYGEN_TRANSLATION_REQUEST_IN_PROGRESS"].includes(error?.code)){
+   if(["HEYGEN_TRANSLATION_TIMEOUT","HEYGEN_TRANSLATION_UNAVAILABLE","HEYGEN_TRANSLATION_SERVER_ERROR","HEYGEN_TRANSLATION_REQUEST_IN_PROGRESS",
+    "HEYGEN_TRANSLATION_RESPONSE_INVALID","HEYGEN_TRANSLATION_RESPONSE_TOO_LARGE","HEYGEN_TRANSLATION_RECEIPT_INVALID"].includes(error?.code)){
     await markTranslationReconciliation({ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",
      requestHash:approved.requestHash,errorCode:error.code});
    }
