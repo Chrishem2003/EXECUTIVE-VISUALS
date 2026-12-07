@@ -8,14 +8,17 @@ const subtitleAssetId="55555555-5555-4555-8555-555555555555",claimToken="6666666
 const task={id:taskId,provider:"heygen",providerTranslationId:"translation_123456",ownerId,projectScopeId:projectId,
  runId:"77777777-7777-4777-8777-777777777777",jobId:"88888888-8888-4888-8888-888888888888",nodeId:"translate-1",
  sourceAssetId:"99999999-9999-4999-8999-999999999999",reservationId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
- targetLanguage:"Spanish (Spain)",sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2,state:"processing"};
+ targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2,state:"processing"};
 const lease={taskId,providerTranslationId:task.providerTranslationId,ownerId,projectScopeId:projectId,claimToken,attemptCount:1};
 function lifecycle({providerTask={status:"completed",videoUrl:"https://cdn.heygen.com/result.mp4",captionUrl:"https://cdn.heygen.com/result.srt"},actualAmount=1,taskOverride={}}={}){
- const events=[],finishes=[],checkpoints=[];
+ const events=[],finishes=[],checkpoints=[],nodeSettlements=[];
  const repository={
   getTask:async()=>({...task,...taskOverride}),
+  getTasksByNode:async()=>[{...task,state:"output_ingested",outputAssetId:assetId,subtitleAssetId,actualAmount,evidenceId:"evidence-1",
+   evidenceReference:"heygen:receipt:1",currency:"USD"}],
   checkpointOutput:async input=>{checkpoints.push(input);return true;},
   finishCompletion:async input=>{finishes.push(input);return true;},
+  finishNodeSettlement:async input=>{nodeSettlements.push(input);return true;},
   renewCompletion:async()=>true
  };
  const gateway={getTranslation:async()=>providerTask,downloadTranslationCaption:async()=>({buffer:Buffer.from("1\n00:00:00,000 --> 00:00:01,000\nHola\n"),mediaType:"application/x-subrip"})};
@@ -23,13 +26,13 @@ function lifecycle({providerTask={status:"completed",videoUrl:"https://cdn.heyge
   ingestVideoOutput:async input=>{events.push(["video",input]);return{assetId};},
   publishTranslationSubtitle:async input=>{events.push(["subtitle",input]);return{assetId:subtitleAssetId};},
   resolveActualCost:async input=>{events.push(["cost",input]);return{amount:actualAmount,currency:"USD",evidenceId:"evidence-1",evidenceReference:"heygen:receipt:1"};},
-  settleOperation:async input=>{events.push(["settle",input]);return{settled:true};}
+  settleOperation:async input=>{events.push(["settle",input]);return{settled:true,evidenceId:"node-settlement-1",evidenceReference:"ledger:node:1"};}
  });
- return{instance,events,finishes,checkpoints};
+ return{instance,events,finishes,checkpoints,nodeSettlements};
 }
 
 test("completed HeyGen translations are privately ingested, captioned and settled under the original reservation",async()=>{
- const {instance,events,finishes,checkpoints}=lifecycle();
+ const {instance,events,finishes,checkpoints,nodeSettlements}=lifecycle();
  const result=await instance.completeClaimedTranslation({lease,workerId:"translation-worker-1"});
  assert.equal(result.status,"completed");
  assert.equal(result.assetId,assetId);
@@ -41,11 +44,13 @@ test("completed HeyGen translations are privately ingested, captioned and settle
  assert.equal(events[2][0],"cost");
  assert.equal(events[2][1].reservationId,task.reservationId);
  assert.equal(events[3][0],"settle");
- assert.equal(events[3][1].idempotencyKey,"workflow:"+task.runId+":"+task.nodeId+":"+task.targetLanguage);
+ assert.equal(events[3][1].idempotencyKey,"workflow:"+task.runId+":"+task.nodeId);
  assert.equal(checkpoints.length,1);
  assert.equal(checkpoints[0].assetId,assetId);
- assert.equal(finishes.at(-1).state,"completed");
+ assert.equal(finishes.at(-1).state,"output_ingested");
  assert.equal(finishes.at(-1).evidenceId,"evidence-1");
+ assert.equal(nodeSettlements.length,1);
+ assert.equal(nodeSettlements[0].settlementId,"node-settlement-1");
 });
 
 test("pending HeyGen translation releases its lease without downloading or settling output",async()=>{
@@ -87,8 +92,10 @@ test("completed HeyGen translation replay returns its settled private asset with
  const gatewayOnly={getTranslation:async()=>{providerCalls++;},downloadTranslationCaption:async()=>({buffer:Buffer.from(""),mediaType:"application/x-subrip"})};
  const replay=createNeonWorkflowHeyGenTranslationLifecycle({gateway:gatewayOnly,
   repository:{getTask:async()=>({...task,state:"completed",outputAssetId:assetId,subtitleAssetId,actualAmount:0.4,
-   currency:"USD",evidenceId:"evidence-1",evidenceReference:"heygen:receipt:1"}),
-   checkpointOutput:async()=>true,finishCompletion:async()=>true,renewCompletion:async()=>true},
+   currency:"USD",evidenceId:"evidence-1",evidenceReference:"heygen:receipt:1",nodeSettlementId:"node-settlement-1",
+   nodeSettlementReference:"ledger:node:1",nodeActualAmount:0.4}),
+   getTasksByNode:async()=>[],checkpointOutput:async()=>true,finishCompletion:async()=>true,
+   finishNodeSettlement:async()=>true,renewCompletion:async()=>true},
   ingestVideoOutput:async()=>{throw new Error("replay must not ingest");},
   resolveActualCost:async()=>({}),settleOperation:async()=>({settled:true})});
  const result=await replay.completeClaimedTranslation({lease,workerId:"translation-worker-1"});
