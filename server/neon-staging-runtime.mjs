@@ -243,18 +243,30 @@ export async function createNeonStagingRuntime({
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
       let result = outputs[reservation?.nodeId] || checkpoint?.output || null;
-      if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && workflowDubbingRepository && run?.id) {
-        const task = await workflowDubbingRepository.getDubbingTaskByNode({
-          runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
-        });
+      if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && run?.id) {
+        let task = null;
+        if (workflowDubbingRepository) {
+          const readiness = await workflowDubbingRepository.checkReadiness();
+          if (readiness.ready !== true) return null;
+          task = await workflowDubbingRepository.getDubbingTaskByNode({
+            runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
+          });
+        } else if (typeof resolvedWorkflowAudioAdapter?.getExistingDubbingTask === "function") {
+          task = await resolvedWorkflowAudioAdapter.getExistingDubbingTask({
+            runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
+          });
+        } else {
+          return null;
+        }
         if (task) {
           if (task.state !== "completed") return null;
           result = {
             provider: "elevenlabs", model: "dubbing_v2", submissionState: "completed",
             providerTaskId: task.providerTaskId, evidenceId: task.evidenceId, evidenceType: task.evidenceType,
-            evidenceReference: task.evidenceReference, actualAmount: Number(task.actualAmount),
-            currency: task.currency
+            evidenceReference: task.evidenceReference, actualAmount: Number(task.actualAmount), currency: task.currency
           };
+        } else if (object(result) && ["submitting","submitted"].includes(result.submissionState)) {
+          return null;
         }
       }
       if (object(result) && result.submissionState === "completed" &&
