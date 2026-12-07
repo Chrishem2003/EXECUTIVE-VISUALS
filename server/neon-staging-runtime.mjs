@@ -210,7 +210,7 @@ export async function createNeonStagingRuntime({
           const journal = await workflowProviderOperations.beginOperation({
             runId: input.runId, jobId: input.jobId, ownerId: input.ownerId, projectId: input.projectId,
             nodeId: input.nodeId, provider: input.provider, model: input.model, operation: input.operation,
-            idempotencyKey: input.idempotencyKey, requestHash: input.requestHash, maximumUsd: input.maximumUsd
+            idempotencyKey: input.idempotencyKey, requestHash: input.requestHash, maximumUsd: input.maximumUsd, rateCardSnapshot: input.rateCardSnapshot
           });
           if (journal.state === "completed") return journal;
           if (governed.state === "completed") {
