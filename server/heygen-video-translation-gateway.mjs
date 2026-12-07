@@ -94,7 +94,8 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
  }
  return Object.freeze({
   async listLanguages(){
-   const data=responseData(await request("/v3/video-translations/languages"),"language catalogue");
+   const payload=await request("/v3/video-translations/languages");
+   const data=Array.isArray(payload?.data)?payload.data:responseData(payload,"language catalogue");
    const list=Array.isArray(data.languages)?data.languages:Array.isArray(data)?data:[];
    if(!list.length||list.length>1000)throw fail("HeyGen language catalogue is empty or malformed.","HEYGEN_TRANSLATION_LANGUAGE_CATALOGUE_INVALID");
    return Object.freeze(list.map(item=>typeof item==="string"?item:item?.name??item?.language??item?.code).filter(x=>typeof x==="string"&&x.length<=100));
