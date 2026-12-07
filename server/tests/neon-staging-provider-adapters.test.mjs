@@ -175,4 +175,5 @@ test("publishes Runway workflow readiness through a credential-free configuratio
  assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:runwayEnv}),true);
  assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,VIDEO_GATEWAY_ALLOW_REMOTE:"false"}}),false);
  assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,NEON_STORAGE_BUCKET:"wrong-bucket"}}),false);
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,NEON_STORAGE_BUCKET:undefined}}),false);
 });
