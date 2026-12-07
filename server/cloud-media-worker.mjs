@@ -81,8 +81,11 @@ export function createCloudMediaWorker({
       return cloudQueue.recover(limit);
     },
     reconcileStorageCleanup(limit = 20) {
+      // Keep the worker boundary bounded even when a custom asset repository
+      // is injected; the repository also enforces its own storage-query cap.
+      const boundedLimit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:20));
       return typeof cloudAssets.assets.reconcilePendingStorageCleanup==="function"
-        ? cloudAssets.assets.reconcilePendingStorageCleanup({limit})
+        ? cloudAssets.assets.reconcilePendingStorageCleanup({limit:boundedLimit})
         : Promise.resolve({examined:0,removed:0,results:[]});
     }
   });
