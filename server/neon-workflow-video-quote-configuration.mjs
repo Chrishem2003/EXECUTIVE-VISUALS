@@ -113,10 +113,12 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
   const values=connectedVideoValues(snapshot,node);
   const request=createVideoWorkflowCloudRequest({node,values,projectId,requestId});
   const durationSeconds=Number(request.input.durationSeconds??request.input.providerInput?.durationSeconds);
-  if(!Number.isFinite(durationSeconds)||durationSeconds<=0)throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Governed video node requires a positive quoted output duration.");
+  const sampleCount=provider==="google-veo"?Number(request.input.providerInput?.sampleCount??1):1;
+  if(!Number.isFinite(durationSeconds)||durationSeconds<=0||!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)
+   throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Governed video node requires a positive output duration and a bounded output count.");
   return Object.freeze({
-   provider:request.provider,model:request.model,request:request.input,
-   usage:Object.freeze({outputVideoSeconds:durationSeconds})
+   provider:request.provider,model,request:request.input,
+   usage:Object.freeze({outputVideoSeconds:durationSeconds*sampleCount})
   });
  };
  return Object.freeze({resolveRateCard,describeNode,cardCount:cards.length});
