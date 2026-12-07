@@ -119,6 +119,18 @@ test("rejects an unbounded router or a hard provider ceiling above the workflow 
 
 });
 
+test("matches the live Runway router ceiling to the admin-pinned expected value",async()=>{
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,expectedPriceCeilingCredits:40,
+  fetchImpl:async()=>new Response(JSON.stringify({routing}))
+ });
+ await assert.rejects(()=>adapter.preflight({prompt:"A cinematic sunrise"}),
+  error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+ assert.throws(()=>createRunwayModelRouterVideoAdapter({
+  ...base,expectedPriceCeilingCredits:"0"
+ }),error=>error.code==="RUNWAY_ROUTER_PRICE_CEILING_CONFIG_INVALID");
+});
+
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
   const adapter = createRunwayModelRouterVideoAdapter({
     ...base,
