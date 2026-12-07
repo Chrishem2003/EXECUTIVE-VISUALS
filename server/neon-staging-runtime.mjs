@@ -277,7 +277,7 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
-      const workflowVideoExecutionReady = Boolean((workflowVideoAdapter || workflowVideoCapabilityReady) && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
+      const workflowVideoExecutionReady = Boolean((workflowVideoAdapter || workflowVideoCapabilityReady) && workflowExecutionApplication && env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
       const workflowVideoExecutionBlocker = workflowVideoExecutionReady ? null : workflowVideoQuoteConfigurationError ||
         (!(workflowVideoAdapter || workflowVideoCapabilityReady) ? "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED" :
          !resolvedWorkflowQuoteService ? (workflowVideoQuoteConfiguration || workflowProviderRateCardResolver ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" : "WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED") :
