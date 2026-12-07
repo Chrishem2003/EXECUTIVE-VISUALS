@@ -158,6 +158,7 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
   },
   async getProofreadSrt(proofreadId){
    if(!safeId(proofreadId))throw fail("HeyGen proofread ID is invalid.","HEYGEN_TRANSLATION_ID_INVALID");
+   const cfg=config();
    const data=responseData(await request("/v3/video-translations/proofreads/"+encodeURIComponent(proofreadId)+"/srt"),"proofread SRT");
    const editedSrtUrl=data.edited_srt_url??data.edited_url??data.editedSrtUrl??null;
    const originalSrtUrl=data.original_srt_url??data.original_url??data.originalSrtUrl??null;
