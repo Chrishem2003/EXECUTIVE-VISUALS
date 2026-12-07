@@ -124,12 +124,12 @@ export async function uploadVectorDocumentAsset({document,projectId,apiRequest,f
   throw error;
  }
 }
-export async function downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl=globalThis.fetch}={}){
+export async function downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl=globalThis.fetch,cryptoImpl=globalThis.crypto}={}){
  if(typeof assetId!=="string"||!UUID.test(assetId)||typeof projectId!=="string"||!UUID.test(projectId)||typeof apiRequest!=="function"||typeof fetchImpl!=="function")
   throw fail("Loading a vector document requires a project-scoped asset ID.","VECTOR_LOAD_INVALID");
  const result=await apiRequest("/api/workflow-assets/"+encodeURIComponent(assetId)+"/download?projectId="+encodeURIComponent(projectId));
  if(!result||result.assetId!==assetId||result.mediaType!=="application/json"||
-  !Number.isSafeInteger(result.byteSize)||result.byteSize<1||result.byteSize>1024*1024||typeof result.downloadUrl!=="string")
+  !Number.isSafeInteger(result.byteSize)||result.byteSize<1||result.byteSize>1024*1024||! /^[a-f0-9]{64}$/i.test(String(result.sha256||""))||typeof result.downloadUrl!=="string")
   throw fail("The selected project asset is not a bounded vector document.","VECTOR_LOAD_INVALID");
  let signedUrl;
  try{signedUrl=new URL(result.downloadUrl);}catch{throw fail("The private vector download URL is invalid.","VECTOR_LOAD_INVALID");}
@@ -149,6 +149,9 @@ export async function downloadVectorDocumentAsset({assetId,projectId,apiRequest,
  }
  if(totalBytes!==result.byteSize)throw fail("Downloaded vector document size does not match its private asset receipt.","VECTOR_LOAD_INTEGRITY_FAILED");
  const bytes=new Uint8Array(totalBytes);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ const hashBuffer=await cryptoImpl.subtle.digest("SHA-256",bytes);
+ const sha256=Array.from(new Uint8Array(hashBuffer),byte=>byte.toString(16).padStart(2,"0")).join("");
+ if(sha256!==String(result.sha256).toLowerCase())throw fail("Vector document SHA-256 does not match its private asset receipt.","VECTOR_LOAD_INTEGRITY_FAILED");
  let parsed;try{parsed=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail("The selected asset is not valid vector document JSON.","VECTOR_LOAD_INVALID");}
  return validateVectorDocument(parsed);
 }
