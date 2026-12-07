@@ -203,7 +203,7 @@ export function createNeonStagingProviderAdapters({
       projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
       model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
       getAccessToken: googleAccessTokenResolver, resolveGcsOutputUrl: gcsOutputUrlResolver,
-      resolveActualCost: cost, ingestOutputs, resolveReferenceImageDataUrl, fetchImpl, outputHosts: veoOutputHosts, timeoutMs
+      resolveActualCost: cost, ingestOutputs, resolveReferenceImageDataUrl: resolveVeoReferenceImageDataUrl, fetchImpl, outputHosts: veoOutputHosts, timeoutMs
     }));
   }
   if (heygenRequested) {
