@@ -1,12 +1,12 @@
 export function createNeonWorkflowHeyGenTranslationWorker({
- workerId,repository,lifecycle,maxAttempts=6,leaseSeconds=90,
+ workerId,repository,lifecycle,maxAttempts=24,leaseSeconds=90,
  heartbeatIntervalMs=Math.max(1000,Math.floor(leaseSeconds*1000/3))
 }={}){
  if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new TypeError("HeyGen translation worker requires a bounded worker identity.");
  if(typeof repository?.claimNextCompletion!=="function"||typeof repository?.finishCompletion!=="function")throw new TypeError("HeyGen translation worker requires a durable task repository.");
  if(typeof lifecycle?.completeClaimedTranslation!=="function"||typeof lifecycle?.renewTranslationCompletion!=="function")
   throw new TypeError("HeyGen translation worker requires the lease-fenced completion lifecycle.");
- if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900||
+ if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>100||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900||
   !Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)
   throw new TypeError("HeyGen translation retry or lease configuration is invalid.");
  async function runCycle(){
