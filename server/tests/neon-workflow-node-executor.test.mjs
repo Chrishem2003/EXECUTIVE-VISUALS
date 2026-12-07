@@ -144,10 +144,10 @@ test("rejects an audio provider result without private asset and actual-cost set
 
 test("dubbing nodes require a durably journaled provider task handle",async()=>{
  let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
-  async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing",requestHash:"a".repeat(64)});return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};}};
+  async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);assert.equal(input.sourceDurationSeconds,4);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing",requestHash:"a".repeat(64)});return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const checkpoints=[];
- await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async value=>{checkpoints.push(value);}}),
+ await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",sourceDurationSeconds:4,estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async value=>{checkpoints.push(value);}}),
   error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
  assert.deepEqual(checkpoints.at(-1),{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId,submissionState:"submitted"});
  assert.equal(checkpoints[0].submissionState,"submitting");
@@ -274,7 +274,7 @@ test("replays a completed dubbing task as a private audio output instead of a qu
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
   async createDubbing(){return {provider:"elevenlabs",status:"completed",projectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",assetId,providerTaskId:"proj_1234567890:lang_1234567890",actualAmount:0.1,currency:"USD",evidenceId:"dubbing-evidence",evidenceReference:"elevenlabs:proj_1234567890:lang_1234567890"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async()=>{}});
+ const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",sourceDurationSeconds:4,estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async()=>{}});
  assert.deepEqual(output,{task:assetId,status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",sourceAssetId:assetId,assetId,audio:assetId,subtitleAssetId:null,submissionState:"completed",providerTaskId:"proj_1234567890:lang_1234567890",actualAmount:0.1,currency:"USD",evidenceId:"dubbing-evidence",evidenceReference:"elevenlabs:proj_1234567890:lang_1234567890",evidenceType:"provider_task_receipt",settled:true,replayed:true});
 });
 
