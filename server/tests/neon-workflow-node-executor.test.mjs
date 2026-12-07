@@ -35,8 +35,6 @@ test("blocks provider and media nodes before any remote side effect",async()=>{
 test("enforces lease checks around deterministic node evaluation",async()=>{
  const execute=createNeonWorkflowNodeExecutor();let checks=0;
  await execute({node:{id:"prompt-1",kind:"text",config:{text:"safe"}},assertLease:async()=>{checks++;}});
- assert.equal(checkpoints[0].submissionState,"submitting");
- assert.equal(checkpoints[1].submissionState,"completed");
  assert.equal(checks,2);
 });
 
