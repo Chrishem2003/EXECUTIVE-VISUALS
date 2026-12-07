@@ -65,8 +65,8 @@ function makeAdapter(events=[]){
   publishAudioAsset:async()=>{events.push("publish");return {assetId:"55555555-5555-4555-8555-555555555555"};},
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
-  resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg"}),
-  recordDubbingTask:async()=>({recorded:true})});
+  resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
+  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null});
 }
 
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{
@@ -81,7 +81,7 @@ test("ambiguous prior speech submission is blocked rather than billed twice",asy
   authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
   beginOperation:async()=>({state:"submitting"}),markSubmitting:async()=>({recorded:true}),recordSubmission:async()=>({recorded:true}),
   publishAudioAsset:async()=>({assetId:"55555555-5555-4555-8555-555555555555"}),resolveActualCost:async()=>({}),settleOperation:async()=>({settled:true}),
-  resolveSourceAsset:async()=>({}),recordDubbingTask:async()=>({recorded:true})});
+  resolveSourceAsset:async()=>({}),recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null});
  await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),
   e=>e.code==="ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
 });
@@ -90,4 +90,34 @@ test("dubbing requires private source resolution and durable task journal",async
  const events=[],adapter=makeAdapter(events);
  const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
  assert.equal(result.status,"queued");assert.equal(result.provider,"elevenlabs");
+});
+
+test("dubbing retries replay the existing immutable workflow task without another provider POST",async()=>{
+ let providerCalls=0,beginCalls=0;
+ const sourceAssetId="66666666-6666-4666-8666-666666666666";
+ const adapter=createNeonWorkflowElevenLabsAdapter({
+  gateway:{generateSpeech:async()=>{},generateSoundEffect:async()=>{},createDubbing:async()=>{providerCalls++;throw new Error("duplicate project must not be created");}},
+  authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
+  beginOperation:async()=>{beginCalls++;return{state:"new"};},markSubmitting:async()=>({recorded:true}),
+  recordSubmission:async()=>({recorded:true}),publishAudioAsset:async()=>({assetId:"55555555-5555-4555-8555-555555555555"}),
+  resolveActualCost:async()=>({}),settleOperation:async()=>({settled:true}),
+  resolveSourceAsset:async()=>{throw new Error("existing task must not resolve or resubmit source");},
+  recordDubbingTask:async()=>({recorded:true}),
+  getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
+ });
+ const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId,targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
+ assert.equal(result.replayed,true);assert.equal(result.projectId,"proj_1234567890");assert.equal(result.languageId,"lang_1234567890");
+ assert.equal(providerCalls,0);assert.equal(beginCalls,0);
+});
+
+test("dubbing workflow-node replay rejects a changed request hash or source asset",async()=>{
+ const adapter=createNeonWorkflowElevenLabsAdapter({
+  gateway:{generateSpeech:async()=>{},generateSoundEffect:async()=>{},createDubbing:async()=>{throw new Error("must not submit");}},
+  authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
+  beginOperation:async()=>({state:"new"}),markSubmitting:async()=>({recorded:true}),recordSubmission:async()=>({recorded:true}),
+  publishAudioAsset:async()=>({assetId:"55555555-5555-4555-8555-555555555555"}),resolveActualCost:async()=>({}),settleOperation:async()=>({settled:true}),
+  resolveSourceAsset:async()=>({buffer:mp3,mimeType:"audio/mpeg",durationSeconds:4}),recordDubbingTask:async()=>({recorded:true}),
+  getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"b".repeat(64),sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
+ });
+ await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
 });

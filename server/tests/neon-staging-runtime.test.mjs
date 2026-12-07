@@ -340,3 +340,9 @@ test("injected image providers require explicit remote image opt-in",async()=>{
  await assert.rejects(createNeonStagingRuntime({env,pool,workflowImageAdapters:[{provider:"fal",model:"fal-ai/nano-banana-2"}]}),
   /IMAGE_GATEWAY_ENABLED and IMAGE_GATEWAY_ALLOW_REMOTE/);
 });
+
+test("dubbing webhook worker requires explicit opt-in and a complete lease-fenced adapter",async()=>{
+ const pool={async query(){throw new Error("composition must not query PostgreSQL");},async end(){}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){}};
+ await assert.rejects(()=>createNeonStagingRuntime({env,pool,workflowAudioAdapter:audioAdapter,workflowDubbingWebhookWorkerEnabled:true,workerId:"dubbing-worker"}),/complete governed audio adapter and worker identity/);
+});

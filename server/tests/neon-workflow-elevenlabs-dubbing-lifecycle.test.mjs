@@ -18,7 +18,7 @@ function harness(overrides={}){
  };
  const options={
   gateway,
-  getDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,reservationId:"reservation-1",requestHash:"a".repeat(64),maximumUsd:0.2,sourceAudioSeconds:4,operation:"dubbing.create",state:"submitted"}),
+  getDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,runId:"55555555-5555-4555-8555-555555555555",jobId:"77777777-7777-4777-8777-777777777777",nodeId:"dub-1",sourceAssetId:"66666666-6666-4666-8666-666666666666",reservationId:"reservation-1",requestHash:"a".repeat(64),maximumUsd:0.2,sourceAudioSeconds:4,operation:"dubbing.create",state:"submitted"}),
   claimDubbingCompletion:async input=>{calls.claim.push(input);return {claimed:true,claimToken,outputAssetId:null,subtitleAssetId:null};},
   renewDubbingLease:async input=>{calls.renew.push(input);return true;},
   checkpointDubbingOutput:async input=>{calls.checkpoint.push(input);return {recorded:true};},
@@ -43,7 +43,7 @@ test("completed dubbing privately ingests audio and subtitles, checkpoints and s
  assert.equal(calls.audio.length,1);assert.equal(calls.subtitles.length,1);
  assert.equal(calls.checkpoint.length,2);assert.equal(calls.settle.length,1);
  assert.equal(lease.claimToken,claimToken);
- assert.equal(calls.settle[0].idempotencyKey,"elevenlabs:dubbing:settlement:reservation-1");
+ assert.equal(calls.settle[0].idempotencyKey,"workflow:55555555-5555-4555-8555-555555555555:dub-1");
 });
 
 test("active completion lease does not download or settle",async()=>{

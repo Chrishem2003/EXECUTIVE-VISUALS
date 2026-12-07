@@ -4,7 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const MIME_TYPES=new Set([
  "image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","video/x-matroska",
- "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","application/pdf","text/plain","text/vtt","application/json"
+ "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","audio/flac","application/pdf","text/plain","text/vtt","application/json"
 ]);
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 function fail(code,message){throw Object.assign(new Error(message),{code});}

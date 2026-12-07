@@ -19,6 +19,8 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
 import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
 import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-provider-adapters.mjs";
+import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
+import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 
@@ -54,6 +56,9 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowAudioAdapter = null,
   workflowAudioAdapterOptions = null,
+  workflowDubbingWebhookWorkerEnabled = false,
+  workflowDubbingWebhookWorkerId = null,
+  workflowDubbingWebhookProcessOptions = {},
   workflowImageAdapter = null,
   workflowWorkspaceContext = null,
   workflowQuoteService = null,
@@ -103,8 +108,51 @@ export async function createNeonStagingRuntime({
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
     const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
-    const resolvedWorkflowAudioAdapter = workflowAudioAdapter || (workflowAudioAdapterOptions && audioRemoteEnabled
-      ? createNeonWorkflowElevenLabsAdapter({ ...workflowAudioAdapterOptions, gateway: createElevenLabsAudioGateway({ env }) }) : null);
+    const workflowDubbingRepository = workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true || Boolean(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET) ? createNeonWorkflowDubbingRepository({ pool }) : null;
+    let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
+    if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
+      const audioOptions = { ...workflowAudioAdapterOptions };
+      const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
+      if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
+      if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
+      if (!lifecycle.getDubbingTask) lifecycle.getDubbingTask = workflowDubbingRepository.getDubbingTask;
+      if (!lifecycle.claimDubbingCompletion) lifecycle.claimDubbingCompletion = workflowDubbingRepository.claimDubbingCompletion;
+      if (!lifecycle.renewDubbingLease) lifecycle.renewDubbingLease = workflowDubbingRepository.renewDubbingLease;
+      if (!lifecycle.checkpointDubbingOutput) lifecycle.checkpointDubbingOutput = workflowDubbingRepository.checkpointDubbingOutput;
+      if (!lifecycle.markDubbingState) lifecycle.markDubbingState = workflowDubbingRepository.markDubbingState;
+      if (!lifecycle.resolveActualCost) lifecycle.resolveActualCost = audioOptions.resolveActualCost;
+      if (!lifecycle.settleOperation) lifecycle.settleOperation = audioOptions.settleOperation;
+      if (!lifecycle.publishDubbingAudio && typeof audioOptions.publishAudioAsset === "function") {
+        lifecycle.publishDubbingAudio = input => audioOptions.publishAudioAsset({
+          ownerId: input.ownerId, projectId: input.projectScopeId, jobId: input.jobId, runId: input.runId, nodeId: input.nodeId,
+          buffer: input.buffer, mediaType: input.mediaType, extension: input.extension, idempotencyKey: input.idempotencyKey, metadata: input.metadata
+        });
+      }
+      if (!lifecycle.publishDubbingSubtitles && typeof audioOptions.publishAudioAsset === "function") {
+        lifecycle.publishDubbingSubtitles = input => audioOptions.publishAudioAsset({
+          ownerId: input.ownerId, projectId: input.projectScopeId, jobId: input.jobId, runId: input.runId, nodeId: input.nodeId,
+          buffer: Buffer.from(input.text, "utf8"), mediaType: input.mediaType, extension: input.extension, idempotencyKey: input.idempotencyKey, metadata: input.metadata
+        });
+      }
+      audioOptions.dubbingLifecycleOptions = lifecycle;
+      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: createElevenLabsAudioGateway({ env }) });
+    }
+    const resolvedDubbingWebhookWorkerId = workflowDubbingWebhookWorkerId || workerId;
+    const workflowDubbingWebhookReceiver = workflowDubbingRepository && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET
+      ? createNeonWorkflowElevenLabsWebhookReceiver({ secret: env.ELEVENLABS_DUBBING_WEBHOOK_SECRET, repository: workflowDubbingRepository })
+      : null;
+    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingRepository || !resolvedWorkflowAudioAdapter || typeof resolvedWorkflowAudioAdapter.completeDubbing !== "function" || typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim())) {
+      throw new Error("ElevenLabs dubbing webhook worker requires the durable task repository, complete governed audio adapter and worker identity.");
+    }
+    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingWebhookReceiver || !String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS || "").trim())) {
+      throw new Error("ElevenLabs dubbing webhook worker requires a configured webhook signing secret and at least one workspace webhook ID.");
+    }
+    const workflowDubbingWebhookWorker = workflowDubbingWebhookWorkerEnabled === true
+      ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
+      : null;
+    const workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
+      : null;
     const workflowAudioAdapterReady = Boolean(resolvedWorkflowAudioAdapter &&
       resolvedWorkflowAudioAdapter.provider === "elevenlabs" &&
       typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
@@ -190,21 +238,49 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowVideoNodeAdapter({ adapters: videoNodeAdapters, authorizeJob: videoNodeAuthorize, workerId: videoNodeWorkerId })
       : null;
     const workflowVideoAdapter = workflowVideoAdapterCandidate?.supported === true ? workflowVideoAdapterCandidate : null;
-    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady) ? async ({
+    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady || workflowAudioAdapterReady) ? async ({
       run, reservation, outputs = {}, checkpoints = []
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
-      const result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      let result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && run?.id) {
+        let task = null;
+        if (workflowDubbingRepository) {
+          const readiness = await workflowDubbingRepository.checkReadiness();
+          if (readiness.ready !== true) return null;
+          task = await workflowDubbingRepository.getDubbingTaskByNode({
+            runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
+          });
+        } else if (typeof resolvedWorkflowAudioAdapter?.getExistingDubbingTask === "function") {
+          task = await resolvedWorkflowAudioAdapter.getExistingDubbingTask({
+            runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
+          });
+        } else {
+          return null;
+        }
+        if (task) {
+          if (task.state !== "completed") return null;
+          result = {
+            provider: "elevenlabs", model: "dubbing_v2", submissionState: "completed",
+            providerTaskId: task.providerTaskId, evidenceId: task.evidenceId, evidenceType: task.evidenceType,
+            evidenceReference: task.evidenceReference, actualAmount: Number(task.actualAmount), currency: task.currency
+          };
+        } else if (object(result) && ["submitting","submitted"].includes(result.submissionState)) {
+          return null;
+        }
+      }
       if (object(result) && result.submissionState === "completed" &&
           result.provider === reservation.provider && result.model === reservation.model &&
           typeof result.providerTaskId === "string" && result.providerTaskId.trim() &&
+          typeof result.evidenceId === "string" && result.evidenceId.trim() &&
+          result.evidenceType === "provider_task_receipt" &&
           result.currency === "USD" && Number.isFinite(Number(result.actualAmount)) &&
           typeof result.evidenceReference === "string" && result.evidenceReference.trim()) {
         return {
           nodeId: reservation.nodeId, provider: result.provider, model: result.model,
           currency: result.currency, actualAmount: Number(result.actualAmount).toFixed(6),
           evidenceType: "provider_task_receipt", evidenceReference: result.evidenceReference,
-          evidenceId: result.providerTaskId, providerTaskId: result.providerTaskId
+          evidenceId: result.evidenceId, providerTaskId: result.providerTaskId
         };
       }
       if (checkpoint && !object(checkpoint.output) &&
@@ -298,14 +374,15 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus, workflowDubbingStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
-        workflowAssets.checkReadiness()
+        workflowAssets.checkReadiness(),
+        workflowDubbingRepository ? workflowDubbingRepository.checkReadiness() : Promise.resolve(null)
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
@@ -365,12 +442,17 @@ export async function createNeonStagingRuntime({
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
+        dubbing: workflowDubbingStatus || { configured: false, ready: false },
+        dubbingWebhookWorker: Object.freeze({ configured: Boolean(workflowDubbingWebhookWorker), ...(workflowDubbingWebhookProcess?.status() || { running: false, cycles: 0, claimed: 0, finished: 0, recovered: 0, failures: 0, stopRequested: false, lastCycleAt: null, lastRecoveryAt: null, lastErrorCode: null }) }),
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           privateStorageReady: workflowPrivateStorageReady,
           audioExecutionReady: workflowAudioAdapterReady,
           audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
+          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
+          dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY" : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
+          dubbingWebhookWorkerEnabled: Boolean(workflowDubbingWebhookWorker && workflowDubbingWebhookProcess),
           videoExecutionReady: workflowVideoExecutionReady,
           videoExecutionBlocker: workflowVideoExecutionBlocker,
           imageExecutionReady: workflowImageExecutionReady,
@@ -420,6 +502,8 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowAssetUploads,
+      workflowDubbingRepository,
+      workflowDubbingWebhookReceiver,
       workflowQuoteService: resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
@@ -459,11 +543,23 @@ export async function createNeonStagingRuntime({
         if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowWorkerProcess.stop();
       },
+      async startDubbingWebhookWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowDubbingWebhookWorker || !workflowDubbingWebhookProcess) throw new Error("ElevenLabs dubbing webhook worker is not explicitly enabled.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.dubbingLifecycleReady !== true || readiness.dubbing?.ready !== true) throw new Error("Dubbing webhook worker cannot start until its workflow dubbing tables, RPCs and governed completion adapter are ready.");
+        return workflowDubbingWebhookProcess.start();
+      },
+      async stopDubbingWebhookWorker() {
+        if (!workflowDubbingWebhookProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowDubbingWebhookProcess.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
+        if (workflowDubbingWebhookProcess) await workflowDubbingWebhookProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
