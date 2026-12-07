@@ -318,3 +318,22 @@ test("video.translate requires an approved estimate and bounded target-language 
  assert.equal(calls,0);
 });
 
+
+test("video.translate returns completed private assets when all per-language tasks are already settled",async()=>{
+ const translationAdapter={provider:"heygen",supported:true,async createTranslation(){
+  return{provider:"heygen",status:"completed",translationIds:["translation_123456","translation_654321"],
+   targetLanguages:["es-ES","fr-FR"],assetIds:[assetId,"423e4567-e89b-42d3-a456-426614174000"],
+   subtitleAssetIds:[null,null],actualAmounts:[0.2,0.25],evidenceIds:["evidence-1","evidence-2"],
+   evidenceReferences:["heygen:receipt:1","heygen:receipt:2"],settled:true,submissionState:"completed",financialState:"settled",replayed:true};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({translationAdapter});
+ const checkpoints=[];
+ const output=await execute({node:{id:"translate-1",kind:"video.translate",config:{sourceAssetId:assetId,
+  targetLanguages:["es-ES","fr-FR"],estimate:{maximumUsd:1}},outputs:[{id:"translations"}]},job,run,
+  idempotencyKey:"workflow:run-1:translate-1",persistCheckpoint:async value=>checkpoints.push(value)});
+ assert.equal(output.status,"completed");
+ assert.deepEqual(output.assetIds,[assetId,"423e4567-e89b-42d3-a456-426614174000"]);
+ assert.deepEqual(output.evidenceIds,["evidence-1","evidence-2"]);
+ assert.equal(output.settled,true);
+ assert.equal(checkpoints.length,1);
+});
