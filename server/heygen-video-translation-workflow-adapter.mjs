@@ -35,7 +35,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   resolveSourceAsset,markTranslationReconciliation};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+".");
  for(const name of ["createTranslation","createProofread","getTranslation","getProofread","getProofreadSrt","updateProofreadSrt","generateFromProofread"])if(typeof gateway[name]!=="function")throw new TypeError("HeyGen translation gateway is missing "+name+".");
- for(const name of Object.keys(required))if(typeof required[name]!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+" callback.");
+ for(const name of Object.keys(required))if(name!=="gateway"&&typeof required[name]!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+" callback.");
  if(completionLifecycle!==null&&(!object(completionLifecycle)||typeof completionLifecycle.completeClaimedTranslation!=="function"||typeof completionLifecycle.renewTranslationCompletion!=="function"))
   throw new TypeError("HeyGen translation completion lifecycle must provide lease-fenced completion and renewal.");
  async function createTranslation({ownerId,projectId,job,run,node,sourceAssetId,targetLanguages,inputLanguage,mode="speed",sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,onSubmitting}={}){
