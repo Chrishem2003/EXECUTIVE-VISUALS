@@ -295,7 +295,8 @@ REVOKE ALL ON executive_visuals.workflow_video_translation_tasks FROM PUBLIC,exe
 REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) FROM PUBLIC;\nREVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;
@@ -303,7 +304,8 @@ REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_compl
 GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) TO executive_visuals_worker_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) TO executive_visuals_worker_login;\nGRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) TO executive_visuals_worker_login;
