@@ -2,6 +2,8 @@
 -- Source-controlled only; do not apply without isolated staging approval.
 BEGIN;
 
+UPDATE executive_visuals.workflow_dubbing_tasks SET state='reconciliation_required',completion_checkpoint='outputs_ingested',completion_claim_worker=NULL,completion_claim_token=NULL,completion_lease_expires_at=NULL,last_error_code='DUBBING_COMPLETION_EVIDENCE_MIGRATION_REQUIRED' WHERE state='completed';
+
 ALTER TABLE executive_visuals.workflow_dubbing_tasks
  ADD COLUMN actual_amount numeric(14,6),
  ADD COLUMN currency text,
