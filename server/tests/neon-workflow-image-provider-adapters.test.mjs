@@ -66,3 +66,24 @@ test("rejects a MIME-mismatched or unknown binary image response",async()=>{
   resolveFalActualCost:async()=>({amount:0.01,currency:"USD",evidenceReference:"event"})});
  await assert.rejects(()=>adapters[0].generate({node,values:{prompt:"hello"}}),e=>e.code==="WORKFLOW_IMAGE_OUTPUT_INVALID");
 });
+
+test("resolves tenant-private reference asset before invoking Gemini",async()=>{
+ const calls=[];
+ const adapters=createNeonWorkflowImageProviderAdapters({env:{GEMINI_API_KEY:"configured"},
+  resolveGeminiActualCost:async()=>({amount:0.01,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:1"}),
+  resolveReferenceImageDataUrl:async input=>{calls.push(["resolve",input]);return "data:image/png;base64,iVBORw0KGgo=";},
+  generateGemini:async input=>{calls.push(["generate",input]);return {buffer:png,responseId:"response-1"};}});
+ const adapter=adapters[0],geminiNode={...node,config:{provider:"gemini",model:adapter.model,prompt:"Use the reference"}};
+ const result=await adapter.generate({node:geminiNode,values:{referenceImageAssetId:"asset-123"},job});
+ assert.equal(result.mediaType,"image/png");
+ assert.deepEqual(calls[0],["resolve",{assetId:"asset-123",ownerId:"owner-1",projectId:"project-1"}]);
+ assert.equal(calls[1][1].referenceImageDataUrl,"data:image/png;base64,iVBORw0KGgo=");
+});
+
+test("blocks reference asset IDs when no tenant-private resolver is configured",async()=>{
+ const adapters=createNeonWorkflowImageProviderAdapters({env:{GEMINI_API_KEY:"configured"},
+  resolveGeminiActualCost:async()=>({amount:0.01,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:1"}),
+  generateGemini:async()=>({buffer:png,responseId:"response-1"})});
+ await assert.rejects(()=>adapters[0].generate({node:{...node,config:{provider:"gemini",model:adapters[0].model,prompt:"Use reference"}},
+  values:{referenceImageAssetId:"asset-123"},job}),e=>e.code==="WORKFLOW_IMAGE_REFERENCE_RESOLVER_REQUIRED");
+});
