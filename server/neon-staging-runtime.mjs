@@ -45,6 +45,7 @@ export async function createNeonStagingRuntime({
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
   workflowAudioAdapter = null,
+  workflowImageAdapter = null,
   workflowWorkspaceContext = null,
   workflowQuoteService = null,
   workflowQuoteNode = null,
@@ -91,6 +92,8 @@ export async function createNeonStagingRuntime({
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
+    const workflowImageAdapterReady = Boolean(workflowImageAdapter?.supported === true && typeof workflowImageAdapter.execute === "function");
+    if (workflowImageAdapter !== null && !workflowImageAdapterReady) throw new Error("Neon workflow image requires a verified governed image adapter.");
     const workflowAudioAdapterReady = Boolean(workflowAudioAdapter &&
       workflowAudioAdapter.provider === "elevenlabs" &&
       typeof workflowAudioAdapter.generateSpeech === "function" &&
@@ -237,12 +240,12 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: workflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: workflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
@@ -293,6 +296,15 @@ export async function createNeonStagingRuntime({
          !workflowExecutionApplication || env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "WORKFLOW_EXECUTION_DISPATCH_DISABLED" :
          !resolvedWorkflowQuoteService ? (workflowVideoQuoteConfiguration || workflowProviderRateCardResolver ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" : "WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED") :
          !resolvedWorkflowSettlementResolver ? "WORKFLOW_VIDEO_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED");
+      const workflowImageExecutionReady = Boolean(workflowImageAdapterReady && workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true && workflowPrivateStorageReady && workflowExecutionApplication && env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
+      const workflowImageExecutionBlocker = workflowImageExecutionReady ? null :
+        !workflowImageAdapterReady ? "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED" :
+        workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
+        workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
+        !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" :
+        !workflowExecutionApplication || env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "WORKFLOW_EXECUTION_DISPATCH_DISABLED" :
+        !resolvedWorkflowQuoteService ? "WORKFLOW_IMAGE_QUOTE_SERVICE_NOT_CONFIGURED" :
+        !resolvedWorkflowSettlementResolver ? "WORKFLOW_IMAGE_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowBlockers = Object.freeze([
         ...(workflowExecutionStatus.ready === true ? [] : [
           workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"
@@ -331,8 +343,12 @@ export async function createNeonStagingRuntime({
           privateStorageReady: workflowPrivateStorageReady,
           audioExecutionReady: workflowAudioAdapterReady,
           audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
+          imageExecutionBlocker: workflowImageExecutionBlocker,
           videoExecutionReady: workflowVideoExecutionReady,
+          imageExecutionReady: workflowImageExecutionReady,
           videoExecutionBlocker: workflowVideoExecutionBlocker,
+          imageExecutionReady: workflowImageExecutionReady,
+          imageExecutionBlocker: workflowImageExecutionBlocker,
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
