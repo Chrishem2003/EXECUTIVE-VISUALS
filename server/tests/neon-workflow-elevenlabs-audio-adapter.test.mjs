@@ -89,6 +89,18 @@ test("speech and sound effects pass structured billable usage into durable actua
  assert.deepEqual(effect.usage,{audioMinutes:0.1});
 });
 
+test("audio settlement receives the exact usage and private asset metadata for the durable operation journal",async()=>{
+ const settled=[],adapter=makeAdapter([],{
+  settleOperation:async input=>{settled.push(input);return{settled:true};}
+ });
+ await adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
+ assert.equal(settled.length,1);
+ assert.deepEqual(settled[0].usage,{characterCount:12});
+ assert.equal(settled[0].mediaType,"audio/mpeg");
+ assert.equal(settled[0].providerTaskId,"ledger-1");
+ assert.equal(settled[0].assetId,"55555555-5555-4555-8555-555555555555");
+});
+
 test("ambiguous prior speech submission is blocked rather than billed twice",async()=>{
  const adapter=createNeonWorkflowElevenLabsAdapter({gateway:{generateSpeech:async()=>{throw new Error("must not call");},generateSoundEffect:async()=>{},createDubbing:async()=>{}},
   authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
