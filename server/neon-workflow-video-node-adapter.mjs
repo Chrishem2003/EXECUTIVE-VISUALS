@@ -14,7 +14,7 @@ function safeMetadata(value){
 }
 
 /**
- * Executes Runway Model Router inside a durable Neon workflow node. The
+ * Executes registered governed video providers inside a durable Neon workflow node. The
  * running node checkpoint is the submission journal: "submitting" is written
  * before the non-idempotent provider POST and the task ID is written before
  * polling. Reclaimed workflows poll an accepted task instead of resubmitting.
@@ -43,7 +43,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
   if(!allowed)throw fail("Owner/project authorization failed for workflow video "+operation+".","VIDEO_TENANT_AUTHORIZATION_DENIED");
  }
  return Object.freeze({
-  provider:"runway",model:"model-router",supported,
+  provider:"multi-provider",model:"registered",providers:Object.freeze([...registry.keys()]),supported,
   async execute({node,values={},job,run,financialContext,idempotencyKey,checkpointOutput=null,persistCheckpoint,signal,assertLease}={}){
    if(!supported)throw fail("No governed video provider adapters are registered in this staging worker.","WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
    if(idempotencyKey!=="workflow:"+String(run?.id||"")+":"+String(node?.id||""))throw fail("Workflow video idempotency scope does not match the immutable run and node.","WORKFLOW_VIDEO_IDEMPOTENCY_SCOPE_INVALID");
