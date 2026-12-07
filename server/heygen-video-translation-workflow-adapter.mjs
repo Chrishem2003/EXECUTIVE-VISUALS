@@ -33,7 +33,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    speakerCount:config.speakerCount??null,brandGlossaryId:config.brandGlossaryId??null,title:config.title??null,
    enableDynamicDuration:config.enableDynamicDuration!==false,removeBackgroundMusic:config.removeBackgroundMusic===true,
    enhanceSpeech:config.enhanceSpeech===true,keepSameFormat:config.keepSameFormat===true,
-   startTime:config.startTime??null,endTime:config.endTime??null};
+   startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds:Number(config.sourceDurationSeconds)};
   const requestHash=hash(request);
   const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",requestHash,usage:{targetLanguages:languages}});
   if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||
@@ -59,7 +59,8 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId,requireShortLivedUrl:true});
   const expiresAt=Date.parse(source?.expiresAt||"");
   if(!object(source)||source.verified!==true||typeof source.url!=="string"||!Number.isFinite(source.durationSeconds)||
-   source.durationSeconds<2||source.durationSeconds>18000||!Number.isFinite(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+15*60*1000)
+   source.durationSeconds<2||source.durationSeconds>18000||Math.abs(source.durationSeconds-request.sourceDurationSeconds)>0.05||
+   !Number.isFinite(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+15*60*1000)
    throw fail("HeyGen translation requires a verified private source asset and duration metadata.","HEYGEN_TRANSLATION_SOURCE_INVALID");
   if(signal?.aborted)throw fail("HeyGen translation was cancelled before provider submission.","HEYGEN_TRANSLATION_CANCELLED");
   const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,
