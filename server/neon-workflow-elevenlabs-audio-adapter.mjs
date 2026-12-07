@@ -167,11 +167,11 @@ export function createNeonWorkflowElevenLabsAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,
  resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,dubbingLifecycleOptions=null,getExistingDubbingTask=null
 }={}){
- const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting};
+ const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,getExistingDubbingTask};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
  const dubbingLifecycle=dubbingLifecycleOptions?createNeonWorkflowElevenLabsDubbingLifecycle({gateway,...dubbingLifecycleOptions}):null;
- for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
+ for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting","getExistingDubbingTask"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
  async function runAudio({operation,ownerId,projectId,job,run,node,estimate,financialContext,idempotencyKey,signal,generate,modelId,onSubmitting}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node))throw fail("Audio operation requires canonical tenant, job, run and node identity.","ELEVENLABS_SCOPE_INVALID");
   if(idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Audio idempotency key does not match its immutable workflow node.","ELEVENLABS_IDEMPOTENCY_INVALID");
