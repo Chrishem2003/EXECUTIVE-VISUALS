@@ -52,7 +52,7 @@ test("dubbing accepts private file bytes and records a queued project receipt",a
  assert.equal(seen.options.headers["xi-api-key"],"secret");
 });
 
-function makeAdapter(events=[]){
+function makeAdapter(events=[],overrides={}){
  const gateway={generateSpeech:async input=>{events.push("provider");return {buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:12,model:"eleven_multilingual_v2"};},
   generateSoundEffect:async()=>({buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4}),
   createDubbing:async()=>({projectId:"proj_1234567890",languageId:"es",targetLanguage:"es",status:"queued"})};
@@ -66,7 +66,7 @@ function makeAdapter(events=[]){
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
   resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
-  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null});
+  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null,...overrides});
 }
 
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{
@@ -120,4 +120,11 @@ test("dubbing workflow-node replay rejects a changed request hash or source asse
   getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"b".repeat(64),sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
  });
  await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
+});
+
+test("dubbing rejects an approved quote that underestimates the server-probed source duration",async()=>{
+ const events=[],adapter=makeAdapter(events,{verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64),sourceAudioSeconds:3})});
+ await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),
+  e=>e.code==="ELEVENLABS_QUOTE_SOURCE_DURATION_MISMATCH");
+ assert.deepEqual(events,[]);
 });
