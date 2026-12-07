@@ -227,7 +227,7 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  const result=await f.worker.runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(f.rows[0].status,"blocked");
- assert.equal(f.rows[0].error.code,"WORKFLOW_NODE_ADAPTER_NOT_READY");
+ assert.equal(f.rows[0].error.code,"WORKFLOW_VIDEO_ADAPTER_NOT_READY");
 });
 
 test("executes a tenant-scoped private reference through the worker and checkpoints only its internal asset ID",async()=>{
