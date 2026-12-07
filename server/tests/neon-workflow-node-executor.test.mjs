@@ -29,7 +29,7 @@ test("maps dependency values by source and target ports for merge nodes",async()
 test("blocks provider and media nodes before any remote side effect",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"generate-1",kind:"video.generate",config:{model:"premium"}}}),
-  error=>error.code==="WORKFLOW_NODE_ADAPTER_NOT_READY"&&error.blocked===true);
+  error=>error.code==="WORKFLOW_VIDEO_ADAPTER_NOT_READY"&&error.blocked===true);
 });
 
 test("enforces lease checks around deterministic node evaluation",async()=>{
