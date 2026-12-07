@@ -1956,3 +1956,9 @@ body{
 .vector-storage-note{grid-column:1/-1}
 @media(max-width:1180px){.vector-editor-grid{grid-template-columns:190px minmax(0,1fr)}.vector-inspector{grid-column:1/-1}.vector-inspector-fields{grid-template-columns:repeat(4,minmax(0,1fr))}.vector-layer-actions{grid-column:1/-1}}
 @media(max-width:760px){.vector-studio-header{flex-direction:column;padding:17px}.vector-studio-status{width:100%}.vector-editor-grid{grid-template-columns:1fr}.vector-layers{order:2}.vector-canvas-panel{order:1}.vector-inspector{order:3;grid-column:auto}.vector-canvas-toolbar{grid-template-columns:1fr 1fr}.vector-canvas-toolbar label:last-child{grid-column:1/-1}.vector-artboard-wrap{min-height:300px;padding:12px}.vector-inspector-fields{grid-template-columns:1fr 1fr}.vector-bottom-panel{grid-template-columns:1fr}.vector-storage-note{grid-column:auto}}
+
+/* Quarantined storage cleanup date filters */
+.admin-ops-cleanup-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:12px 0}
+.admin-ops-cleanup-filters label{display:grid;gap:5px;min-width:210px;font-size:11px;color:var(--muted,#667085)}
+.admin-ops-cleanup-filters input{min-width:0;width:100%;padding:9px 10px;border:1px solid #394550;border-radius:8px;background:#0f151a;color:var(--text);color-scheme:dark}
+@media(max-width:620px){.admin-ops-cleanup-filters label{flex:1 1 100%}.admin-ops-cleanup-filters button{flex:1}}
