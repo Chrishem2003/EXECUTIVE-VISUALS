@@ -74,6 +74,24 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
    if(rowOf(result)?.finished!==true)throw fail("Dubbing webhook inbox completion lost its claim lease.","WORKFLOW_DUBBING_WEBHOOK_LEASE_LOST");
    return true;
   },
+  async getDubbingFinancialEvidence({runId,nodeId,ownerId,projectId,reservationId}={}){
+   if(!UUID.test(String(runId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
+    !UUID.test(String(reservationId||""))||typeof nodeId!=="string"||!nodeId.trim()||nodeId.length>256)
+    throw fail("Dubbing financial evidence lookup requires canonical run, tenant, node and reservation scope.","WORKFLOW_DUBBING_FINANCIAL_SCOPE_INVALID");
+   const result=await pool.query("select executive_visuals.get_workflow_dubbing_financial_evidence_v1($1::uuid,$2,$3::uuid,$4::uuid,$5::uuid) as evidence",
+    [runId,nodeId,ownerId,projectId,reservationId]);
+   const evidence=rowOf(result)?.evidence??null;
+   if(evidence===null)return null;
+   if(typeof evidence!=="object"||Array.isArray(evidence)||evidence.runId!==runId||evidence.nodeId!==nodeId||
+    evidence.ownerId!==ownerId||evidence.projectId!==projectId||evidence.reservationId!==reservationId||
+    evidence.provider!=="elevenlabs"||evidence.model!=="dubbing_v2"||evidence.currency!=="USD"||
+    !/^[a-f0-9]{64}$/.test(String(evidence.requestHash||""))||
+    !Number.isFinite(Number(evidence.reservedAmount))||Number(evidence.reservedAmount)<=0||
+    !["reserved","settled"].includes(evidence.reservationState)||!["reserved","settled"].includes(evidence.quoteState)||
+    !evidence.approvalConsumedAt||!evidence.pricingEvidence||typeof evidence.pricingEvidence!=="object")
+    throw fail("Neon returned incomplete or cross-tenant immutable dubbing quote evidence.","WORKFLOW_DUBBING_FINANCIAL_EVIDENCE_INVALID");
+   return Object.freeze(evidence);
+  },
   async checkReadiness(){
    const result=await pool.query(`select
     to_regclass('executive_visuals.workflow_dubbing_tasks') is not null as tasks_ready,
@@ -81,6 +99,7 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
     to_regprocedure('executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text)') is not null as register_ready,
     to_regprocedure('executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid)') is not null as lookup_ready,
     to_regprocedure('executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid)') is not null as node_lookup_ready,
+    to_regprocedure('executive_visuals.get_workflow_dubbing_financial_evidence_v1(uuid,text,uuid,uuid,uuid)') is not null as financial_evidence_ready,
     to_regprocedure('executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer)') is not null as completion_ready,
     to_regprocedure('executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer)') is not null as completion_renew_ready,
     to_regprocedure('executive_visuals.checkpoint_workflow_dubbing_output_v1(text,text,uuid,uuid,text,uuid,uuid,uuid,text)') is not null as checkpoint_ready,
@@ -90,7 +109,7 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
     to_regprocedure('executive_visuals.renew_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,integer)') is not null as webhook_renew_ready,
     to_regprocedure('executive_visuals.finish_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,text,text,integer)') is not null as webhook_finish_ready`);
    const row=rowOf(result)||{};
-   const checks={tasks:row.tasks_ready===true,inbox:row.inbox_ready===true,register:row.register_ready===true,lookup:row.lookup_ready===true,nodeLookup:row.node_lookup_ready===true,completion:row.completion_ready===true,completionRenew:row.completion_renew_ready===true,checkpoint:row.checkpoint_ready===true,completionFinish:row.completion_finish_ready===true,webhookIngest:row.webhook_ingest_ready===true,webhookClaim:row.webhook_claim_ready===true,webhookRenew:row.webhook_renew_ready===true,webhookFinish:row.webhook_finish_ready===true};
+   const checks={tasks:row.tasks_ready===true,inbox:row.inbox_ready===true,register:row.register_ready===true,lookup:row.lookup_ready===true,nodeLookup:row.node_lookup_ready===true,financialEvidence:row.financial_evidence_ready===true,completion:row.completion_ready===true,completionRenew:row.completion_renew_ready===true,checkpoint:row.checkpoint_ready===true,completionFinish:row.completion_finish_ready===true,webhookIngest:row.webhook_ingest_ready===true,webhookClaim:row.webhook_claim_ready===true,webhookRenew:row.webhook_renew_ready===true,webhookFinish:row.webhook_finish_ready===true};
    return Object.freeze({ready:Object.values(checks).every(Boolean),checks:Object.freeze(checks)});
   }
  });

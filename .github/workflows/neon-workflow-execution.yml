@@ -84,7 +84,9 @@ jobs:
             0023_workflow_asset_upload_reservations_and_flac.sql \
             0024_workflow_dubbing_settlement_evidence.sql \
             0025_workflow_heygen_video_translation_tasks.sql \
-            0026_workflow_provider_operation_journal.sql; do
+            0026_workflow_provider_operation_journal.sql \
+            0027_workflow_dubbing_financial_evidence.sql \
+            0028_workflow_provider_operation_rate_card_snapshot.sql; do
             psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "database/neon/migrations/$migration"
           done
       - name: Verify real PostgreSQL workflow admission, idempotency, checkpoints, lease fencing and approval pause

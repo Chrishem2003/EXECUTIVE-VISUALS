@@ -76,7 +76,10 @@ export function createNeonWorkflowElevenLabsDubbingLifecycle({
     await checkpointDubbingOutput({...lease,assetId,subtitleAssetId,checkpoint:"outputs_ingested"});
    }
    ensureLease();
-   const evidence=await resolveActualCost({ownerId,projectId:projectScopeId,job:{id:task.jobId},run:{id:task.runId},node:{id:task.nodeId},provider:"elevenlabs",model:"dubbing_v2",operation:task.operation||"dubbing",providerReceipt:{projectId:providerProjectId,languageId:providerLanguageId,status:"completed",revision:language.revision,outputRevision:language.outputRevision,audioAssetId:assetId,subtitleAssetId},usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:language.targetLanguage}});
+   const evidence=await resolveActualCost({ownerId,projectId:projectScopeId,job:{id:task.jobId},run:{id:task.runId},node:{id:task.nodeId},
+    workerId:lease.workerId,leaseToken:lease.claimToken,task,provider:"elevenlabs",model:"dubbing_v2",operation:task.operation||"dubbing",
+    providerReceipt:{projectId:providerProjectId,languageId:providerLanguageId,status:"completed",revision:language.revision,outputRevision:language.outputRevision,audioAssetId:assetId,subtitleAssetId},
+    usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:language.targetLanguage}});
    if(!object(evidence)||evidence.currency!=="USD"||!Number.isFinite(evidence.amount)||evidence.amount<0||!Number.isFinite(task.maximumUsd)||evidence.amount>task.maximumUsd+0.000001||typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim())
     throw fail("Dubbing completion lacks authoritative actual-cost evidence within the approved ceiling.","ELEVENLABS_DUBBING_COST_EVIDENCE_INVALID");
    const settlement=await settleOperation({ownerId,projectId:projectScopeId,job:{id:task.jobId},run:{id:task.runId},node:{id:task.nodeId},idempotencyKey:"workflow:"+task.runId+":"+task.nodeId,provider:"elevenlabs",model:"dubbing_v2",operation:task.operation||"dubbing",providerTaskId:providerProjectId+":"+providerLanguageId,assetId,subtitleAssetId,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});

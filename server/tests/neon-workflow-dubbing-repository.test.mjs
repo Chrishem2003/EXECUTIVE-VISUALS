@@ -48,7 +48,7 @@ test("ingests verified provider events and maps inbox claims",async()=>{
 });
 
 test("readiness checks every required workflow dubbing and webhook RPC",async()=>{
- const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,completion_ready:true,completion_renew_ready:true,checkpoint_ready:true,completion_finish_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true,webhook_renew_ready:true,webhook_finish_ready:true}]};}}});
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,financial_evidence_ready:true,completion_ready:true,completion_renew_ready:true,checkpoint_ready:true,completion_finish_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true,webhook_renew_ready:true,webhook_finish_ready:true}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
 });
 
@@ -59,4 +59,35 @@ test("looks up an existing dubbing task by immutable workflow node before provid
  assert.deepEqual(await repository.getDubbingTaskByNode({runId:id,nodeId:"dub-1",ownerId,projectId}),task);
  assert.match(call.sql,/get_workflow_dubbing_task_by_node_v1/);
  assert.deepEqual(call.values,[id,"dub-1",ownerId,projectId]);
+});
+
+test("loads original dubbing rate-card evidence by immutable task reservation and exact tenant scope",async()=>{
+ let call;
+ const pricingEvidence={sourceFingerprint:"a".repeat(64),rateCardVersion:"dubbing-v1",rateCardSnapshot:{
+  provider:"elevenlabs",model:"dubbing_v2",currency:"USD",version:"dubbing-v1",rates:{audioMinuteMinor:220}
+ }};
+ const evidence={runId:id,jobId:id,nodeId:"dub-1",ownerId,projectId,reservationId:id,provider:"elevenlabs",
+  model:"dubbing_v2",currency:"USD",requestHash:"b".repeat(64),reservedAmount:"3.000000",
+  reservationState:"reserved",quoteState:"reserved",approvalConsumedAt:"2026-12-07T00:00:00.000Z",pricingEvidence};
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{evidence}]};}}});
+ const result=await repository.getDubbingFinancialEvidence({runId:id,nodeId:"dub-1",ownerId,projectId,reservationId:id});
+ assert.deepEqual(result,evidence);
+ assert.match(call.sql,/get_workflow_dubbing_financial_evidence_v1/);
+ assert.deepEqual(call.values,[id,"dub-1",ownerId,projectId,id]);
+});
+
+test("rejects malformed scope before looking up dubbing financial evidence",async()=>{
+ let called=false;
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){called=true;return{rows:[]};}}});
+ await assert.rejects(repository.getDubbingFinancialEvidence({runId:"bad",nodeId:"dub-1",ownerId,projectId,reservationId:id}),/canonical run/);
+ assert.equal(called,false);
+});
+
+test("rejects cross-tenant or incomplete persisted dubbing quote evidence",async()=>{
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{evidence:{
+  runId:id,nodeId:"dub-1",ownerId,projectId:"99999999-9999-4999-8999-999999999999",reservationId:id,
+  provider:"elevenlabs",model:"dubbing_v2",currency:"USD",requestHash:"b".repeat(64),reservedAmount:"3",
+  reservationState:"reserved",quoteState:"reserved",approvalConsumedAt:"2026-12-07T00:00:00.000Z",pricingEvidence:{}
+ }}]};}}});
+ await assert.rejects(repository.getDubbingFinancialEvidence({runId:id,nodeId:"dub-1",ownerId,projectId,reservationId:id}),/cross-tenant/);
 });

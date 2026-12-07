@@ -338,7 +338,13 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
   if(sql.includes("complete_workflow_provider_operation_v1"))return{rows:[{completed:true}]};
   if(sql.includes("get_workflow_provider_operation_v1"))return{rows:[{operation:{
    id:operationId,runId,jobId,ownerId,projectId,nodeId:"speech-1",provider:"elevenlabs",
-   model:"eleven_multilingual_v2",operation:"speech",providerRequestId:"elevenlabs-request-1",state:"submitted"
+   model:"eleven_multilingual_v2",operation:"speech",providerRequestId:"elevenlabs-request-1",state:"submitted",
+   rateCardSnapshot:{provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"speech-v1",
+    billingUnit:"character_block",sourceType:"admin_verified",verificationStatus:"admin_attested",
+    sourceReference:"test-only reviewed rate card",sourceUrl:"https://elevenlabs.io/pricing/api",
+    sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:requestHash,
+    effectiveFrom:"2026-01-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-07T00:00:00.000Z",
+    sourceFreshnessMaxDays:365,rates:{characterBlockMinor:8}}
   }}]};
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
@@ -349,14 +355,24 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",
   ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"};
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"audio-journal-test",workerAuthorizeJob:async()=>true,
-  workflowAudioAdapterOptions:{
-   gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
+  workflowAudioAdapterOptions:async runtimeContext=>{
+   assert.equal(typeof runtimeContext.workflowProviderOperations.beginOperation,"function");
+   assert.equal(typeof runtimeContext.workflowAssets.register,"function");
+   assert.equal(typeof runtimeContext.workflowExecutions.getFinancialSettlementContext,"function");
+   assert.equal(typeof runtimeContext.workflowDubbingRepository.getDubbingFinancialEvidence,"function");
+   return {gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
     generateSoundEffect:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",requestId:"elevenlabs-request-2"}),
     createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"}),
     getDubbingProject:async()=>({status:"completed"}),getDubbingLanguage:async()=>({status:"completed",outputs:{}}),
     downloadDubbingOutput:async()=>({buffer:Buffer.from("ID3audio"),text:"",mediaType:"audio/mpeg",extension:"mp3"})},
    authorizeJob:async()=>true,
-   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash}),
+   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash,rateCardSnapshot:{
+    provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"speech-v1",billingUnit:"character_block",
+    sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"test-only reviewed rate card",
+    sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",
+    sourceFingerprint:requestHash,effectiveFrom:"2026-01-01T00:00:00.000Z",effectiveTo:null,
+    verifiedAt:"2026-12-07T00:00:00.000Z",sourceFreshnessMaxDays:365,rates:{characterBlockMinor:8}
+   }}),
    beginOperation:async()=>({state:"new"}),
    markSubmitting:async()=>({recorded:true}),
    recordSubmission:async()=>({recorded:true}),
@@ -364,6 +380,7 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
    resolveActualCost:async()=>({amount:0.12,currency:"USD",evidenceId:"elevenlabs-request-1",evidenceReference:"elevenlabs:tts:request-1"}),
    settleOperation:async()=>({settled:true}),
    resolveSourceAsset:async()=>({buffer:Buffer.from("source"),filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4})
+   };
   },
   createWorkflowNodeExecutor:async context=>{audioAdapter=context.audioAdapter;assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");return async()=>({ok:true});}
  });
