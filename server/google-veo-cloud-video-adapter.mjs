@@ -1,7 +1,7 @@
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const ID=/^[a-z0-9][a-z0-9._-]{0,100}$/i;
 const MODELS=new Set(["veo-3.1-generate-001","veo-3.1-fast-generate-001"]);
-const escapeRegex=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,"\\const MODELS=new Set(["veo-3.1-generate-001","veo-3.1-fast-generate-001"]);");
+const escapeRegex=value=>String(value).replaceAll(".","\\.");
 function isOperationResourceName(value,projectId,location){
  if(typeof value!=="string")return false;
  const pattern=new RegExp("^projects/"+escapeRegex(projectId)+"/locations/"+escapeRegex(location)+"/operations/[A-Za-z0-9._~-]{1,200}$");
