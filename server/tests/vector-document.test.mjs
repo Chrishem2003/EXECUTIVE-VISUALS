@@ -65,6 +65,7 @@ test("imports a safe editable SVG subset with geometry, style, text and backgrou
 test("rejects active SVG content, unsupported elements and oversized input",()=>{
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><script>alert(1)</script></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><path d="M0 0"/></svg>'),{code:"VECTOR_SVG_IMPORT"});
+ assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><rect x="0" y="0" width="10" height="10" transform="rotate(2)"/></svg>'),{code:"VECTOR_SVG_IMPORT"});
  assert.throws(()=>parseVectorSvg('<!DOCTYPE svg><svg width="100" height="100"></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg("x".repeat(1024*1024+1)),{code:"VECTOR_SVG_IMPORT"});
 });
