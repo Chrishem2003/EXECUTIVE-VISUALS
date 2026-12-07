@@ -24,7 +24,7 @@ test("HeyGen translation completion claims use skip-locked leases and fenced out
  assert.match(sql,/renew_workflow_video_translation_completion_v1/);
  assert.match(sql,/completion_claim_worker=p_worker AND completion_claim_token=p_claim_token/);
  assert.match(sql,/checkpoint_workflow_video_translation_output_v1/);
- assert.match(sql,/finish_workflow_video_translation_completion_v1/);
+ assert.match(sql,/finish_workflow_video_translation_completion_v1/);\n assert.match(sql,/finish_workflow_video_translation_node_settlement_v1/);\n assert.match(sql,/pg_advisory_xact_lock/);
  assert.match(sql,/p_actual_amount<=maximum_usd/);
 });
 
