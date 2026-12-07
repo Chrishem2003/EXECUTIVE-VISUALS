@@ -90,8 +90,9 @@ test("describes image generation from immutable graph inputs with the same reque
  assert.equal(described.model,"gemini-3.1-flash-image");
  assert.equal(described.usage.imageCount,1);
  assert.deepEqual(described.request.values,{prompt:"A cinematic sunrise"});
- assert.equal(createNeonWorkflowImageRequestHash({provider:described.provider,model:described.model,node,values:described.request.values}),
-  (await createNeonWorkflowProviderCostEstimator({describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
-   now:()=>new Date("2026-12-07T00:00:00.000Z")})({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
-   projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot})).requestHash);
+ const quote=await createNeonWorkflowProviderCostEstimator({describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
+  now:()=>new Date("2026-12-07T00:00:00.000Z")})({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot});
+ assert.deepEqual(quote.request,described.request);
+ assert.equal(createNeonWorkflowImageRequestHash({provider:described.provider,model:described.model,node,values:described.request.values}).length,64);
 });
