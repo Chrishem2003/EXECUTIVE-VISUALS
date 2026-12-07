@@ -10,11 +10,11 @@ const task={id:taskId,provider:"heygen",providerTranslationId:"translation_12345
  sourceAssetId:"99999999-9999-4999-8999-999999999999",reservationId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
  targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2,state:"processing"};
 const lease={taskId,providerTranslationId:task.providerTranslationId,ownerId,projectScopeId:projectId,claimToken,attemptCount:1};
-function lifecycle({providerTask={status:"completed",videoUrl:"https://cdn.heygen.com/result.mp4",captionUrl:"https://cdn.heygen.com/result.srt"},actualAmount=1,taskOverride={}}={}){
+function lifecycle({providerTask={status:"completed",videoUrl:"https://cdn.heygen.com/result.mp4",captionUrl:"https://cdn.heygen.com/result.srt"},actualAmount=1,taskOverride={},tasksOverride=null,settlementResult={settled:true,evidenceId:"node-settlement-1",evidenceReference:"ledger:node:1"}}={}){
  const events=[],finishes=[],checkpoints=[],nodeSettlements=[];
  const repository={
   getTask:async()=>({...task,...taskOverride}),
-  getTasksByNode:async()=>[{...task,state:"output_ingested",outputAssetId:assetId,subtitleAssetId,actualAmount,evidenceId:"evidence-1",
+  getTasksByNode:async()=>tasksOverride||[{...task,state:"output_ingested",outputAssetId:assetId,subtitleAssetId,actualAmount,evidenceId:"evidence-1",
    evidenceReference:"heygen:receipt:1",currency:"USD"}],
   checkpointOutput:async input=>{checkpoints.push(input);return true;},
   finishCompletion:async input=>{finishes.push(input);return true;},
@@ -26,7 +26,7 @@ function lifecycle({providerTask={status:"completed",videoUrl:"https://cdn.heyge
   ingestVideoOutput:async input=>{events.push(["video",input]);return{assetId};},
   publishTranslationSubtitle:async input=>{events.push(["subtitle",input]);return{assetId:subtitleAssetId};},
   resolveActualCost:async input=>{events.push(["cost",input]);return{amount:actualAmount,currency:"USD",evidenceId:"evidence-1",evidenceReference:"heygen:receipt:1"};},
-  settleOperation:async input=>{events.push(["settle",input]);return{settled:true,evidenceId:"node-settlement-1",evidenceReference:"ledger:node:1"};}
+  settleOperation:async input=>{events.push(["settle",input]);return settlementResult;}
  });
  return{instance,events,finishes,checkpoints,nodeSettlements};
 }
@@ -102,4 +102,28 @@ test("completed HeyGen translation replay returns its settled private asset with
  assert.equal(result.replayed,true);
  assert.equal(result.assetId,assetId);
  assert.equal(providerCalls,0);
+});
+
+test("multilingual node waits for every language output before charging the shared reservation",async()=>{
+ const tasks=[{...task,targetLanguageCount:2,state:"output_ingested",outputAssetId:assetId,actualAmount:1,
+  evidenceId:"evidence-1",evidenceReference:"receipt:1",currency:"USD"},
+  {...task,providerTranslationId:"translation_654321",targetLanguage:"French (France)",targetLanguageCount:2,state:"processing",
+   outputAssetId:null,actualAmount:null,evidenceId:null,evidenceReference:null}];
+ const {instance,events,finishes}=lifecycle({taskOverride:{targetLanguageCount:2},tasksOverride:tasks});
+ const result=await instance.completeClaimedTranslation({lease,workerId:"translation-worker-1"});
+ assert.equal(result.status,"output_ingested");
+ assert.equal(events.some(item=>item[0]==="settle"),false);
+ assert.equal(finishes.at(-1).state,"output_ingested");
+});
+
+test("multilingual node refuses aggregate actual costs above its single approved reservation",async()=>{
+ const tasks=[{...task,targetLanguageCount:2,state:"output_ingested",outputAssetId:assetId,actualAmount:1.2,
+  evidenceId:"evidence-1",evidenceReference:"receipt:1",currency:"USD"},
+  {...task,providerTranslationId:"translation_654321",targetLanguage:"French (France)",targetLanguageCount:2,state:"output_ingested",
+   outputAssetId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",actualAmount:1.2,evidenceId:"evidence-2",
+   evidenceReference:"receipt:2",currency:"USD"}];
+ const {instance,events}=lifecycle({actualAmount:1.2,taskOverride:{targetLanguageCount:2},tasksOverride:tasks});
+ await assert.rejects(()=>instance.completeClaimedTranslation({lease,workerId:"translation-worker-1"}),
+  error=>error.code==="HEYGEN_TRANSLATION_NODE_COST_EXCEEDS_RESERVATION");
+ assert.equal(events.some(item=>item[0]==="settle"),false);
 });
