@@ -230,17 +230,18 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
         const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
-          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,job,run,node});
+          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!verifiedAudioReceipt(result)){
           throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
         output=outputFor(node,result.assetId);
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
+        if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
       }else if(node.kind==="audio.sound_effect.generate"){
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
         const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
         const result=await audioAdapter.generateSoundEffect({ownerId,projectId,prompt,durationSeconds,
-          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey,job,run,node});
+          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!verifiedAudioReceipt(result)){
           throw blocked("Sound-effect output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
@@ -250,7 +251,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
-          sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey,job,run,node});
+          sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
           !["queued","completed"].includes(result.status)||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
@@ -258,6 +259,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         if(result.status==="completed"){
           output=outputFor(node,result.assetId);
           Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true});
+          if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
         }else{
           output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
           Object.assign(output,{status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,submissionState:"submitted"},result.replayed===true?{replayed:true}:{});
