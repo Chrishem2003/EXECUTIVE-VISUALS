@@ -89,9 +89,9 @@ test("supports integer token and image rates without floating-point underchargin
 });
 
 test("rejects non-HTTPS source URLs even for admin-attested provider rate cards",async()=>{
- const invalid={...card,sourceType:"admin_verified",verificationStatus:"admin_attested",sourceUrl:"http://pricing.example.test/rates"};
- const quote=createNeonWorkflowProviderCostEstimator({describeNode:async()=>descriptor,resolveRateCard:async()=>invalid,now:()=>new Date("2026-12-07T00:00:00.000Z")});
- await assert.rejects(()=>quote({}),error=>error.code==="WORKFLOW_RATE_CARD_EVIDENCE_INVALID");
+ const invalid={...runwayCard,sourceType:"admin_verified",verificationStatus:"admin_attested",sourceUrl:"http://pricing.example.test/rates"};
+ const f=fixture({card:invalid,clock:()=>new Date("2026-12-07T00:00:00.000Z")});
+ await assert.rejects(()=>f.estimator({nodeId:"video"}),error=>error.code==="WORKFLOW_RATE_CARD_EVIDENCE_INVALID");
 });
 
 test("fails closed when rate card is missing, stale, not effective or scope-mismatched",async()=>{
