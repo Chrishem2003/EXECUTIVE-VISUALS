@@ -26,6 +26,10 @@ test("sound-effect configuration requires explicit duration and bounded prompt i
  assert.match(source,/function renderElevenLabsSoundEffectConfig/);
  assert.match(source,/name="sfxDuration"/);
  assert.match(source,/name="sfxLoop"/);
+ assert.match(source,/name="sfxOutputFormat"/);
+ assert.match(source,/config\.outputFormat=outputFormat/);
+ assert.match(source,/mp3_22050_32/);
+ assert.match(source,/mp3_44100_128/);
  assert.match(source,/config\.loop=loop/);
  assert.match(source,/durationSeconds<0\.5\|\|durationSeconds>30/);
  assert.match(source,/promptInfluence<0\|\|promptInfluence>1/);
@@ -34,7 +38,7 @@ test("sound-effect configuration requires explicit duration and bounded prompt i
 test("new sound-effect nodes default to SFX v3 while retaining legacy approval labels",()=>{
  assert.match(source,/definition==="audioSfx"\?\{modelId:"eleven_text_to_sound_v3"/);
  assert.match(source,/config\.modelId="eleven_text_to_sound_v3"/);
- assert.match(source,/definition==="audioSfx"\?\{modelId:"eleven_text_to_sound_v3",durationSeconds:5,promptInfluence:0\.3,loop:false\}/);
+ assert.match(source,/definition==="audioSfx"\?\{modelId:"eleven_text_to_sound_v3",durationSeconds:5,promptInfluence:0\.3,loop:false,outputFormat:"mp3_44100_128"\}/);
  assert.match(source,/Model: ElevenLabs Sound Effects v3/);
  assert.match(source,/eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3/);
 });

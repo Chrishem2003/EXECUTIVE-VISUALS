@@ -53,7 +53,7 @@ function addNode(definition:keyof typeof palette){
  const spec=palette[definition],capability=state.nodeCapabilities?.[spec.kind];
  if(state.capabilityStatus==="ready"&&capability?.ready!==true){state.message=capability?.reasonCode||"This node is not currently executable by the durable Neon worker.";paint();return;}
  const id=crypto.randomUUID();
- const defaultConfig=definition==="video"?{provider:"runway",model:"model-router",durationSeconds:5,aspectRatio:"16:9"}:definition==="videoTranslate"?{provider:"heygen",model:"video-translation",mode:"speed",targetLanguages:[]}:definition==="audioSpeech"?{modelId:"eleven_multilingual_v2",outputFormat:"mp3_44100_128"}:definition==="audioSfx"?{modelId:"eleven_text_to_sound_v3",durationSeconds:5,promptInfluence:0.3,loop:false}:definition==="audioDubbing"?{modelId:"dubbing_v2"}:definition==="audioClean"?{noiseFloor:-25,targetLufs:-16}:definition==="audioMaster"?{targetLufs:-16,targetLra:11,truePeakDbtp:-1.5}:definition==="replaceAudio"?{sourceRightsConfirmed:false}:{};
+ const defaultConfig=definition==="video"?{provider:"runway",model:"model-router",durationSeconds:5,aspectRatio:"16:9"}:definition==="videoTranslate"?{provider:"heygen",model:"video-translation",mode:"speed",targetLanguages:[]}:definition==="audioSpeech"?{modelId:"eleven_multilingual_v2",outputFormat:"mp3_44100_128"}:definition==="audioSfx"?{modelId:"eleven_text_to_sound_v3",durationSeconds:5,promptInfluence:0.3,loop:false,outputFormat:"mp3_44100_128"}:definition==="audioDubbing"?{modelId:"dubbing_v2"}:definition==="audioClean"?{noiseFloor:-25,targetLufs:-16}:definition==="audioMaster"?{targetLufs:-16,targetLra:11,truePeakDbtp:-1.5}:definition==="replaceAudio"?{sourceRightsConfirmed:false}:{};
  const node:WorkflowNode={id,kind:spec.kind,label:spec.label,inputs:spec.inputs.map(x=>({...x})),outputs:spec.outputs.map(x=>({...x})),config:defaultConfig,position:nodePosition(state.graph.nodes.length)};
  state.graph={...state.graph,revision:state.graph.revision+1,nodes:[...state.graph.nodes,node]};
  state.selectedNode=id;state.plan="";state.costEstimate=null;void persist().then(paint).catch(error=>{state.message=error.message;paint();});
@@ -176,6 +176,7 @@ function renderElevenLabsSoundEffectConfig(selected:WorkflowNode){
  return '<section class="wf-elevenlabs-config"><p>Generate a sound effect from a text prompt. An explicit duration is required for an accurate preflight quote; no provider request occurs when saving.</p>'+
  '<label>Sound-effect prompt<textarea name="sfxPrompt" rows="3" maxlength="2000" required>'+esc(config.prompt||"")+'</textarea></label>'+
  '<div class="wf-video-provider-grid"><label>Duration · seconds<input name="sfxDuration" type="number" min="0.5" max="30" step="0.1" value="'+esc(config.durationSeconds??5)+'" required></label><label>Prompt influence<input name="sfxInfluence" type="number" min="0" max="1" step="0.05" value="'+esc(config.promptInfluence??0.3)+'"></label></div>'+
+ '<label>Output quality<select name="sfxOutputFormat"><option value="mp3_22050_32" '+(String(config.outputFormat||"mp3_44100_128")==="mp3_22050_32"?"selected":"")+' >Compact MP3 · 22.05 kHz / 32 kbps</option><option value="mp3_44100_128" '+(String(config.outputFormat||"mp3_44100_128")==="mp3_44100_128"?"selected":"")+' >High quality MP3 · 44.1 kHz / 128 kbps</option></select></label>'+
  '<label class="check-label"><input type="checkbox" name="sfxLoop" '+(config.loop===true?"checked":"")+'> Seamless loop</label><p>Model: ElevenLabs Sound Effects v3. Pricing uses the exact source-verified rate card for the selected model and requested audio duration. Existing saved v2 nodes require their own legacy rate card.</p></section>';
 }
 function renderElevenLabsDubbingConfig(selected:WorkflowNode){
@@ -603,11 +604,11 @@ document.addEventListener("submit",event=>{
   settings.use_speaker_boost=data.get("speechSpeakerBoost")==="on";
   config.text=text;config.voiceId=voiceId;config.modelId=modelId;config.outputFormat=outputFormat;config.settings=settings;
  }else if(node.kind==="audio.sound_effect.generate"){
-  const prompt=String(data.get("sfxPrompt")||"").trim(),durationSeconds=Number(data.get("sfxDuration")),promptInfluence=Number(data.get("sfxInfluence")??0.3),loop=data.get("sfxLoop")==="on";
+  const prompt=String(data.get("sfxPrompt")||"").trim(),durationSeconds=Number(data.get("sfxDuration")),promptInfluence=Number(data.get("sfxInfluence")??0.3),loop=data.get("sfxLoop")==="on",outputFormat=String(data.get("sfxOutputFormat")||"mp3_44100_128");
   if(!prompt||prompt.length>2000)throw new Error("Sound-effect prompt must contain 1–2,000 characters.");
   if(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30)throw new Error("Sound-effect duration must be between 0.5 and 30 seconds.");
   if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw new Error("Prompt influence must be between 0 and 1.");
-  config.prompt=prompt;config.durationSeconds=durationSeconds;config.promptInfluence=promptInfluence;config.loop=loop;config.modelId="eleven_text_to_sound_v3";
+  config.prompt=prompt;config.durationSeconds=durationSeconds;config.promptInfluence=promptInfluence;config.loop=loop;config.outputFormat=outputFormat;config.modelId="eleven_text_to_sound_v3";
  }else if(node.kind==="audio.dubbing.create"){
   const sourceAssetId=String(data.get("dubbingSourceAssetId")||"").trim();
   const source=state.assets.find(asset=>asset.id===sourceAssetId&&/^(audio|video)\//i.test(asset.mediaType));
