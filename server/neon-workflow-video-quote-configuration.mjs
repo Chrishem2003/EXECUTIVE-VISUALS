@@ -175,7 +175,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
       !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)
     throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 0.5–10,800 second source duration.");
    return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
-    usage:Object.freeze({audioMinutes:Number((sourceDurationSeconds/60).toFixed(6))})});
+    usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
   }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
