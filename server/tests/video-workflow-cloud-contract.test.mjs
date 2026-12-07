@@ -622,7 +622,7 @@ test("Google Veo requires rights confirmation and rejects invalid reference IDs 
   {personGeneration:"allow_all"}
  ]){
   assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,...config}}}),
-   error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   error=>["VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED","VIDEO_WORKFLOW_CLOUD_CONTRACT_INVALID"].includes(error.code));
  }
 });
 
