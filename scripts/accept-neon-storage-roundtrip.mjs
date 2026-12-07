@@ -86,10 +86,21 @@ try {
   assert(upload.ok, "Signed create-only private upload failed with HTTP " + upload.status + ".");
   allowOrigin(upload, origin, "Private bucket PUT response");
 
+  const duplicateUpload = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { ...uploadHeaders, Origin: origin },
+    body: bytes,
+    signal: AbortSignal.timeout(30000)
+  });
+  assert(duplicateUpload.status === 409 || duplicateUpload.status === 412,
+    "Private bucket did not enforce create-only upload semantics; repeated PUT returned HTTP " + duplicateUpload.status + ".");
+  allowOrigin(duplicateUpload, origin, "Private bucket conditional PUT response");
+
   const receipt = await storage.verifyObject(path, {
     expectedSize: bytes.length,
     expectedSha256: sha256,
-    contentType
+    contentType,
+    expectedMetadata: { ownerId, projectId, assetId, expectedSize: bytes.length }
   });
   assert(receipt?.size === bytes.length && receipt?.sha256 === sha256 && receipt?.contentType === contentType,
     "Authenticated private object verification did not match the uploaded bytes.");
