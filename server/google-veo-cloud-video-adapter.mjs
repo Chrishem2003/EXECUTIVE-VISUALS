@@ -80,6 +80,6 @@ export function createGoogleVeoCloudVideoAdapter({
     usage:durationSeconds?{durationSeconds,outputCount:urls.length,clipDurationSeconds}:null};
   },
   async ingestOutputs(args){return ingestOutputs({...args,provider:"google-veo",model});},
-  async resolveActualCost(args){return resolveActualCost({...args,provider:"google-veo",model,mode:"actual",rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
+  async resolveActualCost(args){return resolveActualCost({...args,provider:"google-veo",model,mode:"actual",maxProviderCostUsd:Number(args.preflightQuote?.maximumProviderCostUsd??args.job?.estimated_cost?.amount),rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
  });
 }
