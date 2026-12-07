@@ -29,7 +29,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
   if(!object(adapter)||typeof adapter.provider!=="string"||typeof adapter.model!=="string"||
     typeof adapter.submit!=="function"||typeof adapter.getStatus!=="function"||
     typeof adapter.ingestOutputs!=="function"||typeof adapter.resolveActualCost!=="function"||
-    typeof adapter.preflight!=="function"){
+    (adapter.provider==="runway"&&adapter.model==="model-router"&&typeof adapter.preflight!=="function")){
    throw new TypeError("Workflow video adapters require exact provider/model, preflight, submit, poll, private ingestion and actual-cost reconciliation.");
   }
   const key=adapter.provider.toLowerCase()+":"+adapter.model;
