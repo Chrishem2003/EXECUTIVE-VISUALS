@@ -39,6 +39,7 @@ export async function createNeonStagingRuntime({
   workerAuthorizeJob = null,
   workflowVideoAdapters = null,
   workflowVideoAuthorizeJob = null,
+  workflowVideoCapabilityReady = false,
   workerId = null,
   workerProcessOptions = {},
   workflowNodeExecutor = null,
@@ -158,7 +159,7 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowVideoNodeAdapter({ adapters: videoNodeAdapters, authorizeJob: videoNodeAuthorize, workerId: videoNodeWorkerId })
       : null;
     const workflowVideoAdapter = workflowVideoAdapterCandidate?.supported === true ? workflowVideoAdapterCandidate : null;
-    const defaultWorkflowProviderEvidenceResolver = workflowVideoAdapter ? async ({
+    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady) ? async ({
       run, reservation, outputs = {}, checkpoints = []
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
@@ -205,6 +206,7 @@ export async function createNeonStagingRuntime({
         })
       : null;
     const workerRequested = workerAdapters !== null;
+    if (workflowVideoCapabilityReady !== true && workflowVideoCapabilityReady !== false) throw new Error("Workflow video capability readiness must be boolean.");
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
     }
@@ -275,9 +277,9 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
-      const workflowVideoExecutionReady = Boolean(workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
+      const workflowVideoExecutionReady = Boolean((workflowVideoAdapter || workflowVideoCapabilityReady) && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
       const workflowVideoExecutionBlocker = workflowVideoExecutionReady ? null : workflowVideoQuoteConfigurationError ||
-        (!workflowVideoAdapter ? "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED" :
+        (!(workflowVideoAdapter || workflowVideoCapabilityReady) ? "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED" :
          !resolvedWorkflowQuoteService ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" :
          !resolvedWorkflowSettlementResolver ? "WORKFLOW_VIDEO_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
