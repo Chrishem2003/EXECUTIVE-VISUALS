@@ -184,7 +184,7 @@ function renderElevenLabsDubbingConfig(selected:WorkflowNode){
  return '<section class="wf-elevenlabs-config"><p>Dub a private audio or video asset into one target language. The measured duration is rechecked against private media metadata before submission.</p>'+
  '<label>Private source media · current project<select name="dubbingSourceAssetId" required><option value="">Choose audio or video…</option>'+mediaAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.sourceAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
  '<div class="wf-video-provider-grid"><label>Target language code<input name="dubbingTargetLanguage" value="'+esc(config.targetLanguage||"")+'" maxlength="20" placeholder="es or fr-FR" required></label><label>Source language · optional<input name="dubbingSourceLanguage" value="'+esc(config.sourceLanguage||"")+'" maxlength="20" placeholder="en or en-US"></label></div>'+
- '<label>Measured source duration · seconds<input name="dubbingSourceDuration" type="number" min="2" max="18000" step="0.1" value="'+esc(config.sourceDurationSeconds??"")+'" required></label>'+
+ '<label>Measured source duration · seconds<input name="dubbingSourceDuration" type="number" min="0.5" max="10800" step="0.1" value="'+esc(config.sourceDurationSeconds??"")+'" required></label>'+
  '<p>One immutable quote is required per source/target language pair. Human approval and an approved spend ceiling are mandatory.</p></section>';
 }
 function renderVideoCostEstimate(){
@@ -616,7 +616,7 @@ document.addEventListener("submit",event=>{
   const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
   if(!languagePattern.test(targetLanguage)||sourceLanguage&&!languagePattern.test(sourceLanguage))throw new Error("Enter valid BCP-47 language codes such as es or en-US.");
   const sourceDurationSeconds=Number(data.get("dubbingSourceDuration"));
-  if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000)throw new Error("Source duration must be between 2 seconds and 5 hours; the server verifies the actual media duration.");
+  if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)throw new Error("Source duration must be between 0.5 seconds and 3 hours; the server verifies the actual media duration.");
   config.sourceAssetId=sourceAssetId;config.targetLanguage=targetLanguage;config.sourceLanguage=sourceLanguage||null;
   config.sourceDurationSeconds=sourceDurationSeconds;config.modelId="dubbing_v2";
  }
