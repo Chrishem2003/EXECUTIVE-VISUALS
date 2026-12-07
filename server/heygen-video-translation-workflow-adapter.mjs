@@ -44,11 +44,14 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    idempotencyKey!=="workflow:"+run.id+":"+node.id)
    throw fail("HeyGen translation requires matching canonical tenant and immutable workflow identity.","HEYGEN_TRANSLATION_SCOPE_INVALID");
   if(signal?.aborted)throw fail("HeyGen translation was cancelled before submission.","HEYGEN_TRANSLATION_CANCELLED");
-  const languages=Array.isArray(targetLanguages)?targetLanguages.slice():[];
+  const languages=Array.isArray(targetLanguages)?targetLanguages.map(value=>typeof value==="string"?value.trim():value):[];
   const config=object(node.config)?node.config:{};
+  const normalizedInputLanguage=typeof inputLanguage==="string"?inputLanguage.trim()||null:null;
+  const normalizedBrandGlossaryId=typeof config.brandGlossaryId==="string"?config.brandGlossaryId.trim()||null:null;
+  const normalizedTitle=typeof config.title==="string"?config.title.trim()||null:null;
   const request={sourceAssetId:bounded(sourceAssetId,"Private source asset ID",160),targetLanguages:languages,
-   inputLanguage:inputLanguage||null,mode,translateAudioOnly:config.translateAudioOnly===true,
-   speakerCount:config.speakerCount??null,brandGlossaryId:config.brandGlossaryId??null,title:config.title??null,
+   inputLanguage:normalizedInputLanguage,mode,translateAudioOnly:config.translateAudioOnly===true,
+   speakerCount:config.speakerCount??null,brandGlossaryId:normalizedBrandGlossaryId,title:normalizedTitle,
    enableDynamicDuration:config.enableDynamicDuration!==false,removeBackgroundMusic:config.removeBackgroundMusic===true,
    enhanceSpeech:config.enhanceSpeech===true,keepSameFormat:config.keepSameFormat===true,
    startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds:Number(sourceDurationSeconds??config.sourceDurationSeconds)};
@@ -118,9 +121,9 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   if(typeof onSubmitting==="function")await onSubmitting({provider:"heygen",model:"video-translation",operation:"video.translate",requestHash:approved.requestHash});
   let submitted;
   try{
-   submitted=await gateway.createTranslation({videoUrl:source.url,targetLanguages:languages,inputLanguage,mode,
-    translateAudioOnly:node.config?.translateAudioOnly===true,speakerCount:node.config?.speakerCount,
-    title:node.config?.title,brandGlossaryId:node.config?.brandGlossaryId,
+   submitted=await gateway.createTranslation({videoUrl:source.url,targetLanguages:languages,inputLanguage:request.inputLanguage||undefined,mode,
+    translateAudioOnly:request.translateAudioOnly,speakerCount:request.speakerCount||undefined,
+    title:request.title||undefined,brandGlossaryId:request.brandGlossaryId||undefined,
     enableDynamicDuration:request.enableDynamicDuration,removeBackgroundMusic:request.removeBackgroundMusic,enhanceSpeech:request.enhanceSpeech,
     keepSameFormat:request.keepSameFormat,startTime:request.startTime??undefined,endTime:request.endTime??undefined,idempotencyKey});
   }catch(error){
