@@ -396,7 +396,7 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
     return getNeonWorkflowNodeCapabilities({
      assetRegistryReady:workflow.assetRegistryReady===true,
      privateStorageReady:workflow.privateStorageReady===true,
-     workspaceContextReady:!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
+     workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
      audioExecutionReady:workflow.audioExecutionReady===true
     });
    }
