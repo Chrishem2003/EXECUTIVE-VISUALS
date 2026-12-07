@@ -137,10 +137,15 @@ export function createRunwayModelRouterVideoAdapter({
   fetchImpl = globalThis.fetch,
   prepareInput,
   ingestOutputs,
+  expectedPriceCeilingCredits = process.env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION,
   timeoutMs = 30000
 } = {}) {
   const slug = routerSlug(configId);
   const key = String(apiKey || "").trim();
+  const expectedPriceCeiling = expectedPriceCeilingCredits===undefined||expectedPriceCeilingCredits===""?null:Number(expectedPriceCeilingCredits);
+  if(expectedPriceCeiling!==null&&(!Number.isSafeInteger(expectedPriceCeiling)||expectedPriceCeiling<=0)){
+    throw fail("Runway expected video credit ceiling must be a positive integer.","RUNWAY_ROUTER_PRICE_CEILING_CONFIG_INVALID");
+  }
   if (typeof fetchImpl !== "function") throw new Error("Runway Model Router requires fetch.");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway Model Router timeout is invalid.");
   if (typeof ingestOutputs !== "function") {
@@ -242,6 +247,7 @@ export function createRunwayModelRouterVideoAdapter({
           typeof routing.provider !== "string" || !routing.provider.trim() ||
           !Number.isSafeInteger(credits) || credits <= 0 || !Number.isSafeInteger(priceCeilingCredits) ||
           priceCeilingCredits<=0 || !Number.isFinite(priceCeilingUsd) || credits>priceCeilingCredits ||
+          (expectedPriceCeiling!==null&&priceCeilingCredits!==expectedPriceCeiling) ||
           (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)) {
         throw fail("Runway dry-run omitted a valid model, route or estimated credit ceiling.", "RUNWAY_ROUTER_DRY_RUN_INVALID");
       }
@@ -274,6 +280,7 @@ export function createRunwayModelRouterVideoAdapter({
       if (routing.configId !== slug || typeof routing.model !== "string" || !routing.model.trim() ||
           typeof routing.provider !== "string" || !routing.provider.trim() ||
           !Number.isSafeInteger(priceCeilingCredits)||priceCeilingCredits<=0||!Number.isFinite(priceCeilingUsd)||
+          (expectedPriceCeiling!==null&&priceCeilingCredits!==expectedPriceCeiling)||
           (routing.estimatedCost?.credits!==undefined&&(!Number.isSafeInteger(routing.estimatedCost.credits)||
             routing.estimatedCost.credits<=0||routing.estimatedCost.credits>priceCeilingCredits))||
           (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)||
