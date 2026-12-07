@@ -53,10 +53,12 @@ export async function startNeonStagingWorkerProcess({
   const workflowAudioAdapterOptions=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
     env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())
     ?createNeonWorkflowElevenLabsRuntimeOptionsFactory({env,fetchImpl}):null;
+  const elevenLabsWebhookIds=String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").map(value=>value.trim()).filter(Boolean);
   const workflowDubbingWebhookWorkerRequested=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
     env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())&&
     String(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"").length>=16&&
-    String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").some(value=>value.trim().length>0);
+    elevenLabsWebhookIds.length>=1&&elevenLabsWebhookIds.length<=3&&
+    elevenLabsWebhookIds.every(value=>/^[A-Za-z0-9_-]{1,120}$/.test(value));
   if(!videoWorkerRequested&&!workflowWorkerRequested){
     throw new Error("Neon staging worker has no enabled video or durable workflow worker.");
   }
