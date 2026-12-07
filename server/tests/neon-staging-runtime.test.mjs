@@ -344,5 +344,5 @@ test("injected image providers require explicit remote image opt-in",async()=>{
 test("dubbing webhook worker requires explicit opt-in and a complete lease-fenced adapter",async()=>{
  const pool={async query(){throw new Error("composition must not query PostgreSQL");},async end(){}};
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){}};
- await assert.rejects(()=>createNeonStagingRuntime({env,pool,workflowAudioAdapter:audioAdapter,workflowDubbingWebhookWorkerEnabled:true,workerId:"dubbing-worker"}),/complete governed audio adapter and worker identity/);
+ await assert.rejects(()=>createNeonStagingRuntime({env:{...env,ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true"},pool,workflowAudioAdapter:audioAdapter,workflowDubbingWebhookWorkerEnabled:true,workerId:"dubbing-worker"}),/complete governed audio adapter and worker identity/);
 });
