@@ -100,7 +100,7 @@ export function createNeonWorkflowAssetUploadService({
    if(!asset)fail("WORKFLOW_ASSET_NOT_FOUND","Asset not found.");
    const url=await storage.createSignedUrl(asset.objectPath,downloadUrlTtlSeconds);
    if(typeof url!=="string"||!url.startsWith("https://"))fail("WORKFLOW_ASSET_DOWNLOAD_URL_INVALID","Private storage did not return a valid HTTPS download URL.");
-   return Object.freeze({assetId,downloadUrl:url,expiresInSeconds:downloadUrlTtlSeconds,mediaType:asset.mediaType,byteSize:Number(asset.byteSize)});
+   return Object.freeze({assetId,downloadUrl:url,expiresInSeconds:downloadUrlTtlSeconds,mediaType:asset.mediaType,byteSize:Number(asset.byteSize),sha256:asset.sha256});
   },
   async abortUpload({actorId,projectId,assetId}={}){
    await authorize(authorizeProjectWrite,actorId,projectId);
