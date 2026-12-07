@@ -334,3 +334,9 @@ test("rejects incomplete ElevenLabs workflow adapters before worker composition"
   env,pool,workflowAudioAdapter:{provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){}}
  }),/complete governed ElevenLabs adapter/);
 });
+
+test("injected image providers require explicit remote image opt-in",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ await assert.rejects(createNeonStagingRuntime({env,pool,workflowImageAdapters:[{provider:"fal",model:"fal-ai/nano-banana-2"}]}),
+  /IMAGE_GATEWAY_ENABLED and IMAGE_GATEWAY_ALLOW_REMOTE/);
+});
