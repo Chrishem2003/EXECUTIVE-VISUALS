@@ -20,6 +20,8 @@ import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-a
 import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
 import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-provider-adapters.mjs";
 import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
+import { createNeonWorkflowHeyGenTranslationRepository } from "./neon-workflow-heygen-translation-repository.mjs";
+import { createNeonWorkflowHeyGenTranslationWorker } from "./neon-workflow-heygen-translation-worker.mjs";
 import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
@@ -56,6 +58,10 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowAudioAdapter = null,
   workflowTranslationAdapter = null,
+  workflowTranslationRepository: suppliedWorkflowTranslationRepository = null,
+  workflowTranslationWorkerEnabled = false,
+  workflowTranslationWorkerId = null,
+  workflowTranslationWorkerProcessOptions = {},
   workflowAudioAdapterOptions = null,
   workflowDubbingWebhookWorkerEnabled = false,
   workflowDubbingWebhookWorkerId = null,
@@ -162,6 +168,10 @@ export async function createNeonStagingRuntime({
     if (workflowAudioAdapter !== null && !workflowAudioAdapterReady) {
       throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
     }
+    if (workflowTranslationWorkerEnabled !== true && workflowTranslationWorkerEnabled !== false) throw new Error("HeyGen translation worker composition flag must be boolean.");
+    const workflowTranslationRepository = suppliedWorkflowTranslationRepository ||
+      (workflowTranslationAdapter || workflowTranslationWorkerEnabled ? createNeonWorkflowHeyGenTranslationRepository({pool}) : null);
+    const resolvedWorkflowTranslationWorkerId = workflowTranslationWorkerId || workerId;
     const workflowTranslationAdapterReady = Boolean(workflowTranslationAdapter &&
       workflowTranslationAdapter.provider === "heygen" && workflowTranslationAdapter.supported === true &&
       typeof workflowTranslationAdapter.createTranslation === "function" &&
@@ -170,9 +180,28 @@ export async function createNeonStagingRuntime({
     if (workflowTranslationAdapter !== null && !workflowTranslationAdapterReady) {
       throw new Error("Neon workflow HeyGen translation requires the governed submission adapter and lease-fenced completion lifecycle together.");
     }
+    if (workflowTranslationAdapterReady && (!workflowTranslationRepository ||
+      typeof workflowTranslationRepository.registerTask !== "function" ||
+      typeof workflowTranslationRepository.getTasksByNode !== "function" ||
+      typeof workflowTranslationRepository.claimNextCompletion !== "function" ||
+      typeof workflowTranslationRepository.finishCompletion !== "function")) {
+      throw new Error("Neon workflow HeyGen translation requires its durable PostgreSQL task repository.");
+    }
     if (workflowTranslationAdapterReady && (env.HEYGEN_TRANSLATION_ENABLED !== "true" || env.HEYGEN_TRANSLATION_ALLOW_REMOTE !== "true")) {
       throw new Error("Neon workflow HeyGen translation requires both independent provider and remote-execution gates.");
     }
+    if (workflowTranslationWorkerEnabled === true && (env.HEYGEN_TRANSLATION_WORKER_ENABLED !== "true" ||
+      !workflowTranslationAdapterReady || typeof resolvedWorkflowTranslationWorkerId !== "string" || !resolvedWorkflowTranslationWorkerId.trim())) {
+      throw new Error("HeyGen translation completion worker requires its explicit worker gate, complete translation lifecycle and worker identity.");
+    }
+    const workflowTranslationWorker = workflowTranslationWorkerEnabled === true
+      ? createNeonWorkflowHeyGenTranslationWorker({workerId:resolvedWorkflowTranslationWorkerId,
+        repository:workflowTranslationRepository,lifecycle:workflowTranslationAdapter,
+        ...workflowTranslationWorkerProcessOptions})
+      : null;
+    const workflowTranslationWorkerProcess = workflowTranslationWorker
+      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,worker:workflowTranslationWorker})
+      : null;
     if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
     if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
     if (workflowProviderRateCardResolver !== null && typeof workflowProviderRateCardResolver !== "function") throw new Error("Workflow provider rate-card resolver must be a function.");
@@ -386,7 +415,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus, workflowDubbingStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus, workflowDubbingStatus, workflowTranslationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -394,7 +423,8 @@ export async function createNeonStagingRuntime({
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness(),
-        workflowDubbingRepository ? workflowDubbingRepository.checkReadiness() : Promise.resolve(null)
+        workflowDubbingRepository ? workflowDubbingRepository.checkReadiness() : Promise.resolve(null),
+        workflowTranslationRepository ? workflowTranslationRepository.checkReadiness() : Promise.resolve(null)
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
@@ -413,12 +443,16 @@ export async function createNeonStagingRuntime({
          !workflowExecutionApplication || env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "WORKFLOW_EXECUTION_DISPATCH_DISABLED" :
          !resolvedWorkflowQuoteService ? (workflowVideoQuoteConfiguration || workflowProviderRateCardResolver ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" : "WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED") :
          !resolvedWorkflowSettlementResolver ? "WORKFLOW_VIDEO_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED");
-      const workflowVideoTranslationExecutionReady = Boolean(workflowTranslationAdapterReady && workflowExecutionStatus.ready === true &&
+      const workflowVideoTranslationExecutionReady = Boolean(workflowTranslationAdapterReady && workflowTranslationRepository &&
+        workflowTranslationStatus?.ready === true && workflowTranslationWorker && workflowTranslationWorkerProcess &&
+        workflowExecutionStatus.ready === true &&
         workflowAssetStatus.ready === true && workflowPrivateStorageReady && workflowExecutionApplication &&
         env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && resolvedWorkflowQuoteService &&
         resolvedWorkflowSettlementResolver && workflowRuntimeReady);
       const workflowVideoTranslationExecutionBlocker = workflowVideoTranslationExecutionReady ? null :
         !workflowTranslationAdapterReady ? "WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED" :
+        workflowTranslationStatus?.ready !== true ? "NEON_WORKFLOW_VIDEO_TRANSLATION_MIGRATION_NOT_READY" :
+        !workflowTranslationWorker || !workflowTranslationWorkerProcess ? "WORKFLOW_VIDEO_TRANSLATION_WORKER_NOT_RELEASED" :
         workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
         workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
         !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" :
@@ -467,6 +501,8 @@ export async function createNeonStagingRuntime({
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
         dubbing: workflowDubbingStatus || { configured: false, ready: false },
+        videoTranslation: workflowTranslationStatus || { configured: false, ready: false },
+        videoTranslationWorker: Object.freeze({configured:Boolean(workflowTranslationWorker),...(workflowTranslationWorkerProcess?.status()||{running:false,cycles:0,claimed:0,finished:0,recovered:0,failures:0,stopRequested:false,lastCycleAt:null,lastRecoveryAt:null,lastErrorCode:null})}),
         dubbingWebhookWorker: Object.freeze({ configured: Boolean(workflowDubbingWebhookWorker), ...(workflowDubbingWebhookProcess?.status() || { running: false, cycles: 0, claimed: 0, finished: 0, recovered: 0, failures: 0, stopRequested: false, lastCycleAt: null, lastRecoveryAt: null, lastErrorCode: null }) }),
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
@@ -481,6 +517,8 @@ export async function createNeonStagingRuntime({
           videoExecutionBlocker: workflowVideoExecutionBlocker,
           videoTranslationExecutionReady: workflowVideoTranslationExecutionReady,
           videoTranslationExecutionBlocker: workflowVideoTranslationExecutionBlocker,
+          videoTranslationWorkerEnabled: Boolean(workflowTranslationWorker && workflowTranslationWorkerProcess),
+          videoTranslationRepositoryReady: workflowTranslationStatus?.ready === true,
           imageExecutionReady: workflowImageExecutionReady,
           imageExecutionBlocker: workflowImageExecutionBlocker,
           assetRegistryReady: workflowAssetStatus.ready === true,
@@ -530,6 +568,9 @@ export async function createNeonStagingRuntime({
       workflowAssetUploads,
       workflowDubbingRepository,
       workflowTranslationAdapter: workflowTranslationAdapterReady ? workflowTranslationAdapter : null,
+      workflowTranslationRepository,
+      workflowTranslationWorker,
+      workflowTranslationWorkerProcess,
       workflowDubbingWebhookReceiver,
       workflowQuoteService: resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
