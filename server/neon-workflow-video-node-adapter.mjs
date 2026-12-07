@@ -156,12 +156,13 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
-      currency:preflightQuote.currency,configId:preflightQuote.configId}});
+      maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd??null,currency:preflightQuote.currency,configId:preflightQuote.configId,
+      pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}});
     receipt={submissionState:"submitted",requestHash:reservation.requestHash,provider,model,requestId,
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
-      currency:preflightQuote.currency,configId:preflightQuote.configId,
+      maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd??null,currency:preflightQuote.currency,configId:preflightQuote.configId,
       pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}};
    }else if(receipt.submissionState!=="submitted"){
     throw fail("Workflow video checkpoint has no safely recoverable provider task receipt.","WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
@@ -204,7 +205,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    const completed=Object.freeze({submissionState:"completed",requestHash:reservation.requestHash,provider,model,providerTaskId,
     assetIds:Object.freeze([...ingested.assetIds]),usageTags:Object.freeze(Array.isArray(submissionMetadata.usageTags)?[...submissionMetadata.usageTags]:[]),
     priceCeilingCredits:submissionMetadata.priceCeilingCredits??receipt.preflightQuote?.priceCeilingCredits??null,priceCeilingUsd:submissionMetadata.priceCeilingUsd??receipt.preflightQuote?.priceCeilingUsd,
-    actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
+    maximumProviderCostUsd:receipt.preflightQuote?.maximumProviderCostUsd??null,actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
     evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,usage:ingested.usage||null,
     routedModel:task.model||submissionMetadata.routing?.model||null});
    await assertLease();
