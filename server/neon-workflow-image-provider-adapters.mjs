@@ -106,7 +106,7 @@ export function createNeonWorkflowImageProviderAdapters({
   }));
  }
  const falModel=String(env.FAL_IMAGE_MODEL||"").trim();
- if(falModel&&String(env.FAL_KEY||env.FAL_BILLING_KEY||"").trim()){
+ if(falModel&&String(env.FAL_KEY||"").trim()){
   const billingResolver=resolveFalActualCost||createFalBillingCostResolver({apiKey:env.FAL_BILLING_KEY||env.FAL_KEY});
   if(typeof billingResolver!=="function")throw new TypeError("fal image execution requires its authoritative billing-event resolver.");
   adapters.push(Object.freeze({
