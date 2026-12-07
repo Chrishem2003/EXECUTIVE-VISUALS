@@ -171,7 +171,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  */
 export function createNeonWorkflowElevenLabsAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,
- resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,dubbingLifecycleOptions=null,getExistingDubbingTask=null
+ resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,markReconciliationRequired=null,dubbingLifecycleOptions=null,getExistingDubbingTask=null
 }={}){
  const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,getExistingDubbingTask};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
@@ -229,12 +229,12 @@ export function createNeonWorkflowElevenLabsAdapter({
   ...(dubbingLifecycle||{}),
   async generateSpeech(input){
    const modelId=String(input.modelId||"eleven_multilingual_v2");
-   const result=await runAudio({...input,operation:"speech",modelId,actualUsage:submitted=>({characterCount:Number.isSafeInteger(submitted.characterCost)&&submitted.characterCost>0?submitted.characterCost:String(input.text||"").length}),generate:()=>gateway.generateSpeech({text:input.text,voiceId:input.voiceId,modelId,outputFormat:input.outputFormat,settings:input.settings})});
+   const result=await runAudio({...input,markReconciliationRequired,operation:"speech",modelId,actualUsage:submitted=>({characterCount:Number.isSafeInteger(submitted.characterCost)&&submitted.characterCost>0?submitted.characterCost:String(input.text||"").length}),generate:()=>gateway.generateSpeech({text:input.text,voiceId:input.voiceId,modelId,outputFormat:input.outputFormat,settings:input.settings})});
    return result;
   },
   async generateSoundEffect(input){
    const modelId=String(input.modelId||"eleven_text_to_sound_v2");
-   return runAudio({...input,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:Number((seconds/60).toFixed(6))};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
+   return runAudio({...input,markReconciliationRequired,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:Number((seconds/60).toFixed(6))};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
   },
   async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Dubbing requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");
