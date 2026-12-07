@@ -149,6 +149,25 @@ AS $function$
   AND t.provider_language_id=p_provider_language_id AND t.owner_id=p_owner_id AND t.project_id=p_project_id;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_dubbing_task_by_node_v1(
+ p_run_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid
+) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+ SELECT jsonb_build_object(
+  'id',t.id,'provider','elevenlabs','ownerId',t.owner_id,'projectScopeId',t.project_id,
+  'runId',t.run_id,'jobId',t.job_id,'nodeId',t.node_id,'providerProjectId',t.provider_project_id,
+  'providerLanguageId',t.provider_language_id,'sourceAssetId',t.source_asset_id,
+  'reservationId',t.reservation_id,'maximumUsd',t.maximum_usd,'sourceAudioSeconds',t.source_audio_seconds,
+  'requestHash',t.request_hash,'operation',t.operation,'state',t.state,
+  'outputAssetId',t.output_asset_id,'subtitleAssetId',t.subtitle_asset_id,
+  'providerRevision',t.provider_revision,'outputRevision',t.output_revision,'targetLanguage',t.target_language
+ )
+ FROM executive_visuals.workflow_dubbing_tasks t
+ WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.owner_id=p_owner_id AND t.project_id=p_project_id;
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(
  p_provider_project_id text,p_provider_language_id text,p_owner_id uuid,p_project_id uuid,p_worker text,p_lease_seconds integer DEFAULT 90
 ) RETURNS TABLE(claimed boolean,claim_token uuid,attempt_count integer,output_asset_id uuid,subtitle_asset_id uuid)
@@ -380,6 +399,7 @@ $function$;
 REVOKE ALL ON executive_visuals.workflow_dubbing_tasks,executive_visuals.workflow_dubbing_webhook_inbox FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
 REVOKE ALL ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_dubbing_output_v1(text,text,uuid,uuid,text,uuid,uuid,uuid,text) FROM PUBLIC;
@@ -391,6 +411,7 @@ REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_elevenlabs_dubbing_webh
 
 GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.checkpoint_workflow_dubbing_output_v1(text,text,uuid,uuid,text,uuid,uuid,uuid,text) TO executive_visuals_worker_login;
