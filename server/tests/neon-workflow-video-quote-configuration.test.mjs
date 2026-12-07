@@ -96,3 +96,37 @@ test("describes image generation from immutable graph inputs with the same reque
  assert.deepEqual(quote.request,described.request);
  assert.equal(createNeonWorkflowImageRequestHash({provider:described.provider,model:described.model,node,values:described.request.values}).length,64);
 });
+
+
+test("quotes Google Veo and HeyGen from exact provider/model rate cards and preserves immutable pricing snapshots",async()=>{
+ const veoCard={...card,provider:"google-veo",model:"veo-3.1-generate-001",rateCardVersion:"veo-31-v1",
+  pricingDimensions:{videoSecond720pMinor:10,videoSecond1080pMinor:15}};
+ const heygenCard={...card,provider:"heygen",model:"avatar-iv",rateCardVersion:"heygen-avatar-iv-v1",
+  pricingDimensions:{videoSecond1080pMinor:8}};
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([veoCard,heygenCard])}});
+ const veoNode={id:"veo-1",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001",durationSeconds:8,resolution:"1080p"},
+  inputs:[{id:"prompt",type:"text"}],outputs:[{id:"video",type:"asset"}]};
+ const heygenNode={id:"heygen-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-iv",
+  imageAssetId:"123e4567-e89b-42d3-a456-426614174000",voiceId:"voice_123",durationSeconds:12,resolution:"1080p",aspectRatio:"auto"},
+  inputs:[{id:"script",type:"text"}],outputs:[{id:"video",type:"asset"}]};
+ const snapshot={nodes:[
+  {id:"veo-prompt",kind:"prompt",config:{prompt:"A sunrise"},outputs:[{id:"text",type:"text"}]},veoNode,
+  {id:"heygen-script",kind:"prompt",config:{prompt:"Welcome"},outputs:[{id:"text",type:"text"}]},heygenNode
+ ],edges:[
+  {sourceNodeId:"veo-prompt",sourcePortId:"text",targetNodeId:"veo-1",targetPortId:"prompt"},
+  {sourceNodeId:"heygen-script",sourcePortId:"text",targetNodeId:"heygen-1",targetPortId:"script"}
+ ]};
+ const args={runId:"323e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot};
+ const veo=await config.describeNode({node:veoNode,nodeId:veoNode.id,...args});
+ const heygen=await config.describeNode({node:heygenNode,nodeId:heygenNode.id,...args});
+ assert.equal(veo.provider,"google-veo");assert.equal(veo.usage.outputVideoSeconds,8);
+ assert.equal(heygen.provider,"heygen");assert.equal(heygen.usage.outputVideoSeconds,12);
+ const estimator=createNeonWorkflowProviderCostEstimator({describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
+  now:()=>new Date("2026-12-07T00:00:00.000Z")});
+ const veoQuote=await estimator({node:veoNode,nodeId:veoNode.id,...args});
+ const heygenQuote=await estimator({node:heygenNode,nodeId:heygenNode.id,...args});
+ assert.equal(veoQuote.pricingEvidence.rateCardSnapshot.version,"veo-31-v1");
+ assert.equal(heygenQuote.pricingEvidence.rateCardSnapshot.version,"heygen-avatar-iv-v1");
+ assert.equal(veoQuote.estimatedAmount,"1.200000");
+ assert.equal(heygenQuote.estimatedAmount,"0.960000");
+});
