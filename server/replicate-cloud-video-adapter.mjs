@@ -12,15 +12,26 @@ function assertTextOnlyProviderInput(value,depth=0,budget={count:0}){
    throw fail("Replicate text-to-video input cannot contain raw URLs, data URLs or storage URIs.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
   return;
  }
+ if(value===null||typeof value==="boolean")return;
+ if(typeof value==="number"){
+  if(!Number.isFinite(value))throw fail("Replicate provider input contains a non-finite number.","VIDEO_JOB_INPUT_INVALID");
+  return;
+ }
  if(Array.isArray(value)){for(const item of value)assertTextOnlyProviderInput(item,depth+1,budget);return;}
  if(object(value)){
+  const prototype=Object.getPrototypeOf(value);
+  if(prototype!==Object.prototype&&prototype!==null)throw fail("Replicate provider input must contain plain JSON objects only.","VIDEO_JOB_INPUT_INVALID");
   for(const [key,item] of Object.entries(value)){
+   if(!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key)||["__proto__","constructor","prototype"].includes(key.toLowerCase()))
+    throw fail("Replicate provider input contains an invalid or reserved key.","VIDEO_JOB_INPUT_INVALID");
    const compact=key.toLowerCase().replace(/[^a-z0-9]/g,"");
    if(/^(?:image|images|video|videos|references?|reference.*|.*assetid|sourceasset|sourcevideo|startframe|endframe|lastframe|startimage|file|files|url|uri|inputimage|inputvideo|imageurl|videourl|imageinput|videoinput)$/.test(compact))
     throw fail("Replicate reference media is disabled until an owner-scoped resolver is integrated.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
    assertTextOnlyProviderInput(item,depth+1,budget);
   }
+  return;
  }
+ throw fail("Replicate provider input contains an unsupported JSON value.","VIDEO_JOB_INPUT_INVALID");
 }
 function safeUrl(raw,hosts){
  let u;try{u=new URL(raw);}catch{throw fail("Replicate returned an invalid output URL.","VIDEO_OUTPUT_URL_REJECTED");}
