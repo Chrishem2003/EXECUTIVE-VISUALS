@@ -24,4 +24,7 @@ test("translation configuration validates measured duration, BCP-47 locales and 
  assert.match(source,/A-Za-z\]\{2,3\}\(\?:-\[A-Za-z0-9\]\{2,8\}\)\*/);
  assert.match(source,/config\.provider="heygen";config\.model="video-translation"/);
  assert.match(source,/config\.targetLanguages=targetLanguages/);
+ assert.match(source,/localizedAssets=n.output\?\.provider==="heygen"/);
+ assert.match(source,/localizedSubtitles\.some\(id=>typeof id==="string"\)/);
+ assert.match(source,/localized videos:/);
 });
