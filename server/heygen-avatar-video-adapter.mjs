@@ -54,10 +54,11 @@ export function createHeyGenAvatarVideoAdapter({
    if(model==="avatar-iv"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","1:1"].includes(providerInput.aspect_ratio)||!["low","medium","high"].includes(providerInput.expressiveness)))throw fail("Avatar IV resolution, aspect ratio or expressiveness is invalid.","VIDEO_JOB_INPUT_INVALID");
    return Object.freeze({provider:"heygen",model,providerInput,durationSeconds,requestHash:input.requestHash,jobId:context?.job?.id});
   },
-  async preflight(input,{job}={}){
-   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input:{providerInput:{durationSeconds:input.durationSeconds}},maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
-   if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("HeyGen requires a verified duration/engine rate card before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd??quote.estimatedUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,maximumGrossMargin:quote.maximumGrossMargin??null,commercialPolicySnapshot:quote.commercialPolicySnapshot??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
+  async preflight(input,{job,quoteLine}={}){
+   const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
+   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount),rateCardSnapshot});
+   if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<=0||quote.currency!=="USD"||!quote.pricingVersion||!quote.rateCardSnapshot)throw fail("HeyGen requires the immutable approved USD workflow rate-card snapshot before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
+   return {estimatedUsd:quote.estimatedUsd,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,rateCardSnapshot:quote.rateCardSnapshot,estimated:true,billable:false};
   },
   async submit(prepared,{job,signal}={}){
    assertEnabled();if(prepared?.provider!=="heygen"||prepared.model!==model||!prepared.providerInput)throw fail("HeyGen prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
@@ -82,6 +83,6 @@ export function createHeyGenAvatarVideoAdapter({
    return {status:"running"};
   },
   async ingestOutputs(args){return ingestOutputs({...args,provider:"heygen",model});},
-  async resolveActualCost(args){return resolveActualCost({...args,provider:"heygen",model,mode:"actual",pricingVersionSnapshot:args.preflightQuote?.pricingVersion,commercialPolicySnapshot:args.preflightQuote?.commercialPolicySnapshot});}
+  async resolveActualCost(args){return resolveActualCost({...args,provider:"heygen",model,mode:"actual",rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
  });
 }
