@@ -33,12 +33,15 @@ test("sound effects use the official sound-generation endpoint and validate boun
  let seen;
  const gateway=createElevenLabsAudioGateway({env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret"},
   fetchImpl:async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return response(mp3);}});
- const result=await gateway.generateSoundEffect({prompt:"A cinematic thunderclap",durationSeconds:4});
+ const result=await gateway.generateSoundEffect({prompt:"A cinematic thunderclap",durationSeconds:4,loop:true});
  assert.equal(result.operation,"sound_effect");
  assert.equal(seen.url,"https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128");
  assert.equal(seen.body.duration_seconds,4);
  assert.equal(seen.body.model_id,"eleven_text_to_sound_v3");
  assert.equal(result.model,"eleven_text_to_sound_v3");
+ assert.equal(seen.body.loop,true);
+ assert.equal(result.loop,true);
+ await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:4,loop:"yes"}),e=>e.code==="ELEVENLABS_INPUT_INVALID");
  await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:31}),e=>e.code==="ELEVENLABS_INPUT_INVALID");
 });
 
@@ -80,6 +83,16 @@ test("workflow sound-effect adapter defaults to ElevenLabs SFX v3",async()=>{
  await adapter.generateSoundEffect({ownerId,projectId,job,run,node:{...node,id:"sound-v3",kind:"audio.sound_effect.generate"},
   prompt:"Rain on a window",durationSeconds:3,estimate,idempotencyKey:"workflow:"+run.id+":sound-v3"});
  assert.equal(selectedModel,"eleven_text_to_sound_v3");
+});
+
+test("workflow sound-effect adapter forwards the approved loop flag to the provider",async()=>{
+ let selectedLoop;
+ const adapter=makeAdapter([],{
+  gateway:{generateSoundEffect:async input=>{selectedLoop=input.loop;return{buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4};}}
+ });
+ await adapter.generateSoundEffect({ownerId,projectId,job,run,node:{...node,id:"sound-loop",kind:"audio.sound_effect.generate"},
+  prompt:"Ocean ambience",durationSeconds:8,loop:true,estimate,idempotencyKey:"workflow:"+run.id+":sound-loop"});
+ assert.equal(selectedLoop,true);
 });
 
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{

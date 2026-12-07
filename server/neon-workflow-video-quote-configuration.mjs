@@ -153,12 +153,14 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    const prompt=String(config.prompt??values.prompt??values.text??"").trim();
    const durationSeconds=Number(config.durationSeconds);
    const promptInfluence=Number(config.promptInfluence??0.3);
+   const loop=config.loop===true;
+   if(config.loop!==undefined&&typeof config.loop!=="boolean")throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect loop must be a boolean.");
    const model=String(config.modelId||"eleven_text_to_sound_v3");
    if(!prompt||prompt.length>2000||!["eleven_text_to_sound_v2","eleven_text_to_sound_v3"].includes(model)||
       !Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30||
       !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
     throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
-   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,modelId:model}),
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,loop,modelId:model}),
     usage:Object.freeze({audioMinutes:billableAudioMinutes(durationSeconds)})});
   }
   if(node.kind==="audio.dubbing.create"){
