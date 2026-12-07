@@ -43,6 +43,13 @@ test("saved SFX v2 nodes remain bound to their exact legacy rate card",async()=>
  assert.equal(estimate.estimatedAmount,"0.020000");
 });
 
+test("SFX v3 refuses approval pricing when only the legacy v2 rate card is configured",async()=>{
+ const legacyOnly=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify(cards.filter(card=>card.model!=="eleven_text_to_sound_v3"))}});
+ const node={id:"sfx-v3-no-card",kind:"audio.sound_effect.generate",config:{prompt:"Rain",durationSeconds:5,modelId:"eleven_text_to_sound_v3"}};
+ const estimate=createNeonWorkflowProviderCostEstimator({describeNode:legacyOnly.describeNode,resolveRateCard:legacyOnly.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")});
+ await assert.rejects(()=>estimate(context(node)),error=>error.code==="WORKFLOW_RATE_CARD_NOT_FOUND");
+});
+
 test("ElevenLabs dubbing quote binds the source, target locale and source-minute usage",async()=>{
  const node={id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:"asset-1",targetLanguage:"sw",sourceLanguage:"en",sourceDurationSeconds:90,modelId:"dubbing_v2"}};
  const described=await quoteConfig.describeNode(context(node));
