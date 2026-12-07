@@ -45,6 +45,7 @@ export async function createNeonStagingRuntime({
   workflowImageAuthorizeJob = null,
   workflowImageResolveGeminiActualCost = null,
   workflowImageResolveFalActualCost = null,
+  workflowImageResolveReferenceImageDataUrl = null,
   workflowVideoCapabilityReady = false,
   workerId = null,
   workerProcessOptions = {},
@@ -131,7 +132,8 @@ export async function createNeonStagingRuntime({
     const composedImageAdapters = Array.isArray(workflowImageAdapters) ? workflowImageAdapters :
       (imageNodeWorkerEnabled && imageRemoteEnabled ? createNeonWorkflowImageProviderAdapters({
         env, resolveGeminiActualCost: workflowImageResolveGeminiActualCost,
-        resolveFalActualCost: workflowImageResolveFalActualCost
+        resolveFalActualCost: workflowImageResolveFalActualCost,
+        resolveReferenceImageDataUrl: workflowImageResolveReferenceImageDataUrl
       }) : []);
     const workflowImageAdapterCandidate = workflowImageAdapter || (imageNodeWorkerEnabled && composedImageAdapters.length > 0 && typeof imageNodeAuthorize === "function"
       ? createNeonWorkflowImageNodeAdapter({ adapters: composedImageAdapters, assets: workflowAssets, storage, authorizeJob: imageNodeAuthorize }) : null);
