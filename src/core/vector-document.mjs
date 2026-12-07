@@ -150,7 +150,7 @@ export function parseVectorSvg(source){
  let width=number(rootAttrs.width,null,"width"),height=number(rootAttrs.height,null,"height");
  if((width==null||height==null)&&rootAttrs.viewBox){const v=rootAttrs.viewBox.trim().split(/[ ,]+/).map(Number);if(v.length===4&&v.every(Number.isFinite)){width=width??v[2];height=height??v[3];}}
  const view=rootAttrs.viewBox?.trim().split(/[ ,]+/).map(Number);
- if(view&&view.length===4&&(view[0]!==0||view[1]!==0))throw fail("SVG viewBox must begin at the origin.","VECTOR_SVG_IMPORT");
+ if(view&&view.length===4&&(view[0]!==0||view[1]!==0||view[2]!==width||view[3]!==height))throw fail("SVG viewBox must match the artboard dimensions and begin at the origin.","VECTOR_SVG_IMPORT");
  const title=rootAttrs["aria-label"]||"Imported SVG",shapes=[];let background="none",body=root[2],index=0,open=null,lastIndex=0,plain="";
  const tagRe=/<(\/?)([A-Za-z][A-Za-z0-9]*)\b([^>]*)>/g;let tag;
  while((tag=tagRe.exec(body))){
@@ -164,7 +164,7 @@ export function parseVectorSvg(source){
   }
   if(open)throw fail("Nested SVG shapes are not supported.","VECTOR_SVG_IMPORT");
   const a=attrs(raw);
-  assertAttrs(a,name==="text"?new Set(["id","x","y","font-size","font-family","font-weight","fill","stroke","stroke-width","opacity","data-vector-width","data-vector-height"]):name==="rect"?new Set(["id","x","y","width","height","fill","stroke","stroke-width","opacity"]):name==="ellipse"?new Set(["id","cx","cy","rx","ry","fill","stroke","stroke-width","opacity"]):new Set(["id","x1","y1","x2","y2","stroke","stroke-width","opacity"]));
+  assertAttrs(a,name==="text"?new Set(["id","x","y","font-size","font-family","font-weight","fill","stroke","stroke-width","opacity","data-vector-width","data-vector-height"]):name==="rect"?new Set(["id","x","y","width","height","fill","stroke","stroke-width","opacity"]):name==="ellipse"?new Set(["id","cx","cy","rx","ry","fill","stroke","stroke-width","opacity"]):new Set(["id","x1","y1","x2","y2","fill","stroke","stroke-width","opacity"]));
   if(name==="text"){open={name,attrs:a};plain="";continue;}
   if(!raw.trim().endsWith("/"))throw fail("SVG shapes must be self-closing except text.","VECTOR_SVG_IMPORT");
   if(name==="rect"&&(a.width==="100%"||a.width===String(width))&&(a.height==="100%"||a.height===String(height))&&number(a.x,0,"background x")===0&&number(a.y,0,"background y")===0){if(a.fill&&a.fill!=="none"){if(!/^#[0-9a-f]{6}$/i.test(a.fill))throw fail("SVG background color is unsupported.","VECTOR_SVG_IMPORT");background=a.fill;}continue;}
