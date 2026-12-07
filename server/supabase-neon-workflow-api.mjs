@@ -29,15 +29,26 @@ export function createSupabaseNeonWorkflowApi({
 
  async function handle({method,path,user,readJson=async()=>({}),searchParams=null,headers={},accessToken=null}={}){
   const collection=path==="/api/workflows";
+  const capabilitiesRoute=path==="/api/workflows/capabilities";
   const runDetail=path.match(/^\/api\/workflow-runs\/([^/]+)(?:\/(approve|cancel))?$/);
   const runStart=path.match(/^\/api\/workflows\/([^/]+)\/run$/);
   const runList=path.match(/^\/api\/workflows\/([^/]+)\/runs$/);
   const workflowDetail=path.match(/^\/api\/workflows\/([^/]+)$/);
-  if(!collection&&!runDetail&&!runStart&&!runList&&!workflowDetail)return null;
+  if(!collection&&!capabilitiesRoute&&!runDetail&&!runStart&&!runList&&!workflowDetail)return null;
   if(!id(user?.id))return error(401,"AUTH_REQUIRED","Sign in to access workflows.");
   if(typeof accessToken!=="string"||!accessToken.trim())return error(401,"SUPABASE_SESSION_REQUIRED","A verified Supabase user session is required for workflow access.");
   const actorId=user.id;
   try{
+   if(capabilitiesRoute){
+    if(method!=="GET")return error(405,"METHOD_NOT_ALLOWED","Use GET to inspect durable workflow capabilities.");
+    if(!getExecutionCapabilities)return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest is not configured.");
+    let capabilities=null;
+    try{capabilities=await getExecutionCapabilities({actorId});}catch{
+     return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified.");
+    }
+    if(!object(capabilities?.nodes))return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified.");
+    return response(200,{backend:capabilities.backend||"neon-postgres",capabilities});
+   }
    if(collection){
     if(method==="GET"){
      const projectId=searchParams?.get("projectId")||null;
