@@ -251,7 +251,7 @@ export async function createNeonStagingRuntime({
           if (task.state !== "completed") return null;
           result = {
             provider: "elevenlabs", model: "dubbing_v2", submissionState: "completed",
-            providerTaskId: task.providerTaskId, evidenceId: task.evidenceId,
+            providerTaskId: task.providerTaskId, evidenceId: task.evidenceId, evidenceType: task.evidenceType,
             evidenceReference: task.evidenceReference, actualAmount: Number(task.actualAmount),
             currency: task.currency
           };
