@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
-import {createNeonWorkflowElevenLabsWebhookReceiver,createNeonWorkflowElevenLabsWebhookWorker,verifyNeonWorkflowElevenLabsWebhook} from "../neon-workflow-elevenlabs-dubbing-webhooks.mjs";
+import {createNeonWorkflowElevenLabsWebhookReceiver,createNeonWorkflowElevenLabsWebhookWorker,verifyNeonWorkflowElevenLabsWebhook,handleNeonWorkflowElevenLabsWebhookHttp} from "../neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 
 const secret="test-webhook-signing-secret-123456";
 const event={type:"dubbing_language_completed",event_timestamp:1765000000,data:{project_id:"proj_1234567890",language_id:"lang_1234567890",status:"completed",outputs:{lossless_audio:"must-not-be-persisted"}}};
@@ -66,4 +66,24 @@ test("worker sends provider failure or stale outputs to financial reconciliation
  const result=await worker.runCycle();
  assert.equal(result.status,"reconciliation_required");
  assert.equal(calls.finish[0].state,"reconciliation_required");
+});
+
+test("HTTP adapter preserves raw body, reads the exact signature header and bounds payload size",async()=>{
+ let readLimit,received;
+ const result=await handleNeonWorkflowElevenLabsWebhookHttp({
+  method:"POST",path:"/api/webhooks/elevenlabs/dubbing",headers:{"elevenlabs-signature":signature},
+  readRawBody:async limit=>{readLimit=limit;return Buffer.from(rawBody);},
+  receiver:{async handle(input){received=input;return{status:200,body:{received:true}};}}
+ });
+ assert.equal(result.status,200);assert.equal(readLimit,256*1024);
+ assert.equal(received.rawBody,rawBody);assert.equal(received.signature,signature);
+});
+
+test("HTTP adapter returns 405, 503 and bounded-body errors without attempting verification",async()=>{
+ assert.equal(await handleNeonWorkflowElevenLabsWebhookHttp({method:"GET",path:"/api/webhooks/elevenlabs/dubbing"}).then(x=>x.status),405);
+ const missing=await handleNeonWorkflowElevenLabsWebhookHttp({method:"POST",path:"/api/webhooks/elevenlabs/dubbing",readRawBody:async()=>Buffer.from("{}")});
+ assert.equal(missing.status,503);
+ const oversized=await handleNeonWorkflowElevenLabsWebhookHttp({method:"POST",path:"/api/webhooks/elevenlabs/dubbing",receiver:{handle:async()=>({status:200})},readRawBody:async()=>{throw Object.assign(new Error("too big"),{status:413,code:"BODY_TOO_LARGE"});}});
+ assert.equal(oversized.status,413);
+ assert.equal(await handleNeonWorkflowElevenLabsWebhookHttp({method:"POST",path:"/api/other",receiver:{handle:async()=>({})}}),null);
 });
