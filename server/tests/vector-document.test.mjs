@@ -54,13 +54,14 @@ test("duplicates a selected group with new identities and preserves relative geo
 });
 
 test("imports a safe editable SVG subset with geometry, style, text and background",()=>{
- const imported=parseVectorSvg("<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"480\" viewBox=\"0 0 640 480\" aria-label=\"Imported mark\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/><rect id=\"panel\" x=\"10\" y=\"20\" width=\"200\" height=\"100\" fill=\"#123456\" stroke=\"#000000\" stroke-width=\"2\"/><ellipse id=\"dot\" cx=\"300\" cy=\"120\" rx=\"40\" ry=\"30\" fill=\"#abcdef\" stroke=\"none\"/><line id=\"rule\" x1=\"20\" y1=\"200\" x2=\"220\" y2=\"240\" stroke=\"#20242d\" stroke-width=\"4\"/><text id=\"headline\" x=\"30\" y=\"300\" font-size=\"32\" font-family=\"Arial\" font-weight=\"700\" fill=\"#20242d\">Hello &amp; welcome</text></svg>");
+ const imported=parseVectorSvg("<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"480\" viewBox=\"0 0 640 480\" aria-label=\"Imported mark\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/><rect id=\"panel\" x=\"10\" y=\"20\" width=\"200\" height=\"100\" fill=\"#123456\" stroke=\"#000000\" stroke-width=\"2\"/><ellipse id=\"dot\" cx=\"300\" cy=\"120\" rx=\"40\" ry=\"30\" fill=\"#abcdef\" stroke=\"none\"/><circle id=\\\"orb\\\" cx=\\\"420\\\" cy=\\\"120\\\" r=\\\"20\\\" fill=\\\"#fedcba\\\" stroke=\\\"#123456\\\"/><line id=\"rule\" x1=\"20\" y1=\"200\" x2=\"220\" y2=\"240\" stroke=\"#20242d\" stroke-width=\"4\"/><text id=\"headline\" x=\"30\" y=\"300\" font-size=\"32\" font-family=\"Arial\" font-weight=\"700\" fill=\"#20242d\">Hello &amp; welcome</text></svg>");
  assert.equal(imported.width,640);assert.equal(imported.height,480);assert.equal(imported.title,"Imported mark");
- assert.equal(imported.background,"#ffffff");assert.deepEqual(imported.shapes.map(shape=>shape.id),["panel","dot","rule","headline"]);
+ assert.equal(imported.background,"#ffffff");assert.deepEqual(imported.shapes.map(shape=>shape.id),["panel","dot","orb","rule","headline"]);
  assert.equal(imported.shapes[0].x,10);assert.equal(imported.shapes[0].fill,"#123456");
  assert.equal(imported.shapes[1].x,260);assert.equal(imported.shapes[1].width,80);
- assert.equal(imported.shapes[2].width,200);assert.equal(imported.shapes[2].height,40);
- assert.equal(imported.shapes[3].text,"Hello & welcome");assert.equal(imported.shapes[3].y,268);
+ assert.equal(imported.shapes[2].x,400);assert.equal(imported.shapes[2].y,100);assert.equal(imported.shapes[2].width,40);assert.equal(imported.shapes[2].height,40);
+ assert.equal(imported.shapes[3].width,200);assert.equal(imported.shapes[3].height,40);
+ assert.equal(imported.shapes[4].text,"Hello & welcome");assert.equal(imported.shapes[4].y,268);
 });
 test("serializes and reimports editable artwork without losing supported layer properties",()=>{
  const original=validateVectorDocument({schemaVersion:1,title:"Round trip",width:640,height:480,background:"#ffffff",shapes:[
@@ -80,6 +81,7 @@ test("rejects active SVG content, unsupported elements and oversized input",()=>
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><rect x="0" y="0" width="10" height="10" transform="rotate(2)"/></svg>'),{code:"VECTOR_SVG_IMPORT"});
  assert.throws(()=>parseVectorSvg('<!DOCTYPE svg><svg width="100" height="100"></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg("x".repeat(1024*1024+1)),{code:"VECTOR_SVG_IMPORT"});
+ assert.throws(()=>parseVectorSvg('<svg width="100" height="100" viewBox="0 0 50 50"></svg>'),{code:"VECTOR_SVG_IMPORT"});
 });
 
 test("aligns a selected layer to each artboard edge and center without mutating the source",()=>{
