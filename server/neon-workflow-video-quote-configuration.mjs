@@ -156,6 +156,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
    const promptInfluence=Number(config.promptInfluence??0.3);
    const loop=config.loop===true;
    if(config.loop!==undefined&&typeof config.loop!=="boolean")throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect loop must be a boolean.");
+   const outputFormat=String(config.outputFormat||"mp3_44100_128");
    const model=String(config.modelId||"eleven_text_to_sound_v3");
    if(model==="eleven_text_to_sound_v2"){
     const current=now();
@@ -164,9 +165,10 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
    }
    if(!prompt||prompt.length>2000||!["eleven_text_to_sound_v2","eleven_text_to_sound_v3"].includes(model)||
       !Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30||
-      !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
-    throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
-   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,loop,modelId:model}),
+      !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1||
+      !["mp3_22050_32","mp3_44100_128"].includes(outputFormat))
+    throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration, valid prompt influence and enabled output format.");
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,loop,outputFormat,modelId:model}),
     usage:Object.freeze({audioMinutes:billableAudioMinutes(durationSeconds)})});
   }
   if(node.kind==="audio.dubbing.create"){
