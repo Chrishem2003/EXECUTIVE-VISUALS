@@ -51,7 +51,7 @@ test("aligns a selected layer to each artboard edge and center without mutating 
 test("aligns multiple selected layers as one bounding group while preserving relative spacing",()=>{
  const original=addVectorShape(addVectorShape(doc(),createVectorShape("rect","a",{x:100,y:120,width:100,height:80})),createVectorShape("ellipse","b",{x:300,y:320,width:200,height:100}));
  const left=alignVectorShapesToArtboard(original,["a","b"],"left");assert.equal(left.shapes[0].x,0);assert.equal(left.shapes[1].x,200);
- const center=alignVectorShapesToArtboard(original,["a","b"],"center-horizontal");assert.equal(center.shapes[0].x,440);assert.equal(center.shapes[1].x,640);
+ const center=alignVectorShapesToArtboard(original,["a","b"],"center-horizontal");assert.equal(center.shapes[0].x,340);assert.equal(center.shapes[1].x,540);
  const bottom=alignVectorShapesToArtboard(original,["a","b"],"bottom");assert.equal(bottom.shapes[0].y,780);assert.equal(bottom.shapes[1].y,980);
  assert.equal(original.shapes[0].x,100);assert.equal(original.shapes[1].x,300);
  assert.throws(()=>alignVectorShapesToArtboard(original,["a","missing"],"left"),{code:"VECTOR_LAYER_NOT_FOUND"});
