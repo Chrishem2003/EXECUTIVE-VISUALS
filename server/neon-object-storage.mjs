@@ -261,6 +261,59 @@ export function createNeonObjectStorage({
       return base + safePath + "?" + canonicalQuery(query);
     },
 
+    async createSignedUploadUrl(path, contentType, expiresIn = 300, metadata = {}) {
+      const safePath = objectPath(path);
+      if (!MIME_TYPES.has(contentType)) throw new Error("Unsupported Neon media content type.");
+      if (!Number.isInteger(expiresIn) || expiresIn < 30 || expiresIn > 900) {
+        throw new Error("Neon signed upload URL expiry must be between 30 and 900 seconds.");
+      }
+      if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+        throw new Error("Neon signed upload metadata must be an object.");
+      }
+      const ownerId = String(metadata.ownerId || "");
+      const projectId = String(metadata.projectId || "");
+      const assetId = String(metadata.assetId || "");
+      const expectedSize = metadata.expectedSize;
+      if (!UUID.test(ownerId) || !UUID.test(projectId) || !UUID.test(assetId) ||
+          !Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes) {
+        throw new Error("Neon signed upload metadata must contain valid owner, project, asset and byte-size identities.");
+      }
+      const segments = String(path || "").split("/");
+      if (segments.length < 4 || segments[0] !== ownerId || segments[1] !== projectId || segments[2] !== assetId) {
+        throw new Error("Neon signed upload path must match its owner/project/asset metadata.");
+      }
+      const { amzDate, date } = timestamp();
+      const scope = date + "/" + signingRegion + "/s3/aws4_request";
+      const query = new Map([
+        ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+        ["X-Amz-Credential", keyId + "/" + scope],
+        ["X-Amz-Date", amzDate],
+        ["X-Amz-Expires", String(expiresIn)],
+        ["X-Amz-SignedHeaders", "content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id"]
+      ]);
+      const headers = {
+        host,
+        "content-type": contentType,
+        "if-none-match": "*",
+        "x-amz-meta-asset-id": assetId,
+        "x-amz-meta-expected-size": String(expectedSize),
+        "x-amz-meta-owner-id": ownerId,
+        "x-amz-meta-project-id": projectId
+      };
+      const canonicalHeaders = Object.keys(headers).sort()
+        .map(name => name + ":" + String(headers[name]).trim() + "\n").join("");
+      const signedHeaderNames = Object.keys(headers).sort().join(";");
+      const canonicalRequest = [
+        "PUT", safePath, canonicalQuery(query), canonicalHeaders, signedHeaderNames, "UNSIGNED-PAYLOAD"
+      ].join("\n");
+      const stringToSign = [
+        "AWS4-HMAC-SHA256", amzDate, scope,
+        createHash("sha256").update(canonicalRequest).digest("hex")
+      ].join("\n");
+      query.set("X-Amz-Signature", hmac(signingKey(secret, date, signingRegion), stringToSign, "hex"));
+      return base + safePath + "?" + canonicalQuery(query);
+    },
+
     async verifyObject(path, { expectedSize, expectedSha256, contentType } = {}) {
       const safePath = objectPath(path);
       if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes) {
