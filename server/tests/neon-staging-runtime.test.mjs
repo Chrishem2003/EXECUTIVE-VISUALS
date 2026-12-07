@@ -41,7 +41,8 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5, "legacy adapters plus durable workflow and asset readiness probes");
+  assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
 
   await runtime.close();
   await runtime.close();
@@ -230,4 +231,68 @@ test("Neon staging runtime rejects an injected noncanonical object bucket", asyn
     env, pool, includeStorage: true,
     storage: { bucket: "custom-media", async checkReadiness() { return { ready: true }; } }
   }), /canonical executive-visuals-media bucket/);
+});
+
+
+test("composes durable workflow application with independent project read, write and approval policies",async()=>{
+ const calls=[];
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},
+  pool,
+  workflowQuoteService:async()=>({quote:{},providerReservations:[]}),
+  workflowAuthorizeProjectWrite:async input=>{calls.push(["write",input]);return false;},
+  workflowAuthorizeProjectRead:async input=>{calls.push(["read",input]);return true;},
+  workflowAuthorizeProjectApproval:async input=>{calls.push(["approval",input]);return true;},
+  workflowAudit:async(...args)=>calls.push(["audit",...args])
+ });
+ assert.equal(typeof runtime.workflowExecutions.create,"function");
+ assert.equal(typeof runtime.workflowExecutionApplication.create,"function");
+ const result=await runtime.workflowExecutionApplication.create({
+  runId:"523e4567-e89b-42d3-a456-426614174000",
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",
+  revision:1,snapshotHash:"a".repeat(64),snapshot:{nodes:[],edges:[]},nodes:[]
+ });
+ assert.equal(result.status,404);
+ assert.deepEqual(calls,[["write",{actorId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"}]]);
+ await runtime.close();
+});
+
+test("composes workflow worker independently from legacy video worker adapters and keeps dispatch gated",async()=>{
+ const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({
+  env:workerEnv,pool,workerId:"workflow-worker-test",workerAuthorizeJob:async()=>true,
+  createWorkflowNodeExecutor:async context=>{
+   assert.equal(typeof context.queue.claim,"function");
+   assert.equal(typeof context.repository.setNodeState,"function");
+   assert.equal(typeof context.workflowAssets.get,"function");
+   assert.equal(typeof context.authorizeJob,"function");
+   return async()=>({ok:true});
+  }
+ });
+ assert.equal(typeof runtime.workflowWorker.runCycle,"function");
+ const readiness=await runtime.checkReadiness();
+ assert.equal(readiness.workflowExecution.runtimeReady,true);
+ assert.equal(readiness.workflowExecution.dispatchReady,false);
+ assert.equal(readiness.workflowExecution.dispatchReady,false);
+ await runtime.close();
+});
+
+
+test("exposes owner-scoped durable workflow history before quote configuration while keeping creation unavailable",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,workflowAuthorizeProjectWrite:async()=>true});
+ assert.equal(typeof runtime.workflowExecutionApplication.list,"function");
+ assert.equal(typeof runtime.workflowExecutionApplication.get,"function");
+ const listed=await runtime.workflowExecutionApplication.list({
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000"
+ });
+ assert.equal(listed.status,200);
+ assert.deepEqual(listed.body.runs,[]);
+ await runtime.close();
 });
