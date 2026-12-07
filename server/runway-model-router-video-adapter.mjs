@@ -234,9 +234,15 @@ export function createRunwayModelRouterVideoAdapter({
       }
       const routing = boundedObject(response.routing, "dry-run routing metadata");
       const credits = routing.estimatedCost?.credits;
+      const priceCeilingCredits=routing.resolvedSettings?.priceCeiling;
+      const priceCeilingUsd=Number.isSafeInteger(priceCeilingCredits)&&priceCeilingCredits>0
+        ?Math.round(priceCeilingCredits*0.01*1000000)/1000000:NaN;
+      const reservedAmount=Number(context?.job?.input?.estimated_cost?.amount);
       if (routing.configId !== slug || typeof routing.model !== "string" || !routing.model.trim() ||
           typeof routing.provider !== "string" || !routing.provider.trim() ||
-          !Number.isSafeInteger(credits) || credits <= 0) {
+          !Number.isSafeInteger(credits) || credits <= 0 || !Number.isSafeInteger(priceCeilingCredits) ||
+          priceCeilingCredits<=0 || !Number.isFinite(priceCeilingUsd) ||
+          (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)) {
         throw fail("Runway dry-run omitted a valid model, route or estimated credit ceiling.", "RUNWAY_ROUTER_DRY_RUN_INVALID");
       }
       return Object.freeze({
@@ -246,6 +252,7 @@ export function createRunwayModelRouterVideoAdapter({
         provider: routing.provider,
         estimatedCredits: credits,
         estimatedUsd: Math.round(credits * 0.01 * 10000) / 10000,
+        priceCeilingCredits,priceCeilingUsd,
         currency: "USD",
         routing
       });
@@ -259,8 +266,16 @@ export function createRunwayModelRouterVideoAdapter({
         throw fail("Runway routed generation omitted a valid task ID; reconcile before retrying.", "RUNWAY_SUBMISSION_UNKNOWN");
       }
       const routing = boundedObject(response.routing, "routing metadata");
+      const priceCeilingCredits=routing.resolvedSettings?.priceCeiling;
+      const priceCeilingUsd=Number.isSafeInteger(priceCeilingCredits)&&priceCeilingCredits>0
+        ?Math.round(priceCeilingCredits*0.01*1000000)/1000000:NaN;
+      const reservedAmount=Number(context?.job?.input?.estimated_cost?.amount);
+      const preflightCeiling=Number(context?.preflightQuote?.priceCeilingCredits);
       if (routing.configId !== slug || typeof routing.model !== "string" || !routing.model.trim() ||
-          typeof routing.provider !== "string" || !routing.provider.trim()) {
+          typeof routing.provider !== "string" || !routing.provider.trim() ||
+          !Number.isSafeInteger(priceCeilingCredits)||priceCeilingCredits<=0||!Number.isFinite(priceCeilingUsd)||
+          (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)||
+          (Number.isFinite(preflightCeiling)&&preflightCeiling>0&&preflightCeiling!==priceCeilingCredits)) {
         throw fail("Runway routed generation returned mismatched routing metadata.", "RUNWAY_ROUTER_RESPONSE_INVALID");
       }
       return {
@@ -271,6 +286,7 @@ export function createRunwayModelRouterVideoAdapter({
           configId: slug,
           routing,
           usageTags: tags||[],
+          priceCeilingCredits,priceCeilingUsd,
           estimatedCredits: Number.isFinite(input.estimatedProviderCredits)&&input.estimatedProviderCredits>0
             ? input.estimatedProviderCredits : routing.estimatedCost?.credits,
           estimatedAmount: Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
@@ -336,11 +352,16 @@ export function createRunwayModelRouterVideoAdapter({
       const usageTagHash=Array.isArray(metadata.usageTags)&&metadata.usageTags.length
         ?createHash("sha256").update(metadata.usageTags.join(",")).digest("hex").slice(0,32):null;
       const credits = task.cost?.credits;
+      const priceCeilingCredits=metadata.priceCeilingCredits;
+      const priceCeilingUsd=metadata.priceCeilingUsd;
       const estimatedCredits = Number.isFinite(metadata.estimatedCredits)
         ? metadata.estimatedCredits : Number(metadata.routing.estimatedCost?.credits);
       const approvedMaxAmount = Number(metadata.approvedMaxAmount||metadata.estimatedAmount||0);
       const actualAmount = Number(credits)*0.01;
       if (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 ||
+          !Number.isSafeInteger(priceCeilingCredits)||priceCeilingCredits<=0||
+          !Number.isFinite(priceCeilingUsd)||Math.abs(priceCeilingUsd-priceCeilingCredits*0.01)>0.000001||
+          priceCeilingUsd>approvedMaxAmount+0.000001||credits>priceCeilingCredits||
           !Number.isFinite(estimatedCredits) || estimatedCredits < 0 ||
           !Number.isFinite(approvedMaxAmount) || approvedMaxAmount <= 0 ||
           !Number.isFinite(actualAmount) || actualAmount > approvedMaxAmount + 0.000001) {
