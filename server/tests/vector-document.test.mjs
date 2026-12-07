@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto,createHash} from "node:crypto";
 import {
- addVectorShape,alignVectorShapeToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
+ addVectorShape,alignVectorShapeToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,snapVectorShapeToGrid,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
 } from "../../src/core/vector-document.mjs";
 
@@ -46,6 +46,16 @@ test("aligns a selected layer to each artboard edge and center without mutating 
  assert.equal(original.shapes[0].x,120);assert.equal(original.shapes[0].y,140);
  assert.throws(()=>alignVectorShapeToArtboard(original,"box","stretch"),{code:"VECTOR_DOCUMENT_INVALID"});
  assert.throws(()=>alignVectorShapeToArtboard(original,"missing","left"),{code:"VECTOR_LAYER_NOT_FOUND"});
+});
+
+test("snaps a selected layer position to a validated grid without changing dimensions or the source",()=>{
+ const original=addVectorShape(doc(),createVectorShape("rect","box",{x:13,y:19,width:207,height:103}));
+ const snapped=snapVectorShapeToGrid(original,"box",8);
+ assert.equal(snapped.shapes[0].x,16);assert.equal(snapped.shapes[0].y,16);
+ assert.equal(snapped.shapes[0].width,207);assert.equal(snapped.shapes[0].height,103);
+ assert.equal(original.shapes[0].x,13);assert.equal(original.shapes[0].y,19);
+ assert.throws(()=>snapVectorShapeToGrid(original,"box",0),{code:"VECTOR_DOCUMENT_INVALID"});
+ assert.throws(()=>snapVectorShapeToGrid(original,"missing",8),{code:"VECTOR_LAYER_NOT_FOUND"});
 });
 
 test("vector schema rejects unsafe shapes, duplicate IDs, unsupported properties and out-of-range geometry",()=>{
