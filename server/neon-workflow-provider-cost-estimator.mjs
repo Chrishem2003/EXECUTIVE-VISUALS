@@ -63,7 +63,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  const sourceFingerprint=String(card.sourceFingerprint||"").toLowerCase();
  if(!HASH.test(sourceFingerprint))fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Verified rate card requires a SHA-256 source fingerprint.");
  const sourceUrl=String(card.sourceUrl||"").trim();
- if(sourceUrl.length>1000)fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card source URL exceeds the supported length.");
+ if(sourceUrl.length>1000||sourceUrl&&!/^https:\/\//i.test(sourceUrl))fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card source URL must be HTTPS and no longer than 1,000 characters.");
  const sourceCheckedAt=timestamp(card.sourceCheckedAt,"Rate-card sourceCheckedAt");
  if(sourceCheckedAt>at.getTime())fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card evidence timestamp cannot be in the future.");
  if(sourceType==="provider_pricing"){

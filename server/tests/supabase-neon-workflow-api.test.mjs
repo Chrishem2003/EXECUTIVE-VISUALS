@@ -133,3 +133,23 @@ test("rejects audio nodes until the governed audio adapter is actually registere
  assert.equal(result.body.error.unavailableNodes[0].reasonCode,"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
  assert.equal(f.calls.some(x=>x[0]==="execute"),false);
 });
+
+
+test("exposes the authenticated durable node capability manifest to the workflow canvas",async()=>{
+ const f=fixture({getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+  prompt:{ready:true,requirement:"always",reasonCode:null},
+  "image.generate":{ready:false,requirement:"adapter",reasonCode:"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"}
+ }})});
+ const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.backend,"neon-postgres");
+ assert.equal(result.body.capabilities.nodes.prompt.ready,true);
+ assert.equal(result.body.capabilities.nodes["image.generate"].ready,false);
+});
+
+test("does not publish an unverified durable capability manifest",async()=>{
+ const f=fixture();
+ const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+});
