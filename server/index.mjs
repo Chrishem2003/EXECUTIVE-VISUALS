@@ -43,6 +43,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { isNeonStagingRunwayWorkflowAdapterConfigured } from "./neon-staging-provider-adapters.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
@@ -362,6 +363,10 @@ const workflowAuthorizeProjectApproval=supabaseProjectAccessRepository
  ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"approval"})
  :null;
 const neonWebRuntimeEnv={...process.env,NEON_WORKFLOW_WORKER_ENABLED:"false"};
+const neonWorkflowVideoCapabilityReady=
+ neonWebRuntimeEnv.NEON_WORKFLOW_VIDEO_ADAPTER_RELEASE_READY==="true"&&
+ neonWebRuntimeEnv.NEON_WORKFLOW_WORKER_RELEASE_READY==="true"&&
+ isNeonStagingRunwayWorkflowAdapterConfigured({env:neonWebRuntimeEnv});
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:neonWebRuntimeEnv,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
  authorizeProjectWrite:workflowAuthorizeProjectWrite,authorizeProjectRead:workflowAuthorizeProjectRead,
@@ -369,6 +374,7 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
+  workflowVideoCapabilityReady:neonWorkflowVideoCapabilityReady,
   workerAuthorizeJob:workflowAuthorizeProjectWrite
    ?async({ownerId,projectId})=>workflowAuthorizeProjectWrite({ownerId,projectId})
    :null,
@@ -397,7 +403,9 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
      assetRegistryReady:workflow.assetRegistryReady===true,
      privateStorageReady:workflow.privateStorageReady===true,
      workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
-     audioExecutionReady:workflow.audioExecutionReady===true
+     audioExecutionReady:workflow.audioExecutionReady===true,
+     videoExecutionReady:workflow.videoExecutionReady===true,
+     videoExecutionBlocker:workflow.videoExecutionBlocker
     });
    }
   })

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNeonStagingProviderAdapters } from "../neon-staging-provider-adapters.mjs";
+import { createNeonStagingProviderAdapters, isNeonStagingRunwayWorkflowAdapterConfigured } from "../neon-staging-provider-adapters.mjs";
 import { createNeonObjectStorage } from "../neon-object-storage.mjs";
 
 const env = {
@@ -97,6 +97,7 @@ test("composes Runway Model Router on Neon with private source preparation and t
     RUNWAY_MODEL_ROUTER_ENABLED: "true",
     RUNWAY_VIDEO_ALLOW_REMOTE: "true",
     RUNWAY_VIDEO_ROUTER_CONFIG: "executive-visuals-staging",
+    RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION: "100",
     RUNWAY_API_KEY: "runway-test-key",
     RUNWAY_OUTPUT_HOSTS: "*.cloudfront.net"
   };
@@ -132,6 +133,7 @@ test("Runway Neon registration fails closed without explicit output hosts or rem
     RUNWAY_MODEL_ROUTER_ENABLED: "true",
     RUNWAY_VIDEO_ALLOW_REMOTE: "true",
     RUNWAY_VIDEO_ROUTER_CONFIG: "executive-visuals-staging",
+    RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION: "100",
     RUNWAY_API_KEY: "runway-test-key"
   };
   delete runwayEnv.FAL_VIDEO_MODEL;
@@ -164,4 +166,18 @@ test("Neon provider registry refuses to start without any explicitly configured 
     fetchImpl: async () => { throw new Error("not called"); }
   });
   assert.throws(() => createNeonStagingProviderAdapters({ env: noProviderEnv, storage }), /at least one explicitly configured/);
+});
+
+
+test("publishes Runway workflow readiness through a credential-free configuration probe",()=>{
+ const runwayEnv={...env,FAL_VIDEO_MODEL:"",FAL_KEY:"",FAL_BILLING_KEY:"",
+  RUNWAY_MODEL_ROUTER_ENABLED:"true",RUNWAY_VIDEO_ALLOW_REMOTE:"true",
+  RUNWAY_VIDEO_ROUTER_CONFIG:"approved-router",RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION:"100",RUNWAY_API_KEY:"runway-test-key",
+  RUNWAY_OUTPUT_HOSTS:"cdn.runway.example,*.runway.example"};
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:runwayEnv}),true);
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,VIDEO_GATEWAY_ALLOW_REMOTE:"false"}}),false);
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,NEON_STORAGE_BUCKET:"wrong-bucket"}}),false);
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,NEON_STORAGE_BUCKET:undefined}}),false);
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION:"0"}}),false);
+ assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION:undefined}}),false);
 });

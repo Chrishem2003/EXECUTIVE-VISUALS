@@ -136,6 +136,12 @@ export function createNeonWorkflowWorker({
     }
     let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
+    const hasPendingVideoSubmission=()=>ordered.some(node=>{
+      if(node.kind!=="video.generate")return false;
+      const checkpoint=checkpoints.get(node.id);
+      return checkpoint&&!["completed","skipped"].includes(checkpoint.status)&&
+        ["submitting","submitted"].includes(checkpoint.output?.submissionState);
+    });
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
     const finalizeRun=async({status,output=null,error=null}={})=>{
@@ -163,7 +169,7 @@ export function createNeonWorkflowWorker({
         const current=activeNode;activeNode=null;
         await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
           nodeId:current.nodeId,expectedStatus:"running",status:"skipped",attempt:current.attempt,
-          input:current.input,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
+          input:current.input,output:checkpoints.get(current.nodeId)?.output||null,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
         checkpoints.set(current.nodeId,{...checkpoints.get(current.nodeId),status:"skipped",attempt:current.attempt,input:current.input});
       }
       const refreshed=await repository.get({runId:execution.run.id,ownerId:job.owner_id});
@@ -172,7 +178,7 @@ export function createNeonWorkflowWorker({
         if(!["pending","awaiting_approval","blocked"].includes(pendingCheckpoint.status))continue;
         const skipped=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
           nodeId:pendingNodeId,expectedStatus:pendingCheckpoint.status,status:"skipped",attempt:pendingCheckpoint.attempt||0,
-          input:pendingCheckpoint.input||null,error:{code:"WORKFLOW_CANCELLED",message:"Node was not executed because the workflow was cancelled."}});
+          input:pendingCheckpoint.input||null,output:pendingCheckpoint.output||null,error:{code:"WORKFLOW_CANCELLED",message:"Node was not executed because the workflow was cancelled."}});
         if(!skipped)throw fail("Pending workflow node could not be skipped during cancellation.","WORKFLOW_LEASE_LOST");
         checkpoints.set(pendingNodeId,{...pendingCheckpoint,status:"skipped"});
       }
@@ -190,7 +196,9 @@ export function createNeonWorkflowWorker({
         if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
         if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
           cancellationObserved=true;
-          if(!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
+          // An already-submitted provider task must be reconciled before cancellation
+          // can settle the parent workflow; keep its worker lease alive and resume polling.
+          if(!hasPendingVideoSubmission()&&!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
         }
       }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
     },heartbeatIntervalMs);
@@ -199,7 +207,7 @@ export function createNeonWorkflowWorker({
       if(changed)return;
       if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
         cancellationObserved=true;
-        await finalizeCancellation();
+        if(!hasPendingVideoSubmission())await finalizeCancellation();
       }
       throw fail(message,"WORKFLOW_LEASE_LOST");
     };
@@ -212,7 +220,7 @@ export function createNeonWorkflowWorker({
       if(heartbeatError)throw fail("Workflow worker lease renewal failed.","WORKFLOW_LEASE_LOST");
       if(!ignoreCancellation&&await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
         cancellationObserved=true;
-        await finalizeCancellation();
+        if(!hasPendingVideoSubmission())await finalizeCancellation();
       }
     };
     try{
@@ -234,7 +242,7 @@ export function createNeonWorkflowWorker({
         if(dependencies.some(item=>item.output===null)){
           const error={code:"WORKFLOW_DEPENDENCY_OUTPUT_MISSING",message:"A required upstream workflow node has no durable output."};
           const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,error});
+            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,output:checkpoint.output||null,error});
           await requireMutation(changed,"Could not persist blocked workflow checkpoint.");
           const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"blocked",error});
           await requireMutation(finished,"Could not finalize blocked workflow.");
@@ -243,7 +251,7 @@ export function createNeonWorkflowWorker({
         const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
         const attempt=(checkpoint.attempt||0)+1;
         const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-          expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput});
+          expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput,output:checkpoint.output||null});
         await requireMutation(marked,"Workflow node checkpoint could not be claimed under the current lease.");
         activeNode={nodeId:node.id,attempt,input:nodeInput};
         if(node.kind==="approval"){
@@ -259,9 +267,23 @@ export function createNeonWorkflowWorker({
           }
         }
         try{
+          let financialContext=null;
+          if(node.kind==="video.generate"){
+            if(typeof repository.getFinancialSettlementContext!=="function")throw fail("Workflow video execution requires the durable financial context repository.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
+            financialContext=await repository.getFinancialSettlementContext({jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id});
+            if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow video execution requires an active immutable provider reservation.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
+          }
+          const persistCheckpoint=async output=>{
+            if(!object(output))throw fail("Workflow submission checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_OUTPUT_INVALID");
+            const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+              expectedStatus:"running",status:"running",attempt,input:nodeInput,output});
+            await requireMutation(changed,"Workflow provider submission receipt could not be persisted under the current lease.");
+            checkpoints.set(node.id,{...checkpoints.get(node.id),status:"running",attempt,input:nodeInput,output});
+          };
           const output=await executeNode({
             node,snapshot:execution.run.snapshot,run:execution.run,job,
             dependencies,outputs:Object.freeze(Object.fromEntries(outputs)),
+            financialContext,checkpointOutput:checkpoint.output||null,persistCheckpoint,
             idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
             signal:abortController.signal,assertLease
           });
@@ -282,14 +304,29 @@ export function createNeonWorkflowWorker({
             return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
           }
           if(cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
-            await finalizeCancellation();
+            if(!hasPendingVideoSubmission())await finalizeCancellation();
           }
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
+          if(error?.code==="WORKFLOW_NODE_DEFERRED"){
+            const current=checkpoints.get(node.id);
+            const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+              expectedStatus:"running",status:"pending",attempt,input:nodeInput,output:current?.output||null,error:detail});
+            await requireMutation(saved,"Deferred workflow node checkpoint could not be persisted.");
+            checkpoints.set(node.id,{...current,status:"pending",attempt,input:nodeInput,output:current?.output||null,error:detail});
+            const queued=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"queued",error:detail});
+            await requireMutation(queued,"Workflow run could not be returned to the queue.");
+            const retryAfterSeconds=Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=5&&error.retryAfterSeconds<=900?error.retryAfterSeconds:30;
+            if(typeof queue.defer!=="function")throw fail("Workflow queue does not support safe deferred polling.","WORKFLOW_DEFER_UNAVAILABLE");
+            const deferred=await queue.defer(jobId,workerId,leaseToken,retryAfterSeconds,detail);
+            if(deferred!==true)throw fail("Workflow job could not be safely deferred under its current lease.","WORKFLOW_LEASE_LOST");
+            activeNode=null;
+            return Object.freeze({claimed:true,finished:false,status:"deferred",runId:execution.run.id,nodeId:node.id,retryAfterSeconds});
+          }
           const status=error?.blocked===true?"blocked":"failed";
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:"running",status,attempt,input:nodeInput,error:detail});
+            expectedStatus:"running",status,attempt,input:nodeInput,output:checkpoints.get(node.id)?.output||null,error:detail});
           await requireMutation(saved,"Workflow node failure could not be checkpointed under the current lease.");
           checkpoints.set(node.id,{...checkpoints.get(node.id),status,error:detail,attempt,input:nodeInput});
           activeNode=null;

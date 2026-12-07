@@ -1,0 +1,94 @@
+import {createHash} from "node:crypto";
+import {createVideoWorkflowCloudRequest} from "./video-workflow-cloud-contract.mjs";
+
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(code,message)=>Object.assign(new Error(message),{code});
+function sourceOutput(source,portId){
+ if(!object(source)||typeof portId!=="string"||!Array.isArray(source.outputs)||!source.outputs.some(port=>port?.id===portId))return undefined;
+ const config=object(source.config)?source.config:{};
+ if(source.kind==="prompt"||source.kind==="text"){
+  const value=config.text??config.prompt??config.value;
+  return typeof value==="string"?value:undefined;
+ }
+ if(source.kind==="reference"||source.kind==="upload"){
+  const value=config.assetId??config.sourceAssetId;
+  return typeof value==="string"?value:undefined;
+ }
+ return undefined;
+}
+function connectedVideoValues(snapshot,node){
+ const values={},nodes=new Map((snapshot.nodes||[]).filter(object).map(item=>[item.id,item]));
+ const incoming=(snapshot.edges||[]).filter(edge=>edge?.targetNodeId===node.id);
+ const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
+  "sourcevideo","sourcevideoassetid","video","startframe","startframeassetid","image",
+  "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
+  "referenceaudio","referenceaudioassetids"]);
+ for(const edge of incoming){
+  const inputKey=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(!requestPorts.has(inputKey))throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video input is not part of the verified Runway quote contract.");
+  const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
+  if(value===undefined)throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video request input is dynamic or cannot be reconstructed from the immutable graph; refusing to quote a different request.");
+  const input=(node.inputs||[]).find(port=>port?.id===edge.targetPortId);
+  const current=values[edge.targetPortId];
+  values[edge.targetPortId]=current===undefined?value:input?.multiple?(Array.isArray(current)?[...current,value]:[current,value]):[current,value];
+ }
+ for(const [portId,value] of Object.entries(values)){
+  const key=portId.toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(["prompt","text","script","input"].includes(key)&&typeof value==="string")values.prompt=value;
+  else if(["negativeprompt","negativeprompttext"].includes(key)&&typeof value==="string")values.negativePrompt=value;
+  else if(["sourcevideo","sourcevideoassetid","video"].includes(key)&&typeof value==="string")values.sourceVideoAssetId=value;
+  else if(["startframe","startframeassetid","image"].includes(key)&&typeof value==="string")values.startFrameAssetId=value;
+  else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
+  else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
+  else if(["referenceaudio","referenceaudioassetids"].includes(key))values.referenceAudioAssetIds=Array.isArray(value)?value:[value];
+ }
+ return values;
+}
+const boundedCards=raw=>{
+ if(typeof raw!=="string"||!raw.trim())return [];
+ if(Buffer.byteLength(raw,"utf8")>256*1024)throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Provider rate-card configuration exceeds 256 KiB.");
+ let parsed;
+ try{parsed=JSON.parse(raw);}catch{throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON must contain valid JSON.");}
+ if(!Array.isArray(parsed)||parsed.length<1||parsed.length>100||parsed.some(card=>!object(card))){
+  throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Workflow provider rate-card configuration must contain 1–100 JSON objects.");
+ }
+ return parsed.map(card=>JSON.parse(JSON.stringify(card)));
+};
+
+/**
+ * Build a deterministic Runway Model Router quote descriptor and a resolver
+ * for administrator-attested, source-fingerprinted USD rate cards. No provider
+ * or database requests are made while constructing this configuration.
+ */
+export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
+ const cards=boundedCards(env.NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON);
+ if(!cards.length)return null;
+ const keys=new Set();
+ for(const card of cards){
+  const key=String(card.provider||"").toLowerCase()+":"+String(card.model||"");
+  if(!/^[a-z0-9][a-z0-9._-]{0,99}:[^:]{1,160}$/.test(key)||keys.has(key))throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Workflow rate cards must use unique exact provider/model keys.");
+  keys.add(key);
+ }
+ const resolveRateCard=async({provider,model}={})=>{
+  const card=cards.find(item=>String(item.provider||"").toLowerCase()===String(provider||"").toLowerCase()&&item.model===model);
+  return card?JSON.parse(JSON.stringify(card)):null;
+ };
+ const describeNode=async({node,nodeId,runId,projectId,snapshot}={})=>{
+  if(!object(node)||node.kind!=="video.generate")return null;
+  if(String(node.config?.provider||"").toLowerCase()!=="runway"||String(node.config?.model||"")!=="model-router")return null;
+  if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
+   throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Runway workflow quote requires the immutable workflow graph.");
+  }
+  if(typeof projectId!=="string"||!projectId.trim()||typeof runId!=="string"||!runId.trim()){
+   throw fail("WORKFLOW_VIDEO_QUOTE_SCOPE_INVALID","Runway workflow quote requires immutable project and run identities.");
+  }
+  const requestId="workflow-"+createHash("sha256").update(runId+":"+String(nodeId||node.id)).digest("hex").slice(0,48);
+  const values=connectedVideoValues(snapshot,node);
+  const request=createVideoWorkflowCloudRequest({node,values,projectId,requestId});
+  return Object.freeze({
+   provider:request.provider,model:request.model,request:request.input,
+   usage:Object.freeze({outputVideoSeconds:request.input.durationSeconds})
+  });
+ };
+ return Object.freeze({resolveRateCard,describeNode,cardCount:cards.length});
+}
