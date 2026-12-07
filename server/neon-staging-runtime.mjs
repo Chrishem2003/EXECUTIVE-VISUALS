@@ -108,7 +108,7 @@ export async function createNeonStagingRuntime({
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
     const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
-    const workflowDubbingRepository = workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true ? createNeonWorkflowDubbingRepository({ pool }) : null;
+    const workflowDubbingRepository = workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true || Boolean(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET) ? createNeonWorkflowDubbingRepository({ pool }) : null;
     let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = { ...workflowAudioAdapterOptions };
