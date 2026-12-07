@@ -33,6 +33,8 @@ export function createHeyGenAvatarVideoAdapter({
   async prepareInput(input,context){
    if(input?.provider!=="heygen"||input?.model!==model||!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("HeyGen requires a server-validated v3 providerInput object.","VIDEO_JOB_INPUT_MISMATCH");
    const p=input.providerInput;
+   const durationSeconds=Number(p.durationSeconds??p.duration_seconds);
+   if(!Number.isFinite(durationSeconds)||durationSeconds<1||durationSeconds>300)throw fail("HeyGen requires an explicit bounded duration estimate for its exact video rate card.","VIDEO_JOB_INPUT_INVALID");
    if(typeof p.voice_id!=="string"||!ID.test(p.voice_id)||(typeof p.script!=="string"&&!p.audio_url&&!p.audio_asset_id)||typeof p.script==="string"&&(!p.script.trim()||p.script.length>50000))
     throw fail("HeyGen requires a valid voice ID and script or authorized audio input.","VIDEO_JOB_INPUT_INVALID");
    let providerInput;
@@ -50,10 +52,10 @@ export function createHeyGenAvatarVideoAdapter({
    }
    if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Image/avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
    if(model==="avatar-iv"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","1:1"].includes(providerInput.aspect_ratio)||!["low","medium","high"].includes(providerInput.expressiveness)))throw fail("Avatar IV resolution, aspect ratio or expressiveness is invalid.","VIDEO_JOB_INPUT_INVALID");
-   return Object.freeze({provider:"heygen",model,providerInput,requestHash:input.requestHash,jobId:context?.job?.id});
+   return Object.freeze({provider:"heygen",model,providerInput,durationSeconds,requestHash:input.requestHash,jobId:context?.job?.id});
   },
   async preflight(input,{job}={}){
-   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
+   const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input:{providerInput:{durationSeconds:input.durationSeconds}},maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("HeyGen requires a verified duration/engine rate card before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
    return {estimatedUsd:quote.estimatedUsd,estimatedCredits:quote.estimatedCustomerCredits??null,maximumCustomerCredits:quote.maximumCustomerCredits??null,maximumCustomerAmountUsd:quote.maximumCustomerAmountUsd??null,maximumProviderCostUsd:quote.maximumProviderCostUsd??null,maximumGrossMargin:quote.maximumGrossMargin??null,commercialPolicySnapshot:quote.commercialPolicySnapshot??null,customerAmountUsd:quote.customerAmountUsd??null,grossMargin:quote.grossMargin??null,currency:quote.currency,model,pricingVersion:quote.pricingVersion,estimated:true,billable:false};
   },
