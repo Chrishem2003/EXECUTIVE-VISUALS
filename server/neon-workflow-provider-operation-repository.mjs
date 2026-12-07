@@ -23,7 +23,7 @@ function result(value){
   typeof value.providerTaskId!=="string"||!value.providerTaskId.trim()||
   typeof value.evidenceId!=="string"||!value.evidenceId.trim()||
   typeof value.evidenceReference!=="string"||!value.evidenceReference.trim()||
-  !UUID.test(String(value.assetId||""))||!Number.isFinite(Number(value.actualAmount))||
+  !UUID.test(String(value.assetId||""))||value.actualAmount===undefined||value.actualAmount===null||!Number.isFinite(Number(value.actualAmount))||
   Number(value.actualAmount)<0||Buffer.byteLength(JSON.stringify(value),"utf8")>65536)
   throw fail("Provider operation result must contain private asset and authoritative task-receipt evidence.","WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
  return value;
