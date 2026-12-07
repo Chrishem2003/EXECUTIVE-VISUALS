@@ -73,6 +73,7 @@ export function createNeonStagingProviderAdapters({
   let runwayOutputHosts = [];
   if (runwayRouterRequested) {
     if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
+        !Number.isSafeInteger(Number(env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION)) || Number(env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION) <= 0 ||
         !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
       throw new Error("Runway Model Router requires its explicit remote gate, router configuration ID and server-side API key.");
     }
@@ -142,6 +143,7 @@ export function createNeonStagingProviderAdapters({
       configId: env.RUNWAY_VIDEO_ROUTER_CONFIG,
       apiKey: env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET,
       enabled: true, allowRemote: true, fetchImpl,
+      expectedPriceCeilingCredits: env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION,
       prepareInput: sourceResolver.prepare,
       ingestOutputs, timeoutMs: Math.min(timeoutMs, 30000)
     }));
