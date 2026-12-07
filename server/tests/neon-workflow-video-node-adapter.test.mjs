@@ -18,6 +18,7 @@ const job={id:jobId,owner_id:ownerId,project_id:projectId,job_type:"workflow.exe
 const requestId="workflow-"+createHash("sha256").update(runId+":"+node.id).digest("hex").slice(0,48);
 const request=createVideoWorkflowCloudRequest({node,values:{},projectId,requestId});
 const requestHash=digest({provider:"runway",model:"model-router",nodeId:node.id,request:request.input});
+const usageTags=["product:executive-visuals","workflow:"+runId,"node:"+digest(node.id).slice(0,16),"request:"+digest(requestId).slice(0,40)];
 const financialContext={state:"reserved",runId,ownerId,projectId,providerReservations:[{
  nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",requestHash,approvalId,reservedAmount:"0.050000"
 }],providerBudgetReservations:[{
@@ -32,7 +33,7 @@ function adapterFixture({statuses=[{status:"queued"}],submitError=null,preflight
   provider:"runway",model:"model-router",minimumPollIntervalMs:5000,
   async prepareInput(input){calls.prepare++;return input;},
   async preflight(){calls.preflight++;return {billable:false,estimatedUsd:preflightUsd,currency:"USD",model:"model-router",provider:"runway",configId:"dry-run"};},
-  async submit(){calls.submit++;if(submitError)throw submitError;return {taskId:"runway-task-1",status:"queued",metadata:{routing:{model:"gen4.5"}}};},
+  async submit(){calls.submit++;if(submitError)throw submitError;return {taskId:"runway-task-1",status:"queued",metadata:{routing:{model:"gen4.5"},usageTags}};},
   async getStatus(taskId){calls.poll++;assert.equal(taskId,"runway-task-1");return {...statuses[Math.min(calls.poll-1,statuses.length-1)],taskId};},
   async resolveActualCost(){calls.cost++;return {amount:0.03,currency:"USD",evidenceReference:"runway:usage:task-1"};},
   async ingestOutputs(){calls.ingest++;return {assetIds:[assetId],usage:{outputSeconds:5}};}
@@ -57,7 +58,7 @@ test("persists the non-idempotent submission boundary and resumes by polling wit
  assert.equal(output.actualAmount,0.03);
  assert.equal(output.assetIds[0],assetId);
  assert.equal(output.evidenceReference,"runway:usage:task-1");
- assert.deepEqual(output.usageTags,[]);
+ assert.deepEqual(output.usageTags,usageTags);
  assert.equal(f.calls.submit,1,"resuming a submitted node must never repeat provider POST");
  assert.equal(f.calls.poll,2);
  assert.equal(f.calls.cost,1);
