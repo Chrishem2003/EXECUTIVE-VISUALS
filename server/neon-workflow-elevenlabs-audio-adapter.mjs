@@ -187,7 +187,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    throw fail("Audio operation lacks a verified, source-linked USD quote and approved maximum.","ELEVENLABS_QUOTE_UNVERIFIED");
   const auth=await authorizeJob({ownerId,projectId,jobId:job.id,run,node,financialContext,provider:"elevenlabs",model:modelId,operation});
   if(auth!==true)throw fail("Owner/project authorization denied ElevenLabs operation.","ELEVENLABS_AUTHORIZATION_DENIED");
-  const begun=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:modelId,operation});
+  const begun=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,rateCardSnapshot:approved.rateCardSnapshot,provider:"elevenlabs",model:modelId,operation});
   if(!object(begun)||!["new","completed"].includes(begun.state))throw fail("A prior ElevenLabs submission is pending or ambiguous; automatic resubmission is blocked for billing reconciliation.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
   if(begun.state==="completed")return begun.result;
   if(signal?.aborted)throw fail("Audio generation was cancelled before provider submission.","ELEVENLABS_CANCELLED");
@@ -211,7 +211,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!object(receipt)||receipt.recorded!==true)throw fail("Provider submission receipt was not durably recorded.","ELEVENLABS_SUBMISSION_RECEIPT_REQUIRED");
    const published=await publishAudioAsset({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,buffer:submitted.buffer,mediaType:submitted.mediaType,extension:submitted.extension,metadata:{provider:"elevenlabs",model:modelId,operation}});
    if(!object(published)||!UUID.test(String(published.assetId||"")))throw fail("Generated audio was not published as a private tenant-scoped asset.","ELEVENLABS_PRIVATE_ASSET_REQUIRED");
-   const evidence=await resolveActualCost({ownerId,projectId,job,run,node,financialContext,provider:"elevenlabs",model:modelId,operation,providerReceipt:receipt,usage});
+   const evidence=await resolveActualCost({ownerId,projectId,job,run,node,financialContext,provider:"elevenlabs",model:modelId,operation,providerReceipt:receipt,providerTaskId:submitted.requestId||receipt.providerRequestId||null,idempotencyKey,usage});
    if(!object(evidence)||evidence.currency!=="USD"||!Number.isFinite(evidence.amount)||evidence.amount<0||evidence.amount>approved.maximumUsd+0.000001||typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim())
     throw fail("Authoritative ElevenLabs actual-cost evidence is missing or exceeds the approved ceiling.","ELEVENLABS_COST_EVIDENCE_INVALID");
    const providerTaskId=String(submitted.requestId||evidence.providerTaskId||evidence.evidenceId);
