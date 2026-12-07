@@ -1,7 +1,7 @@
 import {apiRequest} from "../core/api";
 import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
- addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,snapVectorShapeToGrid,
+ addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
  type VectorDocument,type VectorShape,type VectorShapeType
 } from "../core/vector-document.mjs";
@@ -10,7 +10,7 @@ const DRAFT_KEY="executive-visuals:vector-studio:draft:v1";
 let vectorDoc:VectorDocument=createVectorDocument();
 let selectedId="",selectedIds:string[]=[],notice="A clean artboard is ready.",savedAssetId="",busy=false,initialized=false,draftProjectId="";
 const undoStack:VectorDocument[]=[],redoStack:VectorDocument[]=[];
-let drag:{id:string;startX:number;startY:number;shapeX:number;shapeY:number;scaleX:number;scaleY:number;element:SVGElement}|null=null;
+let drag:{id:string;startX:number;startY:number;scaleX:number;scaleY:number;members:{id:string;x:number;y:number;element:SVGElement}[]}|null=null;
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]||char));
 const selected=()=>vectorDoc.shapes.find(shape=>shape.id===selectedId)||null;
 const id=()=>globalThis.crypto?.randomUUID?.()||"shape-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
@@ -152,23 +152,24 @@ function handleKeyDown(event:KeyboardEvent){
  catch(error){notice=error instanceof Error?error.message:"Layer movement failed.";render();}
 }
 function handlePointerDown(event:PointerEvent){
- if(selectedIds.length>1)return;
  const target=event.target as Element|null,shapeElement=target?.closest<SVGElement>("#vector-artboard [id]");
  const shapeId=shapeElement?.id,shape=vectorDoc.shapes.find(item=>item.id===shapeId),svg=document.querySelector<SVGSVGElement>("#vector-artboard");
  if(!shape||!shapeElement||!svg)return;
+ if(!selectedIds.includes(shape.id)){selectedId=shape.id;selectedIds=[shape.id];}
  const bounds=svg.getBoundingClientRect();if(!bounds.width||!bounds.height)return;
- selectedId=shape.id;drag={id:shape.id,startX:event.clientX,startY:event.clientY,shapeX:shape.x,shapeY:shape.y,
-  scaleX:vectorDoc.width/bounds.width,scaleY:vectorDoc.height/bounds.height,element:shapeElement};
+ const members=vectorDoc.shapes.filter(item=>selectedIds.includes(item.id)).map(item=>({id:item.id,x:item.x,y:item.y,element:Array.from(svg.querySelectorAll<SVGElement>("[id]")).find(element=>element.id===item.id)})).filter((item):item is {id:string;x:number;y:number;element:SVGElement}=>Boolean(item.element));
+ if(!members.length)return;
+ drag={id:shape.id,startX:event.clientX,startY:event.clientY,scaleX:vectorDoc.width/bounds.width,scaleY:vectorDoc.height/bounds.height,members};
 }
 function handlePointerMove(event:PointerEvent){
  if(!drag)return;
  const dx=(event.clientX-drag.startX)*drag.scaleX,dy=(event.clientY-drag.startY)*drag.scaleY;
- drag.element.setAttribute("transform","translate("+dx+" "+dy+")");
+ for(const member of drag.members)member.element.setAttribute("transform","translate("+dx+" "+dy+")");
 }
 function handlePointerUp(event:PointerEvent){
  if(!drag)return;
  const current=drag,dx=(event.clientX-current.startX)*current.scaleX,dy=(event.clientY-current.startY)*current.scaleY;drag=null;
- try{commit(updateVectorShape(vectorDoc,current.id,{x:current.shapeX+dx,y:current.shapeY+dy}),"Layer repositioned.");selectedId=current.id;render();}
+ try{commit(current.members.length>1?moveVectorShapes(vectorDoc,current.members.map(member=>member.id),dx,dy):updateVectorShape(vectorDoc,current.id,{x:current.members[0].x+dx,y:current.members[0].y+dy}),current.members.length>1?"Selected layers repositioned.":"Layer repositioned.");selectedId=current.id;render();}
  catch(error){notice=error instanceof Error?error.message:"Layer reposition failed.";render();}
 }
 export function initVectorWorkspace(){
