@@ -1,0 +1,91 @@
+import {createHash} from "node:crypto";
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(message,code)=>Object.assign(new Error(message),{code,blocked:true});
+const hash=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is invalid.","HEYGEN_TRANSLATION_INPUT_INVALID");return value.trim();};
+
+/**
+ * Governed asynchronous HeyGen localization workflow adapter.
+ * Financial approval and durable task persistence are injected and mandatory.
+ * It never exposes the short-lived source URL or submits a second job after an
+ * ambiguous prior submission.
+ */
+export function createHeyGenVideoTranslationWorkflowAdapter({
+ gateway,authorizeJob,verifyEstimate,beginOperation,markSubmitting,recordSubmission,
+ recordTranslationTasks,getExistingTranslationTasks,resolveSourceAsset
+}={}){
+ const required={gateway,authorizeJob,verifyEstimate,beginOperation,markSubmitting,recordSubmission,recordTranslationTasks,getExistingTranslationTasks,resolveSourceAsset};
+ for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+".");
+ for(const name of ["createTranslation","createProofread","getTranslation","getProofread","getProofreadSrt","updateProofreadSrt","generateFromProofread"])if(typeof gateway[name]!=="function")throw new TypeError("HeyGen translation gateway is missing "+name+".");
+ for(const name of Object.keys(required))if(typeof required[name]!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+" callback.");
+ async function createTranslation({ownerId,projectId,job,run,node,sourceAssetId,targetLanguages,inputLanguage,mode="speed",estimate,financialContext,signal,idempotencyKey,onSubmitting}={}){
+  if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||
+   job.owner_id!==ownerId||job.project_id!==projectId||run.ownerId!==ownerId||run.projectId!==projectId||
+   idempotencyKey!=="workflow:"+run.id+":"+node.id)
+   throw fail("HeyGen translation requires matching canonical tenant and immutable workflow identity.","HEYGEN_TRANSLATION_SCOPE_INVALID");
+  if(signal?.aborted)throw fail("HeyGen translation was cancelled before submission.","HEYGEN_TRANSLATION_CANCELLED");
+  const languages=Array.isArray(targetLanguages)?targetLanguages.slice():[];
+  const request={sourceAssetId:bounded(sourceAssetId,"Private source asset ID",160),targetLanguages:languages,
+   inputLanguage:inputLanguage||null,mode,translateAudioOnly:node.config?.translateAudioOnly===true,
+   speakerCount:node.config?.speakerCount??null,brandGlossaryId:node.config?.brandGlossaryId??null};
+  const requestHash=hash(request);
+  const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",requestHash,usage:{targetLanguages:languages}});
+  if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||
+   typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash))
+   throw fail("HeyGen translation requires a verified USD quote and approved maximum before provider submission.","HEYGEN_TRANSLATION_QUOTE_UNVERIFIED");
+  if(await authorizeJob({ownerId,projectId,jobId:job.id,run,node,financialContext,provider:"heygen",model:"video-translation",operation:"video.translate"})!==true)
+   throw fail("Owner/project authorization denied HeyGen translation.","HEYGEN_TRANSLATION_AUTHORIZATION_DENIED");
+  const existing=await getExistingTranslationTasks({runId:run.id,nodeId:node.id,ownerId,projectId});
+  if(existing){
+   if(!object(existing)||existing.provider!=="heygen"||existing.ownerId!==ownerId||existing.projectScopeId!==projectId||
+    existing.requestHash!==approved.requestHash||existing.sourceAssetId!==sourceAssetId||
+    JSON.stringify(existing.targetLanguages)!==JSON.stringify(languages))
+    throw fail("Existing HeyGen translation tasks conflict with this immutable workflow node.","HEYGEN_TRANSLATION_IDEMPOTENCY_CONFLICT");
+   if(existing.state==="reconciliation_required"||existing.state==="submitting")
+    throw fail("An earlier HeyGen translation submission is ambiguous; reconcile it before retrying.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
+   return Object.freeze({provider:"heygen",status:"queued",translationIds:Object.freeze(existing.translationIds||[]),
+    targetLanguages:Object.freeze(existing.targetLanguages||languages),replayed:true,financialState:existing.state});
+  }
+  const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,
+   requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"heygen",model:"video-translation",operation:"video.translate"});
+  if(object(prior)&&prior.state==="completed"&&object(prior.result))return prior.result;
+  if(!object(prior)||prior.state!=="new")throw fail("HeyGen translation request is already reserved or ambiguous; duplicate creation is blocked.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
+  const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId,requireShortLivedUrl:true});
+  if(!object(source)||typeof source.url!=="string"||!Number.isFinite(source.durationSeconds)||source.durationSeconds<2||source.durationSeconds>18000)
+   throw fail("HeyGen translation requires a verified private source asset and duration metadata.","HEYGEN_TRANSLATION_SOURCE_INVALID");
+  if(signal?.aborted)throw fail("HeyGen translation was cancelled before provider submission.","HEYGEN_TRANSLATION_CANCELLED");
+  const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,
+   requestHash:approved.requestHash,provider:"heygen",model:"video-translation",operation:"video.translate"});
+  if(!object(marked)||marked.recorded!==true)throw fail("Durable pre-submission journal could not be confirmed; HeyGen translation is blocked.","HEYGEN_TRANSLATION_JOURNAL_REQUIRED");
+  if(typeof onSubmitting==="function")await onSubmitting({provider:"heygen",model:"video-translation",operation:"video.translate",requestHash:approved.requestHash});
+  const submitted=await gateway.createTranslation({videoUrl:source.url,targetLanguages:languages,inputLanguage,mode,
+   translateAudioOnly:node.config?.translateAudioOnly===true,speakerCount:node.config?.speakerCount,
+   title:node.config?.title,brandGlossaryId:node.config?.brandGlossaryId,
+   enableDynamicDuration:node.config?.enableDynamicDuration!==false,
+   removeBackgroundMusic:node.config?.removeBackgroundMusic===true,enhanceSpeech:node.config?.enhanceSpeech===true,
+   keepSameFormat:node.config?.keepSameFormat===true,startTime:node.config?.startTime,endTime:node.config?.endTime,idempotencyKey});
+  const receipt=await recordSubmission({ownerId,projectId,job,run,node,financialContext,idempotencyKey,provider:"heygen",model:"video-translation",
+   operation:"video.translate",requestHash:approved.requestHash,providerTranslationIds:submitted.translationIds,targetLanguages:languages});
+  if(!object(receipt)||receipt.recorded!==true)throw fail("HeyGen created translation tasks but the provider receipt journal was not confirmed; reconcile before retrying.","HEYGEN_TRANSLATION_RECEIPT_REQUIRED");
+  const journal=await recordTranslationTasks({ownerId,projectId,job,run,node,financialContext,sourceAssetId,sourceDurationSeconds:source.durationSeconds,
+   requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,reservationId:receipt.reservationId||null,
+   translationIds:submitted.translationIds,targetLanguages:languages,provider:"heygen",model:"video-translation",operation:"video.translate"});
+  if(!object(journal)||journal.recorded!==true||!Array.isArray(journal.translationIds)||
+   JSON.stringify([...journal.translationIds].sort())!==JSON.stringify([...submitted.translationIds].sort()))
+   throw fail("HeyGen translation jobs were submitted but their per-language durable task journal is incomplete; reconcile before retrying.","HEYGEN_TRANSLATION_TASK_JOURNAL_REQUIRED");
+  return Object.freeze({provider:"heygen",status:"queued",model:"video-translation",operation:"video.translate",
+   translationIds:Object.freeze(submitted.translationIds),targetLanguages:Object.freeze(languages),sourceAssetId,
+   submissionState:"submitted",financialState:"reserved",reservationId:journal.reservationId||receipt.reservationId||null});
+ }
+ return Object.freeze({
+  provider:"heygen",supported:true,createTranslation,
+  getTranslation:input=>gateway.getTranslation(input.translationId),
+  createProofread:input=>gateway.createProofread(input),
+  getProofread:input=>gateway.getProofread(input.proofreadId),
+  getProofreadSrt:input=>gateway.getProofreadSrt(input.proofreadId),
+  updateProofreadSrt:input=>gateway.updateProofreadSrt(input),
+  generateFromProofread:input=>gateway.generateFromProofread(input)
+ });
+}
