@@ -81,7 +81,8 @@ export function createGoogleVeoCloudVideoAdapter({
    const p=input.providerInput,duration=Number(p.durationSeconds),resolution=p.resolution||"720p",sampleCount=Number(p.sampleCount??1),personGeneration=p.personGeneration??"allow_adult";
    if(![4,6,8].includes(duration)||!["720p","1080p"].includes(resolution)||!["16:9","9:16"].includes(p.aspectRatio||"16:9")||!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4||!["allow_adult","disallow"].includes(personGeneration)||(p.seed!==undefined&&(!Number.isInteger(p.seed)||p.seed<0||p.seed>4294967295)))throw fail("Veo duration, resolution, aspect ratio, sample count, person-generation safety setting or seed is unsupported.","VIDEO_JOB_INPUT_INVALID");
    if(typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>1000)throw fail("Veo prompt is invalid.","VIDEO_JOB_INPUT_INVALID");
-   const referenceImages=await resolveReferenceImages(p,{job,resolveReferenceImageDataUrl});\n   return Object.freeze({provider:"google-veo",model,providerInput:p,referenceImages,requestHash:input.requestHash});
+   const referenceImages=await resolveReferenceImages(p,{job,resolveReferenceImageDataUrl});
+   return Object.freeze({provider:"google-veo",model,providerInput:p,referenceImages,requestHash:input.requestHash});
   },
   async preflight(input,{job,quoteLine}={}){
    const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
@@ -95,7 +96,9 @@ export function createGoogleVeoCloudVideoAdapter({
    const parameters={aspectRatio:p.aspectRatio||"16:9",durationSeconds:p.durationSeconds,resolution:p.resolution||"720p",personGeneration:p.personGeneration??"allow_adult",generateAudio:p.generateAudio!==false,sampleCount:Number(p.sampleCount??1),storageUri:outputStorageUri};
    if(p.negativePrompt)parameters.negativePrompt=String(p.negativePrompt).slice(0,1000);
    if(p.seed!==undefined)parameters.seed=p.seed;
-   const instance={prompt:p.prompt};\n   if(prepared.referenceImages?.length)instance.referenceImages=prepared.referenceImages;\n   const instances=[instance];
+   const instance={prompt:p.prompt};
+   if(prepared.referenceImages?.length)instance.referenceImages=prepared.referenceImages;
+   const instances=[instance];
    const operation=await request(root+":predictLongRunning",{method:"POST",body:{instances,parameters},signal});
    const name=operation.name;
    if(!isOperationResourceName(name,projectId,location,model))throw fail("Google Veo returned an invalid operation resource name outside the configured operations collection.","VIDEO_PROVIDER_TASK_INVALID");
