@@ -27,3 +27,12 @@ Saving a workflow node does not call ElevenLabs. Execution still requires the pr
 No live provider requests, customer charges, migrations, hosted storage mutations, production deployments, paid infrastructure or production data changes are part of this batch.
 
 - Dubbing now compares the immutable quoted duration with the independently probed private source duration (0.1-second precision) before the provider submission journal or HTTP request. Mismatches fail closed and require a fresh quote.
+
+
+## Batch 409 — Sound Effects v3 default
+
+New workflow sound-effect nodes now default explicitly to `eleven_text_to_sound_v3`. The UI, worker adapter and quote descriptor use the same model ID. Existing saved `eleven_text_to_sound_v2` nodes remain supported only when an exact legacy v2 rate card is configured; they are not silently repriced as v3.
+
+ElevenLabs documents v2 as deprecated with removal scheduled for 1 March 2027. The v3 quote path requires its own exact administrator-verified rate card. A v2 rate card is never reused for v3, and a missing v3 card must fail closed before owner approval or provider submission.
+
+The test-only v3 rate card in the quote tests is synthetic and is not a production price. Production rate-card configuration must be independently reviewed and fingerprinted by an administrator before paid execution is enabled.
