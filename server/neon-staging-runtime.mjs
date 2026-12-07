@@ -397,6 +397,9 @@ export async function createNeonStagingRuntime({
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
+      const workflowAudioExecutionReady = Boolean(workflowAudioAdapterReady && resolvedWorkflowQuoteNode && resolvedWorkflowQuoteService &&
+        resolvedWorkflowSettlementResolver && workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true &&
+        workflowPrivateStorageReady && workflowExecutionApplication && env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && workflowRuntimeReady);
       // A provider adapter alone is not enough: the canvas must not advertise
       // video execution until the durable schema, private asset registry and
       // private object store are all independently verified ready.
@@ -459,9 +462,9 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           privateStorageReady: workflowPrivateStorageReady,
-          audioExecutionReady: workflowAudioAdapterReady,
-          audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
-          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
+          audioExecutionReady: workflowAudioExecutionReady,
+          audioExecutionBlocker: workflowAudioExecutionReady ? null : !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED" : workflowElevenLabsQuoteConfigurationError || !resolvedWorkflowQuoteNode ? "WORKFLOW_AUDIO_RATE_CARD_OR_QUOTE_NOT_CONFIGURED" : !resolvedWorkflowQuoteService ? "WORKFLOW_AUDIO_QUOTE_SERVICE_NOT_CONFIGURED" : !resolvedWorkflowSettlementResolver ? "WORKFLOW_AUDIO_SETTLEMENT_NOT_CONFIGURED" : workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" : workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" : !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" : !workflowExecutionApplication || env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "WORKFLOW_EXECUTION_DISPATCH_DISABLED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED",
+          dubbingLifecycleReady: Boolean(workflowAudioExecutionReady && workflowDubbingStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
           dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY" : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
           dubbingWebhookWorkerEnabled: Boolean(workflowDubbingWebhookWorker && workflowDubbingWebhookProcess),
           videoExecutionReady: workflowVideoExecutionReady,
