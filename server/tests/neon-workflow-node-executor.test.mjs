@@ -188,6 +188,7 @@ test("publishes runtime-specific durable node capabilities without overstating p
  assert.equal(unavailable.nodes["audio.speech.generate"].ready,false);
  assert.equal(unavailable.nodes["video.generate"].ready,false);
  assert.equal(unavailable.nodes["image.generate"].ready,false);
+ assert.equal(unavailable.nodes["image.generate"].reasonCode,"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
 
  const ready=getNeonWorkflowNodeCapabilities({
   assetRegistryReady:true,privateStorageReady:true,workspaceContextReady:true,audioExecutionReady:true
@@ -199,6 +200,38 @@ test("publishes runtime-specific durable node capabilities without overstating p
  assert.ok(ready.supportedKinds.includes("approval"),"approval is controlled by the durable worker, not the generic node executor");
 });
 
+
+test("enables image.generate only when the governed image adapter is ready",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ assert.equal(unavailable.nodes["image.generate"].ready,false);
+ assert.equal(unavailable.nodes["image.generate"].reasonCode,"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
+ const blocked=getNeonWorkflowNodeCapabilities({imageExecutionReady:false,imageExecutionBlocker:"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"});
+ assert.equal(blocked.nodes["image.generate"].reasonCode,"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY");
+ const ready=getNeonWorkflowNodeCapabilities({imageExecutionReady:true});
+ assert.equal(ready.nodes["image.generate"].ready,true);
+ assert.ok(ready.supportedKinds.includes("image.generate"));
+});
+
+test("routes image nodes only through a verified adapter and requires private settled output evidence",async()=>{
+ let calls=0;
+ const imageAdapter={supported:true,async execute(input){
+  calls++;
+  assert.equal(input.node.kind,"image.generate");
+  return {provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt-1"};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter});
+ const output=await execute({node:{id:"image-1",kind:"image.generate",config:{provider:"gemini"},outputs:[{id:"image"}]},job,run});
+ assert.equal(calls,1);
+ assert.equal(output.image,assetId);
+ assert.equal(output.assetId,assetId);
+ assert.equal(output.evidenceReference,"image-receipt-1");
+});
+
+test("blocks image generation before any remote side effect when adapter is absent",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"image-1",kind:"image.generate",config:{prompt:"A studio portrait"}}}),
+  error=>error.code==="WORKFLOW_IMAGE_ADAPTER_NOT_READY"&&error.blocked===true);
+});
 
 test("enables video.generate capability only when the complete governed adapter is ready",()=>{
  const unavailable=getNeonWorkflowNodeCapabilities();
