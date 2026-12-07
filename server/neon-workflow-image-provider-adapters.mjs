@@ -21,15 +21,17 @@ function promptFrom(node,values){
  return prompt.trim();
 }
 async function resolveReference({values,job,resolveReferenceImageDataUrl}){
- const direct=values?.referenceImageDataUrl;
- const ids=[values?.referenceImageAssetId,values?.imageAssetId,values?.referenceImage].filter(value=>typeof value==="string"&&value.trim());
- const list=values?.referenceImageAssetIds;
+ const directCandidates=[values?.referenceImageDataUrl,values?.referenceImage,values?.image].filter(value=>typeof value==="string"&&value.startsWith("data:image/"));
+ const direct=directCandidates[0]||"";
+ const ids=[values?.referenceImageAssetId,values?.imageAssetId,values?.referenceImage,values?.image]
+  .filter(value=>typeof value==="string"&&value.trim()&&!value.startsWith("data:image/"));
+ const list=values?.referenceImageAssetIds||values?.referenceImages;
  if(Array.isArray(list)&&list.length>0)ids.push(...list);
- if(direct&&ids.length)throw fail("Image request cannot mix a raw reference image with private asset references.","WORKFLOW_IMAGE_REFERENCE_AMBIGUOUS");
+ if(directCandidates.length>1||direct&&ids.length)throw fail("Image request cannot mix multiple or raw and private reference images.","WORKFLOW_IMAGE_REFERENCE_AMBIGUOUS");
  if(ids.length>1)throw fail("This image adapter currently accepts one private reference image per node.","WORKFLOW_IMAGE_REFERENCE_COUNT_UNSUPPORTED");
  if(!direct&&!ids.length)return "";
  if(direct){
-  if(typeof direct!=="string"||direct.length>14*1024*1024||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(direct))
+  if(direct.length>14*1024*1024||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(direct))
    throw fail("Image reference data URL is invalid or oversized.","WORKFLOW_IMAGE_REFERENCE_INVALID");
   return direct;
  }
