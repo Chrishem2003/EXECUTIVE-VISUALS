@@ -35,4 +35,6 @@ test("dubbing configuration is scoped to private project media and validates loc
  assert.match(source,/name="dubbingSourceAssetId"/);
  assert.match(source,/languagePattern=\/\^\[A-Za-z\]/);
  assert.match(source,/sourceDurationSeconds<0\.5\|\|sourceDurationSeconds>10800/);
+ assert.match(source,/q\?\.model==="dubbing_v2"\?"Approve quote and start dubbing"/);
+ assert.match(source,/q\?\.model==="eleven_text_to_sound_v2"\?"Approve quote and generate sound effect"/);
 });
