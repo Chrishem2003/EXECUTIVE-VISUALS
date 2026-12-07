@@ -73,7 +73,7 @@ test("rejects unapproved usage dimensions and incomplete provider settlement evi
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,evidenceType:"unknown"}}),
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
- await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:1}}),
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:-1}}),
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
 });
 
