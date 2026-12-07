@@ -26,7 +26,14 @@ test("composes Neon queue, submission and financial adapters without network act
     },
     async end() { ended++; }
   };
-  const runtime = await createNeonStagingRuntime({ env, pool });
+  const runtime = await createNeonStagingRuntime({ env, pool, workflowGoogleVeoAdapterOptions: {
+    env: { ...env, GOOGLE_CLOUD_PROJECT_ID: "executive-visuals-staging",
+      GOOGLE_VEO_OUTPUT_GCS_URI: "gs://ev-staging-bucket/veo-output/" },
+    identity: { identityMode: "test-workload-identity", getAccessToken: async () => "token",
+      resolveGcsOutputUrl: async () => "https://storage.googleapis.com/ev-staging-bucket/veo-output/result.mp4?signature=test" },
+    resolveActualCost: async () => ({ available: false }),
+    ingestOutputs: async () => ({ assets: [] })
+  } });
   assert.equal(runtime.backend, "neon-postgres");
   assert.equal(runtime.branch, "executive-visuals-staging");
   assert.equal(typeof runtime.queue.claim, "function");
