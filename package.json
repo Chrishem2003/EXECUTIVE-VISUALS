@@ -160,7 +160,7 @@
     "verify:core-postgres-api-syntax": "node --check server/index.mjs && node --check server/core-postgres-project-api.mjs && node --check server/core-postgres-runtime-repository.mjs && node --check server/core-postgres-runtime-api.mjs && node --test server/tests/core-postgres-workflow-cutover-gate.test.mjs",
     "verify:core-postgres-runtime": "node --test server/tests/core-postgres-runtime-migration.test.mjs server/tests/core-postgres-runtime-repository.test.mjs server/tests/core-postgres-runtime-api.test.mjs",
     "verify:core-postgres-worker": "node --test server/tests/core-postgres-worker-migration.test.mjs server/tests/core-postgres-worker-queue.test.mjs server/tests/core-postgres-worker-process.test.mjs server/tests/core-postgres-worker-integration.test.mjs",
-    "verify:cloud-storage-cleanup-admin": "node --test server/tests/cloud-storage-cleanup-admin-api.test.mjs"
+    "verify:cloud-storage-cleanup-admin": "node --test server/tests/cloud-storage-cleanup-admin-api.test.mjs server/tests/admin-storage-cleanup-ui-contract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
