@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {createVideoWorkflowCloudRequest} from "./video-workflow-cloud-contract.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const SFX_V2_RETIRES_AT=Date.parse("2027-03-01T00:00:00.000Z");
 const billableAudioMinutes=seconds=>Number((Math.floor(seconds*1_000_000/60)/1_000_000).toFixed(6));
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 function sourceOutput(source,portId){
@@ -85,7 +86,7 @@ const boundedCards=raw=>{
  * backed by administrator-attested, source-fingerprinted USD rate cards.
  * No provider or database requests are made while constructing this config.
  */
-export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
+export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=()=>new Date()}={}){
  const cards=boundedCards(env.NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON);
  if(!cards.length)return null;
  const keys=new Set();
@@ -156,6 +157,11 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    const loop=config.loop===true;
    if(config.loop!==undefined&&typeof config.loop!=="boolean")throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect loop must be a boolean.");
    const model=String(config.modelId||"eleven_text_to_sound_v3");
+   if(model==="eleven_text_to_sound_v2"){
+    const current=now();
+    if(!(current instanceof Date)||!Number.isFinite(current.getTime()))throw fail("WORKFLOW_ELEVENLABS_SOUND_MODEL_CLOCK_INVALID","SFX model retirement clock is invalid; legacy quotes are blocked.");
+    if(current.getTime()>=SFX_V2_RETIRES_AT)throw fail("WORKFLOW_ELEVENLABS_SOUND_MODEL_RETIRED","ElevenLabs Sound Effects v2 is retired; request a v3 quote with its separately verified rate card.");
+   }
    if(!prompt||prompt.length>2000||!["eleven_text_to_sound_v2","eleven_text_to_sound_v3"].includes(model)||
       !Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30||
       !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
