@@ -25,6 +25,7 @@ import { createNeonWorkflowHeyGenTranslationWorker } from "./neon-workflow-heyge
 import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
+import { createNeonGoogleVeoWorkflowAdapter } from "./neon-google-veo-workflow-adapter.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 
@@ -45,6 +46,7 @@ export async function createNeonStagingRuntime({
   workerAdapters = null,
   workerAuthorizeJob = null,
   workflowVideoAdapters = null,
+  workflowGoogleVeoAdapterOptions = null,
   workflowVideoAuthorizeJob = null,
   workflowImageAdapters = null,
   workflowImageAuthorizeJob = null,
@@ -278,7 +280,19 @@ export async function createNeonStagingRuntime({
           quoteTtlMinutes: workflowQuoteTtlMinutes
         })
       : null);
-    const videoNodeAdapters = Array.isArray(workflowVideoAdapters) ? workflowVideoAdapters : workerAdapters;
+    if (workflowGoogleVeoAdapterOptions !== null && !object(workflowGoogleVeoAdapterOptions)) {
+      throw new Error("Google Veo workflow adapter options must be an object when configured.");
+    }
+    const configuredVideoNodeAdapters = Array.isArray(workflowVideoAdapters) ? workflowVideoAdapters
+      : Array.isArray(workerAdapters) ? workerAdapters : [];
+    const googleVeoWorkflowComposition = workflowGoogleVeoAdapterOptions === null ? null
+      : createNeonGoogleVeoWorkflowAdapter({env, ...workflowGoogleVeoAdapterOptions});
+    if (googleVeoWorkflowComposition && configuredVideoNodeAdapters.some(adapter =>
+      adapter?.provider === "google-veo" && adapter?.model === googleVeoWorkflowComposition.model)) {
+      throw new Error("Google Veo is already registered in workflowVideoAdapters; configure it only once.");
+    }
+    const videoNodeAdapters = [...configuredVideoNodeAdapters,
+      ...(googleVeoWorkflowComposition ? [googleVeoWorkflowComposition.adapter] : [])];
     const videoNodeAuthorize = typeof workflowVideoAuthorizeJob === "function" ? workflowVideoAuthorizeJob : workerAuthorizeJob;
     const videoNodeWorkerId = typeof workerId === "string" && workerId.trim() ? workerId : "neon-workflow-capability-probe";
     const workflowVideoAdapterCandidate = (env.NEON_WORKFLOW_WORKER_ENABLED === "true" ||
