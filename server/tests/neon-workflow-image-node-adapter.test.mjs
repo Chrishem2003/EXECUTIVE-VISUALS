@@ -19,7 +19,7 @@ function fixture(overrides={}){
  const calls=[];
  const assets={
   async reserveUpload(input){calls.push(["reserve",input]);return {assetId:input.assetId};},
-  async completeUpload(input){calls.push(["complete",input]);return {assetId:input.assetId,state:"ready"};},
+  async completeUpload(input){calls.push(["complete",input]);await storage.verifyObject(input.objectPath,{expectedSize:input.byteSize,expectedSha256:input.sha256,contentType:input.mediaType});return {assetId:input.assetId,state:"ready"};},
   async cancelUpload(input){calls.push(["cancel",input]);return {cancelled:true};}
  };
  const storage={
@@ -48,7 +48,7 @@ test("publishes generated image only after tenant authorization, reservation, pr
  assert.deepEqual(checkpoints.map(x=>x.submissionState),["submitting","completed"]);
  assert.ok(f.calls.findIndex(x=>x[0]==="reserve")<f.calls.findIndex(x=>x[0]==="upload"));
  assert.ok(f.calls.findIndex(x=>x[0]==="upload")<f.calls.findIndex(x=>x[0]==="complete"));
- assert.ok(f.calls.includes(["verify"])===false,"completeUpload owns the authoritative object verification call");
+ assert.ok(f.calls.some(x=>x[0]==="verify"),"completeUpload must verify the private object before marking it ready");
 });
 
 test("does not call provider when immutable quote request hash does not match",async()=>{
