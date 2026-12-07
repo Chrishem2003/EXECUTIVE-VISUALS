@@ -194,3 +194,26 @@ test("resolves the exact private source asset and duration from connected upload
  assert.equal(described.request.sourceDurationSeconds,42);
  assert.equal(described.usage.referenceVideoSeconds,84);
 });
+
+
+test("quotes Replicate from a pinned model and immutable render-time rate card",async()=>{
+ const replicateCard={...card,provider:"replicate",model:"owner/video-model",rateCardVersion:"replicate-render-v1",
+  billingUnit:"render_second",pricingDimensions:{renderSecondMinor:2}};
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([replicateCard])}});
+ const node={id:"replicate-video-1",kind:"video.generate",config:{
+  provider:"replicate",model:"owner/video-model",prompt:"A cinematic waterfall",
+  durationSeconds:5,estimatedRuntimeSeconds:12,
+  providerInput:{prompt:"A cinematic waterfall",durationSeconds:5,aspect_ratio:"16:9"}
+ },outputs:[{id:"video",type:"asset"}]};
+ const snapshot={nodes:[node],edges:[]};
+ const args={node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot};
+ const described=await config.describeNode(args);
+ assert.equal(described.provider,"replicate");
+ assert.equal(described.model,"owner/video-model");
+ assert.equal(described.usage.renderSeconds,12);
+ const quote=await createNeonWorkflowProviderCostEstimator({describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
+  now:()=>new Date("2026-12-07T00:00:00.000Z")})(args);
+ assert.equal(quote.pricingEvidence.totalMinor,24);
+ assert.equal(quote.estimatedAmount,"0.240000");
+});

@@ -248,3 +248,18 @@ test("Veo and HeyGen provider registration fail closed when workload identity or
   HEYGEN_API_KEY:"test-key",HEYGEN_OUTPUT_HOSTS:"cdn.heygen.com"};
  assert.throws(()=>createNeonStagingProviderAdapters({env:heygen,storage}),/project-scoped likeness\/voice-consent authorizer/);
 });
+
+
+test("composes Replicate only with its pinned model/version, remote gate and private output host allowlist",()=>{
+ const replicateEnv={...env,FAL_VIDEO_MODEL:"",FAL_KEY:"",FAL_BILLING_KEY:"",
+  REPLICATE_VIDEO_ENABLED:"true",REPLICATE_VIDEO_ALLOW_REMOTE:"true",REPLICATE_API_TOKEN:"replicate-test-token",
+  REPLICATE_VIDEO_MODEL:"owner/video-model",REPLICATE_VIDEO_VERSION:"a".repeat(64),REPLICATE_OUTPUT_HOSTS:"replicate.delivery"};
+ const fetchImpl=async()=>{throw new Error("provider composition must not make network calls");};
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl});
+ const result=createNeonStagingProviderAdapters({env:replicateEnv,fetchImpl,storage});
+ assert.deepEqual(result.adapters.map(adapter=>adapter.provider+":"+adapter.model),["replicate:owner/video-model"]);
+ assert.equal(result.readiness.providers[0].billing,"replicate-verified-rate-card-and-task-runtime");
+ assert.throws(()=>createNeonStagingProviderAdapters({env:{...replicateEnv,REPLICATE_VIDEO_ALLOW_REMOTE:"false"},fetchImpl,storage}),/explicit remote-execution gate/);
+});
