@@ -97,6 +97,7 @@ test("composes Runway Model Router on Neon with private source preparation and t
     RUNWAY_MODEL_ROUTER_ENABLED: "true",
     RUNWAY_VIDEO_ALLOW_REMOTE: "true",
     RUNWAY_VIDEO_ROUTER_CONFIG: "executive-visuals-staging",
+    RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION: "100",
     RUNWAY_API_KEY: "runway-test-key",
     RUNWAY_OUTPUT_HOSTS: "*.cloudfront.net"
   };
@@ -132,6 +133,7 @@ test("Runway Neon registration fails closed without explicit output hosts or rem
     RUNWAY_MODEL_ROUTER_ENABLED: "true",
     RUNWAY_VIDEO_ALLOW_REMOTE: "true",
     RUNWAY_VIDEO_ROUTER_CONFIG: "executive-visuals-staging",
+    RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION: "100",
     RUNWAY_API_KEY: "runway-test-key"
   };
   delete runwayEnv.FAL_VIDEO_MODEL;
