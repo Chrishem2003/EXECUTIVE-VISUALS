@@ -21,7 +21,14 @@ export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.e
    !workflowDubbingRepository||typeof workflowDubbingRepository.getDubbingFinancialEvidence!=="function"||typeof authorizeJob!=="function")
    throw fail("ElevenLabs workflow execution requires canonical private storage, asset registry, financial context and project authorization.","ELEVENLABS_RUNTIME_DEPENDENCIES_NOT_READY");
 
-  const gateway=createElevenLabsAudioGateway({env,fetchImpl});
+  const providerGateway=createElevenLabsAudioGateway({env,fetchImpl});
+  const webhookIds=String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").map(value=>value.trim()).filter(Boolean);
+  const dubbingWebhookReady=String(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"").length>=16&&
+   webhookIds.length>=1&&webhookIds.length<=3&&webhookIds.every(value=>/^[A-Za-z0-9_-]{1,120}$/.test(value));
+  const gateway=Object.freeze({...providerGateway,createDubbing:async input=>{
+   if(!dubbingWebhookReady)throw fail("Dubbing is disabled until a signed webhook secret and one to three valid workspace webhook IDs are configured.","ELEVENLABS_DUBBING_WEBHOOK_CONFIGURATION_REQUIRED");
+   return providerGateway.createDubbing(input);
+  }});
   const actualCostResolver=createNeonWorkflowProviderActualCostResolver();
   async function findReservation(input){
    let reservation=null;
