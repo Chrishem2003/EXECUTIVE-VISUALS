@@ -50,6 +50,22 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_DIRECT_TABLE_ACCESS_MUST_REMAIN_REVOKED';
   END IF;
 
+  IF to_regprocedure('executive_visuals.get_workflow_dubbing_financial_evidence_v1(uuid,text,uuid,uuid,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_DUBBING_FINANCIAL_EVIDENCE_RPC_MISSING';
+  END IF;
+  IF NOT has_function_privilege('executive_visuals_worker_login',
+      'executive_visuals.get_workflow_dubbing_financial_evidence_v1(uuid,text,uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('executive_visuals_api_login',
+      'executive_visuals.get_workflow_dubbing_financial_evidence_v1(uuid,text,uuid,uuid,uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'WORKFLOW_DUBBING_FINANCIAL_EVIDENCE_GRANTS_INVALID';
+  END IF;
+  IF has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_financial_quotes','SELECT')
+    OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_financial_quotes','SELECT')
+    OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_provider_budget_reservations','SELECT')
+    OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_provider_budget_reservations','SELECT') THEN
+    RAISE EXCEPTION 'WORKFLOW_DUBBING_FINANCIAL_EVIDENCE_DIRECT_TABLE_ACCESS_MUST_REMAIN_REVOKED';
+  END IF;
+
   SELECT pg_get_functiondef(v_begin) INTO v_definition;
   IF position('workflow_provider_budget_reservations' in v_definition)=0
     OR position('workflow_provider_budget_approvals' in v_definition)=0
