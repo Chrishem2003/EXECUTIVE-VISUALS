@@ -8,7 +8,7 @@ function adapter({authorizeAvatar=async()=>({authorized:true,consentVerified:tru
   apiKey:"test-heygen-key",model:"avatar-iv",enabled:true,allowRemote:true,
   outputHosts:["cdn.heygen.com"],authorizeAvatar,
   resolveActualCost:async args=>args.mode==="estimate"
-   ?{available:true,estimatedUsd:0.7,currency:"USD",pricingVersion:"heygen-card-v1"}
+   ?{available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",pricingVersion:"heygen-card-v1",rateCardSnapshot:{version:"heygen-card-v1",provider:"heygen",model:"avatar-iv",currency:"USD"}}
    :{amount:0.54,currency:"USD",evidenceReference:"heygen:task-1:card-v1",pricingVersion:"heygen-card-v1"},
   ingestOutputs:async args=>({assets:[{assetId:"private-heygen-output"}],usage:args.task?.usage||null}),
   fetchImpl:async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify(
@@ -29,7 +29,7 @@ test("HeyGen Avatar IV requires project-scoped consent and an explicit duration 
  assert.equal(authorization.imageAssetId,"asset-owned-1");
  assert.equal(authorization.requireImageConsent,true);
  assert.equal(prepared.durationSeconds,12);
- const quote=await instance.preflight(prepared,{job:{estimated_cost:{amount:2}}});
+ const quote=await instance.preflight(prepared,{job:{estimated_cost:{amount:2}},quoteLine:{pricingEvidence:{rateCardSnapshot:{version:"heygen-card-v1",provider:"heygen",model:"avatar-iv",currency:"USD"}}}});
  assert.equal(quote.estimatedUsd,0.7);
  await assert.rejects(()=>instance.prepareInput({...input,providerInput:{...input.providerInput,durationSeconds:0}}),{code:"VIDEO_JOB_INPUT_INVALID"});
 });
