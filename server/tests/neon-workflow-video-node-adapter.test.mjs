@@ -32,8 +32,8 @@ function adapterFixture({statuses=[{status:"queued"}],submitError=null,preflight
  const adapter={
   provider:"runway",model:"model-router",minimumPollIntervalMs:5000,
   async prepareInput(input){calls.prepare++;return input;},
-  async preflight(){calls.preflight++;return {billable:false,estimatedUsd:preflightUsd,currency:"USD",model:"model-router",provider:"runway",configId:"dry-run"};},
-  async submit(){calls.submit++;if(submitError)throw submitError;return {taskId:"runway-task-1",status:"queued",metadata:{routing:{model:"gen4.5"},usageTags}};},
+  async preflight(){calls.preflight++;return {billable:false,estimatedUsd:preflightUsd,priceCeilingCredits:5,priceCeilingUsd:0.05,currency:"USD",model:"model-router",provider:"runway",configId:"dry-run"};},
+  async submit(){calls.submit++;if(submitError)throw submitError;return {taskId:"runway-task-1",status:"queued",metadata:{routing:{model:"gen4.5"},usageTags,priceCeilingCredits:5,priceCeilingUsd:0.05}};},
   async getStatus(taskId){calls.poll++;assert.equal(taskId,"runway-task-1");return {...statuses[Math.min(calls.poll-1,statuses.length-1)],taskId};},
   async resolveActualCost(){calls.cost++;return {amount:0.03,currency:"USD",evidenceReference:"runway:usage:task-1"};},
   async ingestOutputs(){calls.ingest++;return {assetIds:[assetId],usage:{outputSeconds:5}};}
@@ -59,6 +59,8 @@ test("persists the non-idempotent submission boundary and resumes by polling wit
  assert.equal(output.assetIds[0],assetId);
  assert.equal(output.evidenceReference,"runway:usage:task-1");
  assert.deepEqual(output.usageTags,usageTags);
+ assert.equal(output.priceCeilingCredits,5);
+ assert.equal(output.priceCeilingUsd,0.05);
  assert.equal(f.calls.submit,1,"resuming a submitted node must never repeat provider POST");
  assert.equal(f.calls.poll,2);
  assert.equal(f.calls.cost,1);
