@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {createNeonWorkflowElevenLabsDubbingLifecycle} from "./neon-workflow-elevenlabs-dubbing-lifecycle.mjs";
 
 const MAX_AUDIO_BYTES=50*1024*1024;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -66,6 +67,21 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   const response=await request("/v1/sound-generation?"+params.toString(),{body:{text,model_id:bounded(modelId,"Model ID",100),duration_seconds:durationSeconds??null,prompt_influence:promptInfluence}});
   return {...await readAudio(response),provider:"elevenlabs",operation:"sound_effect",model:modelId};
  }
+ async function readBoundedBody(response,maxBytes,label){
+  const declared=Number(response.headers.get("content-length")||0);
+  if(declared>maxBytes)throw fail(label+" exceeds its size limit.","ELEVENLABS_RESPONSE_TOO_LARGE");
+  if(!response.body?.getReader)throw fail(label+" response cannot be streamed safely.","ELEVENLABS_RESPONSE_INVALID");
+  const reader=response.body.getReader(),chunks=[];let size=0,timedOut=false;
+  const timeout=setTimeout(()=>{timedOut=true;reader.cancel().catch(()=>{});},config().timeout);
+  try{
+   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+    if(size>maxBytes){await reader.cancel().catch(()=>{});throw fail(label+" exceeds its size limit.","ELEVENLABS_RESPONSE_TOO_LARGE");}
+    chunks.push(Buffer.from(value));
+   }
+  }catch(error){if(timedOut)throw fail(label+" response timed out.","ELEVENLABS_TIMEOUT");throw error;}
+  finally{clearTimeout(timeout);reader.releaseLock();}
+  return Buffer.concat(chunks,size);
+ }
  async function createDubbing({buffer,filename,mimeType,targetLanguage,sourceLanguage,reference,modelId="dubbing_v2"}={}){
   if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("Dubbing source must be a verified private audio/video asset under 50 MiB.","ELEVENLABS_DUBBING_SOURCE_INVALID");
   const language=bounded(targetLanguage,"Target language",20);
@@ -84,9 +100,59 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   if(!object(payload)||typeof payload.project_id!=="string"||!/^proj_[A-Za-z0-9_-]{8,120}$/.test(payload.project_id)||payload.status!=="queued")
    throw fail("ElevenLabs returned an invalid dubbing project receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   const languages=Array.isArray(payload.language_ids)?payload.language_ids:[];
-  return {provider:"elevenlabs",operation:"dubbing",projectId:payload.project_id,status:"queued",languageId:languages[0]||language,targetLanguage:language,model:modelId};
+  const languageId=languages[0];
+  if(typeof languageId!=="string"||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(languageId))throw fail("ElevenLabs did not return the created language target ID; task creation cannot be journaled safely.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  return {provider:"elevenlabs",operation:"dubbing",projectId:payload.project_id,status:"queued",languageId,targetLanguage:language,model:modelId};
  }
- return Object.freeze({generateSpeech,generateSoundEffect,createDubbing});
+ async function getDubbingProject({projectId}={}){
+  const id=bounded(projectId,"Dubbing project ID",128);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(id))throw fail("Dubbing project ID is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(id),{method:"GET",json:false});
+  const payload=await readBoundedBody(response,1024*1024,"Dubbing project receipt");
+  let data;try{data=JSON.parse(payload.toString("utf8"));}catch{throw fail("Dubbing project receipt is invalid JSON.","ELEVENLABS_DUBBING_RECEIPT_INVALID");}
+  if(!object(data)||data.project_id!==id||!["queued","preparing","ready","failed"].includes(data.status))throw fail("Dubbing project status response is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  return Object.freeze({projectId:id,status:data.status,languageIds:Array.isArray(data.language_ids)?data.language_ids.filter(v=>typeof v==="string"):[],error:object(data.error)?data.error:null,media:object(data.media)?data.media:null});
+ }
+ async function getDubbingLanguage({projectId,languageId}={}){
+  const project=bounded(projectId,"Dubbing project ID",128),language=bounded(languageId,"Dubbing language ID",128);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(language))throw fail("Dubbing project or language ID is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language/"+encodeURIComponent(language),{method:"GET",json:false});
+  const payload=await readBoundedBody(response,1024*1024,"Dubbing language receipt");
+  let data;try{data=JSON.parse(payload.toString("utf8"));}catch{throw fail("Dubbing language receipt is invalid JSON.","ELEVENLABS_DUBBING_RECEIPT_INVALID");}
+  if(!object(data)||data.project_id!==project||data.language_id!==language||!["queued","processing","completed","stale","failed"].includes(data.status))throw fail("Dubbing language status response is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  return Object.freeze({projectId:project,languageId:language,status:data.status,targetLanguage:typeof data.target_language==="string"?data.target_language:null,outputs:object(data.outputs)?data.outputs:null,error:object(data.error)?data.error:null,revision:Number(data.revision)||0,outputRevision:Number(data.output_revision)||0});
+ }
+ async function downloadDubbingOutput({url,kind="audio"}={}){
+  const raw=bounded(url,"Dubbing output URL",8192);let parsed;
+  try{parsed=new URL(raw);}catch{throw fail("Dubbing output URL is invalid.","ELEVENLABS_OUTPUT_URL_REJECTED");}
+  if(parsed.protocol!=="https:"||parsed.hostname!=="storage.googleapis.com"||parsed.username||parsed.password||parsed.port||parsed.hash||parsed.search.length<20)
+   throw fail("Dubbing output URL is not an approved signed storage URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
+  const {timeout}=config(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+  let response;
+  try{response=await fetchImpl(parsed.toString(),{method:"GET",signal:controller.signal,redirect:"error"});}
+  catch(error){throw fail(error?.name==="AbortError"?"Dubbing output download timed out.":"Dubbing output download failed.",error?.name==="AbortError"?"ELEVENLABS_TIMEOUT":"ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");}
+  finally{clearTimeout(timer);}
+  if(!response.ok)throw fail("Dubbing output download returned HTTP "+response.status+".","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
+  if(kind==="subtitle"){
+   const bytes=await readBoundedBody(response,4*1024*1024,"Dubbing subtitles"),text=bytes.toString("utf8");
+   if(!text.startsWith("WEBVTT")||text.includes("\u0000"))throw fail("Dubbing subtitle output is not valid WebVTT.","ELEVENLABS_SUBTITLE_INVALID");
+   return Object.freeze({text,mediaType:"text/vtt",extension:"vtt"});
+  }
+  if(kind!=="audio")throw fail("Dubbing output kind is unsupported.","ELEVENLABS_INPUT_INVALID");
+  const bytes=await readBoundedBody(response,MAX_AUDIO_BYTES,"Dubbed audio"),detected=audioFormat(bytes);
+  const declared=String(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+  if(![detected.mediaType,"application/octet-stream"].includes(declared))throw fail("Dubbed audio content type does not match its binary signature.","ELEVENLABS_AUDIO_INVALID");
+  return Object.freeze({buffer:bytes,...detected});
+ }
+ async function createDubbingLanguage({projectId,targetLanguage}={}){
+  const project=bounded(projectId,"Dubbing project ID",128),language=bounded(targetLanguage,"Target language",20);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(language))throw fail("Dubbing project or target language is invalid.","ELEVENLABS_INPUT_INVALID");
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language",{body:{target_language:language},headers:{"content-type":"application/json"}});
+  const payload=await response.json();
+  if(!object(payload)||payload.project_id!==project||typeof payload.language_id!=="string"||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(payload.language_id)||!["queued","processing","completed"].includes(payload.status))throw fail("ElevenLabs returned an invalid language-target receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  return Object.freeze({projectId:project,languageId:payload.language_id,targetLanguage:language,status:payload.status});
+ }
+ return Object.freeze({generateSpeech,generateSoundEffect,createDubbing,getDubbingProject,getDubbingLanguage,downloadDubbingOutput,createDubbingLanguage});
 }
 
 /**
@@ -96,11 +162,12 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  */
 export function createNeonWorkflowElevenLabsAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,
- resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting
+ resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,dubbingLifecycleOptions=null
 }={}){
  const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
+ const dubbingLifecycle=dubbingLifecycleOptions?createNeonWorkflowElevenLabsDubbingLifecycle({gateway,...dubbingLifecycleOptions}):null;
  for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
  async function runAudio({operation,ownerId,projectId,job,run,node,estimate,idempotencyKey,signal,generate,modelId}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node))throw fail("Audio operation requires canonical tenant, job, run and node identity.","ELEVENLABS_SCOPE_INVALID");
@@ -132,6 +199,7 @@ export function createNeonWorkflowElevenLabsAdapter({
  }
  return Object.freeze({
   provider:"elevenlabs",
+  ...(dubbingLifecycle||{}),
   async generateSpeech(input){
    const modelId=String(input.modelId||"eleven_multilingual_v2");
    const result=await runAudio({...input,operation:"speech",modelId,generate:()=>gateway.generateSpeech({text:input.text,voiceId:input.voiceId,modelId,outputFormat:input.outputFormat,settings:input.settings})});
