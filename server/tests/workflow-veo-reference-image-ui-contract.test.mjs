@@ -6,14 +6,14 @@ const source=await readFile(new URL("../../src/platform/workflow-workspace.ts",i
 
 test("Veo inspector exposes private project image selection and documented person-generation safety choices",()=>{
  assert.match(source,/name="veoReferenceImageAssetIds" multiple size="3"/);
- assert.match(source,/selectedVeoReferences.has(asset.id)/);
+ assert.match(source,/selectedVeoReferences\.has\(asset\.id\)/);
  assert.match(source,/name="videoPersonGeneration"/);
  assert.match(source,/value="allow_adult"/);
  assert.match(source,/value="disallow"/);
 });
 
 test("Veo inspector saves no more than three unique private image asset IDs behind the rights confirmation",()=>{
- assert.match(source,/data.getAll("veoReferenceImageAssetIds")/);
+ assert.match(source,/data\.getAll\("veoReferenceImageAssetIds"\)/);
  assert.match(source,/referenceImageAssetIds.length>3/);
  assert.match(source,/new Set(referenceImageAssetIds).size!==referenceImageAssetIds.length/);
  assert.match(source,/Confirm rights to use every Veo reference image before saving/);
