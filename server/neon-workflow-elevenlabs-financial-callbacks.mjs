@@ -64,6 +64,22 @@ export function createNeonWorkflowElevenLabsFinancialCallbacks(){
    const line=contextLine({financialContext,job,ownerId,projectId,run,node,provider,model});
    return Object.freeze({verified:true,currency:"USD",maximumUsd:line.maximumUsd,requestHash:line.requestHash,sourceAudioSeconds:line.sourceAudioSeconds});
   },
+  async resolveDubbingActualCost({task,providerReceipt,usage}={}){
+   const pricing=task?.pricingEvidence;
+   if(!object(pricing)||pricing.currency!=="USD"||!Array.isArray(pricing.lines))fail("WORKFLOW_AUDIO_PRICING_EVIDENCE_REQUIRED","Dubbing task is missing its immutable USD rate-card evidence.");
+   const line=pricing.lines.find(item=>item?.dimension==="dubbingMinutes");
+   const seconds=Number(usage?.sourceAudioSeconds??task.sourceAudioSeconds);
+   if(!line||!Number.isSafeInteger(line.rateMinor)||line.rateMinor<0||!Number.isFinite(seconds)||seconds<=0)fail("WORKFLOW_AUDIO_USAGE_EVIDENCE_INVALID","Dubbing task source duration or minute rate is invalid.");
+   const amountMinor=Math.ceil(seconds/60)*line.rateMinor;
+   if(!Number.isSafeInteger(amountMinor)||amountMinor<1)fail("WORKFLOW_AUDIO_COST_INVALID","Dubbing actual cost must be a positive minor-unit amount.");
+   const actualAmount=amountMinor/100,maximumUsd=Number(task.maximumUsd);
+   if(!Number.isFinite(maximumUsd)||actualAmount>maximumUsd+0.000001)fail("WORKFLOW_AUDIO_COST_OVER_APPROVED","Dubbing actual cost exceeds the immutable approved USD maximum.");
+   const providerTaskId=String(providerReceipt?.projectId&&providerReceipt?.languageId?providerReceipt.projectId+":"+providerReceipt.languageId:"");
+   if(!safeText(providerTaskId,256))fail("WORKFLOW_AUDIO_PROVIDER_RECEIPT_REQUIRED","Dubbing project and language IDs are required for cost evidence.");
+   const evidenceReference="elevenlabs:"+providerTaskId;
+   const evidenceId=createHash("sha256").update([task.runId,task.nodeId,providerTaskId,actualAmount.toFixed(6)].join(":")).digest("hex");
+   return Object.freeze({amount:actualAmount,currency:"USD",evidenceType:"provider_task_receipt",evidenceId,evidenceReference,providerTaskId});
+  },
   async resolveActualCost({financialContext,ownerId,projectId,job,run,node,provider,model,operation,providerReceipt,usage}={}){
    const line=contextLine({financialContext,ownerId,projectId,run,node,provider,model});
    const amountMinor=billableMinor(line,usage,node,operation==="speech.generate"?"speech":operation==="sound_effect"?"sound_effect":operation==="dubbing.create"?"dubbing":operation);
