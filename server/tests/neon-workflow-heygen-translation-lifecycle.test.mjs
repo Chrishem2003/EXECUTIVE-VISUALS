@@ -35,8 +35,8 @@ test("completed HeyGen translations are privately ingested, captioned and settle
  const {instance,events,finishes,checkpoints,nodeSettlements}=lifecycle();
  const result=await instance.completeClaimedTranslation({lease,workerId:"translation-worker-1"});
  assert.equal(result.status,"completed");
- assert.equal(result.assetIds[0],assetId);
- assert.equal(result.subtitleAssetIds[0],subtitleAssetId);
+ assert.equal(result.assetId,assetId);
+ assert.equal(result.subtitleAssetId,subtitleAssetId);
  assert.equal(result.settled,true);
  assert.equal(events[0][0],"video");
  assert.equal(events[0][1].ownerId,ownerId);
