@@ -325,6 +325,61 @@ test("exposes owner-scoped durable workflow history before quote configuration w
 });
 
 
+test("composes ElevenLabs speech with the durable provider-operation journal before any provider submission",async()=>{
+ const runId="11111111-1111-4111-8111-111111111111",jobId="22222222-2222-4222-8222-222222222222";
+ const ownerId="33333333-3333-4333-8333-333333333333",projectId="44444444-4444-4444-8444-444444444444";
+ const operationId="55555555-5555-4555-8555-555555555555",assetId="66666666-6666-4666-8666-666666666666";
+ const requestHash="a".repeat(64),queries=[];
+ const pool={async query(sql,values=[]){
+  queries.push({sql,values});
+  if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
+  if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
+  if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
+  if(sql.includes("complete_workflow_provider_operation_v1"))return{rows:[{completed:true}]};
+  if(sql.includes("get_workflow_provider_operation_v1"))return{rows:[{operation:{
+   id:operationId,runId,jobId,ownerId,projectId,nodeId:"speech-1",provider:"elevenlabs",
+   model:"eleven_multilingual_v2",operation:"speech",providerRequestId:"elevenlabs-request-1",state:"submitted"
+  }}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  return{rows:[]};
+ },async end(){}};
+ let audioAdapter;
+ const env={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",
+  ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true"};
+ const runtime=await createNeonStagingRuntime({env,pool,workerId:"audio-journal-test",workerAuthorizeJob:async()=>true,
+  workflowAudioAdapterOptions:{
+   gateway:{generateSpeech:async()=>({buffer:Buffer.from("audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
+    generateSoundEffect:async()=>({buffer:Buffer.from("audio"),mediaType:"audio/mpeg",extension:"mp3",requestId:"elevenlabs-request-2"}),
+    createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"})},
+   authorizeJob:async()=>true,
+   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash}),
+   beginOperation:async()=>({state:"new"}),
+   markSubmitting:async()=>({recorded:true}),
+   recordSubmission:async()=>({recorded:true}),
+   publishAudioAsset:async()=>({assetId}),
+   resolveActualCost:async()=>({amount:0.12,currency:"USD",evidenceId:"elevenlabs-request-1",evidenceReference:"elevenlabs:tts:request-1"}),
+   settleOperation:async()=>({settled:true}),
+   resolveSourceAsset:async()=>({buffer:Buffer.from("source"),filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4})
+  },
+  createWorkflowNodeExecutor:async context=>{audioAdapter=context.audioAdapter;assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");return async()=>({ok:true});}
+ });
+ assert.equal(typeof audioAdapter.generateSpeech,"function");
+ const result=await audioAdapter.generateSpeech({ownerId,projectId,job:{id:jobId},run:{id:runId},
+  node:{id:"speech-1",kind:"audio.speech.generate"},text:"Hello world",voiceId:"voice-1",
+  estimate:{},idempotencyKey:"workflow:"+runId+":speech-1"});
+ assert.equal(result.submissionState,"completed");
+ assert.equal(result.evidenceType,"provider_task_receipt");
+ assert.deepEqual(result.usage,{characterCount:12});
+ assert.equal(result.assetId,assetId);
+ assert.equal(queries.filter(x=>x.sql.includes("begin_workflow_provider_operation_v1")).length,1);
+ assert.equal(queries.filter(x=>x.sql.includes("mark_workflow_provider_operation_submitting_v1")).length,1);
+ assert.equal(queries.filter(x=>x.sql.includes("record_workflow_provider_operation_submission_v1")).length,1);
+ assert.equal(queries.filter(x=>x.sql.includes("complete_workflow_provider_operation_v1")).length,1);
+ await runtime.close();
+});
+
 test("workflow worker cannot start until the private object storage readiness probe passes",async()=>{
  const pool={async query(){return{rows:[]};},async end(){}};
  const storage={async checkReadiness(){return{ready:false,provider:"private-test-storage"};}};
