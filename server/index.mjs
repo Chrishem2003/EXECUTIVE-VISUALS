@@ -405,7 +405,8 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
      privateStorageReady:workflow.privateStorageReady===true,
      workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
      audioExecutionReady:workflow.audioExecutionReady===true,
-     videoExecutionReady:workflow.videoExecutionReady===true
+     videoExecutionReady:workflow.videoExecutionReady===true,
+     videoExecutionBlocker:workflow.videoExecutionBlocker
     });
    }
   })
