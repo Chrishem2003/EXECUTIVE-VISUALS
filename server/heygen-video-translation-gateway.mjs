@@ -13,6 +13,19 @@ function sourceUrl(value,allowedHosts){
   parsed.hash||parsed.href.length>4096)throw fail("Translation source URL is not an approved private asset URL.","HEYGEN_TRANSLATION_SOURCE_INVALID");
  return parsed.href;
 }
+async function readLimited(response,maxBytes,label){
+ const declared=Number(response.headers.get("content-length")||0);
+ if(declared>maxBytes)throw fail("HeyGen "+label+" exceeds its size limit.","HEYGEN_TRANSLATION_RESPONSE_TOO_LARGE");
+ if(!response.body?.getReader)throw fail("HeyGen "+label+" response cannot be streamed safely.","HEYGEN_TRANSLATION_RESPONSE_INVALID");
+ const reader=response.body.getReader(),chunks=[];let size=0;
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+   if(size>maxBytes){await reader.cancel().catch(()=>{});throw fail("HeyGen "+label+" exceeds its size limit.","HEYGEN_TRANSLATION_RESPONSE_TOO_LARGE");}
+   chunks.push(Buffer.from(value));
+  }
+ }finally{reader.releaseLock();}
+ return Buffer.concat(chunks,size);
+}
 function responseData(payload,label){
  if(!object(payload))throw fail("HeyGen "+label+" response is not a JSON object.","HEYGEN_TRANSLATION_RESPONSE_INVALID");
  const data=object(payload.data)?payload.data:payload;
@@ -57,11 +70,8 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
    if(response.status===409)throw fail("HeyGen reports an idempotent request is already in progress; reconcile the existing task before retrying.","HEYGEN_TRANSLATION_REQUEST_IN_PROGRESS");
    if(response.status===429)throw fail("HeyGen translation rate or concurrency limit was reached. No automatic retry was attempted.","HEYGEN_TRANSLATION_RATE_LIMITED");
    if(response.status>=500)throw fail("HeyGen returned a temporary server error. The request is not retried automatically.","HEYGEN_TRANSLATION_SERVER_ERROR");
-   const declared=Number(response.headers.get("content-length")||0);
-   if(declared>MAX_JSON_BYTES)throw fail("HeyGen response exceeds the 1 MiB limit.","HEYGEN_TRANSLATION_RESPONSE_TOO_LARGE");
-   const text=await response.text();
-   if(Buffer.byteLength(text,"utf8")>MAX_JSON_BYTES)throw fail("HeyGen response exceeds the 1 MiB limit.","HEYGEN_TRANSLATION_RESPONSE_TOO_LARGE");
-   let payload;try{payload=text?JSON.parse(text):{};}catch{throw fail("HeyGen returned malformed JSON.","HEYGEN_TRANSLATION_RESPONSE_INVALID");}
+   const bytes=await readLimited(response,MAX_JSON_BYTES,"JSON response");
+   let payload;try{payload=bytes.length?JSON.parse(bytes.toString("utf8")):{};}catch{throw fail("HeyGen returned malformed JSON.","HEYGEN_TRANSLATION_RESPONSE_INVALID");}
    if(!response.ok)throw fail("HeyGen rejected the request ("+response.status+").","HEYGEN_TRANSLATION_REQUEST_REJECTED");
    return payload;
   }finally{clearTimeout(timer);}
@@ -159,10 +169,8 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
     let response;try{response=await fetchImpl(safeUrl,{method:"GET",headers:{accept:"text/plain, application/x-subrip"},signal:controller.signal,redirect:"error"});}
     catch(error){throw fail(error?.name==="AbortError"?"HeyGen output download timed out.":"HeyGen output download failed.",error?.name==="AbortError"?"HEYGEN_TRANSLATION_TIMEOUT":"HEYGEN_TRANSLATION_OUTPUT_UNAVAILABLE");}
     if(!response.ok)throw fail("HeyGen output download was rejected ("+response.status+").","HEYGEN_TRANSLATION_OUTPUT_REJECTED");
-    const declared=Number(response.headers.get("content-length")||0);
-    if(declared>MAX_OUTPUT_BYTES)throw fail("HeyGen output exceeds the 2 MiB metadata-download limit.","HEYGEN_TRANSLATION_OUTPUT_TOO_LARGE");
-    const bytes=Buffer.from(await response.arrayBuffer());
-    if(!bytes.length||bytes.length>MAX_OUTPUT_BYTES)throw fail("HeyGen subtitle output is empty or oversized.","HEYGEN_TRANSLATION_OUTPUT_TOO_LARGE");
+    const bytes=await readLimited(response,MAX_OUTPUT_BYTES,"proofread subtitle");
+    if(!bytes.length)throw fail("HeyGen subtitle output is empty.","HEYGEN_TRANSLATION_OUTPUT_TOO_LARGE");
     const mediaType=String(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
     if(!["text/plain","application/x-subrip","application/octet-stream"].includes(mediaType))
      throw fail("HeyGen subtitle content type is unsupported.","HEYGEN_TRANSLATION_OUTPUT_INVALID");
