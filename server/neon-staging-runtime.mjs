@@ -127,7 +127,10 @@ export async function createNeonStagingRuntime({
           downloadUrlTtlSeconds: workflowAssetDownloadUrlTtlSeconds
         })
       : null;
-    const workflowVideoQuoteConfiguration = createNeonWorkflowVideoQuoteConfiguration({ env });
+    let workflowVideoQuoteConfiguration = null;
+    let workflowVideoQuoteConfigurationError = null;
+    try { workflowVideoQuoteConfiguration = createNeonWorkflowVideoQuoteConfiguration({ env }); }
+    catch (error) { workflowVideoQuoteConfigurationError = String(error?.code || "WORKFLOW_RATE_CARD_CONFIG_INVALID"); }
     const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || workflowVideoQuoteConfiguration?.resolveRateCard || null;
     const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || workflowVideoQuoteConfiguration?.describeNode || null;
     const workflowProviderCostEstimator = resolvedWorkflowProviderRateCardResolver && resolvedWorkflowDescribeProviderNode
@@ -312,7 +315,7 @@ export async function createNeonStagingRuntime({
           audioExecutionReady: workflowAudioAdapterReady,
           audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
           videoExecutionReady: Boolean(workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady),
-          videoExecutionBlocker: workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady ? null : "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
+          videoExecutionBlocker: workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady ? null : workflowVideoQuoteConfigurationError || "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
