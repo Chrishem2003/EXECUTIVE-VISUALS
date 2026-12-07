@@ -108,6 +108,14 @@ function requiredText(value,label,max=50000){
   if(typeof value!=="string"||!value.trim()||value.length>max)throw blocked(label+" is missing or invalid.","WORKFLOW_AUDIO_INPUT_INVALID");
   return value.trim();
 }
+function verifiedAudioReceipt(result){
+  return object(result)&&result.provider==="elevenlabs"&&typeof result.model==="string"&&result.model.trim()&&
+    UUID.test(String(result.assetId||""))&&result.settlement?.settled===true&&result.submissionState==="completed"&&
+    typeof result.providerTaskId==="string"&&result.providerTaskId.trim()&&
+    typeof result.evidenceId==="string"&&result.evidenceId.trim()&&
+    typeof result.evidenceReference==="string"&&result.evidenceReference.trim()&&
+    result.currency==="USD"&&Number.isFinite(result.actualAmount)&&result.actualAmount>=0;
+}
 function requiredEstimate(value){
   if(!object(value))throw blocked("Audio provider nodes require an approved, versioned cost estimate.","WORKFLOW_AUDIO_ESTIMATE_REQUIRED");
   return value;
@@ -223,7 +231,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
         const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
           modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,job,run,node});
-        if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
+        if(!verifiedAudioReceipt(result)){
           throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
         output=outputFor(node,result.assetId);
@@ -233,7 +241,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
         const result=await audioAdapter.generateSoundEffect({ownerId,projectId,prompt,durationSeconds,
           modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey,job,run,node});
-        if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
+        if(!verifiedAudioReceipt(result)){
           throw blocked("Sound-effect output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
         output=outputFor(node,result.assetId);
@@ -244,7 +252,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
           sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey,job,run,node});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
-          !["queued","completed"].includes(result.status)||(result.status==="completed"&&typeof result.assetId!=="string")){
+          !["queued","completed"].includes(result.status)||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
         }
         if(result.status==="completed"){
