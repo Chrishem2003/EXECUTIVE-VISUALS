@@ -7,7 +7,7 @@ Provide an authenticated operator view of unsafe storage-cleanup outbox records 
 ## API
 
 - `GET /api/admin/storage-cleanup/quarantine`
-- Requires Supabase-authenticated, email-verified user identity; verification is derived from Supabase `email_confirmed_at` / `confirmed_at` claims returned by the authenticated user endpoint.
+- Requires Supabase-authenticated, email-verified user identity; verification is derived from Supabase the `email_confirmed_at` timestamp returned by the authenticated user endpoint.
 - Requires an explicit comma-separated `CLOUD_STORAGE_CLEANUP_ADMIN_EMAILS` allowlist.
 - Returns only records with `dead_lettered_at IS NOT NULL`.
 - Supports bounded keyset pagination and optional quarantine timestamp filters.
