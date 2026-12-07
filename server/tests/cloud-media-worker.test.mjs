@@ -79,3 +79,17 @@ test("cloud media worker does not hide durable cleanup reconciliation failures",
  });
  await assert.rejects(worker.reconcileStorageCleanup(10),error=>error===failure);
 });
+
+test("cloud media worker clamps cleanup batches before calling injected repositories",async()=>{
+ const calls=[];
+ const worker=createCloudMediaWorker({
+  workerId:"media-worker-cleanup-bounds",
+  queue:{async claim(){return null;},async renew(){return true;},async assertLease(){return true;},async finish(){return true;},async recover(){return 0;}},
+  assetService:{assets:{async reconcilePendingStorageCleanup(options){calls.push(options.limit);return{examined:0,removed:0,results:[]};}}},
+  mediaIO:{},execute:async()=>({})
+ });
+ await worker.reconcileStorageCleanup(-5);
+ await worker.reconcileStorageCleanup(1000);
+ await worker.reconcileStorageCleanup(2.5);
+ assert.deepEqual(calls,[1,100,20]);
+});
