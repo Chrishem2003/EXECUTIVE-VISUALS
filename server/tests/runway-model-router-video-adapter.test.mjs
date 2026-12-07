@@ -88,6 +88,16 @@ test("does not require workflow tag context for standalone video jobs with a req
  assert.equal(headers["X-Runway-Tags"],undefined);
 });
 
+test("does not interpret ordinary request IDs as workflow usage attribution",async()=>{
+ let headers;
+ const adapter=createRunwayModelRouterVideoAdapter({...base,fetchImpl:async(_url,options)=>{
+  headers=options.headers;
+  return new Response(JSON.stringify({routing}),{status:200});
+ }});
+ await adapter.preflight({prompt:"Ordinary video request",requestId:"client-request-123"},{job:{input:{}}});
+ assert.equal(headers["X-Runway-Tags"],undefined);
+});
+
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
   const adapter = createRunwayModelRouterVideoAdapter({
     ...base,
