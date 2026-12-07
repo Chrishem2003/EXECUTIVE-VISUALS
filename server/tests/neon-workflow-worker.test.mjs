@@ -14,11 +14,12 @@ const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{so
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const hash=createHash("sha256").update(stableJson(graph)).digest("hex");
 
-function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
+function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
- const rows=(checkpoints||graph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
- const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash:hash,snapshot:graph,status:"queued",...(run||{})},nodes:rows};
- const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,workflowId:owner,snapshotHash:hash}};
+ const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
+ const rows=(checkpoints||snapshot.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
+ const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash,snapshot,status:"queued",...(run||{})},nodes:rows};
+ const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,workflowId:owner,snapshotHash}};
  const queue={
   async claim(id,seconds,types){calls.claims++;assert.equal(id,workerId);assert.deepEqual(types,["workflow.execute"]);return job;},
   async renew(){return leaseValid;},async assertLease(){return leaseValid;},
@@ -28,6 +29,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  };
  const repository={
   async get(){return execution;},
+  async getFinancialSettlementContext(){return {state:"reserved"};},
   async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
   async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
  };
@@ -333,4 +335,23 @@ test("defers a running workflow node without losing its provider submission chec
  assert.equal(deferred.length,1);
  assert.equal(deferred[0][0],jobId);
  assert.equal(deferred[0][3],15);
+});
+
+
+test("reconciles an already-submitted video task before honoring workflow cancellation",async()=>{
+ const videoGraph={nodes:[{id:"video",kind:"video.generate"}],edges:[]};
+ const f=fixture({snapshot:videoGraph,cancelled:true,
+  checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,
+   output:{submissionState:"submitted",providerTaskId:"runway-task-1"}}],
+  executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
+ const deferred=[];
+ f.queue.defer=async(...args)=>{deferred.push(args);return true;};
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"deferred");
+ assert.equal(f.execution.run.status,"queued");
+ assert.deepEqual(f.rows[0].output,{submissionState:"submitted",providerTaskId:"runway-task-1"});
+ assert.ok(f.calls.runStates.some(state=>state.status==="running"));
+ assert.ok(f.calls.runStates.some(state=>state.status==="queued"));
+ assert.equal(f.calls.runStates.some(state=>state.status==="cancelled"),false);
+ assert.equal(deferred.length,1);
 });
