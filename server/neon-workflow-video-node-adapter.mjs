@@ -91,6 +91,15 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    if(receipt.requestHash!==undefined&&receipt.requestHash!==reservation.requestHash){
     throw fail("Persisted workflow provider receipt does not match the immutable quote.","WORKFLOW_VIDEO_RECEIPT_MISMATCH");
    }
+   if(receipt.submissionState==="completed"){
+    if(receipt.provider!==provider||receipt.model!==model||typeof receipt.providerTaskId!=="string"||
+      !Array.isArray(receipt.assetIds)||receipt.assetIds.length<1||receipt.assetIds.some(id=>!UUID.test(String(id)))||
+      !Number.isFinite(receipt.actualAmount)||receipt.actualAmount<0||receipt.actualAmount>reservedAmount+0.000001||
+      receipt.currency!=="USD"||typeof receipt.evidenceReference!=="string"||!receipt.evidenceReference.trim()){
+     throw fail("Completed workflow video checkpoint does not contain a valid provider receipt and private asset set.","WORKFLOW_VIDEO_RECEIPT_MISMATCH");
+    }
+    return Object.freeze({...receipt,assetIds:Object.freeze([...receipt.assetIds])});
+   }
    if(receipt.submissionState==="submitting"&&!receipt.providerTaskId){
     throw fail("A previous worker may have submitted this provider request but did not persist its task ID. Automatic resubmission is disabled; reconcile the provider request first.","WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
    }
@@ -170,10 +179,13 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
      ingested.assetIds.some(id=>!UUID.test(String(id)))){
     throw fail("Runway output ingestion did not verify and publish every private output asset.","WORKFLOW_VIDEO_OUTPUT_INGESTION_FAILED");
    }
-   return Object.freeze({submissionState:"completed",provider,model,providerTaskId,assetIds:[...ingested.assetIds],
-    actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
-    evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,usage:ingested.usage||null,
-    routedModel:task.model||submissionMetadata.routing?.model||null});
+   const completed=Object.freeze({submissionState:"completed",requestHash:reservation.requestHash,provider,model,providerTaskId,
+    assetIds:Object.freeze([...ingested.assetIds]),actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",
+    evidenceType:"provider_task_receipt",evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,
+    usage:ingested.usage||null,routedModel:task.model||submissionMetadata.routing?.model||null});
+   await assertLease();
+   await persistCheckpoint(completed);
+   return completed;
   }
  });
 }
