@@ -66,7 +66,7 @@ test("attributes dry-run and live workflow requests with the same bounded non-PI
  assert.equal(tags.length,4);
  assert.ok(tags.includes("product:executive-visuals"));
  assert.ok(tags.includes("workflow:"+runId));
- assert.ok(tags.every(tag=>tag.length<=64&&/^[a-zA-Z0-9_.\\-/:]{3,64}$/.test(tag)));
+ assert.ok(tags.every(tag=>tag.length<=64&&/^[a-zA-Z0-9_./:-]{3,64}$/.test(tag)));
  assert.deepEqual(submitted.metadata.usageTags,tags);
  assert.equal(tags.some(tag=>tag.includes(nodeId)),false,"arbitrary workflow node labels must not leak into provider usage tags");
  const cost=await adapter.resolveActualCost({job:context.job,input:{requestId},submissionMetadata:submitted.metadata,
