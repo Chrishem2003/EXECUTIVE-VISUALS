@@ -542,8 +542,10 @@ export async function createNeonStagingRuntime({
           audioExecutionBlocker: workflowAudioExecutionBlocker,
           providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,
           providerOperationJournalBlocker: workflowProviderOperationStatus?.ready === true ? null : "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY",
-          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
-          dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY" : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
+          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && workflowProviderOperationStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
+          dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY"
+            : workflowProviderOperationStatus?.ready !== true ? "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY"
+            : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
           dubbingWebhookWorkerEnabled: Boolean(workflowDubbingWebhookWorker && workflowDubbingWebhookProcess),
           videoExecutionReady: workflowVideoExecutionReady,
           videoExecutionBlocker: workflowVideoExecutionBlocker,
