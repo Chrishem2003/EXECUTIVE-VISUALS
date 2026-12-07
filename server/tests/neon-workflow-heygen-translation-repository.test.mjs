@@ -12,7 +12,7 @@ test("registers a language task through the tenant and reservation-scoped Neon R
   providerTranslationId:"translation_123456",targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2});
  assert.deepEqual(result,{recorded:true,taskId:id,replayed:false});
  assert.match(call.sql,/register_workflow_video_translation_task_v1/);
- assert.equal(call.values[3],ownerId);assert.equal(call.values[6],"translation_123456");
+ assert.equal(call.values[3],ownerId);assert.equal(call.values[6],"translation_123456");assert.equal(call.values[8],2);
 });
 
 test("reads the per-language task list for one immutable workflow node",async()=>{
@@ -46,7 +46,16 @@ test("output checkpoint and settlement fail closed when lease RPCs reject",async
 
 test("readiness requires every HeyGen translation task and completion RPC",async()=>{
  const repository=createNeonWorkflowHeyGenTranslationRepository({pool:{async query(){return{rows:[{
-  tasks_ready:true,register_ready:true,node_lookup_ready:true,lookup_ready:true,claim_ready:true,renew_ready:true,checkpoint_ready:true,finish_ready:true,node_settlement_ready:true
+  tasks_ready:true,register_ready:true,node_lookup_ready:true,lookup_ready:true,claim_ready:true,renew_ready:true,checkpoint_ready:true,finish_ready:true,node_settlement_ready:true,node_settlement_ready:true
  }]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
+});
+
+test("records one atomic settlement for the full multilingual node",async()=>{
+ let call;
+ const repository=createNeonWorkflowHeyGenTranslationRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{settled:true}]};}}});
+ assert.equal(await repository.finishNodeSettlement({runId:id,nodeId:"translate-1",ownerId,projectId,
+  settlementId:"settlement-1",settlementReference:"ledger:node:1",actualAmount:1.25,currency:"USD"}),true);
+ assert.match(call.sql,/finish_workflow_video_translation_node_settlement_v1/);
+ assert.deepEqual(call.values,[id,"translate-1",ownerId,projectId,"settlement-1","ledger:node:1",1.25,"USD"]);
 });
