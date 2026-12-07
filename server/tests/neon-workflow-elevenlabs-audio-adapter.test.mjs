@@ -72,7 +72,7 @@ function makeAdapter(events=[],overrides={}){
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{
  const events=[],adapter=makeAdapter(events);
  const result=await adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
- assert.equal(result.provider,"elevenlabs");assert.equal(result.settlement.settled,true);assert.equal(result.actualAmount,0.05);
+ assert.equal(result.provider,"elevenlabs");assert.equal(result.settlement.settled,true);assert.equal(result.actualAmount,0.05);assert.equal(result.evidenceType,"provider_task_receipt");
  assert.deepEqual(events,["journal","provider","publish"]);
 });
 
