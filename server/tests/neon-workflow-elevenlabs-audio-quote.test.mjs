@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createNeonWorkflowVideoQuoteConfiguration} from "../neon-workflow-video-quote-configuration.mjs";
+import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
+
+const cards=[
+ {provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"test-tts",billingUnit:"character_block",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"ElevenLabs API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"a".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{characterBlockMinor:8}},
+ {provider:"elevenlabs",model:"eleven_text_to_sound_v2",currency:"USD",version:"test-sfx",billingUnit:"minute",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"ElevenLabs API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"b".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{audioMinuteMinor:12}},
+ {provider:"elevenlabs",model:"dubbing_v2",currency:"USD",version:"test-dubbing",billingUnit:"minute",sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"ElevenLabs API pricing reviewed",sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"c".repeat(64),effectiveFrom:"2026-01-01T00:00:00.000Z",pricingDimensions:{audioMinuteMinor:220}}
+];
+const quoteConfig=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify(cards)}});
+const context=node=>({node,nodeId:node.id,runId:"run-1",projectId:"project-1",snapshot:{nodes:[node],edges:[]}});
+
+test("ElevenLabs speech quote is bound to the exact text, voice, model and character count",async()=>{
+ const node={id:"speech-1",kind:"audio.speech.generate",config:{text:"A".repeat(1500),voiceId:"approved_voice_1",modelId:"eleven_multilingual_v2",outputFormat:"mp3_44100_128"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.provider,"elevenlabs");
+ assert.equal(described.model,"eleven_multilingual_v2");
+ assert.equal(described.usage.characterCount,1500);
+ assert.equal(described.request.voiceId,"approved_voice_1");
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"0.120000");
+});
+
+test("ElevenLabs sound-effect quote requires explicit duration and prices per minute",async()=>{
+ const node={id:"sfx-1",kind:"audio.sound_effect.generate",config:{prompt:"Rain on a metal roof",durationSeconds:30,promptInfluence:0.3,modelId:"eleven_text_to_sound_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.usage.audioMinutes,0.5);
+ const fractional=await quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:4.1}}));
+ assert.equal(fractional.usage.audioMinutes,0.068333);
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"0.060000");
+ await assert.rejects(()=>quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:undefined}})),error=>error.code==="WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID");
+});
+
+test("ElevenLabs dubbing quote binds the source, target locale and source-minute usage",async()=>{
+ const node={id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:"asset-1",targetLanguage:"sw",sourceLanguage:"en",sourceDurationSeconds:90,modelId:"dubbing_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.request.sourceAssetId,"asset-1");
+ assert.equal(described.request.targetLanguage,"sw");
+ assert.equal(described.usage.audioMinutes,1.5);
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"3.300000");
+ await assert.rejects(()=>quoteConfig.describeNode(context({...node,config:{...node.config,targetLanguage:"not a locale"}})),error=>error.code==="WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID");
+});
+
+
+test("ElevenLabs dubbing quote resolves a connected private source asset deterministically",async()=>{
+ const upload={id:"upload-1",kind:"upload",config:{assetId:"asset-connected"},outputs:[{id:"asset"}]};
+ const node={id:"dub-connected",kind:"audio.dubbing.create",inputs:[{id:"sourceAssetId"}],config:{targetLanguage:"fr-FR",sourceDurationSeconds:30,modelId:"dubbing_v2"}};
+ const snapshot={nodes:[upload,node],edges:[{sourceNodeId:"upload-1",sourcePortId:"asset",targetNodeId:"dub-connected",targetPortId:"sourceAssetId"}]};
+ const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-1",projectId:"project-1",snapshot});
+ assert.equal(described.request.sourceAssetId,"asset-connected");
+});

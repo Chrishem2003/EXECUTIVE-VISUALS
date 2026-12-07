@@ -299,10 +299,10 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
         if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
       }else{
-        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
-          sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+          sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
           !["queued","completed"].includes(result.status)||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
