@@ -45,6 +45,19 @@ test("builds a quote from immutable connected prompt nodes and resolves the exac
  assert.equal(await config.resolveRateCard({provider:"runway",model:"gen4.5"}),null);
 });
 
+test("refuses to quote dynamic connected video inputs it cannot reconstruct",async()=>{
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([card])}});
+ const node={id:"video-2",kind:"video.generate",config:{provider:"runway",model:"model-router",durationSeconds:5},
+  inputs:[{id:"prompt",type:"text"}],outputs:[{id:"video",type:"asset"}]};
+ const snapshot={nodes:[
+  {id:"transform-1",kind:"transform",config:{operation:"rewrite"},outputs:[{id:"text",type:"text"}]},
+  node
+ ],edges:[{sourceNodeId:"transform-1",sourcePortId:"text",targetNodeId:"video-2",targetPortId:"prompt"}]};
+ await assert.rejects(()=>config.describeNode({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot}),
+  error=>error.code==="WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED");
+});
+
 test("rejects malformed rate-card configuration instead of silently quoting unpriced nodes",()=>{
  assert.throws(()=>createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:"not-json"}}),
   error=>error.code==="WORKFLOW_RATE_CARD_CONFIG_INVALID");
