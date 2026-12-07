@@ -8,6 +8,7 @@ Adds owner/project-scoped image-to-video reference inputs to the direct Vertex A
 
 - Accept one to three private asset IDs through `referenceImageAssetId`, `referenceImageAssetIds` or `referenceImages`.
 - Resolve each asset through the injected server-side `resolveReferenceImageDataUrl({assetId, ownerId, projectId})` callback.
+- The staging provider composition resolves the asset through private Neon asset metadata, checks exact owner/project scope, requests a short-lived signed read, restricts the URL to the configured Neon storage host, then verifies byte count, media signature and SHA-256 before returning data.
 - Require a workflow job with both owner and project identity before resolving media.
 - Accept only bounded PNG or JPEG base64 data URLs returned by the private resolver.
 - Convert resolved data into Google's `instances[].referenceImages[]` contract with `image.bytesBase64Encoded`, `image.mimeType` and `referenceType: "asset"`.
@@ -17,7 +18,7 @@ Adds owner/project-scoped image-to-video reference inputs to the direct Vertex A
 
 ## Verification
 
-Regression tests cover direct adapter resolution, owner/project scope propagation, the maximum reference count, unsupported MIME types, arbitrary URL rejection, resolver absence and Neon composition wiring.
+Regression tests cover direct adapter resolution, owner/project scope propagation, the maximum reference count, unsupported MIME types, arbitrary URL rejection, resolver absence, Neon composition wiring, signed-host checks and checksum/media integrity.
 
 ## Provider reference
 
