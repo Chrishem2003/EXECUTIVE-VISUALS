@@ -23,11 +23,12 @@ function makePool(responses={}){
  const calls=[];
  return{calls,pool:{async query(sql,values=[]){
   calls.push({sql,values});
-  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true,reconciliation_ready:true}]};
   if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
   if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("complete_workflow_provider_operation_v1"))return{rows:[{completed:true}]};
+  if(sql.includes("mark_workflow_provider_operation_reconciliation_required_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("get_workflow_provider_operation_v1"))return{rows:[{operation:{id:operationId,runId,nodeId,ownerId,projectId,provider,model,operation,state:"submitted",maximumUsd:0.12,requestHash,rateCardSnapshot}}]};
   return{rows:[]};
  }}};
@@ -38,7 +39,7 @@ test("reports readiness only when the complete PostgreSQL provider-operation jou
  const repository=createNeonWorkflowProviderOperationRepository({pool});
  const readiness=await repository.checkReadiness();
  assert.equal(readiness.ready,true);
- assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true]);
+ assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true]);
  assert.match(calls[0].sql,/workflow_provider_operations/);
 });
 
@@ -91,6 +92,16 @@ test("rejects unapproved usage dimensions and incomplete provider settlement evi
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:null}}),
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+});
+
+test("marks only an owner/project-scoped in-flight operation for reconciliation",async()=>{
+ const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const marked=await repository.markReconciliationRequired({operationId,ownerId,projectId,errorCode:"ELEVENLABS_TIMEOUT"});
+ assert.deepEqual(marked,{recorded:true});
+ assert.match(calls[0].sql,/mark_workflow_provider_operation_reconciliation_required_v1/);
+ assert.deepEqual(calls[0].values,[operationId,ownerId,projectId,"ELEVENLABS_TIMEOUT"]);
+ await assert.rejects(()=>repository.markReconciliationRequired({operationId,ownerId,projectId,errorCode:"bad code"}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RECONCILIATION_INPUT_INVALID");
 });
 
 test("loads only an owner/project-scoped operation record",async()=>{
