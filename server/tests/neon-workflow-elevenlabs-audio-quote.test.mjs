@@ -26,6 +26,8 @@ test("ElevenLabs sound-effect quote requires explicit duration and prices per mi
  const node={id:"sfx-1",kind:"audio.sound_effect.generate",config:{prompt:"Rain on a metal roof",durationSeconds:30,promptInfluence:0.3,modelId:"eleven_text_to_sound_v2"}};
  const described=await quoteConfig.describeNode(context(node));
  assert.equal(described.usage.audioMinutes,0.5);
+ const fractional=await quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:4.1}}));
+ assert.equal(fractional.usage.audioMinutes,0.068333);
  const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
  assert.equal(estimate.estimatedAmount,"0.060000");
  await assert.rejects(()=>quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:undefined}})),error=>error.code==="WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID");
