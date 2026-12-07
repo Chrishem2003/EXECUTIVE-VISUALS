@@ -53,6 +53,10 @@ export async function startNeonStagingWorkerProcess({
   const workflowAudioAdapterOptions=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
     env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())
     ?createNeonWorkflowElevenLabsRuntimeOptionsFactory({env,fetchImpl}):null;
+  const workflowDubbingWebhookWorkerRequested=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
+    env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())&&
+    String(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"").length>=16&&
+    String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").some(value=>value.trim().length>0);
   if(!videoWorkerRequested&&!workflowWorkerRequested){
     throw new Error("Neon staging worker has no enabled video or durable workflow worker.");
   }
@@ -92,6 +96,8 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
+      workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
+      workflowDubbingWebhookWorkerId:workflowDubbingWebhookWorkerRequested?workerId+"-elevenlabs-dubbing":null,
       quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
       workerAdapters: videoWorkerRequested ? provider?.adapters||null : null,
       workflowVideoAdapters: workflowWorkerRequested ? provider?.adapters||null : null,
@@ -125,6 +131,11 @@ export async function startNeonStagingWorkerProcess({
     const starts=[];
     if(videoWorkerRequested)starts.push(["video",await runtime.startVideoWorker()]);
     if(workflowWorkerRequested)starts.push(["workflow",await runtime.startWorkflowWorker()]);
+    if(workflowDubbingWebhookWorkerRequested){
+      if(readiness?.workflowExecution?.dubbingLifecycleReady!==true||readiness?.workflowExecution?.dubbingWebhookWorkerEnabled!==true)
+        throw new Error("ElevenLabs dubbing webhook worker startup blocked: dubbing journal, quote evidence, private assets, storage and webhook configuration must all be ready.");
+      starts.push(["elevenlabs-dubbing-webhook",await runtime.startDubbingWebhookWorker()]);
+    }
     for(const [kind,result] of starts){
       if(result?.started!==true&&result?.reason!=="already_running"){
         throw new Error("Neon staging "+kind+" worker process did not confirm startup.");
