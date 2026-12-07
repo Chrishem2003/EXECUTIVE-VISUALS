@@ -8,7 +8,7 @@ const card={provider:"runway",model:"model-router",currency:"USD",rateCardVersio
  sourceReference:"internal-approved-runway-router-rate-card",sourceUrl:"https://docs.dev.runwayml.com/guides/pricing/",
  sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:"a".repeat(64),
  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,
- pricingDimensions:{videoSecondMinor:250,requestUnitMinor:100}};
+ pricingDimensions:{videoSecondMinor:250}};
 
 test("does not configure a workflow provider quote service without an explicit rate card",()=>{
  assert.equal(createNeonWorkflowVideoQuoteConfiguration({env:{}}),null);
