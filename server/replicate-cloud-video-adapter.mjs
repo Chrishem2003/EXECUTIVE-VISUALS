@@ -8,7 +8,7 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
 function assertTextOnlyProviderInput(value,depth=0,budget={count:0}){
  if(depth>12||++budget.count>1000)throw fail("Replicate provider input exceeds the supported structural limits.","VIDEO_JOB_INPUT_INVALID");
  if(typeof value==="string"){
-  if(/(?:https?:\\/\\/|data:[a-z0-9.+-]+\\/|(?:gs|s3|file):\\/\\/)/i.test(value))
+  if(/(?:https?:\/\/|data:[a-z0-9.+-]+\/|(?:gs|s3|file):\/\/)/i.test(value))
    throw fail("Replicate text-to-video input cannot contain raw URLs, data URLs or storage URIs.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
   return;
  }
