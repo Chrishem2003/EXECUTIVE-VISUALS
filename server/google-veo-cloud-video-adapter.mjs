@@ -51,7 +51,7 @@ export function createGoogleVeoCloudVideoAdapter({
    const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
    const quote=await resolveActualCost({mode:"estimate",provider:"google-veo",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount),rateCardSnapshot});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<0||quote.currency!=="USD"||!quote.pricingVersion)throw fail("A current model/resolution/audio-specific Veo rate card is required.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,rateCardSnapshot:quote.rateCardSnapshot,estimated:true,billable:false};
+   return {provider:"google-veo",estimatedUsd:quote.estimatedUsd,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,rateCardSnapshot:quote.rateCardSnapshot,estimated:true,billable:false};
   },
   async submit(prepared,{signal}={}){
    assertEnabled();if(prepared?.provider!=="google-veo"||prepared.model!==model)throw fail("Veo prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
@@ -68,8 +68,8 @@ export function createGoogleVeoCloudVideoAdapter({
   async getStatus(taskId,{signal}={}){
    assertEnabled();if(typeof taskId!=="string"||!taskId.startsWith("projects/"+projectId+"/locations/"+location+"/"))throw fail("Google Veo operation is outside the configured project and region.","VIDEO_PROVIDER_TASK_INVALID");
    const operation=await request("https://"+location+"-aiplatform.googleapis.com/v1/"+taskId,{signal});
-   if(!operation.done)return {status:"running"};
-   if(operation.error)return {status:"failed",failure:String(operation.error.message||"Google Veo operation failed.").slice(0,500),failureCode:"GOOGLE_VEO_GENERATION_FAILED"};
+   if(!operation.done)return {taskId,status:"running"};
+   if(operation.error)return {taskId,status:"failed",failure:String(operation.error.message||"Google Veo operation failed.").slice(0,500),failureCode:"GOOGLE_VEO_GENERATION_FAILED"};
    const uris=outputUris(operation.response||operation);
    if(!uris.length||uris.length>4)throw fail("Google Veo completed without a bounded GCS output collection.","VIDEO_OUTPUT_COLLECTION_INVALID");
    const urls=[];
