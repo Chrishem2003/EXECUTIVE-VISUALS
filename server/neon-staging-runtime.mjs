@@ -197,6 +197,21 @@ export async function createNeonStagingRuntime({
           return completed.settled ? governed : { settled: false };
         };
       }
+      const suppliedMarkReconciliationRequired = audioOptions.markReconciliationRequired;
+      audioOptions.markReconciliationRequired = async input => {
+        const supplied = typeof suppliedMarkReconciliationRequired === "function"
+          ? await suppliedMarkReconciliationRequired(input) : { recorded: true };
+        if (supplied?.recorded !== true || input.operation === "dubbing") return supplied;
+        const journal = await workflowProviderOperations.getOperation({
+          runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
+          provider: input.provider, operation: input.operation
+        });
+        if (!journal) return { recorded: false };
+        return workflowProviderOperations.markReconciliationRequired({
+          operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
+          errorCode: input.errorCode || "PROVIDER_OPERATION_AMBIGUOUS"
+        });
+      };
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
       if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
