@@ -186,6 +186,10 @@ export async function createNeonStagingRuntime({
     if ((workflowTranslationAdapter !== null || createWorkflowTranslationAdapter !== null) && !workflowTranslationAdapterReady) {
       throw new Error("Neon workflow HeyGen translation requires the governed submission adapter and lease-fenced completion lifecycle together.");
     }
+    if (workflowTranslationWorkerEnabled === true && (env.HEYGEN_TRANSLATION_WORKER_ENABLED !== "true" ||
+      !workflowTranslationAdapterReady || typeof resolvedWorkflowTranslationWorkerId !== "string" || !resolvedWorkflowTranslationWorkerId.trim())) {
+      throw new Error("HeyGen translation completion worker requires its explicit worker gate, complete translation lifecycle and worker identity.");
+    }
     if (workflowTranslationAdapterReady && (!workflowTranslationRepository ||
       typeof workflowTranslationRepository.registerTask !== "function" ||
       typeof workflowTranslationRepository.getTasksByNode !== "function" ||
@@ -197,10 +201,6 @@ export async function createNeonStagingRuntime({
     }
     if (workflowTranslationAdapterReady && (env.HEYGEN_TRANSLATION_ENABLED !== "true" || env.HEYGEN_TRANSLATION_ALLOW_REMOTE !== "true")) {
       throw new Error("Neon workflow HeyGen translation requires both independent provider and remote-execution gates.");
-    }
-    if (workflowTranslationWorkerEnabled === true && (env.HEYGEN_TRANSLATION_WORKER_ENABLED !== "true" ||
-      !workflowTranslationAdapterReady || typeof resolvedWorkflowTranslationWorkerId !== "string" || !resolvedWorkflowTranslationWorkerId.trim())) {
-      throw new Error("HeyGen translation completion worker requires its explicit worker gate, complete translation lifecycle and worker identity.");
     }
     const workflowTranslationWorker = workflowTranslationWorkerEnabled === true
       ? createNeonWorkflowHeyGenTranslationWorker({workerId:resolvedWorkflowTranslationWorkerId,
