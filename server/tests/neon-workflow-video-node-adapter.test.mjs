@@ -59,6 +59,11 @@ test("persists the non-idempotent submission boundary and resumes by polling wit
  assert.equal(f.calls.poll,2);
  assert.equal(f.calls.cost,1);
  assert.equal(f.calls.ingest,1);
+ assert.equal(checkpoint.submissionState,"completed");
+ const replay=await f.videoAdapter.execute({...input,checkpointOutput:checkpoint});
+ assert.deepEqual(replay.assetIds,[assetId]);
+ assert.equal(f.calls.poll,2,"completed node replay must not poll or ingest again");
+ assert.equal(f.calls.ingest,1);
  assert.ok(f.calls.authorize.includes("submit"));
  assert.ok(f.calls.authorize.includes("publish"));
 });
