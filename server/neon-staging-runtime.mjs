@@ -17,6 +17,7 @@ import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-uplo
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
+import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 
@@ -126,10 +127,13 @@ export async function createNeonStagingRuntime({
           downloadUrlTtlSeconds: workflowAssetDownloadUrlTtlSeconds
         })
       : null;
-    const workflowProviderCostEstimator = workflowProviderRateCardResolver
+    const workflowVideoQuoteConfiguration = createNeonWorkflowVideoQuoteConfiguration({ env });
+    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || workflowVideoQuoteConfiguration?.resolveRateCard || null;
+    const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || workflowVideoQuoteConfiguration?.describeNode || null;
+    const workflowProviderCostEstimator = resolvedWorkflowProviderRateCardResolver && resolvedWorkflowDescribeProviderNode
       ? createNeonWorkflowProviderCostEstimator({
-          describeNode: workflowDescribeProviderNode,
-          resolveRateCard: workflowProviderRateCardResolver,
+          describeNode: resolvedWorkflowDescribeProviderNode,
+          resolveRateCard: resolvedWorkflowProviderRateCardResolver,
           maxSourceAgeDays: workflowProviderRateCardMaxAgeDays
         })
       : null;
