@@ -53,6 +53,14 @@ export function addVectorShape(document,shape){
  if(doc.shapes.some(item=>item.id===next.id))throw fail("Vector layer ID already exists.","VECTOR_LAYER_DUPLICATE");
  return validateVectorDocument({...doc,shapes:[...doc.shapes,next]});
 }
+export function duplicateVectorShape(document,id,newId){
+ const doc=validateVectorDocument(document);
+ if(!ID.test(String(newId||""))||doc.shapes.some(shape=>shape.id===newId))
+  throw fail("Duplicated vector layer requires a new unique ID.","VECTOR_LAYER_DUPLICATE");
+ const shape=doc.shapes.find(item=>item.id===id);
+ if(!shape)throw fail("Vector layer was not found.","VECTOR_LAYER_NOT_FOUND");
+ return addVectorShape(doc,{...shape,id:newId,x:shape.x+16,y:shape.y+16});
+}
 export function updateVectorShape(document,id,patch){
  const doc=validateVectorDocument(document);
  if(!ID.test(String(id||""))||!patch||typeof patch!=="object"||Array.isArray(patch))throw fail("Vector layer update is invalid.");
