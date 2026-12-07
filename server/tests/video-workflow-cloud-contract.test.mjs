@@ -619,7 +619,7 @@ test("builds a HeyGen Avatar IV workflow request from an owned image asset, voic
 
 test("builds a deterministic HeyGen Avatar V request bound to an explicit avatar and reference look",()=>{
  const request={node:{id:"heygen-v-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-v",
-  avatarId:"avatar_123",referenceLookId:"look_456",voiceId:"voice_123",durationSeconds:30,resolution:"1080p",
+  avatarLookId:"avatar_123",referenceLookId:"look_456",voiceId:"voice_123",durationSeconds:30,resolution:"1080p",
   aspectRatio:"9:16",moreBlinking:true}},projectId:"project-1",requestId:"heygen-v-run:node-1",
   values:{script:"A product introduction"}};
  const first=createVideoWorkflowCloudRequest(request),second=createVideoWorkflowCloudRequest(request);
