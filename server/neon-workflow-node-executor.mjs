@@ -194,7 +194,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         result.assetIds.length>10||result.assetIds.some(id=>!UUID.test(String(id)))||
         typeof result.provider!=="string"||!result.provider.trim()||typeof result.model!=="string"||!result.model.trim()||
         !Number.isFinite(result.actualAmount)||result.actualAmount<0||result.currency!=="USD"||
-        typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()){
+        typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||
+        typeof result.evidenceId!=="string"||!result.evidenceId.trim()){
         throw blocked("Image output was not privately ingested and financially reconciled.","WORKFLOW_IMAGE_RESULT_UNVERIFIED");
       }
       output=outputFor(node,result.assetIds[0]);
