@@ -252,7 +252,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           Object.assign(output,{status:"completed",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,settled:true,replayed:true});
         }else{
           output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
-          Object.assign(output,{status:"queued",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,replayed:result.replayed===true});
+          Object.assign(output,{status:"queued",provider:"elevenlabs",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId},result.replayed===true?{replayed:true}:{});
         }
       }
     }else if(node.kind==="approval"){
