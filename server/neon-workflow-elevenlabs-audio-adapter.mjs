@@ -237,6 +237,8 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!object(source)||!Buffer.isBuffer(source.buffer)||!source.buffer.length||source.buffer.length>MAX_AUDIO_BYTES||typeof source.mimeType!=="string")throw fail("Dubbing source is not a verified private asset in this tenant.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const sourceAudioSeconds=Number(source.durationSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)throw fail("Dubbing requires verified source duration metadata before provider submission.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   const quotedSourceSeconds=Number(approved.sourceAudioSeconds??approved.request?.sourceDurationSeconds??estimate?.request?.sourceDurationSeconds??estimate?.sourceDurationSeconds);
+   if(!Number.isFinite(quotedSourceSeconds)||quotedSourceSeconds<sourceAudioSeconds)throw fail("Approved dubbing quote does not cover the server-probed source duration.","ELEVENLABS_QUOTE_SOURCE_DURATION_MISMATCH");
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",idempotencyKey,requestHash:approved.requestHash});
