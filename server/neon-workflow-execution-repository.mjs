@@ -244,7 +244,7 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
     },
     async setRunState({jobId,workerId,leaseToken,runId,status,error=null}={}){
       requiredId(jobId,"Job ID");requiredId(runId,"Workflow run ID");requiredId(leaseToken,"Lease token");requiredText(workerId,"Worker ID",128);
-      if(!["running","awaiting_approval","completed","partial","failed","blocked","cancelled"].includes(status))throw new Error("Workflow run status is invalid.");
+      if(!["queued","running","awaiting_approval","completed","partial","failed","blocked","cancelled"].includes(status))throw new Error("Workflow run status is invalid.");
       if(error!==null)boundedObject(error,"Workflow run error",64*1024);
       const result=await query("select executive_visuals.set_workflow_run_state_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6::jsonb) as changed",
         [jobId,workerId,leaseToken,runId,status,error===null?null:JSON.stringify(error)]);
