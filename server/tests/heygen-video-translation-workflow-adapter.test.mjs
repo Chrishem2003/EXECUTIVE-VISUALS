@@ -29,7 +29,8 @@ function adapter(overrides={}){
   resolveSourceAsset:async()=>({verified:true,url:"https://private.example.com/source.mp4?sig=short",durationSeconds:60,expiresAt:new Date(Date.now()+5*60*1000).toISOString()}),
   markTranslationReconciliation:async input=>{events.push("reconciliation");tasks.reconciliation=input;return true;}
  };
- return {instance:createHeyGenVideoTranslationWorkflowAdapter({gateway,...callbacks,...overrides}),events,tasks};
+ const {gateway:gatewayOverrides,...callbackOverrides}=overrides;
+ return {instance:createHeyGenVideoTranslationWorkflowAdapter({gateway:{...gateway,...gatewayOverrides},...callbacks,...callbackOverrides}),events,tasks};
 }
 
 test("HeyGen workflow reserves, journals before submit and durably records each target language",async()=>{
