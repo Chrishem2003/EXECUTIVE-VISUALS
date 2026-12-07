@@ -9,14 +9,14 @@ const requiredId=(value,label)=>{if(typeof value!=="string"||!value.trim()||valu
  * downloaded immediately and only private internal asset IDs leave this module.
  */
 export function createNeonWorkflowElevenLabsDubbingLifecycle({
- gateway,getDubbingTask,claimDubbingCompletion,renewDubbingCompletion,
+ gateway,getDubbingTask,claimDubbingCompletion,renewDubbingLease,
  checkpointDubbingOutput,markDubbingState,publishDubbingAudio,publishDubbingSubtitles,
  resolveActualCost,settleOperation
 }={}){
- const required={gateway,getDubbingTask,claimDubbingCompletion,renewDubbingCompletion,checkpointDubbingOutput,markDubbingState,publishDubbingAudio,resolveActualCost,settleOperation};
+ const required={gateway,getDubbingTask,claimDubbingCompletion,renewDubbingLease,checkpointDubbingOutput,markDubbingState,publishDubbingAudio,resolveActualCost,settleOperation};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("Dubbing lifecycle requires "+name+".");
  for(const name of ["getDubbingProject","getDubbingLanguage","downloadDubbingOutput"])if(typeof gateway[name]!=="function")throw new TypeError("Dubbing lifecycle gateway is missing "+name+".");
- for(const name of ["getDubbingTask","claimDubbingCompletion","renewDubbingCompletion","checkpointDubbingOutput","markDubbingState","publishDubbingAudio","resolveActualCost","settleOperation"])if(typeof required[name]!=="function")throw new TypeError("Dubbing lifecycle requires "+name+" callback.");
+ for(const name of ["getDubbingTask","claimDubbingCompletion","renewDubbingLease","checkpointDubbingOutput","markDubbingState","publishDubbingAudio","resolveActualCost","settleOperation"])if(typeof required[name]!=="function")throw new TypeError("Dubbing lifecycle requires "+name+" callback.");
  if(publishDubbingSubtitles!==null&&publishDubbingSubtitles!==undefined&&typeof publishDubbingSubtitles!=="function")throw new TypeError("publishDubbingSubtitles must be a function when configured.");
 
  async function completeDubbing({projectId,languageId,ownerId,projectScopeId,workerId,leaseSeconds=90,onLease=()=>{},signal}={}){
@@ -85,7 +85,7 @@ export function createNeonWorkflowElevenLabsDubbingLifecycle({
   }
  }
  async function renewDubbingCompletion(lease){
-  const result=await renewDubbingCompletion({providerProjectId:lease.providerProjectId,providerLanguageId:lease.providerLanguageId,ownerId:lease.ownerId,projectScopeId:lease.projectScopeId,workerId:lease.workerId,claimToken:lease.claimToken,leaseSeconds:lease.leaseSeconds});
+  const result=await renewDubbingLease({providerProjectId:lease.providerProjectId,providerLanguageId:lease.providerLanguageId,ownerId:lease.ownerId,projectScopeId:lease.projectScopeId,workerId:lease.workerId,claimToken:lease.claimToken,leaseSeconds:lease.leaseSeconds});
   return result===true;
  }
  return Object.freeze({completeDubbing,renewDubbingCompletion});
