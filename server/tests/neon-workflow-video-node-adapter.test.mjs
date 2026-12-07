@@ -116,3 +116,37 @@ test("rechecks the worker lease after persisting submit intent and before provid
  assert.equal(checkpoint.submissionState,"submitting");
  assert.equal(f.calls.submit,0);
 });
+
+
+test("supports USD-only provider ceilings and carries immutable rate-card policy into settlement",async()=>{
+ const veoNode={...node,config:{...node.config,provider:"google-veo",model:"veo-3.1-generate-001"}};
+ const veoRequest=createVideoWorkflowCloudRequest({node:veoNode,values:{},projectId,requestId});
+ const veoHash=digest({provider:"google-veo",model:"veo-3.1-generate-001",nodeId:veoNode.id,request:veoRequest.input});
+ const veoFinancial={...financialContext,providerReservations:[{
+  nodeId:veoNode.id,provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD",requestHash:veoHash,approvalId,reservedAmount:"0.050000"
+ }],providerBudgetReservations:[{
+  nodeId:veoNode.id,provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD",state:"reserved",approvalId,reservedAmount:"0.050000"
+ }],quoteSnapshot:{providerLines:[{
+  nodeId:veoNode.id,provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD",requestHash:veoHash,approvalId,reservedAmount:"0.050000"
+ }]}};
+ const policy=Object.freeze({provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",targetGrossMargin:0.4,minimumMarkup:0.1,creditsPerUsd:100});
+ const preflightQuote={billable:false,estimatedUsd:0.02,priceCeilingCredits:null,priceCeilingUsd:0.05,maximumProviderCostUsd:0.05,
+  currency:"USD",model:"veo-3.1-generate-001",provider:"google-veo",pricingVersion:"veo-card-v1",commercialPolicySnapshot:policy};
+ let costArgs,checkpoint;
+ const adapter={provider:"google-veo",model:"veo-3.1-generate-001",
+  async prepareInput(input){return input;},async preflight(){return preflightQuote;},
+  async submit(){return{taskId:"veo-operation-1",status:"queued"};},
+  async getStatus(taskId){return{taskId,status:"succeeded",outputUrls:["https://storage.googleapis.com/private/output.mp4"]};},
+  async resolveActualCost(args){costArgs=args;return{amount:0.03,currency:"USD",evidenceReference:"veo:operation-1:veo-card-v1"};},
+  async ingestOutputs(){return{assetIds:[assetId],usage:{durationSeconds:8}};}
+ };
+ const worker=createNeonWorkflowVideoNodeAdapter({adapters:[adapter],authorizeJob:async()=>true});
+ const output=await worker.execute({node:veoNode,values:{},job,run,financialContext:veoFinancial,
+  idempotencyKey:"workflow:"+runId+":"+veoNode.id,persistCheckpoint:async value=>{checkpoint=value;},assertLease:async()=>true});
+ assert.equal(output.priceCeilingCredits,null);
+ assert.equal(output.priceCeilingUsd,0.05);
+ assert.equal(output.maximumProviderCostUsd,0.05);
+ assert.equal(costArgs.preflightQuote.pricingVersion,"veo-card-v1");
+ assert.deepEqual(costArgs.preflightQuote.commercialPolicySnapshot,policy);
+ assert.equal(checkpoint.submissionState,"completed");
+});
