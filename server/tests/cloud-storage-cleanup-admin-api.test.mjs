@@ -63,6 +63,17 @@ test("uses stable keyset pagination over quarantine timestamp and ID",async()=>{
  assert.match(url.searchParams.get("or"),/id\.lt\.cccccccc-cccc-4ccc-8ccc-cccccccccccc/);
 });
 
+test("applies inclusive quarantine date filters before pagination",async()=>{
+ const f=fixture();
+ const result=await f.api.handle({method:"GET",path:"/api/admin/storage-cleanup/quarantine",user:admin,query:{
+  from:"2026-12-01T00:00:00.000Z",to:"2026-12-07T23:59:59.999Z"
+ }});
+ assert.equal(result.status,200);
+ const params=new URL(f.calls[0].url).searchParams;
+ assert.equal(params.get("and"),"(dead_lettered_at.gte.2026-12-01T00:00:00.000Z,dead_lettered_at.lte.2026-12-07T23:59:59.999Z)");
+ assert.equal(params.get("limit"),"51");
+});
+
 test("validates date filters and rejects malformed cursors and limits before querying",async()=>{
  const f=fixture();
  for(const query of [
