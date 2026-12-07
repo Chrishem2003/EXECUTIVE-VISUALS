@@ -7,6 +7,26 @@ import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 
 /**
+ * Pure, non-network readiness probe for the Runway workflow capability. The
+ * authenticated API may use this boolean without constructing provider
+ * adapters or retaining provider/storage credentials; the dedicated worker
+ * still constructs and validates the actual adapter registry.
+ */
+export function isNeonStagingRunwayWorkflowAdapterConfigured({env=process.env}={}){
+ if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||env.NEON_STAGING_BRANCH_NAME!=="executive-visuals-staging"||
+  env.CLOUD_VIDEO_WORKER_ENABLED!=="true"||env.VIDEO_GATEWAY_ENABLED!=="true"||
+  env.VIDEO_GATEWAY_ALLOW_REMOTE!=="true"||env.RUNWAY_MODEL_ROUTER_ENABLED!=="true"||
+  env.RUNWAY_VIDEO_ALLOW_REMOTE!=="true"||String(env.CLOUD_MEDIA_STORAGE_PROVIDER||"").toLowerCase()!=="neon"||
+  !env.SUPABASE_URL||!(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY)||
+  !env.NEON_STORAGE_ENDPOINT||!env.NEON_STORAGE_REGION||!env.NEON_STORAGE_ACCESS_KEY_ID||
+  !env.NEON_STORAGE_SECRET_ACCESS_KEY||!String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()||
+  !String(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET||"").trim())return false;
+ if(!/^[a-z][a-z0-9_-]{0,63}$/.test(String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()))return false;
+ const hosts=String(env.RUNWAY_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);
+ return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\\*\\.)?[a-z0-9.-]{1,253}$/i.test(host));
+}
+
+/**
  * Build the production-shaped Neon staging provider registry.
  *
  * FAL uses its exact-model billing ledger. Runway Model Router uses the
