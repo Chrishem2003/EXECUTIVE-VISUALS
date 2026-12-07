@@ -150,7 +150,7 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
     throw fail("HeyGen translations are privately ingested but aggregate node settlement is not durably confirmed.","HEYGEN_TRANSLATION_SETTLEMENT_REQUIRED");
    ensureLease();
    const finalized=await repository.finishNodeSettlement({runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,
-    projectId:task.projectScopeId,settlementId,settlementReference,nodeActualAmount,currency:"USD"});
+    projectId:task.projectScopeId,settlementId,settlementReference,actualAmount:nodeActualAmount,currency:"USD"});
    if(finalized!==true)throw fail("Aggregate HeyGen settlement was reported but the tenant-scoped node journal did not finalize.","HEYGEN_TRANSLATION_NODE_SETTLEMENT_JOURNAL_FAILED");
    return Object.freeze({status:"completed",provider:"heygen",model:"video-translation",translationId:task.providerTranslationId,
     targetLanguage:task.targetLanguage,assetId,subtitleAssetId,settled:true,settlementId,settlementReference,
