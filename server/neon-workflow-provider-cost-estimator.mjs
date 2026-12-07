@@ -209,7 +209,7 @@ export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()
    const maximum=Number(maxProviderCostUsd);
    return Object.freeze({available:true,estimatedUsd,currency:"USD",pricingVersion:card.version,
     maximumProviderCostUsd:Number.isFinite(maximum)&&maximum>0?maximum:estimatedUsd,
-    rateCardSnapshot:Object.freeze({...rateCardSnapshot})});
+    rateCardSnapshot:Object.freeze({...rateCardSnapshot,rates:Object.freeze({...rateCardSnapshot.rates})})});
   }
   const duration=Number(task?.usage?.durationSeconds??task?.usage?.outputVideoSeconds);
   const breakdown=estimateLines(card,{outputVideoSeconds:duration},request);
