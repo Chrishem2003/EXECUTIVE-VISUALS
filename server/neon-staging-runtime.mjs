@@ -205,7 +205,7 @@ export async function createNeonStagingRuntime({
           typeof suppliedSettleOperation === "function") {
         audioOptions.beginOperation = async input => {
           const governed = await suppliedBeginOperation(input);
-          if (input.operation === "dubbing") return governed;
+
           if (!governed || !["new", "completed"].includes(governed.state)) return governed;
           const journal = await workflowProviderOperations.beginOperation({
             runId: input.runId, jobId: input.jobId, ownerId: input.ownerId, projectId: input.projectId,
@@ -220,7 +220,7 @@ export async function createNeonStagingRuntime({
         };
         audioOptions.markSubmitting = async input => {
           const governed = await suppliedMarkSubmitting(input);
-          if (governed?.recorded !== true || input.operation === "dubbing") return governed;
+          if (governed?.recorded !== true) return governed;
           const journal = await workflowProviderOperations.getOperation({
             runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
             provider: input.provider, operation: input.operation
@@ -246,7 +246,7 @@ export async function createNeonStagingRuntime({
         };
         audioOptions.settleOperation = async input => {
           const governed = await suppliedSettleOperation(input);
-          if (governed?.settled !== true || input.operation === "dubbing") return governed;
+          if (governed?.settled !== true) return governed;
           const journal = await workflowProviderOperations.getOperation({
             runId: input.run?.id, nodeId: input.node?.id, ownerId: input.ownerId, projectId: input.projectId,
             provider: input.provider, operation: input.operation
@@ -256,7 +256,7 @@ export async function createNeonStagingRuntime({
             operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
             result: {
               provider: input.provider, model: input.model, operation: input.operation,
-              assetId: input.assetId, mediaType: input.mediaType, usage: input.usage,
+              assetId: input.assetId, mediaType: input.mediaType, usage: input.usage || journal.usage,
               actualAmount: input.actualAmount, currency: input.currency,
               providerTaskId: input.providerTaskId || journal.providerRequestId || input.evidenceId,
               evidenceId: input.evidenceId, evidenceReference: input.evidenceReference,
@@ -268,6 +268,25 @@ export async function createNeonStagingRuntime({
       }
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
+      const suppliedRecordDubbingTask = audioOptions.recordDubbingTask;
+      audioOptions.recordDubbingTask = async input => {
+        const journal = await workflowProviderOperations.getOperation({
+          runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
+          provider: "elevenlabs", operation: "dubbing"
+        });
+        if (!journal) return { recorded: false };
+        const sourceAudioSeconds = Number(input.sourceAudioSeconds);
+        if (!Number.isFinite(sourceAudioSeconds) || sourceAudioSeconds < 0.5 || sourceAudioSeconds > 10800) {
+          throw new Error("ELEVENLABS_DUBBING_USAGE_INVALID");
+        }
+        const recorded = await workflowProviderOperations.recordSubmission({
+          operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
+          providerRequestId: String(input.providerProjectId || "") + ":" + String(input.providerLanguageId || ""),
+          usage: { audioMinutes: Number((sourceAudioSeconds / 60).toFixed(6)) }
+        });
+        if (!recorded.recorded) return recorded;
+        return suppliedRecordDubbingTask(input);
+      };
       if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
       if (!lifecycle.getDubbingTask) lifecycle.getDubbingTask = workflowDubbingRepository.getDubbingTask;
       if (!lifecycle.claimDubbingCompletion) lifecycle.claimDubbingCompletion = workflowDubbingRepository.claimDubbingCompletion;
