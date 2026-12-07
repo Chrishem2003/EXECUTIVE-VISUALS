@@ -82,6 +82,14 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   finally{clearTimeout(timeout);reader.releaseLock();}
   return Buffer.concat(chunks,size);
  }
+ async function readBoundedJson(response,label){
+  const bytes=await readBoundedBody(response,1024*1024,label);
+  try{
+   const value=JSON.parse(bytes.toString("utf8"));
+   if(!object(value))throw new Error("not an object");
+   return value;
+  }catch{throw fail(label+" is invalid JSON.","ELEVENLABS_RESPONSE_INVALID");}
+ }
  async function createDubbing({buffer,filename,mimeType,targetLanguage,sourceLanguage,reference,modelId="dubbing_v2"}={}){
   if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("Dubbing source must be a verified private audio/video asset under 50 MiB.","ELEVENLABS_DUBBING_SOURCE_INVALID");
   const language=bounded(targetLanguage,"Target language",20);
@@ -97,9 +105,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   if(webhookIds.length>3||webhookIds.some(value=>!/^[A-Za-z0-9_-]{1,120}$/.test(value)))throw fail("Configured ElevenLabs dubbing webhook IDs are invalid; at most three IDs are supported.","ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID");
   for(const webhookId of webhookIds)form.append("webhook_ids",webhookId);
   const response=await request("/v1/dubbing/project",{body:form,headers:{},json:false});
-  const length=Number(response.headers.get("content-length")||0);
-  if(length>1024*1024)throw fail("ElevenLabs dubbing receipt is oversized.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
-  const payload=await response.json();
+  const payload=await readBoundedJson(response,"Dubbing project receipt");
   if(!object(payload)||typeof payload.project_id!=="string"||!/^proj_[A-Za-z0-9_-]{8,120}$/.test(payload.project_id)||payload.status!=="queued")
    throw fail("ElevenLabs returned an invalid dubbing project receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   const languages=Array.isArray(payload.language_ids)?payload.language_ids:[];
@@ -151,7 +157,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   const project=bounded(projectId,"Dubbing project ID",128),language=bounded(targetLanguage,"Target language",20);
   if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(language))throw fail("Dubbing project or target language is invalid.","ELEVENLABS_INPUT_INVALID");
   const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language",{body:{target_language:language},headers:{"content-type":"application/json"}});
-  const payload=await response.json();
+  const payload=await readBoundedJson(response,"Dubbing language receipt");
   if(!object(payload)||payload.project_id!==project||typeof payload.language_id!=="string"||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(payload.language_id)||!["queued","processing","completed"].includes(payload.status))throw fail("ElevenLabs returned an invalid language-target receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   return Object.freeze({projectId:project,languageId:payload.language_id,targetLanguage:language,status:payload.status});
  }
