@@ -143,14 +143,18 @@ export function createNeonWorkflowElevenLabsAdapter({
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(prior)||prior.state!=="new")throw fail("Dubbing request already exists or is ambiguous; duplicate project creation is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
    if(signal?.aborted)throw fail("Dubbing was cancelled before provider submission.","ELEVENLABS_CANCELLED");
-   const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
-   if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId});
    if(!object(source)||!Buffer.isBuffer(source.buffer)||!source.buffer.length||source.buffer.length>MAX_AUDIO_BYTES||typeof source.mimeType!=="string")throw fail("Dubbing source is not a verified private asset in this tenant.","ELEVENLABS_DUBBING_SOURCE_INVALID");
+   const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
+   if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage});
    const recorded=await recordDubbingTask({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,providerProjectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,status:result.status,maximumUsd:approved.maximumUsd});
    if(!object(recorded)||recorded.recorded!==true)throw fail("Dubbing project was created but its durable provider-task journal could not be confirmed; reconcile before retrying.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
-   return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage});
+   const evidence=await resolveActualCost({ownerId,projectId,job,run,node,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",providerReceipt:{...result,recorded},usage:null});
+   if(!object(evidence)||evidence.currency!=="USD"||!Number.isFinite(evidence.amount)||evidence.amount<0||evidence.amount>approved.maximumUsd+0.000001||typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim())throw fail("Dubbing task was journaled but authoritative actual-cost evidence is not yet available; reconcile before retrying.","ELEVENLABS_COST_EVIDENCE_INVALID");
+   const settlement=await settleOperation({ownerId,projectId,job,run,node,idempotencyKey,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",providerProjectId:result.projectId,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
+   if(!object(settlement)||settlement.settled!==true)throw fail("Dubbing project is queued but financial settlement is not confirmed.","ELEVENLABS_SETTLEMENT_REQUIRED");
+   return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,settlement,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
   }
  });
 }
