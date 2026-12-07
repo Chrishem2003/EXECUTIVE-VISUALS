@@ -417,7 +417,8 @@ export async function createNeonStagingRuntime({
         env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
+        videoApprovals, workflowAssets, workflowProviderOperations, workflowDubbingRepository,
+        workflowQuoteService: resolvedWorkflowQuoteService,
         workflowProviderCostEstimator, workflowAuthorizeProjectWrite,
         workflowSettlementResolver: resolvedWorkflowSettlementResolver, workflowExecutionApplication
       });
