@@ -22,7 +22,11 @@ function rateCardSnapshot(value,provider,model){
   !["character_block","minute"].includes(value.billingUnit)||
   !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
   !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
+  (value.sourceType==="provider_pricing"&&value.verificationStatus!=="source_linked")||
+  (value.sourceType==="provider_contract"&&value.verificationStatus!=="contract_attested")||
+  (value.sourceType==="admin_verified"&&value.verificationStatus!=="admin_attested")||
   typeof value.sourceReference!=="string"||!value.sourceReference.trim()||value.sourceReference.length>240||
+  (value.sourceType==="provider_pricing"&&!/^https:\/\//i.test(String(value.sourceUrl||"")))||
   (value.sourceUrl!==undefined&&value.sourceUrl!==""&&!/^https:\/\//i.test(value.sourceUrl))||
   !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
   (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
