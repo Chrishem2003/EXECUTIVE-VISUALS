@@ -29,14 +29,14 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
   if(!object(adapter)||typeof adapter.provider!=="string"||typeof adapter.model!=="string"||
     typeof adapter.submit!=="function"||typeof adapter.getStatus!=="function"||
     typeof adapter.ingestOutputs!=="function"||typeof adapter.resolveActualCost!=="function"||
-    (adapter.provider==="runway"&&adapter.model==="model-router"&&typeof adapter.preflight!=="function")){
+    typeof adapter.preflight!=="function"){
    throw new TypeError("Workflow video adapters require exact provider/model, preflight, submit, poll, private ingestion and actual-cost reconciliation.");
   }
   const key=adapter.provider.toLowerCase()+":"+adapter.model;
   if(registry.has(key))throw new TypeError("Workflow video provider/model adapters must be unique.");
   registry.set(key,adapter);
  }
- const supported=registry.has("runway:model-router");
+ const supported=registry.size>0;
  async function authorize({job,operation,provider,model}){
   let allowed=false;
   try{allowed=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,provider,model,operation})===true;}catch{}
@@ -45,7 +45,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
  return Object.freeze({
   provider:"runway",model:"model-router",supported,
   async execute({node,values={},job,run,financialContext,idempotencyKey,checkpointOutput=null,persistCheckpoint,signal,assertLease}={}){
-   if(!supported)throw fail("Runway Model Router is not registered in this staging worker.","WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
+   if(!supported)throw fail("No governed video provider adapters are registered in this staging worker.","WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
    if(idempotencyKey!=="workflow:"+String(run?.id||"")+":"+String(node?.id||""))throw fail("Workflow video idempotency scope does not match the immutable run and node.","WORKFLOW_VIDEO_IDEMPOTENCY_SCOPE_INVALID");
    if(!object(node)||node.kind!=="video.generate"||!UUID.test(String(job?.owner_id||""))||
      !UUID.test(String(job?.project_id||""))||!UUID.test(String(run?.id||""))||
@@ -61,8 +61,8 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     throw fail("Workflow video execution requires lease-fenced durable node checkpoint callbacks.","WORKFLOW_VIDEO_CHECKPOINT_REQUIRED");
    }
    const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
-   if(provider!=="runway"||model!=="model-router"){
-    throw fail("Only the explicitly registered Runway Model Router workflow node is enabled in this execution batch.","WORKFLOW_VIDEO_MODEL_UNSUPPORTED");
+   if(!registry.has(provider+":"+model)){
+    throw fail("The requested video provider/model is not registered in this staging worker.","WORKFLOW_VIDEO_MODEL_UNSUPPORTED");
    }
    const reservation=financialContext.providerReservations.find(line=>line?.nodeId===node.id);
    const budgetReservation=financialContext.providerBudgetReservations.find(line=>line?.nodeId===node.id);
@@ -127,9 +127,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       preflightQuote.priceCeilingUsd>reservedAmount+0.000001||
       (!(Number.isSafeInteger(preflightQuote.priceCeilingCredits)&&preflightQuote.priceCeilingCredits>0&&Math.abs(preflightQuote.priceCeilingUsd-preflightQuote.priceCeilingCredits*0.01)<=0.000001)&&
        !(Number.isFinite(preflightQuote.maximumProviderCostUsd)&&preflightQuote.maximumProviderCostUsd>0&&Math.abs(preflightQuote.priceCeilingUsd-preflightQuote.maximumProviderCostUsd)<=0.000001))||
-      typeof preflightQuote.model!=="string"||!preflightQuote.model.trim()||
+      preflightQuote.provider!==provider||preflightQuote.model!==model||
       (["google-veo","heygen"].includes(provider)&&(!object(preflightQuote.rateCardSnapshot)||
-       preflightQuote.pricingVersion!==preflightQuote.rateCardSnapshot.version))){
+       preflightQuote.pricingVersion!==preflightQuote.rateCardSnapshot.version)){
      throw fail("Provider preflight quote is invalid or exceeds the approved workflow spending ceiling; no paid request was submitted.","WORKFLOW_VIDEO_PREFLIGHT_REJECTED");
     }
     await authorize({job:providerJob,operation:"submit",provider,model});
@@ -162,14 +162,16 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
       ...(Number.isFinite(preflightQuote.maximumProviderCostUsd)?{maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd}:{}),currency:preflightQuote.currency,configId:preflightQuote.configId,
       ...(typeof preflightQuote.pricingVersion==="string"?{pricingVersion:preflightQuote.pricingVersion}:{}),
-      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{})}});
+      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{}),
+      ...(object(preflightQuote.rateCardSnapshot)?{rateCardSnapshot:preflightQuote.rateCardSnapshot}:{})}});
     receipt={submissionState:"submitted",requestHash:reservation.requestHash,provider,model,requestId,
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
       ...(Number.isFinite(preflightQuote.maximumProviderCostUsd)?{maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd}:{}),currency:preflightQuote.currency,configId:preflightQuote.configId,
       ...(typeof preflightQuote.pricingVersion==="string"?{pricingVersion:preflightQuote.pricingVersion}:{}),
-      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{})}};
+      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{}),
+      ...(object(preflightQuote.rateCardSnapshot)?{rateCardSnapshot:preflightQuote.rateCardSnapshot}:{})}};
    }else if(receipt.submissionState!=="submitted"){
     throw fail("Workflow video checkpoint has no safely recoverable provider task receipt.","WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
    }
@@ -184,8 +186,8 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    }
    if(!object(task)||task.taskId!==providerTaskId)throw fail("Provider task status did not match the persisted provider task receipt.","WORKFLOW_VIDEO_TASK_RECEIPT_MISMATCH");
    if(task.status==="queued"||task.status==="running"){
-    const deferred=fail("Runway video generation is still processing. The workflow will resume polling without resubmitting the generation.","WORKFLOW_NODE_DEFERRED",false);
-    deferred.retryAfterSeconds=Math.max(Math.ceil(pollIntervalMs/1000),Number(task.retryAfterSeconds)||0);
+    const deferred=fail("Video generation is still processing. The workflow will resume polling without resubmitting the generation.","WORKFLOW_NODE_DEFERRED",false);
+    deferred.retryAfterSeconds=Math.max(Math.ceil(pollIntervalMs/1000),Number(adapter.minimumPollIntervalMs)/1000||0,Number(task.retryAfterSeconds)||0);
     throw deferred;
    }
    if(task.status!=="succeeded"){
