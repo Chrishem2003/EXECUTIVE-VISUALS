@@ -178,6 +178,7 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
     return Object.freeze({buffer:bytes,mediaType,sha256:createHash("sha256").update(bytes).digest("hex")});
    }finally{clearTimeout(timer);}
   },
+  async downloadTranslationCaption({url}={}){return this.downloadProofreadSrt({url});},
   async updateProofreadSrt({proofreadId,srtUrl,idempotencyKey}={}){
    if(!safeId(proofreadId))throw fail("HeyGen proofread ID is invalid.","HEYGEN_TRANSLATION_ID_INVALID");
    const cfg=config(),url=sourceUrl(srtUrl,cfg.allowedHosts);
