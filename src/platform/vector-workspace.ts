@@ -98,7 +98,7 @@ function handleAction(action:string){
   else if(action==="add-line")add("line");
   else if(action==="add-text")add("text");
   else if(action==="duplicate"&&selectedId){const next=duplicateVectorShape(vectorDoc,selectedId,id());selectedId=next.shapes.at(-1)?.id||"";commit(next,"Layer duplicated.");}
-  else if(action.startsWith("align-")&&selectedId){const alignment=action.slice(6);commit(alignVectorShapeToArtboard(vectorDoc,selectedId,alignment),"Layer aligned to artboard.");}
+  else if(selectedId&&action in ({ "align-left":true,"align-center-horizontal":true,"align-right":true,"align-top":true,"align-center-vertical":true,"align-bottom":true } as const)){const alignment=({ "align-left":"left","align-center-horizontal":"center-horizontal","align-right":"right","align-top":"top","align-center-vertical":"center-vertical","align-bottom":"bottom" } as const)[action as "align-left"|"align-center-horizontal"|"align-right"|"align-top"|"align-center-vertical"|"align-bottom"];commit(alignVectorShapeToArtboard(vectorDoc,selectedId,alignment),"Layer aligned to artboard.");}
    else if(action==="delete"&&selectedId){commit(removeVectorShape(vectorDoc,selectedId),"Layer deleted.");selectedId="";render();}
   else if(action==="layer-up"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"up"),"Layer moved forward.");
   else if(action==="layer-down"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"down"),"Layer moved backward.");
