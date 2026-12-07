@@ -192,9 +192,9 @@ export async function createNeonStagingRuntime({
         ? await workflowAudioAdapterOptions({ env, fetchImpl, storage, workflowAssets, workflowExecutions, workflowProviderOperations, authorizeJob: workerAuthorizeJob })
         : { ...workflowAudioAdapterOptions };
       if (audioOptions) {
-      // Compose the existing quote/credit/provider-budget callbacks with the
-      // durable provider-operation journal. Speech and sound effects use this
-      // synchronous journal; dubbing retains its dedicated webhook/task ledger.
+      // Compose existing quote/credit/provider-budget callbacks with the
+      // durable provider-operation journal. Dubbing additionally retains its
+      // dedicated webhook/task ledger for asynchronous completion.
       const suppliedBeginOperation = audioOptions.beginOperation;
       const suppliedMarkSubmitting = audioOptions.markSubmitting;
       const suppliedRecordSubmission = audioOptions.recordSubmission;
