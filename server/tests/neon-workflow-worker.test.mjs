@@ -316,3 +316,19 @@ test("rejects an incomplete financial settlement resolver before terminal state 
  await assert.rejects(worker.runCycle(),/incomplete receipt/);
  assert.equal(f.calls.runStates.at(-1).status,"running");
 });
+
+
+test("defers a running workflow node without losing its provider submission checkpoint",async()=>{
+ const f=fixture({executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
+ const deferred=[];
+ f.queue.defer=async(...args)=>{deferred.push(args);return true;};
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"deferred");
+ assert.equal(result.finished,false);
+ assert.equal(result.retryAfterSeconds,15);
+ assert.equal(f.execution.run.status,"queued");
+ assert.equal(f.rows[0].status,"pending");
+ assert.equal(deferred.length,1);
+ assert.equal(deferred[0][0],jobId);
+ assert.equal(deferred[0][3],15);
+});
