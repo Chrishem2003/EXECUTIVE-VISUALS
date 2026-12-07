@@ -109,7 +109,7 @@ export function createCloudStorageCleanupAdminApi({
    return{status:200,body:{records:page.map(publicRecord),nextCursor,hasMore:Boolean(nextCursor),limit,readOnly:true,actions:[]}};
   }catch(error){
    const message=String(error?.message||"Storage cleanup quarantine query failed.");
-   const invalid=/must be|is invalid|not later/.test(message);
+   const invalid=/must be|is invalid|must not be later/.test(message);
    return{status:invalid?400:503,body:{error:{code:invalid?"INVALID_STORAGE_CLEANUP_QUERY":"STORAGE_CLEANUP_QUARANTINE_UNAVAILABLE",message:invalid?message:"Storage cleanup quarantine history is temporarily unavailable."}}};
   }
  }
