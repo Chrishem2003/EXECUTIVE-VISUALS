@@ -207,7 +207,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    throw fail("Authoritative ElevenLabs actual-cost evidence is missing or exceeds the approved ceiling.","ELEVENLABS_COST_EVIDENCE_INVALID");
   const settlement=await settleOperation({ownerId,projectId,job,run,node,financialContext,idempotencyKey,provider:"elevenlabs",model:modelId,operation,assetId:published.assetId,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
   if(!object(settlement)||settlement.settled!==true)throw fail("Audio output is private but financial settlement is not confirmed.","ELEVENLABS_SETTLEMENT_REQUIRED");
-  return Object.freeze({provider:"elevenlabs",model:modelId,operation,assetId:published.assetId,mediaType:submitted.mediaType,usage:Object.freeze({...usage}),settlement,submissionState:"completed",providerTaskId:String(submitted.requestId||evidence.providerTaskId||evidence.evidenceId),evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,actualAmount:evidence.amount,currency:evidence.currency});
+  return Object.freeze({provider:"elevenlabs",model:modelId,operation,assetId:published.assetId,mediaType:submitted.mediaType,usage:Object.freeze({...usage}),settlement,submissionState:"completed",providerTaskId:String(submitted.requestId||evidence.providerTaskId||evidence.evidenceId),evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,actualAmount:evidence.amount,currency:evidence.currency});
  }
  return Object.freeze({
   provider:"elevenlabs",
