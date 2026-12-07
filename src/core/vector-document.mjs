@@ -61,6 +61,17 @@ export function duplicateVectorShape(document,id,newId){
  if(!shape)throw fail("Vector layer was not found.","VECTOR_LAYER_NOT_FOUND");
  return addVectorShape(doc,{...shape,id:newId,x:shape.x+16,y:shape.y+16});
 }
+export function alignVectorShapeToArtboard(document,id,alignment){
+ const doc=validateVectorDocument(document);
+ const shape=doc.shapes.find(item=>item.id===id);
+ if(!shape)throw fail("Vector layer was not found.","VECTOR_LAYER_NOT_FOUND");
+ const positions={
+  left:{x:0}, "center-horizontal":{x:(doc.width-shape.width)/2}, right:{x:doc.width-shape.width},
+  top:{y:0}, "center-vertical":{y:(doc.height-shape.height)/2}, bottom:{y:doc.height-shape.height}
+ };
+ if(!Object.prototype.hasOwnProperty.call(positions,alignment))throw fail("Vector artboard alignment is invalid.");
+ return updateVectorShape(doc,id,positions[alignment]);
+}
 export function updateVectorShape(document,id,patch){
  const doc=validateVectorDocument(document);
  if(!ID.test(String(id||""))||!patch||typeof patch!=="object"||Array.isArray(patch))throw fail("Vector layer update is invalid.");
