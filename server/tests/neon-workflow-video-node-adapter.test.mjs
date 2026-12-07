@@ -12,13 +12,14 @@ const approvalId="523e4567-e89b-42d3-a456-426614174000";
 const assetId="623e4567-e89b-42d3-a456-426614174000";
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
+const rawHash=value=>createHash("sha256").update(value).digest("hex");
 const node={id:"video-main",kind:"video.generate",config:{provider:"runway",model:"model-router",prompt:"A cinematic aerial sunrise over a mountain lake",durationSeconds:5,aspectRatio:"16:9",resolution:"720p"},outputs:[{id:"video",type:"asset"}]};
 const run={id:runId,ownerId,projectId};
 const job={id:jobId,owner_id:ownerId,project_id:projectId,job_type:"workflow.execute"};
 const requestId="workflow-"+createHash("sha256").update(runId+":"+node.id).digest("hex").slice(0,48);
 const request=createVideoWorkflowCloudRequest({node,values:{},projectId,requestId});
 const requestHash=digest({provider:"runway",model:"model-router",nodeId:node.id,request:request.input});
-const usageTags=["product:executive-visuals","workflow:"+runId,"node:"+digest(node.id).slice(0,16),"request:"+digest(requestId).slice(0,40)];
+const usageTags=["product:executive-visuals","workflow:"+runId,"node:"+rawHash(node.id).slice(0,16),"request:"+rawHash(requestId).slice(0,40)];
 const financialContext={state:"reserved",runId,ownerId,projectId,providerReservations:[{
  nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",requestHash,approvalId,reservedAmount:"0.050000"
 }],providerBudgetReservations:[{
