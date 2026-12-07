@@ -124,7 +124,7 @@ AS $function$
  SELECT coalesce(jsonb_agg(jsonb_build_object(
   'id',t.id,'provider','heygen','providerTranslationId',t.provider_translation_id,'targetLanguage',t.target_language,
   'ownerId',t.owner_id,'projectScopeId',t.project_id,'runId',t.run_id,'jobId',t.job_id,'nodeId',t.node_id,
-  'sourceAssetId',t.source_asset_id,'reservationId',t.reservation_id,'sourceVideoSeconds',t.source_video_seconds,'targetLanguageCount',t.target_language_count,
+  'sourceAssetId',t.source_asset_id,'reservationId',t.reservation_id,'sourceVideoSeconds',t.source_video_seconds,'targetLanguageCount',t.target_language_count,'targetLanguageCount',t.target_language_count,
   'requestHash',t.request_hash,'maximumUsd',t.maximum_usd,'state',t.state,'outputAssetId',t.output_asset_id,
   'subtitleAssetId',t.subtitle_asset_id,'actualAmount',t.actual_amount,'currency',t.currency,
   'evidenceType',t.evidence_type,'evidenceId',t.evidence_id,'evidenceReference',t.evidence_reference,
