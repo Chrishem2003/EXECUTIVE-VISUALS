@@ -115,14 +115,13 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       preflightQuote.estimatedUsd>reservedAmount+0.000001||typeof preflightQuote.model!=="string"||!preflightQuote.model.trim()){
      throw fail("Runway dry-run quote is invalid or exceeds the approved workflow spending ceiling; no paid request was submitted.","WORKFLOW_VIDEO_PREFLIGHT_REJECTED");
     }
+    await authorize({job:providerJob,operation:"submit",provider,model});
     await assertLease();
     await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,requestId,
      approvedMaxAmount:reservedAmount,preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,
       estimatedUsd:preflightQuote.estimatedUsd,currency:preflightQuote.currency,configId:preflightQuote.configId}});
     let submitted;
     try{
-     await authorize({job:providerJob,operation:"submit",provider,model});
-     await assertLease();
      submitted=await adapter.submit(providerInput,{job:providerJob,preflightQuote,signal});
     }catch{
      // Runway task creation has no idempotency key. Preserve "submitting" for
