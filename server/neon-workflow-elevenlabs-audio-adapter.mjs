@@ -97,7 +97,7 @@ export function createNeonWorkflowElevenLabsAdapter({
  const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
- for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
+ for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
  async function runAudio({operation,ownerId,projectId,job,run,node,estimate,idempotencyKey,signal,generate,modelId}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node))throw fail("Audio operation requires canonical tenant, job, run and node identity.","ELEVENLABS_SCOPE_INVALID");
   if(idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Audio idempotency key does not match its immutable workflow node.","ELEVENLABS_IDEMPOTENCY_INVALID");
@@ -111,6 +111,8 @@ export function createNeonWorkflowElevenLabsAdapter({
   if(!object(begun)||!["new","completed"].includes(begun.state))throw fail("A prior ElevenLabs submission is pending or ambiguous; automatic resubmission is blocked for billing reconciliation.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
   if(begun.state==="completed")return begun.result;
   if(signal?.aborted)throw fail("Audio generation was cancelled before provider submission.","ELEVENLABS_CANCELLED");
+  const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:modelId,operation});
+  if(!object(marked)||marked.recorded!==true)throw fail("Durable pre-submission journal could not be confirmed; provider generation is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
   const submitted=await generate();
   if(!object(submitted)||!Buffer.isBuffer(submitted.buffer))throw fail("ElevenLabs returned no validated audio bytes.","ELEVENLABS_AUDIO_INVALID");
   const receipt=await recordSubmission({ownerId,projectId,runId:run.id,nodeId:node.id,idempotencyKey,provider:"elevenlabs",model:modelId,operation,submittedAt:new Date().toISOString(),usage:{characterCost:submitted.characterCost}});
