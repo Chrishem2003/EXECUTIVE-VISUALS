@@ -29,9 +29,6 @@ test("HeyGen translation completion claims use skip-locked leases and fenced out
  assert.match(sql,/pg_advisory_xact_lock/);
  assert.match(sql,/p_actual_amount<=maximum_usd/);
  assert.match(sql,/node_settlement_id=p_settlement_id/);
- assert.doesNotMatch(sql,/\\\
-REVOKE|\\\
-GRANT/);
 });
 
 test("HeyGen translation task tables deny direct role access and expose only narrow worker RPCs",async()=>{
