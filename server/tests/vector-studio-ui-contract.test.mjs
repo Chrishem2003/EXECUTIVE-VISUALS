@@ -38,6 +38,13 @@ test("Vector Studio exposes precise artboard alignment actions backed by immutab
  assert.match(workspace,/Layer aligned to artboard/);
 });
 
+test("Vector Studio supports modifier-based multi-selection and group alignment",()=>{
+ assert.match(core,/alignVectorShapesToArtboard/);
+ assert.match(workspace,/event\.shiftKey\|\|event\.ctrlKey\|\|event\.metaKey/);
+ assert.match(workspace,/Selected layers aligned as a group/);
+ assert.match(workspace,/preserves their relative spacing/);
+});
+
 test("Vector Studio exposes a deterministic 8 px grid snap action",()=>{
  assert.match(core,/snapVectorShapeToGrid/);
  assert.ok(workspace.includes('data-vector-action="snap-grid-8"'));
