@@ -28,7 +28,7 @@ function connectedVideoValues(snapshot,node){
  const values={},nodes=new Map((snapshot.nodes||[]).filter(object).map(item=>[item.id,item]));
  const incoming=(snapshot.edges||[]).filter(edge=>edge?.targetNodeId===node.id);
  const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
-  "sourcevideo","sourcevideoassetid","video","startframe","startframeassetid","image",
+  "sourcevideo","sourcevideoassetid","sourceassetid","video","startframe","startframeassetid","image",
   "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
   "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","durationseconds"]);
  for(const edge of incoming){
@@ -45,6 +45,7 @@ function connectedVideoValues(snapshot,node){
   if(["prompt","text","script","input"].includes(key)&&typeof value==="string")values.prompt=value;
   else if(["negativeprompt","negativeprompttext"].includes(key)&&typeof value==="string")values.negativePrompt=value;
   else if(["sourcevideo","sourcevideoassetid","video"].includes(key)&&typeof value==="string")values.sourceVideoAssetId=value;
+  else if(key==="sourceassetid"&&typeof value==="string")values.sourceAssetId=value;
   else if(["startframe","startframeassetid","image"].includes(key)&&typeof value==="string")values.startFrameAssetId=value;
   else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
   else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
