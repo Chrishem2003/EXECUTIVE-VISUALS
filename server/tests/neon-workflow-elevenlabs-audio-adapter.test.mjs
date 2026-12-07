@@ -46,7 +46,7 @@ test("dubbing accepts private file bytes and records a queued project receipt",a
   fetchImpl:async(url,options)=>{seen={url:String(url),options};return new Response(JSON.stringify({project_id:"proj_1234567890",status:"queued",language_ids:["es"]}),{status:201,headers:{"content-type":"application/json"}});}});
  const result=await gateway.createDubbing({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",targetLanguage:"es"});
  assert.equal(result.status,"queued");assert.equal(result.languageId,"es");
- assert.equal(seen.url,"https://api.elevenlabs.io/v1/dubbing");
+ assert.equal(seen.url,"https://api.elevenlabs.io/v1/dubbing/project");
  assert.ok(seen.options.body instanceof FormData);
  assert.equal(seen.options.headers["xi-api-key"],"secret");
 });
