@@ -57,7 +57,7 @@ export function createHeyGenAvatarVideoAdapter({
      throw fail("HeyGen Avatar V requires a selected avatar, reference look, voice and script.","VIDEO_JOB_INPUT_INVALID");
     assertEnabled();
     identity=await authorizeAvatar({job:context?.job,avatarId:p.avatar_id,referenceLookId:p.engine.reference_look_id,
-     voiceId:p.voice_id,operation:"avatar_v",requiredApiEngine:"avatar_v"});
+     voiceId:p.voice_id,operation:"avatar_video",requiredApiEngine:"avatar_v"});
     const [avatarLook,referenceLook]=await Promise.all([
      resolveAvatarLook(p.avatar_id,context?.signal),resolveAvatarLook(p.engine.reference_look_id,context?.signal)
     ]);
