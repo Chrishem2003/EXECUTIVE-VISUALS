@@ -109,7 +109,8 @@ test("workflow adapter replays fully settled per-language task rows as private a
  const rows=node.config.targetLanguages.map((targetLanguage,index)=>({provider:"heygen",ownerId,projectScopeId:projectId,
   requestHash:requestHash(),sourceAssetId,targetLanguage,providerTranslationId:index===0?"translation_123456":"translation_654321",
   state:"completed",outputAssetId:index===0?"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  subtitleAssetId:null,evidenceId:"evidence-"+index,evidenceReference:"heygen:receipt:"+index}));
+  subtitleAssetId:null,evidenceId:"evidence-"+index,evidenceReference:"heygen:receipt:"+index,
+  nodeSettlementId:"node-settlement-1",nodeSettlementReference:"ledger:node:1",nodeActualAmount:0.45}));
  let providerCalls=0;
  const gateway={createTranslation:async()=>{providerCalls++;},createProofread:async()=>{},getTranslation:async()=>{},getProofread:async()=>{},
   getProofreadSrt:async()=>{},updateProofreadSrt:async()=>{},generateFromProofread:async()=>{}};
