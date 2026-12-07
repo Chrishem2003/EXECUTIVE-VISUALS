@@ -163,7 +163,7 @@ export function createNeonWorkflowWorker({
         const current=activeNode;activeNode=null;
         await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
           nodeId:current.nodeId,expectedStatus:"running",status:"skipped",attempt:current.attempt,
-          input:current.input,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
+          input:current.input,output:checkpoints.get(current.nodeId)?.output||null,error:{code:"WORKFLOW_CANCELLED",message:"The active node was stopped after an authorized workflow cancellation."}});
         checkpoints.set(current.nodeId,{...checkpoints.get(current.nodeId),status:"skipped",attempt:current.attempt,input:current.input});
       }
       const refreshed=await repository.get({runId:execution.run.id,ownerId:job.owner_id});
@@ -172,7 +172,7 @@ export function createNeonWorkflowWorker({
         if(!["pending","awaiting_approval","blocked"].includes(pendingCheckpoint.status))continue;
         const skipped=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,
           nodeId:pendingNodeId,expectedStatus:pendingCheckpoint.status,status:"skipped",attempt:pendingCheckpoint.attempt||0,
-          input:pendingCheckpoint.input||null,error:{code:"WORKFLOW_CANCELLED",message:"Node was not executed because the workflow was cancelled."}});
+          input:pendingCheckpoint.input||null,output:pendingCheckpoint.output||null,error:{code:"WORKFLOW_CANCELLED",message:"Node was not executed because the workflow was cancelled."}});
         if(!skipped)throw fail("Pending workflow node could not be skipped during cancellation.","WORKFLOW_LEASE_LOST");
         checkpoints.set(pendingNodeId,{...pendingCheckpoint,status:"skipped"});
       }
@@ -234,7 +234,7 @@ export function createNeonWorkflowWorker({
         if(dependencies.some(item=>item.output===null)){
           const error={code:"WORKFLOW_DEPENDENCY_OUTPUT_MISSING",message:"A required upstream workflow node has no durable output."};
           const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,error});
+            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,output:checkpoint.output||null,error});
           await requireMutation(changed,"Could not persist blocked workflow checkpoint.");
           const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"blocked",error});
           await requireMutation(finished,"Could not finalize blocked workflow.");
@@ -243,7 +243,7 @@ export function createNeonWorkflowWorker({
         const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
         const attempt=(checkpoint.attempt||0)+1;
         const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-          expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput});
+          expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput,output:checkpoint.output||null});
         await requireMutation(marked,"Workflow node checkpoint could not be claimed under the current lease.");
         activeNode={nodeId:node.id,attempt,input:nodeInput};
         if(node.kind==="approval"){
@@ -318,7 +318,7 @@ export function createNeonWorkflowWorker({
           }
           const status=error?.blocked===true?"blocked":"failed";
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:"running",status,attempt,input:nodeInput,error:detail});
+            expectedStatus:"running",status,attempt,input:nodeInput,output:checkpoints.get(node.id)?.output||null,error:detail});
           await requireMutation(saved,"Workflow node failure could not be checkpointed under the current lease.");
           checkpoints.set(node.id,{...checkpoints.get(node.id),status,error:detail,attempt,input:nodeInput});
           activeNode=null;
