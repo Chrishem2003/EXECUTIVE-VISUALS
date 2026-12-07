@@ -58,6 +58,17 @@ test("aligns multiple selected layers as one bounding group while preserving rel
  assert.throws(()=>alignVectorShapesToArtboard(original,["a","a"],"left"),{code:"VECTOR_DOCUMENT_INVALID"});
 });
 
+test("moves multiple selected layers by one validated offset while preserving relative spacing",()=>{
+ const original=addVectorShape(addVectorShape(doc(),createVectorShape("rect","a",{x:100,y:120,width:100,height:80})),createVectorShape("ellipse","b",{x:300,y:320,width:200,height:100}));
+ const moved=moveVectorShapes(original,["a","b"],24,-16);
+ assert.equal(moved.shapes[0].x,124);assert.equal(moved.shapes[0].y,104);
+ assert.equal(moved.shapes[1].x,324);assert.equal(moved.shapes[1].y,304);
+ assert.equal(moved.shapes[0].x-moved.shapes[1].x,-200);assert.equal(moved.shapes[0].y-moved.shapes[1].y,-200);
+ assert.equal(original.shapes[0].x,100);assert.equal(original.shapes[1].x,300);
+ assert.throws(()=>moveVectorShapes(original,["a","missing"],1,1),{code:"VECTOR_LAYER_NOT_FOUND"});
+ assert.throws(()=>moveVectorShapes(original,["a","a"],1,1),{code:"VECTOR_DOCUMENT_INVALID"});
+});
+
 test("snaps a selected layer position to a validated grid without changing dimensions or the source",()=>{
  const original=addVectorShape(doc(),createVectorShape("rect","box",{x:13,y:19,width:207,height:103}));
  const snapped=snapVectorShapeToGrid(original,"box",8);
