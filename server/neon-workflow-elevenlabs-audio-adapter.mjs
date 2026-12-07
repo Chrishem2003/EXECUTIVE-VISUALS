@@ -203,6 +203,7 @@ export function createNeonWorkflowElevenLabsAdapter({
  }
  return Object.freeze({
   provider:"elevenlabs",
+  async getExistingDubbingTask(input){return typeof getExistingDubbingTask==="function"?getExistingDubbingTask(input):null;},
   ...(dubbingLifecycle||{}),
   async generateSpeech(input){
    const modelId=String(input.modelId||"eleven_multilingual_v2");
