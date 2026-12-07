@@ -111,6 +111,12 @@ test("rejects an unbounded router or a hard provider ceiling above the workflow 
  });
  await assert.rejects(()=>capped.preflight({prompt:"A cinematic sunrise"},{job:{input:{estimated_cost:{amount:0.75}}}}),
   error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+ const estimateOverCap=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async()=>new Response(JSON.stringify({routing:{...routing,resolvedSettings:{...routing.resolvedSettings,priceCeiling:40}}}))
+ });
+ await assert.rejects(()=>estimateOverCap.preflight({prompt:"A cinematic sunrise"}),
+  error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+
 });
 
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
