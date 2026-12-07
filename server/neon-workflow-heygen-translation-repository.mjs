@@ -45,6 +45,11 @@ export function createNeonWorkflowHeyGenTranslationRepository({pool}={}){
    if(rowOf(result)?.checkpointed!==true)throw fail("HeyGen translation output checkpoint lost its lease or tenant scope.","WORKFLOW_VIDEO_TRANSLATION_CHECKPOINT_REJECTED");
    return true;
   },
+  async finishNodeSettlement({runId,nodeId,ownerId,projectId,settlementId,settlementReference,nodeActualAmount,currency="USD"}={}){
+   const result=await pool.query("select executive_visuals.finish_workflow_video_translation_node_settlement_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7::numeric,$8) as finished",
+    [runId,nodeId,ownerId,projectId,settlementId,settlementReference,nodeActualAmount,currency]);
+   return rowOf(result)?.finished===true;
+  },
   async finishCompletion({taskId,ownerId,projectScopeId,workerId,claimToken,state,errorCode=null,actualAmount=null,currency=null,
    evidenceType=null,evidenceId=null,evidenceReference=null,providerTaskId=null}={}){
    const result=await pool.query("select executive_visuals.finish_workflow_video_translation_completion_v1($1::uuid,$2::uuid,$3::uuid,$4,$5::uuid,$6,$7,$8::numeric,$9,$10,$11,$12,$13) as updated",
@@ -68,6 +73,7 @@ export function createNeonWorkflowHeyGenTranslationRepository({pool}={}){
     to_regprocedure('executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer)') is not null as renew_ready,
     to_regprocedure('executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid)') is not null as checkpoint_ready,
     to_regprocedure('executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text)') is not null as finish_ready,
+    to_regprocedure('executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text)') is not null as node_settlement_ready,
     to_regprocedure('executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text)') is not null as node_settlement_ready`);
    const row=rowOf(result)||{};
    const checks={tasks:row.tasks_ready===true,register:row.register_ready===true,nodeLookup:row.node_lookup_ready===true,
