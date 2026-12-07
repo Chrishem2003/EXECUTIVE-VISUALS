@@ -42,7 +42,7 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
    if(rowOf(result)?.checkpointed!==true)throw fail("Dubbing output checkpoint lost its completion lease or asset scope.","WORKFLOW_DUBBING_CHECKPOINT_REJECTED");
    return true;
   },
-  async markDubbingState({providerProjectId,providerLanguageId,ownerId,projectScopeId,workerId,claimToken,state,errorCode=null,providerRevision=null,outputRevision=null}={}){
+  async markDubbingState({providerProjectId,providerLanguageId,ownerId,projectScopeId,workerId,claimToken,state,errorCode=null,providerRevision=null,outputRevision=null,actualAmount=null,currency=null,evidenceType=null,evidenceId=null,evidenceReference=null,providerTaskId=null}={}){
    const result=await pool.query("select executive_visuals.finish_workflow_dubbing_completion_v1($1,$2,$3::uuid,$4::uuid,$5,$6::uuid,$7,$8,$9,$10,$11::numeric,$12,$13,$14,$15,$16) as updated",
     [providerProjectId,providerLanguageId,ownerId,projectScopeId,workerId,claimToken,state,errorCode,providerRevision,outputRevision,actualAmount??null,currency??null,evidenceType??null,evidenceId??null,evidenceReference??null,providerTaskId??null]);
    if(rowOf(result)?.updated!==true)throw fail("Dubbing state transition lost its completion lease.","WORKFLOW_DUBBING_STATE_LEASE_LOST");
