@@ -137,11 +137,11 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
    const nodeEvidenceReferences=languageTasks.map(item=>item.evidenceReference).sort();
    const settlement=await settleOperation({ownerId:task.ownerId,projectId:task.projectScopeId,job:{id:task.jobId},run:{id:task.runId},
     node:{id:task.nodeId},idempotencyKey:"workflow:"+task.runId+":"+task.nodeId,
-    provider:"heygen",model:"video-translation",operation:"video.translate",providerTaskIds:languageTasks.map(item=>item.providerTaskId),
+    provider:"heygen",model:"video-translation",operation:"video.translate",reservationId:task.reservationId,providerTaskIds:languageTasks.map(item=>item.providerTaskId),
     outputAssetIds:languageTasks.map(item=>item.outputAssetId),subtitleAssetIds:languageTasks.map(item=>item.subtitleAssetId).filter(Boolean),
     actualAmount:nodeActualAmount,currency:"USD",evidenceIds:nodeEvidenceIds,evidenceReferences:nodeEvidenceReferences});
-   const settlementId=settlement?.settlementId||settlement?.id||null;
-   const settlementReference=settlement?.settlementReference||settlement?.reference||null;
+   const settlementId=settlement?.settlementId||settlement?.id||settlement?.evidenceId||null;
+   const settlementReference=settlement?.settlementReference||settlement?.reference||settlement?.evidenceReference||null;
    if(!object(settlement)||settlement.settled!==true||typeof settlementId!=="string"||!settlementId.trim()||
     typeof settlementReference!=="string"||!settlementReference.trim())
     throw fail("HeyGen translations are privately ingested but aggregate node settlement is not durably confirmed.","HEYGEN_TRANSLATION_SETTLEMENT_REQUIRED");
