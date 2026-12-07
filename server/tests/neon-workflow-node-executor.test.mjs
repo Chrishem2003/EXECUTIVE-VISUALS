@@ -324,7 +324,8 @@ test("video.translate returns completed private assets when all per-language tas
   return{provider:"heygen",status:"completed",translationIds:["translation_123456","translation_654321"],
    targetLanguages:["es-ES","fr-FR"],assetIds:[assetId,"423e4567-e89b-42d3-a456-426614174000"],
    subtitleAssetIds:[null,null],actualAmounts:[0.2,0.25],evidenceIds:["evidence-1","evidence-2"],
-   evidenceReferences:["heygen:receipt:1","heygen:receipt:2"],settled:true,submissionState:"completed",financialState:"settled",replayed:true};
+   evidenceReferences:["heygen:receipt:1","heygen:receipt:2"],settlementId:"node-settlement-1",settlementReference:"ledger:node:1",
+   actualAmount:0.45,currency:"USD",settled:true,submissionState:"completed",financialState:"settled",replayed:true};
  }};
  const execute=createNeonWorkflowNodeExecutor({translationAdapter});
  const checkpoints=[];
