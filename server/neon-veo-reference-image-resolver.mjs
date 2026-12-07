@@ -34,7 +34,20 @@ export function createNeonVeoReferenceImageResolver({
    try{response=await fetchImpl(url.toString(),{method:"GET",redirect:"error",signal:controller.signal});}
    catch(error){if(error?.name==="AbortError")throw fail("Veo private reference download timed out.","VIDEO_REFERENCE_IMAGE_READ_FAILED");throw fail("Veo private reference download failed.","VIDEO_REFERENCE_IMAGE_READ_FAILED");}
    if(!response.ok)throw fail("Veo private reference storage read was rejected.","VIDEO_REFERENCE_IMAGE_READ_FAILED");
-   const bytes=Buffer.from(await response.arrayBuffer());
+   const contentLength=Number(response.headers?.get?.("content-length"));
+   if(Number.isFinite(contentLength)&&contentLength>0&&contentLength!==asset.size)
+    throw fail("Veo private reference content length does not match its metadata receipt.","VIDEO_REFERENCE_IMAGE_INTEGRITY_FAILED");
+   const chunks=[];let totalBytes=0;
+   if(!response.body)throw fail("Veo private reference response has no readable body.","VIDEO_REFERENCE_IMAGE_READ_FAILED");
+   for await(const chunk of response.body){
+    const part=Buffer.from(chunk);totalBytes+=part.length;
+    if(totalBytes>maxBytes||totalBytes>asset.size){
+     controller.abort();
+     throw fail("Veo private reference exceeded its declared storage size.","VIDEO_REFERENCE_IMAGE_INTEGRITY_FAILED");
+    }
+    chunks.push(part);
+   }
+   const bytes=Buffer.concat(chunks,totalBytes);
    if(bytes.length!==asset.size||bytes.length>maxBytes||createHash("sha256").update(bytes).digest("hex")!==asset.sha256||
     mediaTypeFromBytes(bytes)!==asset.mediaType)
     throw fail("Veo private reference bytes do not match the stored media type, size and SHA-256 receipt.","VIDEO_REFERENCE_IMAGE_INTEGRITY_FAILED");
