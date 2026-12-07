@@ -26,6 +26,10 @@ test("sound-effect configuration requires explicit duration and bounded prompt i
  assert.match(source,/function renderElevenLabsSoundEffectConfig/);
  assert.match(source,/name="sfxDuration"/);
  assert.match(source,/name="sfxLoop"/);
+ assert.match(source,/name="sfxOutputFormat"/);
+ assert.match(source,/config\.outputFormat=outputFormat/);
+ assert.match(source,/mp3_22050_32/);
+ assert.match(source,/mp3_44100_128/);
  assert.match(source,/config\.loop=loop/);
  assert.match(source,/durationSeconds<0\.5\|\|durationSeconds>30/);
  assert.match(source,/promptInfluence<0\|\|promptInfluence>1/);
