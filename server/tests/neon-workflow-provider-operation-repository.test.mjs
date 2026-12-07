@@ -81,6 +81,8 @@ test("rejects unapproved usage dimensions and incomplete provider settlement evi
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:-1}}),
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:null}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
 });
 
 test("loads only an owner/project-scoped operation record",async()=>{
