@@ -208,7 +208,12 @@ test("cloud storage cleanup maintenance task applies the configured bounded batc
 });
 test("cloud storage cleanup maintenance task clamps injected limits and propagates ledger failures",async()=>{
  const calls=[];
- const assetRepository={async reconcilePendingStorageCleanup(options){calls.push(options.limit);if(options.limit===100)throw new Error("ledger unavailable");return{examined:0,removed:0,results:[]};}};
+ let failNextMaximumBatch=true;
+ const assetRepository={async reconcilePendingStorageCleanup(options){
+  calls.push(options.limit);
+  if(options.limit===100&&failNextMaximumBatch){failNextMaximumBatch=false;throw new Error("ledger unavailable");}
+  return{examined:0,removed:0,results:[]};
+ }};
  await createCloudStorageCleanupMaintenanceTask({assetRepository,limit:-1})();
  await assert.rejects(createCloudStorageCleanupMaintenanceTask({assetRepository,limit:1000})(),/ledger unavailable/);
  await createCloudStorageCleanupMaintenanceTask({assetRepository,limit:2.5})();
