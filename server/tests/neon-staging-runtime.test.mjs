@@ -44,6 +44,8 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(calls.length, 5, "legacy adapters plus durable workflow and asset readiness probes");
   assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
   assert.equal(status.workflowExecution.audioExecutionReady, false);
+  assert.equal(status.workflowExecution.imageExecutionReady, false);
+  assert.equal(status.workflowExecution.imageExecutionBlocker, "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
   assert.equal(status.workflowExecution.videoExecutionReady, false, "video stays unavailable without a verified Runway workflow adapter, quote and settlement path");
   assert.equal(status.workflowExecution.audioExecutionBlocker, "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
 
@@ -71,6 +73,8 @@ test("readiness includes private storage when an adapter is explicitly supplied"
   assert.equal(status.workflowExecution.privateStorageReady, false);
   assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"),
     "workflow readiness must report private object storage independently of database schema readiness");
+  assert.equal(status.workflowExecution.videoExecutionReady, false,
+    "video capability must remain unavailable when durable schema, asset registry or private storage readiness is unverified");
   await runtime.close();
 });
 
