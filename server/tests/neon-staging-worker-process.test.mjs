@@ -149,3 +149,25 @@ test("workflow-only worker refuses startup when private object storage is not re
   };}}),/private asset registry and object storage/);
  assert.equal(started,0);assert.equal(closed,1);
 });
+
+
+test("dedicated worker forwards Google workload identity and HeyGen consent resolvers to the provider registry",async()=>{
+ const proc=processStub();
+ const authorizeAvatar=async()=>({authorized:true,consentVerified:true});
+ const getGoogleAccessToken=async()=>"short-lived-token";
+ const resolveGcsOutputUrl=async({uri})=>"https://storage.googleapis.com/"+uri.slice(5)+"?signed=1";
+ let providerArgs;
+ const worker=await startNeonStagingWorkerProcess({
+  env:baseEnv,processRef:proc,workerId:"identity-worker-test",
+  authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl,
+  createProviderAdapters(args){providerArgs=args;return provider;},
+  async createRuntime(){return{
+   async checkReadiness(){return{workerReady:true,storage:{ready:true}};},
+   async startVideoWorker(){return{started:true};},async close(){}
+  };}
+ });
+ assert.equal(providerArgs.authorizeAvatar,authorizeAvatar);
+ assert.equal(providerArgs.getGoogleAccessToken,getGoogleAccessToken);
+ assert.equal(providerArgs.resolveGcsOutputUrl,resolveGcsOutputUrl);
+ await worker.close();
+});
