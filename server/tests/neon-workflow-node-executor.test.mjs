@@ -123,7 +123,7 @@ test("runs governed speech generation and persists only a settled private asset 
 
 test("does not submit audio when no governed provider adapter is registered",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
- await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>{}}),
+ await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,financialContext:{},persistCheckpoint:async()=>{}}),
   error=>error.code==="WORKFLOW_AUDIO_ADAPTER_NOT_READY"&&error.blocked===true);
 });
 
@@ -131,7 +131,7 @@ test("rejects audio operations without an immutable cost estimate before invokin
  let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;},async generateSoundEffect(){},async createDubbing(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1"}},job,run}),
-  error=>error.code==="WORKFLOW_AUDIO_ESTIMATE_REQUIRED"&&error.blocked===true);
+  error=>error.code==="WORKFLOW_FINANCIAL_CONTEXT_REQUIRED"&&error.blocked===true);
  assert.equal(calls,0);
 });
 
@@ -147,7 +147,7 @@ test("dubbing nodes require a durably journaled provider task handle",async()=>{
   async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing",requestHash:"a".repeat(64)});return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const checkpoints=[];
- await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async value=>{checkpoints.push(value);}}),
+ await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,financialContext:{},persistCheckpoint:async value=>{checkpoints.push(value);}}),
   error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
  assert.deepEqual(checkpoints.at(-1),{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId,submissionState:"submitted"});
  assert.equal(checkpoints[0].submissionState,"submitting");
@@ -272,6 +272,6 @@ test("replays a completed dubbing task as a private audio output instead of a qu
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
   async createDubbing(){return {provider:"elevenlabs",status:"completed",projectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",assetId,providerTaskId:"proj_1234567890:lang_1234567890",actualAmount:0.1,currency:"USD",evidenceId:"dubbing-evidence",evidenceReference:"elevenlabs:proj_1234567890:lang_1234567890"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async()=>{}});
+ const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,financialContext:{},persistCheckpoint:async()=>{}});
  assert.deepEqual(output,{task:assetId,status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",sourceAssetId:assetId,assetId,audio:assetId,subtitleAssetId:null,submissionState:"completed",providerTaskId:"proj_1234567890:lang_1234567890",actualAmount:0.1,currency:"USD",evidenceId:"dubbing-evidence",evidenceReference:"elevenlabs:proj_1234567890:lang_1234567890",evidenceType:"provider_task_receipt",settled:true,replayed:true});
 });
