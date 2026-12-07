@@ -14,6 +14,7 @@ CREATE TABLE executive_visuals.workflow_video_translation_tasks (
  provider text NOT NULL DEFAULT 'heygen' CHECK (provider='heygen'),
  provider_translation_id text NOT NULL CHECK (provider_translation_id ~ '^[A-Za-z0-9_-]{1,160}$'),
  target_language text NOT NULL CHECK (char_length(target_language) BETWEEN 1 AND 100),
+ target_language_count integer NOT NULL CHECK (target_language_count BETWEEN 1 AND 12),
  source_video_seconds numeric(12,3) NOT NULL CHECK (source_video_seconds BETWEEN 2 AND 18000),
  request_hash text NOT NULL CHECK (request_hash ~ '^[a-f0-9]{64}$'),
  maximum_usd numeric(14,6) NOT NULL CHECK (maximum_usd > 0),
@@ -31,6 +32,10 @@ CREATE TABLE executive_visuals.workflow_video_translation_tasks (
  evidence_id text,
  evidence_reference text,
  provider_task_id text,
+ node_settlement_id text,
+ node_settlement_reference text,
+ node_actual_amount numeric(14,6),
+ node_settled_at timestamptz,
  last_error_code text,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -40,7 +45,8 @@ CREATE TABLE executive_visuals.workflow_video_translation_tasks (
  CHECK ((completion_claim_token IS NULL)=(completion_lease_expires_at IS NULL)),
  CHECK ((state='completed')=(output_asset_id IS NOT NULL AND actual_amount IS NOT NULL AND actual_amount>=0 AND
    currency='USD' AND evidence_type='provider_task_receipt' AND evidence_id IS NOT NULL AND
-   evidence_reference IS NOT NULL AND provider_task_id IS NOT NULL))
+   evidence_reference IS NOT NULL AND provider_task_id IS NOT NULL AND node_settlement_id IS NOT NULL AND
+   node_settlement_reference IS NOT NULL AND node_actual_amount IS NOT NULL AND node_actual_amount>=0 AND node_settled_at IS NOT NULL))
 );
 CREATE INDEX ev_workflow_video_translation_owner_created
  ON executive_visuals.workflow_video_translation_tasks(owner_id,project_id,created_at DESC);
@@ -53,7 +59,7 @@ CREATE INDEX ev_workflow_video_translation_completion_lease
 
 CREATE OR REPLACE FUNCTION executive_visuals.register_workflow_video_translation_task_v1(
  p_run_id uuid,p_job_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid,p_source_asset_id uuid,
- p_provider_translation_id text,p_target_language text,p_source_video_seconds numeric,p_request_hash text,p_maximum_usd numeric
+ p_provider_translation_id text,p_target_language text,p_target_language_count integer,p_source_video_seconds numeric,p_request_hash text,p_maximum_usd numeric
 ) RETURNS TABLE(task_id uuid,replayed boolean)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
@@ -64,6 +70,7 @@ BEGIN
   OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
   OR p_provider_translation_id IS NULL OR p_provider_translation_id !~ '^[A-Za-z0-9_-]{1,160}$'
   OR p_target_language IS NULL OR char_length(btrim(p_target_language)) NOT BETWEEN 1 AND 100
+  OR p_target_language_count IS NULL OR p_target_language_count NOT BETWEEN 1 AND 12
   OR p_source_video_seconds IS NULL OR p_source_video_seconds NOT BETWEEN 2 AND 18000
   OR p_request_hash IS NULL OR p_request_hash !~ '^[a-f0-9]{64}$'
   OR p_maximum_usd IS NULL OR p_maximum_usd<=0 THEN
@@ -76,6 +83,10 @@ BEGIN
   AND b.provider='heygen' AND b.model='video-translation'
   AND b.state='reserved' AND b.reserved_amount<=p_maximum_usd
  ORDER BY b.created_at DESC LIMIT 1;
+ IF EXISTS(SELECT 1 FROM executive_visuals.workflow_video_translation_tasks t
+  WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.target_language_count<>p_target_language_count) THEN
+  RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_LANGUAGE_COUNT_CONFLICT' USING ERRCODE='23514';
+ END IF;
  IF v_reservation_id IS NULL OR NOT EXISTS(
   SELECT 1 FROM executive_visuals.workflow_runs r
   JOIN executive_visuals.jobs j ON j.id=r.job_id
@@ -87,17 +98,17 @@ BEGIN
  ) THEN RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_SCOPE_OR_RESERVATION_INVALID' USING ERRCODE='23514'; END IF;
  INSERT INTO executive_visuals.workflow_video_translation_tasks(
   run_id,job_id,node_id,owner_id,project_id,source_asset_id,reservation_id,provider_translation_id,
-  target_language,source_video_seconds,request_hash,maximum_usd
+  target_language,target_language_count,source_video_seconds,request_hash,maximum_usd
  ) VALUES(
   p_run_id,p_job_id,p_node_id,p_owner_id,p_project_id,p_source_asset_id,v_reservation_id,p_provider_translation_id,
-  p_target_language,p_source_video_seconds,p_request_hash,p_maximum_usd
+  p_target_language,p_target_language_count,p_source_video_seconds,p_request_hash,p_maximum_usd
  ) ON CONFLICT(run_id,node_id,target_language) DO NOTHING RETURNING id INTO v_id;
  GET DIAGNOSTICS v_inserted=ROW_COUNT;
  IF v_id IS NULL THEN
   SELECT id INTO v_id FROM executive_visuals.workflow_video_translation_tasks
   WHERE run_id=p_run_id AND node_id=p_node_id AND target_language=p_target_language
    AND owner_id=p_owner_id AND project_id=p_project_id AND provider_translation_id=p_provider_translation_id
-   AND request_hash=p_request_hash AND reservation_id=v_reservation_id;
+   AND request_hash=p_request_hash AND reservation_id=v_reservation_id AND target_language_count=p_target_language_count;
   IF v_id IS NULL THEN RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505'; END IF;
  END IF;
  RETURN QUERY SELECT v_id,(v_inserted=0);
@@ -113,11 +124,11 @@ AS $function$
  SELECT coalesce(jsonb_agg(jsonb_build_object(
   'id',t.id,'provider','heygen','providerTranslationId',t.provider_translation_id,'targetLanguage',t.target_language,
   'ownerId',t.owner_id,'projectScopeId',t.project_id,'runId',t.run_id,'jobId',t.job_id,'nodeId',t.node_id,
-  'sourceAssetId',t.source_asset_id,'reservationId',t.reservation_id,'sourceVideoSeconds',t.source_video_seconds,
+  'sourceAssetId',t.source_asset_id,'reservationId',t.reservation_id,'sourceVideoSeconds',t.source_video_seconds,'targetLanguageCount',t.target_language_count,
   'requestHash',t.request_hash,'maximumUsd',t.maximum_usd,'state',t.state,'outputAssetId',t.output_asset_id,
   'subtitleAssetId',t.subtitle_asset_id,'actualAmount',t.actual_amount,'currency',t.currency,
   'evidenceType',t.evidence_type,'evidenceId',t.evidence_id,'evidenceReference',t.evidence_reference,
-  'providerTaskId',t.provider_task_id
+  'providerTaskId',t.provider_task_id,'nodeSettlementId',t.node_settlement_id,'nodeSettlementReference',t.node_settlement_reference,'nodeActualAmount',t.node_actual_amount
  ) ORDER BY t.target_language),'[]'::jsonb)
  FROM executive_visuals.workflow_video_translation_tasks t
  WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.owner_id=p_owner_id AND t.project_id=p_project_id;
@@ -252,21 +263,21 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
 BEGIN
- IF p_state IS NULL OR p_state NOT IN ('processing','completed','reconciliation_required') THEN
+ IF p_state IS NULL OR p_state NOT IN ('processing','output_ingested','reconciliation_required') THEN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_STATE_INVALID' USING ERRCODE='22023';
  END IF;
- IF p_state='completed' AND (
+ IF p_state='output_ingested' AND (
   p_actual_amount IS NULL OR p_actual_amount<0 OR p_currency IS DISTINCT FROM 'USD' OR p_evidence_type IS DISTINCT FROM 'provider_task_receipt' OR
   p_evidence_id IS NULL OR char_length(btrim(p_evidence_id)) NOT BETWEEN 1 AND 256 OR
   p_evidence_reference IS NULL OR char_length(btrim(p_evidence_reference)) NOT BETWEEN 1 AND 1000 OR
   p_provider_task_id IS NULL OR char_length(btrim(p_provider_task_id)) NOT BETWEEN 1 AND 256
  ) THEN RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_SETTLEMENT_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
- IF p_state<>'completed' AND (p_actual_amount IS NOT NULL OR p_currency IS NOT NULL OR p_evidence_type IS NOT NULL OR
+ IF p_state<>'output_ingested' AND (p_actual_amount IS NOT NULL OR p_currency IS NOT NULL OR p_evidence_type IS NOT NULL OR
   p_evidence_id IS NOT NULL OR p_evidence_reference IS NOT NULL OR p_provider_task_id IS NOT NULL) THEN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NONTERMINAL_EVIDENCE_INVALID' USING ERRCODE='23514';
  END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET state=p_state,
-  available_at=CASE WHEN p_state='processing' THEN clock_timestamp()+interval '30 seconds' ELSE available_at END,
+  available_at=CASE WHEN p_state IN ('processing','output_ingested') THEN clock_timestamp()+interval '30 seconds' ELSE available_at END,
   actual_amount=p_actual_amount,currency=p_currency,evidence_type=p_evidence_type,evidence_id=p_evidence_id,
   evidence_reference=p_evidence_reference,provider_task_id=p_provider_task_id,
   last_error_code=CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code,100) END,
@@ -274,14 +285,14 @@ BEGIN
  WHERE id=p_task_id AND owner_id=p_owner_id AND project_id=p_project_id
   AND state IN ('processing','output_ingested') AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token
   AND completion_lease_expires_at>clock_timestamp()
-  AND (p_state<>'completed' OR (output_asset_id IS NOT NULL AND p_actual_amount<=maximum_usd));
+  AND (p_state<>'output_ingested' OR (output_asset_id IS NOT NULL AND p_actual_amount<=maximum_usd));
  GET DIAGNOSTICS v_count=ROW_COUNT;
  RETURN v_count=1;
 END;
 $function$;
 
 REVOKE ALL ON executive_visuals.workflow_video_translation_tasks FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
-REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) FROM PUBLIC;\nREVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
