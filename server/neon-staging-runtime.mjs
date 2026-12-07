@@ -19,6 +19,7 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
 import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
 import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-provider-adapters.mjs";
+import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -52,6 +53,7 @@ export async function createNeonStagingRuntime({
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
   workflowAudioAdapter = null,
+  workflowAudioAdapterOptions = null,
   workflowImageAdapter = null,
   workflowWorkspaceContext = null,
   workflowQuoteService = null,
@@ -100,11 +102,14 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
-    const workflowAudioAdapterReady = Boolean(workflowAudioAdapter &&
-      workflowAudioAdapter.provider === "elevenlabs" &&
-      typeof workflowAudioAdapter.generateSpeech === "function" &&
-      typeof workflowAudioAdapter.generateSoundEffect === "function" &&
-      typeof workflowAudioAdapter.createDubbing === "function");
+    const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
+    const resolvedWorkflowAudioAdapter = workflowAudioAdapter || (workflowAudioAdapterOptions && audioRemoteEnabled
+      ? createNeonWorkflowElevenLabsAdapter({ ...workflowAudioAdapterOptions, gateway: createElevenLabsAudioGateway({ env }) }) : null);
+    const workflowAudioAdapterReady = Boolean(resolvedWorkflowAudioAdapter &&
+      resolvedWorkflowAudioAdapter.provider === "elevenlabs" &&
+      typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
+      typeof resolvedWorkflowAudioAdapter.generateSoundEffect === "function" &&
+      typeof resolvedWorkflowAudioAdapter.createDubbing === "function");
     if (workflowAudioAdapter !== null && !workflowAudioAdapterReady) {
       throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
     }
@@ -263,12 +268,12 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: workflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: resolvedWorkflowImageAdapter,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
