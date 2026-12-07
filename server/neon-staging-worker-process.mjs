@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNeonStagingRuntime } from "./neon-staging-runtime.mjs";
+import { createNeonWorkflowElevenLabsRuntimeOptionsFactory } from "./neon-workflow-elevenlabs-runtime-options.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
@@ -49,6 +50,9 @@ export async function startNeonStagingWorkerProcess({
     (env.GOOGLE_VEO_VIDEO_ENABLED==="true"||env.HEYGEN_VIDEO_ENABLED==="true"||
      Boolean(String(env.FAL_VIDEO_MODEL||"").trim()||env.FAL_KEY||env.FAL_BILLING_KEY)||
      env.RUNWAY_MODEL_ROUTER_ENABLED==="true");
+  const workflowAudioAdapterOptions=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
+    env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())
+    ?createNeonWorkflowElevenLabsRuntimeOptionsFactory({env,fetchImpl}):null;
   if(!videoWorkerRequested&&!workflowWorkerRequested){
     throw new Error("Neon staging worker has no enabled video or durable workflow worker.");
   }
@@ -86,7 +90,8 @@ export async function startNeonStagingWorkerProcess({
   const listeners = [];
   try {
     runtime = await createRuntime({
-      env, Pool, storage: provider?.storage||null, includeStorage: true,
+      env, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
+      workflowAudioAdapterOptions,
       quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
       workerAdapters: videoWorkerRequested ? provider?.adapters||null : null,
       workflowVideoAdapters: workflowWorkerRequested ? provider?.adapters||null : null,
