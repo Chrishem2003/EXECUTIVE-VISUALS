@@ -46,6 +46,17 @@ export function createNeonWorkflowElevenLabsWebhookReceiver({secret,repository,n
  });
 }
 
+export async function handleNeonWorkflowElevenLabsWebhookHttp({method,path,headers={},readRawBody,receiver}={}){
+ if(path!=="/api/webhooks/elevenlabs/dubbing")return null;
+ if(method!=="POST")return Object.freeze({status:405,body:{error:{code:"METHOD_NOT_ALLOWED",message:"Use POST for the ElevenLabs dubbing webhook."}}});
+ if(typeof receiver?.handle!=="function")return Object.freeze({status:503,body:{error:{code:"ELEVENLABS_DUBBING_WEBHOOK_NOT_CONFIGURED",message:"The signed Neon dubbing webhook inbox is not configured."}}});
+ if(typeof readRawBody!=="function")return Object.freeze({status:503,body:{error:{code:"ELEVENLABS_WEBHOOK_BODY_READER_UNAVAILABLE",message:"Raw webhook body handling is unavailable."}}});
+ let rawBody;
+ try{rawBody=(await readRawBody(256*1024)).toString("utf8");}
+ catch(error){return Object.freeze({status:error?.status||413,body:{error:{code:error?.code||"BODY_TOO_LARGE",message:"Webhook request body is invalid or exceeds 256 KiB."}}});}
+ const signature=String(headers["elevenlabs-signature"]||headers["ElevenLabs-Signature"]||"");
+ return receiver.handle({rawBody,signature});
+}
 export function createNeonWorkflowElevenLabsWebhookWorker({
  workerId,repository,audioAdapter,maxAttempts=6,leaseSeconds=90,
  heartbeatIntervalMs=Math.max(1000,Math.floor(leaseSeconds*1000/3))
