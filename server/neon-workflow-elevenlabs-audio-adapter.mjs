@@ -93,6 +93,9 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   form.append("target_language",language);form.append("model_id",bounded(modelId,"Dubbing model",100));
   if(reference)form.append("reference",bounded(reference,"Dubbing reference",500));
   if(sourceLanguage)form.append("source_language",bounded(sourceLanguage,"Source language",20));
+  const webhookIds=String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").map(value=>value.trim()).filter(Boolean);
+  if(webhookIds.length>3||webhookIds.some(value=>!/^[A-Za-z0-9_-]{1,120}$/.test(value)))throw fail("Configured ElevenLabs dubbing webhook IDs are invalid; at most three IDs are supported.","ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID");
+  for(const webhookId of webhookIds)form.append("webhook_ids",webhookId);
   const response=await request("/v1/dubbing/project",{body:form,headers:{},json:false});
   const length=Number(response.headers.get("content-length")||0);
   if(length>1024*1024)throw fail("ElevenLabs dubbing receipt is oversized.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
