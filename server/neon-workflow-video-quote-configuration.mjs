@@ -152,8 +152,8 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    const prompt=String(config.prompt??values.prompt??values.text??"").trim();
    const durationSeconds=Number(config.durationSeconds);
    const promptInfluence=Number(config.promptInfluence??0.3);
-   const model=String(config.modelId||"eleven_text_to_sound_v2");
-   if(!prompt||prompt.length>2000||model!=="eleven_text_to_sound_v2"||
+   const model=String(config.modelId||"eleven_text_to_sound_v3");
+   if(!prompt||prompt.length>2000||!["eleven_text_to_sound_v2","eleven_text_to_sound_v3"].includes(model)||
       !Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30||
       !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
     throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
