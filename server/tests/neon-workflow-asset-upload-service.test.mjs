@@ -14,7 +14,7 @@ function fixture({write=true,read=true,registered=false}={}){
   async completeUpload(input){calls.push(["complete",input]);return{assetId:input.assetId,replayed:false,state:"ready"};},
   async cancelUpload(input){calls.push(["cancel",input]);return{assetId:input.assetId,cancelled:!registered,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",state:registered?"completed":"cancelled"};},
   async get(input){calls.push(["get",input]);return registered?{id:assetId,ownerId:actorId,projectId,objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",
-   mediaType:"video/mp4",byteSize:12,state:"ready"}:null;},
+   mediaType:"video/mp4",byteSize:12,sha256,state:"ready"}:null;},
   async quarantine(input){calls.push(["quarantine",input]);return true;}
  };
  const storage={
@@ -79,6 +79,7 @@ test("issues a short-lived download URL only after project read authorization an
  assert.equal(result.assetId,assetId);
  assert.match(result.downloadUrl,/^https:\/\/private-storage/);
  assert.equal(result.expiresInSeconds,300);
+ assert.equal(result.sha256,sha256);
  assert.deepEqual(f.calls[1],["get",{assetId,ownerId:actorId,projectId}]);
 });
 

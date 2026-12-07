@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
+const workspace=await readFile(new URL("../../src/platform/vector-workspace.ts",import.meta.url),"utf8");
+const core=await readFile(new URL("../../src/core/vector-document.mjs",import.meta.url),"utf8");
+
+test("Vector Studio is a lazy-loaded first-class Create workspace",()=>{
+ assert.match(app,/id:"vector",label:"Vector Studio",group:"Create"/);
+ assert.match(app,/vector:renderVectorWorkspacePanel/);
+ assert.match(app,/ensureVectorWorkspace/);
+});
+
+test("Vector Studio exposes layers, artboard, shape tools, undo and safe exports",()=>{
+ for(const marker of ["Vector Studio","data-vector-action=\"add-rect\"","data-vector-action=\"add-ellipse\"",
+  "data-vector-action=\"add-line\"","data-vector-action=\"add-text\"","data-vector-action=\"undo\"",
+  "data-vector-action=\"redo\"","data-vector-action=\"export-svg\"","data-vector-action=\"export-png\"",
+  "data-vector-select","data-vector-field","data-vector-artboard"])assert.ok(workspace.includes(marker),marker);
+});
+
+test("Vector Studio saves and loads editable documents through authenticated private project asset routes",()=>{
+ assert.match(workspace,/uploadVectorDocumentAsset/);
+ assert.match(workspace,/downloadVectorDocumentAsset/);
+ assert.match(workspace,/getCurrentProjectId()/);
+ assert.match(workspace,/canEditCurrentProject()/);
+ assert.ok(core.includes("/api/workflow-assets/"),"vector save and load must use authenticated workflow asset routes");
+ assert.match(workspace,/private Neon asset storage/);
+});
