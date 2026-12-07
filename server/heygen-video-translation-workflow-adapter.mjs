@@ -87,7 +87,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
     throw fail("Existing HeyGen translation tasks conflict with this immutable workflow node.","HEYGEN_TRANSLATION_IDEMPOTENCY_CONFLICT");
    if(existing.state==="reconciliation_required"||existing.state==="submitting")
     throw fail("An earlier HeyGen translation submission is ambiguous; reconcile it before retrying.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
-   if(existing.state==="completed"&&Array.isArray(existing.rows)&&existing.rows.every(row=>row.outputAssetId&&row.evidenceId&&row.evidenceReference)){
+   if(existing.state==="completed"&&Array.isArray(existing.rows)&&existing.rows.every(row=>row.outputAssetId&&row.evidenceId&&row.evidenceReference&&row.nodeSettlementId&&row.nodeSettlementReference&&Number.isFinite(Number(row.nodeActualAmount)))){
     return Object.freeze({provider:"heygen",status:"completed",model:"video-translation",operation:"video.translate",
      translationIds:Object.freeze(existing.translationIds),targetLanguages:Object.freeze(existing.targetLanguages),
      assetIds:Object.freeze(existing.rows.map(row=>row.outputAssetId)),subtitleAssetIds:Object.freeze(existing.rows.map(row=>row.subtitleAssetId||null)),
