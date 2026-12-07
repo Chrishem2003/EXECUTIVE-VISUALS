@@ -44,6 +44,9 @@ test("duplicates a selected group with new identities and preserves relative geo
  assert.equal(duplicated.shapes[2].fill,"#123456");assert.equal(duplicated.shapes[3].text,"Launch");
  assert.equal(duplicated.shapes[2].x-duplicated.shapes[3].x,-160);
  assert.equal(original.shapes.length,2);
+ const reversed=duplicateVectorShapes(original,["b","a"],["b-reverse","a-reverse"]);
+ assert.equal(reversed.shapes[2].id,"b-reverse");assert.equal(reversed.shapes[2].text,"Launch");
+ assert.equal(reversed.shapes[3].id,"a-reverse");assert.equal(reversed.shapes[3].fill,"#123456");
  assert.throws(()=>duplicateVectorShapes(original,["a","missing"],["a2","b2"]),{code:"VECTOR_LAYER_NOT_FOUND"});
  assert.throws(()=>duplicateVectorShapes(original,["a","b"],["same","same"]),{code:"VECTOR_LAYER_DUPLICATE"});
 });
