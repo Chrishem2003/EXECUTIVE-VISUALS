@@ -154,7 +154,8 @@ test("supports USD-only provider ceilings and carries immutable rate-card policy
 
 test("executes HeyGen through the governed video registry and replays its immutable rate card",async()=>{
  const heyNode={...node,id:"heygen-main",config:{provider:"heygen",model:"avatar-iv",script:"A short product introduction",imageAssetId:assetId,voiceId:"voice-123",durationSeconds:12,resolution:"1080p",aspectRatio:"16:9"}};
- const heyRequest=createVideoWorkflowCloudRequest({node:heyNode,values:{},projectId,requestId});
+ const heyRequestId="workflow-"+createHash("sha256").update(runId+":"+heyNode.id).digest("hex").slice(0,48);
+ const heyRequest=createVideoWorkflowCloudRequest({node:heyNode,values:{},projectId,requestId:heyRequestId});
  const heyHash=digest({provider:"heygen",model:"avatar-iv",nodeId:heyNode.id,request:heyRequest.input});
  const heyFinancial={...financialContext,providerReservations:[{
   nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",requestHash:heyHash,approvalId,reservedAmount:"0.050000"
