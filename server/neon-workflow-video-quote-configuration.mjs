@@ -11,8 +11,16 @@ function sourceOutput(source,portId){
   return typeof value==="string"?value:undefined;
  }
  if(source.kind==="reference"||source.kind==="upload"){
+  if(["durationSeconds","sourceVideoDurationSeconds"].includes(portId)){
+   const duration=config.durationSeconds??config.sourceDurationSeconds??config.metadata?.durationSeconds;
+   return Number.isFinite(Number(duration))?Number(duration):undefined;
+  }
   const value=config.assetId??config.sourceAssetId;
   return typeof value==="string"?value:undefined;
+ }
+ if(["media.probe","video.probe","probe"].includes(source.kind)&&["durationSeconds","sourceVideoDurationSeconds"].includes(portId)){
+  const duration=config.durationSeconds??config.metadata?.durationSeconds;
+  return Number.isFinite(Number(duration))?Number(duration):undefined;
  }
  return undefined;
 }
@@ -22,7 +30,7 @@ function connectedVideoValues(snapshot,node){
  const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
   "sourcevideo","sourcevideoassetid","video","startframe","startframeassetid","image",
   "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
-  "referenceaudio","referenceaudioassetids"]);
+  "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","durationseconds"]);
  for(const edge of incoming){
   const inputKey=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!requestPorts.has(inputKey))throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video input is not part of the verified Runway quote contract.");
@@ -41,6 +49,7 @@ function connectedVideoValues(snapshot,node){
   else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
   else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
   else if(["referenceaudio","referenceaudioassetids"].includes(key))values.referenceAudioAssetIds=Array.isArray(value)?value:[value];
+  else if(["sourcevideodurationseconds","durationseconds"].includes(key)&&Number.isFinite(Number(value)))values.sourceVideoDurationSeconds=Number(value);
  }
  return values;
 }
@@ -105,7 +114,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    const values=connectedVideoValues(snapshot,node),config=object(node.config)?node.config:{};
    const sourceAssetId=String(config.sourceAssetId||values.sourceVideoAssetId||"");
    const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages.slice():[];
-   const sourceDurationSeconds=Number(config.sourceDurationSeconds);
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceVideoDurationSeconds);
    if(!sourceAssetId.trim()||!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000||
       targetLanguages.length<1||targetLanguages.length>12||targetLanguages.some(value=>typeof value!=="string"||!value.trim()))
     throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_USAGE_INVALID","HeyGen translation quote requires a private source asset, verified duration and 1–12 target languages.");
