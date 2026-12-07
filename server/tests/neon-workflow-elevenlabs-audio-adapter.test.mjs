@@ -45,6 +45,18 @@ test("sound effects use the official sound-generation endpoint and validate boun
  await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:31}),e=>e.code==="ELEVENLABS_INPUT_INVALID");
 });
 
+test("legacy SFX v2 is blocked at its announced retirement date before any provider request",async()=>{
+ let calls=0;
+ const gateway=createElevenLabsAudioGateway({
+  env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret"},
+  now:()=>new Date("2027-03-01T00:00:00.000Z"),
+  fetchImpl:async()=>{calls++;return response(mp3);}
+ });
+ await assert.rejects(()=>gateway.generateSoundEffect({prompt:"Legacy effect",durationSeconds:4,modelId:"eleven_text_to_sound_v2"}),
+  error=>error.code==="ELEVENLABS_MODEL_RETIRED");
+ assert.equal(calls,0);
+});
+
 test("dubbing accepts private file bytes and records a queued project receipt",async()=>{
  let seen;
  const gateway=createElevenLabsAudioGateway({env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret"},
