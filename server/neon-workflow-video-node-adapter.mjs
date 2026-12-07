@@ -119,7 +119,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     await authorize({job:providerJob,operation:"prepare",provider,model});
     const providerInput=typeof adapter.prepareInput==="function"?await adapter.prepareInput(request.input,{job:providerJob}):request.input;
     await assertLease();
-    const preflightQuote=await adapter.preflight(providerInput,{job:providerJob});
+    const preflightQuote=await adapter.preflight(providerInput,{job:providerJob,quoteLine});
     if(!object(preflightQuote)||preflightQuote.billable!==false||preflightQuote.currency!=="USD"||
       !Number.isFinite(preflightQuote.estimatedUsd)||preflightQuote.estimatedUsd<=0||
       preflightQuote.estimatedUsd>reservedAmount+0.000001||
@@ -127,7 +127,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       preflightQuote.priceCeilingUsd>reservedAmount+0.000001||
       (!(Number.isSafeInteger(preflightQuote.priceCeilingCredits)&&preflightQuote.priceCeilingCredits>0&&Math.abs(preflightQuote.priceCeilingUsd-preflightQuote.priceCeilingCredits*0.01)<=0.000001)&&
        !(Number.isFinite(preflightQuote.maximumProviderCostUsd)&&preflightQuote.maximumProviderCostUsd>0&&Math.abs(preflightQuote.priceCeilingUsd-preflightQuote.maximumProviderCostUsd)<=0.000001))||
-      typeof preflightQuote.model!=="string"||!preflightQuote.model.trim()){
+      typeof preflightQuote.model!=="string"||!preflightQuote.model.trim()||
+      (["google-veo","heygen"].includes(provider)&&(!object(preflightQuote.rateCardSnapshot)||
+       preflightQuote.pricingVersion!==preflightQuote.rateCardSnapshot.version))){
      throw fail("Provider preflight quote is invalid or exceeds the approved workflow spending ceiling; no paid request was submitted.","WORKFLOW_VIDEO_PREFLIGHT_REJECTED");
     }
     await authorize({job:providerJob,operation:"submit",provider,model});
@@ -137,7 +139,8 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       estimatedUsd:preflightQuote.estimatedUsd,priceCeilingCredits:preflightQuote.priceCeilingCredits,
       priceCeilingUsd:preflightQuote.priceCeilingUsd,...(Number.isFinite(preflightQuote.maximumProviderCostUsd)?{maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd}:{}),currency:preflightQuote.currency,configId:preflightQuote.configId,
       ...(typeof preflightQuote.pricingVersion==="string"?{pricingVersion:preflightQuote.pricingVersion}:{}),
-      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{})}});
+      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{}),
+      ...(object(preflightQuote.rateCardSnapshot)?{rateCardSnapshot:preflightQuote.rateCardSnapshot}:{})}});
     await assertLease({ignoreCancellation:true});
     let submitted;
     try{
@@ -208,7 +211,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    const completed=Object.freeze({submissionState:"completed",requestHash:reservation.requestHash,provider,model,providerTaskId,
     assetIds:Object.freeze([...ingested.assetIds]),usageTags:Object.freeze(Array.isArray(submissionMetadata.usageTags)?[...submissionMetadata.usageTags]:[]),
     priceCeilingCredits:submissionMetadata.priceCeilingCredits??receipt.preflightQuote?.priceCeilingCredits,priceCeilingUsd:submissionMetadata.priceCeilingUsd??receipt.preflightQuote?.priceCeilingUsd,
-    ...(Number.isFinite(receipt.preflightQuote?.maximumProviderCostUsd)?{maximumProviderCostUsd:receipt.preflightQuote.maximumProviderCostUsd}:{}),actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
+    ...(Number.isFinite(receipt.preflightQuote?.maximumProviderCostUsd)?{maximumProviderCostUsd:receipt.preflightQuote.maximumProviderCostUsd}:{}),
+    ...(typeof receipt.preflightQuote?.pricingVersion==="string"?{pricingVersion:receipt.preflightQuote.pricingVersion}:{}),
+    ...(object(receipt.preflightQuote?.rateCardSnapshot)?{rateCardSnapshot:receipt.preflightQuote.rateCardSnapshot}:{}),actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
     evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,usage:ingested.usage||null,
     routedModel:task.model||submissionMetadata.routing?.model||null});
    await assertLease();
