@@ -96,3 +96,22 @@ test("HeyGen refuses missing identity consent and non-allowlisted output URLs",a
  const submitted=await unsafe.instance.submit(prepared,{job:{id:"job-1"}});
  await assert.rejects(()=>unsafe.instance.getStatus(submitted.taskId),{code:"VIDEO_OUTPUT_URL_REJECTED"});
 });
+
+test("HeyGen avatar adapter can use the built-in project-scoped identity and voice consent resolver",async()=>{
+ const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
+ const consent={kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"release:avatar:42",expiresAt:"2027-01-01"};
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-key",model:"avatar-iv",enabled:true,allowRemote:true,outputHosts:["cdn.heygen.com"],
+  now:()=>new Date("2026-12-07T00:00:00Z"),
+  resolveIdentityProfile:async()=>({id:"identity-1",ownerId,projectId,state:"ready",consent}),
+  resolvePrivateAsset:async({assetId})=>({id:assetId,ownerId,projectId,state:"ready",mediaType:"image/png"}),
+  resolveVoiceProfile:async()=>({id:"voice-profile-1",ownerId,projectId,state:"ready",providerVoiceId:"voice-123",consent}),
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",pricingVersion:"card-v1",rateCardSnapshot:{version:"card-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),
+  fetchImpl:async()=>Response.json({data:{}})
+ });
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1",owner_id:ownerId,project_id:projectId}});
+ assert.equal(prepared.provider,"heygen");
+ await assert.rejects(()=>instance.prepareInput(input,{job:{id:"job-2",owner_id:ownerId,project_id:"33333333-3333-4333-8333-333333333333"}}),
+  {code:"HEYGEN_AVATAR_IDENTITY_SCOPE_INVALID"});
+});
