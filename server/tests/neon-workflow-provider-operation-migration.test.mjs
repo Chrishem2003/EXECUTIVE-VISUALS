@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const migration=await readFile(new URL("../../database/neon/migrations/0026_workflow_provider_operation_journal.sql",import.meta.url),"utf8");
+
+test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
+ assert.match(migration,/CREATE TABLE executive_visuals\.workflow_provider_operations/);
+ assert.match(migration,/UNIQUE \(run_id,node_id,provider,operation\)/);
+ assert.match(migration,/UNIQUE \(owner_id,idempotency_key\)/);
+ assert.match(migration,/state IN \('new','submitting','submitted','completed','reconciliation_required'\)/);
+ assert.match(migration,/request_hash text NOT NULL CHECK \(request_hash ~ '\^\[a-f0-9\]\{64\}\$'\)/);
+ assert.match(migration,/maximum_usd numeric\(14,6\) NOT NULL CHECK \(maximum_usd > 0\)/);
+});
+
+test("provider operation RPCs enforce an existing workflow reservation and request-bound approval",()=>{
+ assert.match(migration,/workflow_provider_budget_reservations b/);
+ assert.match(migration,/workflow_provider_budget_approvals a ON a\.id=b\.approval_id/);
+ assert.match(migration,/a\.request_hash=p_request_hash/);
+ assert.match(migration,/a\.expires_at>clock_timestamp\(\)/);
+ assert.match(migration,/b\.state='reserved'/);
+});
+
+test("provider operation transitions are lease-independent, explicit and fail closed on ambiguity",()=>{
+ assert.match(migration,/mark_workflow_provider_operation_submitting_v1/);
+ assert.match(migration,/record_workflow_provider_operation_submission_v1/);
+ assert.match(migration,/complete_workflow_provider_operation_v1/);
+ assert.match(migration,/state='submitting'/);
+ assert.match(migration,/state='submitted'/);
+ assert.match(migration,/state='completed'/);
+ assert.match(migration,/WHEN v_row\.state='completed' THEN 'completed'[\s\S]*ELSE 'reconciliation_required'/);
+});
+
+test("provider operation tables are private and worker RPC grants exclude API callers",()=>{
+ assert.match(migration,/REVOKE ALL ON TABLE executive_visuals\.workflow_provider_operations[\s\S]*FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login/);
+ assert.match(migration,/SECURITY DEFINER[\s\S]*SET search_path=pg_catalog,executive_visuals,pg_temp/);
+ assert.match(migration,/GRANT EXECUTE ON FUNCTION executive_visuals\.begin_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
+ assert.match(migration,/GRANT EXECUTE ON FUNCTION executive_visuals\.get_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
+});
