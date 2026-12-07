@@ -72,17 +72,17 @@ CREATE INDEX ev_workflow_dubbing_webhook_lease ON executive_visuals.workflow_dub
 
 CREATE OR REPLACE FUNCTION executive_visuals.register_workflow_dubbing_task_v1(
  p_run_id uuid,p_job_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid,p_source_asset_id uuid,
- p_reservation_id uuid,p_provider_project_id text,p_provider_language_id text,p_target_language text,
+ p_provider_project_id text,p_provider_language_id text,p_target_language text,
  p_source_language text,p_source_audio_seconds numeric,p_request_hash text,p_maximum_usd numeric,
  p_operation text DEFAULT 'dubbing'
 ) RETURNS TABLE(task_id uuid,replayed boolean)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
-DECLARE v_id uuid; v_inserted integer;
+DECLARE v_id uuid; v_inserted integer; v_reservation_id uuid;
 BEGIN
  IF p_run_id IS NULL OR p_job_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL OR p_source_asset_id IS NULL
-  OR p_reservation_id IS NULL OR p_provider_project_id IS NULL OR p_provider_language_id IS NULL
+  OR p_provider_project_id IS NULL OR p_provider_language_id IS NULL
   OR p_target_language IS NULL OR p_request_hash IS NULL OR p_operation IS NULL OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
   OR p_provider_project_id !~ '^proj_[A-Za-z0-9_-]{8,120}$'
   OR p_provider_language_id !~ '^lang_[A-Za-z0-9_-]{8,120}$'
@@ -93,16 +93,18 @@ BEGIN
   OR p_operation NOT IN ('dubbing','dubbing.language.create','dubbing.language.regenerate') THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_TASK_INPUT_INVALID' USING ERRCODE='22023';
  END IF;
- IF NOT EXISTS(
+ SELECT b.id INTO v_reservation_id
+ FROM executive_visuals.workflow_provider_budget_reservations b
+ WHERE b.run_id=p_run_id AND b.job_id=p_job_id AND b.node_id=p_node_id
+  AND b.owner_id=p_owner_id AND b.project_id=p_project_id AND b.provider='elevenlabs'
+  AND b.model='dubbing_v2' AND b.state='reserved' AND b.reserved_amount<=p_maximum_usd
+ ORDER BY b.created_at DESC LIMIT 1;
+ IF v_reservation_id IS NULL OR NOT EXISTS(
   SELECT 1 FROM executive_visuals.workflow_runs r
   JOIN executive_visuals.jobs j ON j.id=r.job_id
-  JOIN executive_visuals.workflow_provider_budget_reservations b ON b.id=p_reservation_id
   JOIN executive_visuals.workflow_assets a ON a.id=p_source_asset_id
   WHERE r.id=p_run_id AND r.job_id=p_job_id AND r.owner_id=p_owner_id AND r.project_id=p_project_id
    AND j.id=p_job_id AND j.owner_id=p_owner_id AND j.project_id=p_project_id
-   AND b.run_id=p_run_id AND b.job_id=p_job_id AND b.node_id=p_node_id
-   AND b.owner_id=p_owner_id AND b.project_id=p_project_id AND b.provider='elevenlabs'
-   AND b.state='reserved' AND b.reserved_amount>=p_maximum_usd
    AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.state='ready'
    AND a.media_type IN ('audio/mpeg','audio/wav','audio/x-wav','audio/mp4','audio/ogg','video/mp4','video/webm','video/quicktime')
  ) THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_TASK_SCOPE_OR_RESERVATION_INVALID' USING ERRCODE='23514'; END IF;
@@ -111,7 +113,7 @@ BEGIN
   provider_project_id,provider_language_id,target_language,source_language,source_audio_seconds,
   operation,request_hash,maximum_usd
  ) VALUES(
-  p_run_id,p_job_id,p_node_id,p_owner_id,p_project_id,p_source_asset_id,p_reservation_id,
+  p_run_id,p_job_id,p_node_id,p_owner_id,p_project_id,p_source_asset_id,v_reservation_id,
   p_provider_project_id,p_provider_language_id,p_target_language,p_source_language,p_source_audio_seconds,
   p_operation,p_request_hash,p_maximum_usd
  ) ON CONFLICT(run_id,node_id) DO NOTHING RETURNING id INTO v_id;
@@ -376,7 +378,7 @@ END;
 $function$;
 
 REVOKE ALL ON executive_visuals.workflow_dubbing_tasks,executive_visuals.workflow_dubbing_webhook_inbox FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
-REVOKE ALL ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer) FROM PUBLIC;
