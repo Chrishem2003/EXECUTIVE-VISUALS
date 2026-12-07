@@ -399,21 +399,35 @@ document.addEventListener("submit",event=>{
   event.preventDefault();const data=new FormData(form),nodeId=String(data.get("nodeId")),node=state.graph.nodes.find(n=>n.id===nodeId);if(!node)return;
   try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"&&state.graph.nodes.some(item=>item.kind==="voice.transcribe")){const sourceAssetId=String(data.get("sourceAssetId")||"").trim();if(!sourceAssetId)throw new Error("Enter the private audio asset ID before saving this transcription workflow.");config.assetId=sourceAssetId;}if(node.kind==="video.generate"){
  const provider=String(data.get("videoProvider")||"runway"),model=String(data.get("videoModel")||"model-router");
- const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
+ const luma=provider==="luma",veo=provider==="google-veo",heygen=provider==="heygen",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
  const supportedRunway=["model-router","gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
- if(!(provider==="runway"&&supportedRunway.includes(model))&&!(luma&&model==="ray-3.2"))throw new Error("Choose a supported provider/model pair.");
+ if(!(provider==="runway"&&supportedRunway.includes(model))&&!(luma&&model==="ray-3.2")&&!(veo&&["veo-3.1-generate-001","veo-3.1-fast-generate-001"].includes(model))&&!(heygen&&model==="avatar-iv"))throw new Error("Choose a supported provider/model pair.");
  const operation=luma||directRunway?String(data.get("videoOperation")||"generate"):routerRunway?String(data.get("videoOperation")||"text-to-video"):"generate";
  if(!(luma?["generate","edit","reframe"].includes(operation):directRunway?(operation==="generate"||directVideoEdit&&(operation==="video-to-video"||model==="seedance2_5"&&operation==="draft-enhancement")):routerRunway?["text-to-video","image-to-video","video-to-video"].includes(operation):operation==="generate"))throw new Error("Choose a supported operation for the selected Runway model.");
  const durationSeconds=Number(data.get("videoDuration")||5);
- const minDuration=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
- const maxDuration=luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const minDuration=veo?4:heygen?1:luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
+ const maxDuration=veo?8:heygen?300:luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
  if(!Number.isInteger(durationSeconds)||durationSeconds<minDuration||durationSeconds>maxDuration||
-    luma&&operation==="generate"&&![5,10].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
+    luma&&operation==="generate"&&![5,10].includes(durationSeconds)||veo&&![4,6,8].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
  config.provider=provider;config.model=model;config.durationSeconds=durationSeconds;
- config.aspectRatio=String(data.get("videoAspectRatio")||"16:9");
- config.resolution=String(data.get("videoResolution")||(luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
+ config.aspectRatio=String(data.get("videoAspectRatio")||(heygen?"auto":"16:9"));
+ config.resolution=String(data.get("videoResolution")||(luma||veo?"720p":heygen?"1080p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
  config.rightsConfirmed=data.get("rightsConfirmed")==="on";
  if(luma||directRunway||routerRunway)config.operation=operation;else delete config.operation;
+ if(veo){
+  config.generateAudio=data.get("videoGenerateAudio")==="on";
+  config.negativePrompt=String(data.get("videoNegativePrompt")||"").trim();
+  delete config.imageAssetId;delete config.voiceId;
+ }else if(heygen){
+  const imageAssetId=String(data.get("heygenImageAssetId")||"").trim();
+  const voiceId=String(data.get("heygenVoiceId")||"").trim();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(imageAssetId))throw new Error("Choose a project-owned image asset for HeyGen Avatar IV.");
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(voiceId))throw new Error("Enter a valid HeyGen voice ID; the server will verify its consent authorization.");
+  config.imageAssetId=imageAssetId;config.voiceId=voiceId;
+  delete config.generateAudio;delete config.negativePrompt;
+ }else{
+  delete config.imageAssetId;delete config.voiceId;delete config.generateAudio;delete config.negativePrompt;
+ }
  if(operation==="draft-enhancement"){
   config.sourceDraftJobId=String(data.get("sourceDraftJobId")||"").trim();
   delete config.draftTaskId;
