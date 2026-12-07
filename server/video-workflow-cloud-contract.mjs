@@ -276,11 +276,13 @@ function createGoogleVeoWorkflowRequest({values,config,projectId,requestId,model
  if(!["16:9","9:16"].includes(aspectRatio))throw fail("Google Veo supports 16:9 or 9:16 output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const generateAudio=config.generateAudio!==false;
  if(typeof generateAudio!=="boolean")throw fail("Google Veo generateAudio must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const sampleCount=Number(config.sampleCount??1);
+ if(!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)throw fail("Google Veo sampleCount must be an integer from 1 to 4.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const negativePrompt=firstString(config.negativePrompt,values.negativePrompt);
  if(negativePrompt.length>1000)throw fail("Google Veo negative prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const seed=config.seed;
  if(seed!==undefined&&(!Number.isSafeInteger(seed)||seed<0||seed>2147483647))throw fail("Google Veo seed must be a non-negative 32-bit integer.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const providerInput={prompt,durationSeconds,resolution,aspectRatio,generateAudio,
+ const providerInput={prompt,durationSeconds,resolution,aspectRatio,generateAudio,sampleCount,
   ...(negativePrompt?{negativePrompt}:{}),...(seed!==undefined?{seed}:{})};
  const normalized={requestId,projectId:projectId.trim(),provider:"google-veo",model,operation:"video.generate",...providerInput};
  const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");

@@ -589,14 +589,18 @@ test("builds a deterministic Google Veo 3.1 workflow request with a bounded priv
  assert.equal(first.provider,"google-veo");assert.equal(first.model,"veo-3.1-generate-001");
  assert.equal(first.operation,"video.generate");assert.equal(first.input.providerInput.durationSeconds,8);
  assert.equal(first.input.providerInput.negativePrompt,"No text");
+ assert.equal(first.input.providerInput.sampleCount,1);
  assert.equal(first.requestHash,second.requestHash);assert.equal(first.input.requestHash,first.requestHash);
+ const multi=createVideoWorkflowCloudRequest({...request,node:{...request.node,config:{...request.node.config,sampleCount:4}}});
+ assert.equal(multi.input.providerInput.sampleCount,4);
+ assert.notEqual(multi.requestHash,first.requestHash);
  assert.equal(Object.isFrozen(first.input.providerInput),true);
 });
 
 test("Google Veo workflow contract rejects unsupported duration, resolution and aspect ratio",()=>{
  const base={node:{id:"veo-1",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001"}},
   projectId:"project-1",requestId:"veo-invalid",values:{prompt:"A scene"}};
- for(const config of [{durationSeconds:5},{durationSeconds:8,resolution:"4k"},{durationSeconds:8,aspectRatio:"1:1"}]){
+ for(const config of [{durationSeconds:5},{durationSeconds:8,resolution:"4k"},{durationSeconds:8,aspectRatio:"1:1"},{durationSeconds:8,sampleCount:0},{durationSeconds:8,sampleCount:5},{durationSeconds:8,sampleCount:1.5}]){
   assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,...config}}}),
    error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  }

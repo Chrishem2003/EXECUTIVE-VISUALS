@@ -42,8 +42,8 @@ export function createGoogleVeoCloudVideoAdapter({
   provider:"google-veo",model,minimumPollIntervalMs:10000,
   async prepareInput(input){
    if(input?.provider!=="google-veo"||input?.model!==model||!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("Veo requires a server-validated providerInput object.","VIDEO_JOB_INPUT_MISMATCH");
-   const p=input.providerInput,duration=Number(p.durationSeconds),resolution=p.resolution||"720p";
-   if(![4,6,8].includes(duration)||!["720p","1080p"].includes(resolution)||!["16:9","9:16"].includes(p.aspectRatio||"16:9"))throw fail("Veo duration, resolution or aspect ratio is unsupported.","VIDEO_JOB_INPUT_INVALID");
+   const p=input.providerInput,duration=Number(p.durationSeconds),resolution=p.resolution||"720p",sampleCount=Number(p.sampleCount??1);
+   if(![4,6,8].includes(duration)||!["720p","1080p"].includes(resolution)||!["16:9","9:16"].includes(p.aspectRatio||"16:9")||!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)throw fail("Veo duration, resolution, aspect ratio or sample count is unsupported.","VIDEO_JOB_INPUT_INVALID");
    if(typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>1000)throw fail("Veo prompt is invalid.","VIDEO_JOB_INPUT_INVALID");
    return Object.freeze({provider:"google-veo",model,providerInput:p,requestHash:input.requestHash});
   },
@@ -56,7 +56,7 @@ export function createGoogleVeoCloudVideoAdapter({
   async submit(prepared,{signal}={}){
    assertEnabled();if(prepared?.provider!=="google-veo"||prepared.model!==model)throw fail("Veo prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
    const p=prepared.providerInput;
-   const parameters={aspectRatio:p.aspectRatio||"16:9",durationSeconds:p.durationSeconds,resolution:p.resolution||"720p",generateAudio:p.generateAudio!==false,sampleCount:1,storageUri:outputStorageUri};
+   const parameters={aspectRatio:p.aspectRatio||"16:9",durationSeconds:p.durationSeconds,resolution:p.resolution||"720p",generateAudio:p.generateAudio!==false,sampleCount:Number(p.sampleCount??1),storageUri:outputStorageUri};
    if(p.negativePrompt)parameters.negativePrompt=String(p.negativePrompt).slice(0,1000);
    if(Number.isInteger(p.seed)&&p.seed>=0)parameters.seed=p.seed;
    const instances=[{prompt:p.prompt}];
@@ -74,10 +74,12 @@ export function createGoogleVeoCloudVideoAdapter({
    if(!uris.length||uris.length>4)throw fail("Google Veo completed without a bounded GCS output collection.","VIDEO_OUTPUT_COLLECTION_INVALID");
    const urls=[];
    for(const uri of uris){if(!uri.startsWith("gs://"))throw fail("Google Veo output is not a GCS object URI.","VIDEO_OUTPUT_URL_REJECTED");const signed=await resolveGcsOutputUrl({uri,projectId,location,model});urls.push(safeUrl(signed,outputHosts));}
-   const durationSeconds=outputDurationSeconds(operation.response||operation);
-   return {status:"succeeded",taskId,outputUrls:urls,provider:"google-veo",model,usage:durationSeconds?{durationSeconds}:null};
+   const clipDurationSeconds=outputDurationSeconds(operation.response||operation);
+   const durationSeconds=clipDurationSeconds?clipDurationSeconds*urls.length:null;
+   return {status:"succeeded",taskId,outputUrls:urls,provider:"google-veo",model,
+    usage:durationSeconds?{durationSeconds,outputCount:urls.length,clipDurationSeconds}:null};
   },
   async ingestOutputs(args){return ingestOutputs({...args,provider:"google-veo",model});},
-  async resolveActualCost(args){return resolveActualCost({...args,provider:"google-veo",model,mode:"actual",rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
+  async resolveActualCost(args){return resolveActualCost({...args,provider:"google-veo",model,mode:"actual",maxProviderCostUsd:Number(args.preflightQuote?.maximumProviderCostUsd??args.job?.estimated_cost?.amount),rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
  });
 }

@@ -204,7 +204,9 @@ export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()
   const request=object(input?.providerInput)?input.providerInput:object(input)?input:{};
   if(mode==="estimate"){
    const duration=Number(input?.providerInput?.durationSeconds??input?.durationSeconds);
-   const breakdown=estimateLines(card,{outputVideoSeconds:duration},request);
+   const sampleCount=provider==="google-veo"?Number(input?.providerInput?.sampleCount??1):1;
+   if(!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Google Veo sampleCount must be an integer from 1 to 4.");
+   const breakdown=estimateLines(card,{outputVideoSeconds:duration*sampleCount},request);
    const estimatedUsd=Number((breakdown.totalMinor/100).toFixed(6));
    const maximum=Number(maxProviderCostUsd);
    return Object.freeze({available:true,estimatedUsd,currency:"USD",pricingVersion:card.version,
