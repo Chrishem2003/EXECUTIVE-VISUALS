@@ -309,12 +309,6 @@ export function createNeonWorkflowWorker({
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
-          if(cancellationObserved&&hasPendingVideoSubmission()&&error?.blocked===true){
-            const quarantined=await queue.quarantine(jobId,workerId,leaseToken,detail);
-            if(quarantined!==true)throw fail("An ambiguous provider task could not be quarantined for cancellation reconciliation.","WORKFLOW_LEASE_LOST");
-            activeNode=null;
-            return Object.freeze({claimed:true,finished:true,status:"quarantined",runId:execution.run.id,nodeId:node.id,code:detail.code});
-          }
           if(error?.code==="WORKFLOW_NODE_DEFERRED"){
             const current=checkpoints.get(node.id);
             const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
