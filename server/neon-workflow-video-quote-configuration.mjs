@@ -3,6 +3,44 @@ import {createVideoWorkflowCloudRequest} from "./video-workflow-cloud-contract.m
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
+function sourceOutput(source,portId){
+ if(!object(source)||typeof portId!=="string")return undefined;
+ const config=object(source.config)?source.config:{};
+ if(source.kind==="prompt"||source.kind==="text"){
+  const value=config.text??config.prompt??config.value;
+  return typeof value==="string"?value:undefined;
+ }
+ if(source.kind==="reference"||source.kind==="upload"){
+  const value=config.assetId??config.sourceAssetId;
+  return typeof value==="string"?value:undefined;
+ }
+ if(source.kind==="merge"||source.kind==="batch"){
+  const value=config.items??config.values;
+  return Array.isArray(value)?value:undefined;
+ }
+ return undefined;
+}
+function connectedVideoValues(snapshot,node){
+ const values={},nodes=new Map((snapshot.nodes||[]).filter(object).map(item=>[item.id,item]));
+ const incoming=(snapshot.edges||[]).filter(edge=>edge?.targetNodeId===node.id);
+ for(const edge of incoming){
+  const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
+  if(value===undefined)continue;
+  const input=(node.inputs||[]).find(port=>port?.id===edge.targetPortId);
+  const current=values[edge.targetPortId];
+  values[edge.targetPortId]=current===undefined?value:input?.multiple?(Array.isArray(current)?[...current,value]:[current,value]):[current,value];
+ }
+ for(const [portId,value] of Object.entries(values)){
+  const key=portId.toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(["prompt","text","script","input"].includes(key)&&typeof value==="string")values.prompt=value;
+  else if(["sourcevideo","sourcevideoassetid","video"].includes(key)&&typeof value==="string")values.sourceVideoAssetId=value;
+  else if(["startframe","startframeassetid","image"].includes(key)&&typeof value==="string")values.startFrameAssetId=value;
+  else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
+  else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
+  else if(["referenceaudio","referenceaudioassetids"].includes(key))values.referenceAudioAssetIds=Array.isArray(value)?value:[value];
+ }
+ return values;
+}
 const boundedCards=raw=>{
  if(typeof raw!=="string"||!raw.trim())return [];
  let parsed;
@@ -38,7 +76,8 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    throw fail("WORKFLOW_VIDEO_QUOTE_SCOPE_INVALID","Runway workflow quote requires immutable project and run identities.");
   }
   const requestId="workflow-"+createHash("sha256").update(runId+":"+String(nodeId||node.id)).digest("hex").slice(0,48);
-  const request=createVideoWorkflowCloudRequest({node,values:{},projectId,requestId});
+  const values=connectedVideoValues(snapshot,node);
+  const request=createVideoWorkflowCloudRequest({node,values,projectId,requestId});
   return Object.freeze({
    provider:request.provider,model:request.model,request:request.input,
    usage:Object.freeze({outputVideoSeconds:request.input.durationSeconds,requestCount:1})
