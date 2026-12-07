@@ -62,6 +62,8 @@ export function createHeyGenAvatarVideoAdapter({
     providerInput=input.providerInput;
    }
    if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Image/avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
+   if(model==="avatar-v"&&(!Array.isArray(identity.supportedApiEngines)||!identity.supportedApiEngines.includes("avatar_v")))
+    throw fail("The selected HeyGen avatar look has not been verified as eligible for Avatar V.","HEYGEN_AVATAR_ENGINE_UNSUPPORTED");
    if(model==="avatar-iv"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","1:1"].includes(providerInput.aspect_ratio)||!["low","medium","high"].includes(providerInput.expressiveness)))throw fail("Avatar IV resolution, aspect ratio or expressiveness is invalid.","VIDEO_JOB_INPUT_INVALID");
    if(model==="avatar-v"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","4:5","5:4","1:1"].includes(providerInput.aspect_ratio)))throw fail("Avatar V resolution or aspect ratio is invalid.","VIDEO_JOB_INPUT_INVALID");
    return Object.freeze({provider:"heygen",model,providerInput,durationSeconds,requestHash:input.requestHash,jobId:context?.job?.id});
