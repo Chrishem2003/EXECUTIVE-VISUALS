@@ -304,7 +304,7 @@ export function createNeonWorkflowWorker({
             return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
           }
           if(cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
-            if(!hasPendingVideoSubmission())await finalizeCancellation();
+            if(!hasPendingProviderSubmission())await finalizeCancellation();
           }
           if(error?.code==="WORKFLOW_LEASE_LOST"||leaseLost)throw error;
           const detail={code:String(error?.code||"WORKFLOW_NODE_FAILED").slice(0,100),
