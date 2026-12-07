@@ -163,10 +163,18 @@ DECLARE v_row executive_visuals.workflow_provider_operations%ROWTYPE; v_amount n
 BEGIN
   IF p_operation_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL
     OR p_result IS NULL OR jsonb_typeof(p_result)<>'object' OR octet_length(p_result::text)>65536
-    OR p_result->>'submissionState'<>'completed' OR p_result->>'evidenceType'<>'provider_task_receipt'
-    OR p_result->>'currency'<>'USD' OR NULLIF(btrim(p_result->>'providerTaskId'),'') IS NULL
-    OR NULLIF(btrim(p_result->>'evidenceId'),'') IS NULL OR NULLIF(btrim(p_result->>'evidenceReference'),'') IS NULL
-    OR p_result->>'assetId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+    OR p_result->>'submissionState' IS DISTINCT FROM 'completed'
+    OR p_result->>'evidenceType' IS DISTINCT FROM 'provider_task_receipt'
+    OR p_result->>'currency' IS DISTINCT FROM 'USD'
+    OR NULLIF(btrim(p_result->>'provider'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'model'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'operation'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'providerTaskId'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'evidenceId'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'evidenceReference'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'assetId'),'') IS NULL
+    OR p_result->>'assetId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    OR p_result->>'actualAmount' IS NULL THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID' USING ERRCODE='22023';
   END IF;
   BEGIN v_amount:=(p_result->>'actualAmount')::numeric;
