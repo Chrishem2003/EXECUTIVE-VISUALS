@@ -207,13 +207,16 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         if(result.submissionState!=="completed"||result.financialState!=="settled"||result.settled!==true||
           !Array.isArray(result.assetIds)||result.assetIds.length!==targetLanguages.length||result.assetIds.some(id=>!UUID.test(String(id)))||
           !Array.isArray(result.evidenceIds)||result.evidenceIds.length!==targetLanguages.length||
-          !Array.isArray(result.evidenceReferences)||result.evidenceReferences.length!==targetLanguages.length)
+          !Array.isArray(result.evidenceReferences)||result.evidenceReferences.length!==targetLanguages.length||
+          typeof result.settlementId!=="string"||!result.settlementId.trim()||typeof result.settlementReference!=="string"||!result.settlementReference.trim()||
+          result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0)
           throw blocked("Completed HeyGen translation replay is missing private assets or per-language settlement evidence.","WORKFLOW_VIDEO_TRANSLATION_RESULT_UNVERIFIED");
         output=outputFor(node,{assetIds:result.assetIds,translationIds:result.translationIds,targetLanguages:result.targetLanguages});
         Object.assign(output,{status:"completed",provider:"heygen",model:"video-translation",operation:"video.translate",
           assetIds:result.assetIds,assets:result.assetIds,translationIds:result.translationIds,targetLanguages:result.targetLanguages,
           sourceAssetId,subtitleAssetIds:result.subtitleAssetIds||[],actualAmounts:result.actualAmounts||[],
-          evidenceIds:result.evidenceIds,evidenceReferences:result.evidenceReferences,
+          evidenceIds:result.evidenceIds,evidenceReferences:result.evidenceReferences,settlementId:result.settlementId,
+          settlementReference:result.settlementReference,actualAmount:result.actualAmount,currency:result.currency,
           submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true});
         await persistCheckpoint(output);
       }else{
