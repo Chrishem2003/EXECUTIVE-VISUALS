@@ -68,17 +68,17 @@ BEGIN
     OR NULLIF(btrim(p_rate_card_snapshot->>'verifiedAt'),'') IS NULL
     OR jsonb_typeof(p_rate_card_snapshot->'rates')<>'object'
     OR jsonb_object_length(p_rate_card_snapshot->'rates') NOT BETWEEN 1 AND 80
-    OR CASE
+    OR (CASE
       WHEN NULLIF(btrim(p_rate_card_snapshot->>'sourceFreshnessMaxDays'),'') IS NULL THEN true
       WHEN length(p_rate_card_snapshot->>'sourceFreshnessMaxDays')>3 THEN true
       WHEN p_rate_card_snapshot->>'sourceFreshnessMaxDays' ~ '[^0-9]' THEN true
       ELSE (p_rate_card_snapshot->>'sourceFreshnessMaxDays')::integer NOT BETWEEN 1 AND 365
-    END
-    OR CASE WHEN jsonb_typeof(p_rate_card_snapshot->'rates')='object' THEN EXISTS (
+    END)
+    OR (CASE WHEN jsonb_typeof(p_rate_card_snapshot->'rates')='object' THEN EXISTS (
       SELECT 1 FROM jsonb_each_text(p_rate_card_snapshot->'rates') AS item(key,value)
       WHERE item.key !~ '^[A-Za-z]' OR item.key ~ '[^A-Za-z0-9_]' OR length(item.key)>80
         OR item.value='' OR item.value ~ '[^0-9]' OR length(item.value)>10 OR item.value::numeric>1000000000
-    ) ELSE true END
+    ) ELSE true END)
     THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
