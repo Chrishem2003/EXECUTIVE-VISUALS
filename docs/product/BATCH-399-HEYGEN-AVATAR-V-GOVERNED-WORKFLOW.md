@@ -14,14 +14,14 @@ Adds HeyGen Avatar V as a second explicit model option alongside Avatar IV in th
 ## Identity and consent
 
 - The project-scoped identity authorizer receives the selected avatar ID, reference-look ID and required API engine.
-- The authorizer must return both verified consent and `supportedApiEngines` containing `avatar_v`.
+- Before submission, the adapter reads both selected look records from HeyGen `GET /v3/avatars/looks/{look_id}` and requires completed metadata with `supported_api_engines` containing `avatar_v`.
 - A look that has consent but does not declare Avatar V engine eligibility is rejected before any provider request.
 - User-supplied avatar or look IDs are never silently substituted.
 
 ## Provider registration and pricing
 
 - Existing `HEYGEN_VIDEO_MODEL=avatar-iv` configuration remains compatible.
-- Staging can explicitly register both models with `HEYGEN_VIDEO_MODELS=avatar-iv,avatar-v`.
+- Staging can explicitly register both models with `HEYGEN_VIDEO_MODELS=avatar-iv,avatar-v`. The legacy `avatar-v3` provider registration remains accepted for existing non-workflow execution.
 - Avatar V uses its own provider/model key and requires a separately verified USD rate card; Avatar IV pricing is never reused.
 - The workflow quote records duration, resolution, exact model and immutable pricing snapshot before approval.
 
