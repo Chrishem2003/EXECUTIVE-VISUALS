@@ -71,6 +71,8 @@ test("readiness includes private storage when an adapter is explicitly supplied"
   assert.equal(status.workflowExecution.privateStorageReady, false);
   assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"),
     "workflow readiness must report private object storage independently of database schema readiness");
+  assert.equal(status.workflowExecution.videoExecutionReady, false,
+    "video capability must remain unavailable when durable schema, asset registry or private storage readiness is unverified");
   await runtime.close();
 });
 
