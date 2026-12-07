@@ -23,7 +23,7 @@ export function createGoogleVeoCloudVideoAdapter({
  timeoutMs=30000
 }={}){
  if(!projectId||!ID.test(String(projectId))||!location||!/^[a-z0-9-]{3,40}$/i.test(location)||!MODELS.has(model))throw fail("Google Veo requires a valid project, region and stable Veo 3.1 model ID.","GOOGLE_VEO_CONFIGURATION_INVALID");
- if(typeof outputStorageUri!=="string"||!/^gs:\/\/[a-z0-9][a-z0-9._-]{1,220}\/[a-z0-9/_-]{1,500}$/i.test(outputStorageUri))throw fail("Google Veo requires a private GCS output prefix configured by the server.","GOOGLE_VEO_CONFIGURATION_INVALID");
+ if(typeof outputStorageUri!=="string"||!/^gs:\/\/[a-z0-9][a-z0-9._-]{1,220}\/[a-z0-9/_-]{1,500}$/i.test(outputStorageUri)||!outputStorageUri.endsWith("/"))throw fail("Google Veo requires a private GCS output prefix configured by the server.","GOOGLE_VEO_CONFIGURATION_INVALID");
  if(typeof getAccessToken!=="function"||typeof resolveGcsOutputUrl!=="function"||typeof resolveActualCost!=="function"||typeof ingestOutputs!=="function"||typeof fetchImpl!=="function")throw fail("Google Veo requires server-side token, output URL, cost and private ingestion resolvers.","GOOGLE_VEO_GOVERNANCE_REQUIRED");
  if(!outputHosts.length||outputHosts.some(h=>!/^[a-z0-9.-]{1,253}$/i.test(h)))throw fail("Google Veo output host allowlist is invalid.","GOOGLE_VEO_CONFIGURATION_INVALID");
  const root="https://"+location+"-aiplatform.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/locations/"+encodeURIComponent(location)+"/publishers/google/models/"+encodeURIComponent(model);
