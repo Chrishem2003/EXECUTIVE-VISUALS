@@ -98,7 +98,7 @@ test("starts a workflow-only worker with Supabase project authorization and work
   env,processRef:proc,workerId:"workflow-worker-test",fetchImpl:async()=>{throw new Error("No project access request should occur during startup.");},
   createProviderAdapters(){providerCalls++;throw new Error("Video adapters must not be created for a workflow-only worker.");},
   async createRuntime(args){received=args;return{
-   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,assetRegistryReady:true,dispatchReady:true}};},
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
    async startWorkflowWorker(){workflowStarted++;return{started:true};},
    async startVideoWorker(){videoStarted++;return{started:true};},
    async close(){closed++;}
@@ -133,5 +133,19 @@ test("workflow worker startup remains blocked until financial and dispatch readi
   async createRuntime(){return{async checkReadiness(){return{workflowExecution:{runtimeReady:true,storageReady:true,assetRegistryReady:true,dispatchReady:false}};},
    async startWorkflowWorker(){started++;return{started:true};},async close(){closed++;}};}}),
   /quote admission and financial settlement/);
+ assert.equal(started,0);assert.equal(closed,1);
+});
+
+
+test("workflow-only worker refuses startup when private object storage is not ready",async()=>{
+ let closed=0,started=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ await assert.rejects(startNeonStagingWorkerProcess({env,processRef:null,
+  async createRuntime(){return{
+   async checkReadiness(){return{workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:false,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){started++;return{started:true};},async close(){closed++;}
+  };}}),/private asset registry and object storage/);
  assert.equal(started,0);assert.equal(closed,1);
 });
