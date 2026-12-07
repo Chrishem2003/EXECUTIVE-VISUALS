@@ -289,7 +289,7 @@ BEGIN
  END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET state=p_state,
   available_at=CASE WHEN p_state='processing' THEN clock_timestamp()+interval '30 seconds'
-   WHEN p_state='output_ingested' THEN clock_timestamp()+interval '5 minutes' ELSE available_at END,
+   WHEN p_state='output_ingested' THEN clock_timestamp()+interval '30 seconds' ELSE available_at END,
   actual_amount=p_actual_amount,currency=p_currency,evidence_type=p_evidence_type,evidence_id=p_evidence_id,
   evidence_reference=p_evidence_reference,provider_task_id=p_provider_task_id,
   last_error_code=CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code,100) END,
