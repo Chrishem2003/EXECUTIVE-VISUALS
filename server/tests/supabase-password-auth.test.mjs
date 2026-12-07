@@ -28,7 +28,7 @@ test("refreshes a session and validates user identity",async()=>{
 
 test("returns authoritative Supabase email-confirmation state for verified and unverified users",async()=>{
  const verified=await getSupabaseUser({...config,accessToken:"access-token",fetchImpl:mockFetch({id:"user-1",email:"test@example.com",email_confirmed_at:"2026-12-01T00:00:00Z"})});
- const unverified=await getSupabaseUser({...config,accessToken:"access-token",fetchImpl:mockFetch({id:"user-2",email:"pending@example.com",email_confirmed_at:null,confirmed_at:null})});
+ const unverified=await getSupabaseUser({...config,accessToken:"access-token",fetchImpl:mockFetch({id:"user-2",email:"pending@example.com",email_confirmed_at:null,confirmed_at:"2026-12-01T00:00:00Z"})});
  assert.equal(verified.emailVerified,true);
  assert.equal(unverified.emailVerified,false);
 });
