@@ -10,7 +10,7 @@ function workflowUsageTags(input,context){
   const runId=String(jobInput?.workflowRunId||"");
   const nodeId=String(jobInput?.workflowNodeId||"");
   const requestId=String(input?.requestId||"");
-  if(!runId&&!nodeId&&!requestId)return null;
+  if(!runId&&!nodeId)return null;
   if(!WORKFLOW_UUID.test(runId)||!nodeId||nodeId.length>256||!/^workflow-[a-f0-9]{48}$/i.test(requestId)){
     throw fail("Runway workflow usage attribution requires the immutable run, node and request identities.","RUNWAY_USAGE_TAG_SCOPE_INVALID");
   }
