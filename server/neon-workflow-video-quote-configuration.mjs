@@ -101,7 +101,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
   const supported=provider==="runway"&&model==="model-router"||
    provider==="google-veo"&&["veo-3.1-generate-001","veo-3.1-fast-generate-001"].includes(model)||
-   provider==="heygen"&&model==="avatar-iv";
+   provider==="heygen"&&["avatar-iv","avatar-v"].includes(model);
   if(!supported)return null;
   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
    throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Governed video workflow quote requires the immutable workflow graph.");
