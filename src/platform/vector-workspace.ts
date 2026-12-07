@@ -35,7 +35,7 @@ function renderInspector(){
 function renderSvg(){
  return serializeVectorSvg(vectorDoc).replace("</svg>",'<g id="vector-selection-overlay"></g></svg>');
 }
-function renderVectorWorkspace(){
+function renderVectorMarkup(){
  const projectId=getCurrentProjectId();
  return '<section class="vector-studio">'+
   '<header class="vector-studio-header"><div><div class="eyebrow">VECTOR DESIGN · BRAND & GRAPHIC PRODUCTION</div><h2>Vector Studio</h2><p>Create editable graphics, social layouts, title cards and brand artwork with a clean SVG source and private project saves.</p></div><div class="vector-studio-status"><span class="vector-live-dot"></span><b>'+esc(projectId?"Project selected":"Select a project")+'</b><small>'+esc(notice)+'</small></div></header>'+
@@ -63,7 +63,7 @@ async function exportPng(){
 function selectLayer(idValue:string){selectedId=idValue;notice="Layer selected.";render();}
 function add(type:VectorShapeType){
  const shape=createVectorShape(type,id());
- try{vectorDoc=addVectorShape(vectorDoc,shape);selectedId=shape.id;commit(vectorDoc,"Added "+type+" layer.");}catch(error){notice=error instanceof Error?error.message:"Could not add layer.";render();}
+ try{selectedId=shape.id;commit(addVectorShape(vectorDoc,shape),"Added "+type+" layer.");}catch(error){notice=error instanceof Error?error.message:"Could not add layer.";render();}
 }
 async function saveProject(){
  const projectId=getCurrentProjectId();
@@ -80,7 +80,7 @@ async function loadProject(){
  busy=true;notice="Loading private vector document…";render();
  try{
   const loaded=await downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:globalThis.fetch});
-  commit(loaded,"Loaded a private project vector document.");selectedId=loaded.shapes[0]?.id||"";savedAssetId=assetId;
+  commit(loaded,"Loaded a private project vector document.");selectedId=loaded.shapes[0]?.id||"";savedAssetId=assetId;render();
  }finally{busy=false;render();}
 }
 function handleAction(action:string){
@@ -151,4 +151,4 @@ export function initVectorWorkspace(){
  document.addEventListener("pointermove",handlePointerMove);
  document.addEventListener("pointerup",handlePointerUp);
 }
-export function renderVectorWorkspace(){return renderVectorWorkspace();}
+export function renderVectorWorkspace(){return renderVectorMarkup();}
