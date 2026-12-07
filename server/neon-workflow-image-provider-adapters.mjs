@@ -20,6 +20,25 @@ function promptFrom(node,values){
  if(!prompt||prompt.length>12000)throw fail("Image workflow requires a resolved prompt of at most 12,000 characters.","WORKFLOW_IMAGE_PROMPT_REQUIRED");
  return prompt.trim();
 }
+async function resolveReference({values,job,resolveReferenceImageDataUrl}){
+ const direct=values?.referenceImageDataUrl;
+ const ids=[values?.referenceImageAssetId,values?.imageAssetId,values?.referenceImage].filter(value=>typeof value==="string"&&value.trim());
+ const list=values?.referenceImageAssetIds;
+ if(Array.isArray(list)&&list.length>0)ids.push(...list);
+ if(direct&&ids.length)throw fail("Image request cannot mix a raw reference image with private asset references.","WORKFLOW_IMAGE_REFERENCE_AMBIGUOUS");
+ if(ids.length>1)throw fail("This image adapter currently accepts one private reference image per node.","WORKFLOW_IMAGE_REFERENCE_COUNT_UNSUPPORTED");
+ if(!direct&&!ids.length)return "";
+ if(direct){
+  if(typeof direct!=="string"||direct.length>14*1024*1024||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(direct))
+   throw fail("Image reference data URL is invalid or oversized.","WORKFLOW_IMAGE_REFERENCE_INVALID");
+  return direct;
+ }
+ if(typeof resolveReferenceImageDataUrl!=="function")throw fail("Private reference-image resolution is not configured; image-to-image execution is blocked.","WORKFLOW_IMAGE_REFERENCE_RESOLVER_REQUIRED");
+ const resolved=await resolveReferenceImageDataUrl({assetId:ids[0],ownerId:job?.owner_id,projectId:job?.project_id});
+ if(typeof resolved!=="string"||resolved.length>14*1024*1024||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(resolved))
+  throw fail("Private reference-image resolver did not return a bounded supported data URL.","WORKFLOW_IMAGE_REFERENCE_INVALID");
+ return resolved;
+}
 function verifiedPreflight({provider,model,reservation,quote}){
  const evidence=quote?.pricingEvidence;
  if(!object(evidence)||evidence.currency!=="USD"||typeof evidence.rateCardVersion!=="string"||!evidence.rateCardVersion.trim()||
