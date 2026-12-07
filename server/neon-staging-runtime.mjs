@@ -190,7 +190,9 @@ export async function createNeonStagingRuntime({
       typeof workflowTranslationRepository.registerTask !== "function" ||
       typeof workflowTranslationRepository.getTasksByNode !== "function" ||
       typeof workflowTranslationRepository.claimNextCompletion !== "function" ||
-      typeof workflowTranslationRepository.finishCompletion !== "function")) {
+      typeof workflowTranslationRepository.finishCompletion !== "function" ||
+      typeof workflowTranslationRepository.finishNodeSettlement !== "function" ||
+      typeof workflowTranslationRepository.checkReadiness !== "function")) {
       throw new Error("Neon workflow HeyGen translation requires its durable PostgreSQL task repository.");
     }
     if (workflowTranslationAdapterReady && (env.HEYGEN_TRANSLATION_ENABLED !== "true" || env.HEYGEN_TRANSLATION_ALLOW_REMOTE !== "true")) {
