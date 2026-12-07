@@ -58,7 +58,7 @@ export function createHeyGenAvatarVideoAdapter({
    const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
    const quote=await resolveActualCost({mode:"estimate",provider:"heygen",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount),rateCardSnapshot});
    if(!quote||quote.available!==true||!Number.isFinite(quote.estimatedUsd)||quote.estimatedUsd<=0||quote.currency!=="USD"||!quote.pricingVersion||!quote.rateCardSnapshot)throw fail("HeyGen requires the immutable approved USD workflow rate-card snapshot before submission.","VIDEO_BUDGET_COST_UNRESOLVED");
-   return {estimatedUsd:quote.estimatedUsd,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,rateCardSnapshot:quote.rateCardSnapshot,estimated:true,billable:false};
+   return {provider:"heygen",estimatedUsd:quote.estimatedUsd,priceCeilingCredits:null,priceCeilingUsd:quote.maximumProviderCostUsd,maximumProviderCostUsd:quote.maximumProviderCostUsd,currency:quote.currency,model,pricingVersion:quote.pricingVersion,rateCardSnapshot:quote.rateCardSnapshot,estimated:true,billable:false};
   },
   async submit(prepared,{job,signal}={}){
    assertEnabled();if(prepared?.provider!=="heygen"||prepared.model!==model||!prepared.providerInput)throw fail("HeyGen prepared request identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
@@ -72,9 +72,9 @@ export function createHeyGenAvatarVideoAdapter({
    assertEnabled();if(typeof taskId!=="string"||!ID.test(taskId))throw fail("HeyGen video task ID is invalid.","VIDEO_PROVIDER_TASK_INVALID");
    const payload=unwrap(await request("/v3/videos/"+encodeURIComponent(taskId),{signal}));
    const status=String(payload.status||"").toLowerCase();
-   if(["queued","pending","waiting"].includes(status))return {status:"queued"};
-   if(["processing","rendering","running"].includes(status))return {status:"running"};
-   if(["failed","error"].includes(status))return {status:"failed",failure:String(payload.error?.message||payload.error||"HeyGen rendering failed.").slice(0,500),failureCode:"HEYGEN_VIDEO_FAILED"};
+   if(["queued","pending","waiting"].includes(status))return {taskId,status:"queued"};
+   if(["processing","rendering","running"].includes(status))return {taskId,status:"running"};
+   if(["failed","error"].includes(status))return {taskId,status:"failed",failure:String(payload.error?.message||payload.error||"HeyGen rendering failed.").slice(0,500),failureCode:"HEYGEN_VIDEO_FAILED"};
    if(["completed","succeeded","success"].includes(status)){
     const url=payload.video_url||payload.download_url;
     if(typeof url!=="string")throw fail("HeyGen completed without a downloadable video URL.","VIDEO_OUTPUT_COLLECTION_INVALID");
