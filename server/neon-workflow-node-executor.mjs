@@ -4,6 +4,63 @@ const blocked=(message,code="WORKFLOW_NODE_ADAPTER_NOT_READY")=>Object.assign(ne
 const MAX_TEXT=30000;
 const MAX_OUTPUT_BYTES=256*1024;
 
+const nodeCapabilityRequirements=Object.freeze({
+  text:"always",prompt:"always",merge:"always",batch:"always",
+  upload:"privateAssets",reference:"privateAssets","knowledge.search":"workspace",
+  "voice.generate":"audio","audio.speech.generate":"audio",
+  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio",
+  approval:"control"
+});
+const unsupportedNodeReasons=Object.freeze({
+  "llm.prompt":"WORKFLOW_LLM_ADAPTER_NOT_REGISTERED",
+  "image.generate":"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",
+  "video.generate":"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
+  "voice.transcribe":"WORKFLOW_TRANSCRIPTION_ADAPTER_NOT_REGISTERED",
+  "voice.translate":"WORKFLOW_TRANSLATION_ADAPTER_NOT_REGISTERED",
+  "voice.caption":"WORKFLOW_CAPTION_ADAPTER_NOT_REGISTERED",
+  "utility.frame-extract":"WORKFLOW_FRAME_EXTRACTION_ADAPTER_NOT_REGISTERED",
+  "video.extract-audio":"WORKFLOW_AUDIO_EXTRACTION_ADAPTER_NOT_REGISTERED",
+  "media.audio-clean":"WORKFLOW_AUDIO_CLEANUP_ADAPTER_NOT_REGISTERED",
+  "media.audio-master":"WORKFLOW_AUDIO_MASTERING_ADAPTER_NOT_REGISTERED",
+  "video.replace-audio":"WORKFLOW_AUDIO_REPLACEMENT_ADAPTER_NOT_REGISTERED",
+  "utility.convert":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
+  timeline:"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED",
+  "media.upscale":"WORKFLOW_UPSCALE_ADAPTER_NOT_REGISTERED",
+  "quality-check":"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED",
+  export:"WORKFLOW_EXPORT_ADAPTER_NOT_REGISTERED"
+});
+
+/**
+ * Reports the exact node kinds the durable Neon executor can run with the
+ * currently verified runtime dependencies. This is intentionally stricter
+ * than the visual canvas palette: unsupported nodes must never be queued.
+ */
+export function getNeonWorkflowNodeCapabilities({
+  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false
+}={}){
+  const nodes={};
+  for(const [kind,requirement] of Object.entries(nodeCapabilityRequirements)){
+    const ready=requirement==="always"||requirement==="control"||
+      requirement==="privateAssets"&&assetRegistryReady===true&&privateStorageReady===true||
+      requirement==="workspace"&&workspaceContextReady===true||
+      requirement==="audio"&&audioExecutionReady===true;
+    const reasonCode=ready?null:requirement==="privateAssets"
+      ?(!assetRegistryReady?"NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY":"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY")
+      :requirement==="workspace"?"SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"
+      :requirement==="audio"?"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED":null;
+    nodes[kind]=Object.freeze({ready,requirement,reasonCode});
+  }
+  for(const [kind,reasonCode] of Object.entries(unsupportedNodeReasons)){
+    nodes[kind]=Object.freeze({ready:false,requirement:"adapter",reasonCode});
+  }
+  return Object.freeze({
+    backend:"neon-postgres",
+    nodes:Object.freeze(nodes),
+    supportedKinds:Object.freeze(Object.keys(nodes).filter(kind=>nodes[kind].ready)),
+    unavailableKinds:Object.freeze(Object.keys(nodes).filter(kind=>!nodes[kind].ready))
+  });
+}
+
 function boundedOutput(value){
   if(!object(value))throw blocked("Workflow node adapter must return a JSON object.","WORKFLOW_NODE_OUTPUT_INVALID");
   let encoded;
