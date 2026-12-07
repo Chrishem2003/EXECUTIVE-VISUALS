@@ -13,3 +13,5 @@ This batch closes the missing end-to-end acceptance test from the Batch 350 stac
 The test uses disposable PostgreSQL fixtures and does not apply hosted migrations or modify customer data. It does not enable the production or staging cutover gates.
 
 The acceptance test is included in the disposable PostgreSQL CI lane and must pass on the exact integration head before merge.
+
+Final acceptance candidate: this PR includes the calendar-safe billing test fixtures discovered during the first full quality run.
