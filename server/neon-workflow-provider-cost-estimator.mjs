@@ -215,8 +215,18 @@ export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()
     maximumProviderCostUsd:Number.isFinite(maximum)&&maximum>0?maximum:estimatedUsd,
     rateCardSnapshot:Object.freeze({...rateCardSnapshot,rates:Object.freeze({...rateCardSnapshot.rates})})});
   }
-  const duration=Number(task?.usage?.durationSeconds??task?.usage?.outputVideoSeconds);
-  const breakdown=estimateLines(card,{outputVideoSeconds:duration},request);
+  if(!object(task?.usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Actual provider settlement requires an authoritative structured usage receipt.");
+  const allowedUsage=new Set([...Object.keys(BASE_RATES),...Object.keys(DIMENSION_RATES)]);
+  const usage={};
+  for(const [key,value] of Object.entries(task.usage)){
+   if(allowedUsage.has(key))usage[key]=value;
+  }
+  // Existing video adapters report durationSeconds; normalize that receipt to
+  // the same outputVideoSeconds dimension used by the immutable quote.
+  if(usage.outputVideoSeconds===undefined&&task.usage.durationSeconds!==undefined){
+   usage.outputVideoSeconds=task.usage.durationSeconds;
+  }
+  const breakdown=estimateLines(card,usage,request);
   const amount=Number((breakdown.totalMinor/100).toFixed(6));
   const maximum=Number(maxProviderCostUsd);
   if(!Number.isFinite(maximum)||maximum<=0||amount>maximum+0.000001)
@@ -225,6 +235,6 @@ export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()
   if(!identity||identity.length>240)fail("WORKFLOW_PROVIDER_EVIDENCE_ID_INVALID","Actual provider settlement requires a durable task identity.");
   return Object.freeze({amount,currency:"USD",pricingVersion:card.version,
    evidenceReference:provider+":"+model+":"+identity+":"+card.version,
-   usage:Object.freeze({durationSeconds:duration}),rateCardSnapshot:Object.freeze({...rateCardSnapshot})});
+   usage:Object.freeze({...usage}),rateCardSnapshot:Object.freeze({...rateCardSnapshot})});
  };
 }
