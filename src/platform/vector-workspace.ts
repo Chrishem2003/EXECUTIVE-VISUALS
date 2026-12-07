@@ -28,7 +28,7 @@ function commit(next:VectorDocument,message="Changes saved to the current draft"
  vectorDoc=validateVectorDocument(next);notice=message;persistDraft();render();
 }
 function renderLayers(){
- return vectorDoc.shapes.map((shape,index)=>'<button type="button" class="vector-layer '+(selectedIds.includes(shape.id)?"is-selected":"")+'" data-vector-select="'+esc(shape.id)+'"><span class="vector-layer-index">'+String(index+1).padStart(2,"0")+'</span><span><b>'+esc(shape.type==="text"?shape.text:shape.type)+'</b><small>'+esc(shape.type)+' · '+Math.round(shape.x)+', '+Math.round(shape.y)+'</small></span></button>').reverse().join("")||'<p class="vector-empty">Your layers will appear here.</p>';
+ return '<div class="vector-layer-actions"><button type="button" data-vector-action="select-all">Select all</button><button type="button" data-vector-action="select-none">Clear selection</button></div>'+vectorDoc.shapes.map((shape,index)=>'<button type="button" class="vector-layer '+(selectedIds.includes(shape.id)?"is-selected":"")+'" data-vector-select="'+esc(shape.id)+'"><span class="vector-layer-index">'+String(index+1).padStart(2,"0")+'</span><span><b>'+esc(shape.type==="text"?shape.text:shape.type)+'</b><small>'+esc(shape.type)+' · '+Math.round(shape.x)+', '+Math.round(shape.y)+'</small></span></button>').reverse().join("")||'<p class="vector-empty">Your layers will appear here.</p>';
 }
 function renderInspector(){
  const shape=selected();
@@ -99,7 +99,9 @@ async function loadProject(){
 }
 function handleAction(action:string){
  try{
-  if(action==="add-rect")add("rect");
+  if(action==="select-all"){selectedIds=vectorDoc.shapes.map(shape=>shape.id);selectedId=selectedIds[0]||"";notice=selectedIds.length+" layers selected.";render();return;}
+  else if(action==="select-none"){selectedId="";selectedIds=[];notice="Selection cleared.";render();return;}
+  else if(action==="add-rect")add("rect");
   else if(action==="add-ellipse")add("ellipse");
   else if(action==="add-line")add("line");
   else if(action==="add-text")add("text");
@@ -140,6 +142,7 @@ function handleKeyDown(event:KeyboardEvent){
  const target=event.target as HTMLElement|null;
  if(target?.matches("input,textarea,select,[contenteditable='true']"))return;
  const modifier=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ if(modifier&&key==="a"){event.preventDefault();handleAction("select-all");return;}
  if(modifier&&key==="z"){event.preventDefault();handleAction(event.shiftKey?"redo":"undo");return;}
  if(modifier&&key==="y"){event.preventDefault();handleAction("redo");return;}
  if(modifier&&key==="d"&&selectedId){event.preventDefault();handleAction("duplicate");return;}
