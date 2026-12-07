@@ -10,6 +10,10 @@ test("administrator workspace exposes quarantine records with read-only operator
  assert.match(source,/No retry, delete, completion or object-storage action is available here/);
  assert.match(source,/data-admin-cleanup-refresh/);
  assert.match(source,/data-admin-cleanup-more/);
+ assert.match(source,/data-admin-cleanup-apply/);
+ assert.match(source,/data-admin-cleanup-clear/);
+ assert.match(source,/new Date\(state\.quarantineFrom\)\.toISOString\(\)/);
+ assert.match(source,/new Date\(state\.quarantineTo\)\.toISOString\(\)/);
 });
 
 test("quarantine UI escapes operator-controlled storage metadata before rendering",()=>{
