@@ -178,7 +178,7 @@ export function createNeonWorkflowElevenLabsAdapter({
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
  const dubbingLifecycle=dubbingLifecycleOptions?createNeonWorkflowElevenLabsDubbingLifecycle({gateway,...dubbingLifecycleOptions}):null;
  for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask","markSubmitting","getExistingDubbingTask"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
- async function runAudio({operation,ownerId,projectId,job,run,node,estimate,financialContext,idempotencyKey,signal,generate,modelId,onSubmitting}){
+ async function runAudio({operation,ownerId,projectId,job,run,node,estimate,financialContext,idempotencyKey,signal,generate,modelId,actualUsage,onSubmitting}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node))throw fail("Audio operation requires canonical tenant, job, run and node identity.","ELEVENLABS_SCOPE_INVALID");
   if(idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Audio idempotency key does not match its immutable workflow node.","ELEVENLABS_IDEMPOTENCY_INVALID");
   if(signal?.aborted)throw fail("Audio generation was cancelled before submission.","ELEVENLABS_CANCELLED");
@@ -196,16 +196,18 @@ export function createNeonWorkflowElevenLabsAdapter({
   if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:modelId,operation,idempotencyKey,requestHash:approved.requestHash});
   const submitted=await generate();
   if(!object(submitted)||!Buffer.isBuffer(submitted.buffer))throw fail("ElevenLabs returned no validated audio bytes.","ELEVENLABS_AUDIO_INVALID");
-  const receipt=await recordSubmission({ownerId,projectId,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,provider:"elevenlabs",model:modelId,operation,submittedAt:new Date().toISOString(),usage:{characterCost:submitted.characterCost},providerRequestId:submitted.requestId||null});
+  const usage=typeof actualUsage==="function"?actualUsage(submitted):actualUsage;
+  if(!object(usage))throw fail("ElevenLabs operation requires an explicit billable usage dimension for actual-cost reconciliation.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
+  const receipt=await recordSubmission({ownerId,projectId,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,provider:"elevenlabs",model:modelId,operation,submittedAt:new Date().toISOString(),usage,providerRequestId:submitted.requestId||null});
   if(!object(receipt)||receipt.recorded!==true)throw fail("Provider submission receipt was not durably recorded.","ELEVENLABS_SUBMISSION_RECEIPT_REQUIRED");
   const published=await publishAudioAsset({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,buffer:submitted.buffer,mediaType:submitted.mediaType,extension:submitted.extension,metadata:{provider:"elevenlabs",model:modelId,operation}});
   if(!object(published)||!UUID.test(String(published.assetId||"")))throw fail("Generated audio was not published as a private tenant-scoped asset.","ELEVENLABS_PRIVATE_ASSET_REQUIRED");
-  const evidence=await resolveActualCost({ownerId,projectId,job,run,node,financialContext,provider:"elevenlabs",model:modelId,operation,providerReceipt:receipt,usage:submitted.characterCost});
+  const evidence=await resolveActualCost({ownerId,projectId,job,run,node,financialContext,provider:"elevenlabs",model:modelId,operation,providerReceipt:receipt,usage});
   if(!object(evidence)||evidence.currency!=="USD"||!Number.isFinite(evidence.amount)||evidence.amount<0||evidence.amount>approved.maximumUsd+0.000001||typeof evidence.evidenceId!=="string"||!evidence.evidenceId.trim()||typeof evidence.evidenceReference!=="string"||!evidence.evidenceReference.trim())
    throw fail("Authoritative ElevenLabs actual-cost evidence is missing or exceeds the approved ceiling.","ELEVENLABS_COST_EVIDENCE_INVALID");
   const settlement=await settleOperation({ownerId,projectId,job,run,node,financialContext,idempotencyKey,provider:"elevenlabs",model:modelId,operation,assetId:published.assetId,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
   if(!object(settlement)||settlement.settled!==true)throw fail("Audio output is private but financial settlement is not confirmed.","ELEVENLABS_SETTLEMENT_REQUIRED");
-  return Object.freeze({provider:"elevenlabs",model:modelId,operation,assetId:published.assetId,mediaType:submitted.mediaType,usage:submitted.characterCost===null?null:{characterCost:submitted.characterCost},settlement,submissionState:"completed",providerTaskId:String(submitted.requestId||evidence.providerTaskId||evidence.evidenceId),evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,actualAmount:evidence.amount,currency:evidence.currency});
+  return Object.freeze({provider:"elevenlabs",model:modelId,operation,assetId:published.assetId,mediaType:submitted.mediaType,usage:Object.freeze({...usage}),settlement,submissionState:"completed",providerTaskId:String(submitted.requestId||evidence.providerTaskId||evidence.evidenceId),evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,actualAmount:evidence.amount,currency:evidence.currency});
  }
  return Object.freeze({
   provider:"elevenlabs",
@@ -213,12 +215,12 @@ export function createNeonWorkflowElevenLabsAdapter({
   ...(dubbingLifecycle||{}),
   async generateSpeech(input){
    const modelId=String(input.modelId||"eleven_multilingual_v2");
-   const result=await runAudio({...input,operation:"speech",modelId,generate:()=>gateway.generateSpeech({text:input.text,voiceId:input.voiceId,modelId,outputFormat:input.outputFormat,settings:input.settings})});
+   const result=await runAudio({...input,operation:"speech",modelId,actualUsage:submitted=>({characterCount:Number.isSafeInteger(submitted.characterCost)&&submitted.characterCost>0?submitted.characterCost:String(input.text||"").length}),generate:()=>gateway.generateSpeech({text:input.text,voiceId:input.voiceId,modelId,outputFormat:input.outputFormat,settings:input.settings})});
    return result;
   },
   async generateSoundEffect(input){
    const modelId=String(input.modelId||"eleven_text_to_sound_v2");
-   return runAudio({...input,operation:"sound_effect",modelId,generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
+   return runAudio({...input,operation:"sound_effect",modelId,actualUsage:()=>{const seconds=Number(input.durationSeconds);if(!Number.isFinite(seconds)||seconds<0.5||seconds>30)throw fail("Sound-effect actual usage requires the approved 0.5–30 second duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");return{audioMinutes:Number((seconds/60).toFixed(6))};},generate:()=>gateway.generateSoundEffect({prompt:input.prompt,durationSeconds:input.durationSeconds,promptInfluence:input.promptInfluence,modelId})});
   },
   async createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,sourceLanguage,sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||idempotencyKey!=="workflow:"+run.id+":"+node.id)throw fail("Dubbing requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");
