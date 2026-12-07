@@ -21,7 +21,7 @@ function adapter(overrides={}){
  const callbacks={
   authorizeJob:async()=>true,
   verifyEstimate:async input=>({verified:true,currency:"USD",maximumUsd:2,requestHash:input.requestHash}),
-  beginOperation:async()=>({state:"new"}),
+  beginOperation:async()=>({state:"new",reservationId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}),
   markSubmitting:async()=>{events.push("journal");return{recorded:true};},
   recordSubmission:async()=>({recorded:true,reservationId:"reservation-1"}),
   recordTranslationTasks:async input=>{events.push("task-journal");tasks.value=input;return{recorded:true,reservationId:"reservation-1",translationIds:input.translationIds};},
