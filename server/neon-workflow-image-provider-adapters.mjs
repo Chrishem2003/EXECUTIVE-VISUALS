@@ -76,6 +76,7 @@ export function createNeonWorkflowImageProviderAdapters({
  generateFal=generateFalImage,
  resolveGeminiActualCost=null,
  resolveFalActualCost=null,
+ resolveReferenceImageDataUrl=null,
  now=()=>new Date()
 }={}){
  if(typeof generateGemini!=="function"||typeof generateFal!=="function"||typeof now!=="function")throw new TypeError("Image provider gateways and clock must be functions.");
@@ -85,10 +86,10 @@ export function createNeonWorkflowImageProviderAdapters({
   adapters.push(Object.freeze({
    provider:"gemini",model,
    async preflight(context){return verifiedPreflight({provider:"gemini",model,reservation:context.reservation,quote:context.quote});},
-   async generate({node,values}){
+   async generate({node,values,job}){
     const prompt=promptFrom(node,values);
-    const result=await generateGemini({model,prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",
-     referenceImageDataUrl:typeof values?.referenceImageDataUrl==="string"?values.referenceImageDataUrl:""});
+    const referenceImageDataUrl=await resolveReference({values,job,resolveReferenceImageDataUrl});
+    const result=await generateGemini({model,prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",referenceImageDataUrl});
     return assertOutput(result,"gemini",model);
    },
    async resolveActualCost({job,run,node,generated,preflight,reservation}){
@@ -111,10 +112,10 @@ export function createNeonWorkflowImageProviderAdapters({
   adapters.push(Object.freeze({
    provider:"fal",model:falModel,
    async preflight(context){return verifiedPreflight({provider:"fal",model:falModel,reservation:context.reservation,quote:context.quote});},
-   async generate({node,values}){
+   async generate({node,values,job}){
     const prompt=promptFrom(node,values);
-    const result=await generateFal({prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",
-     referenceImageDataUrl:typeof values?.referenceImageDataUrl==="string"?values.referenceImageDataUrl:""});
+    const referenceImageDataUrl=await resolveReference({values,job,resolveReferenceImageDataUrl});
+    const result=await generateFal({prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",referenceImageDataUrl});
     const output=assertOutput(result,"fal",falModel);
     if(!output.providerTaskId)throw fail("fal image generation did not return a durable provider request ID.","WORKFLOW_IMAGE_PROVIDER_RECEIPT_MISSING");
     return output;
