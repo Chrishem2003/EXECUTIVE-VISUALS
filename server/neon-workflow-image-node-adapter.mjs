@@ -12,7 +12,7 @@ const MAX_BYTES=50*1024*1024;
 /** Canonical hash shared by image quote-node estimators and the execution adapter. */
 export function createNeonWorkflowImageRequestHash({provider,model,node,values={}}={}){
  if(!object(node)||node.kind!=="image.generate"||typeof provider!=="string"||typeof model!=="string")throw fail("Image quote requires an exact provider, model and immutable image node.","WORKFLOW_IMAGE_QUOTE_INPUT_INVALID");
- return digest({provider:provider.toLowerCase(),model,nodeId:node.id,config:object(node.config)?node.config:{},values:object(values)?values:{}});
+ return digest({provider:provider.toLowerCase(),model,nodeId:node.id,request:{config:object(node.config)?node.config:{},values:object(values)?values:{}}});
 }
 
 /**
