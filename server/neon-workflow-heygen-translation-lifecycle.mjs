@@ -106,6 +106,12 @@ export function createNeonWorkflowHeyGenTranslationLifecycle({
     tasks.some(row=>row.ownerId!==task.ownerId||row.projectScopeId!==task.projectScopeId||row.runId!==task.runId||
      row.nodeId!==task.nodeId||row.reservationId!==task.reservationId||Number(row.targetLanguageCount)!==expected))
     throw fail("HeyGen translation node tasks do not match their immutable language request or approved reservation.","HEYGEN_TRANSLATION_TASK_SET_INVALID");
+   if(tasks.some(row=>row.state==="reconciliation_required")){
+    await repository.finishCompletion({...lease,workerId,state:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_NODE_RECONCILIATION_REQUIRED"});
+    releaseLease();
+    return Object.freeze({status:"reconciliation_required",provider:"heygen",translationId:task.providerTranslationId,
+     targetLanguage:task.targetLanguage,assetId,subtitleAssetId,settled:false,financialState:"reconciliation_required"});
+   }
    if(tasks.length<expected||tasks.some(row=>!["output_ingested","completed"].includes(row.state)||
     !UUID.test(String(row.outputAssetId||""))||row.currency!=="USD"||!Number.isFinite(Number(row.actualAmount))||
     typeof row.evidenceId!=="string"||typeof row.evidenceReference!=="string"))
