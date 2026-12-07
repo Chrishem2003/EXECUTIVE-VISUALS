@@ -281,7 +281,10 @@ BEGIN
   actual_amount=p_actual_amount,currency=p_currency,evidence_type=p_evidence_type,evidence_id=p_evidence_id,
   evidence_reference=p_evidence_reference,provider_task_id=p_provider_task_id,
   last_error_code=CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code,100) END,
-  completion_claim_worker=NULL,completion_claim_token=NULL,completion_lease_expires_at=NULL,updated_at=clock_timestamp()
+  completion_claim_worker=CASE WHEN p_state='output_ingested' THEN completion_claim_worker ELSE NULL END,
+  completion_claim_token=CASE WHEN p_state='output_ingested' THEN completion_claim_token ELSE NULL END,
+  completion_lease_expires_at=CASE WHEN p_state='output_ingested' THEN completion_lease_expires_at ELSE NULL END,
+  updated_at=clock_timestamp()
  WHERE id=p_task_id AND owner_id=p_owner_id AND project_id=p_project_id
   AND state IN ('processing','output_ingested') AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token
   AND completion_lease_expires_at>clock_timestamp()
@@ -327,7 +330,8 @@ BEGIN
  ) THEN RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NODE_SETTLEMENT_CONFLICT' USING ERRCODE='23505'; END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET state='completed',
   node_settlement_id=p_settlement_id,node_settlement_reference=p_settlement_reference,
-  node_actual_amount=p_node_actual_amount,node_settled_at=clock_timestamp(),updated_at=clock_timestamp()
+  node_actual_amount=p_node_actual_amount,node_settled_at=clock_timestamp(),
+  completion_claim_worker=NULL,completion_claim_token=NULL,completion_lease_expires_at=NULL,updated_at=clock_timestamp()
  WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id AND state='output_ingested';
  GET DIAGNOSTICS v_count=ROW_COUNT;
  RETURN true;
