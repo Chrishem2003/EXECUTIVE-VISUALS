@@ -122,7 +122,7 @@ BEGIN
   SELECT id INTO v_id FROM executive_visuals.workflow_dubbing_tasks
   WHERE run_id=p_run_id AND node_id=p_node_id AND owner_id=p_owner_id AND project_id=p_project_id
    AND provider_project_id=p_provider_project_id AND provider_language_id=p_provider_language_id
-   AND request_hash=p_request_hash AND reservation_id=p_reservation_id;
+   AND request_hash=p_request_hash AND reservation_id=v_reservation_id;
   IF v_id IS NULL THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_TASK_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505'; END IF;
  END IF;
  RETURN QUERY SELECT v_id,(v_inserted=0);
