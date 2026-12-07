@@ -33,6 +33,7 @@ function connectedVideoValues(snapshot,node){
  for(const [portId,value] of Object.entries(values)){
   const key=portId.toLowerCase().replace(/[^a-z0-9]/g,"");
   if(["prompt","text","script","input"].includes(key)&&typeof value==="string")values.prompt=value;
+  else if(["negativeprompt","negativeprompttext"].includes(key)&&typeof value==="string")values.negativePrompt=value;
   else if(["sourcevideo","sourcevideoassetid","video"].includes(key)&&typeof value==="string")values.sourceVideoAssetId=value;
   else if(["startframe","startframeassetid","image"].includes(key)&&typeof value==="string")values.startFrameAssetId=value;
   else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
