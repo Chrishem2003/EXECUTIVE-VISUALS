@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 
-const MAX_JSON_BYTES=1024*1024,MAX_SRT_BYTES=2*1024*1024,MAX_LANGUAGES=12;
+const MAX_JSON_BYTES=1024*1024,MAX_OUTPUT_BYTES=2*1024*1024,MAX_LANGUAGES=12;
 const fail=(message,code)=>Object.assign(new Error(message),{code,blocked:true});
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is invalid.","HEYGEN_TRANSLATION_INPUT_INVALID");return value.trim();};
@@ -35,9 +35,10 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
   if(!key)throw fail("HeyGen API credentials are not configured.","HEYGEN_TRANSLATION_CREDENTIALS_MISSING");
   const timeoutMs=Math.max(1000,Math.min(300000,Number(env.HEYGEN_TRANSLATION_TIMEOUT_MS)||120000));
   const allowedHosts=String(env.HEYGEN_TRANSLATION_SOURCE_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const outputHosts=String(env.HEYGEN_TRANSLATION_OUTPUT_HOSTS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!allowedHosts.length||allowedHosts.length>20||allowedHosts.some(x=>!/^[a-z0-9.-]{1,253}$/.test(x)))
    throw fail("HeyGen translation requires a bounded allowlist of private source-storage hosts.","HEYGEN_TRANSLATION_SOURCE_HOSTS_REQUIRED");
-  return {key,timeoutMs,allowedHosts};
+  if(!outputHosts.length||outputHosts.length>30||outputHosts.some(x=>!/^[a-z0-9.-]{1,253}$/.test(x)))\n   throw fail("HeyGen translation requires a bounded output-download host allowlist.","HEYGEN_TRANSLATION_OUTPUT_HOSTS_REQUIRED");\n  return {key,timeoutMs,allowedHosts,outputHosts};
  }
  async function request(path,{method="GET",body,idempotencyKey,accept="application/json"}={}){
   const cfg=config(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeoutMs);
@@ -74,9 +75,9 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
  }
  function normalizeIds(payload,key,label){
   const data=responseData(payload,label);
-  const raw=data[key];
-  const ids=Array.isArray(raw)?raw:Array.isArray(data.items)?data.items.map(item=>item?.[key.slice(0,-1)+"_id"]??item?.id):[];
-  const normalized=ids.map(item=>typeof item==="string"?item:item?.id).filter(Boolean);
+  const raw=data[key]??data.translations??data.items??(data.video_translation_id?[data.video_translation_id]:null);
+  const ids=Array.isArray(raw)?raw:[];
+  const normalized=ids.map(item=>typeof item==="string"?item:item?.video_translation_id??item?.translation_id??item?.id).filter(Boolean);
   if(!normalized.length||normalized.length>MAX_LANGUAGES||normalized.some(id=>!safeId(id)))
    throw fail("HeyGen did not return valid "+label+" identifiers.","HEYGEN_TRANSLATION_RECEIPT_INVALID");
   return normalized;
@@ -140,11 +141,35 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
   },
   async getProofreadSrt(proofreadId){
    if(!safeId(proofreadId))throw fail("HeyGen proofread ID is invalid.","HEYGEN_TRANSLATION_ID_INVALID");
-   const payload=await request("/v3/video-translations/proofreads/"+encodeURIComponent(proofreadId)+"/srt");
-   const data=responseData(payload,"proofread SRT");
-   const srt=typeof data.srt==="string"?data.srt:typeof data.content==="string"?data.content:"";
-   if(!srt||Buffer.byteLength(srt,"utf8")>MAX_SRT_BYTES)throw fail("HeyGen proofread SRT is empty or oversized.","HEYGEN_TRANSLATION_SRT_INVALID");
-   return Object.freeze({proofreadId,srt,sha256:createHash("sha256").update(srt).digest("hex")});
+   const data=responseData(await request("/v3/video-translations/proofreads/"+encodeURIComponent(proofreadId)+"/srt"),"proofread SRT");
+   const editedSrtUrl=data.edited_srt_url??data.edited_url??data.editedSrtUrl??null;
+   const originalSrtUrl=data.original_srt_url??data.original_url??data.originalSrtUrl??null;
+   const validateOutputUrl=value=>{
+    if(typeof value!=="string"||value.length>4096)return null;
+    let parsed;try{parsed=new URL(value);}catch{return null;}
+    return parsed.protocol==="https:"&&!parsed.username&&!parsed.password&&cfg.outputHosts.includes(parsed.hostname.toLowerCase())?parsed.href:null;
+   };
+   const edited=validateOutputUrl(editedSrtUrl),original=validateOutputUrl(originalSrtUrl);
+   if(!edited&&!original)throw fail("HeyGen proofread response did not contain approved SRT download URLs.","HEYGEN_TRANSLATION_SRT_INVALID");
+   return Object.freeze({proofreadId,editedSrtUrl:edited,originalSrtUrl:original});
+  },
+  async downloadOutput({url,kind="video"}={}){
+   const cfg=config(),safeUrl=sourceUrl(url,cfg.outputHosts);
+   if(!["video","subtitle"].includes(kind))throw fail("HeyGen output kind is unsupported.","HEYGEN_TRANSLATION_OUTPUT_INVALID");
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),cfg.timeoutMs);
+   try{
+    let response;try{response=await fetchImpl(safeUrl,{method:"GET",headers:{accept:kind==="subtitle"?"text/plain, application/x-subrip":"video/mp4, video/*"},signal:controller.signal,redirect:"error"});}
+    catch(error){throw fail(error?.name==="AbortError"?"HeyGen output download timed out.":"HeyGen output download failed.",error?.name==="AbortError"?"HEYGEN_TRANSLATION_TIMEOUT":"HEYGEN_TRANSLATION_OUTPUT_UNAVAILABLE");}
+    if(!response.ok)throw fail("HeyGen output download was rejected ("+response.status+").","HEYGEN_TRANSLATION_OUTPUT_REJECTED");
+    const declared=Number(response.headers.get("content-length")||0);
+    if(declared>MAX_OUTPUT_BYTES)throw fail("HeyGen output exceeds the 2 MiB metadata-download limit.","HEYGEN_TRANSLATION_OUTPUT_TOO_LARGE");
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(!bytes.length||bytes.length>MAX_OUTPUT_BYTES)throw fail("HeyGen subtitle output is empty or oversized.","HEYGEN_TRANSLATION_OUTPUT_TOO_LARGE");
+    const mediaType=String(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(kind==="subtitle"&&!["text/plain","application/x-subrip","application/octet-stream"].includes(mediaType))
+     throw fail("HeyGen subtitle content type is unsupported.","HEYGEN_TRANSLATION_OUTPUT_INVALID");
+    return Object.freeze({buffer:bytes,mediaType,sha256:createHash("sha256").update(bytes).digest("hex")});
+   }finally{clearTimeout(timer);}
   },
   async updateProofreadSrt({proofreadId,srtUrl,idempotencyKey}={}){
    if(!safeId(proofreadId))throw fail("HeyGen proofread ID is invalid.","HEYGEN_TRANSLATION_ID_INVALID");
