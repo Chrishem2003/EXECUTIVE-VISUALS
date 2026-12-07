@@ -197,8 +197,8 @@ test("composes Google Veo and HeyGen only with exact pricing, private output hos
    {provider:"heygen",model:"avatar-iv",operation:"video.generate",unit:"seconds",currency:"USD",sourceUrl:"https://www.heygen.com/pricing",version:"heygen-v1",observedAt:"2026-12-01T00:00:00.000Z",expiresAt:"2027-01-01T00:00:00.000Z",amountPerUnit:0.08,minimumAmount:0.1,marginFloor:0.1}
   ]),
   PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON:JSON.stringify([
-   {provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",creditsPerUsd:1000,targetGrossMargin:0.4,minimumMarkup:0.1},
-   {provider:"heygen",model:"avatar-iv",operation:"video.generate",creditsPerUsd:1000,targetGrossMargin:0.4,minimumMarkup:0.1}
+   {provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",creditsPerUsd:100,targetGrossMargin:0.4,minimumMarkup:0.1},
+   {provider:"heygen",model:"avatar-iv",operation:"video.generate",creditsPerUsd:100,targetGrossMargin:0.4,minimumMarkup:0.1}
   ])
  };
  let networkCalls=0;
