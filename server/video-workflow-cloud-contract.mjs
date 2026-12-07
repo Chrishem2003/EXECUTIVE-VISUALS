@@ -312,7 +312,7 @@ function createHeyGenWorkflowRequest({values,config,projectId,requestId,model}){
    providerInput={type:"image",image_asset_id:imageAssetId,script:prompt,voice_id:voiceId,durationSeconds,resolution,aspect_ratio:aspectRatio,expressiveness,
     ...(motionPrompt?{motion_prompt:motionPrompt}:{})};
   }else{
-   const avatarId=firstString(config.avatarId,config.avatar_id),referenceLookId=firstString(config.referenceLookId,config.reference_look_id);
+   const avatarId=firstString(config.avatarLookId,config.avatar_look_id,config.avatarId,config.avatar_id),referenceLookId=firstString(config.referenceLookId,config.reference_look_id);
    if(!/^[A-Za-z0-9_-]{1,160}$/.test(avatarId)||!/^[A-Za-z0-9_-]{1,160}$/.test(referenceLookId))
     throw fail("HeyGen Avatar V requires an explicitly selected avatar ID and reference look ID.","VIDEO_WORKFLOW_CLOUD_AVATAR_REQUIRED");
    if(config.moreBlinking!==undefined&&typeof config.moreBlinking!=="boolean")
