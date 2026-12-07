@@ -203,16 +203,26 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
   const requestId="workflow-"+createHash("sha256").update(runId+":"+String(nodeId||node.id)).digest("hex").slice(0,48);
   const values=connectedVideoValues(snapshot,node);
   const request=createVideoWorkflowCloudRequest({node,values,projectId,requestId});
+  // Replicate's contract intentionally returns a top-level immutable request,
+  // not the { input } envelope used by the other provider adapters.
+  // Normalize only the quote descriptor here; keep the provider payload and
+  // runtime estimate bound to the exact request that will be approved.
+  if(provider==="replicate"){
+   const renderSeconds=Number(request.estimatedRuntimeSeconds);
+   const durationSeconds=Number(request.durationSeconds);
+   if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180||
+      !Number.isFinite(renderSeconds)||renderSeconds<=0||renderSeconds>1800)
+    throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Replicate workflow quotes require a bounded output duration and explicit estimatedRuntimeSeconds between 1 and 1,800.");
+   const quoteRequest=Object.freeze({
+    prompt:request.prompt,durationSeconds,estimatedRuntimeSeconds:renderSeconds,
+    providerInput:request.providerInput
+   });
+   return Object.freeze({provider:request.provider,model,request:quoteRequest,usage:Object.freeze({renderSeconds})});
+  }
   const durationSeconds=Number(request.input.durationSeconds??request.input.providerInput?.durationSeconds);
   const sampleCount=provider==="google-veo"?Number(request.input.providerInput?.sampleCount??1):1;
   if(!Number.isFinite(durationSeconds)||durationSeconds<=0||!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)
    throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Governed video node requires a positive output duration and a bounded output count.");
-  if(provider==="replicate"){
-   const renderSeconds=Number(request.input.estimatedRuntimeSeconds);
-   if(!Number.isFinite(renderSeconds)||renderSeconds<=0||renderSeconds>1800)
-    throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Replicate workflow quotes require an explicit estimatedRuntimeSeconds between 1 and 1,800.");
-   return Object.freeze({provider:request.provider,model,request:request.input,usage:Object.freeze({renderSeconds})});
-  }
   return Object.freeze({
    provider:request.provider,model,request:request.input,
    usage:Object.freeze({outputVideoSeconds:durationSeconds*sampleCount})
