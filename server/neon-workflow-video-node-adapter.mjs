@@ -101,6 +101,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
       !Array.isArray(receipt.assetIds)||receipt.assetIds.length<1||receipt.assetIds.some(id=>!UUID.test(String(id)))||
       !Array.isArray(receipt.usageTags)||receipt.usageTags.length>10||
       receipt.usageTags.some(tag=>typeof tag!=="string"||tag.length>64||!/^[a-zA-Z0-9_.\-/:]{3,64}$/.test(tag))||
+      !Number.isSafeInteger(receipt.priceCeilingCredits)||receipt.priceCeilingCredits<=0||
+      !Number.isFinite(receipt.priceCeilingUsd)||Math.abs(receipt.priceCeilingUsd-receipt.priceCeilingCredits*0.01)>0.000001||
+      receipt.priceCeilingUsd>reservedAmount+0.000001||
       !Number.isFinite(receipt.actualAmount)||receipt.actualAmount<0||receipt.actualAmount>reservedAmount+0.000001||
       receipt.currency!=="USD"||typeof receipt.evidenceReference!=="string"||!receipt.evidenceReference.trim()){
      throw fail("Completed workflow video checkpoint does not contain a valid provider receipt and private asset set.","WORKFLOW_VIDEO_RECEIPT_MISMATCH");
@@ -119,14 +122,20 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     const preflightQuote=await adapter.preflight(providerInput,{job:providerJob});
     if(!object(preflightQuote)||preflightQuote.billable!==false||preflightQuote.currency!=="USD"||
       !Number.isFinite(preflightQuote.estimatedUsd)||preflightQuote.estimatedUsd<=0||
-      preflightQuote.estimatedUsd>reservedAmount+0.000001||typeof preflightQuote.model!=="string"||!preflightQuote.model.trim()){
+      preflightQuote.estimatedUsd>reservedAmount+0.000001||
+      !Number.isSafeInteger(preflightQuote.priceCeilingCredits)||preflightQuote.priceCeilingCredits<=0||
+      !Number.isFinite(preflightQuote.priceCeilingUsd)||
+      Math.abs(preflightQuote.priceCeilingUsd-preflightQuote.priceCeilingCredits*0.01)>0.000001||
+      preflightQuote.priceCeilingUsd>reservedAmount+0.000001||
+      typeof preflightQuote.model!=="string"||!preflightQuote.model.trim()){
      throw fail("Runway dry-run quote is invalid or exceeds the approved workflow spending ceiling; no paid request was submitted.","WORKFLOW_VIDEO_PREFLIGHT_REJECTED");
     }
     await authorize({job:providerJob,operation:"submit",provider,model});
     await assertLease();
     await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,requestId,
      approvedMaxAmount:reservedAmount,preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,
-      estimatedUsd:preflightQuote.estimatedUsd,currency:preflightQuote.currency,configId:preflightQuote.configId}});
+      estimatedUsd:preflightQuote.estimatedUsd,priceCeilingCredits:preflightQuote.priceCeilingCredits,
+      priceCeilingUsd:preflightQuote.priceCeilingUsd,currency:preflightQuote.currency,configId:preflightQuote.configId}});
     await assertLease({ignoreCancellation:true});
     let submitted;
     try{
@@ -145,6 +154,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     await persistCheckpoint({submissionState:"submitted",requestHash:reservation.requestHash,provider,model,requestId,
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
+      priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
       currency:preflightQuote.currency,configId:preflightQuote.configId}});
     receipt={submissionState:"submitted",requestHash:reservation.requestHash,provider,model,requestId,
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount};
@@ -188,6 +198,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
    }
    const completed=Object.freeze({submissionState:"completed",requestHash:reservation.requestHash,provider,model,providerTaskId,
     assetIds:Object.freeze([...ingested.assetIds]),usageTags:Object.freeze(Array.isArray(submissionMetadata.usageTags)?[...submissionMetadata.usageTags]:[]),
+    priceCeilingCredits:submissionMetadata.priceCeilingCredits,priceCeilingUsd:submissionMetadata.priceCeilingUsd,
     actualAmount:Number(cost.amount.toFixed(6)),currency:"USD",evidenceType:"provider_task_receipt",
     evidenceId:providerTaskId,evidenceReference:cost.evidenceReference,usage:ingested.usage||null,
     routedModel:task.model||submissionMetadata.routing?.model||null});
