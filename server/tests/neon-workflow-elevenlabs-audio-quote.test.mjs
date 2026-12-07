@@ -41,3 +41,12 @@ test("ElevenLabs dubbing quote binds the source, target locale and source-minute
  assert.equal(estimate.estimatedAmount,"3.300000");
  await assert.rejects(()=>quoteConfig.describeNode(context({...node,config:{...node.config,targetLanguage:"not a locale"}})),error=>error.code==="WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID");
 });
+
+
+test("ElevenLabs dubbing quote resolves a connected private source asset deterministically",async()=>{
+ const upload={id:"upload-1",kind:"upload",config:{assetId:"asset-connected"},outputs:[{id:"asset"}]};
+ const node={id:"dub-connected",kind:"audio.dubbing.create",inputs:[{id:"sourceAssetId"}],config:{targetLanguage:"fr-FR",sourceDurationSeconds:30,modelId:"dubbing_v2"}};
+ const snapshot={nodes:[upload,node],edges:[{sourceNodeId:"upload-1",sourcePortId:"asset",targetNodeId:"dub-connected",targetPortId:"sourceAssetId"}]};
+ const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-1",projectId:"project-1",snapshot});
+ assert.equal(described.request.sourceAssetId,"asset-connected");
+});
