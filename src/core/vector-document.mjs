@@ -72,6 +72,13 @@ export function alignVectorShapeToArtboard(document,id,alignment){
  if(!Object.prototype.hasOwnProperty.call(positions,alignment))throw fail("Vector artboard alignment is invalid.");
  return updateVectorShape(doc,id,positions[alignment]);
 }
+export function snapVectorShapeToGrid(document,id,gridSize=8){
+ const doc=validateVectorDocument(document);
+ const shape=doc.shapes.find(item=>item.id===id);
+ if(!shape)throw fail("Vector layer was not found.","VECTOR_LAYER_NOT_FOUND");
+ const grid=finite(gridSize,"Grid size",1,256);
+ return updateVectorShape(doc,id,{x:Math.round(shape.x/grid)*grid,y:Math.round(shape.y/grid)*grid});
+}
 export function updateVectorShape(document,id,patch){
  const doc=validateVectorDocument(document);
  if(!ID.test(String(id||""))||!patch||typeof patch!=="object"||Array.isArray(patch))throw fail("Vector layer update is invalid.");
