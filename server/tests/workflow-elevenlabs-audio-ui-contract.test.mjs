@@ -31,7 +31,7 @@ test("sound-effect configuration requires explicit duration and bounded prompt i
 
 test("dubbing configuration is scoped to private project media and validates locale and duration",()=>{
  assert.match(source,/function renderElevenLabsDubbingConfig/);
- assert.match(source,/state\.assets\.filter\(asset=>\/\^\(audio\|video\)\\\//i\.test\(asset\.mediaType\)\)/);
+ assert.ok(source.includes('state.assets.filter(asset=>/^(audio|video)\\//i.test(asset.mediaType)'));
  assert.match(source,/name="dubbingSourceAssetId"/);
  assert.match(source,/languagePattern=\/\^\[A-Za-z\]/);
  assert.match(source,/sourceDurationSeconds<2\|\|sourceDurationSeconds>18000/);
