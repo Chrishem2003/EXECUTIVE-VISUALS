@@ -10,6 +10,9 @@ const DIMENSION_RATES=Object.freeze({
  referenceVideoSeconds:"referenceVideoSecondMinor",
  inputVideoSeconds:"inputVideoSecondMinor",
  audioSeconds:"audioSecondMinor",
+ characterBlocks:"characterBlockMinor",
+ soundEffectSeconds:"soundEffectSecondMinor",
+ dubbingMinutes:"dubbingMinuteMinor",
  requestCount:"requestUnitMinor"
 });
 const BASE_RATES=Object.freeze({
@@ -50,7 +53,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  const actualCurrency=requiredText(card.currency,"Rate-card currency",3).toUpperCase();
  const version=requiredText(card.rateCardVersion??card.version,"Rate-card version",80);
  const billingUnit=requiredText(card.billingUnit,"Rate-card billing unit",40);
- if(!["tokens_per_million","image","video_second","render_second","request","frame","minute","character_block","mixed"].includes(billingUnit))fail("WORKFLOW_RATE_CARD_VALUE_INVALID","Rate-card billing unit is unsupported.");
+ if(!["tokens_per_million","image","video_second","render_second","request","frame","second","minute","character_block","mixed"].includes(billingUnit))fail("WORKFLOW_RATE_CARD_VALUE_INVALID","Rate-card billing unit is unsupported.");
  if(actualProvider!==provider||actualModel!==model||actualCurrency!==currency)fail("WORKFLOW_RATE_CARD_SCOPE_MISMATCH","Resolved rate card does not match the exact provider, model and currency.");
  if(!CURRENCY.test(actualCurrency)||actualCurrency!=="USD")fail("WORKFLOW_RATE_CARD_CURRENCY_UNSUPPORTED","Workflow provider pricing currently requires a USD rate card.");
  const effectiveFrom=timestamp(card.effectiveFrom,"Rate-card effectiveFrom");
@@ -108,7 +111,7 @@ function estimateLines(rateCard,usage,request){
  const lines=[];
  for(const [quantityField,rateField] of [...Object.entries(BASE_RATES),...Object.entries(DIMENSION_RATES)]){
   if(usage[quantityField]===undefined||usage[quantityField]===null)continue;
-  const integerOnly=["inputTokens","outputTokens","imageCount","requestCount"].includes(quantityField);
+  const integerOnly=["inputTokens","outputTokens","imageCount","requestCount","characterBlocks","dubbingMinutes"].includes(quantityField);
   const quantity=quantityMicros(usage[quantityField],quantityField,{integerOnly});
   if(quantity===0)continue;
   const qualityRateField=resolution&&(quantityField==="outputVideoSeconds"||quantityField==="referenceVideoSeconds")?rateField.replace(/Minor$/,"")+resolution+"Minor":null;
