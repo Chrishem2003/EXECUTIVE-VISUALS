@@ -132,6 +132,48 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    return Object.freeze({provider,model,request:Object.freeze(request),
     usage:Object.freeze({referenceVideoSeconds:sourceDurationSeconds*targetLanguages.length})});
   }
+  if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
+   const config=object(node.config)?node.config:{},values=connectedVideoValues(snapshot,node);
+   const text=String(config.text??values.text??values.script??values.prompt??"").trim();
+   const voiceId=String(config.voiceId||"").trim();
+   const model=String(config.modelId||"eleven_multilingual_v2");
+   const outputFormat=String(config.outputFormat||"mp3_44100_128");
+   const allowedModels=new Set(["eleven_multilingual_v2","eleven_turbo_v2_5","eleven_flash_v2_5"]);
+   if(!text||text.length>10000||! /^[A-Za-z0-9_-]{1,100}$/.test(voiceId)||!allowedModels.has(model)||
+      !["mp3_22050_32","mp3_44100_128","mp3_44100_192"].includes(outputFormat))
+    throw fail("WORKFLOW_ELEVENLABS_SPEECH_QUOTE_INVALID","ElevenLabs speech quote requires bounded text, an authorized voice ID, an enabled model and output format.");
+   const settings=object(config.settings)?config.settings:{};
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({text,voiceId,modelId:model,outputFormat,settings}),
+    usage:Object.freeze({characterCount:text.length})});
+  }
+  if(node.kind==="audio.sound_effect.generate"){
+   const config=object(node.config)?node.config:{},values=connectedVideoValues(snapshot,node);
+   const prompt=String(config.prompt??values.prompt??values.text??"").trim();
+   const durationSeconds=Number(config.durationSeconds);
+   const promptInfluence=Number(config.promptInfluence??0.3);
+   const model=String(config.modelId||"eleven_text_to_sound_v2");
+   if(!prompt||prompt.length>2000||model!=="eleven_text_to_sound_v2"||
+      !Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30||
+      !Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)
+    throw fail("WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID","Sound-effect quote requires a prompt, explicit 0.5–30 second duration and valid prompt influence.");
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({prompt,durationSeconds,promptInfluence,modelId:model}),
+    usage:Object.freeze({audioSeconds:durationSeconds})});
+  }
+  if(node.kind==="audio.dubbing.create"){
+   const config=object(node.config)?node.config:{};
+   const sourceAssetId=String(config.sourceAssetId||"").trim();
+   const targetLanguage=String(config.targetLanguage||"").trim();
+   const sourceLanguage=String(config.sourceLanguage||"").trim();
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds);
+   const model=String(config.modelId||"dubbing_v2");
+   const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+   if(!sourceAssetId||sourceAssetId.length>160||!languagePattern.test(targetLanguage)||
+      sourceLanguage&&!languagePattern.test(sourceLanguage)||model!=="dubbing_v2"||
+      !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000)
+    throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 2–18,000 second source duration.");
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
+    usage:Object.freeze({audioSeconds:sourceDurationSeconds})});
+  }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
   const supported=provider==="runway"&&model==="model-router"||
