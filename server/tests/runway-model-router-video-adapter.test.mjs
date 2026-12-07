@@ -44,6 +44,33 @@ test("preflights a quote without creating a task or charging credits", async () 
   assert.equal(quote.model, "gen4.5");
 });
 
+test("attributes dry-run and live workflow requests with the same bounded non-PII tags",async()=>{
+ const requests=[];
+ const runId="323e4567-e89b-42d3-a456-426614174000";
+ const nodeId="video-main";
+ const requestId="workflow-"+ "a".repeat(48);
+ const context={job:{input:{workflowRunId:runId,workflowNodeId:nodeId}}};
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,
+  fetchImpl:async(_url,options)=>{
+   requests.push(options);
+   return new Response(JSON.stringify(requests.length===1?{routing}:{id,routing}));
+  }
+ });
+ await adapter.preflight({prompt:"A cinematic sunrise",requestId},context);
+ const submitted=await adapter.submit({provider:"runway",model:"model-router",prompt:"A cinematic sunrise",requestId},context);
+ const dryRunTags=requests[0].headers["X-Runway-Tags"];
+ const submitTags=requests[1].headers["X-Runway-Tags"];
+ assert.equal(dryRunTags,submitTags);
+ const tags=dryRunTags.split(",");
+ assert.equal(tags.length,4);
+ assert.ok(tags.includes("product:executive-visuals"));
+ assert.ok(tags.includes("workflow:"+runId));
+ assert.ok(tags.every(tag=>tag.length<=64&&/^[a-zA-Z0-9_.\\-/:]{3,64}$/.test(tag)));
+ assert.deepEqual(submitted.metadata.usageTags,tags);
+ assert.equal(tags.some(tag=>tag.includes(nodeId)),false,"arbitrary workflow node labels must not leak into provider usage tags");
+});
+
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
   const adapter = createRunwayModelRouterVideoAdapter({
     ...base,
