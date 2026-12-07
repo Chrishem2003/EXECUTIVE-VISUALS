@@ -43,6 +43,9 @@ test("completed dubbing privately ingests audio and subtitles, checkpoints and s
  assert.equal(calls.audio.length,1);assert.equal(calls.subtitles.length,1);
  assert.equal(calls.checkpoint.length,2);assert.equal(calls.settle.length,1);
  assert.equal(lease.claimToken,claimToken);
+ assert.equal(calls.cost[0].workerId,input.workerId);
+ assert.equal(calls.cost[0].leaseToken,claimToken);
+ assert.equal(calls.cost[0].task.requestHash,"a".repeat(64));
  assert.equal(calls.settle[0].idempotencyKey,"workflow:55555555-5555-4555-8555-555555555555:dub-1");
 });
 
