@@ -8,7 +8,7 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
 import { createGoogleCloudWorkloadIdentity } from "./google-cloud-workload-identity.mjs";
 import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
-import { createProviderOperationCostResolver } from "./provider-operation-cost-resolver.mjs";
+import { createNeonWorkflowProviderActualCostResolver } from "./neon-workflow-provider-cost-estimator.mjs";
 
 /**
  * Pure, non-network readiness probe for the Runway workflow capability. The
@@ -79,30 +79,7 @@ export function createNeonStagingProviderAdapters({
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
   const veoRequested = env.GOOGLE_VEO_VIDEO_ENABLED === "true";
   const heygenRequested = env.HEYGEN_VIDEO_ENABLED === "true";
-  let operationPricing = [];
-  try { operationPricing = JSON.parse(String(env.PROVIDER_OPERATION_RATE_CARDS_JSON || "[]")); } catch {}
-  if (!Array.isArray(operationPricing)) operationPricing = [];
-  let commercialPolicies = [];
-  try { commercialPolicies = JSON.parse(String(env.PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON || "[]")); } catch {}
-  if (!Array.isArray(commercialPolicies)) commercialPolicies = [];
-  const operationResolver = (provider, model, usageFields) => {
-    if (!operationPricing.some(card => card?.provider === provider && card?.model === model &&
-      card?.operation === "video.generate" && card?.unit === "seconds")) {
-      throw new Error("A current exact-model video.generate USD rate card is required for " + provider + ":" + model + ".");
-    }
-    const commercialPolicy = commercialPolicies.find(policy => policy?.provider === provider &&
-      policy?.model === model && policy?.operation === "video.generate");
-    const creditsPerUsd = Number(commercialPolicy?.creditsPerUsd || env.NEON_CUSTOMER_CREDITS_PER_USD) || null;
-    if (!commercialPolicy || creditsPerUsd !== 100 ||
-      !Number.isFinite(commercialPolicy.targetGrossMargin) || commercialPolicy.targetGrossMargin < 0 ||
-      commercialPolicy.targetGrossMargin > 0.9) {
-      throw new Error("An exact-model server-owned commercial pricing policy and customer-credit conversion are required for " + provider + ":" + model + ".");
-    }
-    return createProviderOperationCostResolver({
-      pricingRecords: operationPricing, provider, model, operation: "video.generate", unit: "seconds",
-      usageFields, creditsPerUsd, commercialPolicy: { ...commercialPolicy, creditsPerUsd }
-    });
-  };
+  const resolveProviderActualCost=createNeonWorkflowProviderActualCostResolver();
   let runwayOutputHosts = [];
   if (runwayRouterRequested) {
     if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
@@ -210,7 +187,7 @@ export function createNeonStagingProviderAdapters({
   }
   if (veoRequested) {
     const model = env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001";
-    const cost = operationResolver("google-veo", model, ["input.durationSeconds", "usage.durationSeconds"]);
+    const cost = resolveProviderActualCost;
     adapters.push(createGoogleVeoCloudVideoAdapter({
       projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
       model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
@@ -220,7 +197,7 @@ export function createNeonStagingProviderAdapters({
   }
   if (heygenRequested) {
     const model = env.HEYGEN_VIDEO_MODEL || "avatar-iv";
-    const cost = operationResolver("heygen", model, ["input.durationSeconds", "usage.durationSeconds"]);
+    const cost = resolveProviderActualCost;
     adapters.push(createHeyGenAvatarVideoAdapter({
       apiKey: env.HEYGEN_API_KEY, model, enabled: true, allowRemote: true,
       fetchImpl, ingestOutputs, resolveActualCost: cost, authorizeAvatar,
