@@ -34,6 +34,8 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    enableDynamicDuration:config.enableDynamicDuration!==false,removeBackgroundMusic:config.removeBackgroundMusic===true,
    enhanceSpeech:config.enhanceSpeech===true,keepSameFormat:config.keepSameFormat===true,
    startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds:Number(config.sourceDurationSeconds)};
+  if(!Number.isFinite(request.sourceDurationSeconds)||request.sourceDurationSeconds<2||request.sourceDurationSeconds>18000)
+   throw fail("HeyGen translation quote requires a verified source duration between 2 seconds and 5 hours.","HEYGEN_TRANSLATION_SOURCE_DURATION_REQUIRED");
   const requestHash=hash(request);
   const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",requestHash,usage:{targetLanguages:languages}});
   if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||
