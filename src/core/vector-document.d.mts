@@ -12,6 +12,7 @@ export function createVectorShape(type:VectorShapeType,id:string,overrides?:Part
 export function addVectorShape(document:VectorDocument,shape:VectorShape):VectorDocument;
 export function updateVectorShape(document:VectorDocument,id:string,patch:Partial<VectorShape>):VectorDocument;
 export function duplicateVectorShape(document:VectorDocument,id:string,newId:string):VectorDocument;
+export function duplicateVectorShapes(document:VectorDocument,ids:string[],newIds:string[]):VectorDocument;
 export function alignVectorShapeToArtboard(document:VectorDocument,id:string,alignment:"left"|"center-horizontal"|"right"|"top"|"center-vertical"|"bottom"):VectorDocument;
 export function alignVectorShapesToArtboard(document:VectorDocument,ids:string[],alignment:"left"|"center-horizontal"|"right"|"top"|"center-vertical"|"bottom"):VectorDocument;
 export function moveVectorShapes(document:VectorDocument,ids:string[],deltaX:number,deltaY:number):VectorDocument;
