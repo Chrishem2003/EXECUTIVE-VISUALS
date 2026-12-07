@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const migration=await readFile(new URL("../../database/neon/migrations/0026_workflow_provider_operation_journal.sql",import.meta.url),"utf8");
+const reconciliation=await readFile(new URL("../../database/neon/migrations/0027_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
  assert.match(migration,/CREATE TABLE executive_visuals\.workflow_provider_operations/);
@@ -38,4 +39,14 @@ test("provider operation tables are private and worker RPC grants exclude API ca
  assert.match(migration,/SECURITY DEFINER[\s\S]*SET search_path=pg_catalog,executive_visuals,pg_temp/);
  assert.match(migration,/GRANT EXECUTE ON FUNCTION executive_visuals\.begin_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
  assert.match(migration,/GRANT EXECUTE ON FUNCTION executive_visuals\.get_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
+});
+
+test("ambiguous provider submissions have an explicit idempotent reconciliation transition",()=>{
+ assert.match(reconciliation,/mark_workflow_provider_operation_reconciliation_required_v1/);
+ assert.match(reconciliation,/state IN \('submitting','submitted','reconciliation_required'\)/);
+ assert.match(reconciliation,/state='reconciliation_required'/);
+ assert.match(reconciliation,/last_error_code=COALESCE\(last_error_code,p_error_code\)/);
+ assert.match(reconciliation,/p_error_code !~ '\^\[A-Z0-9_\]\{1,100\}\$'/);
+ assert.match(reconciliation,/REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login/);
+ assert.match(reconciliation,/GRANT EXECUTE ON FUNCTION[\s\S]*TO executive_visuals_worker_login/);
 });
