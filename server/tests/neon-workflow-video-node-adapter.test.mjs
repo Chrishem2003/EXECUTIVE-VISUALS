@@ -116,3 +116,73 @@ test("rechecks the worker lease after persisting submit intent and before provid
  assert.equal(checkpoint.submissionState,"submitting");
  assert.equal(f.calls.submit,0);
 });
+
+
+test("supports USD-only provider ceilings and carries immutable rate-card policy into settlement",async()=>{
+ const veoNode={...node,config:{...node.config,provider:"google-veo",model:"veo-3.1-generate-001",durationSeconds:8}};
+ const veoRequest=createVideoWorkflowCloudRequest({node:veoNode,values:{},projectId,requestId});
+ const veoHash=digest({provider:"google-veo",model:"veo-3.1-generate-001",nodeId:veoNode.id,request:veoRequest.input});
+ const veoFinancial={...financialContext,providerReservations:[{
+  nodeId:veoNode.id,provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD",requestHash:veoHash,approvalId,reservedAmount:"0.050000"
+ }],providerBudgetReservations:[{
+  nodeId:veoNode.id,provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD",state:"reserved",approvalId,reservedAmount:"0.050000"
+ }],quoteSnapshot:{providerLines:[{
+  nodeId:veoNode.id,provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD",requestHash:veoHash,approvalId,reservedAmount:"0.050000"
+ }]}};
+ const policy=Object.freeze({provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",targetGrossMargin:0.4,minimumMarkup:0.1,creditsPerUsd:100});
+ const preflightQuote={billable:false,estimatedUsd:0.02,priceCeilingCredits:null,priceCeilingUsd:0.05,maximumProviderCostUsd:0.05,
+  currency:"USD",model:"veo-3.1-generate-001",provider:"google-veo",pricingVersion:"veo-card-v1",rateCardSnapshot:{version:"veo-card-v1",provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD"},commercialPolicySnapshot:policy};
+ let costArgs,checkpoint;
+ const adapter={provider:"google-veo",model:"veo-3.1-generate-001",
+  async prepareInput(input){return input;},async preflight(){return preflightQuote;},
+  async submit(){return{taskId:"veo-operation-1",status:"queued"};},
+  async getStatus(taskId){return{taskId,status:"succeeded",outputUrls:["https://storage.googleapis.com/private/output.mp4"]};},
+  async resolveActualCost(args){costArgs=args;return{amount:0.03,currency:"USD",evidenceReference:"veo:operation-1:veo-card-v1"};},
+  async ingestOutputs(){return{assetIds:[assetId],usage:{durationSeconds:8}};}
+ };
+ const unquotedFalAdapter={provider:"fal",model:"fal-test-model",async submit(){},async getStatus(){},async ingestOutputs(){},async resolveActualCost(){}};
+ const worker=createNeonWorkflowVideoNodeAdapter({adapters:[unquotedFalAdapter,adapter],authorizeJob:async()=>true});
+ assert.deepEqual(worker.providers,["google-veo:veo-3.1-generate-001"]);
+ const output=await worker.execute({node:veoNode,values:{},job,run,financialContext:veoFinancial,
+  idempotencyKey:"workflow:"+runId+":"+veoNode.id,persistCheckpoint:async value=>{checkpoint=value;},assertLease:async()=>true});
+ assert.equal(output.priceCeilingCredits,null);
+ assert.equal(output.priceCeilingUsd,0.05);
+ assert.equal(output.maximumProviderCostUsd,0.05);
+ assert.equal(costArgs.preflightQuote.pricingVersion,"veo-card-v1");
+ assert.deepEqual(costArgs.preflightQuote.commercialPolicySnapshot,policy);
+ assert.equal(checkpoint.submissionState,"completed");
+});
+
+
+test("executes HeyGen through the governed video registry and replays its immutable rate card",async()=>{
+ const heyNode={...node,id:"heygen-main",config:{provider:"heygen",model:"avatar-iv",script:"A short product introduction",imageAssetId:assetId,voiceId:"voice-123",durationSeconds:12,resolution:"1080p",aspectRatio:"16:9"}};
+ const heyRequestId="workflow-"+createHash("sha256").update(runId+":"+heyNode.id).digest("hex").slice(0,48);
+ const heyRequest=createVideoWorkflowCloudRequest({node:heyNode,values:{},projectId,requestId:heyRequestId});
+ const heyHash=digest({provider:"heygen",model:"avatar-iv",nodeId:heyNode.id,request:heyRequest.input});
+ const heyFinancial={...financialContext,providerReservations:[{
+  nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",requestHash:heyHash,approvalId,reservedAmount:"0.050000"
+ }],providerBudgetReservations:[{
+  nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",state:"reserved",approvalId,reservedAmount:"0.050000"
+ }],quoteSnapshot:{providerLines:[{
+  nodeId:heyNode.id,provider:"heygen",model:"avatar-iv",currency:"USD",requestHash:heyHash,approvalId,reservedAmount:"0.050000"
+ }]}};
+ const rateCardSnapshot={version:"heygen-card-v1",provider:"heygen",model:"avatar-iv",currency:"USD"};
+ const preflightQuote={billable:false,estimatedUsd:0.02,priceCeilingCredits:null,priceCeilingUsd:0.05,maximumProviderCostUsd:0.05,
+  currency:"USD",model:"avatar-iv",provider:"heygen",pricingVersion:"heygen-card-v1",rateCardSnapshot};
+ let costArgs;const checkpoints=[];
+ const adapter={provider:"heygen",model:"avatar-iv",
+  async prepareInput(input){return input;},async preflight(){return preflightQuote;},
+  async submit(){return{taskId:"heygen-task-1",status:"queued"};},
+  async getStatus(taskId){return{taskId,status:"succeeded",outputUrls:["https://cdn.heygen.com/video.mp4"],usage:{durationSeconds:12}};},
+  async resolveActualCost(args){costArgs=args;return{amount:0.03,currency:"USD",evidenceReference:"heygen:task-1:heygen-card-v1"};},
+  async ingestOutputs(){return{assetIds:[assetId],usage:{durationSeconds:12}};}
+ };
+ const worker=createNeonWorkflowVideoNodeAdapter({adapters:[adapter],authorizeJob:async()=>true});
+ const output=await worker.execute({node:heyNode,values:{},job,run,financialContext:heyFinancial,
+  idempotencyKey:"workflow:"+runId+":"+heyNode.id,persistCheckpoint:async value=>{checkpoints.push(value);},assertLease:async()=>true});
+ assert.equal(output.provider,"heygen");
+ assert.equal(output.actualAmount,0.03);
+ assert.equal(checkpoints[0].preflightQuote.rateCardSnapshot.version,"heygen-card-v1");
+ assert.equal(checkpoints[1].preflightQuote.rateCardSnapshot.version,"heygen-card-v1");
+ assert.equal(costArgs.preflightQuote.rateCardSnapshot.version,"heygen-card-v1");
+});

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
+import {createNeonWorkflowProviderCostEstimator,createNeonWorkflowProviderActualCostResolver} from "../neon-workflow-provider-cost-estimator.mjs";
 
 const now=()=>new Date("2026-12-06T12:00:00.000Z");
 const fingerprint=createHash("sha256").update("Runway Dev official Seedance 2.5 pricing page checked 2026-12-06: 480p 20 credits/sec, 720p 30 credits/sec, 1080p 68 credits/sec, 4K 110 credits/sec; video references 10, 15, 34, 57 credits/sec; minimum 80 credits; image/audio references free.").digest("hex");
@@ -124,4 +124,28 @@ test("requires source freshness bounds and trusted resolver callbacks",()=>{
  assert.throws(()=>createNeonWorkflowProviderCostEstimator({}),/trusted workflow-node descriptor/);
  assert.throws(()=>createNeonWorkflowProviderCostEstimator({describeNode:async()=>null}),/rate-card resolver/);
  assert.throws(()=>createNeonWorkflowProviderCostEstimator({describeNode:async()=>null,resolveRateCard:async()=>null,maxSourceAgeDays:0}),/freshness/);
+});
+
+
+test("reconciles actual video usage against the exact approved rate-card snapshot after a restart",async()=>{
+ const veoCard={...runwayCard,provider:"google-veo",model:"veo-3.1-generate-001",rateCardVersion:"veo-approved-v1",
+  billingUnit:"video_second",videoSecondMinor:null,pricingDimensions:{videoSecond1080pMinor:15,minGenerationMinor:0}};
+ const describeNode=async()=>({provider:"google-veo",model:"veo-3.1-generate-001",request:{resolution:"1080p"},
+  usage:{outputVideoSeconds:8}});
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode,resolveRateCard:async()=>veoCard,now})({nodeId:"veo-node"});
+ const snapshot=estimate.pricingEvidence.rateCardSnapshot;
+ assert.equal(snapshot.version,"veo-approved-v1");
+ const resolveActualCost=createNeonWorkflowProviderActualCostResolver({now:()=>new Date("2026-12-20T00:00:00.000Z")});
+ const actual=await resolveActualCost({mode:"actual",provider:"google-veo",model:"veo-3.1-generate-001",
+  task:{usage:{durationSeconds:8}},input:{providerInput:{resolution:"1080p"}},providerTaskId:"projects/ev/operations/op-1",maxProviderCostUsd:2,rateCardSnapshot:snapshot});
+ assert.equal(actual.amount,1.2);
+ assert.equal(actual.currency,"USD");
+ assert.equal(actual.pricingVersion,"veo-approved-v1");
+ assert.match(actual.evidenceReference,/veo-approved-v1$/);
+ await assert.rejects(()=>resolveActualCost({mode:"actual",provider:"google-veo",model:"veo-3.1-generate-001",
+  task:{usage:{durationSeconds:8}},input:{providerInput:{resolution:"1080p"}},providerTaskId:"op-1",maxProviderCostUsd:1,rateCardSnapshot:snapshot}),
+  error=>error.code==="WORKFLOW_PROVIDER_COST_EXCEEDS_RESERVATION");
+ await assert.rejects(()=>resolveActualCost({mode:"actual",provider:"google-veo",model:"veo-3.1-generate-001",
+  task:{usage:{durationSeconds:8}},request:{resolution:"1080p"},providerTaskId:"op-1",maxProviderCostUsd:2}),
+  error=>error.code==="WORKFLOW_RATE_CARD_SNAPSHOT_MISSING");
 });

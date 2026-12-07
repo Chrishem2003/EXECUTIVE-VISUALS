@@ -98,19 +98,25 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    return Object.freeze({provider,model,request:{config:object(node.config)?node.config:{},values},usage:Object.freeze({imageCount:1})});
   }
   if(node.kind!=="video.generate")return null;
-  if(String(node.config?.provider||"").toLowerCase()!=="runway"||String(node.config?.model||"")!=="model-router")return null;
+  const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
+  const supported=provider==="runway"&&model==="model-router"||
+   provider==="google-veo"&&["veo-3.1-generate-001","veo-3.1-fast-generate-001"].includes(model)||
+   provider==="heygen"&&model==="avatar-iv";
+  if(!supported)return null;
   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges)){
-   throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Runway workflow quote requires the immutable workflow graph.");
+   throw fail("WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID","Governed video workflow quote requires the immutable workflow graph.");
   }
   if(typeof projectId!=="string"||!projectId.trim()||typeof runId!=="string"||!runId.trim()){
-   throw fail("WORKFLOW_VIDEO_QUOTE_SCOPE_INVALID","Runway workflow quote requires immutable project and run identities.");
+   throw fail("WORKFLOW_VIDEO_QUOTE_SCOPE_INVALID","Governed video workflow quote requires immutable project and run identities.");
   }
   const requestId="workflow-"+createHash("sha256").update(runId+":"+String(nodeId||node.id)).digest("hex").slice(0,48);
   const values=connectedVideoValues(snapshot,node);
   const request=createVideoWorkflowCloudRequest({node,values,projectId,requestId});
+  const durationSeconds=Number(request.input.durationSeconds??request.input.providerInput?.durationSeconds);
+  if(!Number.isFinite(durationSeconds)||durationSeconds<=0)throw fail("WORKFLOW_VIDEO_QUOTE_USAGE_INVALID","Governed video node requires a positive quoted output duration.");
   return Object.freeze({
    provider:request.provider,model:request.model,request:request.input,
-   usage:Object.freeze({outputVideoSeconds:request.input.durationSeconds})
+   usage:Object.freeze({outputVideoSeconds:durationSeconds})
   });
  };
  return Object.freeze({resolveRateCard,describeNode,cardCount:cards.length});

@@ -91,14 +91,14 @@ function renderUploadAssetField(selected:WorkflowNode){
 function renderVideoWorkflowConfig(selected:WorkflowNode){
  const config=selected.config||{};
  const provider=String(config.provider||"runway"),model=String(config.model||"model-router");
- const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",modelReleaseBlocked=provider==="runway"&&isVideoWorkflowModelReleaseBlocked(model),directRunway=provider==="runway"&&model!=="model-router"&&!modelReleaseBlocked,operation=String(config.operation||(routerRunway?"text-to-video":"generate"));
+ const luma=provider==="luma",veo=provider==="google-veo",heygen=provider==="heygen",routerRunway=provider==="runway"&&model==="model-router",modelReleaseBlocked=provider==="runway"&&isVideoWorkflowModelReleaseBlocked(model),directRunway=provider==="runway"&&model!=="model-router"&&!modelReleaseBlocked,operation=String(config.operation||(routerRunway?"text-to-video":"generate"));
  const operationOptions=modelReleaseBlocked?[{id:"generate",label:"Generate new video"}]:getVideoWorkflowOperationOptions(provider,model);
  const directVideoEdit=directRunway&&operationOptions.some(value=>value.id==="video-to-video");
  const resolutions=modelReleaseBlocked?["provider_default"]:luma?(operation==="reframe"?["360p","540p","720p"]:["360p","540p","720p","1080p"]):
-  model==="model-router"?["provider_default"]:model==="seedance2_5"?["480p","720p","1080p","4k"]:model==="kling_4"?["720p","1080p"]:
+  veo||heygen?["720p","1080p"]:model==="model-router"?["provider_default"]:model==="seedance2_5"?["480p","720p","1080p","4k"]:model==="kling_4"?["720p","1080p"]:
   model==="kling_4_flash"?["720p"]:model==="gemini_omni_flash_1.2"?["360p","720p","1080p","4k"]:model.startsWith("kling3.0_")?["provider_default"]:
   model==="gen4.5"?["provider_default","720p","1080p","4k"]:["provider_default","480p","720p","1080p"];
- const selectedResolution=resolutions.includes(String(config.resolution||""))?String(config.resolution):(modelReleaseBlocked?"provider_default":luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"?"720p":"provider_default");
+ const selectedResolution=resolutions.includes(String(config.resolution||""))?String(config.resolution):(modelReleaseBlocked?"provider_default":luma?"720p":veo?"720p":heygen?"1080p":model==="seedance2_5"?"1080p":model==="kling_4"?"720p":"provider_default");
  const modelOptions=getVideoWorkflowModelOptions(provider,model);
 
  const supportsVideoMode=model==="seedance2_5";
@@ -106,8 +106,8 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const sourceVideoEnabled=luma&&operation!=="generate"||directVideoEdit&&operation==="video-to-video"||routerRunway&&operation==="video-to-video";
  const startFrameEnabled=luma&&operation==="generate"||directRunway&&operation==="generate"||routerRunway&&operation==="image-to-video";
  const draftEnabled=provider==="runway"&&model==="seedance2_5"&&operation==="generate";
- const durationMin=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model.startsWith("kling3.0_")?3:2;
- const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const durationMin=veo?4:heygen?1:luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model.startsWith("kling3.0_")?3:2;
+ const durationMax=veo?8:heygen?300:luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
  const keyframeAssetIds=Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.join(", "):"";
  const keyframeIndexes=Array.isArray(config.keyframeIndexes)?config.keyframeIndexes.join(", "):"";
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
@@ -115,11 +115,13 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const imageAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
- return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
+ return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option><option value="google-veo" '+(veo?"selected":"")+'>Google Veo</option><option value="heygen" '+(heygen?"selected":"")+'>HeyGen</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
  '<label>Operation<select name="videoOperation" '+(!(luma||directRunway||routerRunway)?"disabled":"")+'>'+operationOptions.map(value=>'<option value="'+esc(value.id)+'" '+(operation===value.id?"selected":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label>'+
  '<label>Source-video mode<select name="videoMode" '+(!supportsVideoMode||operation!=="video-to-video"?"disabled ":"")+'>'+[{id:"reference",label:"Use as creative reference"},{id:"extend",label:"Extend existing footage"},{id:"edit",label:"Edit existing footage in place"}].map(value=>'<option value="'+value.id+'" '+(String(config.mode||"reference")===value.id?"selected":"")+'>'+value.label+'</option>').join("")+'</select></label>'+
- '<div class="wf-video-provider-grid"><label>Duration / output duration · seconds<input name="videoDuration" type="number" min="'+durationMin+'" max="'+durationMax+'" step="1" value="'+esc(config.durationSeconds??5)+'"></label><label>Aspect ratio<select name="videoAspectRatio">'+["16:9","9:16","1:1","4:3","3:4","21:9"].map(value=>'<option value="'+value+'" '+(String(config.aspectRatio||"16:9")===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label></div>'+
+ '<div class="wf-video-provider-grid"><label>Duration / output duration · seconds<input name="videoDuration" type="number" min="'+durationMin+'" max="'+durationMax+'" step="'+(veo?2:1)+'" value="'+esc(config.durationSeconds??(veo?8:5))+'"></label><label>Aspect ratio<select name="videoAspectRatio">'+[...(heygen?["auto"]:[]),"16:9","9:16","1:1","4:3","3:4","21:9"].map(value=>'<option value="'+value+'" '+(String(config.aspectRatio||(heygen?"auto":"16:9"))===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label></div>'+
+ '<div class="wf-video-provider-grid"><label>Portrait image · private project asset<select name="heygenImageAssetId" '+(!heygen?"disabled ":"")+' required><option value="">Choose a project image…</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.imageAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+'</option>').join("")+'</select></label><label>HeyGen voice ID<input name="heygenVoiceId" '+(!heygen?"disabled ":"")+'value="'+esc(config.voiceId||"")+'" maxlength="160" required placeholder="Approved HeyGen voice ID"></label></div>'+
+ '<label>Negative prompt · optional<input name="videoNegativePrompt" '+(!veo?"disabled ":"")+'value="'+esc(config.negativePrompt||"")+'" maxlength="1000" placeholder="Exclude unwanted visual elements"></label><label class="rights-confirm"><input type="checkbox" name="videoGenerateAudio" '+(!veo?"disabled ":"")+(config.generateAudio!==false?"checked":"")+'> Generate native audio</label>'+
  '<label>Output resolution<select name="videoResolution">'+resolutions.map(value=>'<option value="'+value+'" '+(selectedResolution===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+
  (provider==="runway"&&model==="seedance2_5"&&!modelReleaseBlocked?'<div data-wf-draft-enhancement '+(draftEnhancement?"":"hidden")+'><label>Completed Seedance draft cloud job ID<input name="sourceDraftJobId" value="'+esc(config.sourceDraftJobId||"")+'" maxlength="160" '+(draftEnhancement?"":"disabled ")+'placeholder="Cloud job ID shown on the succeeded draft node"></label><p>Only a succeeded 480p Seedance draft from this project, owned by you and less than seven days old, can be enhanced. Executive Visuals retrieves its original provider task ID securely and the provider reuses the prompt, references, duration, seed and audio.</p></div>':"")+
  '<label>Choose source video from this project<select name="sourceVideoAssetPicker" '+(!sourceVideoEnabled?"disabled ":"")+'><option value="">Select a private video asset…</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedSource===asset.id?"selected":"")+' >'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
@@ -397,21 +399,35 @@ document.addEventListener("submit",event=>{
   event.preventDefault();const data=new FormData(form),nodeId=String(data.get("nodeId")),node=state.graph.nodes.find(n=>n.id===nodeId);if(!node)return;
   try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"&&state.graph.nodes.some(item=>item.kind==="voice.transcribe")){const sourceAssetId=String(data.get("sourceAssetId")||"").trim();if(!sourceAssetId)throw new Error("Enter the private audio asset ID before saving this transcription workflow.");config.assetId=sourceAssetId;}if(node.kind==="video.generate"){
  const provider=String(data.get("videoProvider")||"runway"),model=String(data.get("videoModel")||"model-router");
- const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
+ const luma=provider==="luma",veo=provider==="google-veo",heygen=provider==="heygen",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
  const supportedRunway=["model-router","gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
- if(!(provider==="runway"&&supportedRunway.includes(model))&&!(luma&&model==="ray-3.2"))throw new Error("Choose a supported provider/model pair.");
+ if(!(provider==="runway"&&supportedRunway.includes(model))&&!(luma&&model==="ray-3.2")&&!(veo&&["veo-3.1-generate-001","veo-3.1-fast-generate-001"].includes(model))&&!(heygen&&model==="avatar-iv"))throw new Error("Choose a supported provider/model pair.");
  const operation=luma||directRunway?String(data.get("videoOperation")||"generate"):routerRunway?String(data.get("videoOperation")||"text-to-video"):"generate";
  if(!(luma?["generate","edit","reframe"].includes(operation):directRunway?(operation==="generate"||directVideoEdit&&(operation==="video-to-video"||model==="seedance2_5"&&operation==="draft-enhancement")):routerRunway?["text-to-video","image-to-video","video-to-video"].includes(operation):operation==="generate"))throw new Error("Choose a supported operation for the selected Runway model.");
  const durationSeconds=Number(data.get("videoDuration")||5);
- const minDuration=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
- const maxDuration=luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const minDuration=veo?4:heygen?1:luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
+ const maxDuration=veo?8:heygen?300:luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
  if(!Number.isInteger(durationSeconds)||durationSeconds<minDuration||durationSeconds>maxDuration||
-    luma&&operation==="generate"&&![5,10].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
+    luma&&operation==="generate"&&![5,10].includes(durationSeconds)||veo&&![4,6,8].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
  config.provider=provider;config.model=model;config.durationSeconds=durationSeconds;
- config.aspectRatio=String(data.get("videoAspectRatio")||"16:9");
- config.resolution=String(data.get("videoResolution")||(luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
+ config.aspectRatio=String(data.get("videoAspectRatio")||(heygen?"auto":"16:9"));
+ config.resolution=String(data.get("videoResolution")||(luma||veo?"720p":heygen?"1080p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
  config.rightsConfirmed=data.get("rightsConfirmed")==="on";
  if(luma||directRunway||routerRunway)config.operation=operation;else delete config.operation;
+ if(veo){
+  config.generateAudio=data.get("videoGenerateAudio")==="on";
+  config.negativePrompt=String(data.get("videoNegativePrompt")||"").trim();
+  delete config.imageAssetId;delete config.voiceId;
+ }else if(heygen){
+  const imageAssetId=String(data.get("heygenImageAssetId")||"").trim();
+  const voiceId=String(data.get("heygenVoiceId")||"").trim();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(imageAssetId))throw new Error("Choose a project-owned image asset for HeyGen Avatar IV.");
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(voiceId))throw new Error("Enter a valid HeyGen voice ID; the server will verify its consent authorization.");
+  config.imageAssetId=imageAssetId;config.voiceId=voiceId;
+  delete config.generateAudio;delete config.negativePrompt;
+ }else{
+  delete config.imageAssetId;delete config.voiceId;delete config.generateAudio;delete config.negativePrompt;
+ }
  if(operation==="draft-enhancement"){
   config.sourceDraftJobId=String(data.get("sourceDraftJobId")||"").trim();
   delete config.draftTaskId;
@@ -528,11 +544,13 @@ document.addEventListener("change",event=>{
   const videoMode=form?.querySelector<HTMLSelectElement>('[name="videoMode"]');
   const duration=form?.querySelector<HTMLInputElement>('[name="videoDuration"]');
   if(target.name==="videoProvider"){
-   if(model)model.value=provider==="luma"?"ray-3.2":"model-router";
-   if(operationSelect)operationSelect.value=provider==="luma"?"generate":"text-to-video";
+   const options=getVideoWorkflowModelOptions(provider);
+   if(model){model.innerHTML=options.map(value=>'<option value="'+value.id+'" '+(value.disabled?"disabled":"")+'>'+value.label+'</option>').join("");
+    model.value=provider==="luma"?"ray-3.2":provider==="google-veo"?"veo-3.1-generate-001":provider==="heygen"?"avatar-iv":provider==="google"?"gemini-omni-1.1-flash":"model-router";}
+   if(operationSelect)operationSelect.value=provider==="runway"?"text-to-video":"generate";
   }
   const modelValue=model?.value||"model-router";
-  const luma=provider==="luma",routerRunway=provider==="runway"&&modelValue==="model-router",directRunway=provider==="runway"&&modelValue!=="model-router",modelBlocked=provider==="runway"&&isVideoWorkflowModelReleaseBlocked(modelValue);
+  const luma=provider==="luma",veo=provider==="google-veo",heygen=provider==="heygen",routerRunway=provider==="runway"&&modelValue==="model-router",directRunway=provider==="runway"&&modelValue!=="model-router",modelBlocked=provider==="runway"&&isVideoWorkflowModelReleaseBlocked(modelValue);
   const operation=luma||directRunway?(operationSelect?.value||"generate"):routerRunway?(operationSelect?.value||"text-to-video"):"generate";
   const supportsVideoMode=["seedance2_5","gemini_omni_flash_1.2"].includes(modelValue);
   if(videoMode)videoMode.disabled=!supportsVideoMode||(operationSelect?.value||"generate")!=="video-to-video";
@@ -564,7 +582,7 @@ document.addEventListener("change",event=>{
   for(const name of ["endFrameAssetId","keyframeAssetPicker","keyframeAssetIds","keyframeIndexes"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||activeOperation!=="generate";}
   const draft=form?.querySelector<HTMLInputElement>('[name="videoDraft"]');if(draft)draft.disabled=!(provider==="runway"&&modelValue==="seedance2_5");
   const values=luma?(activeOperation==="reframe"?["360p","540p","720p"]:["360p","540p","720p","1080p"]):
-   modelValue==="model-router"?["provider_default"]:modelValue==="seedance2_5"?["480p","720p","1080p","4k"]:modelValue==="kling_4"?["720p","1080p"]:
+   veo||heygen?["720p","1080p"]:modelValue==="model-router"?["provider_default"]:modelValue==="seedance2_5"?["480p","720p","1080p","4k"]:modelValue==="kling_4"?["720p","1080p"]:
    modelValue==="kling_4_flash"?["720p"]:modelValue==="gemini_omni_flash_1.2"?["360p","720p","1080p","4k"]:modelValue.startsWith("kling3.0_")?["provider_default"]:
    modelValue==="gen4.5"?["provider_default","720p","1080p","4k"]:["provider_default","480p","720p","1080p"];
   const activeMode=videoMode?.value||"reference";
@@ -572,9 +590,26 @@ document.addEventListener("change",event=>{
   if(resolution)resolution.disabled=false;
   if(aspectRatio)aspectRatio.disabled=geminiSourceMode&&activeMode!=="reference";
   if(duration)duration.disabled=geminiSourceMode&&activeMode==="edit";
+  if(duration){
+   const min=veo?4:heygen?1:luma&&activeOperation==="generate"?5:modelValue==="seedance2_5"?4:modelValue==="kling_4"||modelValue.startsWith("kling3.0_")?3:2;
+   const max=veo?8:heygen?300:luma?10:modelValue==="seedance2_5"||modelValue==="kling_4"?30:modelValue.startsWith("kling3.0_")?15:modelValue==="gen4.5"?10:30;
+   duration.min=String(min);duration.max=String(max);duration.step=veo?"2":"1";
+   const current=Number(duration.value);
+   if(!Number.isInteger(current)||current<min||current>max||(veo&&![4,6,8].includes(current)))duration.value=String(veo?8:heygen?12:5);
+  }
+  if(aspectRatio){
+   const previous=aspectRatio.value;
+   const ratios=[...(heygen?["auto"]:[]),"16:9","9:16","1:1","4:3","3:4","21:9"];
+   const selected=ratios.includes(previous)?previous:(heygen?"auto":"16:9");
+   aspectRatio.innerHTML=ratios.map(value=>'<option value="'+value+'" '+(value===selected?"selected":"")+'>'+value+'</option>').join("");
+  }
+  const heygenImage=form?.querySelector<HTMLSelectElement>('[name="heygenImageAssetId"]');if(heygenImage)heygenImage.disabled=!heygen;
+  const heygenVoice=form?.querySelector<HTMLInputElement>('[name="heygenVoiceId"]');if(heygenVoice)heygenVoice.disabled=!heygen;
+  const veoNegative=form?.querySelector<HTMLInputElement>('[name="videoNegativePrompt"]');if(veoNegative)veoNegative.disabled=!veo;
+  const veoAudio=form?.querySelector<HTMLInputElement>('[name="videoGenerateAudio"]');if(veoAudio)veoAudio.disabled=!veo;
   if(resolution){
    const previous=resolution.value;
-   const fallback=luma?"720p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
+   const fallback=luma?"720p":veo?"720p":heygen?"1080p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
    const selected=values.includes(previous)&&!(activeOperation==="reframe"&&previous==="1080p")?previous:fallback;
    resolution.innerHTML=values.map(value=>'<option value="'+value+'" '+(value===selected?"selected":"")+'>'+value+'</option>').join("");
   }

@@ -28,7 +28,10 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
-  createRuntime = createNeonStagingRuntime
+  createRuntime = createNeonStagingRuntime,
+  authorizeAvatar = null,
+  getGoogleAccessToken = null,
+  resolveGcsOutputUrl = null
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
     throw new Error("Neon staging background worker is disabled; set NEON_STAGING_WORKER_PROCESS_ENABLED=true only on the isolated staging worker service.");
@@ -51,7 +54,7 @@ export async function startNeonStagingWorkerProcess({
   const projectAccess=workflowWorkerRequested?createSupabaseProjectAccessRepository({
     url:env.SUPABASE_URL,serviceRoleKey:supabaseServerKey,fetchImpl
   }):null;
-  const provider=videoWorkerRequested?createProviderAdapters({env,fetchImpl}):null;
+  const provider=videoWorkerRequested?createProviderAdapters({env,fetchImpl,authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl}):null;
   if(videoWorkerRequested&&(!provider||!Array.isArray(provider.adapters)||provider.adapters.length<1||
     !provider.storage||typeof provider.authorizeJob!=="function")){
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");

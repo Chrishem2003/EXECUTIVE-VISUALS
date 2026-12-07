@@ -580,3 +580,43 @@ test("Aleph 2.0 editing requires source rights and rejects unsupported clip leng
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,operation:"generate",rightsConfirmed:true}},requestId:"aleph2-no-generate",values:{prompt:"A cinematic product reveal"}}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,durationSeconds:31,rightsConfirmed:true}},requestId:"aleph2-too-long"}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
 });
+
+
+test("builds a deterministic Google Veo 3.1 workflow request with a bounded private-output provider input",()=>{
+ const request={node:{id:"veo-1",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001",durationSeconds:8,resolution:"1080p",aspectRatio:"16:9",generateAudio:true,negativePrompt:"No text"}},
+  projectId:"project-1",requestId:"workflow-run-1:veo-1",values:{prompt:"A cinematic sunrise"}};
+ const first=createVideoWorkflowCloudRequest(request),second=createVideoWorkflowCloudRequest(request);
+ assert.equal(first.provider,"google-veo");assert.equal(first.model,"veo-3.1-generate-001");
+ assert.equal(first.operation,"video.generate");assert.equal(first.input.providerInput.durationSeconds,8);
+ assert.equal(first.input.providerInput.negativePrompt,"No text");
+ assert.equal(first.requestHash,second.requestHash);assert.equal(first.input.requestHash,first.requestHash);
+ assert.equal(Object.isFrozen(first.input.providerInput),true);
+});
+
+test("Google Veo workflow contract rejects unsupported duration, resolution and aspect ratio",()=>{
+ const base={node:{id:"veo-1",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001"}},
+  projectId:"project-1",requestId:"veo-invalid",values:{prompt:"A scene"}};
+ for(const config of [{durationSeconds:5},{durationSeconds:8,resolution:"4k"},{durationSeconds:8,aspectRatio:"1:1"}]){
+  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,...config}}}),
+   error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ }
+});
+
+test("builds a HeyGen Avatar IV workflow request from an owned image asset, voice ID and explicit duration",()=>{
+ const request={node:{id:"heygen-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-iv",imageAssetId:"123e4567-e89b-42d3-a456-426614174000",voiceId:"voice_123",durationSeconds:12,resolution:"1080p",aspectRatio:"auto"}},
+  projectId:"project-1",requestId:"workflow-run-1:heygen-1",values:{script:"Welcome to Executive Visuals"}};
+ const first=createVideoWorkflowCloudRequest(request),second=createVideoWorkflowCloudRequest(request);
+ assert.equal(first.provider,"heygen");assert.equal(first.model,"avatar-iv");
+ assert.equal(first.input.providerInput.image_asset_id,"123e4567-e89b-42d3-a456-426614174000");
+ assert.equal(first.input.providerInput.voice_id,"voice_123");
+ assert.equal(first.input.providerInput.durationSeconds,12);
+ assert.equal(first.requestHash,second.requestHash);
+});
+
+test("HeyGen workflow contract rejects arbitrary image URLs and missing voice/duration inputs",()=>{
+ const base={node:{id:"heygen-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-iv",imageAssetId:"https://attacker.invalid/image.png",voiceId:"voice_123",durationSeconds:12}},
+  projectId:"project-1",requestId:"heygen-invalid",values:{script:"Hello"}};
+ assert.throws(()=>createVideoWorkflowCloudRequest(base),error=>error.code==="VIDEO_WORKFLOW_CLOUD_ASSET_REQUIRED");
+ const noVoice={...base,node:{...base.node,config:{...base.node.config,imageAssetId:"123e4567-e89b-42d3-a456-426614174000",voiceId:""}}};
+ assert.throws(()=>createVideoWorkflowCloudRequest(noVoice),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+});
