@@ -4,13 +4,13 @@ import {createGoogleVeoCloudVideoAdapter} from "../google-veo-cloud-video-adapte
 
 const quote={available:true,estimatedUsd:0.4,currency:"USD",pricingVersion:"veo-card-v1"};
 function adapter(overrides={}){
- const calls=[];
+ const calls=[],costCalls=[];
  const instance=createGoogleVeoCloudVideoAdapter({
   projectId:"ev-staging-project",location:"us-central1",model:"veo-3.1-generate-001",
   outputStorageUri:"gs://ev-private-bucket/veo/staging/",enabled:true,allowRemote:true,
   getAccessToken:async()=>"short-lived-access-token",
   resolveGcsOutputUrl:async({uri})=>"https://storage.googleapis.com/"+uri.slice(5)+"?signed=1",
-  resolveActualCost:async args=>args.mode==="estimate"?quote:{amount:0.31,currency:"USD",evidenceReference:"veo:task-1:card-v1",pricingVersion:"veo-card-v1"},
+  resolveActualCost:async args=>{costCalls.push(args);return args.mode==="estimate"?quote:{amount:0.31,currency:"USD",evidenceReference:"veo:task-1:card-v1",pricingVersion:"veo-card-v1"};},
   ingestOutputs:async args=>({assets:[{assetId:"private-video-1"}],usage:args.task?.usage||null}),
   fetchImpl:async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify(
    calls.length===1?{name:"projects/ev-staging-project/locations/us-central1/operations/op-123"}:
@@ -19,7 +19,7 @@ function adapter(overrides={}){
   outputHosts:["storage.googleapis.com"],
   ...overrides
  });
- return {instance,calls};
+ return {instance,calls,costCalls};
 }
 
 test("Veo validates exact model input and computes quote from approved duration",async()=>{
@@ -66,8 +66,9 @@ test("Veo submits a long-running Vertex operation and privately ingests signed G
  assert.match(task.outputUrls[0],/^https:\/\/storage\.googleapis\.com\//);
  const ingested=await instance.ingestOutputs({task,providerTaskId:submitted.taskId});
  assert.equal(ingested.assets[0].assetId,"private-video-1");
- const cost=await instance.resolveActualCost({task,providerTaskId:submitted.taskId});
+ const cost=await instance.resolveActualCost({task,providerTaskId:submitted.taskId,job:{estimated_cost:{amount:2}},preflightQuote:{maximumProviderCostUsd:1.5,rateCardSnapshot:{version:"veo-card-v1"}}});
  assert.equal(cost.amount,0.31);
+ assert.equal(costCalls.at(-1).maxProviderCostUsd,1.5);
 });
 
 test("Veo refuses non-allowlisted signed output URLs",async()=>{
