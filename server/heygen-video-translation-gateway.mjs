@@ -96,9 +96,13 @@ export function createHeyGenVideoTranslationGateway({env=process.env,fetchImpl=g
   async listLanguages(){
    const payload=await request("/v3/video-translations/languages");
    const data=Array.isArray(payload?.data)?payload.data:responseData(payload,"language catalogue");
-   const list=Array.isArray(data.languages)?data.languages:Array.isArray(data)?data:[];
-   if(!list.length||list.length>1000)throw fail("HeyGen language catalogue is empty or malformed.","HEYGEN_TRANSLATION_LANGUAGE_CATALOGUE_INVALID");
-   return Object.freeze(list.map(item=>typeof item==="string"?item:item?.name??item?.language??item?.code).filter(x=>typeof x==="string"&&x.length<=100));
+   const list=Array.isArray(data)?data:Array.isArray(data.languages)?data.languages:null;
+   if(!object(data)&&!Array.isArray(data)||Array.isArray(data)&&(!data.length||data.length>1000)||
+      object(data)&&Buffer.byteLength(JSON.stringify(data),"utf8")>MAX_JSON_BYTES)
+    throw fail("HeyGen language catalogue is empty or malformed.","HEYGEN_TRANSLATION_LANGUAGE_CATALOGUE_INVALID");
+   // Preserve plan-availability metadata from HeyGen so the UI can distinguish
+   // supported languages from those enabled on the connected workspace plan.
+   return Object.freeze(Array.isArray(data)?list.slice():{...data});
   },
   async createTranslation({videoUrl,targetLanguages,inputLanguage,mode="speed",translateAudioOnly=false,speakerCount,title,brandGlossaryId,enableDynamicDuration=true,removeBackgroundMusic=false,enhanceSpeech=false,keepSameFormat=false,startTime,endTime,idempotencyKey}={}){
    const cfg=config(),video=sourceUrl(videoUrl,cfg.allowedHosts),languages=validateLanguages(targetLanguages);
