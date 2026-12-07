@@ -204,6 +204,8 @@ test("enables video.generate capability only when the complete governed adapter 
  const unavailable=getNeonWorkflowNodeCapabilities();
  assert.equal(unavailable.nodes["video.generate"].ready,false);
  assert.equal(unavailable.nodes["video.generate"].reasonCode,"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
+ const blocked=getNeonWorkflowNodeCapabilities({videoExecutionReady:false,videoExecutionBlocker:"WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED"});
+ assert.equal(blocked.nodes["video.generate"].reasonCode,"WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED");
  const ready=getNeonWorkflowNodeCapabilities({videoExecutionReady:true});
  assert.equal(ready.nodes["video.generate"].ready,true);
  assert.ok(ready.supportedKinds.includes("video.generate"));
