@@ -150,13 +150,13 @@ export function parseVectorSvg(source){
  let width=number(rootAttrs.width,null,"width"),height=number(rootAttrs.height,null,"height");
  if((width==null||height==null)&&rootAttrs.viewBox){const v=rootAttrs.viewBox.trim().split(/[ ,]+/).map(Number);if(v.length===4&&v.every(Number.isFinite)){width=width??v[2];height=height??v[3];}}
  const view=rootAttrs.viewBox?.trim().split(/[ ,]+/).map(Number);
- if(view&&view.length===4&&(view[0]!==0||view[1]!==0))throw fail("SVG viewBox must begin at the origin.","VECTOR_SVG_IMPORT");
+ if(view&&view.length===4&&(view[0]!==0||view[1]!==0||view[2]!==width||view[3]!==height))throw fail("SVG viewBox must match the artboard dimensions and begin at the origin.","VECTOR_SVG_IMPORT");
  const title=rootAttrs["aria-label"]||"Imported SVG",shapes=[];let background="none",body=root[2],index=0,open=null,lastIndex=0,plain="";
  const tagRe=/<(\/?)([A-Za-z][A-Za-z0-9]*)\b([^>]*)>/g;let tag;
  while((tag=tagRe.exec(body))){
   plain+=body.slice(lastIndex,tag.index);lastIndex=tagRe.lastIndex;
   const closing=!!tag[1],name=tag[2].toLowerCase(),raw=tag[3];
-  if(!["rect","ellipse","line","text"].includes(name))throw fail("SVG element "+name+" is not supported.","VECTOR_SVG_IMPORT");
+  if(!["rect","ellipse","circle","line","text"].includes(name))throw fail("SVG element "+name+" is not supported.","VECTOR_SVG_IMPORT");
   if(closing){
    if(!open||open.name!==name)throw fail("SVG element nesting is invalid.","VECTOR_SVG_IMPORT");
    if(name==="text"){const textValue=plain.replace(/^\s+|\s+$/g,"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");if(/&(?!(?:lt|gt|quot|apos|amp);)/.test(plain))throw fail("SVG text contains unsupported entities.","VECTOR_SVG_IMPORT");const a=open.attrs,fontSize=number(a["font-size"],48,"font size");shapes.push(createVectorShape("text",a.id||"layer-"+(++index),{x:number(a.x,0,"text x"),y:number(a.y,fontSize,"text y")-fontSize,width:number(a["data-vector-width"],Math.max(1,textValue.length*fontSize*.6),"text width"),height:number(a["data-vector-height"],fontSize*1.3,"text height"),text:textValue,fontSize,fontFamily:a["font-family"]||"Inter",fontWeight:a["font-weight"]||"600",fill:a.fill||"#20242d",stroke:a.stroke||"none",strokeWidth:number(a["stroke-width"],2,"stroke width"),opacity:number(a.opacity,1,"opacity")}));}
@@ -164,13 +164,14 @@ export function parseVectorSvg(source){
   }
   if(open)throw fail("Nested SVG shapes are not supported.","VECTOR_SVG_IMPORT");
   const a=attrs(raw);
-  assertAttrs(a,name==="text"?new Set(["id","x","y","font-size","font-family","font-weight","fill","stroke","stroke-width","opacity","data-vector-width","data-vector-height"]):name==="rect"?new Set(["id","x","y","width","height","fill","stroke","stroke-width","opacity"]):name==="ellipse"?new Set(["id","cx","cy","rx","ry","fill","stroke","stroke-width","opacity"]):new Set(["id","x1","y1","x2","y2","stroke","stroke-width","opacity"]));
+  assertAttrs(a,name==="text"?new Set(["id","x","y","font-size","font-family","font-weight","fill","stroke","stroke-width","opacity","data-vector-width","data-vector-height"]):name==="rect"?new Set(["id","x","y","width","height","fill","stroke","stroke-width","opacity"]):name==="ellipse"?new Set(["id","cx","cy","rx","ry","fill","stroke","stroke-width","opacity"]):name==="circle"?new Set(["id","cx","cy","r","fill","stroke","stroke-width","opacity"]):new Set(["id","x1","y1","x2","y2","stroke","stroke-width","opacity"]));
   if(name==="text"){open={name,attrs:a};plain="";continue;}
   if(!raw.trim().endsWith("/"))throw fail("SVG shapes must be self-closing except text.","VECTOR_SVG_IMPORT");
   if(name==="rect"&&(a.width==="100%"||a.width===String(width))&&(a.height==="100%"||a.height===String(height))&&number(a.x,0,"background x")===0&&number(a.y,0,"background y")){if(a.fill&&a.fill!=="none"){if(!/^#[0-9a-f]{6}$/i.test(a.fill))throw fail("SVG background color is unsupported.","VECTOR_SVG_IMPORT");background=a.fill;}continue;}
   const id=a.id||"layer-"+(++index),fill=a.fill||"none",stroke=a.stroke||"none",strokeWidth=number(a["stroke-width"],2,"stroke width"),opacity=number(a.opacity,1,"opacity");
   if(name==="rect")shapes.push(createVectorShape("rect",id,{x:number(a.x,0,"x"),y:number(a.y,0,"y"),width:number(a.width,0,"width"),height:number(a.height,0,"height"),fill,stroke,strokeWidth,opacity}));
   else if(name==="ellipse")shapes.push(createVectorShape("ellipse",id,{x:number(a.cx,0,"center x")-number(a.rx,0,"radius x"),y:number(a.cy,0,"center y")-number(a.ry,0,"radius y"),width:number(a.rx,0,"radius x")*2,height:number(a.ry,0,"radius y")*2,fill,stroke,strokeWidth,opacity}));
+  else if(name==="circle"){const radius=number(a.r,0,"radius");shapes.push(createVectorShape("ellipse",id,{x:number(a.cx,0,"center x")-radius,y:number(a.cy,0,"center y")-radius,width:radius*2,height:radius*2,fill,stroke,strokeWidth,opacity}));}
   else shapes.push(createVectorShape("line",id,{x:number(a.x1,0,"x1"),y:number(a.y1,0,"y1"),width:number(a.x2,0,"x2")-number(a.x1,0,"x1"),height:number(a.y2,0,"y2")-number(a.y1,0,"y1"),fill:"none",stroke:a.stroke||"#20242d",strokeWidth,opacity}));
   if(shapes.length>100)throw fail("SVG import is limited to 100 editable layers.","VECTOR_SVG_IMPORT");
  }
