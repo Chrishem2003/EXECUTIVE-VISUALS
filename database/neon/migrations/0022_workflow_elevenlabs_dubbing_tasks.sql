@@ -186,7 +186,7 @@ BEGIN
  END IF;
  UPDATE executive_visuals.workflow_dubbing_tasks SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
  WHERE provider_project_id=p_provider_project_id AND provider_language_id=p_provider_language_id
-  AND owner_id=p_owner_id AND project_id=p_project_id AND state='processing'
+  AND owner_id=p_owner_id AND project_id=p_project_id AND state IN ('processing','output_ingested')
   AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token
   AND completion_lease_expires_at>clock_timestamp();
  GET DIAGNOSTICS v_count=ROW_COUNT;
@@ -248,7 +248,7 @@ BEGIN
   completion_lease_expires_at=CASE WHEN p_state='processing' THEN completion_lease_expires_at ELSE NULL END,
   updated_at=clock_timestamp()
  WHERE provider_project_id=p_provider_project_id AND provider_language_id=p_provider_language_id
-  AND owner_id=p_owner_id AND project_id=p_project_id AND state='processing'
+  AND owner_id=p_owner_id AND project_id=p_project_id AND state IN ('processing','output_ingested')
   AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token
   AND completion_lease_expires_at>clock_timestamp()
   AND (p_state<>'completed' OR output_asset_id IS NOT NULL);
