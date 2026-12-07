@@ -22,7 +22,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
      const rows=await Promise.all(input.translationIds.map((providerTranslationId,index)=>repository.registerTask({
       runId:input.run.id,jobId:input.job.id,nodeId:input.node.id,ownerId:input.ownerId,projectId:input.projectId,
       sourceAssetId:input.sourceAssetId,providerTranslationId,targetLanguage:input.targetLanguages[index],
-      sourceVideoSeconds:input.sourceDurationSeconds,requestHash:input.requestHash,maximumUsd:input.maximumUsd
+      sourceVideoSeconds:input.sourceDurationSeconds,targetLanguageCount:input.targetLanguages.length,requestHash:input.requestHash,maximumUsd:input.maximumUsd
      })));
      return{recorded:rows.length===input.translationIds.length&&rows.every(row=>row?.recorded===true),
       translationIds:input.translationIds,reservationId:input.reservationId||null};
@@ -93,6 +93,8 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
      assetIds:Object.freeze(existing.rows.map(row=>row.outputAssetId)),subtitleAssetIds:Object.freeze(existing.rows.map(row=>row.subtitleAssetId||null)),
      actualAmounts:Object.freeze(existing.rows.map(row=>Number(row.actualAmount))),evidenceIds:Object.freeze(existing.rows.map(row=>row.evidenceId)),
      evidenceReferences:Object.freeze(existing.rows.map(row=>row.evidenceReference)),
+     settlementId:existing.rows[0].nodeSettlementId,settlementReference:existing.rows[0].nodeSettlementReference,
+     actualAmount:Number(existing.rows[0].nodeActualAmount),
      settled:true,submissionState:"completed",financialState:"settled",replayed:true});
    }
    return Object.freeze({provider:"heygen",status:"queued",model:"video-translation",operation:"video.translate",
