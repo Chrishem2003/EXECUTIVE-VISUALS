@@ -30,3 +30,11 @@ Adds tests for:
 - Existing video duration-based actual-cost compatibility.
 
 No live provider requests, customer charges, migrations, hosted storage changes, staging deployment or production changes are included.
+
+## Audio adapter evidence shape
+
+The synchronous ElevenLabs speech and sound-effect adapter now passes structured billable usage to both its durable submission-receipt callback and actual-cost resolver:
+
+- Speech records `characterCount`, preferring the provider's positive integer `character-cost` receipt and falling back to the exact submitted text length when the response omits that header.
+- Sound effects record the approved requested duration as `audioMinutes`, normalized to six decimal places.
+- The workflow node output preserves the same structured usage beside the actual-cost evidence so terminal financial settlement can reconcile it against the original reservation.
