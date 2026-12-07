@@ -154,7 +154,10 @@ export async function createNeonStagingRuntime({
     const workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
       : null;
-    const workflowAudioAdapterReady = Boolean(resolvedWorkflowAudioAdapter &&
+    if (workflowAudioAdapter !== null && !audioRemoteEnabled) {
+      throw new Error("Direct ElevenLabs adapter injection is blocked unless ELEVENLABS_ENABLED and ELEVENLABS_ALLOW_REMOTE are both explicitly true.");
+    }
+    const workflowAudioAdapterReady = Boolean(audioRemoteEnabled && resolvedWorkflowAudioAdapter &&
       resolvedWorkflowAudioAdapter.provider === "elevenlabs" &&
       typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
       typeof resolvedWorkflowAudioAdapter.generateSoundEffect === "function" &&
