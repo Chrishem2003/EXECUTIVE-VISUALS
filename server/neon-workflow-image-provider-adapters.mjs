@@ -112,12 +112,22 @@ export function createNeonWorkflowImageProviderAdapters({
   adapters.push(Object.freeze({
    provider:"fal",model:falModel,
    async preflight(context){return verifiedPreflight({provider:"fal",model:falModel,reservation:context.reservation,quote:context.quote});},
-   async generate({node,values,job}){
+   async generate({node,values,job,onProviderSubmitted}){
     const prompt=promptFrom(node,values);
     const referenceImageDataUrl=await resolveReference({values,job,resolveReferenceImageDataUrl});
-    const result=await generateFal({prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",referenceImageDataUrl});
+    const result=await generateFal({prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",referenceImageDataUrl,
+     onSubmitted:onProviderSubmitted});
     const output=assertOutput(result,"fal",falModel);
     if(!output.providerTaskId)throw fail("fal image generation did not return a durable provider request ID.","WORKFLOW_IMAGE_PROVIDER_RECEIPT_MISSING");
+    return output;
+   },
+   async recover({node,values,job,checkpointOutput}){
+    const prompt=promptFrom(node,values);
+    const referenceImageDataUrl=await resolveReference({values,job,resolveReferenceImageDataUrl});
+    const result=await generateFal({prompt,size:node.config?.size||"1024x1024",quality:node.config?.quality||"medium",referenceImageDataUrl,
+     resumeRequestId:checkpointOutput.providerTaskId});
+    const output=assertOutput(result,"fal",falModel);
+    if(output.providerTaskId!==checkpointOutput.providerTaskId)throw fail("fal recovery returned a different provider request identity.","WORKFLOW_IMAGE_PROVIDER_RECEIPT_MISMATCH");
     return output;
    },
    async resolveActualCost({job,generated}){
