@@ -38,6 +38,10 @@ Before a run is enqueued, the Supabase/Neon API now compares every planned node 
 
 The authenticated `GET /api/workflows/capabilities` endpoint publishes the same live manifest to the workflow canvas. In canonical Supabase/Neon mode, the canvas disables node types whose required runtime adapters are not ready and displays the blocker code as a tooltip. If capability discovery is unavailable, the canvas reports that condition and the server-side run preflight remains authoritative. Local/non-Neon mode is not forced to use the Neon capability list.
 
+### Durable Runway video nodes
+
+The workflow worker can execute the explicitly registered `runway/model-router` adapter only when the immutable workflow financial context contains a matching USD provider reservation and the provider's non-billable preflight estimate is within that reservation. The worker persists a lease-fenced node checkpoint with `submissionState=submitting` before the provider task-creation POST, then persists the provider task ID and bounded submission metadata before polling. Runway task creation does not accept a provider idempotency key, so a reclaimed node with a persisted task ID resumes polling; a node left in `submitting` without a task ID is held for reconciliation and is never automatically resubmitted. Pending tasks defer the parent workflow job and return the run to `queued` while preserving the checkpoint. Successful completion requires authoritative actual-cost evidence and private ingestion of every output before the node is marked complete. Provider failures or ambiguous submissions do not release the reservation without explicit evidence.
+
 ## Release gates
 
 Keep these flags false until staging acceptance is complete:
