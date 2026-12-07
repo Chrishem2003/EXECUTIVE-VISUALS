@@ -65,7 +65,7 @@ function makeAdapter(events=[]){
   publishAudioAsset:async()=>{events.push("publish");return {assetId:"55555555-5555-4555-8555-555555555555"};},
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
-  resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg"}),
+  resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
   recordDubbingTask:async()=>({recorded:true})});
 }
 
