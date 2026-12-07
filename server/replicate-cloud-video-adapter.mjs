@@ -5,6 +5,23 @@ const ID=/^[a-zA-Z0-9_-]{1,80}$/;
 const HASH=/^[a-f0-9]{64}$/i;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+function assertTextOnlyProviderInput(value,depth=0,budget={count:0}){
+ if(depth>12||++budget.count>1000)throw fail("Replicate provider input exceeds the supported structural limits.","VIDEO_JOB_INPUT_INVALID");
+ if(typeof value==="string"){
+  if(/(?:https?:\\/\\/|data:[a-z0-9.+-]+\\/|(?:gs|s3|file):\\/\\/)/i.test(value))
+   throw fail("Replicate text-to-video input cannot contain raw URLs, data URLs or storage URIs.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+  return;
+ }
+ if(Array.isArray(value)){for(const item of value)assertTextOnlyProviderInput(item,depth+1,budget);return;}
+ if(object(value)){
+  for(const [key,item] of Object.entries(value)){
+   const compact=key.toLowerCase().replace(/[^a-z0-9]/g,"");
+   if(/^(?:image|images|video|videos|references?|reference.*|.*assetid|sourceasset|sourcevideo|startframe|endframe|file|files|url|uri|inputimage|inputvideo)$/.test(compact))
+    throw fail("Replicate reference media is disabled until an owner-scoped resolver is integrated.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+   assertTextOnlyProviderInput(item,depth+1,budget);
+  }
+ }
+}
 function safeUrl(raw,hosts){
  let u;try{u=new URL(raw);}catch{throw fail("Replicate returned an invalid output URL.","VIDEO_OUTPUT_URL_REJECTED");}
  if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!hosts.some(h=>u.hostname===h||u.hostname.endsWith("."+h)))
@@ -50,10 +67,15 @@ export function createReplicateCloudVideoAdapter({
   provider:"replicate",model:selectedModel,minimumPollIntervalMs:5000,
   async prepareInput(input,context){
    if(input?.provider!=="replicate"||input?.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
-   const references=input?.referenceAssetIds||input?.providerInput?.referenceAssetIds;
-   if((Array.isArray(references)&&references.length||input?.referenceImageDataUrl)&&typeof prepareInput!=="function")
+   const referenceFields=["referenceAssetIds","referenceImageAssetIds","referenceVideoAssetIds","referenceImages","referenceVideos",
+    "referenceImageDataUrl","imageDataUrl","startFrameAssetId","endFrameAssetId","sourceVideoAssetId","sourceAssetId"];
+   const hasReferences=referenceFields.some(key=>Array.isArray(input?.[key])?input[key].length>0:input?.[key]!==undefined&&input[key]!==null&&input[key]!=="");
+   if(hasReferences&&typeof prepareInput!=="function")
     throw fail("Replicate reference media requires an owner-scoped asset resolver.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
-   return typeof prepareInput==="function"?await prepareInput(input,context):input;
+   const prepared=typeof prepareInput==="function"?await prepareInput(input,context):input;
+   if(!prepared||!object(prepared.providerInput))throw fail("Replicate requires a normalized text-only providerInput object.","VIDEO_JOB_INPUT_INVALID");
+   assertTextOnlyProviderInput(prepared.providerInput);
+   return prepared;
   },
   async preflight(input,{job,quoteLine}={}){
    if(!object(input)||input.provider!=="replicate"||input.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
@@ -75,6 +97,7 @@ export function createReplicateCloudVideoAdapter({
    if(input?.provider!=="replicate"||input?.model!==selectedModel)throw fail("Replicate job identity mismatch.","VIDEO_JOB_INPUT_MISMATCH");
    if(!object(input.providerInput)||Buffer.byteLength(JSON.stringify(input.providerInput),"utf8")>24000)
     throw fail("Replicate requires a bounded, server-validated providerInput object.","VIDEO_JOB_INPUT_INVALID");
+   assertTextOnlyProviderInput(input.providerInput);
    const payload={version,input:input.providerInput};
    if(webhookUrl){
     const u=new URL(webhookUrl);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw fail("Replicate webhook URL must be a clean HTTPS URL.","VIDEO_ADAPTER_CONFIGURATION_INVALID");
