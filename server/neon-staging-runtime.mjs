@@ -123,6 +123,79 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = { ...workflowAudioAdapterOptions };
+      // Compose the existing quote/credit/provider-budget callbacks with the
+      // durable provider-operation journal. Speech and sound effects use this
+      // synchronous journal; dubbing retains its dedicated webhook/task ledger.
+      const suppliedBeginOperation = audioOptions.beginOperation;
+      const suppliedMarkSubmitting = audioOptions.markSubmitting;
+      const suppliedRecordSubmission = audioOptions.recordSubmission;
+      const suppliedSettleOperation = audioOptions.settleOperation;
+      if (typeof suppliedBeginOperation === "function" &&
+          typeof suppliedMarkSubmitting === "function" &&
+          typeof suppliedRecordSubmission === "function" &&
+          typeof suppliedSettleOperation === "function") {
+        audioOptions.beginOperation = async input => {
+          const governed = await suppliedBeginOperation(input);
+          if (input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.beginOperation({
+            runId: input.runId, jobId: input.jobId, ownerId: input.ownerId, projectId: input.projectId,
+            nodeId: input.nodeId, provider: input.provider, model: input.model, operation: input.operation,
+            idempotencyKey: input.idempotencyKey, requestHash: input.requestHash, maximumUsd: input.maximumUsd
+          });
+          if (journal.state === "completed") return journal;
+          if (!governed || !["new", "completed"].includes(governed.state)) return governed;
+          if (governed.state === "completed") {
+            throw new Error("ELEVENLABS_PROVIDER_OPERATION_JOURNAL_NOT_COMPLETED");
+          }
+          return journal;
+        };
+        audioOptions.markSubmitting = async input => {
+          const governed = await suppliedMarkSubmitting(input);
+          if (governed?.recorded !== true || input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.getOperation({
+            runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
+            provider: input.provider, operation: input.operation
+          });
+          if (!journal) return { recorded: false };
+          return workflowProviderOperations.markSubmitting({
+            operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId, requestHash: input.requestHash
+          });
+        };
+        audioOptions.recordSubmission = async input => {
+          const governed = await suppliedRecordSubmission(input);
+          if (governed?.recorded !== true || input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.getOperation({
+            runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
+            provider: input.provider, operation: input.operation
+          });
+          if (!journal) return { recorded: false };
+          const recorded = await workflowProviderOperations.recordSubmission({
+            operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
+            providerRequestId: input.providerRequestId || null, usage: input.usage
+          });
+          return recorded.recorded ? governed : recorded;
+        };
+        audioOptions.settleOperation = async input => {
+          const governed = await suppliedSettleOperation(input);
+          if (governed?.settled !== true || input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.getOperation({
+            runId: input.run?.id, nodeId: input.node?.id, ownerId: input.ownerId, projectId: input.projectId,
+            provider: input.provider, operation: input.operation
+          });
+          if (!journal) return { settled: false };
+          const completed = await workflowProviderOperations.completeOperation({
+            operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
+            result: {
+              provider: input.provider, model: input.model, operation: input.operation,
+              assetId: input.assetId, actualAmount: input.actualAmount, currency: input.currency,
+              providerTaskId: journal.providerRequestId || input.evidenceId,
+              evidenceId: input.evidenceId, evidenceReference: input.evidenceReference,
+              evidenceType: "provider_task_receipt", submissionState: "completed"
+            }
+          });
+          return completed.settled ? governed : { settled: false };
+        };
+      }
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
       if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
