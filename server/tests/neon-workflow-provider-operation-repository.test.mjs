@@ -85,6 +85,16 @@ test("rejects unapproved usage dimensions and incomplete provider settlement evi
   e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
 });
 
+test("marks only an owner/project-scoped in-flight operation for reconciliation",async()=>{
+ const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const marked=await repository.markReconciliationRequired({operationId,ownerId,projectId,errorCode:"ELEVENLABS_TIMEOUT"});
+ assert.deepEqual(marked,{recorded:true});
+ assert.match(calls[0].sql,/mark_workflow_provider_operation_reconciliation_required_v1/);
+ assert.deepEqual(calls[0].values,[operationId,ownerId,projectId,"ELEVENLABS_TIMEOUT"]);
+ await assert.rejects(()=>repository.markReconciliationRequired({operationId,ownerId,projectId,errorCode:"bad code"}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RECONCILIATION_INPUT_INVALID");
+});
+
 test("loads only an owner/project-scoped operation record",async()=>{
  const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
  const found=await repository.getOperation({runId,nodeId,ownerId,projectId,provider,operation});
