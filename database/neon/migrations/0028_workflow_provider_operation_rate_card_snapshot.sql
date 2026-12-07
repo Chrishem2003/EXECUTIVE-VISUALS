@@ -73,7 +73,26 @@ BEGIN
 
   IF NULLIF(btrim(p_rate_card_snapshot->>'sourceFreshnessMaxDays'),'') IS NULL
     OR length(p_rate_card_snapshot->>'sourceFreshnessMaxDays')>3
-    OR p_rate_card_snapshot->>'sourceFreshnessMaxDays' !~ '^[0-9]{1,3}
+    OR p_rate_card_snapshot->>'sourceFreshnessMaxDays' !~ '^[0-9]{1,3}$' THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+  IF (p_rate_card_snapshot->>'sourceFreshnessMaxDays')::integer NOT BETWEEN 1 AND 365
+    OR jsonb_object_length(p_rate_card_snapshot->'rates') NOT BETWEEN 1 AND 80 THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM jsonb_each_text(p_rate_card_snapshot->'rates') AS item(key,value)
+    WHERE item.key !~ '^[A-Za-z]' OR item.key ~ '[^A-Za-z0-9_]' OR length(item.key)>80
+      OR item.value='' OR item.value !~ '^[0-9]{1,10}$'
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM jsonb_each_text(p_rate_card_snapshot->'rates') AS item(key,value)
+    WHERE item.value ~ '^[0-9]{1,10}$' AND item.value::numeric>1000000000
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID' USING ERRCODE='22023';
+  END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM executive_visuals.workflow_runs r
