@@ -18,11 +18,12 @@ function makePool(responses={}){
  const calls=[];
  return{calls,pool:{async query(sql,values=[]){
   calls.push({sql,values});
-  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true,reconciliation_ready:true}]};
   if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
   if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("complete_workflow_provider_operation_v1"))return{rows:[{completed:true}]};
+  if(sql.includes("mark_workflow_provider_operation_reconciliation_required_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("get_workflow_provider_operation_v1"))return{rows:[{operation:{id:operationId,runId,nodeId,ownerId,projectId,provider,operation,state:"submitted"}}]};
   return{rows:[]};
  }}};
