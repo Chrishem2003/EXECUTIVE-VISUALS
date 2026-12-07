@@ -204,8 +204,8 @@ export function createNeonStagingProviderAdapters({
   if (heygenRequested) {
     const models = [...new Set(String(env.HEYGEN_VIDEO_MODELS || env.HEYGEN_VIDEO_MODEL || "avatar-iv")
       .split(",").map(value => value.trim()).filter(Boolean))];
-    if (models.length < 1 || models.length > 2 || models.some(model => !["avatar-iv","avatar-v"].includes(model))) {
-      throw new Error("HeyGen model configuration must explicitly select avatar-iv, avatar-v or both.");
+    if (models.length < 1 || models.length > 3 || models.some(model => !["avatar-v3","avatar-iv","avatar-v"].includes(model))) {
+      throw new Error("HeyGen model configuration must select supported avatar-v3, avatar-iv and/or avatar-v models.");
     }
     const cost = resolveProviderActualCost;
     for (const model of models) {
