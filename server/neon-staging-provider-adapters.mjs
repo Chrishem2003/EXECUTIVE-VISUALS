@@ -116,6 +116,48 @@ export function createNeonStagingProviderAdapters({
       throw new Error("Runway output ingestion requires an explicit bounded RUNWAY_OUTPUT_HOSTS allowlist.");
     }
   }
+  let googleAccessTokenResolver = getGoogleAccessToken;
+  let gcsOutputUrlResolver = resolveGcsOutputUrl;
+  if (veoRequested) {
+    if (env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true") {
+      throw new Error("Google Veo requires its explicit remote-execution gate.");
+    }
+    if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
+      if (env.GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED !== "true") {
+        throw new Error("Google Veo requires injected workload identity and private GCS signed-output resolvers, or the explicit metadata-server workload identity gate.");
+      }
+      const identity = createGoogleCloudWorkloadIdentity({
+        outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI,
+        serviceAccountEmail: env.GOOGLE_CLOUD_SERVICE_ACCOUNT_EMAIL || "",
+        expectedProjectId: env.GOOGLE_CLOUD_PROJECT_ID || "",
+        expectedLocation: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+        expectedModel: env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+        fetchImpl, timeoutMs: Math.min(timeoutMs, 15000)
+      });
+      googleAccessTokenResolver = identity.getAccessToken;
+      gcsOutputUrlResolver = identity.resolveGcsOutputUrl;
+    }
+    if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
+      throw new Error("Google Veo workload identity and private GCS signed-output resolvers are required.");
+    }
+  }
+  if (heygenRequested && (env.HEYGEN_VIDEO_ALLOW_REMOTE !== "true" || typeof authorizeAvatar !== "function")) {
+    throw new Error("HeyGen requires its explicit remote gate and a project-scoped likeness/voice-consent authorizer.");
+  }
+  let veoOutputHosts = [];
+  if (veoRequested) {
+    veoOutputHosts = String(env.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(value => value.trim()).filter(Boolean);
+    if (!veoOutputHosts.length || veoOutputHosts.length > 100 || veoOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("Google Veo private output ingestion requires a bounded HTTPS host allowlist.");
+    }
+  }
+  let heygenOutputHosts = [];
+  if (heygenRequested) {
+    heygenOutputHosts = String(env.HEYGEN_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+    if (!heygenOutputHosts.length || heygenOutputHosts.length > 100 || heygenOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("HeyGen private output ingestion requires a bounded HTTPS host allowlist.");
+    }
+  }
   const neonStorage = storage || createNeonObjectStorage({
     endpoint: env.NEON_STORAGE_ENDPOINT,
     region: env.NEON_STORAGE_REGION,
@@ -153,7 +195,7 @@ export function createNeonStagingProviderAdapters({
   });
   const outputIngestor = createPrivateVideoOutputIngestor({
     assets: privateAssets.assets,
-    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts])],
+    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts, ...veoOutputHosts, ...heygenOutputHosts])],
     validateMedia,
     timeoutMs,
     maxBytesPerOutput,
