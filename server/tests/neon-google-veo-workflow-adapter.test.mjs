@@ -31,7 +31,7 @@ test("composes direct Google Veo adapter with the metadata workload identity and
  const submitted=await adapter.submit(prepared);
  assert.equal(submitted.status,"queued");
  assert.match(calls[0].url,/aiplatform.googleapis.com/);
- assert.match(calls[1].url,/models\\/veo-3\\.1-fast-generate-001:fetchPredictOperation$/);
+ assert.ok(calls[1].url.endsWith("/models/veo-3.1-fast-generate-001:fetchPredictOperation"));
  assert.equal(calls[1].options.method,"POST");
  assert.deepEqual(JSON.parse(calls[1].options.body),{operationName:submitted.taskId});
  assert.equal(calls[0].options.headers.authorization,"Bearer short-lived-access-token");
