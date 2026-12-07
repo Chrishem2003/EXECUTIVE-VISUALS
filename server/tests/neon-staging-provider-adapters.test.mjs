@@ -261,5 +261,6 @@ test("composes Replicate only with its pinned model/version, remote gate and pri
  const result=createNeonStagingProviderAdapters({env:replicateEnv,fetchImpl,storage});
  assert.deepEqual(result.adapters.map(adapter=>adapter.provider+":"+adapter.model),["replicate:owner/video-model"]);
  assert.equal(result.readiness.providers[0].billing,"replicate-verified-rate-card-and-task-runtime");
+ assert.equal(result.readiness.billing,"replicate-verified-rate-card-and-task-runtime");
  assert.throws(()=>createNeonStagingProviderAdapters({env:{...replicateEnv,REPLICATE_VIDEO_ALLOW_REMOTE:"false"},fetchImpl,storage}),/explicit remote-execution gate/);
 });
