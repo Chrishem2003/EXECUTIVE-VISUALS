@@ -299,7 +299,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
         if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
       }else{
-        const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
           sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
