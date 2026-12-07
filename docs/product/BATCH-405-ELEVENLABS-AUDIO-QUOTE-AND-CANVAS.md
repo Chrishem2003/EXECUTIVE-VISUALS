@@ -25,3 +25,5 @@ The current ElevenLabs API pricing page lists Text-to-Speech at USD $0.08 per 1,
 Saving a workflow node does not call ElevenLabs. Execution still requires the provider and remote-spend gates, the canonical tenant/project authorization, a matching immutable quote and approved budget, durable pre-submission journaling, private asset publication, authoritative actual-cost evidence and idempotent settlement. Ambiguous submissions are not automatically retried.
 
 No live provider requests, customer charges, migrations, hosted storage mutations, production deployments, paid infrastructure or production data changes are part of this batch.
+
+- Dubbing now compares the immutable quoted duration with the independently probed private source duration (0.1-second precision) before the provider submission journal or HTTP request. Mismatches fail closed and require a fresh quote.
