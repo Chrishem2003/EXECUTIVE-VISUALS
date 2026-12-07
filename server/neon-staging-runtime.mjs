@@ -114,6 +114,7 @@ export async function createNeonStagingRuntime({
       const audioOptions = { ...workflowAudioAdapterOptions };
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
+      if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
       if (!lifecycle.getDubbingTask) lifecycle.getDubbingTask = workflowDubbingRepository.getDubbingTask;
       if (!lifecycle.claimDubbingCompletion) lifecycle.claimDubbingCompletion = workflowDubbingRepository.claimDubbingCompletion;
       if (!lifecycle.renewDubbingLease) lifecycle.renewDubbingLease = workflowDubbingRepository.renewDubbingLease;
