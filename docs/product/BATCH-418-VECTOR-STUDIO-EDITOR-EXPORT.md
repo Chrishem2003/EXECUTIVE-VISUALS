@@ -19,7 +19,7 @@ Introduces a first-class Vector Studio workspace for editable graphic assets and
 
 - Save editable documents through the existing authenticated Neon workflow asset upload routes.
 - Store a schema-versioned `application/json` vector document in the selected project.
-- Use the server's create-only signed upload URL and complete-upload checksum verification.
+- Use the server's create-only signed upload URL and complete-upload checksum verification; reloads validate the returned SHA-256, byte size, JSON schema and project scope.
 - Require an active project and current edit permission.
 - Reload only through the project-scoped signed-download route.
 - Limit document imports/downloads to 1 MiB and 100 layers.
