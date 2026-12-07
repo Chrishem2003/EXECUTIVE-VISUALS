@@ -24,6 +24,6 @@ test("Vector Studio saves and loads editable documents through authenticated pri
  assert.match(workspace,/downloadVectorDocumentAsset/);
  assert.match(workspace,/getCurrentProjectId()/);
  assert.match(workspace,/canEditCurrentProject()/);
- assert.match(workspace,//api/workflow-assets/);
+ assert.ok(workspace.includes("/api/workflow-assets/"),"vector save and load must use authenticated workflow asset routes");
  assert.match(workspace,/private Neon asset storage/);
 });
