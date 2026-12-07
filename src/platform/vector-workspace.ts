@@ -102,6 +102,7 @@ function handleAction(action:string){
 function handleChange(target:HTMLElement){
  if(target.matches("[data-vector-import]")){
   const input=target as HTMLInputElement,file=input.files?.[0];if(!file)return;
+  if(file.size>1024*1024){notice="Vector document import is limited to 1 MiB.";render();input.value="";return;}
   void file.text().then(text=>{const imported=validateVectorDocument(JSON.parse(text));commit(imported,"Imported vector document JSON.");selectedId=imported.shapes[0]?.id||"";render();}).catch(error=>{notice=error instanceof Error?error.message:"Vector import failed.";render();}).finally(()=>{input.value="";});
   return;
  }
