@@ -100,7 +100,9 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   if(!object(payload)||typeof payload.project_id!=="string"||!/^proj_[A-Za-z0-9_-]{8,120}$/.test(payload.project_id)||payload.status!=="queued")
    throw fail("ElevenLabs returned an invalid dubbing project receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   const languages=Array.isArray(payload.language_ids)?payload.language_ids:[];
-  return {provider:"elevenlabs",operation:"dubbing",projectId:payload.project_id,status:"queued",languageId:languages[0]||language,targetLanguage:language,model:modelId};
+  const languageId=languages[0];
+  if(typeof languageId!=="string"||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(languageId))throw fail("ElevenLabs did not return the created language target ID; task creation cannot be journaled safely.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  return {provider:"elevenlabs",operation:"dubbing",projectId:payload.project_id,status:"queued",languageId,targetLanguage:language,model:modelId};
  }
  async function getDubbingProject({projectId}={}){
   const id=bounded(projectId,"Dubbing project ID",128);
