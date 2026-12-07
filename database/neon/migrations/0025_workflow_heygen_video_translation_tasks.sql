@@ -218,8 +218,6 @@ BEGIN
  END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
  WHERE id=p_task_id AND owner_id=p_owner_id AND project_id=p_project_id AND state IN ('processing','output_ingested')
-  AND (output_asset_id IS NULL OR output_asset_id=p_asset_id)
-  AND (p_subtitle_asset_id IS NULL OR subtitle_asset_id IS NULL OR subtitle_asset_id=p_subtitle_asset_id)
   AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token AND completion_lease_expires_at>clock_timestamp();
  GET DIAGNOSTICS v_count=ROW_COUNT;
  RETURN v_count=1;
@@ -346,7 +344,8 @@ REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_c
 REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;\nREVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) TO executive_visuals_worker_login;
@@ -355,6 +354,7 @@ GRANT EXECUTE ON FUNCTION executive_visuals.claim_next_workflow_video_translatio
 GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) TO executive_visuals_worker_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) TO executive_visuals_worker_login;\nGRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text) TO executive_visuals_worker_login;
 
 COMMIT;
