@@ -72,6 +72,33 @@ export function alignVectorShapeToArtboard(document,id,alignment){
  if(!Object.prototype.hasOwnProperty.call(positions,alignment))throw fail("Vector artboard alignment is invalid.");
  return updateVectorShape(doc,id,positions[alignment]);
 }
+export function alignVectorShapesToArtboard(document,ids,alignment){
+ const doc=validateVectorDocument(document);
+ if(!Array.isArray(ids)||ids.length<1||ids.length>100||ids.some(id=>typeof id!=="string")||new Set(ids).size!==ids.length)throw fail("Vector layer selection is invalid.");
+ const selected=doc.shapes.filter(shape=>ids.includes(shape.id));
+ if(selected.length!==ids.length)throw fail("One or more selected vector layers were not found.","VECTOR_LAYER_NOT_FOUND");
+ const minX=Math.min(...selected.map(shape=>shape.x)),minY=Math.min(...selected.map(shape=>shape.y));
+ const maxX=Math.max(...selected.map(shape=>shape.x+shape.width)),maxY=Math.max(...selected.map(shape=>shape.y+shape.height));
+ const offsets={left:{x:-minX,y:0},"center-horizontal":{x:(doc.width-(maxX-minX))/2-minX,y:0},right:{x:doc.width-maxX,y:0},top:{x:0,y:-minY},"center-vertical":{x:0,y:(doc.height-(maxY-minY))/2-minY},bottom:{x:0,y:doc.height-maxY}};
+ if(!Object.prototype.hasOwnProperty.call(offsets,alignment))throw fail("Vector artboard alignment is invalid.");
+ const offset=offsets[alignment];
+ return validateVectorDocument({...doc,shapes:doc.shapes.map(shape=>ids.includes(shape.id)?normalizeShape({...shape,x:shape.x+offset.x,y:shape.y+offset.y}):shape)});
+}
+export function moveVectorShapes(document,ids,deltaX,deltaY){
+ const doc=validateVectorDocument(document);
+ if(!Array.isArray(ids)||ids.length<1||ids.length>100||ids.some(id=>typeof id!=="string")||new Set(ids).size!==ids.length)throw fail("Vector layer selection is invalid.");
+ const selected=doc.shapes.filter(shape=>ids.includes(shape.id));
+ if(selected.length!==ids.length)throw fail("One or more selected vector layers were not found.","VECTOR_LAYER_NOT_FOUND");
+ const dx=finite(deltaX,"Horizontal movement",-8192,8192),dy=finite(deltaY,"Vertical movement",-8192,8192);
+ return validateVectorDocument({...doc,shapes:doc.shapes.map(shape=>ids.includes(shape.id)?normalizeShape({...shape,x:shape.x+dx,y:shape.y+dy}):shape)});
+}
+export function snapVectorShapeToGrid(document,id,gridSize=8){
+ const doc=validateVectorDocument(document);
+ const shape=doc.shapes.find(item=>item.id===id);
+ if(!shape)throw fail("Vector layer was not found.","VECTOR_LAYER_NOT_FOUND");
+ const grid=finite(gridSize,"Grid size",1,256);
+ return updateVectorShape(doc,id,{x:Math.round(shape.x/grid)*grid,y:Math.round(shape.y/grid)*grid});
+}
 export function updateVectorShape(document,id,patch){
  const doc=validateVectorDocument(document);
  if(!ID.test(String(id||""))||!patch||typeof patch!=="object"||Array.isArray(patch))throw fail("Vector layer update is invalid.");
