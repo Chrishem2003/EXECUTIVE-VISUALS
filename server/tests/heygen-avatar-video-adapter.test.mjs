@@ -116,6 +116,26 @@ test("HeyGen refuses missing identity consent and non-allowlisted output URLs",a
  await assert.rejects(()=>unsafe.instance.getStatus(submitted.taskId),{code:"VIDEO_OUTPUT_URL_REJECTED"});
 });
 
+test("built-in HeyGen resolver re-reads authoritative consent and blocks an expired release at submission",async()=>{
+ const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
+ let identityConsent={kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"release:avatar:42",expiresAt:"2027-01-01"};
+ let providerCalls=0;
+ const instance=createHeyGenAvatarVideoAdapter({
+  apiKey:"test-key",model:"avatar-iv",enabled:true,allowRemote:true,outputHosts:["cdn.heygen.com"],
+  now:()=>new Date("2026-12-07T00:00:00Z"),
+  resolveIdentityProfile:async()=>({id:"identity-1",ownerId,projectId,state:"ready",consent:identityConsent}),
+  resolvePrivateAsset:async({assetId})=>({id:assetId,ownerId,projectId,state:"ready",mediaType:"image/png"}),
+  resolveVoiceProfile:async()=>({id:"voice-profile-1",ownerId,projectId,state:"ready",providerVoiceId:"voice-123",consent:identityConsent}),
+  resolveActualCost:async()=>({available:true,estimatedUsd:0.7,maximumProviderCostUsd:2,currency:"USD",pricingVersion:"card-v1",rateCardSnapshot:{version:"card-v1"}}),
+  ingestOutputs:async()=>({assets:[]}),
+  fetchImpl:async()=>{providerCalls++;return Response.json({data:{video_id:"video-123"}});}
+ });
+ const prepared=await instance.prepareInput(input,{job:{id:"job-1",owner_id:ownerId,project_id:projectId}});
+ identityConsent={...identityConsent,expiresAt:"2026-12-06"};
+ await assert.rejects(()=>instance.submit(prepared,{job:{id:"job-1"}}),{code:"IDENTITY_PERMISSION_EXPIRED"});
+ assert.equal(providerCalls,0);
+});
+
 test("HeyGen avatar adapter can use the built-in project-scoped identity and voice consent resolver",async()=>{
  const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
  const consent={kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"release:avatar:42",expiresAt:"2027-01-01"};
