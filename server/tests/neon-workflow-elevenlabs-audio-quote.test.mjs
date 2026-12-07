@@ -46,6 +46,15 @@ test("saved SFX v2 nodes remain bound to their exact legacy rate card",async()=>
  assert.equal(estimate.estimatedAmount,"0.020000");
 });
 
+test("legacy SFX v2 quote is blocked on and after the provider retirement date",async()=>{
+ const retired=createNeonWorkflowVideoQuoteConfiguration({
+  env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify(cards)},
+  now:()=>new Date("2027-03-01T00:00:00.000Z")
+ });
+ const node={id:"sfx-v2-retired",kind:"audio.sound_effect.generate",config:{prompt:"Legacy effect",durationSeconds:5,modelId:"eleven_text_to_sound_v2"}};
+ await assert.rejects(()=>retired.describeNode(context(node)),error=>error.code==="WORKFLOW_ELEVENLABS_SOUND_MODEL_RETIRED");
+});
+
 test("SFX v3 refuses approval pricing when only the legacy v2 rate card is configured",async()=>{
  const legacyOnly=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify(cards.filter(card=>card.model!=="eleven_text_to_sound_v3"))}});
  const node={id:"sfx-v3-no-card",kind:"audio.sound_effect.generate",config:{prompt:"Rain",durationSeconds:5,modelId:"eleven_text_to_sound_v3"}};

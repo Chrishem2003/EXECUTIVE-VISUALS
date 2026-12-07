@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {createNeonWorkflowElevenLabsDubbingLifecycle} from "./neon-workflow-elevenlabs-dubbing-lifecycle.mjs";
 
 const MAX_AUDIO_BYTES=50*1024*1024;
+const SFX_V2_RETIRES_AT=Date.parse("2027-03-01T00:00:00.000Z");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(message,code)=>Object.assign(new Error(message),{code,blocked:true});
@@ -18,7 +19,7 @@ function audioFormat(buffer){
  throw fail("ElevenLabs returned an unsupported audio binary.","ELEVENLABS_AUDIO_INVALID");
 }
 
-export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalThis.fetch}={}){
+export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalThis.fetch,now=()=>new Date()}={}){
  if(typeof fetchImpl!=="function")throw new TypeError("ElevenLabs gateway requires fetch.");
  function config(){
   if(env.ELEVENLABS_ENABLED!=="true"||env.ELEVENLABS_ALLOW_REMOTE!=="true")throw fail("ElevenLabs execution is disabled until both provider and remote spending gates are explicitly enabled.","ELEVENLABS_REMOTE_DISABLED");
@@ -63,6 +64,11 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  async function generateSoundEffect({prompt,durationSeconds,promptInfluence=0.3,loop=false,modelId="eleven_text_to_sound_v3"}={}){
   const text=bounded(prompt,"Sound-effect prompt",2000);
   if(typeof loop!=="boolean")throw fail("Sound-effect loop must be a boolean.","ELEVENLABS_INPUT_INVALID");
+  if(modelId==="eleven_text_to_sound_v2"){
+   const current=now();
+   if(!(current instanceof Date)||!Number.isFinite(current.getTime()))throw fail("SFX model retirement clock is invalid; legacy model execution is blocked.","ELEVENLABS_MODEL_RETIREMENT_CLOCK_INVALID");
+   if(current.getTime()>=SFX_V2_RETIRES_AT)throw fail("ElevenLabs Sound Effects v2 is retired; use v3 with a separately verified rate card.","ELEVENLABS_MODEL_RETIRED");
+  }
   if(durationSeconds!==undefined&&(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30))throw fail("Sound-effect duration must be between 0.5 and 30 seconds.","ELEVENLABS_INPUT_INVALID");
   if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Sound-effect prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
   const params=new URLSearchParams({output_format:"mp3_44100_128"});
