@@ -396,7 +396,7 @@ export async function createNeonStagingRuntime({
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? workflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
@@ -624,6 +624,19 @@ export async function createNeonStagingRuntime({
         if (readiness.workflowExecution?.dubbingLifecycleReady !== true || readiness.dubbing?.ready !== true) throw new Error("Dubbing webhook worker cannot start until its workflow dubbing tables, RPCs and governed completion adapter are ready.");
         return workflowDubbingWebhookProcess.start();
       },
+      async startTranslationCompletionWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowTranslationWorker || !workflowTranslationWorkerProcess) throw new Error("HeyGen translation completion worker is not explicitly enabled.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.videoTranslationExecutionReady !== true || readiness.videoTranslation?.ready !== true) {
+          throw new Error("HeyGen translation completion worker cannot start until its task migration, private asset storage, workflow dispatch, quote and settlement dependencies are ready.");
+        }
+        return workflowTranslationWorkerProcess.start();
+      },
+      async stopTranslationCompletionWorker() {
+        if (!workflowTranslationWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowTranslationWorkerProcess.stop();
+      },
       async stopDubbingWebhookWorker() {
         if (!workflowDubbingWebhookProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowDubbingWebhookProcess.stop();
@@ -634,6 +647,7 @@ export async function createNeonStagingRuntime({
         if (workerProcess) await workerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
         if (workflowDubbingWebhookProcess) await workflowDubbingWebhookProcess.stop();
+        if (workflowTranslationWorkerProcess) await workflowTranslationWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
