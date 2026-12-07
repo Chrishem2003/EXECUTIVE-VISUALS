@@ -187,8 +187,9 @@ export async function createNeonStagingRuntime({
             operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
             result: {
               provider: input.provider, model: input.model, operation: input.operation,
-              assetId: input.assetId, actualAmount: input.actualAmount, currency: input.currency,
-              providerTaskId: journal.providerRequestId || input.evidenceId,
+              assetId: input.assetId, mediaType: input.mediaType, usage: input.usage,
+              actualAmount: input.actualAmount, currency: input.currency,
+              providerTaskId: input.providerTaskId || journal.providerRequestId || input.evidenceId,
               evidenceId: input.evidenceId, evidenceReference: input.evidenceReference,
               evidenceType: "provider_task_receipt", submissionState: "completed"
             }
