@@ -38,7 +38,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
  for(const name of Object.keys(required))if(typeof required[name]!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+" callback.");
  if(completionLifecycle!==null&&(!object(completionLifecycle)||typeof completionLifecycle.completeClaimedTranslation!=="function"||typeof completionLifecycle.renewTranslationCompletion!=="function"))
   throw new TypeError("HeyGen translation completion lifecycle must provide lease-fenced completion and renewal.");
- async function createTranslation({ownerId,projectId,job,run,node,sourceAssetId,targetLanguages,inputLanguage,mode="speed",estimate,financialContext,signal,idempotencyKey,onSubmitting}={}){
+ async function createTranslation({ownerId,projectId,job,run,node,sourceAssetId,targetLanguages,inputLanguage,mode="speed",sourceDurationSeconds,estimate,financialContext,signal,idempotencyKey,onSubmitting}={}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||
    job.owner_id!==ownerId||job.project_id!==projectId||run.ownerId!==ownerId||run.projectId!==projectId||
    idempotencyKey!=="workflow:"+run.id+":"+node.id)
@@ -51,7 +51,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    speakerCount:config.speakerCount??null,brandGlossaryId:config.brandGlossaryId??null,title:config.title??null,
    enableDynamicDuration:config.enableDynamicDuration!==false,removeBackgroundMusic:config.removeBackgroundMusic===true,
    enhanceSpeech:config.enhanceSpeech===true,keepSameFormat:config.keepSameFormat===true,
-   startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds:Number(config.sourceDurationSeconds)};
+   startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds:Number(sourceDurationSeconds??config.sourceDurationSeconds)};
   if(!Number.isFinite(request.sourceDurationSeconds)||request.sourceDurationSeconds<2||request.sourceDurationSeconds>18000)
    throw fail("HeyGen translation quote requires a verified source duration between 2 seconds and 5 hours.","HEYGEN_TRANSLATION_SOURCE_DURATION_REQUIRED");
   const requestHash=hash(request);
