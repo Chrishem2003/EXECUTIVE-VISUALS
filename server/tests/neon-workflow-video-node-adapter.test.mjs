@@ -57,6 +57,7 @@ test("persists the non-idempotent submission boundary and resumes by polling wit
  assert.equal(output.actualAmount,0.03);
  assert.equal(output.assetIds[0],assetId);
  assert.equal(output.evidenceReference,"runway:usage:task-1");
+ assert.deepEqual(output.usageTags,[]);
  assert.equal(f.calls.submit,1,"resuming a submitted node must never repeat provider POST");
  assert.equal(f.calls.poll,2);
  assert.equal(f.calls.cost,1);
