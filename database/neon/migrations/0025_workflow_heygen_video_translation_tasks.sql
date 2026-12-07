@@ -155,7 +155,7 @@ BEGIN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_CLAIM_ARGUMENTS_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT * INTO v_task FROM executive_visuals.workflow_video_translation_tasks
- WHERE state IN ('submitted','processing','output_ingested','reconciliation_required')
+ WHERE state IN ('submitted','processing','output_ingested')
   AND available_at<=clock_timestamp()
   AND (completion_claim_token IS NULL OR completion_lease_expires_at<=clock_timestamp())
  ORDER BY available_at,created_at,id FOR UPDATE SKIP LOCKED LIMIT 1;
@@ -182,7 +182,7 @@ BEGIN
  END IF;
  SELECT * INTO v_task FROM executive_visuals.workflow_video_translation_tasks
  WHERE provider='heygen' AND provider_translation_id=p_provider_translation_id AND owner_id=p_owner_id AND project_id=p_project_id
-  AND state IN ('submitted','processing','output_ingested','reconciliation_required')
+  AND state IN ('submitted','processing','output_ingested')
   AND (completion_claim_token IS NULL OR completion_lease_expires_at<=clock_timestamp())
  FOR UPDATE SKIP LOCKED;
  IF NOT FOUND THEN RETURN QUERY SELECT false,NULL::uuid,NULL::uuid,0,NULL::uuid,NULL::uuid; RETURN; END IF;
@@ -207,6 +207,8 @@ BEGIN
  END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
  WHERE id=p_task_id AND owner_id=p_owner_id AND project_id=p_project_id AND state IN ('processing','output_ingested')
+  AND (output_asset_id IS NULL OR output_asset_id=p_asset_id)
+  AND (p_subtitle_asset_id IS NULL OR subtitle_asset_id IS NULL OR subtitle_asset_id=p_subtitle_asset_id)
   AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token AND completion_lease_expires_at>clock_timestamp();
  GET DIAGNOSTICS v_count=ROW_COUNT;
  RETURN v_count=1;
@@ -224,8 +226,10 @@ DECLARE v_count integer;
 BEGIN
  IF p_task_id IS NULL OR p_asset_id IS NULL OR NOT EXISTS(
   SELECT 1 FROM executive_visuals.workflow_assets a WHERE a.id=p_asset_id AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.state='ready'
+   AND a.media_type IN ('video/mp4','video/webm','video/quicktime')
  ) OR (p_subtitle_asset_id IS NOT NULL AND NOT EXISTS(
   SELECT 1 FROM executive_visuals.workflow_assets a WHERE a.id=p_subtitle_asset_id AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.state='ready'
+   AND a.media_type IN ('text/vtt','application/x-subrip','text/plain')
  )) THEN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_OUTPUT_SCOPE_INVALID' USING ERRCODE='23514';
  END IF;
@@ -262,6 +266,7 @@ BEGIN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_NONTERMINAL_EVIDENCE_INVALID' USING ERRCODE='23514';
  END IF;
  UPDATE executive_visuals.workflow_video_translation_tasks SET state=p_state,
+  available_at=CASE WHEN p_state='processing' THEN clock_timestamp()+interval '30 seconds' ELSE available_at END,
   actual_amount=p_actual_amount,currency=p_currency,evidence_type=p_evidence_type,evidence_id=p_evidence_id,
   evidence_reference=p_evidence_reference,provider_task_id=p_provider_task_id,
   last_error_code=CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code,100) END,
