@@ -129,7 +129,7 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
        !(Number.isFinite(preflightQuote.maximumProviderCostUsd)&&preflightQuote.maximumProviderCostUsd>0&&Math.abs(preflightQuote.priceCeilingUsd-preflightQuote.maximumProviderCostUsd)<=0.000001))||
       preflightQuote.provider!==provider||preflightQuote.model!==model||
       (["google-veo","heygen"].includes(provider)&&(!object(preflightQuote.rateCardSnapshot)||
-       preflightQuote.pricingVersion!==preflightQuote.rateCardSnapshot.version)){
+       preflightQuote.pricingVersion!==preflightQuote.rateCardSnapshot.version))){
      throw fail("Provider preflight quote is invalid or exceeds the approved workflow spending ceiling; no paid request was submitted.","WORKFLOW_VIDEO_PREFLIGHT_REJECTED");
     }
     await authorize({job:providerJob,operation:"submit",provider,model});
