@@ -62,3 +62,14 @@ test("rejects malformed rate-card configuration instead of silently quoting unpr
  assert.throws(()=>createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:"not-json"}}),
   error=>error.code==="WORKFLOW_RATE_CARD_CONFIG_INVALID");
 });
+
+
+test("refuses unrecognized connected inputs rather than silently underquoting them",async()=>{
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([card])}});
+ const node={id:"video-3",kind:"video.generate",config:{provider:"runway",model:"model-router",prompt:"A scene",durationSeconds:5},
+  inputs:[{id:"style",type:"text"}],outputs:[{id:"video",type:"asset"}]};
+ const snapshot={nodes:[{id:"style-1",kind:"prompt",config:{prompt:"cinematic"},outputs:[{id:"text",type:"text"}]},node],
+  edges:[{sourceNodeId:"style-1",sourcePortId:"text",targetNodeId:"video-3",targetPortId:"style"}]};
+ await assert.rejects(()=>config.describeNode({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot}),error=>error.code==="WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED");
+});
