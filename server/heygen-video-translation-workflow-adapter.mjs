@@ -91,6 +91,8 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
     return Object.freeze({provider:"heygen",status:"completed",model:"video-translation",operation:"video.translate",
      translationIds:Object.freeze(existing.translationIds),targetLanguages:Object.freeze(existing.targetLanguages),
      assetIds:Object.freeze(existing.rows.map(row=>row.outputAssetId)),subtitleAssetIds:Object.freeze(existing.rows.map(row=>row.subtitleAssetId||null)),
+     actualAmounts:Object.freeze(existing.rows.map(row=>Number(row.actualAmount))),evidenceIds:Object.freeze(existing.rows.map(row=>row.evidenceId)),
+     evidenceReferences:Object.freeze(existing.rows.map(row=>row.evidenceReference)),
      settled:true,submissionState:"completed",financialState:"settled",replayed:true});
    }
    return Object.freeze({provider:"heygen",status:"queued",model:"video-translation",operation:"video.translate",
