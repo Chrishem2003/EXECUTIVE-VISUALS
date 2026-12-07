@@ -141,6 +141,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash))throw fail("Dubbing lacks a verified source-linked USD quote.","ELEVENLABS_QUOTE_UNVERIFIED");
    if(await authorizeJob({ownerId,projectId,jobId:job.id,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"})!==true)throw fail("Owner/project authorization denied dubbing.","ELEVENLABS_AUTHORIZATION_DENIED");
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
+   if(object(prior)&&prior.state==="completed"&&object(prior.result))return prior.result;
    if(!object(prior)||prior.state!=="new")throw fail("Dubbing request already exists or is ambiguous; duplicate project creation is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
    if(signal?.aborted)throw fail("Dubbing was cancelled before provider submission.","ELEVENLABS_CANCELLED");
    const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId});
