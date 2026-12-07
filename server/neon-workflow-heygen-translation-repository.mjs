@@ -6,8 +6,8 @@ export function createNeonWorkflowHeyGenTranslationRepository({pool}={}){
  if(typeof pool?.query!=="function")throw new TypeError("HeyGen translation repository requires a PostgreSQL pool.");
  return Object.freeze({
   async registerTask(input={}){
-   const result=await pool.query("select * from executive_visuals.register_workflow_video_translation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9::numeric,$10,$11::numeric)",
-    [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.providerTranslationId,input.targetLanguage,input.sourceVideoSeconds,input.requestHash,input.maximumUsd]);
+   const result=await pool.query("select * from executive_visuals.register_workflow_video_translation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9::integer,$10::numeric,$11,$12::numeric)",
+    [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.providerTranslationId,input.targetLanguage,input.targetLanguageCount,input.sourceVideoSeconds,input.requestHash,input.maximumUsd]);
    const row=rowOf(result);
    if(!row||!UUID.test(String(row.task_id||"")))throw fail("Neon did not confirm durable HeyGen translation task registration.","WORKFLOW_VIDEO_TRANSLATION_TASK_JOURNAL_FAILED");
    return Object.freeze({recorded:true,taskId:row.task_id,replayed:row.replayed===true});
@@ -52,20 +52,27 @@ export function createNeonWorkflowHeyGenTranslationRepository({pool}={}){
    if(rowOf(result)?.updated!==true)throw fail("HeyGen translation completion lost its lease or settlement evidence was rejected.","WORKFLOW_VIDEO_TRANSLATION_FINISH_REJECTED");
    return true;
   },
+  async finishNodeSettlement({runId,nodeId,ownerId,projectId,settlementId,settlementReference,actualAmount,currency="USD"}={}){
+   const result=await pool.query("select executive_visuals.finish_workflow_video_translation_node_settlement_v1($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7::numeric,$8) as settled",
+    [runId,nodeId,ownerId,projectId,settlementId,settlementReference,actualAmount,currency]);
+   if(rowOf(result)?.settled!==true)throw fail("HeyGen translation node settlement did not match all durable language tasks or its approved reservation.","WORKFLOW_VIDEO_TRANSLATION_NODE_SETTLEMENT_REJECTED");
+   return true;
+  },
   async checkReadiness(){
    const result=await pool.query(`select
     to_regclass('executive_visuals.workflow_video_translation_tasks') is not null as tasks_ready,
-    to_regprocedure('executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric)') is not null as register_ready,
+    to_regprocedure('executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric)') is not null as register_ready,
     to_regprocedure('executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid)') is not null as node_lookup_ready,
     to_regprocedure('executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid)') is not null as lookup_ready,
     to_regprocedure('executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer)') is not null as claim_ready,
     to_regprocedure('executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer)') is not null as renew_ready,
     to_regprocedure('executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid)') is not null as checkpoint_ready,
-    to_regprocedure('executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text)') is not null as finish_ready`);
+    to_regprocedure('executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text)') is not null as finish_ready,
+    to_regprocedure('executive_visuals.finish_workflow_video_translation_node_settlement_v1(uuid,text,uuid,uuid,text,text,numeric,text)') is not null as node_settlement_ready`);
    const row=rowOf(result)||{};
    const checks={tasks:row.tasks_ready===true,register:row.register_ready===true,nodeLookup:row.node_lookup_ready===true,
     lookup:row.lookup_ready===true,claim:row.claim_ready===true,renew:row.renew_ready===true,
-    checkpoint:row.checkpoint_ready===true,finish:row.finish_ready===true};
+    checkpoint:row.checkpoint_ready===true,finish:row.finish_ready===true,nodeSettlement:row.node_settlement_ready===true};
    return Object.freeze({ready:Object.values(checks).every(Boolean),checks:Object.freeze(checks)});
   }
  });
