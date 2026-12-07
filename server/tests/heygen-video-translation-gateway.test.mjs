@@ -82,7 +82,10 @@ test("proofread SRT URLs are returned only from explicitly approved HeyGen outpu
 test("proofread subtitle downloads do not send provider credentials and enforce bounded media types",async()=>{
  let seen;
  const gateway=createHeyGenVideoTranslationGateway({env,fetchImpl:async(url,options)=>{
-  seen={url:String(url),options};return new Response("1\n00:00:00,000 --> 00:00:01,000\nHello\n",{status:200,headers:{"content-type":"application/x-subrip"}});
+  seen={url:String(url),options};return new Response("1
+00:00:00,000 --> 00:00:01,000
+Hello
+",{status:200,headers:{"content-type":"application/x-subrip"}});
  }});
  const result=await gateway.downloadProofreadSrt({url:"https://cdn.heygen.com/edited.srt?signature=temporary"});
  assert.match(result.buffer.toString("utf8"),/Hello/);
