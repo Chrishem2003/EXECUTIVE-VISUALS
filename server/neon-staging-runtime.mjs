@@ -214,22 +214,23 @@ export async function createNeonStagingRuntime({
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
-      const workflowBlockers = Object.freeze(workflowExecutionStatus.ready !== true
-        ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
-        : [
-            ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
-            ...(workflowPrivateStorageReady ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
-            ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
-            ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
-            ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
-            ...(workflowExecutionApplication ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
-            ...(typeof resolvedWorkflowSettlementResolver === "function" ? [] : [
-              "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
-              "WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED",
-              "WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"
-            ]),
-            ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" ? [] : ["NEON_WORKFLOW_DISPATCH_DISABLED"])
-          ]);
+      const workflowBlockers = Object.freeze([
+        ...(workflowExecutionStatus.ready === true ? [] : [
+          workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"
+        ]),
+        ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
+        ...(workflowPrivateStorageReady ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
+        ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
+        ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
+        ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
+        ...(workflowExecutionApplication ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
+        ...(typeof resolvedWorkflowSettlementResolver === "function" ? [] : [
+          "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
+          "WORKFLOW_PROVIDER_COST_RECONCILIATION_NOT_CONFIGURED",
+          "WORKFLOW_CANCELLATION_FINANCIAL_SETTLEMENT_NOT_CONFIGURED"
+        ]),
+        ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" ? [] : ["NEON_WORKFLOW_DISPATCH_DISABLED"])
+      ]);
       const workflowDispatchReady = env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
         workflowRuntimeReady && workflowBlockers.length === 0;
       return Object.freeze({
