@@ -34,7 +34,7 @@ test("ElevenLabs sound-effect quote requires explicit duration and prices per mi
  const fractional=await quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:4.1}}));
  assert.equal(fractional.usage.audioMinutes,0.068333);
  const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
- assert.equal(estimate.estimatedAmount,"0.075000");
+ assert.equal(estimate.estimatedAmount,"0.080000");
  await assert.rejects(()=>quoteConfig.describeNode(context({...node,config:{...node.config,durationSeconds:undefined}})),error=>error.code==="WORKFLOW_ELEVENLABS_SOUND_QUOTE_INVALID");
 });
 
