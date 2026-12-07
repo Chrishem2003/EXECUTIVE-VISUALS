@@ -27,4 +27,5 @@ test("translation configuration validates measured duration, BCP-47 locales and 
  assert.match(source,/localizedAssets=n.output\?\.provider==="heygen"/);
  assert.match(source,/localizedSubtitles\.some\(id=>typeof id==="string"\)/);
  assert.match(source,/localized videos:/);
+ assert.match(source,/q\?\.operation==="video\.translate"\?"Approve quote and queue translations"/);
 });
