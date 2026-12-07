@@ -23,6 +23,12 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND OR v_job.job_type<>'workflow.execute'
     OR v_job.input->>'runId' IS DISTINCT FROM p_run_id::text THEN RETURN false; END IF;
+  IF v_job.cancel_requested_at IS NOT NULL AND p_status<>'cancelled' THEN RETURN false; END IF;
+  IF p_status IN ('completed','partial','failed','cancelled')
+    AND EXISTS (SELECT 1 FROM executive_visuals.workflow_financial_quotes q
+      WHERE q.run_id=p_run_id AND q.state='reserved') THEN
+    RAISE EXCEPTION 'WORKFLOW_FINANCIAL_FINALIZATION_REQUIRED' USING ERRCODE='23514';
+  END IF;
   SELECT * INTO v_run FROM executive_visuals.workflow_runs
   WHERE id=p_run_id AND job_id=p_job_id AND owner_id=v_job.owner_id FOR UPDATE;
   IF NOT FOUND THEN RETURN false; END IF;
@@ -37,7 +43,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'WORKFLOW_STATE_TRANSITION_INVALID' USING ERRCODE='22023'; END IF;
 
   UPDATE executive_visuals.workflow_runs SET status=p_status,error=p_error,updated_at=clock_timestamp(),
-    completed_at=CASE WHEN p_status IN ('completed','partial','failed','blocked','cancelled','awaiting_approval') THEN clock_timestamp() ELSE NULL END
+    completed_at=CASE WHEN p_status IN ('completed','partial','failed','blocked','cancelled') THEN clock_timestamp() ELSE NULL END
   WHERE id=p_run_id AND job_id=p_job_id;
   INSERT INTO executive_visuals.job_events(job_id,owner_id,event_type,event_data)
   VALUES(p_job_id,v_job.owner_id,'workflow.run.status',
