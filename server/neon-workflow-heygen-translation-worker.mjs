@@ -3,7 +3,7 @@ export function createNeonWorkflowHeyGenTranslationWorker({
  heartbeatIntervalMs=Math.max(1000,Math.floor(leaseSeconds*1000/3))
 }={}){
  if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new TypeError("HeyGen translation worker requires a bounded worker identity.");
- if(typeof repository?.claimNextCompletion!=="function")throw new TypeError("HeyGen translation worker requires a durable task repository.");
+ if(typeof repository?.claimNextCompletion!=="function"||typeof repository?.finishCompletion!=="function")throw new TypeError("HeyGen translation worker requires a durable task repository.");
  if(typeof lifecycle?.completeClaimedTranslation!=="function"||typeof lifecycle?.renewTranslationCompletion!=="function")
   throw new TypeError("HeyGen translation worker requires the lease-fenced completion lifecycle.");
  if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900||
@@ -13,6 +13,10 @@ export function createNeonWorkflowHeyGenTranslationWorker({
   const event=await repository.claimNextCompletion(workerId,leaseSeconds);
   if(!event)return Object.freeze({claimed:false,finished:false,status:"idle"});
   const lease={...event,workerId,leaseSeconds};
+  if(Number(event.attemptCount)>maxAttempts){
+   await repository.finishCompletion({...lease,state:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_MAX_ATTEMPTS_EXCEEDED"});
+   return Object.freeze({claimed:true,finished:false,status:"reconciliation_required",errorCode:"HEYGEN_TRANSLATION_MAX_ATTEMPTS_EXCEEDED"});
+  }
   let leaseLost=false,heartbeatWork=Promise.resolve(),taskLease=lease;
   const controller=new AbortController();
   const heartbeat=setInterval(()=>{
