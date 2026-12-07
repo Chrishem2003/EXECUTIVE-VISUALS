@@ -8,8 +8,7 @@ const id="33333333-3333-4333-8333-333333333333",token="44444444-4444-4444-8444-4
 test("registers a language task through the tenant and reservation-scoped Neon RPC",async()=>{
  let call;
  const repository=createNeonWorkflowHeyGenTranslationRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{task_id:id,replayed:false}]};}}});
- const result=await repository.registerTask({runId:id,jobId:id,nodeId:"translate-1",ownerId,projectId,sourceAssetId:id,reservationId:id,
-  providerTranslationId:"translation_123456",targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2});
+ const result=await repository.registerTask({runId:id,jobId:id,nodeId:"translate-1",ownerId,projectId,sourceAssetId:id,providerTranslationId:"translation_123456",targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2});
  assert.deepEqual(result,{recorded:true,taskId:id,replayed:false});
  assert.match(call.sql,/register_workflow_video_translation_task_v1/);
  assert.equal(call.values[3],ownerId);assert.equal(call.values[6],id);assert.equal(call.values[7],"translation_123456");
