@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto,createHash} from "node:crypto";
 import {
- addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,moveVectorShape,
+ addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
 } from "../../src/core/vector-document.mjs";
 
@@ -19,6 +19,20 @@ test("vector document model supports validated layers, exact edits, ordering and
  assert.equal(value.shapes[0].x,240);assert.equal(value.shapes[0].fill,"#123abc");
  value=moveVectorShape(value,"rect-1","front");assert.equal(value.shapes.at(-1).id,"rect-1");
  value=removeVectorShape(value,"text-1");assert.deepEqual(value.shapes.map(x=>x.id),["rect-1"]);
+});
+
+test("duplicates the selected vector layer with a new identity and non-destructive offset",()=>{
+ const original=addVectorShape(doc(),createVectorShape("text","headline",{text:"Campaign",x:120,y:80,fill:"#123456"}));
+ const duplicated=duplicateVectorShape(original,"headline","headline-copy");
+ assert.equal(duplicated.shapes.length,2);
+ assert.equal(duplicated.shapes[1].id,"headline-copy");
+ assert.equal(duplicated.shapes[1].text,"Campaign");
+ assert.equal(duplicated.shapes[1].fill,"#123456");
+ assert.equal(duplicated.shapes[1].x,136);
+ assert.equal(duplicated.shapes[1].y,96);
+ assert.equal(original.shapes.length,1,"source document must remain immutable");
+ assert.throws(()=>duplicateVectorShape(original,"headline","headline"),{code:"VECTOR_LAYER_DUPLICATE"});
+ assert.throws(()=>duplicateVectorShape(original,"missing","copy"),{code:"VECTOR_LAYER_NOT_FOUND"});
 });
 
 test("vector schema rejects unsafe shapes, duplicate IDs, unsupported properties and out-of-range geometry",()=>{
