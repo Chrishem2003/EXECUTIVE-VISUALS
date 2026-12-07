@@ -144,6 +144,9 @@ export async function createNeonStagingRuntime({
     if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingRepository || !resolvedWorkflowAudioAdapter || typeof resolvedWorkflowAudioAdapter.completeDubbing !== "function" || typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim())) {
       throw new Error("ElevenLabs dubbing webhook worker requires the durable task repository, complete governed audio adapter and worker identity.");
     }
+    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingWebhookReceiver || !String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS || "").trim())) {
+      throw new Error("ElevenLabs dubbing webhook worker requires a configured webhook signing secret and at least one workspace webhook ID.");
+    }
     const workflowDubbingWebhookWorker = workflowDubbingWebhookWorkerEnabled === true
       ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
       : null;
