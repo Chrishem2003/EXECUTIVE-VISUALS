@@ -9,10 +9,10 @@ const row=(id,at="2026-12-07T12:00:00.000Z")=>({
  reason:"unsafe_cleanup_record",attempts:4,next_attempt_at:"2026-12-07T12:00:00.000Z",
  last_error:"unsafe_cleanup_record",created_at:"2026-12-07T11:00:00.000Z",dead_lettered_at:at
 });
-function fixture({rows=[],admins="admin@example.test",status=200}={}){
+function fixture({rows=[],admins="admin@example.test",status=200,serviceRoleKey="private-service-role"}={}){
  const calls=[];
  const api=createCloudStorageCleanupAdminApi({
-  url:"https://example.supabase.co",serviceRoleKey:"private-service-role",adminEmails:admins,
+  url:"https://example.supabase.co",serviceRoleKey,adminEmails:admins,
   fetchImpl:async(url,options)=>{calls.push({url,options});return{ok:status>=200&&status<300,status,async json(){return rows;}};}
  });
  return{api,calls};
@@ -74,6 +74,13 @@ test("validates date filters and rejects malformed cursors and limits before que
   assert.equal(result.status,400);
  }
  assert.equal(f.calls.length,0);
+});
+
+test("uses modern Supabase secret keys as apikey only, never as bearer JWTs",async()=>{
+ const f=fixture({serviceRoleKey:"sb_secret_modern_key"});
+ assert.equal(await f.api.checkReadiness(),true);
+ assert.equal(f.calls[0].options.headers.apikey,"sb_secret_modern_key");
+ assert.equal(Object.hasOwn(f.calls[0].options.headers,"authorization"),false);
 });
 
 test("readiness verifies the dead-letter migration without reading records",async()=>{
