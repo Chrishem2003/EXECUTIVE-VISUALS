@@ -66,7 +66,7 @@ function safePricingEvidence(value,provider,model){
       sourceCheckedAt:new Date(snapshot.sourceCheckedAt).toISOString(),sourceFingerprint:String(snapshot.sourceFingerprint).toLowerCase(),
       effectiveFrom:new Date(snapshot.effectiveFrom).toISOString(),effectiveTo:snapshot.effectiveTo?new Date(snapshot.effectiveTo).toISOString():null,
       verifiedAt:new Date(snapshot.verifiedAt).toISOString(),sourceFreshnessMaxDays:snapshot.sourceFreshnessMaxDays,
-      rates:{...snapshot.rates}
+      rates:Object.freeze({...snapshot.rates})
     };
   }
   return Object.freeze({
