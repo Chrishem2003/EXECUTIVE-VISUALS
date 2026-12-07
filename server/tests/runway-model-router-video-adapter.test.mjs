@@ -311,8 +311,10 @@ test("settles realized router cost above estimate when it remains within the use
  });
  const submitted=await adapter.submit({
   provider:"runway",model:"model-router",prompt:"A cinematic sunrise",
-  estimatedProviderCredits:50,estimatedCostMicros:500000,approvedMaxAmount:0.75
- });
+  estimatedProviderCredits:50,estimatedCostMicros:500000
+ },{job:{input:{estimated_cost:{amount:0.75,currency:"USD"}}}});
+ assert.equal(submitted.metadata.estimatedAmount,0.5);
+ assert.equal(submitted.metadata.approvedMaxAmount,0.75);
  const cost=await adapter.resolveActualCost({
   submissionMetadata:submitted.metadata,providerTaskId:id,
   task:{taskId:id,status:"succeeded",estimatedCost:{credits:50},cost:{credits:60}}
