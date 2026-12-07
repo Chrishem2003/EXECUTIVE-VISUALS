@@ -129,7 +129,9 @@ export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.e
    const response=await fetchImpl(signedUrl,{redirect:"error"});
    if(!response.ok)throw fail("Private dubbing source could not be retrieved from object storage.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const declared=Number(response.headers?.get?.("content-length")||0);
-   if(declared>MAX_AUDIO_BYTES)throw fail("Private dubbing source exceeds the bounded audio-processing limit.","ELEVENLABS_DUBBING_SOURCE_INVALID");
+   const responseType=String(response.headers?.get?.("content-type")||"").split(";")[0].trim().toLowerCase();
+   if(declared>MAX_AUDIO_BYTES||responseType&&responseType!==asset.mediaType)
+    throw fail("Private dubbing source exceeds the bounded size or media-type contract.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const reader=response.body?.getReader?.();
    if(!reader)throw fail("Private dubbing source response does not support bounded streaming reads.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const chunks=[];let size=0;
