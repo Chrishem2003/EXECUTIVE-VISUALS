@@ -27,7 +27,7 @@ export function createNeonWorkflowElevenLabsDubbingLifecycle({
   const task=await getDubbingTask({providerProjectId,providerLanguageId,ownerId,projectScopeId});
   if(!object(task)||task.provider!=="elevenlabs"||task.ownerId!==ownerId||task.projectScopeId!==projectScopeId||task.providerProjectId!==providerProjectId||task.providerLanguageId!==providerLanguageId||!task.reservationId)
    throw fail("Dubbing task is not authorized or lacks its original financial reservation.","ELEVENLABS_DUBBING_TASK_FORBIDDEN");
-  if(task.state==="completed"&&task.outputAssetId)return Object.freeze({status:"completed",provider:"elevenlabs",projectId:providerProjectId,languageId:providerLanguageId,assetId:task.outputAssetId,subtitleAssetId:task.subtitleAssetId||null,settled:true,replayed:true});
+  if(task.state==="completed"&&task.outputAssetId)return Object.freeze({status:"completed",provider:"elevenlabs",projectId:providerProjectId,languageId:providerLanguageId,assetId:task.outputAssetId,subtitleAssetId:task.subtitleAssetId||null,settled:true,replayed:true,providerTaskId:task.providerTaskId,actualAmount:task.actualAmount,currency:task.currency,evidenceId:task.evidenceId,evidenceReference:task.evidenceReference});
   if(!["submitted","processing","output_ingested","reconciliation_required"].includes(task.state))throw fail("Dubbing task is not eligible for completion reconciliation.","ELEVENLABS_DUBBING_NOT_CLAIMABLE");
   const claim=await claimDubbingCompletion({providerProjectId,providerLanguageId,ownerId,projectScopeId,workerId,leaseSeconds});
   if(!object(claim)||claim.claimed!==true)return Object.freeze({status:"processing",projectId:providerProjectId,languageId:providerLanguageId,reason:"completion_lease_active"});
@@ -82,8 +82,8 @@ export function createNeonWorkflowElevenLabsDubbingLifecycle({
    const settlement=await settleOperation({ownerId,projectId:projectScopeId,job:{id:task.jobId},run:{id:task.runId},node:{id:task.nodeId},idempotencyKey:"workflow:"+task.runId+":"+task.nodeId,provider:"elevenlabs",model:"dubbing_v2",operation:task.operation||"dubbing",providerTaskId:providerProjectId+":"+providerLanguageId,assetId,subtitleAssetId,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
    if(!object(settlement)||settlement.settled!==true)throw fail("Dubbed outputs are private but financial settlement remains unresolved.","ELEVENLABS_DUBBING_SETTLEMENT_REQUIRED");
    ensureLease();
-   await markDubbingState({...lease,state:"completed",assetId,subtitleAssetId,settled:true,evidenceId:evidence.evidenceId});
-   return Object.freeze({status:"completed",provider:"elevenlabs",projectId:providerProjectId,languageId:providerLanguageId,assetId,subtitleAssetId,settled:true,actualAmount:evidence.amount,currency:evidence.currency,evidenceId:evidence.evidenceId});
+   await markDubbingState({...lease,state:"completed",assetId,subtitleAssetId,settled:true,actualAmount:evidence.amount,currency:evidence.currency,evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference,providerTaskId:providerProjectId+":"+providerLanguageId});
+   return Object.freeze({status:"completed",provider:"elevenlabs",projectId:providerProjectId,languageId:providerLanguageId,assetId,subtitleAssetId,settled:true,providerTaskId:providerProjectId+":"+providerLanguageId,actualAmount:evidence.amount,currency:evidence.currency,evidenceType:"provider_task_receipt",evidenceId:evidence.evidenceId,evidenceReference:evidence.evidenceReference});
   }catch(error){
    if(error?.code!=="ELEVENLABS_DUBBING_LEASE_LOST"){
     try{await markDubbingState({...lease,state:"reconciliation_required",errorCode:String(error?.code||"ELEVENLABS_DUBBING_COMPLETION_UNRESOLVED").slice(0,100)});}catch{}

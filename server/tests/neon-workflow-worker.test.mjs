@@ -369,3 +369,21 @@ test("blocks cancellation with an ambiguous provider submission while retaining 
  assert.deepEqual(f.rows[0].output,receipt);
  assert.equal(f.calls.runStates.some(state=>state.status==="cancelled"),false);
 });
+
+test("reconciles a submitted dubbing task before honoring workflow cancellation",async()=>{
+ const audioGraph={nodes:[{id:"dub",kind:"audio.dubbing.create"}],edges:[]};
+ const receipt={submissionState:"submitted",provider:"elevenlabs",model:"dubbing_v2",providerTaskId:"proj_1234567890:lang_1234567890"};
+ const f=fixture({snapshot:audioGraph,cancelled:true,
+  checkpoints:[{nodeId:"dub",nodeIndex:0,status:"pending",attempt:1,output:receipt}],
+  executeNode:async()=>{throw Object.assign(new Error("dubbing task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30,blocked:false});}});
+ const deferred=[];
+ f.queue.defer=async(...args)=>{deferred.push(args);return true;};
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"deferred");
+ assert.equal(f.execution.run.status,"queued");
+ assert.deepEqual(f.rows[0].output,receipt);
+ assert.ok(f.calls.runStates.some(state=>state.status==="running"));
+ assert.ok(f.calls.runStates.some(state=>state.status==="queued"));
+ assert.equal(f.calls.runStates.some(state=>state.status==="cancelled"),false);
+ assert.equal(deferred.length,1);
+});

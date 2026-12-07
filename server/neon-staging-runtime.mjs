@@ -238,21 +238,49 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowVideoNodeAdapter({ adapters: videoNodeAdapters, authorizeJob: videoNodeAuthorize, workerId: videoNodeWorkerId })
       : null;
     const workflowVideoAdapter = workflowVideoAdapterCandidate?.supported === true ? workflowVideoAdapterCandidate : null;
-    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady) ? async ({
+    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady || workflowAudioAdapterReady) ? async ({
       run, reservation, outputs = {}, checkpoints = []
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
-      const result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      let result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && run?.id) {
+        let task = null;
+        if (workflowDubbingRepository) {
+          const readiness = await workflowDubbingRepository.checkReadiness();
+          if (readiness.ready !== true) return null;
+          task = await workflowDubbingRepository.getDubbingTaskByNode({
+            runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
+          });
+        } else if (typeof resolvedWorkflowAudioAdapter?.getExistingDubbingTask === "function") {
+          task = await resolvedWorkflowAudioAdapter.getExistingDubbingTask({
+            runId: run.id, nodeId: reservation.nodeId, ownerId: run.ownerId || run.owner_id, projectId: run.projectId || run.project_id
+          });
+        } else {
+          return null;
+        }
+        if (task) {
+          if (task.state !== "completed") return null;
+          result = {
+            provider: "elevenlabs", model: "dubbing_v2", submissionState: "completed",
+            providerTaskId: task.providerTaskId, evidenceId: task.evidenceId, evidenceType: task.evidenceType,
+            evidenceReference: task.evidenceReference, actualAmount: Number(task.actualAmount), currency: task.currency
+          };
+        } else if (object(result) && ["submitting","submitted"].includes(result.submissionState)) {
+          return null;
+        }
+      }
       if (object(result) && result.submissionState === "completed" &&
           result.provider === reservation.provider && result.model === reservation.model &&
           typeof result.providerTaskId === "string" && result.providerTaskId.trim() &&
+          typeof result.evidenceId === "string" && result.evidenceId.trim() &&
+          result.evidenceType === "provider_task_receipt" &&
           result.currency === "USD" && Number.isFinite(Number(result.actualAmount)) &&
           typeof result.evidenceReference === "string" && result.evidenceReference.trim()) {
         return {
           nodeId: reservation.nodeId, provider: result.provider, model: result.model,
           currency: result.currency, actualAmount: Number(result.actualAmount).toFixed(6),
           evidenceType: "provider_task_receipt", evidenceReference: result.evidenceReference,
-          evidenceId: result.providerTaskId, providerTaskId: result.providerTaskId
+          evidenceId: result.evidenceId, providerTaskId: result.providerTaskId
         };
       }
       if (checkpoint && !object(checkpoint.output) &&
