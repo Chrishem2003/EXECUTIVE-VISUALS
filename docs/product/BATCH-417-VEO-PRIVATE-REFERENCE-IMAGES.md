@@ -2,11 +2,15 @@
 
 ## Scope
 
-Adds owner/project-scoped image-to-video reference inputs to the direct Vertex AI Veo adapter and its Neon workflow composition.
+Adds owner/project-scoped image-to-video reference inputs to the direct Vertex AI Veo adapter, Neon staging provider registry, durable workflow request contract and workflow inspector UI.
 
 ## Behavior
 
 - Accept one to three private asset IDs through `referenceImageAssetId`, `referenceImageAssetIds` or `referenceImages`.
+- Expose a multi-select of project image assets in the workflow inspector and persist the selected IDs into the immutable workflow request hash.
+- Require the existing explicit rights confirmation before a workflow containing reference images can be quoted or approved.
+- Expose the documented `allow_adult` / `disallow` person-generation safety choice in the inspector and include it in the immutable provider input.
+- Align workflow seed validation with Google's unsigned 32-bit range.
 - Resolve each asset through the injected server-side `resolveReferenceImageDataUrl({assetId, ownerId, projectId})` callback.
 - The staging provider composition resolves the asset through private Neon asset metadata, checks exact owner/project scope, requests a short-lived signed read, restricts the URL to the configured Neon storage host, then verifies byte count, media signature and SHA-256 before returning data.
 - Require a workflow job with both owner and project identity before resolving media.
@@ -18,7 +22,7 @@ Adds owner/project-scoped image-to-video reference inputs to the direct Vertex A
 
 ## Verification
 
-Regression tests cover direct adapter resolution, owner/project scope propagation, the maximum reference count, unsupported MIME types, arbitrary URL rejection, resolver absence, Neon composition wiring, signed-host checks and checksum/media integrity.
+Regression tests cover direct adapter resolution, owner/project scope propagation, the maximum reference count, unsupported MIME types, arbitrary URL rejection, resolver absence, Neon composition wiring, signed-host checks, checksum/media integrity, workflow rights gates, request-hash binding and inspector controls.
 
 ## Provider reference
 
