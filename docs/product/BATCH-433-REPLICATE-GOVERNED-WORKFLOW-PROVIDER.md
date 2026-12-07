@@ -15,3 +15,5 @@
 
 ## Safety
 All Replicate environment gates default to disabled. No provider request, credential, live generation, hosted migration, production deployment or paid infrastructure change is performed by this batch.
+
+Exact-head quality, PostgreSQL and provider workflow checks must pass before this batch is merged into the Batch 431 integration candidate.
