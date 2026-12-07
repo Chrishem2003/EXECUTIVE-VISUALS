@@ -168,7 +168,7 @@ export function parseVectorSvg(source){
   if(name==="text"){open={name,attrs:a};plain="";continue;}
   if(!raw.trim().endsWith("/"))throw fail("SVG shapes must be self-closing except text.","VECTOR_SVG_IMPORT");
   if(name==="rect"&&(a.width==="100%"||a.width===String(width))&&(a.height==="100%"||a.height===String(height))&&number(a.x,0,"background x")===0&&number(a.y,0,"background y")){if(a.fill&&a.fill!=="none"){if(!/^#[0-9a-f]{6}$/i.test(a.fill))throw fail("SVG background color is unsupported.","VECTOR_SVG_IMPORT");background=a.fill;}continue;}
-  const id=a.id||"layer-"+(++index),fill=a.fill||"none",stroke=a.stroke||"none",strokeWidth=number(a["stroke-width"],2,"stroke width"),opacity=number(a.opacity,1,"opacity");
+  const id=a.id||"layer-"+(++index),fill=a.fill||(name==="line"?"none":"#000000"),stroke=a.stroke||"none",strokeWidth=number(a["stroke-width"],2,"stroke width"),opacity=number(a.opacity,1,"opacity");
   if(name==="rect")shapes.push(createVectorShape("rect",id,{x:number(a.x,0,"x"),y:number(a.y,0,"y"),width:number(a.width,0,"width"),height:number(a.height,0,"height"),fill,stroke,strokeWidth,opacity}));
   else if(name==="ellipse")shapes.push(createVectorShape("ellipse",id,{x:number(a.cx,0,"center x")-number(a.rx,0,"radius x"),y:number(a.cy,0,"center y")-number(a.ry,0,"radius y"),width:number(a.rx,0,"radius x")*2,height:number(a.ry,0,"radius y")*2,fill,stroke,strokeWidth,opacity}));
   else if(name==="circle"){const radius=number(a.r,0,"radius");shapes.push(createVectorShape("ellipse",id,{x:number(a.cx,0,"center x")-radius,y:number(a.cy,0,"center y")-radius,width:radius*2,height:radius*2,fill,stroke,strokeWidth,opacity}));}
