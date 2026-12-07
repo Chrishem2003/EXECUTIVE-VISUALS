@@ -85,7 +85,7 @@ test("holds an ambiguous submission in submitting state and refuses automatic re
 test("rejects an immutable quote mismatch before provider calls",async()=>{
  const f=adapterFixture();
  const mismatched={...financialContext,providerReservations:[{...financialContext.providerReservations[0],requestHash:"a".repeat(64)}]};
- await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext:mismatched,
+ await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext:mismatched,idempotencyKey:"workflow:"+runId+":"+node.id,
   persistCheckpoint:async()=>{},assertLease:async()=>true}),
   error=>error.code==="WORKFLOW_VIDEO_QUOTE_MISMATCH"||error.code==="WORKFLOW_VIDEO_QUOTE_REQUEST_MISMATCH");
  assert.equal(f.calls.submit,0);
@@ -94,7 +94,7 @@ test("rejects an immutable quote mismatch before provider calls",async()=>{
 
 test("blocks a provider dry-run quote above the approved workflow reservation",async()=>{
  const f=adapterFixture({preflightUsd:0.08});
- await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext,
+ await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext,idempotencyKey:"workflow:"+runId+":"+node.id,
   persistCheckpoint:async()=>{},assertLease:async()=>true}),
   error=>error.code==="WORKFLOW_VIDEO_PREFLIGHT_REJECTED"&&error.blocked===true);
  assert.equal(f.calls.submit,0);
@@ -104,7 +104,7 @@ test("blocks a provider dry-run quote above the approved workflow reservation",a
 test("rechecks the worker lease after persisting submit intent and before provider POST",async()=>{
  const f=adapterFixture();
  let checkpoint=null,leaseChecks=0;
- await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext,
+ await assert.rejects(()=>f.videoAdapter.execute({node,values:{},job,run,financialContext,idempotencyKey:"workflow:"+runId+":"+node.id,
   persistCheckpoint:async output=>{checkpoint=output;},
   assertLease:async()=>{leaseChecks++;if(leaseChecks===3)throw Object.assign(new Error("lease lost"),{code:"WORKFLOW_LEASE_LOST"});}
  }),error=>error.code==="WORKFLOW_LEASE_LOST");
