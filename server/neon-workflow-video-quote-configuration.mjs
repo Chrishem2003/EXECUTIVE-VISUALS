@@ -112,8 +112,8 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges))
     throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_GRAPH_INVALID","HeyGen translation quote requires the immutable workflow graph.");
    const values=connectedVideoValues(snapshot,node),config=object(node.config)?node.config:{};
-   const sourceAssetId=String(config.sourceAssetId||values.sourceVideoAssetId||"");
-   const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages.slice():[];
+   const sourceAssetId=String(config.sourceAssetId||values.sourceVideoAssetId||"").trim();
+   const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages.map(value=>typeof value==="string"?value.trim():value):[];
    const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceVideoDurationSeconds);
    if(!sourceAssetId.trim()||!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000||
       targetLanguages.length<1||targetLanguages.length>12||targetLanguages.some(value=>typeof value!=="string"||!value.trim()))
@@ -121,9 +121,10 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    if(typeof projectId!=="string"||!projectId.trim()||typeof runId!=="string"||!runId.trim())
     throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_SCOPE_INVALID","HeyGen translation quote requires immutable project and run identities.");
    const request={
-    sourceAssetId,targetLanguages,inputLanguage:config.inputLanguage||null,mode:config.mode||"speed",
+    sourceAssetId,targetLanguages,inputLanguage:typeof config.inputLanguage==="string"?config.inputLanguage.trim()||null:null,mode:config.mode||"speed",
     translateAudioOnly:config.translateAudioOnly===true,speakerCount:config.speakerCount??null,
-    brandGlossaryId:config.brandGlossaryId??null,title:config.title??null,
+    brandGlossaryId:typeof config.brandGlossaryId==="string"?config.brandGlossaryId.trim()||null:null,
+    title:typeof config.title==="string"?config.title.trim()||null:null,
     enableDynamicDuration:config.enableDynamicDuration!==false,removeBackgroundMusic:config.removeBackgroundMusic===true,
     enhanceSpeech:config.enhanceSpeech===true,keepSameFormat:config.keepSameFormat===true,
     startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds
