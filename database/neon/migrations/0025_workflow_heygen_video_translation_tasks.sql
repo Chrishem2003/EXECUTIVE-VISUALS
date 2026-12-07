@@ -85,7 +85,10 @@ BEGIN
  ORDER BY b.created_at DESC LIMIT 1;
  IF EXISTS(SELECT 1 FROM executive_visuals.workflow_video_translation_tasks t
   WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND
-   (t.target_language_count<>p_target_language_count OR t.reservation_id<>v_reservation_id)) THEN
+   (t.target_language_count<>p_target_language_count OR t.reservation_id<>v_reservation_id OR
+    t.source_asset_id<>p_source_asset_id OR t.request_hash<>p_request_hash OR
+    t.maximum_usd<>p_maximum_usd OR t.source_video_seconds<>p_source_video_seconds OR t.job_id<>p_job_id OR
+    t.owner_id<>p_owner_id OR t.project_id<>p_project_id)) THEN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_LANGUAGE_COUNT_CONFLICT' USING ERRCODE='23514';
  END IF;
  IF v_reservation_id IS NULL OR NOT EXISTS(
