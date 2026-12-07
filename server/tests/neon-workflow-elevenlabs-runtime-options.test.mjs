@@ -90,7 +90,7 @@ test("prices speech actual usage from the immutable approved rate card and provi
 test("resolves asynchronous dubbing cost from the task's persisted original reservation after worker restart",async()=>{
  const {optionsPromise,calls}=makeRuntimeOptions();const options=await optionsPromise;
  const evidence=await options.resolveActualCost({ownerId,projectId,job:{id:jobId},run:{id:runId},node:{id:"dub-1"},
-  task:{runId,nodeId:"dub-1",jobId,ownerId,projectScopeId:projectId,reservationId:"77777777-7777-4777-8777-777777777777",maximumUsd:3,requestHash},
+  task:{provider:"elevenlabs",runId,nodeId:"dub-1",jobId,ownerId,projectScopeId:projectId,reservationId:"77777777-7777-4777-8777-777777777777",maximumUsd:3,requestHash},
   provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",
   providerReceipt:{projectId:"dubbing-project-1",languageId:"dubbing-language-1"},
   usage:{sourceAudioSeconds:60,targetLanguage:"es"}});
