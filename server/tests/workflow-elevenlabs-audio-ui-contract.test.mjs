@@ -29,6 +29,13 @@ test("sound-effect configuration requires explicit duration and bounded prompt i
  assert.match(source,/promptInfluence<0\|\|promptInfluence>1/);
 });
 
+test("new sound-effect nodes default to SFX v3 while retaining legacy approval labels",()=>{
+ assert.match(source,/definition==="audioSfx"\?\{modelId:"eleven_text_to_sound_v3"/);
+ assert.match(source,/config\.modelId="eleven_text_to_sound_v3"/);
+ assert.match(source,/Model: ElevenLabs Sound Effects v3/);
+ assert.match(source,/eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3/);
+});
+
 test("dubbing configuration is scoped to private project media and validates locale and duration",()=>{
  assert.match(source,/function renderElevenLabsDubbingConfig/);
  assert.ok(source.includes('state.assets.filter(asset=>/^(audio|video)\\//i.test(asset.mediaType)'));
@@ -36,5 +43,5 @@ test("dubbing configuration is scoped to private project media and validates loc
  assert.match(source,/languagePattern=\/\^\[A-Za-z\]/);
  assert.match(source,/sourceDurationSeconds<0\.5\|\|sourceDurationSeconds>10800/);
  assert.match(source,/q\?\.model==="dubbing_v2"\?"Approve quote and start dubbing"/);
- assert.match(source,/q\?\.model==="eleven_text_to_sound_v2"\?"Approve quote and generate sound effect"/);
+ assert.match(source,/\(q\?\.model==="eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3"\)\?"Approve quote and generate sound effect"/);
 });
