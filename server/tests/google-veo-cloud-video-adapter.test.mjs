@@ -31,6 +31,28 @@ test("Veo validates exact model input and computes quote from approved duration"
  await assert.rejects(()=>instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{prompt:"x",durationSeconds:7}}),{code:"VIDEO_JOB_INPUT_INVALID"});
 });
 
+test("Veo submits the requested sample count and aggregates actual billable output seconds",async()=>{
+ const {instance,calls}=adapter({fetchImpl:async(url,options)=>{
+  calls.push({url:String(url),options});
+  return new Response(JSON.stringify(calls.length===1
+   ?{name:"projects/ev-staging-project/locations/us-central1/operations/op-multi"}
+   :{done:true,response:{videos:[
+    {gcsUri:"gs://ev-private-bucket/veo/staging/output-1.mp4",durationSeconds:8},
+    {gcsUri:"gs://ev-private-bucket/veo/staging/output-2.mp4",durationSeconds:8}
+   ]}}),{status:200,headers:{"content-type":"application/json"}});
+ }});
+ const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A cinematic mountain sunrise",durationSeconds:8,resolution:"720p",aspectRatio:"16:9",sampleCount:2
+ }});
+ await instance.submit(prepared);
+ assert.equal(JSON.parse(calls[0].options.body).parameters.sampleCount,2);
+ const task=await instance.getStatus("projects/ev-staging-project/locations/us-central1/operations/op-multi");
+ assert.equal(task.outputUrls.length,2);
+ assert.equal(task.usage.outputCount,2);
+ assert.equal(task.usage.clipDurationSeconds,8);
+ assert.equal(task.usage.durationSeconds,16);
+});
+
 test("Veo submits a long-running Vertex operation and privately ingests signed GCS output",async()=>{
  const {instance,calls}=adapter();
  const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",requestHash:"b".repeat(64),providerInput:{prompt:"A cinematic mountain sunrise",durationSeconds:8,resolution:"720p",aspectRatio:"16:9"}});
