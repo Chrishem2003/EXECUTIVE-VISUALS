@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const migration=await readFile(new URL("../../database/neon/migrations/0026_workflow_provider_operation_journal.sql",import.meta.url),"utf8");
+const rateCardMigration=await readFile(new URL("../../database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql",import.meta.url),"utf8");
+const snapshotMigration=rateCardMigration;
 const reconciliation=await readFile(new URL("../../database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
@@ -39,6 +41,31 @@ test("provider operation tables are private and worker RPC grants exclude API ca
  assert.match(migration,/SECURITY DEFINER[\s\S]*SET search_path=pg_catalog,executive_visuals,pg_temp/);
  assert.match(migration,/GRANT EXECUTE ON FUNCTION executive_visuals\.begin_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
  assert.match(migration,/GRANT EXECUTE ON FUNCTION executive_visuals\.get_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
+});
+
+
+test("provider operations preserve the original source-fingerprinted USD rate-card snapshot",()=>{
+ assert.match(snapshotMigration,/ADD COLUMN rate_card_snapshot jsonb/);
+ assert.match(snapshotMigration,/p_rate_card_snapshot jsonb/);
+ assert.match(snapshotMigration,/p_rate_card_snapshot->>'provider' IS DISTINCT FROM p_provider/);
+ assert.match(snapshotMigration,/p_rate_card_snapshot->>'model' IS DISTINCT FROM p_model/);
+ assert.match(snapshotMigration,/p_rate_card_snapshot->>'currency' IS DISTINCT FROM 'USD'/);
+ assert.match(snapshotMigration,/sourceFingerprint/);
+ assert.match(snapshotMigration,/rate_card_snapshot IS DISTINCT FROM p_rate_card_snapshot/);
+ assert.match(snapshotMigration,/'rateCardSnapshot',o\.rate_card_snapshot/);
+ assert.match(snapshotMigration,/begin_workflow_provider_operation_v1\(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb\)/);
+ assert.match(snapshotMigration,/GRANT EXECUTE ON FUNCTION executive_visuals\.begin_workflow_provider_operation_v1[\s\S]*TO executive_visuals_worker_login/);
+});
+
+test("provider operation rate-card migration preserves the original approved snapshot across worker restarts",()=>{
+ assert.match(rateCardMigration,/ADD COLUMN rate_card_snapshot jsonb/);
+ assert.match(rateCardMigration,/ADD CONSTRAINT ev_workflow_provider_operation_rate_card_snapshot_check/);
+ assert.match(rateCardMigration,/p_rate_card_snapshot jsonb/);
+ assert.match(rateCardMigration,/p_rate_card_snapshot->>'sourceFingerprint'/);
+ assert.match(rateCardMigration,/jsonb_each_text\(p_rate_card_snapshot->'rates'\)/);
+ assert.match(rateCardMigration,/rate_card_snapshot IS DISTINCT FROM p_rate_card_snapshot/);
+ assert.match(rateCardMigration,/'rateCardSnapshot',o\.rate_card_snapshot/);
+ assert.match(rateCardMigration,/GRANT EXECUTE ON FUNCTION executive_visuals\.begin_workflow_provider_operation_v1\(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb\)/);
 });
 
 test("ambiguous provider submissions have an explicit idempotent reconciliation transition",()=>{
