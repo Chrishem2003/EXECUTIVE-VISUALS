@@ -164,9 +164,79 @@ BEGIN
   IF p_operation_id IS NULL OR p_owner_id IS NULL OR p_project_id IS NULL
     OR p_result IS NULL OR jsonb_typeof(p_result)<>'object' OR octet_length(p_result::text)>65536
     OR p_result->>'submissionState'<>'completed' OR p_result->>'evidenceType'<>'provider_task_receipt'
-    OR p_result->>'currency'<>'USD' OR p_result->>'providerTaskId' IS NULL
-    OR p_result->>'evidenceId' IS NULL OR p_result->>'evidenceReference' IS NULL
-    OR p_result->>'assetId' IS NULL THEN
+    OR p_result->>'currency'<>'USD' OR NULLIF(btrim(p_result->>'providerTaskId'),'') IS NULL
+    OR NULLIF(btrim(p_result->>'evidenceId'),'') IS NULL OR NULLIF(btrim(p_result->>'evidenceReference'),'') IS NULL
+    OR p_result->>'assetId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID' USING ERRCODE='22023';
+  END IF;
+  BEGIN v_amount:=(p_result->>'actualAmount')::numeric;
+  EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID' USING ERRCODE='22023';
+  END;
+  IF v_amount IS NULL OR v_amount<0 THEN RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID' USING ERRCODE='22023'; END IF;
+
+  SELECT * INTO v_row FROM executive_visuals.workflow_provider_operations
+  WHERE id=p_operation_id AND owner_id=p_owner_id AND project_id=p_project_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF p_result->>'provider'<>v_row.provider OR p_result->>'model'<>v_row.model
+    OR p_result->>'operation'<>v_row.operation OR v_amount>v_row.maximum_usd THEN
+    RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESULT_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  IF v_row.state='completed' THEN RETURN v_row.result=p_result; END IF;
+  IF v_row.state<>'submitted' THEN RETURN false; END IF;
+  UPDATE executive_visuals.workflow_provider_operations
+  SET state='completed',result=p_result,completed_at=clock_timestamp(),updated_at=clock_timestamp()
+  WHERE id=p_operation_id AND owner_id=p_owner_id AND project_id=p_project_id AND state='submitted';
+  RETURN FOUND;
+END;
+$function$;
+
+CREATE FUNCTION executive_visuals.get_workflow_provider_operation_v1(
+  p_run_id uuid,p_node_id text,p_owner_id uuid,p_project_id uuid,p_provider text,p_operation text
+) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+  SELECT jsonb_build_object(
+    'id',o.id,'runId',o.run_id,'jobId',o.job_id,'ownerId',o.owner_id,'projectId',o.project_id,
+    'nodeId',o.node_id,'provider',o.provider,'model',o.model,'operation',o.operation,
+    'idempotencyKey',o.idempotency_key,'requestHash',o.request_hash,'maximumUsd',o.maximum_usd,
+    'state',o.state,'providerRequestId',o.provider_request_id,'usage',o.usage,'result',o.result,
+    'lastErrorCode',o.last_error_code,'createdAt',o.created_at,'updatedAt',o.updated_at,'completedAt',o.completed_at
+  )
+  FROM executive_visuals.workflow_provider_operations o
+  WHERE o.run_id=p_run_id AND o.node_id=p_node_id AND o.owner_id=p_owner_id
+    AND o.project_id=p_project_id AND o.provider=p_provider AND o.operation=p_operation;
+$function$;
+
+REVOKE ALL ON FUNCTION executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric)
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+REVOKE ALL ON FUNCTION executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)
+  FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login;
+
+GRANT EXECUTE ON FUNCTION executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric)
+  TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)
+  TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)
+  TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)
+  TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)
+  TO executive_visuals_worker_login;
+
+COMMENT ON TABLE executive_visuals.workflow_provider_operations IS
+  'Worker-only idempotency journal for synchronous provider operations. Ambiguous submissions are reconciled, never blindly retried.';
+
+COMMIT;
+
+    OR p_result->>'actualAmount' IS NULL THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID' USING ERRCODE='22023';
   END IF;
   BEGIN v_amount:=(p_result->>'actualAmount')::numeric;
