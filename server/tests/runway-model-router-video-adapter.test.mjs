@@ -79,6 +79,15 @@ test("attributes dry-run and live workflow requests with the same bounded non-PI
 
 });
 
+test("does not require workflow tag context for standalone video jobs with a request ID",async()=>{
+ let headers;
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async(_url,options)=>{headers=options.headers;return new Response(JSON.stringify({routing}));}
+ });
+ await adapter.preflight({prompt:"A standalone generation",requestId:"standalone-request-123"});
+ assert.equal(headers["X-Runway-Tags"],undefined);
+});
+
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
   const adapter = createRunwayModelRouterVideoAdapter({
     ...base,
