@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {createNeonWorkflowElevenLabsWebhookReceiver,createNeonWorkflowElevenLabsWebhookWorker,verifyNeonWorkflowElevenLabsWebhook} from "../neon-workflow-elevenlabs-dubbing-webhooks.mjs";
+
+const secret="test-webhook-signing-secret-123456";
+const event={type:"dubbing_language_completed",event_timestamp:1765000000,data:{project_id:"proj_1234567890",language_id:"lang_1234567890",status:"completed",outputs:{lossless_audio:"must-not-be-persisted"}}};
+const rawBody=JSON.stringify(event);
+const signature="t=1765000000,v0="+createHmac("sha256",secret).update("1765000000."+rawBody).digest("hex");
+const ownerId="11111111-1111-4111-8111-111111111111",projectScopeId="22222222-2222-4222-8222-222222222222";
+const eventId="33333333-3333-4333-8333-333333333333",claimToken="44444444-4444-4444-8444-444444444444";
+const claimed={id:eventId,claimToken,ownerId,projectScopeId,eventType:"dubbing_language_completed",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",attemptCount:1};
+
+test("verifies signed webhook and strips signed output URLs before inbox insertion",async()=>{
+ let received;
+ const repository={async ingest(value){received=value;return{accepted:true,replayed:false,eventId};}};
+ const receiver=createNeonWorkflowElevenLabsWebhookReceiver({secret,repository,now:()=>1765000000000});
+ const result=await receiver.handle({rawBody,signature});
+ assert.equal(result.status,200);assert.equal(result.body.received,true);
+ assert.equal(received.provider,"elevenlabs");assert.equal(received.providerProjectId,event.data.project_id);
+ assert.equal(received.eventData.outputs,undefined);
+ assert.equal(JSON.stringify(received).includes("must-not-be-persisted"),false);
+});
+
+test("rejects stale or invalid signatures without touching the durable inbox",async()=>{
+ let calls=0;
+ const receiver=createNeonWorkflowElevenLabsWebhookReceiver({secret,repository:{async ingest(){calls++;return{accepted:true};}},now:()=>1765000000000});
+ const result=await receiver.handle({rawBody,signature:"t=1765000000,v0="+ "0".repeat(64)});
+ assert.equal(result.status,401);assert.equal(calls,0);
+ assert.throws(()=>verifyNeonWorkflowElevenLabsWebhook({rawBody,signature,secret,now:1765005000000}),e=>e.code==="ELEVENLABS_WEBHOOK_SIGNATURE_STALE");
+});
+
+function workerHarness(result){
+ const calls={finish:[],renew:[],complete:[]};
+ const repository={
+  claimWebhook:async()=>claimed,
+  renewWebhook:async input=>{calls.renew.push(input);return true;},
+  finishWebhook:async input=>{calls.finish.push(input);return true;}
+ };
+ const audioAdapter={provider:"elevenlabs",
+  completeDubbing:async input=>{calls.complete.push(input);input.onLease({providerProjectId:input.projectId,providerLanguageId:input.languageId,ownerId:input.ownerId,projectScopeId:input.projectScopeId,workerId:"worker-1",claimToken,leaseSeconds:90});return result;},
+  renewDubbingCompletion:async()=>true};
+ return {worker:createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-1",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000}),calls};
+}
+
+test("worker acknowledges completed private dubbing output exactly once",async()=>{
+ const {worker,calls}=workerHarness({status:"completed",assetId:"private-asset",settled:true});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"processed");
+ assert.equal(calls.complete.length,1);
+ assert.equal(calls.complete[0].ownerId,ownerId);
+ assert.equal(calls.finish[0].state,"processed");
+ assert.equal(calls.finish[0].claimToken,claimToken);
+});
+
+test("worker retries nonterminal provider lifecycle with bounded backoff",async()=>{
+ const {worker,calls}=workerHarness({status:"processing"});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"queued");
+ assert.equal(calls.finish[0].state,"queued");
+ assert.equal(calls.finish[0].retrySeconds,30);
+});
+
+test("worker sends provider failure or stale outputs to financial reconciliation",async()=>{
+ const {worker,calls}=workerHarness({status:"failed",financialState:"reconciliation_required"});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"reconciliation_required");
+ assert.equal(calls.finish[0].state,"reconciliation_required");
+});
