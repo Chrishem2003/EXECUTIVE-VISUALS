@@ -326,6 +326,13 @@ export function createRunwayModelRouterVideoAdapter({
           task.taskId !== args.providerTaskId) {
         throw fail("Durable Runway route and completed task evidence are required; budget remains reserved.", "VIDEO_BUDGET_COST_UNRESOLVED");
       }
+      const expectedUsageTags=workflowUsageTags(args.input,{job:args.job});
+      if(expectedUsageTags&&(!Array.isArray(metadata.usageTags)||
+        JSON.stringify(metadata.usageTags)!==JSON.stringify(expectedUsageTags))){
+        throw fail("Persisted Runway usage tags do not match the immutable workflow identity; budget remains reserved.","VIDEO_BUDGET_COST_UNRESOLVED");
+      }
+      const usageTagHash=Array.isArray(metadata.usageTags)&&metadata.usageTags.length
+        ?createHash("sha256").update(metadata.usageTags.join(",")).digest("hex").slice(0,32):null;
       const credits = task.cost?.credits;
       const estimatedCredits = Number.isFinite(metadata.estimatedCredits)
         ? metadata.estimatedCredits : Number(metadata.routing.estimatedCost?.credits);
@@ -349,7 +356,8 @@ export function createRunwayModelRouterVideoAdapter({
         // submission routing metadata and is repeated in the cost evidence.
         model,
         evidenceReference: "runway:model-router:" + slug + ":" + args.providerTaskId +
-          ":actual-model:" + encodeURIComponent(modelUsed) + ":task-cost-credits:" + credits
+          ":actual-model:" + encodeURIComponent(modelUsed) + ":task-cost-credits:" + credits +
+          (usageTagHash?":usage-tags:"+usageTagHash:"")
       };
     }
   });
