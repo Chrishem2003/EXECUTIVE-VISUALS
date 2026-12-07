@@ -13,31 +13,48 @@ const safeExtension=value=>{const extension=String(value||"mp3").toLowerCase().r
 export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.env,fetchImpl=globalThis.fetch}={}){
  if(env.ELEVENLABS_ENABLED!=="true"||env.ELEVENLABS_ALLOW_REMOTE!=="true"||!String(env.ELEVENLABS_API_KEY||"").trim())return null;
  if(typeof fetchImpl!=="function")throw new TypeError("ElevenLabs workflow runtime requires fetch.");
- return async function buildElevenLabsRuntimeOptions({storage,workflowAssets,workflowExecutions,authorizeJob}={}){
+ return async function buildElevenLabsRuntimeOptions({storage,workflowAssets,workflowExecutions,workflowDubbingRepository,authorizeJob}={}){
   if(!storage||typeof storage.upload!=="function"||typeof storage.createSignedUrl!=="function"||
    typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||
    !workflowAssets||typeof workflowAssets.register!=="function"||typeof workflowAssets.get!=="function"||
    !workflowExecutions||typeof workflowExecutions.getFinancialSettlementContext!=="function"||
-   typeof authorizeJob!=="function")
+   !workflowDubbingRepository||typeof workflowDubbingRepository.getDubbingFinancialEvidence!=="function"||typeof authorizeJob!=="function")
    throw fail("ElevenLabs workflow execution requires canonical private storage, asset registry, financial context and project authorization.","ELEVENLABS_RUNTIME_DEPENDENCIES_NOT_READY");
 
   const gateway=createElevenLabsAudioGateway({env,fetchImpl});
   const actualCostResolver=createNeonWorkflowProviderActualCostResolver();
   async function findReservation(input){
-   let financialContext=input.financialContext||null;
-   if(!financialContext&&input.leaseToken&&input.workerId&&input.run?.id&&input.job?.id){
-    financialContext=await workflowExecutions.getFinancialSettlementContext({
-     jobId:input.job.id,ownerId:input.ownerId,workerId:input.workerId,leaseToken:input.leaseToken,runId:input.run.id
+   let reservation=null;
+   const nodeId=String(input.node?.id||input.task?.nodeId||"");
+   if(input.task){
+    const task=input.task;
+    if(task.provider!=="elevenlabs"||task.ownerId!==input.ownerId||task.projectScopeId!==input.projectId||
+      !UUID.test(String(task.reservationId||""))||task.runId!==input.run?.id&&input.run?.id!==undefined||
+      task.jobId!==input.job?.id&&input.job?.id!==undefined||task.nodeId!==nodeId)
+     throw fail("Dubbing task scope differs from the requested financial evidence scope.","ELEVENLABS_QUOTE_UNVERIFIED");
+    const evidence=await workflowDubbingRepository.getDubbingFinancialEvidence({
+     runId:task.runId,nodeId:task.nodeId,ownerId:task.ownerId,projectId:task.projectScopeId,reservationId:task.reservationId
     });
+    if(!evidence||evidence.requestHash!==task.requestHash||
+      Math.abs(Number(evidence.reservedAmount)-Number(task.maximumUsd))>0.000001)
+     throw fail("Dubbing task no longer matches its original immutable financial reservation.","ELEVENLABS_QUOTE_UNVERIFIED");
+    reservation={nodeId:evidence.nodeId,provider:evidence.provider,model:evidence.model,currency:evidence.currency,
+     requestHash:evidence.requestHash,reservedAmount:evidence.reservedAmount,pricingEvidence:evidence.pricingEvidence};
+   }else{
+    let financialContext=input.financialContext||null;
+    if(!financialContext&&input.leaseToken&&input.workerId&&input.run?.id&&input.job?.id){
+     financialContext=await workflowExecutions.getFinancialSettlementContext({
+      jobId:input.job.id,ownerId:input.ownerId,workerId:input.workerId,leaseToken:input.leaseToken,runId:input.run.id
+     });
+    }
+    if(!object(financialContext)||!Array.isArray(financialContext.providerReservations))
+     throw fail("The original workflow provider reservation is unavailable for audio settlement.","ELEVENLABS_QUOTE_UNVERIFIED");
+    reservation=financialContext.providerReservations.find(line=>line?.nodeId===nodeId&&
+     line.provider==="elevenlabs"&&line.model===input.model);
    }
-   if(!object(financialContext)||!Array.isArray(financialContext.providerReservations))
-    throw fail("The original workflow provider reservation is unavailable for audio settlement.","ELEVENLABS_QUOTE_UNVERIFIED");
-   const nodeId=String(input.node?.id||"");
-   const reservation=financialContext.providerReservations.find(line=>line?.nodeId===nodeId&&
-    line.provider==="elevenlabs"&&line.model===input.model);
-   if(!reservation||reservation.currency!=="USD"||!HASH.test(String(reservation.requestHash||""))||
-    !Number.isFinite(Number(reservation.reservedAmount))||Number(reservation.reservedAmount)<=0||
-    !object(reservation.pricingEvidence)||!object(reservation.pricingEvidence.rateCardSnapshot))
+   if(!reservation||reservation.currency!=="USD"||reservation.provider!=="elevenlabs"||reservation.model!==input.model||
+    !HASH.test(String(reservation.requestHash||""))||!Number.isFinite(Number(reservation.reservedAmount))||
+    Number(reservation.reservedAmount)<=0||!object(reservation.pricingEvidence)||!object(reservation.pricingEvidence.rateCardSnapshot))
     throw fail("The immutable USD rate-card reservation for this audio node is incomplete.","ELEVENLABS_QUOTE_UNVERIFIED");
    const snapshot=reservation.pricingEvidence.rateCardSnapshot;
    if(snapshot.provider!=="elevenlabs"||snapshot.model!==input.model||snapshot.currency!=="USD"||
