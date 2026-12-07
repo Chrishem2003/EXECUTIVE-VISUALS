@@ -14,5 +14,5 @@ export function updateVectorShape(document:VectorDocument,id:string,patch:Partia
 export function removeVectorShape(document:VectorDocument,id:string):VectorDocument;
 export function moveVectorShape(document:VectorDocument,id:string,direction:"up"|"down"|"front"|"back"):VectorDocument;
 export function serializeVectorSvg(document:VectorDocument):string;
-export function uploadVectorDocumentAsset(options:{document:VectorDocument;projectId:string;apiRequest:(path:string,options?:Record<string,unknown>)=>Promise<any>;fetchImpl?:typeof fetch;cryptoImpl?:Crypto}):Promise<{id:string;projectId:string;mediaType:string;[key:string]:unknown}>;
+export function uploadVectorDocumentAsset(options:{document:VectorDocument;projectId:string;apiRequest:(path:string,options?:RequestInit)=>Promise<any>;fetchImpl?:typeof fetch;cryptoImpl?:Crypto}):Promise<{id:string;projectId:string;mediaType:string;[key:string]:unknown}>;
 export function downloadVectorDocumentAsset(options:{assetId:string;projectId:string;apiRequest:(path:string,options?:Record<string,unknown>)=>Promise<any>;fetchImpl?:typeof fetch}):Promise<VectorDocument>;
