@@ -19,6 +19,18 @@ test("Vector Studio exposes layers, artboard, shape tools, undo and safe exports
   "data-vector-select","data-vector-field","data-vector-artboard"])assert.ok(workspace.includes(marker),marker);
 });
 
+test("Vector Studio supports duplicate and keyboard layer editing with a bounded raster export",()=>{
+ assert.match(core,/duplicateVectorShape/);
+ assert.match(workspace,/data-vector-action="duplicate"/);
+ assert.match(workspace,/event\.metaKey\|\|event\.ctrlKey/);
+ assert.match(workspace,/key==="z"/);
+ assert.match(workspace,/key==="d"/);
+ assert.match(workspace,/event\.key==="Delete"/);
+ assert.match(workspace,/ArrowLeft/);
+ assert.match(workspace,/event\.shiftKey\?10:1/);
+ assert.match(workspace,/16_777_216/);
+});
+
 test("Vector Studio saves and loads editable documents through authenticated private project asset routes",()=>{
  assert.match(workspace,/uploadVectorDocumentAsset/);
  assert.match(workspace,/downloadVectorDocumentAsset/);

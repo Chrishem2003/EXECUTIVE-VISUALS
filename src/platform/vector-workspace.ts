@@ -1,7 +1,7 @@
 import {apiRequest} from "../core/api";
 import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
- addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,moveVectorShape,
+ addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
  type VectorDocument,type VectorShape,type VectorShapeType
 } from "../core/vector-document.mjs";
@@ -38,7 +38,7 @@ function renderInspector(){
  return '<div class="vector-inspector-fields">'+numeric("x","X position",shape.x)+numeric("y","Y position",shape.y)+numeric("width","Width",shape.width)+numeric("height","Height",shape.height)+
   color("fill","Fill",shape.fill)+color("stroke","Stroke",shape.stroke)+numeric("strokeWidth","Stroke width",shape.strokeWidth,"0.5")+numeric("opacity","Opacity",shape.opacity,"0.05")+
   (shape.type==="text"?'<label>Text<input type="text" maxlength="500" data-vector-field="text" value="'+esc(shape.text)+'"></label>'+numeric("fontSize","Font size",shape.fontSize||48):"")+
-  '<div class="vector-layer-actions"><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div></div>';
+  '<div class="vector-layer-actions"><button type="button" data-vector-action="duplicate">Duplicate layer</button><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div></div>';
 }
 function renderVectorMarkup(){
  loadDraftForCurrentProject();
@@ -56,6 +56,7 @@ function render(){const root=document.querySelector<HTMLElement>("#view");if(roo
 function downloadBlob(blob:Blob,name:string){const url=URL.createObjectURL(blob),anchor=document.createElement("a");anchor.href=url;anchor.download=name;document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function exportSvg(){downloadBlob(new Blob([serializeVectorSvg(vectorDoc)],{type:"image/svg+xml;charset=utf-8"}),(vectorDoc.title||"vector-design")+".svg");notice="SVG source exported.";render();}
 async function exportPng(){
+ if(vectorDoc.width*vectorDoc.height>16_777_216)throw new Error("PNG export is limited to 16 megapixels to protect browser memory. Export SVG for the full-resolution artwork.");
  const svg=serializeVectorSvg(vectorDoc),url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
  try{
   const image=new Image();image.src=url;await image.decode();
@@ -95,7 +96,8 @@ function handleAction(action:string){
   else if(action==="add-ellipse")add("ellipse");
   else if(action==="add-line")add("line");
   else if(action==="add-text")add("text");
-  else if(action==="delete"&&selectedId){commit(removeVectorShape(vectorDoc,selectedId),"Layer deleted.");selectedId="";render();}
+  else if(action==="duplicate"&&selectedId){const next=duplicateVectorShape(vectorDoc,selectedId,id());selectedId=next.shapes.at(-1)?.id||"";commit(next,"Layer duplicated.");}
+   else if(action==="delete"&&selectedId){commit(removeVectorShape(vectorDoc,selectedId),"Layer deleted.");selectedId="";render();}
   else if(action==="layer-up"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"up"),"Layer moved forward.");
   else if(action==="layer-down"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"down"),"Layer moved backward.");
   else if(action==="layer-front"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"front"),"Layer moved to front.");
@@ -124,6 +126,21 @@ function handleChange(target:HTMLElement){
  const field=target.getAttribute("data-vector-field"),shape=selected();if(!field||!shape)return;
  const input=target as HTMLInputElement,raw=input.type==="number"?Number(input.value):input.value;
  try{commit(updateVectorShape(vectorDoc,shape.id,{[field]:raw} as Partial<VectorShape>),"Layer updated.");}catch(error){notice=error instanceof Error?error.message:"Layer update failed.";render();}
+}
+function handleKeyDown(event:KeyboardEvent){
+ const target=event.target as HTMLElement|null;
+ if(target?.matches("input,textarea,select,[contenteditable='true']"))return;
+ const modifier=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ if(modifier&&key==="z"){event.preventDefault();handleAction(event.shiftKey?"redo":"undo");return;}
+ if(modifier&&key==="y"){event.preventDefault();handleAction("redo");return;}
+ if(modifier&&key==="d"&&selectedId){event.preventDefault();handleAction("duplicate");return;}
+ if(!selectedId)return;
+ if(event.key==="Delete"||event.key==="Backspace"){event.preventDefault();handleAction("delete");return;}
+ const movement:Record<string,{x:number;y:number}>={"ArrowLeft":{x:-1,y:0},"ArrowRight":{x:1,y:0},"ArrowUp":{x:0,y:-1},"ArrowDown":{x:0,y:1}};
+ const delta=movement[event.key];if(!delta)return;
+ event.preventDefault();const shape=selected();if(!shape)return;const step=event.shiftKey?10:1;
+ try{commit(updateVectorShape(vectorDoc,shape.id,{x:shape.x+delta.x*step,y:shape.y+delta.y*step}),"Layer nudged.");}
+ catch(error){notice=error instanceof Error?error.message:"Layer movement failed.";render();}
 }
 function handlePointerDown(event:PointerEvent){
  const target=event.target as Element|null,shapeElement=target?.closest<SVGElement>("#vector-artboard [id]");
@@ -157,5 +174,6 @@ export function initVectorWorkspace(){
  root.addEventListener("pointerdown",handlePointerDown);
  document.addEventListener("pointermove",handlePointerMove);
  document.addEventListener("pointerup",handlePointerUp);
+ document.addEventListener("keydown",handleKeyDown);
 }
 export function renderVectorWorkspace(){return renderVectorMarkup();}

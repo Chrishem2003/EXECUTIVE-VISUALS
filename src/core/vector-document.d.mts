@@ -11,6 +11,7 @@ export function validateVectorDocument(value:unknown):VectorDocument;
 export function createVectorShape(type:VectorShapeType,id:string,overrides?:Partial<VectorShape>):VectorShape;
 export function addVectorShape(document:VectorDocument,shape:VectorShape):VectorDocument;
 export function updateVectorShape(document:VectorDocument,id:string,patch:Partial<VectorShape>):VectorDocument;
+export function duplicateVectorShape(document:VectorDocument,id:string,newId:string):VectorDocument;
 export function removeVectorShape(document:VectorDocument,id:string):VectorDocument;
 export function moveVectorShape(document:VectorDocument,id:string,direction:"up"|"down"|"front"|"back"):VectorDocument;
 export function serializeVectorSvg(document:VectorDocument):string;
