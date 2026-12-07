@@ -19,7 +19,7 @@ export function isNeonStagingRunwayWorkflowAdapterConfigured({env=process.env}={
   env.RUNWAY_VIDEO_ALLOW_REMOTE!=="true"||String(env.CLOUD_MEDIA_STORAGE_PROVIDER||"").toLowerCase()!=="neon"||
   !env.SUPABASE_URL||!(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY)||
   !env.NEON_STORAGE_ENDPOINT||!env.NEON_STORAGE_REGION||!env.NEON_STORAGE_ACCESS_KEY_ID||
-  !env.NEON_STORAGE_SECRET_ACCESS_KEY||!String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()||
+  !env.NEON_STORAGE_SECRET_ACCESS_KEY||(env.NEON_STORAGE_BUCKET&&env.NEON_STORAGE_BUCKET!=="executive-visuals-media")||!String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()||
   !String(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET||"").trim())return false;
  if(!/^[a-z][a-z0-9_-]{0,63}$/.test(String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()))return false;
  const hosts=String(env.RUNWAY_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);
