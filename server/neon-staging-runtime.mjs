@@ -280,6 +280,7 @@ export async function createNeonStagingRuntime({
       const workflowVideoExecutionReady = Boolean((workflowVideoAdapter || workflowVideoCapabilityReady) && workflowExecutionApplication && env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
       const workflowVideoExecutionBlocker = workflowVideoExecutionReady ? null : workflowVideoQuoteConfigurationError ||
         (!(workflowVideoAdapter || workflowVideoCapabilityReady) ? "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED" :
+         !workflowExecutionApplication || env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "WORKFLOW_EXECUTION_DISPATCH_DISABLED" :
          !resolvedWorkflowQuoteService ? (workflowVideoQuoteConfiguration || workflowProviderRateCardResolver ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" : "WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED") :
          !resolvedWorkflowSettlementResolver ? "WORKFLOW_VIDEO_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
