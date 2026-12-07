@@ -26,6 +26,7 @@ test("resolves exact per-request billed cost using precision-preserving nano-USD
   assert.equal(result.amount, 0.225);
   assert.equal(result.currency, "USD");
   assert.equal(result.evidenceReference, "fal-billing-event:req-123:" + event.timestamp);
+  assert.equal(result.evidenceId, result.evidenceReference);
   assert.equal(request.url.origin, "https://api.fal.ai");
   assert.equal(request.url.pathname, "/v1/models/billing-events");
   assert.equal(request.url.searchParams.get("request_id"), "req-123");

@@ -43,10 +43,13 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { isNeonStagingRunwayWorkflowAdapterConfigured } from "./neon-staging-provider-adapters.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
+import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
+import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -107,7 +110,7 @@ const SESSION_DAYS = 30;
 const ALLOWED_MEDIA = new Set([
   "image/jpeg","image/png","image/webp","image/gif",
   "video/mp4","video/webm","video/quicktime","video/x-matroska",
-  "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg",
+  "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","audio/flac",
   "application/pdf","text/plain","text/vtt","application/json"
 ]);
 const EXTENSIONS = {
@@ -361,6 +364,10 @@ const workflowAuthorizeProjectApproval=supabaseProjectAccessRepository
  ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"approval"})
  :null;
 const neonWebRuntimeEnv={...process.env,NEON_WORKFLOW_WORKER_ENABLED:"false"};
+const neonWorkflowVideoCapabilityReady=
+ neonWebRuntimeEnv.NEON_WORKFLOW_VIDEO_ADAPTER_RELEASE_READY==="true"&&
+ neonWebRuntimeEnv.NEON_WORKFLOW_WORKER_RELEASE_READY==="true"&&
+ isNeonStagingRunwayWorkflowAdapterConfigured({env:neonWebRuntimeEnv});
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:neonWebRuntimeEnv,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
  authorizeProjectWrite:workflowAuthorizeProjectWrite,authorizeProjectRead:workflowAuthorizeProjectRead,
@@ -368,6 +375,7 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
+  workflowVideoCapabilityReady:neonWorkflowVideoCapabilityReady,
   workerAuthorizeJob:workflowAuthorizeProjectWrite
    ?async({ownerId,projectId})=>workflowAuthorizeProjectWrite({ownerId,projectId})
    :null,
@@ -387,7 +395,20 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
  ?createSupabaseNeonWorkflowApi({
    workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseProjectAccessRepository,
    assetRepository:neonStagingApprovalRuntime.runtime?.workflowAssets||null,
-   executionApplication:neonStagingApprovalRuntime.dispatch?.workflowExecutions||null
+   executionApplication:neonStagingApprovalRuntime.dispatch?.workflowExecutions||null,
+   getExecutionCapabilities:async()=>{
+    const readiness=await neonStagingApprovalRuntime.runtime?.checkReadiness?.();
+    const workflow=readiness?.workflowExecution||{};
+    const blockers=Array.isArray(workflow.blockers)?workflow.blockers:[];
+    return getNeonWorkflowNodeCapabilities({
+     assetRegistryReady:workflow.assetRegistryReady===true,
+     privateStorageReady:workflow.privateStorageReady===true,
+     workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
+     audioExecutionReady:workflow.audioExecutionReady===true,
+     videoExecutionReady:workflow.videoExecutionReady===true,
+     videoExecutionBlocker:workflow.videoExecutionBlocker
+    });
+   }
   })
  :null;
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
@@ -738,7 +759,14 @@ export function createAppServer() {
     if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-methods":"GET,POST,PUT,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization,x-file-name,x-project-id,idempotency-key","access-control-max-age":"600",...cors});res.end();return;}
     const url=new URL(req.url||"/","http://localhost");
     const path=url.pathname;
-    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"){
+    if(path==="/api/webhooks/elevenlabs/dubbing"){
+      const result=await handleNeonWorkflowElevenLabsWebhookHttp({
+        method:req.method,path,headers:req.headers,readRawBody:limit=>readRawBody(req,limit),
+        receiver:neonStagingApprovalRuntime.runtime?.workflowDubbingWebhookReceiver
+      });
+      if(result){send(res,result.status,result.body,cors);return;}
+    }
+    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"&&path!=="/api/webhooks/elevenlabs/dubbing"){
       const forwardedProto=String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim();
       const scheme=forwardedProto==="https"||req.socket.encrypted?"https":"http";
       try{

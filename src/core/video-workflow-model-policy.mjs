@@ -13,6 +13,21 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
   if (String(provider || "") === "luma") {
     return [{ id: "ray-3.2", label: "Luma Ray 3.2", disabled: false }];
   }
+  if (String(provider || "") === "google-veo") {
+    return [
+      { id: "veo-3.1-generate-001", label: "Google Veo 3.1", disabled: false },
+      { id: "veo-3.1-fast-generate-001", label: "Google Veo 3.1 Fast", disabled: false }
+    ];
+  }
+  if (String(provider || "") === "heygen") {
+    return [
+      { id: "avatar-iv", label: "HeyGen Avatar IV", disabled: false },
+      { id: "avatar-v", label: "HeyGen Avatar V", disabled: false }
+    ];
+  }
+  if (String(provider || "") === "google") {
+    return [{ id: "gemini-omni-1.1-flash", label: "Gemini Omni 1.1 Flash", disabled: false }];
+  }
   const options = [
     { id: "model-router", label: "Runway Model Router", disabled: false },
     { id: "gen4.5", label: "Gen-4.5", disabled: false },

@@ -1,0 +1,5 @@
+# Batch 427 — editable SVG import
+
+Vector Studio now imports a bounded, safe subset of SVG into native editable layers: rectangles, ellipses, lines and text. It preserves supported geometry, color, stroke, opacity, typography and canvas background. Imported files are limited to 1 MiB and 100 editable layers. Active content, external references, scripts, embedded images, unsupported elements, malformed nesting and non-origin viewBoxes are rejected. JSON project import remains supported. Imported documents enter the normal undoable draft flow and can be saved as private project assets or exported again.
+
+The parser intentionally rejects SVG features the editor cannot faithfully represent; it does not silently rasterize or discard unknown content. No provider calls, migrations, billing changes, production deployment, paid infrastructure or customer data are involved. Stacked on Batch 426; exact-head CI and review required before merge.

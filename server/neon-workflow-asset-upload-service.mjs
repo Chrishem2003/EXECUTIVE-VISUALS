@@ -4,7 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const MIME_TYPES=new Set([
  "image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","video/x-matroska",
- "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","application/pdf","text/plain","text/vtt","application/json"
+ "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","audio/flac","application/pdf","text/plain","text/vtt","application/json"
 ]);
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 function fail(code,message){throw Object.assign(new Error(message),{code});}
@@ -100,7 +100,7 @@ export function createNeonWorkflowAssetUploadService({
    if(!asset)fail("WORKFLOW_ASSET_NOT_FOUND","Asset not found.");
    const url=await storage.createSignedUrl(asset.objectPath,downloadUrlTtlSeconds);
    if(typeof url!=="string"||!url.startsWith("https://"))fail("WORKFLOW_ASSET_DOWNLOAD_URL_INVALID","Private storage did not return a valid HTTPS download URL.");
-   return Object.freeze({assetId,downloadUrl:url,expiresInSeconds:downloadUrlTtlSeconds,mediaType:asset.mediaType,byteSize:Number(asset.byteSize)});
+   return Object.freeze({assetId,downloadUrl:url,expiresInSeconds:downloadUrlTtlSeconds,mediaType:asset.mediaType,byteSize:Number(asset.byteSize),sha256:asset.sha256});
   },
   async abortUpload({actorId,projectId,assetId}={}){
    await authorize(authorizeProjectWrite,actorId,projectId);

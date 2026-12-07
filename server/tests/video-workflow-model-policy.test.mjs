@@ -22,3 +22,12 @@ test("legacy saved blocked model remains visible but cannot be selected", () => 
 test("Luma model selection is not polluted by Runway release-gated models", () => {
   assert.deepEqual(getVideoWorkflowModelOptions("luma"), [{ id: "ray-3.2", label: "Luma Ray 3.2", disabled: false }]);
 });
+
+
+test("Google Veo and HeyGen expose only their registered workflow models",()=>{
+ assert.deepEqual(getVideoWorkflowModelOptions("google-veo").map(option=>option.id),[
+  "veo-3.1-generate-001","veo-3.1-fast-generate-001"
+ ]);
+ assert.deepEqual(getVideoWorkflowModelOptions("heygen").map(option=>option.id),["avatar-iv","avatar-v"]);
+ assert.deepEqual(getVideoWorkflowModelOptions("google").map(option=>option.id),["gemini-omni-1.1-flash"]);
+});

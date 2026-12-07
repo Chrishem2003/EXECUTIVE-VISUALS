@@ -10,6 +10,8 @@ const DIMENSION_RATES=Object.freeze({
  referenceVideoSeconds:"referenceVideoSecondMinor",
  inputVideoSeconds:"inputVideoSecondMinor",
  audioSeconds:"audioSecondMinor",
+ audioMinutes:"audioMinuteMinor",
+ characterCount:"characterBlockMinor",
  requestCount:"requestUnitMinor"
 });
 const BASE_RATES=Object.freeze({
@@ -63,7 +65,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  const sourceFingerprint=String(card.sourceFingerprint||"").toLowerCase();
  if(!HASH.test(sourceFingerprint))fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Verified rate card requires a SHA-256 source fingerprint.");
  const sourceUrl=String(card.sourceUrl||"").trim();
- if(sourceUrl.length>1000)fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card source URL exceeds the supported length.");
+ if(sourceUrl.length>1000||sourceUrl&&!/^https:\/\//i.test(sourceUrl))fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card source URL must be HTTPS and no longer than 1,000 characters.");
  const sourceCheckedAt=timestamp(card.sourceCheckedAt,"Rate-card sourceCheckedAt");
  if(sourceCheckedAt>at.getTime())fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card evidence timestamp cannot be in the future.");
  if(sourceType==="provider_pricing"){
@@ -86,7 +88,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  return Object.freeze({provider:actualProvider,model:actualModel,currency:actualCurrency,version,billingUnit,sourceType,verificationStatus,sourceReference,sourceUrl,sourceCheckedAt:new Date(sourceCheckedAt).toISOString(),sourceFingerprint,effectiveFrom:new Date(effectiveFrom).toISOString(),effectiveTo:effectiveTo===null?null:new Date(effectiveTo).toISOString(),rates:Object.freeze(rates)});
 }
 function requestResolution(request){
- const quality=String(request?.quality??request?.resolution??"").trim().toLowerCase();
+ const quality=String(request?.quality??request?.resolution??request?.providerInput?.resolution??"").trim().toLowerCase();
  if(QUALITY_RATE_SUFFIXES.includes(quality))return quality;
  const ratio=String(request?.ratio??request?.aspectRatio??"").replace(/\\s/g,"");
  if(["854:480","480:854","640:360","360:640"].includes(ratio))return "480p";
@@ -108,13 +110,13 @@ function estimateLines(rateCard,usage,request){
  const lines=[];
  for(const [quantityField,rateField] of [...Object.entries(BASE_RATES),...Object.entries(DIMENSION_RATES)]){
   if(usage[quantityField]===undefined||usage[quantityField]===null)continue;
-  const integerOnly=["inputTokens","outputTokens","imageCount","requestCount"].includes(quantityField);
+  const integerOnly=["inputTokens","outputTokens","imageCount","characterCount","requestCount"].includes(quantityField);
   const quantity=quantityMicros(usage[quantityField],quantityField,{integerOnly});
   if(quantity===0)continue;
   const qualityRateField=resolution&&(quantityField==="outputVideoSeconds"||quantityField==="referenceVideoSeconds")?rateField.replace(/Minor$/,"")+resolution+"Minor":null;
   const rate=qualityRateField&&rateCard.rates[qualityRateField]!==undefined?rateCard.rates[qualityRateField]:rateCard.rates[rateField];
   if(rate===undefined)fail("WORKFLOW_RATE_CARD_DIMENSION_MISSING","Rate card "+rateCard.provider+"/"+rateCard.model+" is missing "+(qualityRateField||rateField)+" required by this request.");
-  const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
+  const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:quantityField==="characterCount"?1000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
   if(!Number.isSafeInteger(amountMinor)||amountMinor<0||amountMinor>MAX_MINOR)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider cost line exceeds the supported range.");
   lines.push({dimension:quantityField,quantity:quantity/1_000_000,rateMinor:rate,amountMinor});
  }
@@ -161,12 +163,78 @@ export function createNeonWorkflowProviderCostEstimator({
    request,
    estimatedAmount:(amountMicros/1_000_000).toFixed(6),
    pricingEvidence:Object.freeze({
-    rateCardVersion:card.version,billingUnit:card.billingUnit,sourceType:card.sourceType,verificationStatus:card.verificationStatus,
+    rateCardVersion:card.version,
+    rateCardSnapshot:Object.freeze({provider:card.provider,model:card.model,currency:card.currency,version:card.version,
+     billingUnit:card.billingUnit,sourceType:card.sourceType,verificationStatus:card.verificationStatus,
+     sourceReference:card.sourceReference,sourceUrl:card.sourceUrl,sourceCheckedAt:card.sourceCheckedAt,
+     sourceFingerprint:card.sourceFingerprint,effectiveFrom:card.effectiveFrom,effectiveTo:card.effectiveTo,
+     verifiedAt:at.toISOString(),sourceFreshnessMaxDays:maxSourceAgeDays,rates:card.rates}),
+    billingUnit:card.billingUnit,sourceType:card.sourceType,verificationStatus:card.verificationStatus,
     sourceReference:card.sourceReference,sourceUrl:card.sourceUrl,sourceCheckedAt:card.sourceCheckedAt,
     sourceFingerprint:card.sourceFingerprint,effectiveFrom:card.effectiveFrom,effectiveTo:card.effectiveTo,
     currency:card.currency,subtotalMinor:breakdown.subtotalMinor,minimumGenerationMinor:breakdown.minimumGenerationMinor,
     totalMinor:breakdown.totalMinor,lines:breakdown.lines
    })
   });
+ };
+}
+
+/**
+ * Reconcile actual provider usage against the exact immutable rate-card
+ * snapshot attached to the approved workflow quote. The current live card is
+ * never substituted during a task retry or after a provider price update.
+ */
+export function createNeonWorkflowProviderActualCostResolver({now=()=>new Date()}={}){
+ if(typeof now!=="function")throw new TypeError("Provider actual-cost resolver clock must be a function.");
+ return async function resolveProviderActualCost({mode,provider,model,input,task,providerTaskId,maxProviderCostUsd,rateCardSnapshot}={}){
+  if(!["estimate","actual"].includes(mode))fail("WORKFLOW_RATE_CARD_MODE_INVALID","Provider cost mode must be estimate or actual.");
+  provider=requiredText(provider,"Provider",100).toLowerCase();
+  model=requiredText(model,"Model",160);
+  if(!object(rateCardSnapshot)||!object(rateCardSnapshot.rates))fail("WORKFLOW_RATE_CARD_SNAPSHOT_MISSING","Actual provider settlement requires the immutable approved rate-card snapshot.");
+  const verifiedAt=new Date(rateCardSnapshot.verifiedAt);
+  const currentAt=new Date(now());
+  if(!Number.isFinite(verifiedAt.getTime())||!Number.isFinite(currentAt.getTime())||verifiedAt.getTime()>currentAt.getTime())
+   fail("WORKFLOW_RATE_CARD_SNAPSHOT_INVALID","Approved rate-card verification timestamp is invalid.");
+  const card=verifiedRateCard({
+   provider:rateCardSnapshot.provider,model:rateCardSnapshot.model,currency:rateCardSnapshot.currency,
+   version:rateCardSnapshot.version,billingUnit:rateCardSnapshot.billingUnit,sourceType:rateCardSnapshot.sourceType,
+   verificationStatus:rateCardSnapshot.verificationStatus,sourceReference:rateCardSnapshot.sourceReference,
+   sourceUrl:rateCardSnapshot.sourceUrl,sourceCheckedAt:rateCardSnapshot.sourceCheckedAt,
+   sourceFingerprint:rateCardSnapshot.sourceFingerprint,effectiveFrom:rateCardSnapshot.effectiveFrom,
+   effectiveTo:rateCardSnapshot.effectiveTo,pricingDimensions:rateCardSnapshot.rates
+  },{provider,model,currency:"USD",at:verifiedAt,maxSourceAgeDays:integer(rateCardSnapshot.sourceFreshnessMaxDays??30,"Rate-card source freshness",{min:1,max:365})});
+  const request=object(input?.providerInput)?input.providerInput:object(input)?input:{};
+  if(mode==="estimate"){
+   const duration=Number(input?.providerInput?.durationSeconds??input?.durationSeconds);
+   const sampleCount=provider==="google-veo"?Number(input?.providerInput?.sampleCount??1):1;
+   if(!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Google Veo sampleCount must be an integer from 1 to 4.");
+   const breakdown=estimateLines(card,{outputVideoSeconds:duration*sampleCount},request);
+   const estimatedUsd=Number((breakdown.totalMinor/100).toFixed(6));
+   const maximum=Number(maxProviderCostUsd);
+   return Object.freeze({available:true,estimatedUsd,currency:"USD",pricingVersion:card.version,
+    maximumProviderCostUsd:Number.isFinite(maximum)&&maximum>0?maximum:estimatedUsd,
+    rateCardSnapshot:Object.freeze({...rateCardSnapshot,rates:Object.freeze({...rateCardSnapshot.rates})})});
+  }
+  if(!object(task?.usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Actual provider settlement requires an authoritative structured usage receipt.");
+  const allowedUsage=new Set([...Object.keys(BASE_RATES),...Object.keys(DIMENSION_RATES)]);
+  const usage={};
+  for(const [key,value] of Object.entries(task.usage)){
+   if(allowedUsage.has(key))usage[key]=value;
+  }
+  // Existing video adapters report durationSeconds; normalize that receipt to
+  // the same outputVideoSeconds dimension used by the immutable quote.
+  if(usage.outputVideoSeconds===undefined&&task.usage.durationSeconds!==undefined){
+   usage.outputVideoSeconds=task.usage.durationSeconds;
+  }
+  const breakdown=estimateLines(card,usage,request);
+  const amount=Number((breakdown.totalMinor/100).toFixed(6));
+  const maximum=Number(maxProviderCostUsd);
+  if(!Number.isFinite(maximum)||maximum<=0||amount>maximum+0.000001)
+   fail("WORKFLOW_PROVIDER_COST_EXCEEDS_RESERVATION","Actual provider cost is missing or exceeds the approved workflow reservation.");
+  const identity=String(providerTaskId||task?.taskId||task?.id||"").trim();
+  if(!identity||identity.length>240)fail("WORKFLOW_PROVIDER_EVIDENCE_ID_INVALID","Actual provider settlement requires a durable task identity.");
+  return Object.freeze({amount,currency:"USD",pricingVersion:card.version,
+   evidenceReference:provider+":"+model+":"+identity+":"+card.version,
+   usage:Object.freeze({...usage}),rateCardSnapshot:Object.freeze({...rateCardSnapshot})});
  };
 }

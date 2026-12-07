@@ -7,9 +7,9 @@ const project="223e4567-e89b-42d3-a456-426614174000";
 const workflowId="323e4567-e89b-42d3-a456-426614174000";
 const runId="423e4567-e89b-42d3-a456-426614174000";
 const graph={id:workflowId,projectId:project,nodes:[{id:"prompt",kind:"prompt",config:{text:"Hello"},outputs:[{id:"text"}]}],edges:[]};
-function fixture({assetRepository=null,planTarget=(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})}={}){
+function fixture({assetRepository=null,getExecutionCapabilities=null,planTarget=(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})}={}){
  const calls=[];
- const workflow={id:workflowId,ownerId:actor,projectId:project,name:"Campaign",revision:4,graph,graphHash:"a".repeat(64)};
+ const workflow={id:workflowId,ownerId:actor,projectId:project,name:"Campaign",revision:4,graph:JSON.parse(JSON.stringify(graph)),graphHash:"a".repeat(64)};
  const workflowRepository={
   async get({workflowId}){calls.push(["get",workflowId]);return workflowId===workflow.id?workflow:null;},
   async list(input){calls.push(["list",input]);return [workflow];},
@@ -25,7 +25,7 @@ function fixture({assetRepository=null,planTarget=(_graph,target)=>({valid:true,
   async cancel(input){calls.push(["cancel",input]);return {status:202,body:{status:"cancellation_requested"}};}
  };
  const apiBase=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,assetRepository,executionApplication,idFactory:()=>runId,
-  validateGraph:()=>({valid:true}),planTarget});
+  validateGraph:()=>({valid:true}),planTarget,getExecutionCapabilities});
  const api={handle:input=>apiBase.handle({accessToken:"user-access-token",...input})};
  return{api,apiBase,calls,workflow};
 }
@@ -80,4 +80,76 @@ test("rejects invalid identity and does not fall back to SQLite for workflow run
  const f=fixture();
  assert.equal((await f.api.handle({method:"GET",path:"/api/workflows",user:null})).status,401);
  assert.equal(await f.api.handle({method:"GET",path:"/api/not-a-workflow",user:{id:actor}}),null);
+});
+
+
+test("rejects visual-canvas nodes without a durable Neon adapter before creating a run",async()=>{
+ const f=fixture({
+  planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["image"],executionOrder:["image"],runNodeIds:["image"],reusedNodeIds:[]}),
+  getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+   "image.generate":{ready:false,requirement:"adapter",reasonCode:"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"}
+  }})
+ });
+ f.workflow.graph.nodes=[{id:"image",kind:"image.generate",config:{prompt:"A studio portrait"},inputs:[],outputs:[{id:"image"}]}];
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,422);
+ assert.equal(result.body.error.code,"WORKFLOW_NODE_CAPABILITY_UNAVAILABLE");
+ assert.deepEqual(result.body.error.unavailableNodes,[{
+  nodeId:"image",kind:"image.generate",reasonCode:"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",requirement:"adapter"
+ }]);
+ assert.equal(f.calls.some(x=>x[0]==="execute"),false,"unsupported workflow must not create a durable run or queue a worker job");
+});
+
+test("keeps supported deterministic nodes runnable when optional provider capabilities are unavailable",async()=>{
+ const f=fixture({
+  getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+   prompt:{ready:true,requirement:"always",reasonCode:null},
+   "video.generate":{ready:false,requirement:"adapter",reasonCode:"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED"}
+  }})
+ });
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,202);
+ assert.equal(f.calls.some(x=>x[0]==="execute"),true);
+});
+
+test("fails closed when the runtime capability manifest cannot be verified",async()=>{
+ const f=fixture({getExecutionCapabilities:async()=>null});
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+ assert.equal(f.calls.some(x=>x[0]==="execute"),false);
+});
+
+test("rejects audio nodes until the governed audio adapter is actually registered",async()=>{
+ const f=fixture({
+  planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["speech"],executionOrder:["speech"],runNodeIds:["speech"],reusedNodeIds:[]}),
+  getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+   "audio.speech.generate":{ready:false,requirement:"audio",reasonCode:"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"}
+  }})
+ });
+ f.workflow.graph.nodes=[{id:"speech",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1"},inputs:[],outputs:[{id:"audio"}]}];
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,422);
+ assert.equal(result.body.error.unavailableNodes[0].reasonCode,"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
+ assert.equal(f.calls.some(x=>x[0]==="execute"),false);
+});
+
+
+test("exposes the authenticated durable node capability manifest to the workflow canvas",async()=>{
+ const f=fixture({getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+  prompt:{ready:true,requirement:"always",reasonCode:null},
+  "image.generate":{ready:false,requirement:"adapter",reasonCode:"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"}
+ }})});
+ const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.backend,"neon-postgres");
+ assert.equal(result.body.capabilities.nodes.prompt.ready,true);
+ assert.equal(result.body.capabilities.nodes["image.generate"].ready,false);
+});
+
+test("does not publish an unverified durable capability manifest",async()=>{
+ const f=fixture();
+ const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
 });
