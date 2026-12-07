@@ -74,6 +74,24 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
    if(rowOf(result)?.finished!==true)throw fail("Dubbing webhook inbox completion lost its claim lease.","WORKFLOW_DUBBING_WEBHOOK_LEASE_LOST");
    return true;
   },
+  async getDubbingFinancialEvidence({runId,nodeId,ownerId,projectId,reservationId}={}){
+   if(!UUID.test(String(runId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
+    !UUID.test(String(reservationId||""))||typeof nodeId!=="string"||!nodeId.trim()||nodeId.length>256)
+    throw fail("Dubbing financial evidence lookup requires canonical run, tenant, node and reservation scope.","WORKFLOW_DUBBING_FINANCIAL_SCOPE_INVALID");
+   const result=await pool.query("select executive_visuals.get_workflow_dubbing_financial_evidence_v1($1::uuid,$2,$3::uuid,$4::uuid,$5::uuid) as evidence",
+    [runId,nodeId,ownerId,projectId,reservationId]);
+   const evidence=rowOf(result)?.evidence??null;
+   if(evidence===null)return null;
+   if(typeof evidence!=="object"||Array.isArray(evidence)||evidence.runId!==runId||evidence.nodeId!==nodeId||
+    evidence.ownerId!==ownerId||evidence.projectId!==projectId||evidence.reservationId!==reservationId||
+    evidence.provider!=="elevenlabs"||evidence.model!=="dubbing_v2"||evidence.currency!=="USD"||
+    !/^[a-f0-9]{64}$/.test(String(evidence.requestHash||""))||
+    !Number.isFinite(Number(evidence.reservedAmount))||Number(evidence.reservedAmount)<=0||
+    !["reserved","settled"].includes(evidence.reservationState)||!["reserved","settled"].includes(evidence.quoteState)||
+    !evidence.approvalConsumedAt||!evidence.pricingEvidence||typeof evidence.pricingEvidence!=="object")
+    throw fail("Neon returned incomplete or cross-tenant immutable dubbing quote evidence.","WORKFLOW_DUBBING_FINANCIAL_EVIDENCE_INVALID");
+   return Object.freeze(evidence);
+  },
   async checkReadiness(){
    const result=await pool.query(`select
     to_regclass('executive_visuals.workflow_dubbing_tasks') is not null as tasks_ready,
