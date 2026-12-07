@@ -4,7 +4,7 @@ import {createGoogleVeoCloudVideoAdapter} from "./google-veo-cloud-video-adapter
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 
 export function createNeonGoogleVeoWorkflowAdapter({
- env=process.env,fetchImpl=globalThis.fetch,resolveActualCost,ingestOutputs,
+ env=process.env,fetchImpl=globalThis.fetch,resolveActualCost,ingestOutputs,resolveReferenceImageDataUrl=null,
  outputHosts=String(env.GOOGLE_VEO_OUTPUT_HOSTS||"storage.googleapis.com").split(",").map(value=>value.trim()).filter(Boolean),
  timeoutMs=30000,identity=null
 }={}){
@@ -25,7 +25,7 @@ export function createNeonGoogleVeoWorkflowAdapter({
   projectId,location,model,outputStorageUri,
   enabled:env.GOOGLE_VEO_VIDEO_ENABLED==="true",allowRemote:env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE==="true",
   getAccessToken:workloadIdentity.getAccessToken,resolveGcsOutputUrl:workloadIdentity.resolveGcsOutputUrl,
-  resolveActualCost,ingestOutputs,fetchImpl,outputHosts,timeoutMs
+  resolveActualCost,ingestOutputs,resolveReferenceImageDataUrl,fetchImpl,outputHosts,timeoutMs
  });
  return Object.freeze({provider:"google-veo",model,adapter,workloadIdentity,identityMode:workloadIdentity.identityMode||"injected-workload-identity"});
 }
