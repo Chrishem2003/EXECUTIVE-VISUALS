@@ -191,7 +191,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
       if(typeof persistCheckpoint!=="function")throw blocked("Video translation requires a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
-      const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.video??values.media,"Private source video asset ID",160);
+      const sourceAssetId=requiredText(config.sourceAssetId??values.sourceVideoAssetId??values.sourceVideo??values.assetId??values.video??values.media,"Private source video asset ID",160);
       const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages:[];
       if(!targetLanguages.length||targetLanguages.length>12||targetLanguages.some(language=>typeof language!=="string"||!language.trim()))
         throw blocked("Video translation requires between 1 and 12 explicit target languages.","WORKFLOW_VIDEO_TRANSLATION_LANGUAGES_REQUIRED");
