@@ -356,7 +356,7 @@ function createReplicateWorkflowRequest({values,config,projectId,requestId,model
  const estimatedRuntimeSeconds=Number(config.estimatedRuntimeSeconds);
  if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180)throw fail("Replicate workflow requires a bounded output duration.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
  if(!Number.isFinite(estimatedRuntimeSeconds)||estimatedRuntimeSeconds<=0||estimatedRuntimeSeconds>1800)throw fail("Replicate workflow requires an explicit estimatedRuntimeSeconds between 1 and 1,800.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
- const forbidden=new Set(["version","webhook","webhook_events_filter","webhook_url","callback_url","api_token","authorization","owner_id","project_id","request_id"]);
+ const forbidden=new Set(["version","webhook","webhook_events_filter","webhook_url","callback_url","api_token","authorization","owner_id","project_id","request_id","image","video","start_image","reference_image","reference_images","image_url","video_url"]);
  const inspect=(value,depth=0)=>{
   if(depth>4)throw fail("Replicate providerInput nesting is too deep.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
   if(typeof value==="string"){if(value.length>12000||/^(?:https?:\/\/|data:)/i.test(value))throw fail("Replicate providerInput cannot contain remote URLs or raw data URLs.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");return;}

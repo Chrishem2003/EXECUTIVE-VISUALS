@@ -3,7 +3,7 @@
 ## Implementation
 - Adds Replicate as an opt-in provider in the dedicated Neon staging worker registry.
 - Requires an exact model slug, pinned 64-character model version, server-side API token, explicit remote-execution gate and bounded output-host allowlist.
-- Builds Replicate workflow requests from immutable graph inputs; raw URLs, data URLs and provider-controlled version/webhook fields are rejected.
+- Builds text-to-video requests from immutable graph inputs; raw URLs, data URLs, private image/video references and provider-controlled version/webhook fields are rejected. Reference-media support remains disabled until a project-scoped resolver is integrated.
 - Adds exact-model USD render-time rate-card quoting and immutable quote snapshot binding.
 - Uses Replicate task-reported prediction runtime for actual-cost settlement and the existing private output ingestor for media publication.
 - Persists the provider task receipt through the existing durable workflow checkpoint path; reclaimed workers poll the same task instead of resubmitting.

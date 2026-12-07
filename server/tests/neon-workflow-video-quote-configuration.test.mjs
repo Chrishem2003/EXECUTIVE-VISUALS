@@ -217,3 +217,22 @@ test("quotes Replicate from a pinned model and immutable render-time rate card",
  assert.equal(quote.pricingEvidence.totalMinor,24);
  assert.equal(quote.estimatedAmount,"0.240000");
 });
+
+
+test("rejects Replicate raw media URLs, private media fields and provider-controlled submission fields",async()=>{
+ const config=createNeonWorkflowVideoQuoteConfiguration({env:{NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON:JSON.stringify([
+  {...card,provider:"replicate",model:"owner/video-model",rateCardVersion:"replicate-render-v1",billingUnit:"render_second",pricingDimensions:{renderSecondMinor:2}}
+ ])}});
+ const base={id:"replicate-video-invalid",kind:"video.generate",config:{provider:"replicate",model:"owner/video-model",
+  prompt:"A cinematic waterfall",durationSeconds:5,estimatedRuntimeSeconds:12,providerInput:{prompt:"A cinematic waterfall"}},outputs:[{id:"video",type:"asset"}]};
+ const args={node:base,nodeId:base.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot:{nodes:[base],edges:[]}};
+ for(const providerInput of [
+  {prompt:"A scene",video_url:"https://evil.example/source.mp4"},
+  {prompt:"A scene",version:"untrusted-version"},
+  {prompt:"A scene",image:"623e4567-e89b-42d3-a456-426614174000"}
+ ]){
+  await assert.rejects(()=>config.describeNode({...args,node:{...base,config:{...base.config,providerInput}}}),
+   error=>error.code==="VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ }
+});
