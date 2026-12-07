@@ -23,7 +23,7 @@ export function isNeonStagingRunwayWorkflowAdapterConfigured({env=process.env}={
   !String(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET||"").trim())return false;
  if(!/^[a-z][a-z0-9_-]{0,63}$/.test(String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()))return false;
  const hosts=String(env.RUNWAY_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);
- return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\\*\\.)?[a-z0-9.-]{1,253}$/i.test(host));
+ return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));
 }
 
 /**
