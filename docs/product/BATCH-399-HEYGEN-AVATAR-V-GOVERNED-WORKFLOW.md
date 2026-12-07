@@ -6,7 +6,7 @@ Adds HeyGen Avatar V as a second explicit model option alongside Avatar IV in th
 
 ## Request contract
 
-- Avatar V requires a caller-selected HeyGen avatar ID and reference-look ID.
+- Avatar V requires a caller-selected HeyGen avatar-look ID (the look-level identifier used by HeyGen as `avatar_id`) and a separate reference-look ID.
 - The immutable provider request includes `engine.type=avatar_v`, `reference_look_id`, and the explicit `more_blinking` setting.
 - Avatar V keeps the selected script, voice, duration, resolution, aspect ratio and motion prompt bound to the request hash.
 - Avatar IV remains image-asset based and retains its existing image-consent requirement and expressiveness controls.
