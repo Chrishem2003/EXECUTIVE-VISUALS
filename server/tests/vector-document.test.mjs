@@ -74,12 +74,20 @@ test("serializes and reimports editable artwork without losing supported layer p
  assert.deepEqual(imported.shapes,original.shapes);
 });
 
+test("imports SVG circles as editable ellipse layers with preserved geometry and paint",()=>{
+ const imported=parseVectorSvg('<svg width="100" height="100" viewBox="0 0 100 100"><circle id="orb" cx="42" cy="38" r="12" fill="#fedcba" stroke="#123456" stroke-width="3" opacity="0.5"/></svg>');
+ assert.equal(imported.shapes.length,1);assert.equal(imported.shapes[0].type,"ellipse");assert.equal(imported.shapes[0].id,"orb");
+ assert.deepEqual({x:imported.shapes[0].x,y:imported.shapes[0].y,width:imported.shapes[0].width,height:imported.shapes[0].height},{x:30,y:26,width:24,height:24});
+ assert.equal(imported.shapes[0].fill,"#fedcba");assert.equal(imported.shapes[0].stroke,"#123456");assert.equal(imported.shapes[0].strokeWidth,3);assert.equal(imported.shapes[0].opacity,.5);
+});
+
 test("rejects active SVG content, unsupported elements and oversized input",()=>{
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><script>alert(1)</script></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><path d="M0 0"/></svg>'),{code:"VECTOR_SVG_IMPORT"});
  assert.throws(()=>parseVectorSvg('<svg width="100" height="100"><rect x="0" y="0" width="10" height="10" transform="rotate(2)"/></svg>'),{code:"VECTOR_SVG_IMPORT"});
  assert.throws(()=>parseVectorSvg('<!DOCTYPE svg><svg width="100" height="100"></svg>'),{code:"VECTOR_SVG_UNSAFE"});
  assert.throws(()=>parseVectorSvg("x".repeat(1024*1024+1)),{code:"VECTOR_SVG_IMPORT"});
+ assert.throws(()=>parseVectorSvg('<svg width="100" height="100" viewBox="0 0 50 50"></svg>'),{code:"VECTOR_SVG_IMPORT"});
 });
 
 test("aligns a selected layer to each artboard edge and center without mutating the source",()=>{
