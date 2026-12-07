@@ -63,6 +63,61 @@ test("Veo submits the requested sample count and aggregates actual billable outp
  assert.equal(task.usage.durationSeconds,16);
 });
 
+test("Veo resolves up to three owner/project-scoped private PNG and JPEG references into provider payload",async()=>{
+ const resolverCalls=[];
+ const {instance,calls,costCalls}=adapter({
+  resolveReferenceImageDataUrl:async args=>{
+   resolverCalls.push(args);
+   return args.assetId==="ref-jpeg"?"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+  }
+ });
+ const job={owner_id:"owner-1",project_id:"project-1"};
+ const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A cinematic product launch",durationSeconds:8,referenceImageAssetIds:["ref-png","ref-jpeg"]
+ }},{job});
+ assert.equal(prepared.referenceImages.length,2);
+ await instance.preflight(prepared,{job:{estimated_cost:{amount:2}}});
+ assert.equal(costCalls[0].input.referenceImages,undefined);
+ assert.deepEqual(costCalls[0].input.providerInput.referenceImageAssetIds,["ref-png","ref-jpeg"]);
+ assert.deepEqual(resolverCalls.map(x=>({assetId:x.assetId,ownerId:x.ownerId,projectId:x.projectId})),[
+  {assetId:"ref-png",ownerId:"owner-1",projectId:"project-1"},
+  {assetId:"ref-jpeg",ownerId:"owner-1",projectId:"project-1"}
+ ]);
+ await instance.submit(prepared);
+ const payload=JSON.parse(calls[0].options.body);
+ assert.equal(payload.instances[0].referenceImages.length,2);
+ assert.deepEqual(payload.instances[0].referenceImages[0],{
+  image:{bytesBase64Encoded:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",mimeType:"image/png"},referenceType:"asset"
+ });
+ assert.equal(payload.instances[0].referenceImages[1].image.mimeType,"image/jpeg");
+});
+
+test("Veo blocks unscoped, arbitrary URL, raw data URL and excessive private reference inputs",async()=>{
+ const {instance}=adapter({resolveReferenceImageDataUrl:async()=> "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"});
+ const input=ids=>({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A product film",durationSeconds:8,referenceImageAssetIds:ids
+ }});
+ await assert.rejects(()=>instance.prepareInput(input(["asset-1"])),{code:"VIDEO_REFERENCE_IMAGE_SCOPE_REQUIRED"});
+ await assert.rejects(()=>instance.prepareInput(input(["https://attacker.invalid/image.png"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
+ await assert.rejects(()=>instance.prepareInput(input(["a","b","c","d"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_COUNT_INVALID"});
+ await assert.rejects(()=>instance.prepareInput(input(["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"]),{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
+ const raw=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A product film",durationSeconds:8,referenceImageAssetIds:[]
+ }});
+ assert.equal(raw.referenceImages.length,0);
+});
+
+test("Veo refuses private reference images without an owner-scoped resolver or supported image MIME",async()=>{
+ const {instance}=adapter();
+ await assert.rejects(()=>instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A product film",durationSeconds:8,referenceImageAssetIds:["asset-1"]
+ }},{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_RESOLVER_REQUIRED"});
+ const bad=adapter({resolveReferenceImageDataUrl:async()=>"data:image/webp;base64,UklGRg=="});
+ await assert.rejects(()=>bad.instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",providerInput:{
+  prompt:"A product film",durationSeconds:8,referenceImageAssetIds:["asset-1"]
+ }},{job:{owner_id:"o",project_id:"p"}}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
+});
+
 test("Veo submits a long-running Vertex operation and privately ingests signed GCS output",async()=>{
  const {instance,calls,costCalls}=adapter();
  const prepared=await instance.prepareInput({provider:"google-veo",model:"veo-3.1-generate-001",requestHash:"b".repeat(64),providerInput:{prompt:"A cinematic mountain sunrise",durationSeconds:8,resolution:"720p",aspectRatio:"16:9"}});
