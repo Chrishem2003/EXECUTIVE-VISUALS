@@ -26,7 +26,7 @@ function connectedVideoValues(snapshot,node){
   "referenceaudio","referenceaudioassetids"]);
  for(const edge of incoming){
   const inputKey=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
-  if(!requestPorts.has(inputKey))continue;
+  if(!requestPorts.has(inputKey))throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video input is not part of the verified Runway quote contract.");
   const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
   if(value===undefined)throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video request input is dynamic or cannot be reconstructed from the immutable graph; refusing to quote a different request.");
   const input=(node.inputs||[]).find(port=>port?.id===edge.targetPortId);
