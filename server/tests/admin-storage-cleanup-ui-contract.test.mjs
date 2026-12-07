@@ -12,6 +12,8 @@ test("administrator workspace exposes quarantine records with read-only operator
  assert.match(source,/data-admin-cleanup-more/);
  assert.match(source,/data-admin-cleanup-apply/);
  assert.match(source,/data-admin-cleanup-clear/);
+ assert.match(source,/Choose a valid date range with From no later than To/);
+ assert.match(source,/state\.quarantineFrom="";state\.quarantineTo=""/);
  assert.match(source,/new Date\(state\.quarantineFrom\)\.toISOString\(\)/);
  assert.match(source,/new Date\(state\.quarantineTo\)\.toISOString\(\)/);
 });
