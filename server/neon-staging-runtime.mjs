@@ -18,6 +18,8 @@ import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
 
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
  * runtime. Construction is opt-in and performs no database or storage I/O.
