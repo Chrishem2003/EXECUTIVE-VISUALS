@@ -3,7 +3,7 @@ import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
  addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
- type VectorDocument,type VectorShape,type VectorShapeType
+ type VectorDocument,type VectorShapeType
 } from "../core/vector-document.mjs";
 
 const DRAFT_KEY="executive-visuals:vector-studio:draft:v1";
@@ -31,9 +31,6 @@ function renderInspector(){
   color("fill","Fill",shape.fill)+color("stroke","Stroke",shape.stroke)+numeric("strokeWidth","Stroke width",shape.strokeWidth,"0.5")+numeric("opacity","Opacity",shape.opacity,"0.05")+
   (shape.type==="text"?'<label>Text<input type="text" maxlength="500" data-vector-field="text" value="'+esc(shape.text)+'"></label>'+numeric("fontSize","Font size",shape.fontSize||48):"")+
   '<div class="vector-layer-actions"><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div></div>';
-}
-function renderSvg(){
- return serializeVectorSvg(vectorDoc).replace("</svg>",'<g id="vector-selection-overlay"></g></svg>');
 }
 function renderVectorMarkup(){
  const projectId=getCurrentProjectId();
