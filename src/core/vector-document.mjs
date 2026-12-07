@@ -128,12 +128,27 @@ export async function downloadVectorDocumentAsset({assetId,projectId,apiRequest,
   throw fail("Loading a vector document requires a project-scoped asset ID.","VECTOR_LOAD_INVALID");
  const result=await apiRequest("/api/workflow-assets/"+encodeURIComponent(assetId)+"/download?projectId="+encodeURIComponent(projectId));
  const asset=result?.asset;
- if(!asset||asset.id!==assetId||asset.projectId!==projectId||asset.mediaType!=="application/json"||asset.size>1024*1024||
-  typeof result.url!=="string"||!result.url.startsWith("https://"))throw fail("The selected project asset is not a bounded vector document.","VECTOR_LOAD_INVALID");
- const response=await fetchImpl(result.url,{method:"GET",redirect:"error"});
+ if(!asset||asset.id!==assetId||asset.projectId!==projectId||asset.mediaType!=="application/json"||
+  !Number.isSafeInteger(asset.size)||asset.size<1||asset.size>1024*1024||typeof result.url!=="string")
+  throw fail("The selected project asset is not a bounded vector document.","VECTOR_LOAD_INVALID");
+ let signedUrl;
+ try{signedUrl=new URL(result.url);}catch{throw fail("The private vector download URL is invalid.","VECTOR_LOAD_INVALID");}
+ if(signedUrl.protocol!=="https:"||signedUrl.username||signedUrl.password||signedUrl.hash)
+  throw fail("The private vector download URL is not a safe HTTPS URL.","VECTOR_LOAD_INVALID");
+ const response=await fetchImpl(signedUrl.toString(),{method:"GET",redirect:"error"});
  if(!response.ok)throw fail("Private vector document download failed (HTTP "+response.status+").","VECTOR_LOAD_FAILED");
- const bytes=new Uint8Array(await response.arrayBuffer());
- if(bytes.byteLength!==asset.size||bytes.byteLength>1024*1024)throw fail("Downloaded vector document size does not match its private asset receipt.","VECTOR_LOAD_INTEGRITY_FAILED");
+ const contentLength=Number(response.headers?.get?.("content-length"));
+ if(Number.isFinite(contentLength)&&contentLength>0&&contentLength!==asset.size)
+  throw fail("Vector document content length does not match its private asset receipt.","VECTOR_LOAD_INTEGRITY_FAILED");
+ if(!response.body)throw fail("Private vector document response has no readable body.","VECTOR_LOAD_FAILED");
+ const chunks=[];let totalBytes=0;
+ for await(const chunk of response.body){
+  const part=new Uint8Array(chunk);totalBytes+=part.byteLength;
+  if(totalBytes>1024*1024||totalBytes>asset.size)throw fail("Vector document download exceeded its verified size limit.","VECTOR_LOAD_INTEGRITY_FAILED");
+  chunks.push(part);
+ }
+ if(totalBytes!==asset.size)throw fail("Downloaded vector document size does not match its private asset receipt.","VECTOR_LOAD_INTEGRITY_FAILED");
+ const bytes=new Uint8Array(totalBytes);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  let parsed;try{parsed=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail("The selected asset is not valid vector document JSON.","VECTOR_LOAD_INVALID");}
  return validateVectorDocument(parsed);
 }
