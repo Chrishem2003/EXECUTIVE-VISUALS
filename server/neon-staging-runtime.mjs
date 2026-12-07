@@ -213,10 +213,12 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
+      const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
       const workflowBlockers = Object.freeze(workflowExecutionStatus.ready !== true
         ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
         : [
             ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
+            ...(workflowPrivateStorageReady ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
             ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
             ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
             ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
@@ -246,6 +248,7 @@ export async function createNeonStagingRuntime({
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
+          privateStorageReady: workflowPrivateStorageReady,
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
@@ -320,8 +323,9 @@ export async function createNeonStagingRuntime({
         if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
         const readiness = await checkReadiness();
         if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true ||
-            readiness.workflowExecution?.assetRegistryReady !== true || readiness.workflowExecution?.dispatchReady !== true) {
-          throw new Error("Neon workflow worker cannot start until durable tables, quote admission, provider settlement and the dispatch gate are ready.");
+            readiness.workflowExecution?.assetRegistryReady !== true || readiness.workflowExecution?.privateStorageReady !== true ||
+            readiness.workflowExecution?.dispatchReady !== true) {
+          throw new Error("Neon workflow worker cannot start until durable tables, private object storage, quote admission, provider settlement and the dispatch gate are ready.");
         }
         return workflowWorkerProcess.start();
       },
