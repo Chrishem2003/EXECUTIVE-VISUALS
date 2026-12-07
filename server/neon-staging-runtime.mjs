@@ -277,13 +277,22 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
-      const workflowVideoExecutionReady = Boolean((workflowVideoAdapter || workflowVideoCapabilityReady) && workflowExecutionApplication && env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
+      const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
+      // A provider adapter alone is not enough: the canvas must not advertise
+      // video execution until the durable schema, private asset registry and
+      // private object store are all independently verified ready.
+      const workflowVideoExecutionReady = Boolean((workflowVideoAdapter || workflowVideoCapabilityReady) &&
+        workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true && workflowPrivateStorageReady &&
+        workflowExecutionApplication && env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
+        resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
       const workflowVideoExecutionBlocker = workflowVideoExecutionReady ? null : workflowVideoQuoteConfigurationError ||
         (!(workflowVideoAdapter || workflowVideoCapabilityReady) ? "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED" :
+         workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
+         workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
+         !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" :
          !workflowExecutionApplication || env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "WORKFLOW_EXECUTION_DISPATCH_DISABLED" :
          !resolvedWorkflowQuoteService ? (workflowVideoQuoteConfiguration || workflowProviderRateCardResolver ? "WORKFLOW_VIDEO_QUOTE_SERVICE_NOT_CONFIGURED" : "WORKFLOW_VIDEO_RATE_CARD_NOT_CONFIGURED") :
          !resolvedWorkflowSettlementResolver ? "WORKFLOW_VIDEO_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED");
-      const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
       const workflowBlockers = Object.freeze([
         ...(workflowExecutionStatus.ready === true ? [] : [
           workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"
