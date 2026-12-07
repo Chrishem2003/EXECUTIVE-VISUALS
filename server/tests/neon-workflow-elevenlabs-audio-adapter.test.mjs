@@ -101,6 +101,20 @@ test("audio settlement receives the exact usage and private asset metadata for t
  assert.equal(settled[0].assetId,"55555555-5555-4555-8555-555555555555");
 });
 
+test("marks a timed-out provider submission for reconciliation and never retries it",async()=>{
+ const events=[],reconciliations=[];
+ const timeout=Object.assign(new Error("provider timeout"),{code:"ELEVENLABS_TIMEOUT"});
+ const adapter=makeAdapter(events,{
+  gateway:{generateSpeech:async()=>{events.push("provider");throw timeout;},
+   generateSoundEffect:async()=>({buffer:mp3}),createDubbing:async()=>({})},
+  markReconciliationRequired:async input=>{reconciliations.push(input);return{recorded:true};}
+ });
+ await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_TIMEOUT");
+ assert.deepEqual(events,["journal","provider"]);
+ assert.equal(reconciliations.length,1);
+ assert.deepEqual(reconciliations[0],{ownerId,projectId,runId:run.id,nodeId:node.id,provider:"elevenlabs",operation:"speech",errorCode:"ELEVENLABS_TIMEOUT"});
+});
+
 test("ambiguous prior speech submission is blocked rather than billed twice",async()=>{
  const adapter=createNeonWorkflowElevenLabsAdapter({gateway:{generateSpeech:async()=>{throw new Error("must not call");},generateSoundEffect:async()=>{},createDubbing:async()=>{}},
   authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),

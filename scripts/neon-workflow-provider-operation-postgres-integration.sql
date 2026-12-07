@@ -23,7 +23,8 @@ BEGIN
     OR to_regprocedure('executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)') IS NULL
     OR to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') IS NULL
     OR to_regprocedure('executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)') IS NULL
-    OR to_regprocedure('executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)') IS NULL THEN
+    OR to_regprocedure('executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)') IS NULL
+    OR to_regprocedure('executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)') IS NULL THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RPC_SET_INCOMPLETE';
   END IF;
 
@@ -35,7 +36,9 @@ BEGIN
     OR NOT has_function_privilege('executive_visuals_worker_login',
       'executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
-      'executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)','EXECUTE') THEN
+      'executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_worker_login',
+      'executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_WORKER_GRANTS_MISSING';
   END IF;
 
@@ -43,7 +46,9 @@ BEGIN
     OR has_function_privilege('executive_visuals_api_login',
       'executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)','EXECUTE')
     OR has_function_privilege('executive_visuals_api_login',
-      'executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)','EXECUTE') THEN
+      'executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)','EXECUTE')
+    OR has_function_privilege('executive_visuals_api_login',
+      'executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_API_GRANTS_MUST_REMAIN_REVOKED';
   END IF;
 
