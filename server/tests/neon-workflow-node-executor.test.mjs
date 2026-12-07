@@ -193,6 +193,8 @@ test("publishes runtime-specific durable node capabilities without overstating p
  assert.equal(unavailable.nodes["knowledge.search"].ready,false);
  assert.equal(unavailable.nodes["audio.speech.generate"].ready,false);
  assert.equal(unavailable.nodes["video.generate"].ready,false);
+ assert.equal(unavailable.nodes["video.translate"].ready,false);
+ assert.equal(unavailable.nodes["video.translate"].reasonCode,"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED");
  assert.equal(unavailable.nodes["image.generate"].ready,false);
  assert.equal(unavailable.nodes["image.generate"].reasonCode,"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
 
