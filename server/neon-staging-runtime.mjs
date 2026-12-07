@@ -129,6 +129,9 @@ export async function createNeonStagingRuntime({
     const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
     const imageNodeWorkerEnabled = env.NEON_WORKFLOW_WORKER_ENABLED === "true" || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true";
     const imageRemoteEnabled = env.IMAGE_GATEWAY_ENABLED === "true" && env.IMAGE_GATEWAY_ALLOW_REMOTE === "true";
+    if ((workflowImageAdapter !== null || workflowImageAdapters !== null) && !imageRemoteEnabled) {
+      throw new Error("Neon workflow image provider adapters require IMAGE_GATEWAY_ENABLED and IMAGE_GATEWAY_ALLOW_REMOTE to be explicitly enabled.");
+    }
     const composedImageAdapters = Array.isArray(workflowImageAdapters) ? workflowImageAdapters :
       (imageNodeWorkerEnabled && imageRemoteEnabled && storage ? createNeonWorkflowImageProviderAdapters({
         env, resolveGeminiActualCost: workflowImageResolveGeminiActualCost,
