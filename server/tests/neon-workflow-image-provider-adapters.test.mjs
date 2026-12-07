@@ -30,7 +30,7 @@ test("composes fal with verified preflight, durable request identity and authori
 
 test("composes both Gemini image models only when an authoritative cost resolver is supplied",async()=>{
  const calls=[];
- const adapters=createNeonWorkflowImageProviderAdapters({env:{},generateGemini:async input=>{
+ const adapters=createNeonWorkflowImageProviderAdapters({env:{GEMINI_API_KEY:"configured"},generateGemini:async input=>{
   calls.push(input);return {buffer:png,model:input.model,responseId:"gemini-response-1",usage:{outputTokens:1}};
  },resolveGeminiActualCost:async input=>({amount:0.02,currency:"USD",evidenceId:"billing-ledger-1",evidenceReference:"ledger:gemini-response-1"})});
  assert.deepEqual(adapters.map(adapter=>adapter.model),["gemini-3-pro-image","gemini-3.1-flash-image"]);
