@@ -44,6 +44,15 @@ test("PostgreSQL worker claims, renews, cancels, retries and recovers with lease
   assert.equal(thirdRun.job.status,"queued");
   assert.equal(thirdRun.job.leaseToken,undefined);
 
+  // A recovered job receives a new lease identity. The expired worker must
+  // not be able to renew or settle it after another worker has reclaimed it.
+  const reclaimedThird=await queue.claim("replacement-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
+  assert.equal(reclaimedThird.id,third.job.id);
+  assert.notEqual(reclaimedThird.leaseToken,thirdClaim.leaseToken);
+  assert.equal(await queue.renew(third.job.id,"integration-worker",thirdClaim.leaseToken,{leaseSeconds:60}),false);
+  assert.equal(await queue.settle(third.job.id,"integration-worker",thirdClaim.leaseToken,{status:"succeeded",output:{staleWorker:true}}),false);
+  assert.equal(await queue.settle(reclaimedThird.id,"replacement-worker",reclaimedThird.leaseToken,{status:"failed",error:{code:"INTEGRATION_CLEANUP"}}),true);
+
   const fourth=await runtime.enqueueWorkflowRun(actor,{workflowId:workflow.id,idempotencyKey:"worker-fourth-"+suffix});
   const fourthClaim=await queue.claim("integration-worker",{leaseSeconds:60,jobTypes:["workflow.execute"]});
   assert.equal(fourthClaim.id,fourth.job.id);
