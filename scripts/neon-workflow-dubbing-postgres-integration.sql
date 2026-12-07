@@ -24,8 +24,8 @@ BEGIN
   IF to_regprocedure('executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text)') IS NULL
     OR to_regprocedure('executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid)') IS NULL
     OR to_regprocedure('executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid)') IS NULL
-    OR to_regprocedure('executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer)') IS NOT NULL
-       AND to_regprocedure('executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer)') IS NULL
+    OR to_regprocedure('executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer)') IS NULL
+    OR to_regprocedure('executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer)') IS NULL
     OR to_regprocedure('executive_visuals.checkpoint_workflow_dubbing_output_v1(text,text,uuid,uuid,text,uuid,uuid,uuid,text)') IS NULL
     OR to_regprocedure('executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1(text,text,text,text,bigint,jsonb)') IS NULL
     OR to_regprocedure('executive_visuals.claim_workflow_elevenlabs_dubbing_webhook_v1(text,integer)') IS NULL
