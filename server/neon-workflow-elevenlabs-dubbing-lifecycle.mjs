@@ -45,9 +45,13 @@ export function createNeonWorkflowElevenLabsDubbingLifecycle({
     await markDubbingState({...lease,state:"reconciliation_required",errorCode:"ELEVENLABS_DUBBING_PROVIDER_FAILED",providerError:language.error||project.error||null});
     return Object.freeze({status:"failed",projectId:providerProjectId,languageId:providerLanguageId,settled:false,financialState:"reconciliation_required"});
    }
+   if(language.status==="stale"||(language.status==="completed"&&language.outputRevision!==language.revision)){
+    await markDubbingState({...lease,state:"reconciliation_required",errorCode:"ELEVENLABS_DUBBING_OUTPUT_STALE",providerRevision:language.revision,outputRevision:language.outputRevision});
+    return Object.freeze({status:"stale",projectId:providerProjectId,languageId:providerLanguageId,financialState:"reconciliation_required"});
+   }
    if(project.status!=="ready"||language.status!=="completed"||!language.outputs?.lossless_audio){
     await markDubbingState({...lease,state:"processing",providerProjectStatus:project.status,providerLanguageStatus:language.status});
-    return Object.freeze({status:language.status==="stale"?"stale":"processing",projectId:providerProjectId,languageId:providerLanguageId});
+    return Object.freeze({status:"processing",projectId:providerProjectId,languageId:providerLanguageId});
    }
    ensureLease();
    let assetId=claim.outputAssetId||task.outputAssetId||null;
