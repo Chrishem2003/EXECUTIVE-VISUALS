@@ -297,7 +297,8 @@ export function createNeonStagingProviderAdapters({
         ? (adapters[0].provider === "fal" ? "fal-task-usage" :
           adapters[0].provider === "runway" ? "runway-model-router-task-cost" :
           adapters[0].provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
-          adapters[0].provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" : "provider-specific-task-cost")
+          adapters[0].provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
+          adapters[0].provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost")
         : "provider-specific-task-cost"
     })
   });
