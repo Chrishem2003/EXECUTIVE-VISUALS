@@ -109,10 +109,10 @@ test("speech and sound effects pass structured billable usage into durable actua
  });
  const speech=await adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
  const effect=await adapter.generateSoundEffect({ownerId,projectId,job,run,node:{...node,id:"sound-1",kind:"audio.sound_effect.generate"},
-  prompt:"Thunder",durationSeconds:6,estimate,idempotencyKey:"workflow:"+run.id+":sound-1"});
- assert.deepEqual(captured,[{characterCount:12},{audioMinutes:0.1}]);
+  prompt:"Thunder",durationSeconds:10,estimate,idempotencyKey:"workflow:"+run.id+":sound-1"});
+ assert.deepEqual(captured,[{characterCount:12},{audioMinutes:0.166666}]);
  assert.deepEqual(speech.usage,{characterCount:12});
- assert.deepEqual(effect.usage,{audioMinutes:0.1});
+ assert.deepEqual(effect.usage,{audioMinutes:0.166666});
 });
 
 test("audio settlement receives the exact usage and private asset metadata for the durable operation journal",async()=>{
