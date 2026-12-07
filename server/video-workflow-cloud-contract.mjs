@@ -291,30 +291,43 @@ function createGoogleVeoWorkflowRequest({values,config,projectId,requestId,model
 }
 
 function createHeyGenWorkflowRequest({values,config,projectId,requestId,model}){
- if(model!=="avatar-iv")throw fail("HeyGen workflow generation currently supports Avatar IV only.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const prompt=firstString(values.script,values.prompt,values.text,config.script,config.prompt);
- const imageAssetId=firstString(values.imageAssetId,values.image_asset_id,values.image,config.imageAssetId,config.image_asset_id);
- const voiceId=firstString(values.voiceId,values.voice_id,config.voiceId,config.voice_id);
- const durationSeconds=Number(config.durationSeconds??config.duration??values.durationSeconds);
- if(!UUID.test(imageAssetId))throw fail("HeyGen Avatar IV requires a project-owned image asset ID.","VIDEO_WORKFLOW_CLOUD_ASSET_REQUIRED");
- if(!/^[A-Za-z0-9_-]{1,160}$/.test(voiceId))throw fail("HeyGen requires a valid voice ID.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(!prompt||prompt.length>50000)throw fail("HeyGen requires a non-empty script of at most 50,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(!Number.isFinite(durationSeconds)||durationSeconds<1||durationSeconds>300)throw fail("HeyGen requires an explicit duration estimate between 1 and 300 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const resolution=String(config.resolution??"1080p");
- const aspectRatio=String(config.aspectRatio??"auto");
- const expressiveness=String(config.expressiveness??"low");
- if(!["720p","1080p"].includes(resolution)||!["auto","16:9","9:16","1:1"].includes(aspectRatio)||!["low","medium","high"].includes(expressiveness))
-  throw fail("HeyGen Avatar IV resolution, aspect ratio or expressiveness is unsupported.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const motionPrompt=firstString(config.motionPrompt,config.motion_prompt);
- if(motionPrompt.length>1000)throw fail("HeyGen motion prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const providerInput={type:"image",image_asset_id:imageAssetId,script:prompt,voice_id:voiceId,durationSeconds,resolution,aspect_ratio:aspectRatio,expressiveness,
-  ...(motionPrompt?{motion_prompt:motionPrompt}:{})};
- const normalized={requestId,projectId:projectId.trim(),provider:"heygen",model,operation:"video.generate",providerInput};
- const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
- const input=deepFreeze({...normalized,requestHash});
- return deepFreeze({provider:"heygen",model,operation:"video.generate",requestId,projectId:projectId.trim(),requestHash,input});
+  if(!["avatar-iv","avatar-v"].includes(model))throw fail("HeyGen workflow generation supports only explicitly registered Avatar IV or Avatar V models.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  const prompt=firstString(values.script,values.prompt,values.text,config.script,config.prompt);
+  const voiceId=firstString(values.voiceId,values.voice_id,config.voiceId,config.voice_id);
+  const durationSeconds=Number(config.durationSeconds??config.duration??values.durationSeconds);
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(voiceId))throw fail("HeyGen requires a valid voice ID.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  if(!prompt||prompt.length>50000)throw fail("HeyGen requires a non-empty script of at most 50,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  if(!Number.isFinite(durationSeconds)||durationSeconds<1||durationSeconds>300)throw fail("HeyGen requires an explicit duration estimate between 1 and 300 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  const resolution=String(config.resolution??"1080p"),aspectRatio=String(config.aspectRatio??"auto");
+  if(!["720p","1080p"].includes(resolution)||!["auto","16:9","9:16","4:5","5:4","1:1"].includes(aspectRatio))
+   throw fail("HeyGen resolution or aspect ratio is unsupported.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  let providerInput;
+  if(model==="avatar-iv"){
+   const imageAssetId=firstString(values.imageAssetId,values.image_asset_id,values.image,config.imageAssetId,config.image_asset_id);
+   if(!UUID.test(imageAssetId))throw fail("HeyGen Avatar IV requires a project-owned image asset ID.","VIDEO_WORKFLOW_CLOUD_ASSET_REQUIRED");
+   const expressiveness=String(config.expressiveness??"low");
+   if(!["low","medium","high"].includes(expressiveness))throw fail("HeyGen Avatar IV expressiveness is unsupported.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   const motionPrompt=firstString(config.motionPrompt,config.motion_prompt);
+   if(motionPrompt.length>1000)throw fail("HeyGen motion prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   providerInput={type:"image",image_asset_id:imageAssetId,script:prompt,voice_id:voiceId,durationSeconds,resolution,aspect_ratio:aspectRatio,expressiveness,
+    ...(motionPrompt?{motion_prompt:motionPrompt}:{})};
+  }else{
+   const avatarId=firstString(config.avatarId,config.avatar_id),referenceLookId=firstString(config.referenceLookId,config.reference_look_id);
+   if(!/^[A-Za-z0-9_-]{1,160}$/.test(avatarId)||!/^[A-Za-z0-9_-]{1,160}$/.test(referenceLookId))
+    throw fail("HeyGen Avatar V requires an explicitly selected avatar ID and reference look ID.","VIDEO_WORKFLOW_CLOUD_AVATAR_REQUIRED");
+   if(config.moreBlinking!==undefined&&typeof config.moreBlinking!=="boolean")
+    throw fail("HeyGen Avatar V moreBlinking must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   const motionPrompt=firstString(config.motionPrompt,config.motion_prompt);
+   if(motionPrompt.length>1000)throw fail("HeyGen motion prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   providerInput={type:"avatar",avatar_id:avatarId,script:prompt,voice_id:voiceId,durationSeconds,resolution,aspect_ratio:aspectRatio,
+    engine:{type:"avatar_v",reference_look_id:referenceLookId,more_blinking:config.moreBlinking===true},
+    ...(motionPrompt?{motion_prompt:motionPrompt}:{})};
+  }
+  const normalized={requestId,projectId:projectId.trim(),provider:"heygen",model,operation:"video.generate",providerInput};
+  const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+  const input=deepFreeze({...normalized,requestHash});
+  return deepFreeze({provider:"heygen",model,operation:"video.generate",requestId,projectId:projectId.trim(),requestHash,input});
 }
-
 /**
  * Build the immutable, provider-bound input for a governed cloud video job.
  *
@@ -344,7 +357,7 @@ export function createVideoWorkflowCloudRequest({
     if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
     return createGoogleVeoWorkflowRequest({values,config,projectId,requestId,model});
   }
-  if(provider==="heygen"&&model==="avatar-iv"){
+  if(provider==="heygen"&&["avatar-iv","avatar-v"].includes(model)){
     if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for HeyGen workflow execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
     if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
     return createHeyGenWorkflowRequest({values,config,projectId,requestId,model});
