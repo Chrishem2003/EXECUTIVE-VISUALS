@@ -14,12 +14,14 @@ const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||val
  */
 export function createHeyGenVideoTranslationWorkflowAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,markSubmitting,recordSubmission,
- recordTranslationTasks,getExistingTranslationTasks,resolveSourceAsset,markTranslationReconciliation
+ recordTranslationTasks,getExistingTranslationTasks,resolveSourceAsset,markTranslationReconciliation,completionLifecycle=null
 }={}){
  const required={gateway,authorizeJob,verifyEstimate,beginOperation,markSubmitting,recordSubmission,recordTranslationTasks,getExistingTranslationTasks,resolveSourceAsset,markTranslationReconciliation};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+".");
  for(const name of ["createTranslation","createProofread","getTranslation","getProofread","getProofreadSrt","updateProofreadSrt","generateFromProofread"])if(typeof gateway[name]!=="function")throw new TypeError("HeyGen translation gateway is missing "+name+".");
  for(const name of Object.keys(required))if(typeof required[name]!=="function")throw new TypeError("HeyGen translation workflow adapter requires "+name+" callback.");
+ if(completionLifecycle!==null&&(!object(completionLifecycle)||typeof completionLifecycle.completeClaimedTranslation!=="function"||typeof completionLifecycle.renewTranslationCompletion!=="function"))
+  throw new TypeError("HeyGen translation completion lifecycle must provide lease-fenced completion and renewal.");
  async function createTranslation({ownerId,projectId,job,run,node,sourceAssetId,targetLanguages,inputLanguage,mode="speed",estimate,financialContext,signal,idempotencyKey,onSubmitting}={}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||
    job.owner_id!==ownerId||job.project_id!==projectId||run.ownerId!==ownerId||run.projectId!==projectId||
@@ -95,6 +97,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
  }
  return Object.freeze({
   provider:"heygen",supported:true,createTranslation,
+  ...(completionLifecycle?{completeTranslation:completionLifecycle.completeClaimedTranslation,completeClaimedTranslation:completionLifecycle.completeClaimedTranslation,renewTranslationCompletion:completionLifecycle.renewTranslationCompletion}:{}),
   getTranslation:input=>gateway.getTranslation(input.translationId),
   createProofread:input=>gateway.createProofread(input),
   getProofread:input=>gateway.getProofread(input.proofreadId),
