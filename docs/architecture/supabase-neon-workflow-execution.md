@@ -23,8 +23,10 @@ Migration 0015 creates the non-login capability roles `executive_visuals_api_log
 
 The dedicated Neon workflow worker:
 - requires Supabase project authorization and workspace context;
-- uses the Neon private workflow asset registry;
+- uses the Neon private workflow asset registry and the canonical private object-storage bucket;
 - verifies uploaded object size, media type, and SHA-256 before marking an asset ready;
+- requires an independent successful private object-storage readiness probe before dispatch or worker startup (database asset-registry readiness alone is insufficient);
+- reports database schema, asset registry, object storage, Supabase context, quote admission, provider settlement, worker registration, and dispatch gates as separate blockers;
 - keeps provider execution disabled until quote admission, credit reservation, and settlement are ready;
 - starts independently from the video-generation worker.
 

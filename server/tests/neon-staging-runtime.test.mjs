@@ -65,6 +65,9 @@ test("readiness includes private storage when an adapter is explicitly supplied"
   const status = await runtime.checkReadiness();
   assert.equal(status.ready, false);
   assert.equal(status.storage.ready, false);
+  assert.equal(status.workflowExecution.privateStorageReady, false);
+  assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"),
+    "workflow readiness must report private object storage independently of database schema readiness");
   await runtime.close();
 });
 
@@ -294,5 +297,22 @@ test("exposes owner-scoped durable workflow history before quote configuration w
  });
  assert.equal(listed.status,200);
  assert.deepEqual(listed.body.runs,[]);
+ await runtime.close();
+});
+
+
+test("workflow worker cannot start until the private object storage readiness probe passes",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const storage={async checkReadiness(){return{ready:false,provider:"private-test-storage"};}};
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
+  pool,storage,includeStorage:true,workerId:"workflow-storage-gate-test",workerAuthorizeJob:async()=>true,
+  createWorkflowNodeExecutor:async()=>async()=>({ok:true})
+ });
+ const readiness=await runtime.checkReadiness();
+ assert.equal(readiness.workflowExecution.runtimeReady,true);
+ assert.equal(readiness.workflowExecution.privateStorageReady,false);
+ assert.ok(readiness.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"));
+ await assert.rejects(runtime.startWorkflowWorker(),/private object storage/);
  await runtime.close();
 });
