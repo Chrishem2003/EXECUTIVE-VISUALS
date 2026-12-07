@@ -83,6 +83,6 @@ export function createHeyGenAvatarVideoAdapter({
    return {taskId,status:"running"};
   },
   async ingestOutputs(args){return ingestOutputs({...args,provider:"heygen",model});},
-  async resolveActualCost(args){return resolveActualCost({...args,provider:"heygen",model,mode:"actual",rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
+  async resolveActualCost(args){return resolveActualCost({...args,provider:"heygen",model,mode:"actual",maxProviderCostUsd:Number(args.preflightQuote?.maximumProviderCostUsd??args.job?.estimated_cost?.amount),rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
  });
 }
