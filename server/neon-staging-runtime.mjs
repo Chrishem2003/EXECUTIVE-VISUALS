@@ -36,6 +36,8 @@ export async function createNeonStagingRuntime({
   enableVideoApprovals = false,
   workerAdapters = null,
   workerAuthorizeJob = null,
+  workflowVideoAdapters = null,
+  workflowVideoAuthorizeJob = null,
   workerId = null,
   workerProcessOptions = {},
   workflowNodeExecutor = null,
@@ -140,10 +142,13 @@ export async function createNeonStagingRuntime({
           quoteTtlMinutes: workflowQuoteTtlMinutes
         })
       : null);
-    const workflowVideoAdapterCandidate = env.NEON_WORKFLOW_WORKER_ENABLED === "true" &&
-      Array.isArray(workerAdapters) && workerAdapters.length > 0 && typeof workerAuthorizeJob === "function" &&
-      typeof workerId === "string" && workerId.trim()
-      ? createNeonWorkflowVideoNodeAdapter({ adapters: workerAdapters, authorizeJob: workerAuthorizeJob, workerId })
+    const videoNodeAdapters = Array.isArray(workflowVideoAdapters) ? workflowVideoAdapters : workerAdapters;
+    const videoNodeAuthorize = typeof workflowVideoAuthorizeJob === "function" ? workflowVideoAuthorizeJob : workerAuthorizeJob;
+    const videoNodeWorkerId = typeof workerId === "string" && workerId.trim() ? workerId : "neon-workflow-capability-probe";
+    const workflowVideoAdapterCandidate = (env.NEON_WORKFLOW_WORKER_ENABLED === "true" ||
+      env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true") &&
+      Array.isArray(videoNodeAdapters) && videoNodeAdapters.length > 0 && typeof videoNodeAuthorize === "function"
+      ? createNeonWorkflowVideoNodeAdapter({ adapters: videoNodeAdapters, authorizeJob: videoNodeAuthorize, workerId: videoNodeWorkerId })
       : null;
     const workflowVideoAdapter = workflowVideoAdapterCandidate?.supported === true ? workflowVideoAdapterCandidate : null;
     const defaultWorkflowProviderEvidenceResolver = workflowVideoAdapter ? async ({
@@ -302,8 +307,8 @@ export async function createNeonStagingRuntime({
           privateStorageReady: workflowPrivateStorageReady,
           audioExecutionReady: workflowAudioAdapterReady,
           audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
-          videoExecutionReady: Boolean(workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowWorker),
-          videoExecutionBlocker: workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowWorker ? null : "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
+          videoExecutionReady: Boolean(workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady),
+          videoExecutionBlocker: workflowVideoAdapter && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady ? null : "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
           assetRegistryReady: workflowAssetStatus.ready === true,
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
