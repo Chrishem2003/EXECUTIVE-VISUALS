@@ -20,6 +20,7 @@ import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-a
 import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
 import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-provider-adapters.mjs";
 import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
+import { createNeonWorkflowProviderOperationRepository } from "./neon-workflow-provider-operation-repository.mjs";
 import { createNeonWorkflowHeyGenTranslationRepository } from "./neon-workflow-heygen-translation-repository.mjs";
 import { createNeonWorkflowHeyGenTranslationWorker } from "./neon-workflow-heygen-translation-worker.mjs";
 import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
@@ -118,10 +119,84 @@ export async function createNeonStagingRuntime({
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
     const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
-    const workflowDubbingRepository = workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true || Boolean(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET) ? createNeonWorkflowDubbingRepository({ pool }) : null;
+    const workflowDubbingRepository = workflowAudioAdapter !== null || workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true || Boolean(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET) ? createNeonWorkflowDubbingRepository({ pool }) : null;
     let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = { ...workflowAudioAdapterOptions };
+      // Compose the existing quote/credit/provider-budget callbacks with the
+      // durable provider-operation journal. Speech and sound effects use this
+      // synchronous journal; dubbing retains its dedicated webhook/task ledger.
+      const suppliedBeginOperation = audioOptions.beginOperation;
+      const suppliedMarkSubmitting = audioOptions.markSubmitting;
+      const suppliedRecordSubmission = audioOptions.recordSubmission;
+      const suppliedSettleOperation = audioOptions.settleOperation;
+      if (typeof suppliedBeginOperation === "function" &&
+          typeof suppliedMarkSubmitting === "function" &&
+          typeof suppliedRecordSubmission === "function" &&
+          typeof suppliedSettleOperation === "function") {
+        audioOptions.beginOperation = async input => {
+          const governed = await suppliedBeginOperation(input);
+          if (input.operation === "dubbing") return governed;
+          if (!governed || !["new", "completed"].includes(governed.state)) return governed;
+          const journal = await workflowProviderOperations.beginOperation({
+            runId: input.runId, jobId: input.jobId, ownerId: input.ownerId, projectId: input.projectId,
+            nodeId: input.nodeId, provider: input.provider, model: input.model, operation: input.operation,
+            idempotencyKey: input.idempotencyKey, requestHash: input.requestHash, maximumUsd: input.maximumUsd
+          });
+          if (journal.state === "completed") return journal;
+          if (governed.state === "completed") {
+            throw new Error("ELEVENLABS_PROVIDER_OPERATION_JOURNAL_NOT_COMPLETED");
+          }
+          return journal;
+        };
+        audioOptions.markSubmitting = async input => {
+          const governed = await suppliedMarkSubmitting(input);
+          if (governed?.recorded !== true || input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.getOperation({
+            runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
+            provider: input.provider, operation: input.operation
+          });
+          if (!journal) return { recorded: false };
+          return workflowProviderOperations.markSubmitting({
+            operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId, requestHash: input.requestHash
+          });
+        };
+        audioOptions.recordSubmission = async input => {
+          const governed = await suppliedRecordSubmission(input);
+          if (governed?.recorded !== true || input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.getOperation({
+            runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
+            provider: input.provider, operation: input.operation
+          });
+          if (!journal) return { recorded: false };
+          const recorded = await workflowProviderOperations.recordSubmission({
+            operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
+            providerRequestId: input.providerRequestId || null, usage: input.usage
+          });
+          return recorded.recorded ? governed : recorded;
+        };
+        audioOptions.settleOperation = async input => {
+          const governed = await suppliedSettleOperation(input);
+          if (governed?.settled !== true || input.operation === "dubbing") return governed;
+          const journal = await workflowProviderOperations.getOperation({
+            runId: input.run?.id, nodeId: input.node?.id, ownerId: input.ownerId, projectId: input.projectId,
+            provider: input.provider, operation: input.operation
+          });
+          if (!journal) return { settled: false };
+          const completed = await workflowProviderOperations.completeOperation({
+            operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
+            result: {
+              provider: input.provider, model: input.model, operation: input.operation,
+              assetId: input.assetId, mediaType: input.mediaType, usage: input.usage,
+              actualAmount: input.actualAmount, currency: input.currency,
+              providerTaskId: input.providerTaskId || journal.providerRequestId || input.evidenceId,
+              evidenceId: input.evidenceId, evidenceReference: input.evidenceReference,
+              evidenceType: "provider_task_receipt", submissionState: "completed"
+            }
+          });
+          return completed.settled ? governed : { settled: false };
+        };
+      }
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
       if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
@@ -145,7 +220,7 @@ export async function createNeonStagingRuntime({
         });
       }
       audioOptions.dubbingLifecycleOptions = lifecycle;
-      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: createElevenLabsAudioGateway({ env }) });
+      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: audioOptions.gateway || createElevenLabsAudioGateway({ env }) });
     }
     const resolvedDubbingWebhookWorkerId = workflowDubbingWebhookWorkerId || workerId;
     const workflowDubbingWebhookReceiver = workflowDubbingRepository && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET
@@ -230,6 +305,7 @@ export async function createNeonStagingRuntime({
     if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
     const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
     const imageNodeWorkerEnabled = env.NEON_WORKFLOW_WORKER_ENABLED === "true" || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true";
     const imageRemoteEnabled = env.IMAGE_GATEWAY_ENABLED === "true" && env.IMAGE_GATEWAY_ALLOW_REMOTE === "true";
@@ -415,7 +491,8 @@ export async function createNeonStagingRuntime({
         env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, workflowAssets, workflowQuoteService: resolvedWorkflowQuoteService,
+        videoApprovals, workflowAssets, workflowProviderOperations, workflowDubbingRepository,
+        workflowQuoteService: resolvedWorkflowQuoteService,
         workflowProviderCostEstimator, workflowAuthorizeProjectWrite,
         workflowSettlementResolver: resolvedWorkflowSettlementResolver, workflowExecutionApplication
       });
@@ -437,7 +514,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus, workflowDubbingStatus, workflowTranslationStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus, workflowDubbingStatus, workflowProviderOperationStatus, workflowTranslationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -446,10 +523,17 @@ export async function createNeonStagingRuntime({
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness(),
         workflowDubbingRepository ? workflowDubbingRepository.checkReadiness() : Promise.resolve(null),
+        workflowProviderOperations.checkReadiness(),
         workflowTranslationRepository ? workflowTranslationRepository.checkReadiness() : Promise.resolve(null)
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
+      const workflowAudioExecutionReady = workflowAudioAdapterReady && workflowProviderOperationStatus?.ready === true &&
+        workflowAssetStatus.ready === true && workflowPrivateStorageReady;
+      const workflowAudioExecutionBlocker = !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
+        : workflowProviderOperationStatus?.ready !== true ? "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY"
+        : workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"
+        : !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" : null;
       // A provider adapter alone is not enough: the canvas must not advertise
       // video execution until the durable schema, private asset registry and
       // private object store are all independently verified ready.
@@ -496,6 +580,7 @@ export async function createNeonStagingRuntime({
         ]),
         ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
         ...(workflowPrivateStorageReady ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
+        ...(workflowAudioAdapterReady && workflowProviderOperationStatus?.ready !== true ? ["NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY"] : []),
         ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
         ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
         ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
@@ -530,10 +615,17 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           privateStorageReady: workflowPrivateStorageReady,
-          audioExecutionReady: workflowAudioAdapterReady,
-          audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
-          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
-          dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY" : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
+          audioExecutionReady: workflowAudioExecutionReady,
+          audioExecutionBlocker: workflowAudioExecutionBlocker,
+          providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,
+          providerOperationJournalBlocker: workflowProviderOperationStatus?.ready === true ? null : "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY",
+          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && workflowProviderOperationStatus?.ready === true &&
+            workflowAssetStatus.ready === true && workflowPrivateStorageReady && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
+          dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY"
+            : workflowProviderOperationStatus?.ready !== true ? "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY"
+            : workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"
+            : !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"
+            : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
           dubbingWebhookWorkerEnabled: Boolean(workflowDubbingWebhookWorker && workflowDubbingWebhookProcess),
           videoExecutionReady: workflowVideoExecutionReady,
           videoExecutionBlocker: workflowVideoExecutionBlocker,
@@ -589,6 +681,7 @@ export async function createNeonStagingRuntime({
       workflowAssets,
       workflowAssetUploads,
       workflowDubbingRepository,
+      workflowProviderOperations,
       workflowTranslationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null,
       workflowTranslationRepository,
       workflowTranslationWorker,

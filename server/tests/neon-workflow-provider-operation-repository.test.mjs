@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createNeonWorkflowProviderOperationRepository} from "../neon-workflow-provider-operation-repository.mjs";
+
+const runId="11111111-1111-4111-8111-111111111111";
+const jobId="22222222-2222-4222-8222-222222222222";
+const ownerId="33333333-3333-4333-8333-333333333333";
+const projectId="44444444-4444-4444-8444-444444444444";
+const operationId="55555555-5555-4555-8555-555555555555";
+const nodeId="speech-1",provider="elevenlabs",model="eleven_multilingual_v2",operation="speech";
+const requestHash="a".repeat(64),idempotencyKey="workflow:"+runId+":"+nodeId;
+const output={provider,model,operation,assetId:"66666666-6666-4666-8666-666666666666",
+ mediaType:"audio/mpeg",usage:{characterCount:120},submissionState:"completed",
+ providerTaskId:"request-123",evidenceType:"provider_task_receipt",evidenceId:"request-123",
+ evidenceReference:"elevenlabs:tts:request-123:rate-v1",actualAmount:0.01,currency:"USD"};
+
+function makePool(responses={}){
+ const calls=[];
+ return{calls,pool:{async query(sql,values=[]){
+  calls.push({sql,values});
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true}]};
+  if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
+  if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
+  if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
+  if(sql.includes("complete_workflow_provider_operation_v1"))return{rows:[{completed:true}]};
+  if(sql.includes("get_workflow_provider_operation_v1"))return{rows:[{operation:{id:operationId,runId,nodeId,ownerId,projectId,provider,operation,state:"submitted"}}]};
+  return{rows:[]};
+ }}};
+}
+
+test("reports readiness only when the complete PostgreSQL provider-operation journal exists",async()=>{
+ const {pool,calls}=makePool();
+ const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const readiness=await repository.checkReadiness();
+ assert.equal(readiness.ready,true);
+ assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true]);
+ assert.match(calls[0].sql,/workflow_provider_operations/);
+});
+
+test("begins an operation only against the immutable workflow identity and exact approved request hash",async()=>{
+ const {pool,calls}=makePool();
+ const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const begun=await repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey,requestHash,maximumUsd:0.12});
+ assert.deepEqual(begun,{operationId,state:"new",result:null,replayed:false});
+ assert.equal(calls[0].values[8],idempotencyKey);
+ assert.equal(calls[0].values[9],requestHash);
+ assert.equal(calls[0].values[10],"0.120000");
+});
+
+test("rejects operation admission with a mismatched idempotency key, hash, operation or budget",async()=>{
+ const {pool}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ await assert.rejects(()=>repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey:"wrong",requestHash,maximumUsd:0.12}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID");
+ await assert.rejects(()=>repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey,requestHash:"bad",maximumUsd:0.12}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID");
+ await assert.rejects(()=>repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider,model,operation:"other",idempotencyKey,requestHash,maximumUsd:0.12}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID");
+ await assert.rejects(()=>repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey,requestHash,maximumUsd:0}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID");
+});
+
+test("journals provider submission before completion and returns durable receipts",async()=>{
+ const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const marked=await repository.markSubmitting({operationId,ownerId,projectId,requestHash});
+ const recorded=await repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{characterCount:120}});
+ const completed=await repository.completeOperation({operationId,ownerId,projectId,result:output});
+ assert.deepEqual(marked,{recorded:true});assert.equal(recorded.recorded,true);assert.equal(completed.settled,true);
+ assert.equal(calls.length,3);
+ assert.match(calls[0].sql,/mark_workflow_provider_operation_submitting_v1/);
+ assert.match(calls[1].sql,/record_workflow_provider_operation_submission_v1/);
+ assert.match(calls[2].sql,/complete_workflow_provider_operation_v1/);
+});
+
+test("rejects unapproved usage dimensions and incomplete provider settlement evidence",async()=>{
+ const {pool}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{characterCount:120,privateText:"not billable"}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{characterCount:0}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{audioMinutes:-0.5}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:"request-123",usage:{audioMinutes:"0.5"}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_USAGE_INVALID");
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,evidenceType:"unknown"}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:-1}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{...output,actualAmount:null}}),
+  e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+});
+
+test("loads only an owner/project-scoped operation record",async()=>{
+ const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const found=await repository.getOperation({runId,nodeId,ownerId,projectId,provider,operation});
+ assert.equal(found.id,operationId);
+ assert.deepEqual(calls[0].values,[runId,nodeId,ownerId,projectId,provider,operation]);
+});
