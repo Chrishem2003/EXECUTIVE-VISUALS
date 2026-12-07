@@ -118,6 +118,7 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const videoAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
  const imageAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
+ const selectedVeoReferences=new Set(Array.isArray(config.referenceImageAssetIds)?config.referenceImageAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
  return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option><option value="google-veo" '+(veo?"selected":"")+'>Google Veo</option><option value="heygen" '+(heygen?"selected":"")+'>HeyGen</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
@@ -125,6 +126,7 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  '<label>Source-video mode<select name="videoMode" '+(!supportsVideoMode||operation!=="video-to-video"?"disabled ":"")+'>'+[{id:"reference",label:"Use as creative reference"},{id:"extend",label:"Extend existing footage"},{id:"edit",label:"Edit existing footage in place"}].map(value=>'<option value="'+value.id+'" '+(String(config.mode||"reference")===value.id?"selected":"")+'>'+value.label+'</option>').join("")+'</select></label>'+
  '<div class="wf-video-provider-grid"><label>Duration / output duration · seconds<input name="videoDuration" type="number" min="'+durationMin+'" max="'+durationMax+'" step="'+(veo?2:1)+'" value="'+esc(config.durationSeconds??(veo?8:5))+'"></label><label>Aspect ratio<select name="videoAspectRatio">'+[...(heygen?["auto"]:[]),"16:9","9:16","1:1","4:3","3:4","21:9"].map(value=>'<option value="'+value+'" '+(String(config.aspectRatio||(heygen?"auto":"16:9"))===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label></div>'+
  '<div class="wf-video-provider-grid"><label>Portrait image · private project asset<select name="heygenImageAssetId" '+(!heygen?"disabled ":"")+' required><option value="">Choose a project image…</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.imageAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+'</option>').join("")+'</select></label><label>HeyGen voice ID<input name="heygenVoiceId" '+(!heygen?"disabled ":"")+'value="'+esc(config.voiceId||"")+'" maxlength="160" required placeholder="Approved HeyGen voice ID"></label></div>'+
+ '<div class="wf-video-provider-grid"><label>Reference images · up to three private project assets<select name="veoReferenceImageAssetIds" multiple size="3" '+(!veo?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedVeoReferences.has(asset.id)?"selected":"")+'>'+esc(asset.name)+'</option>').join("")+'</select></label><label>Person generation<select name="videoPersonGeneration" '+(!veo?"disabled ":"")+'><option value="allow_adult" '+(String(config.personGeneration||"allow_adult")==="allow_adult"?"selected":"")+' >Allow adults</option><option value="disallow" '+(String(config.personGeneration||"allow_adult")==="disallow"?"selected":"")+' >Disallow people</option></select></label></div>'+
  '<label>Negative prompt · optional<input name="videoNegativePrompt" '+(!veo?"disabled ":"")+'value="'+esc(config.negativePrompt||"")+'" maxlength="1000" placeholder="Exclude unwanted visual elements"></label><label class="rights-confirm"><input type="checkbox" name="videoGenerateAudio" '+(!veo?"disabled ":"")+(config.generateAudio!==false?"checked":"")+'> Generate native audio</label>'+
  '<label>Output resolution<select name="videoResolution">'+resolutions.map(value=>'<option value="'+value+'" '+(selectedResolution===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+
  (provider==="runway"&&model==="seedance2_5"&&!modelReleaseBlocked?'<div data-wf-draft-enhancement '+(draftEnhancement?"":"hidden")+'><label>Completed Seedance draft cloud job ID<input name="sourceDraftJobId" value="'+esc(config.sourceDraftJobId||"")+'" maxlength="160" '+(draftEnhancement?"":"disabled ")+'placeholder="Cloud job ID shown on the succeeded draft node"></label><p>Only a succeeded 480p Seedance draft from this project, owned by you and less than seven days old, can be enhanced. Executive Visuals retrieves its original provider task ID securely and the provider reuses the prompt, references, duration, seed and audio.</p></div>':"")+
@@ -466,6 +468,12 @@ document.addEventListener("submit",event=>{
  if(veo){
   config.generateAudio=data.get("videoGenerateAudio")==="on";
   config.negativePrompt=String(data.get("videoNegativePrompt")||"").trim();
+   const referenceImageAssetIds=data.getAll("veoReferenceImageAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   if(referenceImageAssetIds.length>3||new Set(referenceImageAssetIds).size!==referenceImageAssetIds.length||referenceImageAssetIds.some(id=>!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)))throw new Error("Choose up to three unique private project image assets for Veo.");
+   if(referenceImageAssetIds.length&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use every Veo reference image before saving.");
+   if(referenceImageAssetIds.length)config.referenceImageAssetIds=referenceImageAssetIds;else delete config.referenceImageAssetIds;
+   config.personGeneration=String(data.get("videoPersonGeneration")||"allow_adult");
+   if(!["allow_adult","disallow"].includes(config.personGeneration))throw new Error("Choose a supported Veo person-generation safety setting.");
   delete config.imageAssetId;delete config.voiceId;
  }else if(heygen){
   const imageAssetId=String(data.get("heygenImageAssetId")||"").trim();
@@ -475,7 +483,7 @@ document.addEventListener("submit",event=>{
   config.imageAssetId=imageAssetId;config.voiceId=voiceId;
   delete config.generateAudio;delete config.negativePrompt;
  }else{
-  delete config.imageAssetId;delete config.voiceId;delete config.generateAudio;delete config.negativePrompt;
+  delete config.imageAssetId;delete config.voiceId;delete config.generateAudio;delete config.negativePrompt;delete config.referenceImageAssetIds;delete config.personGeneration;
  }
  if(operation==="draft-enhancement"){
   config.sourceDraftJobId=String(data.get("sourceDraftJobId")||"").trim();
@@ -708,6 +716,8 @@ document.addEventListener("change",event=>{
   const heygenVoice=form?.querySelector<HTMLInputElement>('[name="heygenVoiceId"]');if(heygenVoice)heygenVoice.disabled=!heygen;
   const veoNegative=form?.querySelector<HTMLInputElement>('[name="videoNegativePrompt"]');if(veoNegative)veoNegative.disabled=!veo;
   const veoAudio=form?.querySelector<HTMLInputElement>('[name="videoGenerateAudio"]');if(veoAudio)veoAudio.disabled=!veo;
+   const veoReferences=form?.querySelector<HTMLSelectElement>('[name="veoReferenceImageAssetIds"]');if(veoReferences)veoReferences.disabled=!veo;
+   const veoPersonGeneration=form?.querySelector<HTMLSelectElement>('[name="videoPersonGeneration"]');if(veoPersonGeneration)veoPersonGeneration.disabled=!veo;
   if(resolution){
    const previous=resolution.value;
    const fallback=luma?"720p":veo?"720p":heygen?"1080p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
