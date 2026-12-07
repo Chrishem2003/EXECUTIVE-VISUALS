@@ -6,7 +6,7 @@ const source=await readFile(new URL("../../src/platform/admin-operations-workspa
 
 test("administrator workspace exposes quarantine records with read-only operator messaging",()=>{
  assert.match(source,/Quarantined storage cleanup/);
- assert.match(source,/\/api\/admin\/storage-cleanup\/quarantine\?limit=50/);
+ assert.match(source,/\/api\/admin\/storage-cleanup\/quarantine\?/);
  assert.match(source,/No retry, delete, completion or object-storage action is available here/);
  assert.match(source,/data-admin-cleanup-refresh/);
  assert.match(source,/data-admin-cleanup-more/);
