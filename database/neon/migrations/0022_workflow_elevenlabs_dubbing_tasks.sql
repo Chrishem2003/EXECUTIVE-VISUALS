@@ -155,7 +155,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_task executive_visuals.workflow_dubbing_tasks%ROWTYPE;
 BEGIN
- IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+ IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_LEASE_ARGUMENTS_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT * INTO v_task FROM executive_visuals.workflow_dubbing_tasks
@@ -219,7 +219,7 @@ BEGIN
   subtitle_asset_id=coalesce(p_subtitle_asset_id,subtitle_asset_id),completion_checkpoint=p_checkpoint,
   state='output_ingested',updated_at=clock_timestamp()
  WHERE provider_project_id=p_provider_project_id AND provider_language_id=p_provider_language_id
-  AND owner_id=p_owner_id AND project_id=p_project_id AND state='processing'
+  AND owner_id=p_owner_id AND project_id=p_project_id AND state IN ('processing','output_ingested')
   AND completion_claim_worker=p_worker AND completion_claim_token=p_claim_token
   AND completion_lease_expires_at>clock_timestamp()
   AND (output_asset_id IS NULL OR output_asset_id=p_asset_id)
