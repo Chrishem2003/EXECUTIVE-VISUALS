@@ -5,6 +5,7 @@
 - Explicitly rejects normalized private asset IDs, reference collections, source-video/frame fields, file inputs and common image/video URL aliases until an owner-scoped media resolver is implemented.
 - Recursively rejects HTTPS, data, GCS, S3 and file URIs anywhere inside provider input, including nested arrays and objects.
 - Bounds nested input structure to 12 levels and 1,000 values before the provider POST.
+- Requires plain JSON values, finite numbers, bounded key names and no prototype/reserved keys.
 - Repeats validation at submission time so callers cannot bypass the prepare-input guard by invoking the adapter directly.
 
 ## Acceptance
