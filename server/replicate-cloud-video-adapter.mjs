@@ -16,7 +16,7 @@ function assertTextOnlyProviderInput(value,depth=0,budget={count:0}){
  if(object(value)){
   for(const [key,item] of Object.entries(value)){
    const compact=key.toLowerCase().replace(/[^a-z0-9]/g,"");
-   if(/^(?:image|images|video|videos|references?|reference.*|.*assetid|sourceasset|sourcevideo|startframe|endframe|file|files|url|uri|inputimage|inputvideo)$/.test(compact))
+   if(/^(?:image|images|video|videos|references?|reference.*|.*assetid|sourceasset|sourcevideo|startframe|endframe|lastframe|startimage|file|files|url|uri|inputimage|inputvideo|imageurl|videourl|imageinput|videoinput)$/.test(compact))
     throw fail("Replicate reference media is disabled until an owner-scoped resolver is integrated.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
    assertTextOnlyProviderInput(item,depth+1,budget);
   }
