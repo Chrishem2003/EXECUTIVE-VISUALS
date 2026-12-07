@@ -66,7 +66,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   const response=await request("/v1/sound-generation?"+params.toString(),{body:{text,model_id:bounded(modelId,"Model ID",100),duration_seconds:durationSeconds??null,prompt_influence:promptInfluence}});
   return {...await readAudio(response),provider:"elevenlabs",operation:"sound_effect",model:modelId};
  }
- async function createDubbing({buffer,filename,mimeType,targetLanguage,sourceLanguage,modelId="dubbing_v2"}={}){
+ async function createDubbing({buffer,filename,mimeType,targetLanguage,sourceLanguage,reference,modelId="dubbing_v2"}={}){
   if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("Dubbing source must be a verified private audio/video asset under 50 MiB.","ELEVENLABS_DUBBING_SOURCE_INVALID");
   const language=bounded(targetLanguage,"Target language",20);
   if(!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(language))throw fail("Dubbing target language must be a valid language tag.","ELEVENLABS_INPUT_INVALID");
@@ -75,6 +75,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   const safeFilename=bounded(filename||"source-media.bin","Source filename",160).replace(/[^A-Za-z0-9._-]/g,"_");
   const form=new FormData();form.append("file",new Blob([buffer],{type:safeMime}),safeFilename);
   form.append("target_language",language);form.append("model_id",bounded(modelId,"Dubbing model",100));
+  if(reference)form.append("reference",bounded(reference,"Dubbing reference",500));
   if(sourceLanguage)form.append("source_language",bounded(sourceLanguage,"Source language",20));
   const response=await request("/v1/dubbing/project",{body:form,headers:{},json:false});
   const length=Number(response.headers.get("content-length")||0);
@@ -153,7 +154,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!object(source)||!Buffer.isBuffer(source.buffer)||!source.buffer.length||source.buffer.length>MAX_AUDIO_BYTES||typeof source.mimeType!=="string")throw fail("Dubbing source is not a verified private asset in this tenant.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
-   const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage});
+   const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage,reference:idempotencyKey});
    const recorded=await recordDubbingTask({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,providerProjectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,status:result.status,maximumUsd:approved.maximumUsd});
    if(!object(recorded)||recorded.recorded!==true)throw fail("Dubbing project was created but its durable provider-task journal could not be confirmed; reconcile before retrying.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
    const evidence=await resolveActualCost({ownerId,projectId,job,run,node,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",providerReceipt:{...result,recorded},usage:null});
