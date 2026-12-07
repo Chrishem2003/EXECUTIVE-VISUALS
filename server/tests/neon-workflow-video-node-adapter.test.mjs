@@ -20,6 +20,8 @@ const request=createVideoWorkflowCloudRequest({node,values:{},projectId,requestI
 const requestHash=digest({provider:"runway",model:"model-router",nodeId:node.id,request:request.input});
 const financialContext={state:"reserved",runId,ownerId,projectId,providerReservations:[{
  nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",requestHash,approvalId,reservedAmount:"0.050000"
+}],providerBudgetReservations:[{
+ nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",state:"reserved",approvalId,reservedAmount:"0.050000"
 }],quoteSnapshot:{providerLines:[{
  nodeId:node.id,provider:"runway",model:"model-router",currency:"USD",requestHash,approvalId,reservedAmount:"0.050000"
 }]}};
