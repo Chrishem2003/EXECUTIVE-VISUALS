@@ -19,6 +19,8 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { createNeonWorkflowVideoNodeAdapter } from "./neon-workflow-video-node-adapter.mjs";
 import { createNeonWorkflowImageNodeAdapter } from "./neon-workflow-image-node-adapter.mjs";
 import { createNeonWorkflowImageProviderAdapters } from "./neon-workflow-image-provider-adapters.mjs";
+import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
+import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 
@@ -54,6 +56,9 @@ export async function createNeonStagingRuntime({
   createWorkflowNodeExecutor = null,
   workflowAudioAdapter = null,
   workflowAudioAdapterOptions = null,
+  workflowDubbingWebhookWorkerEnabled = false,
+  workflowDubbingWebhookWorkerId = null,
+  workflowDubbingWebhookProcessOptions = {},
   workflowImageAdapter = null,
   workflowWorkspaceContext = null,
   workflowQuoteService = null,
@@ -103,8 +108,47 @@ export async function createNeonStagingRuntime({
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
     const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
-    const resolvedWorkflowAudioAdapter = workflowAudioAdapter || (workflowAudioAdapterOptions && audioRemoteEnabled
-      ? createNeonWorkflowElevenLabsAdapter({ ...workflowAudioAdapterOptions, gateway: createElevenLabsAudioGateway({ env }) }) : null);
+    const workflowDubbingRepository = workflowAudioAdapterOptions ? createNeonWorkflowDubbingRepository({ pool }) : null;
+    let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
+    if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
+      const audioOptions = { ...workflowAudioAdapterOptions };
+      const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
+      if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
+      if (!lifecycle.getDubbingTask) lifecycle.getDubbingTask = workflowDubbingRepository.getDubbingTask;
+      if (!lifecycle.claimDubbingCompletion) lifecycle.claimDubbingCompletion = workflowDubbingRepository.claimDubbingCompletion;
+      if (!lifecycle.renewDubbingLease) lifecycle.renewDubbingLease = workflowDubbingRepository.renewDubbingLease;
+      if (!lifecycle.checkpointDubbingOutput) lifecycle.checkpointDubbingOutput = workflowDubbingRepository.checkpointDubbingOutput;
+      if (!lifecycle.markDubbingState) lifecycle.markDubbingState = workflowDubbingRepository.markDubbingState;
+      if (!lifecycle.resolveActualCost) lifecycle.resolveActualCost = audioOptions.resolveActualCost;
+      if (!lifecycle.settleOperation) lifecycle.settleOperation = audioOptions.settleOperation;
+      if (!lifecycle.publishDubbingAudio && typeof audioOptions.publishAudioAsset === "function") {
+        lifecycle.publishDubbingAudio = input => audioOptions.publishAudioAsset({
+          ownerId: input.ownerId, projectId: input.projectScopeId, jobId: input.jobId, runId: input.runId, nodeId: input.nodeId,
+          buffer: input.buffer, mediaType: input.mediaType, extension: input.extension, idempotencyKey: input.idempotencyKey, metadata: input.metadata
+        });
+      }
+      if (!lifecycle.publishDubbingSubtitles && typeof audioOptions.publishAudioAsset === "function") {
+        lifecycle.publishDubbingSubtitles = input => audioOptions.publishAudioAsset({
+          ownerId: input.ownerId, projectId: input.projectScopeId, jobId: input.jobId, runId: input.runId, nodeId: input.nodeId,
+          buffer: Buffer.from(input.text, "utf8"), mediaType: input.mediaType, extension: input.extension, idempotencyKey: input.idempotencyKey, metadata: input.metadata
+        });
+      }
+      audioOptions.dubbingLifecycleOptions = lifecycle;
+      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: createElevenLabsAudioGateway({ env }) });
+    }
+    const resolvedDubbingWebhookWorkerId = workflowDubbingWebhookWorkerId || workerId;
+    const workflowDubbingWebhookReceiver = workflowDubbingRepository && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET
+      ? createNeonWorkflowElevenLabsWebhookReceiver({ secret: env.ELEVENLABS_DUBBING_WEBHOOK_SECRET, repository: workflowDubbingRepository })
+      : null;
+    if (workflowDubbingWebhookWorkerEnabled === true && (!workflowDubbingRepository || !resolvedWorkflowAudioAdapter || typeof resolvedWorkflowAudioAdapter.completeDubbing !== "function" || typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim())) {
+      throw new Error("ElevenLabs dubbing webhook worker requires the durable task repository, complete governed audio adapter and worker identity.");
+    }
+    const workflowDubbingWebhookWorker = workflowDubbingWebhookWorkerEnabled === true
+      ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
+      : null;
+    const workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
+      : null;
     const workflowAudioAdapterReady = Boolean(resolvedWorkflowAudioAdapter &&
       resolvedWorkflowAudioAdapter.provider === "elevenlabs" &&
       typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
