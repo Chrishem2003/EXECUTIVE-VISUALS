@@ -87,10 +87,11 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,reservationId:receipt.reservationId||null,
    translationIds:submitted.translationIds,targetLanguages:languages,provider:"heygen",model:"video-translation",operation:"video.translate"});
   if(!object(journal)||journal.recorded!==true||!Array.isArray(journal.translationIds)||
-   JSON.stringify([...journal.translationIds].sort())!==JSON.stringify([...submitted.translationIds].sort()))
+   JSON.stringify([...journal.translationIds].sort())!==JSON.stringify([...submitted.translationIds].sort())){
    await markTranslationReconciliation({ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",
     requestHash:approved.requestHash,translationIds:submitted.translationIds,errorCode:"HEYGEN_TRANSLATION_TASK_JOURNAL_REQUIRED"});
    throw fail("HeyGen translation jobs were submitted but their per-language durable task journal is incomplete; reconcile before retrying.","HEYGEN_TRANSLATION_TASK_JOURNAL_REQUIRED");
+  }
   return Object.freeze({provider:"heygen",status:"queued",model:"video-translation",operation:"video.translate",
    translationIds:Object.freeze(submitted.translationIds),targetLanguages:Object.freeze(languages),sourceAssetId,
    submissionState:"submitted",financialState:"reserved",reservationId:journal.reservationId||receipt.reservationId||null});
