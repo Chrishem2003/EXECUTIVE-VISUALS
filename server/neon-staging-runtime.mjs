@@ -108,7 +108,7 @@ export async function createNeonStagingRuntime({
     if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workflow workspace context must be a function.");
     if (workflowImageAdapters !== null && (!Array.isArray(workflowImageAdapters) || workflowImageAdapters.length < 1)) throw new Error("Workflow image provider adapters must be a non-empty registered array.");
     const audioRemoteEnabled = env.ELEVENLABS_ENABLED === "true" && env.ELEVENLABS_ALLOW_REMOTE === "true";
-    const workflowDubbingRepository = workflowAudioAdapterOptions ? createNeonWorkflowDubbingRepository({ pool }) : null;
+    const workflowDubbingRepository = workflowAudioAdapterOptions || workflowDubbingWebhookWorkerEnabled === true ? createNeonWorkflowDubbingRepository({ pool }) : null;
     let resolvedWorkflowAudioAdapter = workflowAudioAdapter;
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = { ...workflowAudioAdapterOptions };
@@ -342,14 +342,15 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowExecutionStatus, workflowAssetStatus, workflowDubbingStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
-        workflowAssets.checkReadiness()
+        workflowAssets.checkReadiness(),
+        workflowDubbingRepository ? workflowDubbingRepository.checkReadiness() : Promise.resolve(null)
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
@@ -415,6 +416,9 @@ export async function createNeonStagingRuntime({
           privateStorageReady: workflowPrivateStorageReady,
           audioExecutionReady: workflowAudioAdapterReady,
           audioExecutionBlocker: workflowAudioAdapterReady ? null : "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
+          dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
+          dubbingLifecycleBlocker: workflowDubbingStatus?.ready !== true ? "NEON_WORKFLOW_DUBBING_MIGRATION_NOT_READY" : !resolvedWorkflowAudioAdapter?.completeDubbing ? "WORKFLOW_DUBBING_COMPLETION_ADAPTER_NOT_REGISTERED" : null,
+          dubbingWebhookWorkerEnabled: Boolean(workflowDubbingWebhookWorker && workflowDubbingWebhookProcess),
           videoExecutionReady: workflowVideoExecutionReady,
           videoExecutionBlocker: workflowVideoExecutionBlocker,
           imageExecutionReady: workflowImageExecutionReady,
@@ -464,6 +468,8 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowAssetUploads,
+      workflowDubbingRepository,
+      workflowDubbingWebhookReceiver,
       workflowQuoteService: resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
@@ -503,11 +509,23 @@ export async function createNeonStagingRuntime({
         if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowWorkerProcess.stop();
       },
+      async startDubbingWebhookWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!workflowDubbingWebhookWorker || !workflowDubbingWebhookProcess) throw new Error("ElevenLabs dubbing webhook worker is not explicitly enabled.");
+        const readiness = await checkReadiness();
+        if (readiness.workflowExecution?.dubbingLifecycleReady !== true || readiness.dubbing?.ready !== true) throw new Error("Dubbing webhook worker cannot start until its workflow dubbing tables, RPCs and governed completion adapter are ready.");
+        return workflowDubbingWebhookProcess.start();
+      },
+      async stopDubbingWebhookWorker() {
+        if (!workflowDubbingWebhookProcess) return Object.freeze({ stopped: true, configured: false });
+        return workflowDubbingWebhookProcess.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
+        if (workflowDubbingWebhookProcess) await workflowDubbingWebhookProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
