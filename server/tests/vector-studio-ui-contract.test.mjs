@@ -44,6 +44,13 @@ test("Vector Studio exposes precise artboard alignment actions backed by immutab
  assert.match(workspace,/Layer aligned to artboard/);
 });
 
+test("Vector Studio exposes select-all controls and Ctrl/Command+A selection",()=>{
+ assert.match(workspace,/data-vector-action="select-all"/);
+ assert.match(workspace,/data-vector-action="select-none"/);
+ assert.match(workspace,/modifier&&key==="a"/);
+ assert.match(workspace,/selectedIds=vectorDoc\.shapes\.map\(shape=>shape\.id\)/);
+});
+
 test("Vector Studio supports modifier-based multi-selection and group alignment",()=>{
  assert.match(core,/alignVectorShapesToArtboard/);
  assert.match(workspace,/event\.shiftKey\|\|event\.ctrlKey\|\|event\.metaKey/);
