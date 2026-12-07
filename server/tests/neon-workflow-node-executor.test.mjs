@@ -198,3 +198,31 @@ test("publishes runtime-specific durable node capabilities without overstating p
  assert.equal(ready.nodes["video.generate"].ready,false,"video remains unavailable until its own governed adapter is registered");
  assert.ok(ready.supportedKinds.includes("approval"),"approval is controlled by the durable worker, not the generic node executor");
 });
+
+
+test("enables video.generate capability only when the complete governed adapter is ready",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ assert.equal(unavailable.nodes["video.generate"].ready,false);
+ assert.equal(unavailable.nodes["video.generate"].reasonCode,"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED");
+ const ready=getNeonWorkflowNodeCapabilities({videoExecutionReady:true});
+ assert.equal(ready.nodes["video.generate"].ready,true);
+ assert.ok(ready.supportedKinds.includes("video.generate"));
+});
+
+test("routes video nodes through the injected adapter with lease-fenced checkpoint context",async()=>{
+ const calls=[];
+ const videoAdapter={supported:true,async execute(input){
+  calls.push(input);
+  await input.persistCheckpoint({submissionState:"submitted",providerTaskId:"task-1"});
+  return {submissionState:"completed",provider:"runway",model:"model-router",providerTaskId:"task-1",
+   assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"receipt-1"};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter});
+ const output=await execute({node:{id:"video-1",kind:"video.generate",config:{provider:"runway",model:"model-router"},outputs:[{id:"video"}]},
+  job,run,financialContext:{state:"reserved"},checkpointOutput:null,idempotencyKey:"workflow:run:video-1",
+  persistCheckpoint:async value=>calls.push(value),assertLease:async()=>{}});
+ assert.equal(calls[0].node.id,"video-1");
+ assert.equal(output.video,assetId);
+ assert.equal(output.providerTaskId,"task-1");
+ assert.equal(output.evidenceReference,"receipt-1");
+});
