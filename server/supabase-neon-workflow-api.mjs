@@ -94,9 +94,14 @@ export function createSupabaseNeonWorkflowApi({
     const target=body.target||{kind:"all"},plan=planTarget(workflow.graph,target);
     if(!plan.valid)return response(422,{error:{code:"WORKFLOW_TARGET_INVALID",message:"Workflow run target failed validation.",issues:plan.issues}});
     if(getExecutionCapabilities){
-     const capabilities=await getExecutionCapabilities({
-      actorId,projectId:workflow.projectId,workflowId,graph:workflow.graph,plan
-     });
+     let capabilities=null;
+     try{
+      capabilities=await getExecutionCapabilities({
+       actorId,projectId:workflow.projectId,workflowId,graph:workflow.graph,plan
+      });
+     }catch{
+      return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified. No run was queued.");
+     }
      if(!object(capabilities?.nodes))return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified. No run was queued.");
      const unavailable=(plan.runNodeIds||[]).flatMap(nodeId=>{
       const node=workflow.graph.nodes.find(item=>item.id===nodeId);
