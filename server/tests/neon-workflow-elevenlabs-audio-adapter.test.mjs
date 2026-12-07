@@ -81,7 +81,7 @@ test("ambiguous prior speech submission is blocked rather than billed twice",asy
   authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.2,requestHash:"a".repeat(64)}),
   beginOperation:async()=>({state:"submitting"}),markSubmitting:async()=>({recorded:true}),recordSubmission:async()=>({recorded:true}),
   publishAudioAsset:async()=>({assetId:"55555555-5555-4555-8555-555555555555"}),resolveActualCost:async()=>({}),settleOperation:async()=>({settled:true}),
-  resolveSourceAsset:async()=>({}),recordDubbingTask:async()=>({recorded:true})});
+  resolveSourceAsset:async()=>({}),recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null});
  await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,job,run,node,text:"Hello",voiceId:"voice_123",estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),
   e=>e.code==="ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
 });
