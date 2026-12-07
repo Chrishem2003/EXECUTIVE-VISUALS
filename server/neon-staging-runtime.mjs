@@ -415,10 +415,8 @@ export async function createNeonStagingRuntime({
     if (workflowGoogleVeoAdapterOptions !== null) {
       const suppliedReferenceResolver = workflowGoogleVeoAdapterOptions.resolveReferenceImageDataUrl;
       let resolveReferenceImageDataUrl = suppliedReferenceResolver;
-      if (typeof resolveReferenceImageDataUrl !== "function") {
-        if (!storage || typeof storage.createSignedUrl !== "function" || !env.NEON_STORAGE_ENDPOINT) {
-          throw new Error("Google Veo workflow references require the canonical Neon private asset repository, storage signer and configured storage endpoint.");
-        }
+      if (typeof resolveReferenceImageDataUrl !== "function" &&
+          storage && typeof storage.createSignedUrl === "function" && env.NEON_STORAGE_ENDPOINT) {
         resolveReferenceImageDataUrl = createNeonWorkflowVeoReferenceImageResolver({
           assets: workflowAssets, storage, storageEndpoint: env.NEON_STORAGE_ENDPOINT,
           fetchImpl, maxBytes: 10 * 1024 * 1024, timeoutMs: Math.min(timeoutMs, 10000)
