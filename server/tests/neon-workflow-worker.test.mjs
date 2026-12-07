@@ -12,7 +12,6 @@ const lease="523e4567-e89b-42d3-a456-426614174000";
 const workerId="workflow-worker-test";
 const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"}]};
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
-const hash=createHash("sha256").update(stableJson(graph)).digest("hex");
 
 function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
