@@ -97,6 +97,31 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env}={}){
    const values=connectedImageValues(snapshot,node);
    return Object.freeze({provider,model,request:{config:object(node.config)?node.config:{},values},usage:Object.freeze({imageCount:1})});
   }
+  if(node.kind==="video.translate"){
+   const provider=String(node.config?.provider||"heygen").toLowerCase(),model=String(node.config?.model||"video-translation");
+   if(provider!=="heygen"||model!=="video-translation")return null;
+   if(!object(snapshot)||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges))
+    throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_GRAPH_INVALID","HeyGen translation quote requires the immutable workflow graph.");
+   const values=connectedVideoValues(snapshot,node),config=object(node.config)?node.config:{};
+   const sourceAssetId=String(config.sourceAssetId||values.sourceVideoAssetId||"");
+   const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages.slice():[];
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds);
+   if(!sourceAssetId.trim()||!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000||
+      targetLanguages.length<1||targetLanguages.length>12||targetLanguages.some(value=>typeof value!=="string"||!value.trim()))
+    throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_USAGE_INVALID","HeyGen translation quote requires a private source asset, verified duration and 1–12 target languages.");
+   if(typeof projectId!=="string"||!projectId.trim()||typeof runId!=="string"||!runId.trim())
+    throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_SCOPE_INVALID","HeyGen translation quote requires immutable project and run identities.");
+   const request={
+    sourceAssetId,targetLanguages,inputLanguage:config.inputLanguage||null,mode:config.mode||"speed",
+    translateAudioOnly:config.translateAudioOnly===true,speakerCount:config.speakerCount??null,
+    brandGlossaryId:config.brandGlossaryId??null,title:config.title??null,
+    enableDynamicDuration:config.enableDynamicDuration!==false,removeBackgroundMusic:config.removeBackgroundMusic===true,
+    enhanceSpeech:config.enhanceSpeech===true,keepSameFormat:config.keepSameFormat===true,
+    startTime:config.startTime??null,endTime:config.endTime??null,sourceDurationSeconds
+   };
+   return Object.freeze({provider,model,request:Object.freeze(request),
+    usage:Object.freeze({referenceVideoSeconds:sourceDurationSeconds*targetLanguages.length})});
+  }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
   const supported=provider==="runway"&&model==="model-router"||
