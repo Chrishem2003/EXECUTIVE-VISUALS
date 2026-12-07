@@ -6,8 +6,8 @@ export function createNeonWorkflowHeyGenTranslationRepository({pool}={}){
  if(typeof pool?.query!=="function")throw new TypeError("HeyGen translation repository requires a PostgreSQL pool.");
  return Object.freeze({
   async registerTask(input={}){
-   const result=await pool.query("select * from executive_visuals.register_workflow_video_translation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7::uuid,$8,$9,$10::integer,$11::numeric,$12,$13::numeric)",
-    [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.reservationId,input.providerTranslationId,input.targetLanguage,input.targetLanguageCount,input.sourceVideoSeconds,input.requestHash,input.maximumUsd]);
+   const result=await pool.query("select * from executive_visuals.register_workflow_video_translation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9::integer,$10::numeric,$11,$12::numeric)",
+    [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.providerTranslationId,input.targetLanguage,input.targetLanguageCount,input.sourceVideoSeconds,input.requestHash,input.maximumUsd]);
    const row=rowOf(result);
    if(!row||!UUID.test(String(row.task_id||"")))throw fail("Neon did not confirm durable HeyGen translation task registration.","WORKFLOW_VIDEO_TRANSLATION_TASK_JOURNAL_FAILED");
    return Object.freeze({recorded:true,taskId:row.task_id,replayed:row.replayed===true});
@@ -61,7 +61,7 @@ export function createNeonWorkflowHeyGenTranslationRepository({pool}={}){
   async checkReadiness(){
    const result=await pool.query(`select
     to_regclass('executive_visuals.workflow_video_translation_tasks') is not null as tasks_ready,
-    to_regprocedure('executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,integer,numeric,text,numeric)') is not null as register_ready,
+    to_regprocedure('executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,integer,numeric,text,numeric)') is not null as register_ready,
     to_regprocedure('executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid)') is not null as node_lookup_ready,
     to_regprocedure('executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid)') is not null as lookup_ready,
     to_regprocedure('executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer)') is not null as claim_ready,
