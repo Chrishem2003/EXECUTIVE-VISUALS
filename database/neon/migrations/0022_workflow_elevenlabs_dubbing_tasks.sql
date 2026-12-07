@@ -157,7 +157,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_task executive_visuals.workflow_dubbing_tasks%ROWTYPE;
 BEGIN
- IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+ IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_LEASE_ARGUMENTS_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT * INTO v_task FROM executive_visuals.workflow_dubbing_tasks
@@ -183,7 +183,7 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_count integer;
 BEGIN
- IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+ IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_RENEW_ARGUMENTS_INVALID' USING ERRCODE='22023';
  END IF;
  UPDATE executive_visuals.workflow_dubbing_tasks SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),updated_at=clock_timestamp()
