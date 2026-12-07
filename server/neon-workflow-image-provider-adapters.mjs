@@ -62,7 +62,7 @@ export function createNeonWorkflowImageProviderAdapters({
  if(typeof generateGemini!=="function"||typeof generateFal!=="function"||typeof now!=="function")throw new TypeError("Image provider gateways and clock must be functions.");
  const adapters=[];
  for(const model of GEMINI_MODELS){
-  if(typeof resolveGeminiActualCost!=="function")continue;
+  if(typeof resolveGeminiActualCost!=="function"||!String(env.GEMINI_API_KEY||"").trim())continue;
   adapters.push(Object.freeze({
    provider:"gemini",model,
    async preflight(context){return verifiedPreflight({provider:"gemini",model,reservation:context.reservation,quote:context.quote});},
@@ -86,7 +86,7 @@ export function createNeonWorkflowImageProviderAdapters({
   }));
  }
  const falModel=String(env.FAL_IMAGE_MODEL||"").trim();
- if(falModel){
+ if(falModel&&String(env.FAL_KEY||env.FAL_BILLING_KEY||"").trim()){
   const billingResolver=resolveFalActualCost||createFalBillingCostResolver({apiKey:env.FAL_BILLING_KEY||env.FAL_KEY});
   if(typeof billingResolver!=="function")throw new TypeError("fal image execution requires its authoritative billing-event resolver.");
   adapters.push(Object.freeze({
