@@ -52,7 +52,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  async function generateSpeech({text,voiceId,modelId="eleven_multilingual_v2",outputFormat="mp3_44100_128",settings={}}={}){
   const input=bounded(text,"Speech text",10000),voice=bounded(voiceId,"Voice ID",100);
   if(!/^[A-Za-z0-9_-]+$/.test(voice))throw fail("ElevenLabs voice ID contains invalid characters.","ELEVENLABS_INPUT_INVALID");
-  if(!["mp3_22050_32","mp3_44100_128","mp3_44100_192","pcm_16000","pcm_22050","pcm_24000","pcm_44100"].includes(outputFormat))throw fail("ElevenLabs output format is not enabled by this gateway.","ELEVENLABS_FORMAT_UNSUPPORTED");
+  if(!["mp3_22050_32","mp3_44100_128","mp3_44100_192"].includes(outputFormat))throw fail("ElevenLabs output format is not enabled by this gateway.","ELEVENLABS_FORMAT_UNSUPPORTED");
   if(!object(settings))throw fail("Voice settings must be a JSON object.","ELEVENLABS_INPUT_INVALID");
   const response=await request("/v1/text-to-speech/"+encodeURIComponent(voice)+"?output_format="+encodeURIComponent(outputFormat),{
    body:{text:input,model_id:bounded(modelId,"Model ID",100),voice_settings:settings},headers:{"content-type":"application/json"}});
@@ -92,9 +92,9 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  */
 export function createNeonWorkflowElevenLabsAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,
- resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask
+ resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting
 }={}){
- const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask};
+ const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
  for(const name of ["generateSpeech","generateSoundEffect","createDubbing"])if(typeof gateway[name]!=="function")throw new TypeError("ElevenLabs gateway is missing "+name+".");
  for(const name of ["authorizeJob","verifyEstimate","beginOperation","recordSubmission","publishAudioAsset","resolveActualCost","settleOperation","resolveSourceAsset","recordDubbingTask"])if(typeof required[name]!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+" callback.");
@@ -143,6 +143,8 @@ export function createNeonWorkflowElevenLabsAdapter({
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(prior)||prior.state!=="new")throw fail("Dubbing request already exists or is ambiguous; duplicate project creation is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
    if(signal?.aborted)throw fail("Dubbing was cancelled before provider submission.","ELEVENLABS_CANCELLED");
+   const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
+   if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId});
    if(!object(source)||!Buffer.isBuffer(source.buffer)||!source.buffer.length||source.buffer.length>MAX_AUDIO_BYTES||typeof source.mimeType!=="string")throw fail("Dubbing source is not a verified private asset in this tenant.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage});
