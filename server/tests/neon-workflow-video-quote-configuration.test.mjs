@@ -112,7 +112,7 @@ test("quotes Google Veo and HeyGen from exact provider/model rate cards and pres
   imageAssetId:"123e4567-e89b-42d3-a456-426614174000",voiceId:"voice_123",durationSeconds:12,resolution:"1080p",aspectRatio:"auto"},
   inputs:[{id:"script",type:"text"}],outputs:[{id:"video",type:"asset"}]};
  const heygenVNode={id:"heygen-v-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-v",
-  avatarId:"avatar_123",referenceLookId:"look_456",voiceId:"voice_123",durationSeconds:12,resolution:"1080p",aspectRatio:"9:16"},
+  avatarLookId:"avatar_123",referenceLookId:"look_456",voiceId:"voice_123",durationSeconds:12,resolution:"1080p",aspectRatio:"9:16"},
   inputs:[{id:"script",type:"text"}],outputs:[{id:"video",type:"asset"}]};
  const snapshot={nodes:[
   {id:"veo-prompt",kind:"prompt",config:{prompt:"A sunrise"},outputs:[{id:"text",type:"text"}]},veoNode,
