@@ -25,6 +25,9 @@ test("Vector Studio supports duplicate and keyboard layer editing with a bounded
  assert.match(workspace,/event\.metaKey\|\|event\.ctrlKey/);
  assert.match(workspace,/key==="z"/);
  assert.match(workspace,/key==="d"/);
+ assert.match(core,/duplicateVectorShapes/);
+ assert.match(workspace,/sourceIds\.map\(\(\)=>id\(\)\)/);
+ assert.match(workspace,/Selected layers duplicated/);
  assert.match(workspace,/event\.key==="Delete"/);
  assert.match(workspace,/ArrowLeft/);
  assert.match(workspace,/event\.shiftKey\?10:1/);
