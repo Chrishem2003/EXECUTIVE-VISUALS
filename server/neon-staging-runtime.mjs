@@ -220,7 +220,7 @@ export async function createNeonStagingRuntime({
         });
       }
       audioOptions.dubbingLifecycleOptions = lifecycle;
-      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: createElevenLabsAudioGateway({ env }) });
+      resolvedWorkflowAudioAdapter = createNeonWorkflowElevenLabsAdapter({ ...audioOptions, gateway: audioOptions.gateway || createElevenLabsAudioGateway({ env }) });
     }
     const resolvedDubbingWebhookWorkerId = workflowDubbingWebhookWorkerId || workerId;
     const workflowDubbingWebhookReceiver = workflowDubbingRepository && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET
