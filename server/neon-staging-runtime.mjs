@@ -130,7 +130,7 @@ export async function createNeonStagingRuntime({
     const imageNodeWorkerEnabled = env.NEON_WORKFLOW_WORKER_ENABLED === "true" || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true";
     const imageRemoteEnabled = env.IMAGE_GATEWAY_ENABLED === "true" && env.IMAGE_GATEWAY_ALLOW_REMOTE === "true";
     const composedImageAdapters = Array.isArray(workflowImageAdapters) ? workflowImageAdapters :
-      (imageNodeWorkerEnabled && imageRemoteEnabled ? createNeonWorkflowImageProviderAdapters({
+      (imageNodeWorkerEnabled && imageRemoteEnabled && storage ? createNeonWorkflowImageProviderAdapters({
         env, resolveGeminiActualCost: workflowImageResolveGeminiActualCost,
         resolveFalActualCost: workflowImageResolveFalActualCost,
         resolveReferenceImageDataUrl: workflowImageResolveReferenceImageDataUrl
