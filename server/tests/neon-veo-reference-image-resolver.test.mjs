@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createNeonVeoReferenceImageResolver} from "../neon-veo-reference-image-resolver.mjs";
+import {createNeonVeoReferenceImageResolver,createNeonWorkflowVeoReferenceImageResolver} from "../neon-veo-reference-image-resolver.mjs";
 
 const ownerId="11111111-1111-4111-8111-111111111111";
 const projectId="22222222-2222-4222-8222-222222222222";
@@ -24,8 +24,8 @@ test("resolves a private project image only after metadata, signed receipt and S
  const {resolve,calls}=resolver();
  const dataUrl=await resolve({assetId,ownerId,projectId});
  assert.equal(dataUrl,"data:image/png;base64,"+bytes.toString("base64"));
- assert.deepEqual(calls[0],{type:"get",args:{ownerId,assetId}});
- assert.deepEqual(calls[1],{type:"sign",args:{ownerId,assetId,expiresIn:60}});
+ assert.deepEqual(calls[0],{type:"get",args:{ownerId,projectId,assetId}});
+ assert.deepEqual(calls[1],{type:"sign",args:{ownerId,projectId,assetId,expiresIn:60}});
  assert.equal(calls[2].options.redirect,"error");
 });
 
@@ -54,4 +54,41 @@ test("requires exact owner, project and asset scope and bounded resolver configu
  const {resolve}=resolver();
  await assert.rejects(()=>resolve({assetId,ownerId}),{code:"VIDEO_REFERENCE_IMAGE_SCOPE_REQUIRED"});
  assert.throws(()=>createNeonVeoReferenceImageResolver({assets:{},storageHost:"storage.neon.example"}),{code:"VIDEO_REFERENCE_IMAGE_RESOLVER_REQUIRED"});
+});
+
+
+test("composes workflow asset metadata and Neon private signed reads into the same byte-integrity verifier",async()=>{
+ const workflowAsset={id:assetId,ownerId,projectId,mediaType:"image/png",byteSize:bytes.length,sha256,
+  objectPath:ownerId+"/"+projectId+"/"+assetId+"/reference.png"};
+ const lookups=[],signed=[];
+ const assets={get:async args=>{lookups.push(args);return workflowAsset;}};
+ const storage={createSignedUrl:async(path,expiresIn)=>{signed.push({path,expiresIn});return "https://storage.neon.example/private/reference?signature=valid";}};
+ const resolve=createNeonWorkflowVeoReferenceImageResolver({
+  assets,storage,storageEndpoint:"https://storage.neon.example/",fetchImpl:async(url,options)=>{
+   assert.equal(options.redirect,"error");return new Response(bytes);
+  }
+ });
+ const result=await resolve({assetId,ownerId,projectId});
+ assert.equal(result,"data:image/png;base64,"+bytes.toString("base64"));
+ assert.deepEqual(lookups,[{ownerId,projectId,assetId},{ownerId,projectId,assetId}]);
+ assert.deepEqual(signed,[{path:workflowAsset.objectPath,expiresIn:60}]);
+});
+
+test("workflow Veo reference signing refuses an object path outside owner/project/asset scope",async()=>{
+ const workflowAsset={id:assetId,ownerId,projectId,mediaType:"image/png",byteSize:bytes.length,sha256,
+  objectPath:ownerId+"/"+projectId+"/different-asset/reference.png"};
+ let signed=0;
+ const resolve=createNeonWorkflowVeoReferenceImageResolver({
+  assets:{get:async()=>workflowAsset},
+  storage:{createSignedUrl:async()=>{signed++;return "https://storage.neon.example/reference";}},
+  storageEndpoint:"https://storage.neon.example/",fetchImpl:async()=>new Response(bytes)
+ });
+ await assert.rejects(()=>resolve({assetId,ownerId,projectId}),{code:"VIDEO_REFERENCE_IMAGE_INVALID"});
+ assert.equal(signed,0);
+});
+
+test("workflow Veo resolver requires the canonical private storage endpoint and signer",()=>{
+ assert.throws(()=>createNeonWorkflowVeoReferenceImageResolver({assets:{get:async()=>null},
+  storage:{createSignedUrl:async()=>""},storageEndpoint:"http://storage.neon.example/"}),
+  {code:"VIDEO_REFERENCE_IMAGE_RESOLVER_REQUIRED"});
 });

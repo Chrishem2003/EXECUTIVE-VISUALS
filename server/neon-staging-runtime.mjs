@@ -27,6 +27,7 @@ import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLa
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
 import { createNeonGoogleVeoWorkflowAdapter } from "./neon-google-veo-workflow-adapter.mjs";
+import { createNeonWorkflowVeoReferenceImageResolver } from "./neon-veo-reference-image-resolver.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 
@@ -410,8 +411,21 @@ export async function createNeonStagingRuntime({
     }
     const configuredVideoNodeAdapters = Array.isArray(workflowVideoAdapters) ? workflowVideoAdapters
       : Array.isArray(workerAdapters) ? workerAdapters : [];
-    const googleVeoWorkflowComposition = workflowGoogleVeoAdapterOptions === null ? null
-      : createNeonGoogleVeoWorkflowAdapter({env, ...workflowGoogleVeoAdapterOptions});
+    let googleVeoWorkflowComposition = null;
+    if (workflowGoogleVeoAdapterOptions !== null) {
+      const suppliedReferenceResolver = workflowGoogleVeoAdapterOptions.resolveReferenceImageDataUrl;
+      let resolveReferenceImageDataUrl = suppliedReferenceResolver;
+      if (typeof resolveReferenceImageDataUrl !== "function" &&
+          storage && typeof storage.createSignedUrl === "function" && env.NEON_STORAGE_ENDPOINT) {
+        resolveReferenceImageDataUrl = createNeonWorkflowVeoReferenceImageResolver({
+          assets: workflowAssets, storage, storageEndpoint: env.NEON_STORAGE_ENDPOINT,
+          fetchImpl, maxBytes: 10 * 1024 * 1024, timeoutMs: Math.min(timeoutMs, 10000)
+        });
+      }
+      googleVeoWorkflowComposition = createNeonGoogleVeoWorkflowAdapter({
+        env, ...workflowGoogleVeoAdapterOptions, resolveReferenceImageDataUrl
+      });
+    }
     if (googleVeoWorkflowComposition && configuredVideoNodeAdapters.some(adapter =>
       adapter?.provider === "google-veo" && adapter?.model === googleVeoWorkflowComposition.model)) {
       throw new Error("Google Veo is already registered in workflowVideoAdapters; configure it only once.");
