@@ -31,6 +31,13 @@ test("Vector Studio supports duplicate and keyboard layer editing with a bounded
  assert.match(workspace,/16_777_216/);
 });
 
+test("Vector Studio exposes precise artboard alignment actions backed by immutable document operations",()=>{
+ assert.match(core,/alignVectorShapeToArtboard/);
+ for(const action of ["align-left","align-center-horizontal","align-right","align-top","align-center-vertical","align-bottom"])
+  assert.ok(workspace.includes('data-vector-action="'+action+'"'),action);
+ assert.match(workspace,/Layer aligned to artboard/);
+});
+
 test("Vector Studio saves and loads editable documents through authenticated private project asset routes",()=>{
  assert.match(workspace,/uploadVectorDocumentAsset/);
  assert.match(workspace,/downloadVectorDocumentAsset/);

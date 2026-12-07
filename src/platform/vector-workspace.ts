@@ -1,7 +1,7 @@
 import {apiRequest} from "../core/api";
 import {canEditCurrentProject,getCurrentProjectId} from "./runtime";
 import {
- addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
+ addVectorShape,alignVectorShapeToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument,
  type VectorDocument,type VectorShape,type VectorShapeType
 } from "../core/vector-document.mjs";
@@ -38,7 +38,8 @@ function renderInspector(){
  return '<div class="vector-inspector-fields">'+numeric("x","X position",shape.x)+numeric("y","Y position",shape.y)+numeric("width","Width",shape.width)+numeric("height","Height",shape.height)+
   color("fill","Fill",shape.fill)+color("stroke","Stroke",shape.stroke)+numeric("strokeWidth","Stroke width",shape.strokeWidth,"0.5")+numeric("opacity","Opacity",shape.opacity,"0.05")+
   (shape.type==="text"?'<label>Text<input type="text" maxlength="500" data-vector-field="text" value="'+esc(shape.text)+'"></label>'+numeric("fontSize","Font size",shape.fontSize||48):"")+
-  '<div class="vector-layer-actions"><button type="button" data-vector-action="duplicate">Duplicate layer</button><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div></div>';
+  '<div class="vector-layer-actions"><button type="button" data-vector-action="duplicate">Duplicate layer</button><button type="button" data-vector-action="layer-back">Send backward</button><button type="button" data-vector-action="layer-front">Bring forward</button><button type="button" class="danger" data-vector-action="delete">Delete layer</button></div>'+
+  '<div class="vector-layer-actions" aria-label="Align selected layer to artboard"><button type="button" data-vector-action="align-left">Align left</button><button type="button" data-vector-action="align-center-horizontal">Center horizontally</button><button type="button" data-vector-action="align-right">Align right</button><button type="button" data-vector-action="align-top">Align top</button><button type="button" data-vector-action="align-center-vertical">Center vertically</button><button type="button" data-vector-action="align-bottom">Align bottom</button></div></div>';
 }
 function renderVectorMarkup(){
  loadDraftForCurrentProject();
@@ -97,6 +98,7 @@ function handleAction(action:string){
   else if(action==="add-line")add("line");
   else if(action==="add-text")add("text");
   else if(action==="duplicate"&&selectedId){const next=duplicateVectorShape(vectorDoc,selectedId,id());selectedId=next.shapes.at(-1)?.id||"";commit(next,"Layer duplicated.");}
+  else if(selectedId&&action in ({ "align-left":true,"align-center-horizontal":true,"align-right":true,"align-top":true,"align-center-vertical":true,"align-bottom":true } as const)){const alignment=({ "align-left":"left","align-center-horizontal":"center-horizontal","align-right":"right","align-top":"top","align-center-vertical":"center-vertical","align-bottom":"bottom" } as const)[action as "align-left"|"align-center-horizontal"|"align-right"|"align-top"|"align-center-vertical"|"align-bottom"];commit(alignVectorShapeToArtboard(vectorDoc,selectedId,alignment),"Layer aligned to artboard.");}
    else if(action==="delete"&&selectedId){commit(removeVectorShape(vectorDoc,selectedId),"Layer deleted.");selectedId="";render();}
   else if(action==="layer-up"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"up"),"Layer moved forward.");
   else if(action==="layer-down"&&selectedId)commit(moveVectorShape(vectorDoc,selectedId,"down"),"Layer moved backward.");

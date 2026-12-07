@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto,createHash} from "node:crypto";
 import {
- addVectorShape,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
+ addVectorShape,alignVectorShapeToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
 } from "../../src/core/vector-document.mjs";
 
@@ -33,6 +33,19 @@ test("duplicates the selected vector layer with a new identity and non-destructi
  assert.equal(original.shapes.length,1,"source document must remain immutable");
  assert.throws(()=>duplicateVectorShape(original,"headline","headline"),{code:"VECTOR_LAYER_DUPLICATE"});
  assert.throws(()=>duplicateVectorShape(original,"missing","copy"),{code:"VECTOR_LAYER_NOT_FOUND"});
+});
+
+test("aligns a selected layer to each artboard edge and center without mutating the source",()=>{
+ const original=addVectorShape(doc(),createVectorShape("rect","box",{x:120,y:140,width:200,height:100}));
+ const left=alignVectorShapeToArtboard(original,"box","left");assert.equal(left.shapes[0].x,0);
+ const centerX=alignVectorShapeToArtboard(original,"box","center-horizontal");assert.equal(centerX.shapes[0].x,440);
+ const right=alignVectorShapeToArtboard(original,"box","right");assert.equal(right.shapes[0].x,880);
+ const top=alignVectorShapeToArtboard(original,"box","top");assert.equal(top.shapes[0].y,0);
+ const centerY=alignVectorShapeToArtboard(original,"box","center-vertical");assert.equal(centerY.shapes[0].y,490);
+ const bottom=alignVectorShapeToArtboard(original,"box","bottom");assert.equal(bottom.shapes[0].y,980);
+ assert.equal(original.shapes[0].x,120);assert.equal(original.shapes[0].y,140);
+ assert.throws(()=>alignVectorShapeToArtboard(original,"box","stretch"),{code:"VECTOR_DOCUMENT_INVALID"});
+ assert.throws(()=>alignVectorShapeToArtboard(original,"missing","left"),{code:"VECTOR_LAYER_NOT_FOUND"});
 });
 
 test("vector schema rejects unsafe shapes, duplicate IDs, unsupported properties and out-of-range geometry",()=>{
