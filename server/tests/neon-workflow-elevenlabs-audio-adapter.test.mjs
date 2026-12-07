@@ -66,7 +66,7 @@ function makeAdapter(events=[]){
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
   resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
-  recordDubbingTask:async()=>({recorded:true})});
+  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null});
 }
 
 test("governed speech journals before provider call, privately publishes, and settles authoritative cost",async()=>{
