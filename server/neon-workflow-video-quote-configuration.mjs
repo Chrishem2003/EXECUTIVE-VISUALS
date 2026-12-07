@@ -5,6 +5,7 @@ const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 function sourceOutput(source,portId){
  if(!object(source)||typeof portId!=="string")return undefined;
+ if(Array.isArray(source.outputs)&&!source.outputs.some(port=>port?.id===portId))return undefined;
  const config=object(source.config)?source.config:{};
  if(source.kind==="prompt"||source.kind==="text"){
   const value=config.text??config.prompt??config.value;
@@ -14,18 +15,20 @@ function sourceOutput(source,portId){
   const value=config.assetId??config.sourceAssetId;
   return typeof value==="string"?value:undefined;
  }
- if(source.kind==="merge"||source.kind==="batch"){
-  const value=config.items??config.values;
-  return Array.isArray(value)?value:undefined;
- }
  return undefined;
 }
 function connectedVideoValues(snapshot,node){
  const values={},nodes=new Map((snapshot.nodes||[]).filter(object).map(item=>[item.id,item]));
  const incoming=(snapshot.edges||[]).filter(edge=>edge?.targetNodeId===node.id);
+ const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
+  "sourcevideo","sourcevideoassetid","video","startframe","startframeassetid","image",
+  "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
+  "referenceaudio","referenceaudioassetids"]);
  for(const edge of incoming){
+  const inputKey=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(!requestPorts.has(inputKey))continue;
   const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
-  if(value===undefined)continue;
+  if(value===undefined)throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video request input is dynamic or cannot be reconstructed from the immutable graph; refusing to quote a different request.");
   const input=(node.inputs||[]).find(port=>port?.id===edge.targetPortId);
   const current=values[edge.targetPortId];
   values[edge.targetPortId]=current===undefined?value:input?.multiple?(Array.isArray(current)?[...current,value]:[current,value]):[current,value];
@@ -44,6 +47,7 @@ function connectedVideoValues(snapshot,node){
 }
 const boundedCards=raw=>{
  if(typeof raw!=="string"||!raw.trim())return [];
+ if(Buffer.byteLength(raw,"utf8")>256*1024)throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","Provider rate-card configuration exceeds 256 KiB.");
  let parsed;
  try{parsed=JSON.parse(raw);}catch{throw fail("WORKFLOW_RATE_CARD_CONFIG_INVALID","NEON_WORKFLOW_PROVIDER_RATE_CARDS_JSON must contain valid JSON.");}
  if(!Array.isArray(parsed)||parsed.length<1||parsed.length>100||parsed.some(card=>!object(card))){
