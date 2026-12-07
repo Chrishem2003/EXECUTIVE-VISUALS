@@ -6,12 +6,12 @@ import {createHeyGenVideoTranslationWorkflowAdapter} from "../heygen-video-trans
 const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
 const job={id:"job-1",owner_id:ownerId,project_id:projectId};
 const run={id:"33333333-3333-4333-8333-333333333333",ownerId,projectId};
-const node={id:"translate-1",kind:"video.translate",config:{mode:"precision",targetLanguages:["Spanish (Spain)","French (France)"]}};
+const node={id:"translate-1",kind:"video.translate",config:{mode:"precision",targetLanguages:["Spanish (Spain)","French (France)"],sourceDurationSeconds:60}};
 const sourceAssetId="44444444-4444-4444-8444-444444444444";
 const idempotencyKey="workflow:"+run.id+":"+node.id;
 function requestHash(){
  return createHash("sha256").update(JSON.stringify({sourceAssetId,targetLanguages:node.config.targetLanguages,
-  inputLanguage:null,mode:"precision",translateAudioOnly:false,speakerCount:null,brandGlossaryId:null,title:null,enableDynamicDuration:true,removeBackgroundMusic:false,enhanceSpeech:false,keepSameFormat:false,startTime:null,endTime:null})).digest("hex");
+  inputLanguage:null,mode:"precision",translateAudioOnly:false,speakerCount:null,brandGlossaryId:null,title:null,enableDynamicDuration:true,removeBackgroundMusic:false,enhanceSpeech:false,keepSameFormat:false,startTime:null,endTime:null,sourceDurationSeconds:60})).digest("hex");
 }
 function adapter(overrides={}){
  const events=[],tasks={};
