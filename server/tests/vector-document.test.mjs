@@ -44,7 +44,7 @@ test("private vector document upload reserves, uploads and completes an immutabl
  const apiRequest=async(path,options={})=>{
   calls.push({path,options});
   if(path==="/api/workflow-assets/uploads")return {assetId,uploadUrl:"https://storage.neon.example/signed-upload",headers:{"content-type":"application/json","if-none-match":"*"}};
-  if(path.endsWith("/complete"))return {asset:{id:assetId,projectId,mediaType:"application/json",size:uploads[0].byteLength}};
+  if(path.endsWith("/complete"))return {assetId,state:"ready"};
   throw new Error("unexpected API route");
  };
  const fetchImpl=async(url,options)=>{uploads.push(new Uint8Array(options.body));return new Response(null,{status:200});};
@@ -68,8 +68,8 @@ test("private vector upload aborts its reservation when signed upload fails",asy
 test("private vector document download verifies project scope, byte size and schema",async()=>{
  const value=addVectorShape(doc(),createVectorShape("text","headline",{text:"Saved"}));
  const bytes=new TextEncoder().encode(JSON.stringify(value));
- const apiRequest=async path=>({url:"https://storage.neon.example/signed-read",asset:{id:assetId,projectId,mediaType:"application/json",size:bytes.length}});
+ const apiRequest=async path=>{if(!path.includes("projectId="+encodeURIComponent(projectId)))throw new Error("project access denied");return {downloadUrl:"https://storage.neon.example/signed-read",assetId,mediaType:"application/json",byteSize:bytes.length};};
  const loaded=await downloadVectorDocumentAsset({assetId,projectId,apiRequest,fetchImpl:async()=>new Response(bytes)});
  assert.deepEqual(loaded,value);
- await assert.rejects(()=>downloadVectorDocumentAsset({assetId,projectId:"323e4567-e89b-42d3-a456-426614174000",apiRequest,fetchImpl:async()=>new Response(bytes)}),{code:"VECTOR_LOAD_INVALID"});
+ await assert.rejects(()=>downloadVectorDocumentAsset({assetId,projectId:"323e4567-e89b-42d3-a456-426614174000",apiRequest,fetchImpl:async()=>new Response(bytes)}),/project access denied/);
 });
