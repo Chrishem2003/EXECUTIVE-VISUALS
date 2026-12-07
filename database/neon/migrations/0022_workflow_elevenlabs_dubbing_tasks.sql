@@ -389,7 +389,7 @@ REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_elevenlabs_dubbing_webho
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,text,text,integer) FROM PUBLIC;
 
-GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
