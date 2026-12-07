@@ -115,3 +115,14 @@ test("translation status reads a provider task without leaking an unvalidated ou
  assert.equal(result.videoUrl,"https://cdn.heygen.com/result.mp4");
  await assert.rejects(()=>gateway.getTranslation("../other"),e=>e.code==="HEYGEN_TRANSLATION_ID_INVALID");
 });
+
+test("reads the current HeyGen language catalogue without mutating provider state",async()=>{
+ let seen;
+ const gateway=createHeyGenVideoTranslationGateway({env,fetchImpl:async(url,options)=>{
+  seen={url:String(url),options};return Response.json({data:["English","Spanish (Spain)","French (France)"]});
+ }});
+ const languages=await gateway.listLanguages();
+ assert.deepEqual(languages,["English","Spanish (Spain)","French (France)"]);
+ assert.equal(seen.url,"https://api.heygen.com/v3/video-translations/languages");
+ assert.equal(seen.options.method,"GET");
+});
