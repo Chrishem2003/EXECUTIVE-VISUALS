@@ -23,6 +23,7 @@ import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-rep
 import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
+import { createNeonWorkflowElevenLabsQuoteConfiguration } from "./neon-workflow-elevenlabs-quote-configuration.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 
@@ -209,10 +210,20 @@ export async function createNeonStagingRuntime({
       : null;
     let workflowVideoQuoteConfiguration = null;
     let workflowVideoQuoteConfigurationError = null;
+    let workflowElevenLabsQuoteConfiguration = null;
+    let workflowElevenLabsQuoteConfigurationError = null;
     try { workflowVideoQuoteConfiguration = createNeonWorkflowVideoQuoteConfiguration({ env }); }
     catch (error) { workflowVideoQuoteConfigurationError = String(error?.code || "WORKFLOW_RATE_CARD_CONFIG_INVALID"); }
-    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || workflowVideoQuoteConfiguration?.resolveRateCard || null;
-    const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || workflowVideoQuoteConfiguration?.describeNode || null;
+    try { workflowElevenLabsQuoteConfiguration = createNeonWorkflowElevenLabsQuoteConfiguration({ env }); }
+    catch (error) { workflowElevenLabsQuoteConfigurationError = String(error?.code || "WORKFLOW_AUDIO_RATE_CARD_CONFIG_INVALID"); }
+    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || workflowElevenLabsQuoteConfiguration?.resolveRateCard || workflowVideoQuoteConfiguration?.resolveRateCard || null;
+    const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || (workflowElevenLabsQuoteConfiguration || workflowVideoQuoteConfiguration
+      ? async context => {
+        const audioDescriptor = await workflowElevenLabsQuoteConfiguration?.describeNode(context);
+        if (audioDescriptor) return audioDescriptor;
+        return workflowVideoQuoteConfiguration?.describeNode(context) ?? null;
+      }
+      : null);
     const workflowProviderCostEstimator = resolvedWorkflowProviderRateCardResolver && resolvedWorkflowDescribeProviderNode
       ? createNeonWorkflowProviderCostEstimator({
           describeNode: resolvedWorkflowDescribeProviderNode,
