@@ -43,7 +43,7 @@ test("completed dubbing privately ingests audio and subtitles, checkpoints and s
  assert.equal(calls.audio.length,1);assert.equal(calls.subtitles.length,1);
  assert.equal(calls.checkpoint.length,2);assert.equal(calls.settle.length,1);
  assert.equal(lease.claimToken,claimToken);
- assert.equal(calls.settle[0].idempotencyKey,"elevenlabs:dubbing:settlement:reservation-1");
+ assert.equal(calls.settle[0].idempotencyKey,"workflow:55555555-5555-4555-8555-555555555555:dub-1");
 });
 
 test("active completion lease does not download or settle",async()=>{
