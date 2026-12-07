@@ -130,14 +130,14 @@ test("requires source freshness bounds and trusted resolver callbacks",()=>{
 test("reconciles actual video usage against the exact approved rate-card snapshot after a restart",async()=>{
  const veoCard={...runwayCard,provider:"google-veo",model:"veo-3.1-generate-001",rateCardVersion:"veo-approved-v1",
   billingUnit:"video_second",videoSecondMinor:null,pricingDimensions:{videoSecond1080pMinor:15,minGenerationMinor:0}};
- const describeNode=async()=>({provider:"google-veo",model:"veo-3.1-generate-001",request:{resolution:"1080p"},
+ const describeNode=async()=>({provider:"google-veo",model:"veo-3.1-generate-001",input:{providerInput:{resolution:"1080p"}},
   usage:{outputVideoSeconds:8}});
  const estimate=await createNeonWorkflowProviderCostEstimator({describeNode,resolveRateCard:async()=>veoCard,now})({nodeId:"veo-node"});
  const snapshot=estimate.pricingEvidence.rateCardSnapshot;
  assert.equal(snapshot.version,"veo-approved-v1");
  const resolveActualCost=createNeonWorkflowProviderActualCostResolver({now:()=>new Date("2026-12-20T00:00:00.000Z")});
  const actual=await resolveActualCost({mode:"actual",provider:"google-veo",model:"veo-3.1-generate-001",
-  task:{usage:{durationSeconds:8}},providerInput:{resolution:"1080p"},providerTaskId:"projects/ev/operations/op-1",maxProviderCostUsd:2,rateCardSnapshot:snapshot});
+  task:{usage:{durationSeconds:8}},input:{providerInput:{resolution:"1080p"}},providerTaskId:"projects/ev/operations/op-1",maxProviderCostUsd:2,rateCardSnapshot:snapshot});
  assert.equal(actual.amount,1.2);
  assert.equal(actual.currency,"USD");
  assert.equal(actual.pricingVersion,"veo-approved-v1");
