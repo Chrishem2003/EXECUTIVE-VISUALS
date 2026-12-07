@@ -113,7 +113,17 @@ export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.e
    if(!response.ok)throw fail("Private dubbing source could not be retrieved from object storage.","ELEVENLABS_DUBBING_SOURCE_INVALID");
    const declared=Number(response.headers?.get?.("content-length")||0);
    if(declared>MAX_AUDIO_BYTES)throw fail("Private dubbing source exceeds the bounded audio-processing limit.","ELEVENLABS_DUBBING_SOURCE_INVALID");
-   const buffer=Buffer.from(await response.arrayBuffer());
+   const reader=response.body?.getReader?.();
+   if(!reader)throw fail("Private dubbing source response does not support bounded streaming reads.","ELEVENLABS_DUBBING_SOURCE_INVALID");
+   const chunks=[];let size=0;
+   while(true){
+    const part=await reader.read();
+    if(part.done)break;
+    size+=part.value?.byteLength||0;
+    if(size>MAX_AUDIO_BYTES){try{await reader.cancel();}catch{}throw fail("Private dubbing source exceeds the bounded audio-processing limit.","ELEVENLABS_DUBBING_SOURCE_INVALID");}
+    chunks.push(Buffer.from(part.value));
+   }
+   const buffer=Buffer.concat(chunks,size);
    if(!buffer.length||buffer.length>MAX_AUDIO_BYTES||buffer.length!==Number(asset.byteSize)||
     createHash("sha256").update(buffer).digest("hex")!==String(asset.sha256).toLowerCase())
     throw fail("Private dubbing source size or SHA-256 differs from its registered asset record.","ELEVENLABS_DUBBING_SOURCE_INVALID");
