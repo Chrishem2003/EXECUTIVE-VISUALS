@@ -25,6 +25,8 @@ test("speech configuration validates text, voice, model, format and bounded voic
 test("sound-effect configuration requires explicit duration and bounded prompt influence",()=>{
  assert.match(source,/function renderElevenLabsSoundEffectConfig/);
  assert.match(source,/name="sfxDuration"/);
+ assert.match(source,/name="sfxLoop"/);
+ assert.match(source,/config\.loop=loop/);
  assert.match(source,/durationSeconds<0\.5\|\|durationSeconds>30/);
  assert.match(source,/promptInfluence<0\|\|promptInfluence>1/);
 });
