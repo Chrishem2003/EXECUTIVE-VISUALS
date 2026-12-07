@@ -238,7 +238,7 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowVideoNodeAdapter({ adapters: videoNodeAdapters, authorizeJob: videoNodeAuthorize, workerId: videoNodeWorkerId })
       : null;
     const workflowVideoAdapter = workflowVideoAdapterCandidate?.supported === true ? workflowVideoAdapterCandidate : null;
-    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady) ? async ({
+    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady || workflowAudioAdapterReady) ? async ({
       run, reservation, outputs = {}, checkpoints = []
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
@@ -246,13 +246,14 @@ export async function createNeonStagingRuntime({
       if (object(result) && result.submissionState === "completed" &&
           result.provider === reservation.provider && result.model === reservation.model &&
           typeof result.providerTaskId === "string" && result.providerTaskId.trim() &&
+          typeof result.evidenceId === "string" && result.evidenceId.trim() &&
           result.currency === "USD" && Number.isFinite(Number(result.actualAmount)) &&
           typeof result.evidenceReference === "string" && result.evidenceReference.trim()) {
         return {
           nodeId: reservation.nodeId, provider: result.provider, model: result.model,
           currency: result.currency, actualAmount: Number(result.actualAmount).toFixed(6),
           evidenceType: "provider_task_receipt", evidenceReference: result.evidenceReference,
-          evidenceId: result.providerTaskId, providerTaskId: result.providerTaskId
+          evidenceId: result.evidenceId, providerTaskId: result.providerTaskId
         };
       }
       if (checkpoint && !object(checkpoint.output) &&
