@@ -481,7 +481,7 @@ document.addEventListener("submit",event=>{
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(imageAssetId))throw new Error("Choose a project-owned image asset for HeyGen Avatar IV.");
   if(!/^[A-Za-z0-9_-]{1,160}$/.test(voiceId))throw new Error("Enter a valid HeyGen voice ID; the server will verify its consent authorization.");
   config.imageAssetId=imageAssetId;config.voiceId=voiceId;
-  delete config.generateAudio;delete config.negativePrompt;
+  delete config.generateAudio;delete config.negativePrompt;delete config.referenceImageAssetIds;delete config.personGeneration;
  }else{
   delete config.imageAssetId;delete config.voiceId;delete config.generateAudio;delete config.negativePrompt;delete config.referenceImageAssetIds;delete config.personGeneration;
  }
