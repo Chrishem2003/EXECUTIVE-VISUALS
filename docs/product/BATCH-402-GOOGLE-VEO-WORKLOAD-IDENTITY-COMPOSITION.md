@@ -21,4 +21,4 @@
 The factory performs no network requests during construction. Metadata-server and IAM calls occur only when an explicitly enabled worker submits or polls a task. No service account key is accepted or stored; no bucket ACL, IAM policy, database or production resource is changed by this batch.
 
 ## Integration boundary
-Pass the returned `adapter` in the existing `workflowVideoAdapters` array and use the runtime's canonical owner/project authorization, provider quote and private ingestion callbacks. The adapter does not bypass workflow approval, financial settlement, or tenant-scoped output publication.
+Pass `workflowGoogleVeoAdapterOptions` to `createNeonStagingRuntime` to compose the adapter into the existing workflow video registry, or pass the returned `adapter` in `workflowVideoAdapters`. The options object must include `resolveActualCost` and `ingestOutputs`; it may include a prebuilt `identity` for controlled tests. The runtime uses its canonical owner/project authorization, provider quote and settlement callbacks. The adapter does not bypass workflow approval, financial settlement, or tenant-scoped output publication.
