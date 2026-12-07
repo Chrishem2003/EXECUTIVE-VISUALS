@@ -65,10 +65,15 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
     throw fail("Only the explicitly registered Runway Model Router workflow node is enabled in this execution batch.","WORKFLOW_VIDEO_MODEL_UNSUPPORTED");
    }
    const reservation=financialContext.providerReservations.find(line=>line?.nodeId===node.id);
+   const budgetReservation=financialContext.providerBudgetReservations.find(line=>line?.nodeId===node.id);
    const quoteLine=financialContext.quoteSnapshot.providerLines.find(line=>line?.nodeId===node.id);
-   if(!object(reservation)||!object(quoteLine)||reservation.provider!==provider||reservation.model!==model||
+   if(!object(reservation)||!object(budgetReservation)||!object(quoteLine)||
+     reservation.provider!==provider||reservation.model!==model||budgetReservation.provider!==provider||
+     budgetReservation.model!==model||budgetReservation.state!=="reserved"||
      quoteLine.provider!==provider||quoteLine.model!==model||reservation.requestHash!==quoteLine.requestHash||
-     reservation.approvalId!==quoteLine.approvalId||reservation.currency!=="USD"||quoteLine.currency!=="USD"||
+     reservation.approvalId!==quoteLine.approvalId||budgetReservation.approvalId!==reservation.approvalId||
+     reservation.currency!=="USD"||budgetReservation.currency!=="USD"||quoteLine.currency!=="USD"||
+     Number(budgetReservation.reservedAmount)!==Number(reservation.reservedAmount)||
      !HASH.test(String(reservation.requestHash||""))||!UUID.test(String(reservation.approvalId||""))){
     throw fail("The video node does not match one immutable, approved provider reservation.","WORKFLOW_VIDEO_QUOTE_MISMATCH");
    }
