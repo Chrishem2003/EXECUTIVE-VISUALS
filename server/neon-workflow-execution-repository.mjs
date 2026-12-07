@@ -9,7 +9,7 @@ function boundedObject(value,label,maxBytes=1024*1024){
 }
 function requiredId(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
 function requiredText(value,label,max=256){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
-function safePricingEvidence(value){
+function safePricingEvidence(value,provider,model){
   if(value===undefined||value===null)return null;
   boundedObject(value,"Workflow provider pricing evidence",32*1024);
   const units=["tokens_per_million","image","video_second","render_second","request","frame","minute","character_block","mixed"];
@@ -44,7 +44,31 @@ function safePricingEvidence(value){
     Math.max(value.subtotalMinor,value.minimumGenerationMinor)!==value.totalMinor){
     throw new Error("Workflow provider pricing evidence does not reconcile.");
   }
+  let rateCardSnapshot=null;
+  if(value.rateCardSnapshot!==undefined&&value.rateCardSnapshot!==null){
+    const snapshot=value.rateCardSnapshot;
+    if(!object(snapshot)||snapshot.provider!==provider||snapshot.model!==model||snapshot.currency!=="USD"||
+      snapshot.version!==value.rateCardVersion||snapshot.billingUnit!==value.billingUnit||snapshot.sourceType!==value.sourceType||
+      snapshot.verificationStatus!==value.verificationStatus||snapshot.sourceReference!==value.sourceReference||
+      String(snapshot.sourceFingerprint||"").toLowerCase()!==String(value.sourceFingerprint).toLowerCase()||
+      !object(snapshot.rates)||Object.entries(snapshot.rates).length<1||Object.entries(snapshot.rates).length>80||
+      Object.entries(snapshot.rates).some(([key,rate])=>!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(key)||!Number.isSafeInteger(rate)||rate<0)||
+      !Number.isFinite(Date.parse(snapshot.verifiedAt))||Date.parse(snapshot.verifiedAt)<Date.parse(value.sourceCheckedAt)||
+      !Number.isInteger(snapshot.sourceFreshnessMaxDays)||snapshot.sourceFreshnessMaxDays<1||snapshot.sourceFreshnessMaxDays>365){
+      throw new Error("Workflow provider immutable rate-card snapshot is invalid.");
+    }
+    rateCardSnapshot={
+      provider:snapshot.provider,model:snapshot.model,currency:snapshot.currency,version:snapshot.version,
+      billingUnit:snapshot.billingUnit,sourceType:snapshot.sourceType,verificationStatus:snapshot.verificationStatus,
+      sourceReference:snapshot.sourceReference,sourceUrl:snapshot.sourceUrl||"",
+      sourceCheckedAt:new Date(snapshot.sourceCheckedAt).toISOString(),sourceFingerprint:String(snapshot.sourceFingerprint).toLowerCase(),
+      effectiveFrom:new Date(snapshot.effectiveFrom).toISOString(),effectiveTo:snapshot.effectiveTo?new Date(snapshot.effectiveTo).toISOString():null,
+      verifiedAt:new Date(snapshot.verifiedAt).toISOString(),sourceFreshnessMaxDays:snapshot.sourceFreshnessMaxDays,
+      rates:{...snapshot.rates}
+    };
+  }
   return Object.freeze({
+    ...(rateCardSnapshot?{rateCardSnapshot}:{}),
     rateCardVersion:value.rateCardVersion,billingUnit:value.billingUnit,sourceType:value.sourceType,
     verificationStatus:value.verificationStatus,sourceReference:value.sourceReference,sourceUrl:value.sourceUrl||"",
     sourceCheckedAt:new Date(value.sourceCheckedAt).toISOString(),sourceFingerprint:String(value.sourceFingerprint).toLowerCase(),
@@ -116,7 +140,7 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
           throw new Error("Workflow provider reservation amount must be positive and have at most six decimal places.");
         }
         if(line.currency!==quote.currency)throw new Error("Workflow provider reservation currency must match the quote.");
-        const pricing=safePricingEvidence(line.pricingEvidence);
+        const pricing=safePricingEvidence(line.pricingEvidence,line.provider,line.model);
         if(pricing&&pricing.totalMinor*10_000!==Math.round(amount*1_000_000))throw new Error("Workflow provider pricing evidence does not match its reserved amount.");
         return {nodeId,provider,model,currency:line.currency,requestHash:line.requestHash.toLowerCase(),
           approvalId:line.approvalId,reservedAmount:amount.toFixed(6),...(pricing?{pricingEvidence:pricing}:{})};
