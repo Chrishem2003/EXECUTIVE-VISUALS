@@ -181,3 +181,53 @@ test("publishes Runway workflow readiness through a credential-free configuratio
  assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION:"0"}}),false);
  assert.equal(isNeonStagingRunwayWorkflowAdapterConfigured({env:{...runwayEnv,RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION:undefined}}),false);
 });
+
+
+test("composes Google Veo and HeyGen only with exact pricing, private output hosts and identity callbacks",()=>{
+ const providerEnv={...env,
+  FAL_VIDEO_MODEL:"",FAL_KEY:"",FAL_BILLING_KEY:"",
+  GOOGLE_VEO_VIDEO_ENABLED:"true",GOOGLE_VEO_VIDEO_ALLOW_REMOTE:"true",
+  GOOGLE_CLOUD_PROJECT_ID:"ev-staging-project",GOOGLE_CLOUD_LOCATION:"us-central1",
+  GOOGLE_VEO_MODEL:"veo-3.1-generate-001",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://ev-private-bucket/veo/staging/",
+  GOOGLE_VEO_OUTPUT_HOSTS:"storage.googleapis.com",
+  HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",HEYGEN_API_KEY:"heygen-test-key",
+  HEYGEN_VIDEO_MODEL:"avatar-iv",HEYGEN_OUTPUT_HOSTS:"cdn.heygen.com",
+  PROVIDER_OPERATION_RATE_CARDS_JSON:JSON.stringify([
+   {provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",unit:"seconds",currency:"USD",sourceUrl:"https://cloud.google.com/vertex-ai/generative-ai/pricing",version:"veo-v1",observedAt:"2026-12-01T00:00:00.000Z",expiresAt:"2027-01-01T00:00:00.000Z",amountPerUnit:0.1,minimumAmount:0.1,marginFloor:0.1},
+   {provider:"heygen",model:"avatar-iv",operation:"video.generate",unit:"seconds",currency:"USD",sourceUrl:"https://www.heygen.com/pricing",version:"heygen-v1",observedAt:"2026-12-01T00:00:00.000Z",expiresAt:"2027-01-01T00:00:00.000Z",amountPerUnit:0.08,minimumAmount:0.1,marginFloor:0.1}
+  ]),
+  PROVIDER_COMMERCIAL_PRICING_POLICIES_JSON:JSON.stringify([
+   {provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",creditsPerUsd:1000,targetGrossMargin:0.4,minimumMarkup:0.1},
+   {provider:"heygen",model:"avatar-iv",operation:"video.generate",creditsPerUsd:1000,targetGrossMargin:0.4,minimumMarkup:0.1}
+  ])
+ };
+ let networkCalls=0;
+ const fetchImpl=async()=>{networkCalls++;throw new Error("composition must not make network requests");};
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl});
+ const result=createNeonStagingProviderAdapters({env:providerEnv,fetchImpl,storage,
+  getGoogleAccessToken:async()=>"injected-short-lived-token",
+  resolveGcsOutputUrl:async({uri})=>"https://storage.googleapis.com/"+uri.slice(5)+"?signed=1",
+  authorizeAvatar:async()=>({authorized:true,consentVerified:true})});
+ assert.deepEqual(result.adapters.map(adapter=>adapter.provider+":"+adapter.model),[
+  "google-veo:veo-3.1-generate-001","heygen:avatar-iv"
+ ]);
+ assert.deepEqual(result.readiness.providers.map(x=>x.billing),[
+  "google-veo-verified-rate-card-and-task-usage","heygen-verified-rate-card-and-task-usage"
+ ]);
+ assert.equal(networkCalls,0);
+});
+
+test("Veo and HeyGen provider registration fail closed when workload identity or consent is missing",()=>{
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl:async()=>{throw new Error("not called");}});
+ const base={...env,FAL_VIDEO_MODEL:"",FAL_KEY:"",FAL_BILLING_KEY:""};
+ const veo={...base,GOOGLE_VEO_VIDEO_ENABLED:"true",GOOGLE_VEO_VIDEO_ALLOW_REMOTE:"true",
+  GOOGLE_CLOUD_PROJECT_ID:"ev-staging-project",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://ev-private-bucket/veo/staging/"};
+ assert.throws(()=>createNeonStagingProviderAdapters({env:veo,storage}),/workload identity and private GCS/);
+ const heygen={...base,HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",
+  HEYGEN_API_KEY:"test-key",HEYGEN_OUTPUT_HOSTS:"cdn.heygen.com"};
+ assert.throws(()=>createNeonStagingProviderAdapters({env:heygen,storage}),/project-scoped likeness\/voice-consent authorizer/);
+});
