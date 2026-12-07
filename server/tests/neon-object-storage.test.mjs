@@ -58,6 +58,13 @@ test("creates short-lived presigned GET URLs without exposing credentials in the
   assert.equal(url.searchParams.get("X-Amz-Expires"), "600");
   assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "host");
   assert.match(url.searchParams.get("X-Amz-Signature"), /^[a-f0-9]{64}$/);
+
+  const flacPath = owner + "/" + project + "/" + assetId + "/dubbed.flac";
+  const flacUrl = new URL(await storage.createSignedUploadUrl(flacPath, "audio/flac", 300, {
+    ownerId: owner, projectId: project, assetId, expectedSize: 128
+  }));
+  assert.equal(flacUrl.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
+
   assert.equal(url.searchParams.has("X-Amz-Signature") && url.searchParams.has("X-Amz-Credential"), true);
   await assert.rejects(() => storage.createSignedUrl(path, 10), /expiry/);
 });
@@ -95,12 +102,13 @@ test("verifies stored object size, media type and SHA-256 by streaming bytes", a
   const storage = createNeonObjectStorage({
     ...config,
     fetchImpl: async () => ({
-      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4" }),
+      ...response(200, { "content-length": String(bytes.length), "content-type": "video/mp4", "x-amz-meta-owner-id": owner, "x-amz-meta-project-id": owner, "x-amz-meta-asset-id": asset, "x-amz-meta-expected-size": String(bytes.length) }),
       body: (async function* () { yield bytes.subarray(0, 5); yield bytes.subarray(5); })()
     })
   });
   const receipt = await storage.verifyObject(path, {
-    expectedSize: bytes.length, expectedSha256: digest, contentType: "video/mp4"
+    expectedSize: bytes.length, expectedSha256: digest, contentType: "video/mp4",
+    expectedMetadata: { ownerId: owner, projectId: owner, assetId: asset, expectedSize: bytes.length }
   });
   assert.deepEqual(receipt, {
     bucket: "executive-visuals-media", path, size: bytes.length, sha256: digest, contentType: "video/mp4"
@@ -125,6 +133,31 @@ test("rejects objects with mismatched size, type or checksum", async () => {
   await assert.rejects(() => storage.verifyObject(path, {
     expectedSize: bytes.length + 1, expectedSha256: createHash("sha256").update(bytes).digest("hex")
   }), error => error.code === "NEON_OBJECT_SIZE_MISMATCH");
+});
+
+
+test("rejects stored objects whose owner, project, asset or reserved byte metadata differs", async () => {
+  const bytes = Buffer.from("private-tenant-object");
+  const storage = createNeonObjectStorage({
+    ...config,
+    fetchImpl: async () => ({
+      ...response(200, {
+        "content-length": String(bytes.length),
+        "content-type": "video/mp4",
+        "x-amz-meta-owner-id": owner,
+        "x-amz-meta-project-id": owner,
+        "x-amz-meta-asset-id": asset,
+        "x-amz-meta-expected-size": String(bytes.length + 1)
+      }),
+      body: (async function* () { yield bytes; })()
+    })
+  });
+  await assert.rejects(() => storage.verifyObject(path, {
+    expectedSize: bytes.length,
+    expectedSha256: createHash("sha256").update(bytes).digest("hex"),
+    contentType: "video/mp4",
+    expectedMetadata: { ownerId: owner, projectId: owner, assetId: asset, expectedSize: bytes.length }
+  }), error => error.code === "NEON_OBJECT_METADATA_MISMATCH");
 });
 
 test("deletes objects idempotently and reports private storage readiness", async () => {
