@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto,createHash} from "node:crypto";
 import {
- addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
+ addVectorShape,alignVectorShapeToArtboard,alignVectorShapesToArtboard,createVectorDocument,createVectorShape,downloadVectorDocumentAsset,duplicateVectorShape,duplicateVectorShapes,moveVectorShape,moveVectorShapes,snapVectorShapeToGrid,
  removeVectorShape,serializeVectorSvg,updateVectorShape,uploadVectorDocumentAsset,validateVectorDocument
 } from "../../src/core/vector-document.mjs";
 
