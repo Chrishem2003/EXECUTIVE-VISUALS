@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonWorkflowVideoQuoteConfiguration} from "../neon-workflow-video-quote-configuration.mjs";
+import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
 
 const card={provider:"runway",model:"model-router",currency:"USD",rateCardVersion:"router-max-v1",
  billingUnit:"mixed",sourceType:"admin_verified",verificationStatus:"admin_attested",
@@ -28,6 +29,16 @@ test("builds a quote from immutable connected prompt nodes and resolves the exac
  assert.equal(described.model,"model-router");
  assert.equal(described.request.prompt,"A cinematic sunrise");
  assert.equal(described.usage.outputVideoSeconds,5);
+ const estimator=createNeonWorkflowProviderCostEstimator({
+  describeNode:config.describeNode,resolveRateCard:config.resolveRateCard,
+  now:()=>new Date("2026-12-07T00:00:00.000Z")
+ });
+ const quote=await estimator({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",snapshot});
+ assert.equal(quote.provider,"runway");
+ assert.equal(quote.model,"model-router");
+ assert.equal(quote.pricingEvidence.totalMinor,1350);
+ assert.equal(quote.estimatedAmount,"13.500000");
  await assert.rejects(()=>config.describeNode({node,nodeId:node.id,runId:"323e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"}),error=>error.code==="WORKFLOW_VIDEO_QUOTE_GRAPH_INVALID");
  const resolved=await config.resolveRateCard({provider:"runway",model:"model-router"});
  assert.equal(resolved.rateCardVersion,"router-max-v1");
