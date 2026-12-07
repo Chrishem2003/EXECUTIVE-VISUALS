@@ -88,6 +88,12 @@ export function readCloudWorkerConfig(env=process.env){
  });
 }
 
+export function createCloudStorageCleanupMaintenanceTask({assetRepository,limit=100}={}){
+ if(typeof assetRepository?.reconcilePendingStorageCleanup!=="function")throw new Error("Cloud storage cleanup maintenance requires a durable asset repository.");
+ const boundedLimit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:100));
+ return ()=>assetRepository.reconcilePendingStorageCleanup({limit:boundedLimit});
+}
+
 export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],maintenanceIntervalMs=300000,leaseSeconds=90,heartbeatIntervalMs=15000,pollMs=1000,recoveryIntervalMs=60000,onLog=()=>{},onError=()=>{}}={}){
  if(!Array.isArray(workers)||workers.some(worker=>typeof worker?.runCycle!=="function"||typeof worker?.recoverExpired!=="function"))throw new Error("Cloud worker supervisor requires compatible worker families.");
  if(!Number.isInteger(pollMs)||pollMs<500||pollMs>10000)throw new Error("Cloud worker poll interval is invalid.");
@@ -232,7 +238,7 @@ export async function startCloudWorkerProcess(env=process.env){
  }
  const storage=createCloudStorage({...cloudCredentials,maxBytes:config.maxBytes});
  const assetRepository=createCloudAssetRepository({...cloudCredentials,storage,authorize:async()=>false});
- const maintenanceTasks=[async()=>assetRepository.reconcilePendingStorageCleanup({limit:config.storageCleanupBatchLimit})];
+ const maintenanceTasks=[createCloudStorageCleanupMaintenanceTask({assetRepository,limit:config.storageCleanupBatchLimit})];
  if(config.b2MultipartCleanup){
   const b2Store=createB2MultipartUploadStore({
    ...cloudCredentials,
