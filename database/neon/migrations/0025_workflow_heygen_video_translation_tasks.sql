@@ -143,6 +143,32 @@ AS $function$
   AND t.owner_id=p_owner_id AND t.project_id=p_project_id;
 $function$;
 
+CREATE OR REPLACE FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(
+ p_worker text,p_lease_seconds integer DEFAULT 90
+) RETURNS TABLE(task_id uuid,provider_translation_id text,owner_id uuid,project_id uuid,claim_token uuid,attempt_count integer)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,executive_visuals,pg_temp
+AS $function$
+DECLARE v_task executive_visuals.workflow_video_translation_tasks%ROWTYPE;
+BEGIN
+ IF p_worker IS NULL OR char_length(btrim(p_worker)) NOT BETWEEN 1 AND 128 OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
+  RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_CLAIM_ARGUMENTS_INVALID' USING ERRCODE='22023';
+ END IF;
+ SELECT * INTO v_task FROM executive_visuals.workflow_video_translation_tasks
+ WHERE state IN ('submitted','processing','output_ingested','reconciliation_required')
+  AND available_at<=clock_timestamp()
+  AND (completion_claim_token IS NULL OR completion_lease_expires_at<=clock_timestamp())
+ ORDER BY available_at,created_at,id FOR UPDATE SKIP LOCKED LIMIT 1;
+ IF NOT FOUND THEN RETURN; END IF;
+ UPDATE executive_visuals.workflow_video_translation_tasks SET state='processing',completion_claim_worker=p_worker,
+  completion_claim_token=gen_random_uuid(),completion_lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+  completion_attempt_count=completion_attempt_count+1,updated_at=clock_timestamp()
+ WHERE id=v_task.id RETURNING * INTO v_task;
+ RETURN QUERY SELECT v_task.id,v_task.provider_translation_id,v_task.owner_id,v_task.project_id,
+  v_task.completion_claim_token,v_task.completion_attempt_count;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(
  p_provider_translation_id text,p_owner_id uuid,p_project_id uuid,p_worker text,p_lease_seconds integer DEFAULT 90
 ) RETURNS TABLE(claimed boolean,task_id uuid,claim_token uuid,attempt_count integer,output_asset_id uuid,subtitle_asset_id uuid)
@@ -226,7 +252,7 @@ BEGIN
   RAISE EXCEPTION 'WORKFLOW_VIDEO_TRANSLATION_STATE_INVALID' USING ERRCODE='22023';
  END IF;
  IF p_state='completed' AND (
-  p_actual_amount IS NULL OR p_actual_amount<0 OR p_currency<>'USD' OR p_evidence_type<>'provider_task_receipt' OR
+  p_actual_amount IS NULL OR p_actual_amount<0 OR p_currency IS DISTINCT FROM 'USD' OR p_evidence_type IS DISTINCT FROM 'provider_task_receipt' OR
   p_evidence_id IS NULL OR char_length(btrim(p_evidence_id)) NOT BETWEEN 1 AND 256 OR
   p_evidence_reference IS NULL OR char_length(btrim(p_evidence_reference)) NOT BETWEEN 1 AND 1000 OR
   p_provider_task_id IS NULL OR char_length(btrim(p_provider_task_id)) NOT BETWEEN 1 AND 256
@@ -253,7 +279,7 @@ REVOKE ALL ON executive_visuals.workflow_video_translation_tasks FROM PUBLIC,exe
 REVOKE ALL ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) FROM PUBLIC;\nREVOKE ALL ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) FROM PUBLIC;
@@ -261,7 +287,7 @@ REVOKE ALL ON FUNCTION executive_visuals.finish_workflow_video_translation_compl
 GRANT EXECUTE ON FUNCTION executive_visuals.register_workflow_video_translation_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,numeric,text,numeric) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_tasks_by_node_v1(uuid,text,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_video_translation_task_v1(text,uuid,uuid) TO executive_visuals_worker_login;
-GRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
+GRANT EXECUTE ON FUNCTION executive_visuals.claim_next_workflow_video_translation_completion_v1(text,integer) TO executive_visuals_worker_login;\nGRANT EXECUTE ON FUNCTION executive_visuals.claim_workflow_video_translation_completion_v1(text,uuid,uuid,text,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.renew_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,integer) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.checkpoint_workflow_video_translation_output_v1(uuid,uuid,uuid,text,uuid,uuid,uuid) TO executive_visuals_worker_login;
 GRANT EXECUTE ON FUNCTION executive_visuals.finish_workflow_video_translation_completion_v1(uuid,uuid,uuid,text,uuid,text,text,numeric,text,text,text,text,text) TO executive_visuals_worker_login;
