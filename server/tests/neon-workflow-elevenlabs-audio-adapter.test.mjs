@@ -33,9 +33,9 @@ test("sound effects use the official sound-generation endpoint and validate boun
  let seen;
  const gateway=createElevenLabsAudioGateway({env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret"},
   fetchImpl:async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return response(mp3);}});
- const result=await gateway.generateSoundEffect({prompt:"A cinematic thunderclap",durationSeconds:4,loop:true});
+ const result=await gateway.generateSoundEffect({prompt:"A cinematic thunderclap",durationSeconds:4,loop:true,outputFormat:"mp3_22050_32"});
  assert.equal(result.operation,"sound_effect");
- assert.equal(seen.url,"https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128");
+ assert.equal(seen.url,"https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_22050_32");
  assert.equal(seen.body.duration_seconds,4);
  assert.equal(seen.body.model_id,"eleven_text_to_sound_v3");
  assert.equal(result.model,"eleven_text_to_sound_v3");
@@ -43,6 +43,7 @@ test("sound effects use the official sound-generation endpoint and validate boun
  assert.equal(result.loop,true);
  await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:4,loop:"yes"}),e=>e.code==="ELEVENLABS_INPUT_INVALID");
  await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:31}),e=>e.code==="ELEVENLABS_INPUT_INVALID");
+ await assert.rejects(()=>gateway.generateSoundEffect({prompt:"x",durationSeconds:4,outputFormat:"wav_44100"}),e=>e.code==="ELEVENLABS_FORMAT_UNSUPPORTED");
 });
 
 test("legacy SFX v2 is blocked at its announced retirement date before any provider request",async()=>{
@@ -87,14 +88,15 @@ function makeAdapter(events=[],overrides={}){
   recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null,...adapterOverrides});
 }
 
-test("workflow sound-effect adapter defaults to ElevenLabs SFX v3",async()=>{
- let selectedModel;
+test("workflow sound-effect adapter defaults to ElevenLabs SFX v3 and forwards output format",async()=>{
+ let selectedModel,selectedFormat;
  const adapter=makeAdapter([],{
-  gateway:{generateSoundEffect:async input=>{selectedModel=input.modelId;return{buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4};}}
+  gateway:{generateSoundEffect:async input=>{selectedModel=input.modelId;selectedFormat=input.outputFormat;return{buffer:mp3,mediaType:"audio/mpeg",extension:"mp3",characterCost:4};}}
  });
  await adapter.generateSoundEffect({ownerId,projectId,job,run,node:{...node,id:"sound-v3",kind:"audio.sound_effect.generate"},
-  prompt:"Rain on a window",durationSeconds:3,estimate,idempotencyKey:"workflow:"+run.id+":sound-v3"});
+  prompt:"Rain on a window",durationSeconds:3,outputFormat:"mp3_22050_32",estimate,idempotencyKey:"workflow:"+run.id+":sound-v3"});
  assert.equal(selectedModel,"eleven_text_to_sound_v3");
+ assert.equal(selectedFormat,"mp3_22050_32");
 });
 
 test("workflow sound-effect adapter forwards the approved loop flag to the provider",async()=>{
