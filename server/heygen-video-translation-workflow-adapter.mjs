@@ -21,7 +21,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    ?async input=>{
      const rows=await Promise.all(input.translationIds.map((providerTranslationId,index)=>repository.registerTask({
       runId:input.run.id,jobId:input.job.id,nodeId:input.node.id,ownerId:input.ownerId,projectId:input.projectId,
-      sourceAssetId:input.sourceAssetId,providerTranslationId,targetLanguage:input.targetLanguages[index],
+      sourceAssetId:input.sourceAssetId,reservationId:input.reservationId,providerTranslationId,targetLanguage:input.targetLanguages[index],
       sourceVideoSeconds:input.sourceDurationSeconds,targetLanguageCount:input.targetLanguages.length,requestHash:input.requestHash,maximumUsd:input.maximumUsd
      })));
      return{recorded:rows.length===input.translationIds.length&&rows.every(row=>row?.recorded===true),
