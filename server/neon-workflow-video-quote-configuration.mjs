@@ -4,8 +4,7 @@ import {createVideoWorkflowCloudRequest} from "./video-workflow-cloud-contract.m
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 function sourceOutput(source,portId){
- if(!object(source)||typeof portId!=="string")return undefined;
- if(Array.isArray(source.outputs)&&!source.outputs.some(port=>port?.id===portId))return undefined;
+ if(!object(source)||typeof portId!=="string"||!Array.isArray(source.outputs)||!source.outputs.some(port=>port?.id===portId))return undefined;
  const config=object(source.config)?source.config:{};
  if(source.kind==="prompt"||source.kind==="text"){
   const value=config.text??config.prompt??config.value;
