@@ -597,6 +597,35 @@ test("builds a deterministic Google Veo 3.1 workflow request with a bounded priv
  assert.equal(Object.isFrozen(first.input.providerInput),true);
 });
 
+test("Google Veo binds up to three rights-confirmed private reference images and person-generation policy",()=>{
+ const ids=["123e4567-e89b-42d3-a456-426614174000","123e4567-e89b-42d3-a456-426614174001"];
+ const base={node:{id:"veo-refs",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001",
+  durationSeconds:8,referenceImageAssetIds:ids,rightsConfirmed:true,personGeneration:"disallow"}},
+  projectId:"project-1",requestId:"veo-refs-run",values:{prompt:"A cinematic product launch"}};
+ const request=createVideoWorkflowCloudRequest(base);
+ assert.deepEqual(request.input.providerInput.referenceImageAssetIds,ids);
+ assert.equal(request.input.providerInput.personGeneration,"disallow");
+ const changed=createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,
+  referenceImageAssetIds:[ids[1],ids[0]]}}});
+ assert.notEqual(request.requestHash,changed.requestHash);
+});
+
+test("Google Veo requires rights confirmation and rejects invalid reference IDs or person-generation values",()=>{
+ const base={node:{id:"veo-refs",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001",
+  durationSeconds:8,referenceImageAssetIds:["123e4567-e89b-42d3-a456-426614174000"]}},
+  projectId:"project-1",requestId:"veo-refs-invalid",values:{prompt:"A scene"}};
+ assert.throws(()=>createVideoWorkflowCloudRequest(base),error=>error.code==="MEDIA_RIGHTS_REQUIRED");
+ for(const config of [
+  {rightsConfirmed:true,referenceImageAssetIds:["https://example.invalid/image.png"]},
+  {rightsConfirmed:true,referenceImageAssetIds:["123e4567-e89b-42d3-a456-426614174000","123e4567-e89b-42d3-a456-426614174000"]},
+  {rightsConfirmed:true,referenceImageAssetIds:["123e4567-e89b-42d3-a456-426614174000","123e4567-e89b-42d3-a456-426614174001","123e4567-e89b-42d3-a456-426614174002","123e4567-e89b-42d3-a456-426614174003"]},
+  {personGeneration:"allow_all"}
+ ]){
+  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,...config}}}),
+   error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ }
+});
+
 test("Google Veo workflow contract rejects unsupported duration, resolution and aspect ratio",()=>{
  const base={node:{id:"veo-1",kind:"video.generate",config:{provider:"google-veo",model:"veo-3.1-generate-001"}},
   projectId:"project-1",requestId:"veo-invalid",values:{prompt:"A scene"}};
