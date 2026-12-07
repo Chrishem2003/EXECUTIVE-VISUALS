@@ -87,3 +87,17 @@ test("requires every provider lifecycle operation to be authorized",async()=>{
  await assert.rejects(()=>adapter.execute(executeInput()),e=>e.code==="IMAGE_TENANT_AUTHORIZATION_DENIED");
  assert.deepEqual(operations,["preflight","generate","reconcile_cost","publish"]);
 });
+
+test("recovers a durable provider request by its exact ID without a second generation submission",async()=>{
+ const f=fixture(),checkpoints=[];
+ let generationCalls=0,recoveryCalls=0;
+ f.provider.generate=async()=>{generationCalls++;throw new Error("must not submit during recovery");};
+ f.provider.recover=async({checkpointOutput})=>{recoveryCalls++;assert.equal(checkpointOutput.providerTaskId,"fal-request-123");
+  return {buffer:Buffer.from("image-bytes"),mediaType:"image/png",requestId:"fal-request-123"};};
+ const adapter=createNeonWorkflowImageNodeAdapter({adapters:[f.provider],assets:f.assets,storage:f.storage,authorizeJob:async()=>true});
+ const receipt={submissionState:"submitting",requestHash,provider:"gemini",model:"gemini-3.1-flash-image",providerTaskId:"fal-request-123"};
+ const result=await adapter.execute({...executeInput(),checkpointOutput:receipt});
+ assert.equal(result.submissionState,"completed");
+ assert.equal(recoveryCalls,1);
+ assert.equal(generationCalls,0);
+});

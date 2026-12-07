@@ -78,8 +78,10 @@ export function createNeonWorkflowImageNodeAdapter({adapters=[],assets,storage,a
        typeof receipt.evidenceId!=="string"||!receipt.evidenceId.trim())throw fail("Completed image checkpoint has no valid private asset and provider-cost receipt.","WORKFLOW_IMAGE_RECEIPT_MISMATCH");
     return Object.freeze({...receipt,assetIds:Object.freeze([...receipt.assetIds])});
    }
-   if(receipt.submissionState==="submitting")throw fail("A previous worker may have submitted image generation but did not persist its completed receipt. Automatic resubmission is disabled; reconcile provider usage first.","WORKFLOW_IMAGE_SUBMISSION_REQUIRES_RECONCILIATION");
-   await authorize({job,provider,model,operation:"preflight"});
+   const recovering=receipt.submissionState==="submitting";
+   if(recovering&&(!receipt.providerTaskId||typeof adapter.recover!=="function"))
+    throw fail("A previous worker may have submitted image generation but this provider cannot safely recover the exact request. Automatic resubmission is disabled; reconcile provider usage first.","WORKFLOW_IMAGE_SUBMISSION_REQUIRES_RECONCILIATION");
+   if(!recovering)await authorize({job,provider,model,operation:"preflight"});
    await assertLease();
    const preflight=await adapter.preflight({node,values,job,run,reservation,quote});
    if(!object(preflight)||preflight.billable!==false||preflight.currency!=="USD"||
@@ -87,15 +89,30 @@ export function createNeonWorkflowImageNodeAdapter({adapters=[],assets,storage,a
       preflight.provider!==provider||preflight.model!==model||typeof preflight.rateCardVersion!=="string"||!preflight.rateCardVersion.trim()){
     throw fail("Image non-billable preflight is invalid or exceeds the approved spending ceiling; no provider request was submitted.","WORKFLOW_IMAGE_PREFLIGHT_REJECTED");
    }
-   await authorize({job,provider,model,operation:"generate"});
-   await assertLease();
-   await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,
-    requestId:"workflow-"+digest({runId:run.id,nodeId:node.id}).slice(0,48),approvedMaxAmount:reserved,
-    preflight:{estimatedUsd:preflight.estimatedUsd,currency:preflight.currency,rateCardVersion:preflight.rateCardVersion}});
-   await assertLease({ignoreCancellation:true});
    let generated;
-   try{generated=await adapter.generate({node,values,job,run,signal});}
-   catch{throw fail("Image generation outcome could not be safely confirmed. The workflow is held for reconciliation rather than risking duplicate billed generation.","WORKFLOW_IMAGE_SUBMISSION_REQUIRES_RECONCILIATION");}
+   if(recovering){
+    await authorize({job,provider,model,operation:"recover"});
+    await assertLease({ignoreCancellation:true});
+    try{generated=await adapter.recover({node,values,job,run,signal,checkpointOutput:receipt});}
+    catch{throw fail("The previously submitted image request could not be recovered safely. The workflow remains held for reconciliation; it will not submit a duplicate request.","WORKFLOW_IMAGE_SUBMISSION_REQUIRES_RECONCILIATION");}
+   }else{
+    await authorize({job,provider,model,operation:"generate"});
+    await assertLease();
+    await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,
+     requestId:"workflow-"+digest({runId:run.id,nodeId:node.id}).slice(0,48),approvedMaxAmount:reserved,
+     preflight:{estimatedUsd:preflight.estimatedUsd,currency:preflight.currency,rateCardVersion:preflight.rateCardVersion}});
+    await assertLease({ignoreCancellation:true});
+    try{
+     generated=await adapter.generate({node,values,job,run,signal,onProviderSubmitted:async details=>{
+      if(!object(details)||typeof details.providerTaskId!=="string"||!details.providerTaskId.trim())throw fail("Provider submission receipt is invalid.","WORKFLOW_IMAGE_PROVIDER_RECEIPT_MISSING");
+      await assertLease({ignoreCancellation:true});
+      await persistCheckpoint({submissionState:"submitting",requestHash:reservation.requestHash,provider,model,
+       requestId:"workflow-"+digest({runId:run.id,nodeId:node.id}).slice(0,48),providerTaskId:details.providerTaskId,
+       providerSubmittedAt:details.submittedAt||new Date().toISOString(),approvedMaxAmount:reserved,
+       preflight:{estimatedUsd:preflight.estimatedUsd,currency:preflight.currency,rateCardVersion:preflight.rateCardVersion}});
+     }});}
+    catch{throw fail("Image generation outcome could not be safely confirmed. The workflow is held for reconciliation rather than risking duplicate billed generation.","WORKFLOW_IMAGE_SUBMISSION_REQUIRES_RECONCILIATION");}
+   }
    if(!object(generated)||!(generated.buffer instanceof Uint8Array)||generated.buffer.byteLength<1||
       generated.buffer.byteLength>MAX_BYTES||!EXTENSIONS[generated.mediaType])throw fail("Image provider returned unsupported or oversized media bytes.","WORKFLOW_IMAGE_OUTPUT_INVALID");
    await authorize({job,provider,model,operation:"reconcile_cost"});

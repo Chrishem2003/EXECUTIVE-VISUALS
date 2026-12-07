@@ -96,6 +96,7 @@ export function createFalBillingCostResolver({
         amount: nanoUsd / 1_000_000_000,
         currency: "USD",
         evidenceReference: "fal-billing-event:" + requestId + ":" + event.timestamp,
+        evidenceId: "fal-billing-event:" + requestId + ":" + event.timestamp,
         quantity: typeof event.quantity === "number" && Number.isFinite(event.quantity) ? event.quantity : null,
         unit: typeof event.unit === "string" ? event.unit : null,
         unitPrice: typeof event.unit_price === "number" && Number.isFinite(event.unit_price) ? event.unit_price : null,
