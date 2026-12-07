@@ -274,8 +274,8 @@ export function createRunwayModelRouterVideoAdapter({
       if (routing.configId !== slug || typeof routing.model !== "string" || !routing.model.trim() ||
           typeof routing.provider !== "string" || !routing.provider.trim() ||
           !Number.isSafeInteger(priceCeilingCredits)||priceCeilingCredits<=0||!Number.isFinite(priceCeilingUsd)||
-          !Number.isSafeInteger(routing.estimatedCost?.credits)||routing.estimatedCost.credits<=0||
-          routing.estimatedCost.credits>priceCeilingCredits||
+          (routing.estimatedCost?.credits!==undefined&&(!Number.isSafeInteger(routing.estimatedCost.credits)||
+            routing.estimatedCost.credits<=0||routing.estimatedCost.credits>priceCeilingCredits))||
           (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)||
           (Number.isFinite(preflightCeiling)&&preflightCeiling>0&&preflightCeiling!==priceCeilingCredits)) {
         throw fail("Runway routed generation returned mismatched routing metadata.", "RUNWAY_ROUTER_RESPONSE_INVALID");
