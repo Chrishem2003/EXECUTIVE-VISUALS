@@ -9,7 +9,7 @@ test("registers a language task through the tenant and reservation-scoped Neon R
  let call;
  const repository=createNeonWorkflowHeyGenTranslationRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{task_id:id,replayed:false}]};}}});
  const result=await repository.registerTask({runId:id,jobId:id,nodeId:"translate-1",ownerId,projectId,sourceAssetId:id,
-  providerTranslationId:"translation_123456",targetLanguage:"Spanish (Spain)",sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2});
+  providerTranslationId:"translation_123456",targetLanguage:"Spanish (Spain)",targetLanguageCount:1,sourceVideoSeconds:60,requestHash:"a".repeat(64),maximumUsd:2});
  assert.deepEqual(result,{recorded:true,taskId:id,replayed:false});
  assert.match(call.sql,/register_workflow_video_translation_task_v1/);
  assert.equal(call.values[3],ownerId);assert.equal(call.values[6],"translation_123456");
@@ -46,7 +46,7 @@ test("output checkpoint and settlement fail closed when lease RPCs reject",async
 
 test("readiness requires every HeyGen translation task and completion RPC",async()=>{
  const repository=createNeonWorkflowHeyGenTranslationRepository({pool:{async query(){return{rows:[{
-  tasks_ready:true,register_ready:true,node_lookup_ready:true,lookup_ready:true,claim_ready:true,renew_ready:true,checkpoint_ready:true,finish_ready:true
+  tasks_ready:true,register_ready:true,node_lookup_ready:true,lookup_ready:true,claim_ready:true,renew_ready:true,checkpoint_ready:true,finish_ready:true,node_settlement_ready:true
  }]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
 });
