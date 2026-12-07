@@ -106,7 +106,7 @@ BEGIN
   WHERE r.id=p_run_id AND r.job_id=p_job_id AND r.owner_id=p_owner_id AND r.project_id=p_project_id
    AND j.id=p_job_id AND j.owner_id=p_owner_id AND j.project_id=p_project_id
    AND a.owner_id=p_owner_id AND a.project_id=p_project_id AND a.state='ready'
-   AND a.media_type IN ('audio/mpeg','audio/wav','audio/x-wav','audio/mp4','audio/ogg','video/mp4','video/webm','video/quicktime')
+   AND a.media_type IN ('audio/mpeg','audio/wav','audio/x-wav','audio/mp4','audio/ogg','audio/flac','video/mp4','video/webm','video/quicktime')
  ) THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_TASK_SCOPE_OR_RESERVATION_INVALID' USING ERRCODE='23514'; END IF;
  INSERT INTO executive_visuals.workflow_dubbing_tasks(
   run_id,job_id,node_id,owner_id,project_id,source_asset_id,reservation_id,
