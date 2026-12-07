@@ -131,7 +131,7 @@ test("supports USD-only provider ceilings and carries immutable rate-card policy
  }]}};
  const policy=Object.freeze({provider:"google-veo",model:"veo-3.1-generate-001",operation:"video.generate",targetGrossMargin:0.4,minimumMarkup:0.1,creditsPerUsd:100});
  const preflightQuote={billable:false,estimatedUsd:0.02,priceCeilingCredits:null,priceCeilingUsd:0.05,maximumProviderCostUsd:0.05,
-  currency:"USD",model:"veo-3.1-generate-001",provider:"google-veo",pricingVersion:"veo-card-v1",commercialPolicySnapshot:policy};
+  currency:"USD",model:"veo-3.1-generate-001",provider:"google-veo",pricingVersion:"veo-card-v1",rateCardSnapshot:{version:"veo-card-v1",provider:"google-veo",model:"veo-3.1-generate-001",currency:"USD"},commercialPolicySnapshot:policy};
  let costArgs,checkpoint;
  const adapter={provider:"google-veo",model:"veo-3.1-generate-001",
   async prepareInput(input){return input;},async preflight(){return preflightQuote;},
