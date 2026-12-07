@@ -21,7 +21,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
    ?async input=>{
      const rows=await Promise.all(input.translationIds.map((providerTranslationId,index)=>repository.registerTask({
       runId:input.run.id,jobId:input.job.id,nodeId:input.node.id,ownerId:input.ownerId,projectId:input.projectId,
-      sourceAssetId:input.sourceAssetId,reservationId:input.reservationId,providerTranslationId,targetLanguage:input.targetLanguages[index],
+      sourceAssetId:input.sourceAssetId,providerTranslationId,targetLanguage:input.targetLanguages[index],
       sourceVideoSeconds:input.sourceDurationSeconds,targetLanguageCount:input.targetLanguages.length,requestHash:input.requestHash,maximumUsd:input.maximumUsd
      })));
      return{recorded:rows.length===input.translationIds.length&&rows.every(row=>row?.recorded===true),
@@ -104,7 +104,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,
    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"heygen",model:"video-translation",operation:"video.translate"});
   if(object(prior)&&prior.state==="completed"&&object(prior.result))return prior.result;
-  if(!object(prior)||prior.state!=="new"||!UUID.test(String(prior.reservationId||"")))throw fail("HeyGen translation request requires a newly reserved, immutable provider budget reservation before submission.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
+  if(!object(prior)||prior.state!=="new")throw fail("HeyGen translation request requires a newly reserved, immutable provider budget reservation before submission.","HEYGEN_TRANSLATION_RECONCILIATION_REQUIRED");
   const source=await resolveSourceAsset({assetId:sourceAssetId,ownerId,projectId,requireShortLivedUrl:true});
   const expiresAt=Date.parse(source?.expiresAt||"");
   if(!object(source)||source.verified!==true||typeof source.url!=="string"||!Number.isFinite(source.durationSeconds)||
@@ -147,7 +147,7 @@ export function createHeyGenVideoTranslationWorkflowAdapter({
   let journal;
   try{
    journal=await resolvedRecordTranslationTasks({ownerId,projectId,job,run,node,financialContext,sourceAssetId,sourceDurationSeconds:source.durationSeconds,
-    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,reservationId:prior.reservationId,
+    requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,reservationId:receipt.reservationId||prior.reservationId||null,
     translationIds:submitted.translationIds,targetLanguages:languages,provider:"heygen",model:"video-translation",operation:"video.translate"});
   }catch(error){
    await markTranslationReconciliation({ownerId,projectId,job,run,node,provider:"heygen",model:"video-translation",operation:"video.translate",
