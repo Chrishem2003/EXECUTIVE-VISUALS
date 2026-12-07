@@ -80,7 +80,7 @@ export function createHeyGenAvatarVideoAdapter({
     if(typeof url!=="string")throw fail("HeyGen completed without a downloadable video URL.","VIDEO_OUTPUT_COLLECTION_INVALID");
     return {status:"succeeded",taskId,outputUrls:[safeOutput(url,outputHosts)],provider:"heygen",model,usage:{durationSeconds:Number(payload.duration)||null}};
    }
-   return {status:"running"};
+   return {taskId,status:"running"};
   },
   async ingestOutputs(args){return ingestOutputs({...args,provider:"heygen",model});},
   async resolveActualCost(args){return resolveActualCost({...args,provider:"heygen",model,mode:"actual",rateCardSnapshot:args.preflightQuote?.rateCardSnapshot});}
