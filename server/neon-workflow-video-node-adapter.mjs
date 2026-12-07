@@ -157,8 +157,9 @@ export function createNeonWorkflowVideoNodeAdapter({adapters=[],authorizeJob,pol
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
       priceCeilingCredits:preflightQuote.priceCeilingCredits,priceCeilingUsd:preflightQuote.priceCeilingUsd,
-      maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd??null,currency:preflightQuote.currency,configId:preflightQuote.configId,
-      pricingVersion:preflightQuote.pricingVersion,commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}});
+      ...(Number.isFinite(preflightQuote.maximumProviderCostUsd)?{maximumProviderCostUsd:preflightQuote.maximumProviderCostUsd}:{}),currency:preflightQuote.currency,configId:preflightQuote.configId,
+      ...(typeof preflightQuote.pricingVersion==="string"?{pricingVersion:preflightQuote.pricingVersion}:{}),
+      ...(object(preflightQuote.commercialPolicySnapshot)?{commercialPolicySnapshot:preflightQuote.commercialPolicySnapshot}:{})}});
     receipt={submissionState:"submitted",requestHash:reservation.requestHash,provider,model,requestId,
      providerTaskId,submissionMetadata,approvedMaxAmount:reservedAmount,
      preflightQuote:{model:preflightQuote.model,provider:preflightQuote.provider,estimatedUsd:preflightQuote.estimatedUsd,
