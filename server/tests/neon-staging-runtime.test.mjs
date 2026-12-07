@@ -41,6 +41,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(typeof runtime.financials.reserve, "function");
   assert.equal(typeof runtime.customerCredits.settleJob, "function");
   assert.equal(typeof runtime.videoEnqueue.enqueueVideoGenerationJob, "function");
+  assert.equal(typeof runtime.workflowProviderOperations.beginOperation, "function");
   assert.equal(calls.length, 0, "composition must not perform I/O");
 
   const status = await runtime.checkReadiness();
@@ -48,9 +49,11 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 5, "legacy adapters plus durable workflow and asset readiness probes");
+  assert.equal(calls.length, 6, "legacy adapters plus durable workflow, asset and provider-operation readiness probes");
   assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
   assert.equal(status.workflowExecution.audioExecutionReady, false);
+  assert.equal(status.workflowExecution.providerOperationJournalReady, false);
+  assert.equal(status.workflowExecution.providerOperationJournalBlocker, "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY");
   assert.equal(status.workflowExecution.imageExecutionReady, false);
   assert.equal(status.workflowExecution.imageExecutionBlocker, "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
   assert.equal(status.workflowExecution.videoExecutionReady, false, "video stays unavailable without a verified Runway workflow adapter, quote and settlement path");
