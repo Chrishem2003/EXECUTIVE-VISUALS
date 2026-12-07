@@ -353,6 +353,7 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
    assert.equal(typeof runtimeContext.workflowProviderOperations.beginOperation,"function");
    assert.equal(typeof runtimeContext.workflowAssets.register,"function");
    assert.equal(typeof runtimeContext.workflowExecutions.getFinancialSettlementContext,"function");
+   assert.equal(typeof runtimeContext.workflowDubbingRepository.getDubbingFinancialEvidence,"function");
    return {gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
     generateSoundEffect:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",requestId:"elevenlabs-request-2"}),
     createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"}),
