@@ -119,10 +119,10 @@ test("translation status reads a provider task without leaking an unvalidated ou
 test("reads the current HeyGen language catalogue without mutating provider state",async()=>{
  let seen;
  const gateway=createHeyGenVideoTranslationGateway({env,fetchImpl:async(url,options)=>{
-  seen={url:String(url),options};return Response.json({data:["English","Spanish (Spain)","French (France)"]});
+  seen={url:String(url),options};return Response.json({data:{languages:["English","Spanish (Spain)","French (France)"],available_on_current_plan:["English","Spanish (Spain)"]}});
  }});
  const languages=await gateway.listLanguages();
- assert.deepEqual(languages,["English","Spanish (Spain)","French (France)"]);
+ assert.deepEqual(languages,{languages:["English","Spanish (Spain)","French (France)"],available_on_current_plan:["English","Spanish (Spain)"]});
  assert.equal(seen.url,"https://api.heygen.com/v3/video-translations/languages");
  assert.equal(seen.options.method,"GET");
 });
