@@ -215,7 +215,7 @@ test("composes Google Veo and HeyGen only with exact pricing, private output hos
   GOOGLE_VEO_MODEL:"veo-3.1-generate-001",GOOGLE_VEO_OUTPUT_GCS_URI:"gs://ev-private-bucket/veo/staging/",
   GOOGLE_VEO_OUTPUT_HOSTS:"storage.googleapis.com",
   HEYGEN_VIDEO_ENABLED:"true",HEYGEN_VIDEO_ALLOW_REMOTE:"true",HEYGEN_API_KEY:"heygen-test-key",
-  HEYGEN_VIDEO_MODEL:"avatar-iv",HEYGEN_OUTPUT_HOSTS:"cdn.heygen.com",
+  HEYGEN_VIDEO_MODELS:"avatar-iv,avatar-v",HEYGEN_OUTPUT_HOSTS:"cdn.heygen.com",
  };
  let networkCalls=0;
  const fetchImpl=async()=>{networkCalls++;throw new Error("composition must not make network requests");};
@@ -227,10 +227,11 @@ test("composes Google Veo and HeyGen only with exact pricing, private output hos
   resolveGcsOutputUrl:async({uri})=>"https://storage.googleapis.com/"+uri.slice(5)+"?signed=1",
   authorizeAvatar:async()=>({authorized:true,consentVerified:true})});
  assert.deepEqual(result.adapters.map(adapter=>adapter.provider+":"+adapter.model),[
-  "google-veo:veo-3.1-generate-001","heygen:avatar-iv"
+  "google-veo:veo-3.1-generate-001","heygen:avatar-iv","heygen:avatar-v"
  ]);
  assert.deepEqual(result.readiness.providers.map(x=>x.billing),[
-  "google-veo-verified-rate-card-and-task-usage","heygen-verified-rate-card-and-task-usage"
+  "google-veo-verified-rate-card-and-task-usage",
+  "heygen-verified-rate-card-and-task-usage","heygen-verified-rate-card-and-task-usage"
  ]);
  assert.equal(networkCalls,0);
 });

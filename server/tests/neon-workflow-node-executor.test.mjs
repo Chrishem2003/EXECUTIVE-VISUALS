@@ -193,13 +193,15 @@ test("publishes runtime-specific durable node capabilities without overstating p
  assert.equal(unavailable.nodes["knowledge.search"].ready,false);
  assert.equal(unavailable.nodes["audio.speech.generate"].ready,false);
  assert.equal(unavailable.nodes["video.generate"].ready,false);
+ assert.equal(unavailable.nodes["video.translate"].ready,false);
+ assert.equal(unavailable.nodes["video.translate"].reasonCode,"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED");
  assert.equal(unavailable.nodes["image.generate"].ready,false);
  assert.equal(unavailable.nodes["image.generate"].reasonCode,"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
 
  const ready=getNeonWorkflowNodeCapabilities({
-  assetRegistryReady:true,privateStorageReady:true,workspaceContextReady:true,audioExecutionReady:true
+  assetRegistryReady:true,privateStorageReady:true,workspaceContextReady:true,audioExecutionReady:true,videoTranslationExecutionReady:true
  });
- for(const kind of ["upload","reference","knowledge.search","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"]){
+ for(const kind of ["upload","reference","knowledge.search","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create","video.translate"]){
   assert.equal(ready.nodes[kind].ready,true,kind+" should become ready only when its full dependency is ready");
  }
  assert.equal(ready.nodes["video.generate"].ready,false,"video remains unavailable until its own governed adapter is registered");
@@ -274,4 +276,65 @@ test("replays a completed dubbing task as a private audio output instead of a qu
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async()=>{}});
  assert.deepEqual(output,{task:assetId,status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:"proj_1234567890",languageId:"lang_1234567890",targetLanguage:"fr-FR",sourceAssetId:assetId,assetId,audio:assetId,subtitleAssetId:null,submissionState:"completed",providerTaskId:"proj_1234567890:lang_1234567890",actualAmount:0.1,currency:"USD",evidenceId:"dubbing-evidence",evidenceReference:"elevenlabs:proj_1234567890:lang_1234567890",evidenceType:"provider_task_receipt",settled:true,replayed:true});
+});
+
+test("routes video.translate through the governed HeyGen adapter and checkpoints every target task",async()=>{
+ const calls=[],checkpoints=[];
+ const translationAdapter={provider:"heygen",supported:true,async createTranslation(input){
+  calls.push(input);
+  await input.onSubmitting({provider:"heygen",model:"video-translation",operation:"video.translate",requestHash:"a".repeat(64)});
+  return {provider:"heygen",status:"queued",translationIds:["translation_123456","translation_654321"],
+   targetLanguages:["es-ES","fr-FR"],submissionState:"submitted",financialState:"reserved",reservationId:"reservation-1"};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({translationAdapter});
+ await assert.rejects(()=>execute({node:{id:"translate-1",kind:"video.translate",
+  config:{sourceAssetId:assetId,targetLanguages:["es-ES","fr-FR"],mode:"precision",estimate:{maximumUsd:2}},outputs:[{id:"translations"}]},
+  job,run,idempotencyKey:"workflow:run-1:translate-1",persistCheckpoint:async value=>checkpoints.push(value)}),
+  error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].sourceAssetId,assetId);
+ assert.deepEqual(calls[0].targetLanguages,["es-ES","fr-FR"]);
+ assert.equal(checkpoints[0].submissionState,"submitting");
+ assert.deepEqual(checkpoints[1].translationIds,["translation_123456","translation_654321"]);
+ assert.equal(checkpoints[1].provider,"heygen");
+ assert.equal(checkpoints[1].financialState,"reserved");
+ assert.equal("videoUrl" in checkpoints[1],false);
+});
+
+test("video.translate is blocked before any provider request when the governed adapter is absent",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"translate-1",kind:"video.translate",config:{targetLanguages:["es-ES"]}},job,run}),
+  error=>error.code==="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY"&&error.blocked===true);
+});
+
+test("video.translate requires an approved estimate and bounded target-language list",async()=>{
+ let calls=0;
+ const translationAdapter={provider:"heygen",supported:true,async createTranslation(){calls++;}};
+ const execute=createNeonWorkflowNodeExecutor({translationAdapter});
+ await assert.rejects(()=>execute({node:{id:"translate-1",kind:"video.translate",config:{sourceAssetId:assetId,targetLanguages:["es-ES"]}},job,run,persistCheckpoint:async()=>{}}),
+  error=>error.code==="WORKFLOW_AUDIO_ESTIMATE_REQUIRED");
+ await assert.rejects(()=>execute({node:{id:"translate-2",kind:"video.translate",config:{sourceAssetId:assetId,targetLanguages:[],estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>{}}),
+  error=>error.code==="WORKFLOW_VIDEO_TRANSLATION_LANGUAGES_REQUIRED");
+ assert.equal(calls,0);
+});
+
+
+test("video.translate returns completed private assets when all per-language tasks are already settled",async()=>{
+ const translationAdapter={provider:"heygen",supported:true,async createTranslation(){
+  return{provider:"heygen",status:"completed",translationIds:["translation_123456","translation_654321"],
+   targetLanguages:["es-ES","fr-FR"],assetIds:[assetId,"423e4567-e89b-42d3-a456-426614174000"],
+   subtitleAssetIds:[null,null],actualAmounts:[0.2,0.25],evidenceIds:["evidence-1","evidence-2"],
+   evidenceReferences:["heygen:receipt:1","heygen:receipt:2"],settlementId:"node-settlement-1",settlementReference:"ledger:node:1",
+   actualAmount:0.45,currency:"USD",settled:true,submissionState:"completed",financialState:"settled",replayed:true};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({translationAdapter});
+ const checkpoints=[];
+ const output=await execute({node:{id:"translate-1",kind:"video.translate",config:{sourceAssetId:assetId,
+  targetLanguages:["es-ES","fr-FR"],estimate:{maximumUsd:1}},outputs:[{id:"translations"}]},job,run,
+  idempotencyKey:"workflow:run-1:translate-1",persistCheckpoint:async value=>checkpoints.push(value)});
+ assert.equal(output.status,"completed");
+ assert.deepEqual(output.assetIds,[assetId,"423e4567-e89b-42d3-a456-426614174000"]);
+ assert.deepEqual(output.evidenceIds,["evidence-1","evidence-2"]);
+ assert.equal(output.settled,true);
+ assert.equal(checkpoints.length,1);
 });

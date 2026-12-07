@@ -20,7 +20,10 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
     ];
   }
   if (String(provider || "") === "heygen") {
-    return [{ id: "avatar-iv", label: "HeyGen Avatar IV", disabled: false }];
+    return [
+      { id: "avatar-iv", label: "HeyGen Avatar IV", disabled: false },
+      { id: "avatar-v", label: "HeyGen Avatar V", disabled: false }
+    ];
   }
   if (String(provider || "") === "google") {
     return [{ id: "gemini-omni-1.1-flash", label: "Gemini Omni 1.1 Flash", disabled: false }];

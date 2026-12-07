@@ -202,13 +202,19 @@ export function createNeonStagingProviderAdapters({
     }));
   }
   if (heygenRequested) {
-    const model = env.HEYGEN_VIDEO_MODEL || "avatar-iv";
+    const models = [...new Set(String(env.HEYGEN_VIDEO_MODELS || env.HEYGEN_VIDEO_MODEL || "avatar-iv")
+      .split(",").map(value => value.trim()).filter(Boolean))];
+    if (models.length < 1 || models.length > 3 || models.some(model => !["avatar-v3","avatar-iv","avatar-v"].includes(model))) {
+      throw new Error("HeyGen model configuration must select supported avatar-v3, avatar-iv and/or avatar-v models.");
+    }
     const cost = resolveProviderActualCost;
-    adapters.push(createHeyGenAvatarVideoAdapter({
-      apiKey: env.HEYGEN_API_KEY, model, enabled: true, allowRemote: true,
-      fetchImpl, ingestOutputs, resolveActualCost: cost, authorizeAvatar,
-      outputHosts: heygenOutputHosts, timeoutMs
-    }));
+    for (const model of models) {
+      adapters.push(createHeyGenAvatarVideoAdapter({
+        apiKey: env.HEYGEN_API_KEY, model, enabled: true, allowRemote: true,
+        fetchImpl, ingestOutputs, resolveActualCost: cost, authorizeAvatar,
+        outputHosts: heygenOutputHosts, timeoutMs
+      }));
+    }
   }
   if (runwayRouterRequested) {
     const sourceResolver = createRunwaySourceAssetResolver({

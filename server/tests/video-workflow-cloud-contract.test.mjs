@@ -617,6 +617,21 @@ test("builds a HeyGen Avatar IV workflow request from an owned image asset, voic
  assert.equal(first.requestHash,second.requestHash);
 });
 
+test("builds a deterministic HeyGen Avatar V request bound to an explicit avatar and reference look",()=>{
+ const request={node:{id:"heygen-v-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-v",
+  avatarLookId:"avatar_123",referenceLookId:"look_456",voiceId:"voice_123",durationSeconds:30,resolution:"1080p",
+  aspectRatio:"9:16",moreBlinking:true}},projectId:"project-1",requestId:"heygen-v-run:node-1",
+  values:{script:"A product introduction"}};
+ const first=createVideoWorkflowCloudRequest(request),second=createVideoWorkflowCloudRequest(request);
+ assert.equal(first.model,"avatar-v");
+ assert.equal(first.input.providerInput.avatar_id,"avatar_123");
+ assert.deepEqual(first.input.providerInput.engine,{type:"avatar_v",reference_look_id:"look_456",more_blinking:true});
+ assert.equal(first.requestHash,second.requestHash);
+ assert.equal(Object.isFrozen(first.input.providerInput.engine),true);
+ assert.throws(()=>createVideoWorkflowCloudRequest({...request,node:{...request.node,config:{...request.node.config,referenceLookId:""}}}),
+  error=>error.code==="VIDEO_WORKFLOW_CLOUD_AVATAR_REQUIRED");
+});
+
 test("HeyGen workflow contract rejects arbitrary image URLs and missing voice/duration inputs",()=>{
  const base={node:{id:"heygen-1",kind:"video.generate",config:{provider:"heygen",model:"avatar-iv",imageAssetId:"https://attacker.invalid/image.png",voiceId:"voice_123",durationSeconds:12}},
   projectId:"project-1",requestId:"heygen-invalid",values:{script:"Hello"}};

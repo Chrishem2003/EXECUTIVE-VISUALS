@@ -8,6 +8,7 @@ const nodeCapabilityRequirements=Object.freeze({
   text:"always",prompt:"always",merge:"always",batch:"always",
   upload:"privateAssets",reference:"privateAssets","knowledge.search":"workspace",
   "video.generate":"video",
+  "video.translate":"translation",
   "image.generate":"image",
   "voice.generate":"audio","audio.speech.generate":"audio",
   "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio",
@@ -36,7 +37,7 @@ const unsupportedNodeReasons=Object.freeze({
  * than the visual canvas palette: unsupported nodes must never be queued.
  */
 export function getNeonWorkflowNodeCapabilities({
-  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"
+  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"
 }={}){
   const nodes={};
   for(const [kind,requirement] of Object.entries(nodeCapabilityRequirements)){
@@ -45,12 +46,14 @@ export function getNeonWorkflowNodeCapabilities({
       requirement==="workspace"&&workspaceContextReady===true||
       requirement==="audio"&&audioExecutionReady===true||
       requirement==="video"&&videoExecutionReady===true||
+      requirement==="translation"&&videoTranslationExecutionReady===true||
       requirement==="image"&&imageExecutionReady===true;
     const reasonCode=ready?null:requirement==="privateAssets"
       ?(!assetRegistryReady?"NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY":"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY")
       :requirement==="workspace"?"SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"
       :requirement==="audio"?"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
       :requirement==="video"?String(videoExecutionBlocker||"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED").slice(0,100)
+      :requirement==="translation"?String(videoTranslationExecutionBlocker||"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="image"?String(imageExecutionBlocker||"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED").slice(0,100):null;
     nodes[kind]=Object.freeze({ready,requirement,reasonCode});
   }
@@ -128,10 +131,11 @@ function requiredEstimate(value){
  * customer-credit/provider-budget reservations, consent, private ingestion and
  * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,videoAdapter=null,imageAdapter=null,workspaceContext=null}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,videoAdapter=null,translationAdapter=null,imageAdapter=null,workspaceContext=null}={}){
   if(workspaceContext!==null&&typeof workspaceContext!=="function")throw new TypeError("Supabase workspace context must be a function.");
   if(videoAdapter!==null&&(videoAdapter.supported!==true||typeof videoAdapter.execute!=="function"))throw new TypeError("Neon workflow video execution requires a verified provider adapter.");
   if(imageAdapter!==null&&(imageAdapter.supported!==true||typeof imageAdapter.execute!=="function"))throw new TypeError("Neon workflow image execution requires a verified governed provider adapter.");
+  if(translationAdapter!==null&&(translationAdapter.supported!==true||translationAdapter.provider!=="heygen"||typeof translationAdapter.createTranslation!=="function"))throw new TypeError("Neon workflow video translation requires a verified HeyGen workflow adapter.");
   if(audioAdapter!==null&&(audioAdapter.provider!=="elevenlabs"||
     typeof audioAdapter.generateSpeech!=="function"||
     typeof audioAdapter.generateSoundEffect!=="function"||
@@ -182,6 +186,50 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
+    }else if(node.kind==="video.translate"){
+      if(!translationAdapter)throw blocked("Governed HeyGen video translation is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY");
+      const {ownerId,projectId}=workflowScope(job,run);
+      const estimate=requiredEstimate(config.estimate);
+      if(typeof persistCheckpoint!=="function")throw blocked("Video translation requires a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
+      const sourceAssetId=requiredText(config.sourceAssetId??values.sourceVideoAssetId??values.sourceVideo??values.assetId??values.video??values.media,"Private source video asset ID",160);
+      const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages:[];
+      if(!targetLanguages.length||targetLanguages.length>12||targetLanguages.some(language=>typeof language!=="string"||!language.trim()))
+        throw blocked("Video translation requires between 1 and 12 explicit target languages.","WORKFLOW_VIDEO_TRANSLATION_LANGUAGES_REQUIRED");
+      const result=await translationAdapter.createTranslation({ownerId,projectId,sourceAssetId,targetLanguages,
+        inputLanguage:config.inputLanguage,mode:config.mode||"speed",sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,
+        estimate,signal,idempotencyKey,job,run,node,financialContext,
+        onSubmitting:async detail=>persistCheckpoint({submissionState:"submitting",provider:"heygen",model:"video-translation",
+          operation:"video.translate",requestHash:detail.requestHash})});
+      if(!object(result)||result.provider!=="heygen"||!Array.isArray(result.translationIds)||
+        result.translationIds.length!==targetLanguages.length||result.translationIds.some(id=>typeof id!=="string"||!id.trim()))
+        throw blocked("HeyGen translation was not durably journaled and linked to every target-language task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
+      if(result.status==="completed"){
+        if(result.submissionState!=="completed"||result.financialState!=="settled"||result.settled!==true||
+          !Array.isArray(result.assetIds)||result.assetIds.length!==targetLanguages.length||result.assetIds.some(id=>!UUID.test(String(id)))||
+          !Array.isArray(result.evidenceIds)||result.evidenceIds.length!==targetLanguages.length||
+          !Array.isArray(result.evidenceReferences)||result.evidenceReferences.length!==targetLanguages.length||
+          typeof result.settlementId!=="string"||!result.settlementId.trim()||typeof result.settlementReference!=="string"||!result.settlementReference.trim()||
+          result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0)
+          throw blocked("Completed HeyGen translation replay is missing private assets or per-language settlement evidence.","WORKFLOW_VIDEO_TRANSLATION_RESULT_UNVERIFIED");
+        output=outputFor(node,{assetIds:result.assetIds,translationIds:result.translationIds,targetLanguages:result.targetLanguages});
+        Object.assign(output,{status:"completed",provider:"heygen",model:"video-translation",operation:"video.translate",
+          assetIds:result.assetIds,assets:result.assetIds,translationIds:result.translationIds,targetLanguages:result.targetLanguages,
+          sourceAssetId,subtitleAssetIds:result.subtitleAssetIds||[],actualAmounts:result.actualAmounts||[],
+          evidenceIds:result.evidenceIds,evidenceReferences:result.evidenceReferences,settlementId:result.settlementId,
+          settlementReference:result.settlementReference,actualAmount:result.actualAmount,currency:result.currency,
+          submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true});
+        await persistCheckpoint(output);
+      }else{
+        if(result.status!=="queued"||result.submissionState!=="submitted"||result.financialState!=="reserved")
+          throw blocked("HeyGen translation was not durably journaled as a reserved asynchronous task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
+        output=outputFor(node,{translationIds:result.translationIds,targetLanguages:result.targetLanguages});
+        Object.assign(output,{status:"queued",provider:"heygen",model:"video-translation",operation:"video.translate",
+          translationIds:result.translationIds,targetLanguages:result.targetLanguages,sourceAssetId,
+          submissionState:"submitted",financialState:"reserved",reservationId:result.reservationId||null,
+          replayed:result.replayed===true});
+        await persistCheckpoint(output);
+        throw Object.assign(new Error("HeyGen video translation is processing; workflow execution will resume after each language task is reconciled."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
+      }
     }else if(node.kind==="video.generate"){
       if(!videoAdapter)throw blocked("Governed Runway video execution is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_ADAPTER_NOT_READY");
       workflowScope(job,run);

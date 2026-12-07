@@ -14,7 +14,7 @@ export function createHeyGenAvatarVideoAdapter({
  fetchImpl=globalThis.fetch,ingestOutputs,resolveActualCost,authorizeAvatar,timeoutMs=30000
 }={}){
  if(!apiKey||typeof fetchImpl!=="function"||typeof ingestOutputs!=="function"||typeof resolveActualCost!=="function"||typeof authorizeAvatar!=="function")throw fail("HeyGen requires server credentials, private ingestion, cost reconciliation and avatar consent authorization.","HEYGEN_CONFIGURATION_REQUIRED");
- if(!["avatar-v3","avatar-iv"].includes(model)||!outputHosts.length||outputHosts.some(h=>!/^[a-z0-9.-]{1,253}$/i.test(h)))throw fail("HeyGen v3 model or output-host allowlist is invalid.","HEYGEN_CONFIGURATION_INVALID");
+ if(!["avatar-v3","avatar-iv","avatar-v"].includes(model)||!outputHosts.length||outputHosts.some(h=>!/^[a-z0-9.-]{1,253}$/i.test(h)))throw fail("HeyGen v3 model or output-host allowlist is invalid.","HEYGEN_CONFIGURATION_INVALID");
  const assertEnabled=()=>{if(!enabled)throw fail("HeyGen avatar generation is disabled.","HEYGEN_DISABLED");if(!allowRemote)throw fail("HeyGen remote execution requires explicit opt-in.","HEYGEN_REMOTE_DISABLED");};
  const request=async(path,{method="GET",body,headers={},signal}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});
@@ -28,6 +28,12 @@ export function createHeyGenAvatarVideoAdapter({
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
  const unwrap=p=>p?.data&&typeof p.data==="object"?p.data:p;
+ const resolveAvatarLook=async(lookId,signal)=>{
+  const look=unwrap(await request("/v3/avatars/looks/"+encodeURIComponent(lookId),{signal}));
+  if(!look||look.id!==lookId||look.status!=="completed"||!Array.isArray(look.supported_api_engines))
+   throw fail("HeyGen avatar look metadata is incomplete or the selected look is not ready.","HEYGEN_AVATAR_LOOK_UNVERIFIED");
+  return look;
+ };
  return Object.freeze({
   provider:"heygen",model,minimumPollIntervalMs:15000,
   async prepareInput(input,context){
@@ -44,6 +50,23 @@ export function createHeyGenAvatarVideoAdapter({
      throw fail("Avatar IV requires a project-owned image asset ID, script and voice ID; external image URLs are not accepted.","VIDEO_JOB_INPUT_INVALID");
     identity=await authorizeAvatar({job:context?.job,avatarId:null,imageAssetId:p.image_asset_id,voiceId:p.voice_id,operation:"avatar_iv",requireImageConsent:true});
     providerInput={type:"image",image:{type:"asset_id",asset_id:p.image_asset_id},script:p.script,voice_id:p.voice_id,resolution:p.resolution||"1080p",aspect_ratio:p.aspect_ratio||"auto",...(p.motion_prompt?{motion_prompt:String(p.motion_prompt).slice(0,1000)}:{}),expressiveness:p.expressiveness||"low"};
+   }else if(model==="avatar-v"){
+    if(p.type!=="avatar"||typeof p.avatar_id!=="string"||!ID.test(p.avatar_id)||
+       !p.engine||p.engine.type!=="avatar_v"||typeof p.engine.reference_look_id!=="string"||!ID.test(p.engine.reference_look_id)||
+       typeof p.script!=="string"||!p.script.trim()||p.script.length>50000)
+     throw fail("HeyGen Avatar V requires a selected avatar, reference look, voice and script.","VIDEO_JOB_INPUT_INVALID");
+    assertEnabled();
+    identity=await authorizeAvatar({job:context?.job,avatarId:p.avatar_id,referenceLookId:p.engine.reference_look_id,
+     voiceId:p.voice_id,operation:"avatar_video",requiredApiEngine:"avatar_v"});
+    const [avatarLook,referenceLook]=await Promise.all([
+     resolveAvatarLook(p.avatar_id,context?.signal),resolveAvatarLook(p.engine.reference_look_id,context?.signal)
+    ]);
+    if(!avatarLook.supported_api_engines.includes("avatar_v")||!referenceLook.supported_api_engines.includes("avatar_v"))
+     throw fail("Both the selected HeyGen avatar and reference look must explicitly support Avatar V.","HEYGEN_AVATAR_ENGINE_UNSUPPORTED");
+    providerInput={type:"avatar",avatar_id:p.avatar_id,script:p.script,voice_id:p.voice_id,
+     resolution:p.resolution||"1080p",aspect_ratio:p.aspect_ratio||"16:9",
+     engine:{type:"avatar_v",reference_look_id:p.engine.reference_look_id,more_blinking:p.engine.more_blinking===true},
+     ...(p.motion_prompt?{motion_prompt:String(p.motion_prompt).slice(0,1000)}:{})};
    }else{
     if(p.type!=="avatar"||typeof p.avatar_id!=="string"||!ID.test(p.avatar_id))
      throw fail("Legacy HeyGen avatar videos require a valid avatar ID.","VIDEO_JOB_INPUT_INVALID");
@@ -52,6 +75,7 @@ export function createHeyGenAvatarVideoAdapter({
    }
    if(!identity||identity.authorized!==true||identity.consentVerified!==true)throw fail("Image/avatar and voice identity must be authorized with verified consent for this project.","HEYGEN_AVATAR_CONSENT_REQUIRED");
    if(model==="avatar-iv"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","1:1"].includes(providerInput.aspect_ratio)||!["low","medium","high"].includes(providerInput.expressiveness)))throw fail("Avatar IV resolution, aspect ratio or expressiveness is invalid.","VIDEO_JOB_INPUT_INVALID");
+   if(model==="avatar-v"&&(!["720p","1080p"].includes(providerInput.resolution)||!["auto","16:9","9:16","4:5","5:4","1:1"].includes(providerInput.aspect_ratio)))throw fail("Avatar V resolution or aspect ratio is invalid.","VIDEO_JOB_INPUT_INVALID");
    return Object.freeze({provider:"heygen",model,providerInput,durationSeconds,requestHash:input.requestHash,jobId:context?.job?.id});
   },
   async preflight(input,{job,quoteLine}={}){
