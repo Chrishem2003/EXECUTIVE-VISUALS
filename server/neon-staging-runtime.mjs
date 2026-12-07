@@ -137,13 +137,13 @@ export async function createNeonStagingRuntime({
         audioOptions.beginOperation = async input => {
           const governed = await suppliedBeginOperation(input);
           if (input.operation === "dubbing") return governed;
+          if (!governed || !["new", "completed"].includes(governed.state)) return governed;
           const journal = await workflowProviderOperations.beginOperation({
             runId: input.runId, jobId: input.jobId, ownerId: input.ownerId, projectId: input.projectId,
             nodeId: input.nodeId, provider: input.provider, model: input.model, operation: input.operation,
             idempotencyKey: input.idempotencyKey, requestHash: input.requestHash, maximumUsd: input.maximumUsd
           });
           if (journal.state === "completed") return journal;
-          if (!governed || !["new", "completed"].includes(governed.state)) return governed;
           if (governed.state === "completed") {
             throw new Error("ELEVENLABS_PROVIDER_OPERATION_JOURNAL_NOT_COMPLETED");
           }
