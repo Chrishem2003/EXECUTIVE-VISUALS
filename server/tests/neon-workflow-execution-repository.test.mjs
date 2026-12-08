@@ -282,7 +282,7 @@ test("loads project-scoped execution only through the matching project RPC",asyn
  assert.deepEqual(await repository.getForProject({runId,projectId}),execution);
  assert.match(call.sql,/get_workflow_execution_for_project_v1/);
  assert.deepEqual(call.values,[runId,projectId]);
- const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{execution:{...execution,run:{...execution.run,projectId:workflow}}}]})}});
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{execution:{...execution,run:{...execution.run,projectId:workflowId}}}]})}});
  await assert.rejects(invalid.getForProject({runId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });
 
@@ -293,6 +293,6 @@ test("lists project executions across owners with a strict project and workflow 
  assert.deepEqual(await repository.listForProject({workflowId,projectId}),runs);
  assert.match(call.sql,/list_workflow_executions_for_project_v1/);
  assert.deepEqual(call.values,[workflowId,projectId]);
- const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...runs[0],projectId:workflow}]}]})}});
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...runs[0],projectId:workflowId}]}]})}});
  await assert.rejects(invalid.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });
