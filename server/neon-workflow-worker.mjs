@@ -244,7 +244,8 @@ export function createNeonWorkflowWorker({
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
             expectedStatus:"running",status:"completed",attempt,input:nodeInput,output:nodeOutput});
           await requireMutation(saved,"Workflow node output could not be checkpointed under the current lease.");
-          outputs.set(node.id,output);
+          // Downstream nodes must receive the same sanitized payload persisted in PostgreSQL.
+          outputs.set(node.id,nodeOutput);
           activeNode=null;
           if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
             cancellationObserved=true;
