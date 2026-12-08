@@ -51,6 +51,8 @@ export function createNeonWorkflowQualityAdapter({executeMediaJob,settleMediaJob
       const asset=await assets.get({assetId,ownerId,projectId});
       if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready")
         throw blocked("Quality source asset is not ready in the claimed owner/project scope.","WORKFLOW_QUALITY_SOURCE_ASSET_NOT_FOUND");
+      if(!String(asset.mediaType||"").startsWith("video/")&&!String(asset.mediaType||"").startsWith("audio/"))
+        throw blocked("FFprobe quality inspection supports only ready private audio or video assets.","WORKFLOW_QUALITY_SOURCE_MEDIA_UNSUPPORTED");
       if(signal?.aborted)throw blocked("Quality inspection was cancelled before execution.","WORKFLOW_CANCELLED");
       await assertLease();
       const mediaJob={
