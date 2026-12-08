@@ -21,7 +21,7 @@ const run={id:runId,ownerId:owner,projectId:project};
 
 function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,settle=async()=>({settled:true,actualAmount:0.012,currency:"USD",evidenceId:"compute-evidence-1",evidenceReference:"ledger:timeline:1"}),render=async({workDir})=>{const path=join(workDir,"master.mp4");await writeFile(path,"rendered master media");return{path,filename:"master.mp4",mediaType:"video/mp4"};}}={}){
  const rootPromise=mkdtemp(join(tmpdir(),"ev-neon-timeline-test-"));
- const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
+ const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId:owner,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
   originalName:"source.mp4",mediaType:"video/mp4",byteSize:sourceBytes.length,sha256:sourceSha,state:"ready",metadata:{}}]]);
  const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],leases:0,cleaned:[],uploads:0};
  const storage={
