@@ -681,3 +681,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added a regression test that deliberately holds a lease renewal open, fires a second timer tick, verifies only one renewal starts, and confirms the worker waits for it before returning.
 - No migrations, live database operations, worker deployment, provider execution, credit movement, staging restart or production changes were performed.
 - Exact-head CI is required before accepting this batch.
+
+
+## Batch 471 — exact-head CI regression corrections
+
+- Updated the OTIO revision-history API fixture to assert the intended compact metadata contract: revision ID, revision number and checksum, with no full snapshot in list responses.
+- Corrected the heartbeat concurrency test so it drives two timer ticks during one deliberately slow node execution, then allows the workflow's second node to complete without accidentally re-running the test's one-shot assertion.
+- Kept diagnostic result context in the heartbeat test to make future worker failures actionable.
+- These are test-contract corrections only; they do not relax revision immutability, worker lease fencing or authorization.
+- Exact-head CI for the resulting commit must pass before acceptance.
