@@ -243,7 +243,7 @@ test("registers the built-in FFmpeg timeline adapter only behind the explicit ti
   };}});
  assert.equal(typeof received.createWorkflowTimelineAdapter,"function");
  const assets={get:async()=>null,register:async()=>({assetId:"66666666-6666-4666-8666-666666666666"})};
- const storage={uploadFile:async()=>({}),getSignedReadUrl:async()=>"https://private.example/source",verifyObject:async()=>({})};
+ const storage={uploadFile:async()=>({}),createSignedUrl:async()=>"https://private.example/source",verifyObject:async()=>({})};
  const executions={getFinancialSettlementContext:async()=>({})};
  const providerOperations={beginOperation:async()=>({}),markSubmitting:async()=>({}),recordSubmission:async()=>({}),
   completeOperation:async()=>({}),markReconciliationRequired:async()=>({})};
