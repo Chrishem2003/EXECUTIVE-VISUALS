@@ -1,0 +1,102 @@
+import {createHash} from "node:crypto";
+import {createNeonWorkflowProviderActualCostResolver} from "./neon-workflow-provider-cost-estimator.mjs";
+
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(code,message)=>Object.assign(new Error(message),{code,blocked:true});
+const MODEL="cloud-timeline-renderer",PROVIDER="ffmpeg",OPERATION="timeline_render";
+const id=value=>typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const required=(value,label)=>{if(typeof value!=="string"||!value.trim())throw fail("WORKFLOW_TIMELINE_SETTLEMENT_CONTEXT_INVALID",label+" is required.");return value.trim();};
+
+export function createNeonWorkflowTimelineComputeSettlement({
+ executions,providerOperations,workerId,resolveActualCost=createNeonWorkflowProviderActualCostResolver()
+}={}){
+ if(typeof executions?.getFinancialSettlementContext!=="function")throw new TypeError("Timeline compute settlement requires the lease-scoped Neon financial context repository.");
+ if(typeof providerOperations?.beginOperation!=="function"||typeof providerOperations?.markSubmitting!=="function"||
+    typeof providerOperations?.recordSubmission!=="function"||typeof providerOperations?.completeOperation!=="function")
+  throw new TypeError("Timeline compute settlement requires the durable PostgreSQL provider-operation journal.");
+ if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new TypeError("Timeline compute settlement requires the active worker identity.");
+ if(typeof resolveActualCost!=="function")throw new TypeError("Timeline compute settlement requires the immutable rate-card actual-cost resolver.");
+
+ async function context({job,run,node}={}){
+  const jobId=job?.id,ownerId=job?.owner_id,projectId=job?.project_id,runId=run?.id;
+  const leaseToken=job?.lease_token||job?.leaseToken;
+  if(!id(jobId)||!id(ownerId)||!id(projectId)||!id(runId)||!id(leaseToken)||
+     run?.ownerId!==ownerId||run?.projectId!==projectId||!object(node)||typeof node.id!=="string"||!node.id.trim())
+   throw fail("WORKFLOW_TIMELINE_SETTLEMENT_CONTEXT_INVALID","Timeline compute settlement requires matching run, job, project and worker lease identities.");
+  const financial=await executions.getFinancialSettlementContext({jobId,ownerId,workerId,leaseToken,runId});
+  if(!object(financial)||financial.state!=="reserved"||financial.runId!==runId||financial.jobId!==jobId||
+     financial.ownerId!==ownerId||financial.projectId!==projectId||!Array.isArray(financial.providerReservations)||
+     !object(financial.quoteSnapshot)||!Array.isArray(financial.quoteSnapshot.providerLines))
+   throw fail("WORKFLOW_TIMELINE_FINANCIAL_RESERVATION_REQUIRED","Timeline rendering requires an active immutable USD reservation and source-backed rate-card quote.");
+  const reservation=financial.providerReservations.find(item=>item?.nodeId===node.id&&item.provider===PROVIDER&&item.model===MODEL);
+  const quoteLine=financial.quoteSnapshot.providerLines.find(item=>item?.nodeId===node.id&&item.provider===PROVIDER&&item.model===MODEL);
+  const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
+  if(!object(reservation)||!object(quoteLine)||!object(rateCardSnapshot)||
+     reservation.requestHash!==quoteLine.requestHash||reservation.approvalId!==quoteLine.approvalId||
+     String(reservation.reservedAmount)!==String(quoteLine.reservedAmount)||
+     rateCardSnapshot.provider!==PROVIDER||rateCardSnapshot.model!==MODEL||
+     rateCardSnapshot.billingUnit!=="render_second"||rateCardSnapshot.currency!=="USD"||
+     rateCardSnapshot.sourceType!=="admin_verified"||rateCardSnapshot.verificationStatus!=="admin_attested")
+   throw fail("WORKFLOW_TIMELINE_RATE_CARD_RESERVATION_INVALID","Timeline render is missing its exact owner-approved internal FFmpeg rate-card reservation.");
+  return {jobId,ownerId,projectId,runId,nodeId:node.id,leaseToken,financial,reservation,quoteLine,rateCardSnapshot};
+ }
+
+ return Object.freeze({
+  async beginTimelineRender(input={}){
+   const scope=await context(input);
+   const taskId=scope.jobId+":"+scope.nodeId;
+   const begun=await providerOperations.beginOperation({
+    runId:scope.runId,jobId:scope.jobId,ownerId:scope.ownerId,projectId:scope.projectId,nodeId:scope.nodeId,
+    provider:PROVIDER,model:MODEL,operation:OPERATION,idempotencyKey:"workflow:"+scope.runId+":"+scope.nodeId,
+    requestHash:scope.reservation.requestHash,maximumUsd:Number(scope.reservation.reservedAmount),
+    rateCardSnapshot:scope.rateCardSnapshot
+   });
+   if(begun.state==="completed"){
+    if(!object(begun.result)||begun.result.evidenceType!=="provider_task_receipt"||
+       begun.result.provider!==PROVIDER||begun.result.model!==MODEL||begun.result.operation!==OPERATION)
+     throw fail("WORKFLOW_TIMELINE_COMPUTE_RECEIPT_INVALID","Previously completed FFmpeg operation has invalid durable evidence.");
+    return Object.freeze({state:"completed",result:begun.result,taskId,scope});
+   }
+   if(begun.state!=="new")throw fail("WORKFLOW_TIMELINE_COMPUTE_RECONCILIATION_REQUIRED","A prior FFmpeg render attempt is ambiguous; automatic rerender is blocked until its compute receipt is reconciled.");
+   const marked=await providerOperations.markSubmitting({operationId:begun.operationId,ownerId:scope.ownerId,projectId:scope.projectId,requestHash:scope.reservation.requestHash});
+   if(marked?.recorded!==true)throw fail("WORKFLOW_TIMELINE_COMPUTE_JOURNAL_NOT_STARTED","FFmpeg compute operation could not be durably marked before rendering.");
+   return Object.freeze({state:"new",operationId:begun.operationId,taskId,scope});
+  },
+  async settleTimelineRender({job,run,node,outputAsset,processingMs,operationContext,assertLease=async()=>true}={}){
+   const operation=operationContext;
+   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!object(outputAsset)||
+      !id(outputAsset.id??outputAsset.assetId)||!Number.isFinite(processingMs)||processingMs<1||processingMs>21_600_000)
+    throw fail("WORKFLOW_TIMELINE_SETTLEMENT_INPUT_INVALID","Timeline compute settlement requires a completed render, private output asset and measured processing time.");
+   const scope=operation.scope;
+   await assertLease();
+   const renderSeconds=Number((processingMs/1000).toFixed(6));
+   const usage=Object.freeze({renderSeconds});
+   const recorded=await providerOperations.recordSubmission({operationId:operation.operationId,ownerId:scope.ownerId,
+    projectId:scope.projectId,providerRequestId:operation.taskId,usage});
+   if(recorded?.recorded!==true)throw fail("WORKFLOW_TIMELINE_COMPUTE_RECEIPT_NOT_RECORDED","Measured FFmpeg render usage could not be durably recorded.");
+   const actual=await resolveActualCost({
+    mode:"actual",provider:PROVIDER,model:MODEL,input:{providerInput:{}},
+    task:{usage,taskId:operation.taskId},providerTaskId:operation.taskId,
+    maxProviderCostUsd:Number(scope.reservation.reservedAmount),rateCardSnapshot:scope.rateCardSnapshot
+   });
+   if(!object(actual)||actual.currency!=="USD"||!Number.isFinite(actual.amount)||actual.amount<0||
+      actual.amount>Number(scope.reservation.reservedAmount))
+    throw fail("WORKFLOW_TIMELINE_COMPUTE_COST_INVALID","Measured FFmpeg compute cost is missing or exceeds the immutable approved reservation.");
+   const evidenceId="ffmpeg-"+createHash("sha256").update(scope.runId+":"+scope.nodeId+":"+operation.taskId+":"+actual.pricingVersion+":"+actual.amount).digest("hex");
+   const evidenceReference="internal-compute:"+actual.evidenceReference;
+   const result={
+    provider:PROVIDER,model:MODEL,operation:OPERATION,assetId:outputAsset.id??outputAsset.assetId,
+    mediaType:outputAsset.mediaType,sha256:outputAsset.sha256||null,byteSize:Number(outputAsset.byteSize??outputAsset.size??0),
+    usage,submissionState:"completed",providerTaskId:operation.taskId,evidenceType:"provider_task_receipt",
+    evidenceId,evidenceReference,actualAmount:Number(actual.amount).toFixed(6),currency:"USD",
+    processingMs,runId:scope.runId,nodeId:scope.nodeId
+   };
+   await assertLease();
+   const completed=await providerOperations.completeOperation({operationId:operation.operationId,ownerId:scope.ownerId,
+    projectId:scope.projectId,result});
+   if(completed?.settled!==true)throw fail("WORKFLOW_TIMELINE_COMPUTE_SETTLEMENT_UNVERIFIED","Durable FFmpeg compute receipt could not be finalized.");
+   return Object.freeze({settled:true,actualAmount:Number(actual.amount),currency:"USD",evidenceId,evidenceReference,
+    evidenceType:"provider_task_receipt",providerTaskId:operation.taskId,processingMs,rateCardVersion:actual.pricingVersion});
+  }
+ });
+}
