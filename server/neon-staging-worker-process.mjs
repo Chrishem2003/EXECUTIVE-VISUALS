@@ -17,14 +17,15 @@ export function createSafeWorkerEventLogger(writeLine) {
   if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
   return event => {
     if (!event || typeof event !== "object" || Array.isArray(event) ||
-        typeof event.type !== "string" ||
+        typeof event.type !== "string" || event.type.length > 128 ||
         !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(event.type)) return;
     const record = { type: event.type };
     if (typeof event.at === "string" && Number.isFinite(Date.parse(event.at))) {
       record.at = new Date(event.at).toISOString();
     }
     for (const key of ["code", "status"]) {
-      if (typeof event[key] === "string" && event[key].length > 0) record[key] = event[key].slice(0, 80);
+      if (key === "code" && typeof event[key] === "string" && /^[A-Z0-9_.-]{1,80}$/.test(event[key])) record[key] = event[key];
+      if (key === "status" && typeof event[key] === "string" && /^[a-z0-9_-]{1,80}$/.test(event[key])) record[key] = event[key];
     }
     for (const key of ["recovered", "failures", "cycles"]) {
       if (Number.isSafeInteger(event[key]) && event[key] >= 0) record[key] = event[key];
