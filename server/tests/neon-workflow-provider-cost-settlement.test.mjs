@@ -33,6 +33,23 @@ function fixture({resolveProviderEvidence=null,creditsForUsd=async({amountMicros
 const base={run:{id:runId,ownerId:owner,projectId:project},job:{id:jobId,owner_id:owner},financialContext:context(),
  outputs:{video:{providerTaskId:"task-123"}},checkpoints:[],status:"completed",output:{video:{ok:true}}};
 
+test("settles deterministic zero-cost workflows without provider evidence or customer credits",async()=>{
+ const zeroContext={state:"reserved",currency:"USD",reservedCredits:0,quoteHash:"c".repeat(64),projectId:project,
+  quoteSnapshot:{providerLines:[],reservedCredits:0,totalProviderAmount:"0.000000",totalProviderAmountMicros:0},providerReservations:[]};
+ const f=fixture();
+ const result=await f.resolver({...base,financialContext:zeroContext,outputs:{branch:{true:"ready"},export:{assetId:"asset-1"}},checkpoints:[],
+  status:"completed",output:{branch:{true:"ready"},export:{assetId:"asset-1"}}});
+ assert.deepEqual(result,{actualCredits:0,providerEvidence:[]});
+});
+
+test("rejects provider submission evidence when a workflow has no billable reservation",async()=>{
+ const zeroContext={state:"reserved",currency:"USD",reservedCredits:0,quoteHash:"c".repeat(64),projectId:project,
+  quoteSnapshot:{providerLines:[],reservedCredits:0,totalProviderAmount:"0.000000",totalProviderAmountMicros:0},providerReservations:[]};
+ const f=fixture();
+ await assert.rejects(f.resolver({...base,financialContext:zeroContext,outputs:{video:{providerTaskId:"unreserved-task"}},
+  checkpoints:[],status:"completed"}),error=>error.code==="WORKFLOW_UNQUOTED_PROVIDER_OPERATION");
+});
+
 test("reconciles one independently verified provider receipt against its immutable reservation",async()=>{
  const f=fixture();
  const result=await f.resolver(base);
