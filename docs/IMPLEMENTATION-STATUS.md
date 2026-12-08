@@ -671,3 +671,13 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - This closes a lifecycle-path gap: the durable API already recognizes cancellation, but the legacy cutover fence previously matched only the approval suffix.
 - No feature flag was enabled, no workflow was dispatched, and no database, staging or production resource was changed.
 - Exact-head CI remains required before acceptance.
+
+
+## Batch 470 — serialized workflow worker lease heartbeats
+
+- Prevented overlapping lease-renewal callbacks in the durable Neon workflow worker. A slow renewal now suppresses subsequent timer ticks instead of allowing concurrent renewals and out-of-order cancellation polling.
+- The worker now awaits any in-flight heartbeat after stopping the scheduler and before completing the run cycle, so background lease work cannot outlive the claimed job cycle.
+- Added injectable heartbeat scheduling functions for deterministic testing without wall-clock sleeps.
+- Added a regression test that deliberately holds a lease renewal open, fires a second timer tick, verifies only one renewal starts, and confirms the worker waits for it before returning.
+- No migrations, live database operations, worker deployment, provider execution, credit movement, staging restart or production changes were performed.
+- Exact-head CI is required before accepting this batch.
