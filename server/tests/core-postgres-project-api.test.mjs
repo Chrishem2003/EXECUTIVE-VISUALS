@@ -70,3 +70,73 @@ test("API rejects unauthenticated callers and ignores unrelated paths", async ()
   const denied = await api.handle({ method: "GET", path: "/api/core-postgres/projects", user: null, readJson: async () => ({}) });
   assert.equal(denied.status, 401);
 });
+
+test("membership API lists, adds, updates and removes existing project members", async () => {
+  const repo = repository({
+    async listProjectMembers(actor, projectId) { this.calls.push(["members", actor, projectId]); return [{ projectId, memberId: "member-1", role: "viewer" }]; },
+    async addProjectMember(actor, projectId, memberId, role) { this.calls.push(["member-add", actor, projectId, memberId, role]); return { projectId, memberId, role }; },
+    async updateProjectMember(actor, projectId, memberId, role) { this.calls.push(["member-update", actor, projectId, memberId, role]); return { projectId, memberId, role }; },
+    async removeProjectMember(actor, projectId, memberId) { this.calls.push(["member-remove", actor, projectId, memberId]); return true; }
+  });
+  const api = createCorePostgresProjectApi({ repository: repo });
+  const collection = "/api/core-postgres/projects/p1/members";
+  const listed = await api.handle({ method: "GET", path: collection, user, readJson: async () => ({}) });
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body.members[0].role, "viewer");
+
+  const added = await api.handle({ method: "POST", path: collection, user, readJson: async () => ({ memberId: "member-2", role: "editor" }) });
+  assert.equal(added.status, 201);
+  assert.deepEqual(repo.calls.find(call => call[0] === "member-add"), ["member-add", user.id, "p1", "member-2", "editor"]);
+
+  const updated = await api.handle({ method: "PATCH", path: collection + "/member-2", user, readJson: async () => ({ role: "reviewer" }) });
+  assert.equal(updated.status, 200);
+  assert.deepEqual(repo.calls.find(call => call[0] === "member-update"), ["member-update", user.id, "p1", "member-2", "reviewer"]);
+
+  const removed = await api.handle({ method: "DELETE", path: collection + "/member-2", user, readJson: async () => ({}) });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.removed, true);
+});
+
+test("membership API rejects invalid roles and maps duplicate or unknown accounts", async () => {
+  const invalid = await createCorePostgresProjectApi({ repository: repository() }).handle({
+    method: "POST", path: "/api/core-postgres/projects/p1/members", user,
+    readJson: async () => ({ memberId: "member-2", role: "owner" })
+  });
+  assert.equal(invalid.status, 400);
+
+  const duplicateRepo = repository({ async addProjectMember() { throw Object.assign(new Error("duplicate"), { code: "23505" }); } });
+  const duplicate = await createCorePostgresProjectApi({ repository: duplicateRepo }).handle({
+    method: "POST", path: "/api/core-postgres/projects/p1/members", user,
+    readJson: async () => ({ memberId: "member-2", role: "viewer" })
+  });
+  assert.equal(duplicate.status, 409);
+
+  const missingRepo = repository({ async addProjectMember() { throw Object.assign(new Error("missing account"), { code: "23503" }); } });
+  const missing = await createCorePostgresProjectApi({ repository: missingRepo }).handle({
+    method: "POST", path: "/api/core-postgres/projects/p1/members", user,
+    readJson: async () => ({ memberId: "unknown", role: "viewer" })
+  });
+  assert.equal(missing.status, 404);
+
+  const duplicateProjectRepo = repository({ async createProject() { throw Object.assign(new Error("duplicate project"), { code: "23505" }); } });
+  const duplicateProject = await createCorePostgresProjectApi({ repository: duplicateProjectRepo }).handle({
+    method: "POST", path: "/api/core-postgres/projects", user, readJson: async () => ({ name: "Existing" })
+  });
+  assert.equal(duplicateProject.status, 409);
+  assert.equal(duplicateProject.body.error.code, "PROJECT_ALREADY_EXISTS");
+});
+
+test("membership API enforces authenticated project visibility and role failures", async () => {
+  const inaccessibleRepo = repository({ async getProject() { return null; } });
+  const inaccessible = await createCorePostgresProjectApi({ repository: inaccessibleRepo }).handle({
+    method: "GET", path: "/api/core-postgres/projects/private/members", user, readJson: async () => ({})
+  });
+  assert.equal(inaccessible.status, 404);
+
+  const deniedRepo = repository({ async addProjectMember() { throw new CorePostgresPermissionError(); } });
+  const denied = await createCorePostgresProjectApi({ repository: deniedRepo }).handle({
+    method: "POST", path: "/api/core-postgres/projects/p1/members", user,
+    readJson: async () => ({ memberId: "member-2", role: "viewer" })
+  });
+  assert.equal(denied.status, 403);
+});
