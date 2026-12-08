@@ -2852,6 +2852,20 @@ if(seasonReviewExport&&seasonOtioReview){
  link.href=url;link.download=(seasonOtioReview.fileName.replace(/\.otio$/i,"")||"season")+"-editorial-review.json";link.click();URL.revokeObjectURL(url);return;
 }
 
+ const seasonPackButton=t.closest<HTMLElement>("[data-series-season-package]");
+ if(seasonPackButton){
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonPackButton.dataset.seriesSeasonPackage);
+  try{
+   if(!series||!season)throw new Error("Open a valid series season first.");
+   const pack=buildSeriesSeasonProductionPack(series,season.id);
+   const blob=new Blob([JSON.stringify(pack,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+"-season-production-pack.json").replace(/[^a-z0-9._-]+/gi,"-");
+   link.click();URL.revokeObjectURL(url);
+   seriesExportMessage="Season production pack prepared: "+pack.summary.episodeCount+" episodes, "+pack.summary.sceneCount+" scenes, "+pack.summary.shotCount+" shots, "+pack.summary.totalRuntimeSeconds+" seconds. Planning only; no provider jobs, credits or media were created.";
+   render();
+  }catch(error){alert(error instanceof Error?error.message:"Could not prepare the season production pack.");}
+  return;
+ }
  const seasonOtioReviewButton=t.closest<HTMLElement>("[data-series-season-otio-review]");
  if(seasonOtioReviewButton){
   const seasonId=seasonOtioReviewButton.dataset.seriesSeasonOtioReview;
