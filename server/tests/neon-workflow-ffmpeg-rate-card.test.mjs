@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonWorkflowFfmpegQuoteConfiguration} from "../neon-workflow-ffmpeg-rate-card.mjs";
+import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
 
 const base={
  NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"true",
@@ -51,4 +52,19 @@ test("fails closed for missing evidence, malformed rate and missing timeline est
   error=>error.code==="WORKFLOW_FFMPEG_RENDER_ESTIMATE_REQUIRED");
  await assert.rejects(()=>config.describeNode({node:{kind:"timeline",config:{timelineId:"main-timeline",timelineRevision:4,estimatedRenderSeconds:21601}}}),
   error=>error.code==="WORKFLOW_FFMPEG_RENDER_ESTIMATE_REQUIRED");
+});
+
+
+test("composes the FFmpeg quote configuration with the shared immutable provider-cost estimator",async()=>{
+ const config=createNeonWorkflowFfmpegQuoteConfiguration({env:base});
+ const estimator=createNeonWorkflowProviderCostEstimator({now:()=>new Date("2026-12-08T12:00:00.000Z"),
+  describeNode:config.describeNode,resolveRateCard:config.resolveRateCard});
+ const estimate=await estimator({nodeId:"timeline-render",node:{kind:"timeline",config:{
+  timelineId:"campaign-master",timelineRevision:7,estimatedRenderSeconds:120}}});
+ assert.equal(estimate.provider,"ffmpeg");
+ assert.equal(estimate.model,"cloud-timeline-renderer");
+ assert.equal(estimate.estimatedAmount,"2.400000");
+ assert.equal(estimate.pricingEvidence.rateCardVersion,"internal-2026-12-v1");
+ assert.equal(estimate.pricingEvidence.rateCardSnapshot.billingUnit,"render_second");
+ assert.equal(estimate.pricingEvidence.rateCardSnapshot.sourceType,"admin_verified");
 });
