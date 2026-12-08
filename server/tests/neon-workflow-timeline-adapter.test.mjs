@@ -23,7 +23,8 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
  const rootPromise=mkdtemp(join(tmpdir(),"ev-neon-timeline-test-"));
  const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId:owner,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
   originalName:"source.mp4",mediaType:"video/mp4",byteSize:sourceBytes.length,sha256:sourceSha,state:"ready",metadata:{}}]]);
- const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],begun:[],marked:[],reconciliation:[],verified:[],leases:0,cleaned:[],uploads:0};\n let operationState="new",operationResult=null;
+ const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],begun:[],marked:[],reconciliation:[],verified:[],leases:0,cleaned:[],uploads:0};
+ let operationState="new",operationResult=null;
  const storage={
   async createSignedUrl(path){return"https://private.example/"+path;},
   async uploadFile(path,filePath,mediaType){
