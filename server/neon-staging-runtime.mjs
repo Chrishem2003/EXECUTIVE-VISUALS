@@ -769,7 +769,8 @@ export async function createNeonStagingRuntime({
           qualityExecutionBlocker: workflowQualityExecutionBlocker,
           timelineExecutionReady: workflowTimelineExecutionReady,
           timelineExecutionBlocker: workflowTimelineExecutionBlocker,
-          providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,\n          timelineComputeSchemaReady: workflowProviderOperationStatus?.timelineRenderReady === true,
+          providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,
+          timelineComputeSchemaReady: workflowProviderOperationStatus?.timelineRenderReady === true,
           providerOperationJournalBlocker: workflowProviderOperationStatus?.ready === true ? null : "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY",
           dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && workflowProviderOperationStatus?.ready === true &&
             workflowAssetStatus.ready === true && workflowPrivateStorageReady && resolvedWorkflowAudioAdapter?.completeDubbing && resolvedWorkflowAudioAdapter?.renewDubbingCompletion),
