@@ -47,7 +47,7 @@ export function createNeonWorkflowTimelineAdapter({
  maxOutputBytes=1024*1024*1024,timeoutMs=30000
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.register!=="function")throw new TypeError("Neon timeline adapter requires the tenant-scoped PostgreSQL asset repository.");
- if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function"||typeof storage.remove!=="function")throw new TypeError("Neon timeline adapter requires private signed-read and durable file-upload storage.");
+ if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function")throw new TypeError("Neon timeline adapter requires private signed-read and durable file-upload storage.");
  if(typeof workspaceContext!=="function")throw new TypeError("Neon timeline adapter requires the authorized Supabase project workspace resolver.");
  if(typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires durable measured-compute settlement.");
  if(typeof renderTimeline!=="function"||typeof fetchImpl!=="function")throw new TypeError("Neon timeline adapter requires a renderer and fetch implementation.");
