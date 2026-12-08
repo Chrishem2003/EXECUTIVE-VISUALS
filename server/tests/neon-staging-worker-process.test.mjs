@@ -225,3 +225,33 @@ test("workflow-only staging worker forwards the governed timeline adapter factor
  await worker.close();
  assert.equal(closed,1);
 });
+
+
+test("registers the built-in FFmpeg timeline adapter only behind the explicit timeline-render flag",async()=>{
+ const proc=processStub();let received,started=0;
+ const timelineWorkspaceContext=async()=>({projectId:"223e4567-e89b-42d3-a456-426614174000",document:{}});
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"true",
+  CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",CORE_POSTGRES_PROJECTS_ENABLED:"true",AUTH_MODE:"supabase",
+  SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ const worker=await startNeonStagingWorkerProcess({env,processRef:proc,workerId:"timeline-worker-built-in",
+  workflowTimelineWorkspaceContext:timelineWorkspaceContext,fetchImpl:async()=>{throw new Error("no network access is expected during adapter construction");},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,
+    privateStorageReady:true,assetRegistryReady:true,dispatchReady:true,timelineExecutionReady:true}};},
+   async startWorkflowWorker(){started++;return{started:true};},async close(){}
+  };}});
+ assert.equal(typeof received.createWorkflowTimelineAdapter,"function");
+ const assets={get:async()=>null,register:async()=>({assetId:"66666666-6666-4666-8666-666666666666"})};
+ const storage={uploadFile:async()=>({}),getSignedReadUrl:async()=>"https://private.example/source",verifyObject:async()=>({})};
+ const executions={getFinancialSettlementContext:async()=>({})};
+ const providerOperations={beginOperation:async()=>({}),markSubmitting:async()=>({}),recordSubmission:async()=>({}),
+  completeOperation:async()=>({}),markReconciliationRequired:async()=>({})};
+ const adapter=await received.createWorkflowTimelineAdapter({assets,storage,executions,providerOperations,
+  workerId:"timeline-worker-built-in",timelineWorkspaceContext});
+ assert.equal(adapter.provider,"ffmpeg");
+ assert.equal(adapter.supported,true);
+ assert.deepEqual(adapter.supportedKinds,["timeline"]);
+ assert.equal(started,1);
+ await worker.close();
+});
