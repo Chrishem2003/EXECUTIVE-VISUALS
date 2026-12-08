@@ -21,7 +21,7 @@ export function createNeonWorkflowTimelineComputeSettlement({
   const jobId=job?.id,ownerId=job?.owner_id,projectId=job?.project_id,runId=run?.id;
   const leaseToken=job?.lease_token||job?.leaseToken;
   if(!id(jobId)||!id(ownerId)||!id(projectId)||!id(runId)||!id(leaseToken)||
-     run?.ownerId!==ownerId||run?.projectId!==projectId||!object(node)||typeof node.id!=="string"||!node.id.trim())
+     run?.ownerId!==ownerId||run?.projectId!==projectId||!object(node)||typeof node.id!=="string"||!node.id.trim()||node.id.length>128)
    throw fail("WORKFLOW_TIMELINE_SETTLEMENT_CONTEXT_INVALID","Timeline compute settlement requires matching run, job, project and worker lease identities.");
   const financial=await executions.getFinancialSettlementContext({jobId,ownerId,workerId,leaseToken,runId});
   if(!object(financial)||financial.state!=="reserved"||financial.runId!==runId||financial.jobId!==jobId||
