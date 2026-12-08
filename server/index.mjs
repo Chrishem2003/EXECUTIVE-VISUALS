@@ -4,6 +4,8 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
+import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
+import { createCorePostgresTimelineApi } from "./core-postgres-timeline-api.mjs";
 import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
 import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
 import { createSeasonOtioConformRevisionStore } from "./season-otio-conform-revision-store.mjs";
@@ -153,6 +155,8 @@ if(corePostgresProjectsEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore))
 const corePostgresPool=corePostgresProjectsEnabled?await createNeonPostgresPool({applicationName:"executive-visuals-core-projects"}):null;
 const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
 const corePostgresRuntimeRepository=corePostgresPool?createCorePostgresRuntimeRepository(corePostgresPool):null;
+const corePostgresSeriesProductionApi=createCorePostgresSeriesProductionApi({repository:corePostgresProjectRepository});
+const corePostgresTimelineApi=createCorePostgresTimelineApi({repository:corePostgresProjectRepository});
 
 const corePostgresSeasonOtioApprovalStore=corePostgresPool?createSeasonOtioConformApprovalStore(corePostgresPool):null;
 const corePostgresSeasonOtioApprovalApi=createCorePostgresSeasonOtioApprovalApi({
@@ -968,6 +972,18 @@ export function createAppServer() {
       });
       if(corePostgresRuntimeResponse){
         send(res,corePostgresRuntimeResponse.status,corePostgresRuntimeResponse.body,cors);return;
+      }
+      const corePostgresTimelineResponse=await corePostgresTimelineApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresTimelineResponse){
+        send(res,corePostgresTimelineResponse.status,corePostgresTimelineResponse.body,cors);return;
+      }
+      const corePostgresSeriesResponse=await corePostgresSeriesProductionApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresSeriesResponse){
+        send(res,corePostgresSeriesResponse.status,corePostgresSeriesResponse.body,cors);return;
       }
 
       const corePostgresOtioExecutionResponse=await corePostgresSeasonOtioExecutionApi.handle({
