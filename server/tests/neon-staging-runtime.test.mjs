@@ -386,7 +386,8 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,true);
- assert.equal(status.workflowExecution.blocker,"NEON_WORKFLOW_DISPATCH_DISABLED");
+ assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
+  assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_DISPATCH_DISABLED"));
  assert.equal(status.workflowExecution.dispatchReady,false);
  await runtime.close();
 });
@@ -417,7 +418,7 @@ test("API dispatch readiness requires the explicit external worker release asser
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
  assert.equal(status.workflowExecution.dispatchReady,false);
- assert.equal(status.workflowExecution.blocker,"WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED");
+ assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED"));
  await runtime.close();
 });
