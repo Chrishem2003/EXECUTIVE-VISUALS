@@ -708,3 +708,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added regression tests for both creation and approval paths. They verify no workflow repository mutation or audit event occurs when the readiness source is unavailable.
 - This is a safety hardening only; it does not enable dispatch or claim the PostgreSQL executor cutover is complete.
 - No migrations, live database calls, staging restart, provider spend, credit movement or production deployment were performed. Exact-head CI is required.
+
+
+## Batch 475 — active-node worker lease-loss coverage
+
+- Added a deterministic worker regression test that loses the PostgreSQL job lease while a node executor is in flight.
+- The test drives a heartbeat renewal returning `false`, verifies the node's abort signal is raised, and proves the late executor result is not checkpointed as completed.
+- This complements the existing pre-execution lease-loss test and the serialized/shutdown-fenced heartbeat tests.
+- No runtime behavior, live database, staging service, provider, billing or production resource was changed in this test-only batch.
+- Exact-head CI is required before acceptance.
