@@ -32,7 +32,8 @@ function fixture({financial=financialContext,begun={operationId,state:"new",resu
   async beginOperation(input){calls.begin.push(input);return begun;},
   async markSubmitting(input){calls.mark.push(input);return{recorded:true};},
   async recordSubmission(input){calls.record.push(input);return{recorded:true};},
-  async completeOperation(input){calls.complete.push(input);return{settled:true};},\n  async markReconciliationRequired(input){calls.reconciliation.push(input);return{recorded:true};}
+  async completeOperation(input){calls.complete.push(input);return{settled:true};},
+  async markReconciliationRequired(input){calls.reconciliation.push(input);return{recorded:true};}
  };
  const resolveActualCost=async input=>({currency:"USD",amount:actualAmount,pricingVersion:"ffmpeg-rate-v1",
   evidenceReference:"ffmpeg:cloud-timeline-renderer:"+input.providerTaskId+":ffmpeg-rate-v1"});
