@@ -208,17 +208,19 @@ test("dedicated worker forwards Google workload identity and HeyGen consent reso
 test("workflow-only staging worker forwards the governed timeline adapter factory",async()=>{
  const proc=processStub();let received,started=0,closed=0;
  const createWorkflowTimelineAdapter=async()=>({provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(){}});
+ const timelineWorkspaceContext=async()=>({projectId:"223e4567-e89b-42d3-a456-426614174000",document:{}});
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
   NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
   AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
  const worker=await startNeonStagingWorkerProcess({env,processRef:proc,workerId:"timeline-worker-test",
-  createWorkflowTimelineAdapter,fetchImpl:async()=>{throw new Error("no network access is expected during worker composition");},
+  createWorkflowTimelineAdapter,workflowTimelineWorkspaceContext:timelineWorkspaceContext,fetchImpl:async()=>{throw new Error("no network access is expected during worker composition");},
   async createRuntime(args){received=args;return{
    async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,
     privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
    async startWorkflowWorker(){started++;return{started:true};},async close(){closed++;}
   };}});
  assert.equal(received.createWorkflowTimelineAdapter,createWorkflowTimelineAdapter);
+ assert.equal(received.workflowTimelineWorkspaceContext,timelineWorkspaceContext);
  assert.equal(started,1);
  await worker.close();
  assert.equal(closed,1);
