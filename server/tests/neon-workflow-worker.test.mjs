@@ -52,7 +52,12 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
 test("records provider usage under the active lease before checkpointing node output",async()=>{
  const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",
   promptTokens:12,completionTokens:0,totalTokens:12,durationMs:850,estimatedCostMicros:240,currency:"USD",pricingRevision:"2026-12-01"};
- const f=fixture({executeNode:async({node})=>node.id==="a"?({audioAssetId:"623e4567-e89b-42d3-a456-426614174000",usage}):({ok:true})});
+ const downstream=[];
+ const f=fixture({executeNode:async({node,dependencies})=>{
+  if(node.id==="a")return {audioAssetId:"623e4567-e89b-42d3-a456-426614174000",usage};
+  downstream.push(dependencies[0].output);
+  return {ok:true};
+ }});
  const result=await f.worker.runCycle();
  assert.equal(result.status,"completed");
  assert.equal(f.calls.usageRecords.length,1);
@@ -61,6 +66,10 @@ test("records provider usage under the active lease before checkpointing node ou
  assert.ok(f.calls.callOrder.indexOf("usage")<f.calls.callOrder.indexOf("node:completed"),"usage must be durable before the node output is checkpointed");
  assert.equal(Object.hasOwn(f.rows[0].output,"usage"),false);
  assert.equal(f.rows[0].output.audioAssetId,"623e4567-e89b-42d3-a456-426614174000");
+ assert.equal(downstream.length,1);
+ assert.equal(downstream[0].audioAssetId,"623e4567-e89b-42d3-a456-426614174000");
+ assert.equal(Object.hasOwn(downstream[0],"usage"),false,
+  "usage ledger metadata must not leak into downstream node inputs");
 });
 
 test("blocks a usage-bearing node when the durable usage ledger is unavailable",async()=>{
