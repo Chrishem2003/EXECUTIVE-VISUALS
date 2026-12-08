@@ -108,6 +108,7 @@ test("timeline render history exposes the measured compute receipt and durable t
   assert.match(workspace,/output\.processingMs\/1000/);
   assert.match(workspace,/Compute task receipt/);
   assert.match(workspace,/output\.providerTaskId/);
+  assert.match(workspace,/Boolean\(output\.providerTaskId\)&&typeof output\.processingMs==="number"/);
   assert.match(workspace,/renderTimelineRunResult\(n\)/);
 });
 
