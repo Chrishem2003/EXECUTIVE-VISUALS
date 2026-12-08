@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const migration=await readFile(new URL("../migrations/postgres/0004-season-otio-conform-revisions.sql",import.meta.url),"utf8");
+const migration=await readFile(new URL("../migrations/postgres/0006-season-otio-conform-revisions.sql",import.meta.url),"utf8");
 
 test("OTIO conform revision migration defines tenant-scoped append-only snapshots",()=>{
  assert.match(migration,/CREATE TABLE IF NOT EXISTS executive_visuals_core\.season_otio_conform_revisions/);
@@ -17,7 +17,7 @@ test("OTIO conform revision migration defines tenant-scoped append-only snapshot
  assert.match(migration,/project_can_edit\(project_id\)/);
  assert.match(migration,/season_otio_revision_immutable/);
  assert.match(migration,/prevent_season_otio_revision_mutation/);
- assert.match(migration,/0004_season_otio_conform_revisions/);
+ assert.match(migration,/0006_season_otio_conform_revisions/);
 });
 
 test("OTIO conform revision migration is additive and does not alter application cutover settings",()=>{
