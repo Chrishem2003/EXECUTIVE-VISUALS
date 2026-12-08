@@ -7,6 +7,7 @@ Connect the revision-pinned Neon timeline renderer to the existing owner-approve
 ## Implemented on this feature branch
 
 - Add an opt-in, admin-attested internal FFmpeg render-second rate-card configuration. No default rate is invented.
+- Expose the durable task receipt, measured worker processing time, actual compute cost, output hash and settlement evidence in workflow run history.
 - Require a saved timeline ID/revision and an explicit bounded render-time estimate before the workflow quote can be created.
 - Reserve the estimated USD budget through the existing workflow quote and owner-approval path.
 - Extend the provider-operation journal with a narrowly scoped `timeline_render` operation and `render_second` rate-card contract for provider `ffmpeg` / model `cloud-timeline-renderer`.
