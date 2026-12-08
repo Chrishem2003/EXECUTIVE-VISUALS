@@ -11,7 +11,7 @@ test("quality gate is a typed first-class workflow node with a dedicated inspect
   assert.match(workspace,/quality:{kind:"quality-check",label:"Quality Gate"/);
   assert.match(workspace,/function renderQualityGateConfig\(selected:WorkflowNode\)/);
   assert.match(workspace,/selected\.kind==="quality-check"\?renderQualityGateConfig\(selected\)/);
-  assert.match(workspace,/definition==="quality"\?\{minimumWidth:0,minimumHeight:0\}/);
+  assert.match(workspace,/definition==="quality"\?\{minimumWidth:0,minimumHeight:0,minimumDurationSeconds:0,maximumDurationSeconds:0,minimumFrameRate:0,minimumAudioChannels:0,requireVideo:false,requireAudio:false\}/);
 });
 
 test("quality inspector exposes bounded minimum dimensions and persists validated settings",()=>{
@@ -20,9 +20,21 @@ test("quality inspector exposes bounded minimum dimensions and persists validate
   assert.match(workspace,/config\.minimumWidth=minimumWidth;config\.minimumHeight=minimumHeight/);
   assert.match(workspace,/minimumWidth<0\|\|minimumWidth>16384/);
   assert.match(workspace,/minimumHeight<0\|\|minimumHeight>16384/);
-  assert.match(workspace,/Set either dimension to 0 to disable that constraint/);
+  assert.match(workspace,/Set numeric constraints to 0 to disable them/);
   assert.match(workspace,/Only audio\/video assets are supported/);
   assert.match(workspace,/image assets are rejected by FFprobe delivery inspection/);
+});
+
+test("quality inspector exposes stream, duration, frame-rate and audio-channel delivery policies",()=>{
+  assert.match(workspace,/name="requireVideo"/);
+  assert.match(workspace,/name="requireAudio"/);
+  assert.match(workspace,/name="minimumDurationSeconds" type="number" min="0" max="21600"/);
+  assert.match(workspace,/name="maximumDurationSeconds" type="number" min="0" max="21600"/);
+  assert.match(workspace,/name="minimumFrameRate" type="number" min="0" max="120"/);
+  assert.match(workspace,/name="minimumAudioChannels" type="number" min="0" max="16"/);
+  assert.match(workspace,/config\.requireVideo=data\.get\("requireVideo"\)==="on"/);
+  assert.match(workspace,/config\.requireAudio=data\.get\("requireAudio"\)==="on"/);
+  assert.match(workspace,/maximumDurationSeconds<minimumDurationSeconds/);
 });
 
 test("quality inspector explains technical-QC limits and has dedicated styling",()=>{
