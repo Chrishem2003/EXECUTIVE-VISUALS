@@ -111,6 +111,10 @@ test("starts a workflow-only worker with Supabase project authorization and work
  assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
  assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
  assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(typeof received.workerProcessOptions.onEvent,"function");
+ received.workerProcessOptions.onEvent({type:"workflow.worker.started",at:"2026-12-08T18:00:00.000Z",accessToken:"must-not-log"});
+ assert.match(proc.stdout.last,/workflow.worker.started/);
+ assert.doesNotMatch(proc.stdout.last,/must-not-log/);
  await worker.close();assert.equal(closed,1);
 });
 
