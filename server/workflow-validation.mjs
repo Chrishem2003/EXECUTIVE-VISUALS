@@ -8,6 +8,8 @@ export function validateWorkflowGraph(graph){
  for(const node of graph.nodes){
   if(!node||typeof node.id!=="string"||!node.id.trim()){issues.push({code:"invalid_node_id",message:"Every node needs a non-empty ID."});continue;}
   if(nodes.has(node.id)){issues.push({code:"duplicate_node",nodeId:node.id,message:"Duplicate node ID: "+node.id});continue;}
+  const validPorts=value=>value===undefined||(Array.isArray(value)&&value.every(port=>port&&typeof port==="object"&&!Array.isArray(port)&&typeof port.id==="string"&&!!port.id.trim()&&typeof port.type==="string"&&!!port.type.trim()));
+  if(!validPorts(node.inputs)||!validPorts(node.outputs))issues.push({code:"invalid_node_ports",nodeId:node.id,message:"Node inputs and outputs must be arrays of typed ports with non-empty IDs."});
   nodes.set(node.id,node);incoming.set(node.id,new Set());outgoing.set(node.id,new Set());
  }
  for(const edge of graph.edges){
@@ -16,8 +18,8 @@ export function validateWorkflowGraph(graph){
   edgeIds.add(edge.id);
   const source=nodes.get(edge.sourceNodeId),target=nodes.get(edge.targetNodeId);
   if(!source||!target){issues.push({code:"missing_node",edgeId:edge.id,message:"Edge references a missing source or target node."});continue;}
-  const output=(source.outputs||[]).find(port=>port.id===edge.sourcePortId);
-  const input=(target.inputs||[]).find(port=>port.id===edge.targetPortId);
+  const output=(Array.isArray(source.outputs)?source.outputs:[]).find(port=>port?.id===edge.sourcePortId);
+  const input=(Array.isArray(target.inputs)?target.inputs:[]).find(port=>port?.id===edge.targetPortId);
   if(!output||!input){issues.push({code:"missing_port",edgeId:edge.id,message:"Edge references a missing input or output port."});continue;}
   if(!compatible(output.type,input.type)){issues.push({code:"incompatible_ports",edgeId:edge.id,message:"Port types "+output.type+" and "+input.type+" are incompatible."});continue;}
   const key=target.id+":"+input.id;
