@@ -46,6 +46,18 @@ export function createNeonWorkflowQualityAdapter({executeMediaJob,settleMediaJob
       if(!object(node)||typeof node.id!=="string"||!node.id.trim())throw blocked("Quality node identity is invalid.","WORKFLOW_NODE_INVALID");
       const {ownerId,projectId}=tenantScope(job,run);
       const config=object(node.config)?node.config:{};
+      const minWidth=Number(config.minimumWidth??0),minHeight=Number(config.minimumHeight??0);
+      const minDuration=Number(config.minimumDurationSeconds??0),maxDuration=Number(config.maximumDurationSeconds??0);
+      const minFrameRate=Number(config.minimumFrameRate??0),minAudioChannels=Number(config.minimumAudioChannels??0);
+      if(!Number.isFinite(minWidth)||minWidth<0||minWidth>16384||!Number.isFinite(minHeight)||minHeight<0||minHeight>16384||
+        !Number.isFinite(minDuration)||minDuration<0||minDuration>21600||
+        !Number.isFinite(maxDuration)||maxDuration<0||maxDuration>21600||
+        (minDuration>0&&maxDuration>0&&maxDuration<minDuration)||
+        !Number.isFinite(minFrameRate)||minFrameRate<0||minFrameRate>120||
+        !Number.isInteger(minAudioChannels)||minAudioChannels<0||minAudioChannels>16||
+        (config.requireVideo!==undefined&&typeof config.requireVideo!=="boolean")||
+        (config.requireAudio!==undefined&&typeof config.requireAudio!=="boolean"))
+        throw blocked("Quality delivery policy is outside the supported range.","WORKFLOW_QUALITY_POLICY_INVALID");
       const assetId=config.sourceAssetId??config.assetId??values.sourceAssetId??values.assetId??values.asset??values.media??values.video??values.audio??values.input;
       if(typeof assetId!=="string"||!UUID.test(assetId))throw blocked("Quality checks require a saved private source asset ID.","WORKFLOW_QUALITY_SOURCE_ASSET_REQUIRED");
       const asset=await assets.get({assetId,ownerId,projectId});
@@ -72,18 +84,6 @@ export function createNeonWorkflowQualityAdapter({executeMediaJob,settleMediaJob
         throw blocked("Quality inspection did not receive durable measured-compute settlement.","WORKFLOW_QUALITY_SETTLEMENT_UNVERIFIED");
       }
       await assertLease();
-      const minWidth=Number(config.minimumWidth??0),minHeight=Number(config.minimumHeight??0);
-      const minDuration=Number(config.minimumDurationSeconds??0),maxDuration=Number(config.maximumDurationSeconds??0);
-      const minFrameRate=Number(config.minimumFrameRate??0),minAudioChannels=Number(config.minimumAudioChannels??0);
-      if(!Number.isFinite(minWidth)||minWidth<0||minWidth>16384||!Number.isFinite(minHeight)||minHeight<0||minHeight>16384||
-        !Number.isFinite(minDuration)||minDuration<0||minDuration>21600||
-        !Number.isFinite(maxDuration)||maxDuration<0||maxDuration>21600||
-        (minDuration>0&&maxDuration>0&&maxDuration<minDuration)||
-        !Number.isFinite(minFrameRate)||minFrameRate<0||minFrameRate>120||
-        !Number.isInteger(minAudioChannels)||minAudioChannels<0||minAudioChannels>16||
-        (config.requireVideo!==undefined&&typeof config.requireVideo!=="boolean")||
-        (config.requireAudio!==undefined&&typeof config.requireAudio!=="boolean"))
-        throw blocked("Quality delivery policy is outside the supported range.","WORKFLOW_QUALITY_POLICY_INVALID");
       const policyFindings=[];
       const primaryVideo=report.video[0]||null,primaryAudio=report.audio[0]||null;
       const duration=report.durationSeconds;
