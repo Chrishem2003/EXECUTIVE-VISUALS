@@ -153,7 +153,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     typeof audioAdapter.createDubbing!=="function")){
     throw new TypeError("Neon workflow audio requires a complete governed ElevenLabs adapter.");
   }
-  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey,financialContext=null,checkpointOutput=null,persistCheckpoint=null}={}){
+  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey,financialContext=null,checkpointOutput=null,persistCheckpoint=null,onProgress=()=>{}}={}){
     if(signal?.aborted)throw blocked("Workflow execution was aborted before node evaluation.","WORKFLOW_CANCELLED");
     if(typeof assertLease==="function")await assertLease();
     if(!object(node)||typeof node.id!=="string"||!node.id.trim())throw blocked("Workflow node identity is invalid.","WORKFLOW_NODE_INVALID");
