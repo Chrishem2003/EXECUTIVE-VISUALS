@@ -65,8 +65,6 @@ export async function createNeonStagingRuntime({
   createWorkflowMediaAdapter = null,
   workflowQualityAdapter = null,
   createWorkflowQualityAdapter = null,
-  workflowQualityAdapter = null,
-  createWorkflowQualityAdapter = null,
   workflowAudioAdapter = null,
   workflowTranslationAdapter = null,
   createWorkflowTranslationAdapter = null,
@@ -199,11 +197,6 @@ export async function createNeonStagingRuntime({
     const resolvedWorkflowMediaAdapter = workflowMediaAdapter || (typeof createWorkflowMediaAdapter === "function"
       ? await createWorkflowMediaAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,authorizeJob:workerAuthorizeJob}) : null);
     if (resolvedWorkflowMediaAdapter !== null && (resolvedWorkflowMediaAdapter.provider !== "ffmpeg" || resolvedWorkflowMediaAdapter.supported !== true || typeof resolvedWorkflowMediaAdapter.execute !== "function" || !Array.isArray(resolvedWorkflowMediaAdapter.supportedKinds))) throw new Error("Neon workflow media adapter must be a verified FFmpeg adapter with durable compute settlement.");
-    if (createWorkflowQualityAdapter !== null && typeof createWorkflowQualityAdapter !== "function") throw new Error("Workflow quality adapter factory must be a function.");
-    if (workflowQualityAdapter !== null && createWorkflowQualityAdapter !== null) throw new Error("Configure either a prebuilt workflow quality adapter or its staging factory, not both.");
-    const resolvedWorkflowQualityAdapter = workflowQualityAdapter || (typeof createWorkflowQualityAdapter === "function"
-      ? await createWorkflowQualityAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,authorizeJob:workerAuthorizeJob}) : null);
-    if (resolvedWorkflowQualityAdapter !== null && (resolvedWorkflowQualityAdapter.provider !== "ffmpeg" || resolvedWorkflowQualityAdapter.supported !== true || typeof resolvedWorkflowQualityAdapter.execute !== "function" || !resolvedWorkflowQualityAdapter.supportedKinds?.includes("quality-check"))) throw new Error("Neon workflow quality adapter must be a verified FFmpeg inspection adapter with durable compute settlement.");
     if (createWorkflowQualityAdapter !== null && typeof createWorkflowQualityAdapter !== "function") throw new Error("Workflow quality adapter factory must be a function.");
     if (workflowQualityAdapter !== null && createWorkflowQualityAdapter !== null) throw new Error("Configure either a prebuilt workflow quality adapter or its staging factory, not both.");
     const resolvedWorkflowQualityAdapter = workflowQualityAdapter || (typeof createWorkflowQualityAdapter === "function"
@@ -626,13 +619,6 @@ export async function createNeonStagingRuntime({
         workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
         workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
         !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
-      const workflowQualityExecutionReady = Boolean(resolvedWorkflowQualityAdapter && workflowExecutionStatus.ready === true &&
-        workflowAssetStatus.ready === true && workflowPrivateStorageReady && workflowRuntimeReady);
-      const workflowQualityExecutionBlocker = workflowQualityExecutionReady ? null :
-        !resolvedWorkflowQualityAdapter ? "WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED" :
-        workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
-        workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
-        !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowAudioExecutionReady = workflowAudioAdapterReady && workflowProviderOperationStatus?.ready === true &&
         workflowAssetStatus.ready === true && workflowPrivateStorageReady;
       const workflowAudioExecutionBlocker = !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
@@ -724,8 +710,6 @@ export async function createNeonStagingRuntime({
           audioExecutionBlocker: workflowAudioExecutionBlocker,
           mediaExecutionReady: workflowMediaExecutionReady,
           mediaExecutionBlocker: workflowMediaExecutionBlocker,
-          qualityExecutionReady: workflowQualityExecutionReady,
-          qualityExecutionBlocker: workflowQualityExecutionBlocker,
           qualityExecutionReady: workflowQualityExecutionReady,
           qualityExecutionBlocker: workflowQualityExecutionBlocker,
           providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,
