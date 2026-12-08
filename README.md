@@ -1,3 +1,15 @@
+# Release status — 6 December 2026
+
+**Public release: NOT APPROVED.** The main API still initializes local SQLite from `server/db.mjs`, reports `database: "sqlite"` and `storage: "local-disk"`, and writes local media beneath `MEDIA_ROOT`. Existing PostgreSQL/Neon adapters cover selected workflows, financial ledgers and storage/provider slices; they do not constitute a whole-application database cutover.
+
+The current release candidate PR #1218 has passed exact-head CI but has not passed canonical staging acceptance and remains unmerged. The stacked private-media/provider PR chain also remains draft until its required staging acceptance is completed. Do not merge or deploy production-bound changes while the production Render service's independent auto-deploy setting remains unresolved.
+
+**Batch 319 is in progress:** the first safe step is a read-only SQLite/PostgreSQL persistence inventory and migration-parity gate. It does not connect to hosted databases, apply migrations, read secrets, copy historical data, or change infrastructure. See [Batch 319 persistence parity inventory](docs/PERSISTENCE-PARITY-INVENTORY-BATCH-319.md), [P0 staging acceptance](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/663), and [release blockers](docs/PERSISTENCE-AND-RELEASE-BLOCKERS.md).
+
+No production migration/deployment, paid infrastructure, paid provider execution, customer upload enablement or shared Supabase/NEMA changes are authorized by this batch. Preserve the canonical staging service and all existing resources.
+
+---
+
 # Current release status — 18 November 2026
 
 GitHub `main` now includes the verified 17 November production-editor and media-reliability batch through PR #696, merge commit `f5131d1b6635cc995a2b6202a3c38db3659c575c`. Merged work includes: PR #691 bounded cleanup of abandoned B2 multipart sessions (worker disabled by default); PR #692 bounded browser part-upload retries with fresh signed URLs; PR #693 eight validated directional wipe/slide transitions in local/cloud FFmpeg rendering; PR #694 accurate browser preview composition for those transitions; PR #695 live storyboard-to-timeline attachment status; and PR #696 validated attachment of authorized, probed project videos to exact storyboard shots as editable clips with lineage and undo/history support.
