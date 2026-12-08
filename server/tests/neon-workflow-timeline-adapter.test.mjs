@@ -130,7 +130,9 @@ test("does not complete a timeline node without durable compute settlement",asyn
 test("timeline adapter requires private assets, storage, workspace context and settlement",()=>{
  assert.throws(()=>createNeonWorkflowTimelineAdapter({}),/asset repository/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}}}),/private signed-read/);
- assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){}}}),/Core PostgreSQL project timeline workspace resolver/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){}}}),/verified upload and object-integrity storage/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}}}),/Core PostgreSQL project timeline workspace resolver/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},settleTimelineRender(){},maxOutputBytes:250*1024*1024+1}),/limits are invalid/);
 });
 
 test("timeline output publication is idempotent across a durable worker retry",async()=>{
