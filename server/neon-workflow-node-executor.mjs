@@ -172,7 +172,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       output=outputFor(node,collected);
       output.items=collected;
     }else if(node.kind==="branch"){
-      const left=values[config.field||"input"]??values.input??config.value??false;
+      const left=values[config.field||"input"]??values.input??config.value;
       const right=config.compareTo;
       const operator=String(config.operator||"truthy");
       let condition=false;
