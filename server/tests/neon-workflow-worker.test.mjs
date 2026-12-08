@@ -36,6 +36,27 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  return {worker,calls,execution,rows,job,queue,repository};
 }
 
+
+test("sanitizes rehydrated checkpoint outputs before exposing them to downstream nodes",async()=>{
+ const legacyUsage={provider:"legacy-provider",model:"legacy-model",capability:"legacy.call",estimatedCostMicros:10,currency:"USD"};
+ const f=fixture({checkpoints:[
+  {nodeId:"a",status:"completed",attempt:1,output:{assetId:"623e4567-e89b-42d3-a456-426614174000",usage:legacyUsage}},
+  {nodeId:"b",status:"pending",attempt:0,output:null}
+ ]});
+ const seen=[];
+ const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,
+  authorizeJob:async()=>true,executeNode:async({node,dependencies})=>{
+   if(node.id==="b")seen.push(dependencies[0].output);
+   return {ok:true};
+  }});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(seen.length,1);
+ assert.equal(seen[0].assetId,"623e4567-e89b-42d3-a456-426614174000");
+ assert.equal(Object.hasOwn(seen[0],"usage"),false,
+  "rehydrated durable checkpoints must not reintroduce provider usage metadata into node inputs");
+});
+
 test("executes graph nodes in dependency order and checkpoints every output",async()=>{
  const seen=[];
  const f=fixture({executeNode:async({node,dependencies,idempotencyKey})=>{seen.push({id:node.id,dependencies,idempotencyKey});return {nodeId:node.id};}});
