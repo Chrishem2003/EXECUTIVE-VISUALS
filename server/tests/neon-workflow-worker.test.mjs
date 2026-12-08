@@ -382,7 +382,7 @@ test("cancellation between lease check and node claim prevents the next node fro
 });
 
 test("routes successful terminal execution through lease-fenced financial settlement when configured",async()=>{
- const f=fixture();
+ const f=fixture({run:{quoteHash:"f".repeat(64)}});
  f.calls.financialFinalizations=[];
  f.repository.finalizeFinancials=async input=>{f.calls.financialFinalizations.push(input);return {finalized:true};};
  f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
