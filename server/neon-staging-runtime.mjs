@@ -725,6 +725,14 @@ export async function createNeonStagingRuntime({
         !resolvedWorkflowQuoteService ? "WORKFLOW_IMAGE_QUOTE_SERVICE_NOT_CONFIGURED" :
         !resolvedWorkflowSettlementResolver ? "WORKFLOW_IMAGE_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowBlockers = Object.freeze([
+        // Neon worker repositories are not yet the active API lifecycle source.
+        // Keep every SQLite-backed dependency explicit until issue #953 is closed.
+        "SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED",
+        "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
+        "SQLITE_WORKFLOW_QUEUE_NOT_PORTED",
+        "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
+        "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
+        "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED",
         ...(workflowExecutionStatus.ready === true ? [] : [
           workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"
         ]),
