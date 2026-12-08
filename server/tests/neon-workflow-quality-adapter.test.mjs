@@ -106,3 +106,38 @@ test("quality adapter rejects image assets because FFprobe delivery QC is audio/
   await assert.rejects(adapter.execute({node,job,run}),{code:"WORKFLOW_QUALITY_SOURCE_MEDIA_UNSUPPORTED"});
   assert.equal(probes,0);
 });
+
+
+test("quality adapter enforces professional stream, duration, frame-rate and channel policies",async()=>{
+  const adapter=createNeonWorkflowQualityAdapter({assets,
+    executeMediaJob:async()=>({metadata:{qualityReport:report()}}),settleMediaJob:async()=>settlement});
+  const policy={...node,config:{sourceAssetId:assetId,requireVideo:true,requireAudio:true,
+    minimumDurationSeconds:10,maximumDurationSeconds:15,minimumFrameRate:24,minimumAudioChannels:2}};
+  const passed=await adapter.execute({node:policy,job,run});
+  assert.equal(passed.passed,true);
+  assert.equal(passed.status,"passed");
+  const strict=await adapter.execute({node:{...policy,config:{...policy.config,minimumWidth:3840,
+    minimumDurationSeconds:20,maximumDurationSeconds:30,minimumFrameRate:60,minimumAudioChannels:6}},job,run});
+  assert.equal(strict.passed,false);
+  assert.equal(strict.status,"needs-attention");
+  const codes=strict.report.findings.map(item=>item.code);
+  assert.ok(codes.includes("MINIMUM_WIDTH_NOT_MET"));
+  assert.ok(codes.includes("MINIMUM_DURATION_NOT_MET"));
+  assert.ok(codes.includes("MINIMUM_FRAME_RATE_NOT_MET"));
+  assert.ok(codes.includes("MINIMUM_AUDIO_CHANNELS_NOT_MET"));
+});
+
+test("quality adapter rejects malformed or contradictory delivery policies before paid inspection",async()=>{
+  let probes=0,settlements=0;
+  const adapter=createNeonWorkflowQualityAdapter({assets,
+    executeMediaJob:async()=>{probes++;return{metadata:{qualityReport:report()}};},
+    settleMediaJob:async()=>{settlements++;return settlement;}});
+  await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:assetId,minimumDurationSeconds:30,maximumDurationSeconds:10}},job,run}),
+    {code:"WORKFLOW_QUALITY_POLICY_INVALID"});
+  await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:assetId,minimumFrameRate:121}},job,run}),
+    {code:"WORKFLOW_QUALITY_POLICY_INVALID"});
+  await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:assetId,requireAudio:"yes"}},job,run}),
+    {code:"WORKFLOW_QUALITY_POLICY_INVALID"});
+  assert.equal(probes,0);
+  assert.equal(settlements,0);
+});

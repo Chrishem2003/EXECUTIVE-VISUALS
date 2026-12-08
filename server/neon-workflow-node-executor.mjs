@@ -17,6 +17,7 @@ const nodeCapabilityRequirements=Object.freeze({
   "media.resize":"media","video.resize":"media","media.interpolate":"media","media.upscale":"media",
   "image.generate":"image",
   "quality-check":"quality",
+  timeline:"timeline",
   "voice.generate":"audio","audio.speech.generate":"audio",
   "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio",
   approval:"control"
@@ -28,8 +29,7 @@ const unsupportedNodeReasons=Object.freeze({
   "voice.translate":"WORKFLOW_TRANSLATION_ADAPTER_NOT_REGISTERED",
   "voice.caption":"WORKFLOW_CAPTION_ADAPTER_NOT_REGISTERED",
   "voice.isolate":"WORKFLOW_AUDIO_ISOLATION_ADAPTER_NOT_REGISTERED",
-  "voice.dub":"WORKFLOW_DUBBING_ADAPTER_NOT_REGISTERED",
-  timeline:"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED"
+  "voice.dub":"WORKFLOW_DUBBING_ADAPTER_NOT_REGISTERED"
 });
 
 /**
@@ -38,7 +38,7 @@ const unsupportedNodeReasons=Object.freeze({
  * than the visual canvas palette: unsupported nodes must never be queued.
  */
 export function getNeonWorkflowNodeCapabilities({
-  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,mediaExecutionReady=false,mediaExecutionBlocker="WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED",videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",qualityExecutionReady=false,qualityExecutionBlocker="WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED"
+  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,mediaExecutionReady=false,mediaExecutionBlocker="WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED",videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",qualityExecutionReady=false,qualityExecutionBlocker="WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED",timelineExecutionReady=false,timelineExecutionBlocker="WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED"
 }={}){
   const nodes={};
   for(const [kind,requirement] of Object.entries(nodeCapabilityRequirements)){
@@ -50,7 +50,8 @@ export function getNeonWorkflowNodeCapabilities({
       requirement==="video"&&videoExecutionReady===true||
       requirement==="translation"&&videoTranslationExecutionReady===true||
       requirement==="image"&&imageExecutionReady===true||
-      requirement==="quality"&&qualityExecutionReady===true;
+      requirement==="quality"&&qualityExecutionReady===true||
+      requirement==="timeline"&&timelineExecutionReady===true;
     const reasonCode=ready?null:requirement==="privateAssets"
       ?(!assetRegistryReady?"NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY":"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY")
       :requirement==="workspace"?"SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"
@@ -59,7 +60,8 @@ export function getNeonWorkflowNodeCapabilities({
       :requirement==="video"?String(videoExecutionBlocker||"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="translation"?String(videoTranslationExecutionBlocker||"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="image"?String(imageExecutionBlocker||"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED").slice(0,100)
-      :requirement==="quality"?String(qualityExecutionBlocker||"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED").slice(0,100):null;
+      :requirement==="quality"?String(qualityExecutionBlocker||"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED").slice(0,100)
+      :requirement==="timeline"?String(timelineExecutionBlocker||"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED").slice(0,100):null;
     nodes[kind]=Object.freeze({ready,requirement,reasonCode});
   }
   for(const [kind,reasonCode] of Object.entries(unsupportedNodeReasons)){
@@ -100,6 +102,7 @@ function connectedValues(node,dependencies){
   return values;
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
 function workflowScope(job,run){
   const jobOwner=job?.owner_id,runOwner=run?.ownerId;
   const jobProject=job?.project_id,runProject=run?.projectId;
@@ -136,10 +139,11 @@ function requiredEstimate(value){
  * customer-credit/provider-budget reservations, consent, private ingestion and
  * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,mediaAdapter=null,qualityAdapter=null,videoAdapter=null,translationAdapter=null,imageAdapter=null,workspaceContext=null}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,mediaAdapter=null,qualityAdapter=null,timelineAdapter=null,videoAdapter=null,translationAdapter=null,imageAdapter=null,workspaceContext=null}={}){
   if(workspaceContext!==null&&typeof workspaceContext!=="function")throw new TypeError("Supabase workspace context must be a function.");
   if(mediaAdapter!==null&&(mediaAdapter.provider!=="ffmpeg"||mediaAdapter.supported!==true||typeof mediaAdapter.execute!=="function"))throw new TypeError("Neon workflow media requires a governed FFmpeg adapter with durable compute settlement.");
   if(qualityAdapter!==null&&(qualityAdapter.provider!=="ffmpeg"||qualityAdapter.supported!==true||typeof qualityAdapter.execute!=="function"||!qualityAdapter.supportedKinds?.includes("quality-check")))throw new TypeError("Neon workflow quality checks require a governed FFmpeg inspection and settlement adapter.");
+  if(timelineAdapter!==null&&(timelineAdapter.provider!=="ffmpeg"||timelineAdapter.supported!==true||typeof timelineAdapter.execute!=="function"||!timelineAdapter.supportedKinds?.includes("timeline")))throw new TypeError("Neon workflow timeline rendering requires a governed FFmpeg render and settlement adapter.");
   if(videoAdapter!==null&&(videoAdapter.supported!==true||typeof videoAdapter.execute!=="function"))throw new TypeError("Neon workflow video execution requires a verified provider adapter.");
   if(imageAdapter!==null&&(imageAdapter.supported!==true||typeof imageAdapter.execute!=="function"))throw new TypeError("Neon workflow image execution requires a verified governed provider adapter.");
   if(translationAdapter!==null&&(translationAdapter.supported!==true||translationAdapter.provider!=="heygen"||typeof translationAdapter.createTranslation!=="function"))throw new TypeError("Neon workflow video translation requires a verified HeyGen workflow adapter.");
@@ -149,7 +153,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     typeof audioAdapter.createDubbing!=="function")){
     throw new TypeError("Neon workflow audio requires a complete governed ElevenLabs adapter.");
   }
-  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey,financialContext=null,checkpointOutput=null,persistCheckpoint=null}={}){
+  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey,financialContext=null,checkpointOutput=null,persistCheckpoint=null,onProgress=()=>{}}={}){
     if(signal?.aborted)throw blocked("Workflow execution was aborted before node evaluation.","WORKFLOW_CANCELLED");
     if(typeof assertLease==="function")await assertLease();
     if(!object(node)||typeof node.id!=="string"||!node.id.trim())throw blocked("Workflow node identity is invalid.","WORKFLOW_NODE_INVALID");
@@ -395,6 +399,18 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       }
       output=outputFor(node,result.passed);
       Object.assign(output,{...result,qualityReport:result.report,passed:result.passed,status:result.status});
+    }else if(node.kind==="timeline"){
+      if(!timelineAdapter)throw blocked("Governed timeline rendering is not registered in this worker. No timeline render was run.","WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_READY");
+      const result=await timelineAdapter.execute({node,values,job,run,signal,assertLease,idempotencyKey,financialContext,onProgress});
+      if(!object(result)||result.provider!=="ffmpeg"||result.operation!=="timeline.render"||result.settled!==true||
+        !UUID.test(String(result.assetId||""))||!Array.isArray(result.assetIds)||!result.assetIds.includes(result.assetId)||
+        !HASH.test(String(result.sha256||""))||!Number.isSafeInteger(result.byteSize)||result.byteSize<1||
+        !Number.isFinite(result.actualAmount)||result.actualAmount<0||result.currency!=="USD"||
+        typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()){
+        throw blocked("Timeline render was not privately published and durably compute-settled.","WORKFLOW_TIMELINE_RESULT_UNVERIFIED");
+      }
+      output=outputFor(node,result.assetId);
+      Object.assign(output,{...result,asset:result.assetId,assetId:result.assetId,media:result.assetId,mediaType:result.mediaType});
     }else if(node.kind==="approval"){
       throw blocked("Approval nodes are paused and resumed by the durable approval repository, not the node adapter.","WORKFLOW_APPROVAL_CONTROLLED");
     }else{

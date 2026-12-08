@@ -65,6 +65,9 @@ export async function createNeonStagingRuntime({
   createWorkflowMediaAdapter = null,
   workflowQualityAdapter = null,
   createWorkflowQualityAdapter = null,
+  workflowTimelineAdapter = null,
+  createWorkflowTimelineAdapter = null,
+  workflowTimelineWorkspaceContext = null,
   workflowAudioAdapter = null,
   workflowTranslationAdapter = null,
   createWorkflowTranslationAdapter = null,
@@ -202,6 +205,11 @@ export async function createNeonStagingRuntime({
     const resolvedWorkflowQualityAdapter = workflowQualityAdapter || (typeof createWorkflowQualityAdapter === "function"
       ? await createWorkflowQualityAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,authorizeJob:workerAuthorizeJob}) : null);
     if (resolvedWorkflowQualityAdapter !== null && (resolvedWorkflowQualityAdapter.provider !== "ffmpeg" || resolvedWorkflowQualityAdapter.supported !== true || typeof resolvedWorkflowQualityAdapter.execute !== "function" || !resolvedWorkflowQualityAdapter.supportedKinds?.includes("quality-check"))) throw new Error("Neon workflow quality adapter must be a verified FFmpeg inspection adapter with durable compute settlement.");
+    if (createWorkflowTimelineAdapter !== null && typeof createWorkflowTimelineAdapter !== "function") throw new Error("Workflow timeline adapter factory must be a function.");
+    if (workflowTimelineAdapter !== null && createWorkflowTimelineAdapter !== null) throw new Error("Configure either a prebuilt workflow timeline adapter or its staging factory, not both.");
+    const resolvedWorkflowTimelineAdapter = workflowTimelineAdapter || (typeof createWorkflowTimelineAdapter === "function"
+      ? await createWorkflowTimelineAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,customerCredits:financials,quoteCustomerCredits,timelineWorkspaceContext:workflowTimelineWorkspaceContext,authorizeJob:workerAuthorizeJob}) : null);
+    if (resolvedWorkflowTimelineAdapter !== null && (resolvedWorkflowTimelineAdapter.provider !== "ffmpeg" || resolvedWorkflowTimelineAdapter.supported !== true || typeof resolvedWorkflowTimelineAdapter.execute !== "function" || !resolvedWorkflowTimelineAdapter.supportedKinds?.includes("timeline"))) throw new Error("Neon workflow timeline adapter must be a verified FFmpeg renderer with durable compute settlement.");
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = typeof workflowAudioAdapterOptions === "function"
         ? await workflowAudioAdapterOptions({ env, fetchImpl, storage, workflowAssets, workflowExecutions, workflowProviderOperations, workflowDubbingRepository, authorizeJob: workerAuthorizeJob })
@@ -560,12 +568,12 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, qualityAdapter: resolvedWorkflowQualityAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, qualityAdapter: resolvedWorkflowQualityAdapter, timelineAdapter: resolvedWorkflowTimelineAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, qualityAdapter: resolvedWorkflowQualityAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, qualityAdapter: resolvedWorkflowQualityAdapter, timelineAdapter: resolvedWorkflowTimelineAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowProviderOperations, workflowDubbingRepository,
@@ -619,6 +627,14 @@ export async function createNeonStagingRuntime({
         workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
         workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
         !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
+      const workflowTimelineExecutionReady = Boolean(resolvedWorkflowTimelineAdapter && workflowExecutionStatus.ready === true &&
+        workflowAssetStatus.ready === true && workflowPrivateStorageReady && typeof workflowTimelineWorkspaceContext === "function" && workflowRuntimeReady);
+      const workflowTimelineExecutionBlocker = workflowTimelineExecutionReady ? null :
+        !resolvedWorkflowTimelineAdapter ? "WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED" :
+        workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
+        workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
+        !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" :
+        typeof workflowTimelineWorkspaceContext !== "function" ? "CORE_POSTGRES_TIMELINE_WORKSPACE_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowAudioExecutionReady = workflowAudioAdapterReady && workflowProviderOperationStatus?.ready === true &&
         workflowAssetStatus.ready === true && workflowPrivateStorageReady;
       const workflowAudioExecutionBlocker = !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
@@ -712,6 +728,8 @@ export async function createNeonStagingRuntime({
           mediaExecutionBlocker: workflowMediaExecutionBlocker,
           qualityExecutionReady: workflowQualityExecutionReady,
           qualityExecutionBlocker: workflowQualityExecutionBlocker,
+          timelineExecutionReady: workflowTimelineExecutionReady,
+          timelineExecutionBlocker: workflowTimelineExecutionBlocker,
           providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,
           providerOperationJournalBlocker: workflowProviderOperationStatus?.ready === true ? null : "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY",
           dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && workflowProviderOperationStatus?.ready === true &&
@@ -779,6 +797,8 @@ export async function createNeonStagingRuntime({
       workflowProviderOperations,
       workflowMediaAdapter: resolvedWorkflowMediaAdapter,
       workflowQualityAdapter: resolvedWorkflowQualityAdapter,
+      workflowTimelineAdapter: resolvedWorkflowTimelineAdapter,
+      workflowTimelineWorkspaceContext,
       workflowTranslationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null,
       workflowTranslationRepository,
       workflowTranslationWorker,
