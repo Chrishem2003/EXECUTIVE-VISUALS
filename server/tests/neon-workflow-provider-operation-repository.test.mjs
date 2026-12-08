@@ -110,3 +110,44 @@ test("loads only an owner/project-scoped operation record",async()=>{
  assert.equal(found.id,operationId);
  assert.deepEqual(calls[0].values,[runId,nodeId,ownerId,projectId,provider,operation]);
 });
+
+
+test("journals internal FFmpeg timeline render compute with a verified render-second rate card",async()=>{
+ const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const ffmpegModel="cloud-timeline-renderer";
+ const ffmpegCard={provider:"ffmpeg",model:ffmpegModel,currency:"USD",version:"ffmpeg-rate-v1",billingUnit:"render_second",
+  sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"owner-approved internal compute allocation",
+  sourceUrl:"",sourceCheckedAt:"2026-12-08T00:00:00.000Z",sourceFingerprint:"c".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-08T00:00:00.000Z",
+  sourceFreshnessMaxDays:365,rates:{renderSecondMinor:2}};
+ const begun=await repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider:"ffmpeg",model:ffmpegModel,
+  operation:"timeline_render",idempotencyKey,requestHash,maximumUsd:0.12,rateCardSnapshot:ffmpegCard});
+ assert.equal(begun.state,"new");
+ assert.deepEqual(JSON.parse(calls[0].values[11]),ffmpegCard);
+ const marked=await repository.markSubmitting({operationId,ownerId,projectId,requestHash});
+ const recorded=await repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:jobId+":"+nodeId,usage:{renderSeconds:12.5}});
+ const result={provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
+  mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
+  evidenceType:"internal_compute_receipt",evidenceId:"ffmpeg-receipt-123",evidenceReference:"ffmpeg:cloud-timeline-renderer:"+jobId+":"+nodeId+":ffmpeg-rate-v1",
+  actualAmount:0.00025,currency:"USD"};
+ const completed=await repository.completeOperation({operationId,ownerId,projectId,result});
+ assert.equal(marked.recorded,true);assert.equal(recorded.recorded,true);assert.equal(completed.settled,true);
+ assert.equal(calls.length,4);
+});
+
+test("rejects internal compute receipts with the wrong operation or evidence type",async()=>{
+ const {pool}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const ffmpegModel="cloud-timeline-renderer";
+ const ffmpegCard={provider:"ffmpeg",model:ffmpegModel,currency:"USD",version:"ffmpeg-rate-v1",billingUnit:"render_second",
+  sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"owner-approved internal compute allocation",
+  sourceUrl:"",sourceCheckedAt:"2026-12-08T00:00:00.000Z",sourceFingerprint:"c".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-08T00:00:00.000Z",
+  sourceFreshnessMaxDays:365,rates:{renderSecondMinor:2}};
+ const input={runId,jobId,ownerId,projectId,nodeId,provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",idempotencyKey,requestHash,maximumUsd:0.12,rateCardSnapshot:ffmpegCard};
+ await assert.rejects(()=>repository.beginOperation({...input,operation:"speech"}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{
+  provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
+  mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
+  evidenceType:"provider_task_receipt",evidenceId:"bad",evidenceReference:"bad",actualAmount:0.00025,currency:"USD"
+ }}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+});
