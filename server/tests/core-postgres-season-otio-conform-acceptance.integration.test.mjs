@@ -123,11 +123,17 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   assert.equal(immutableTrigger.rowCount,1,"the append-only database trigger must be installed");
   assert.match(immutableTrigger.rows[0].function_definition,/RAISE EXCEPTION/,
    "the append-only trigger must reject mutation even for privileged database roles");
-  const attemptedMutation=await pool.query(
-   "UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$2 WHERE id=$1",
-   [saved.id,"f".repeat(64)]
-  );
-  assert.equal(attemptedMutation.rowCount,0,
+  let mutationRejected=false;
+  try{
+   const attemptedMutation=await pool.query(
+    "UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$2 WHERE id=$1",
+    [saved.id,"f".repeat(64)]
+   );
+   mutationRejected=attemptedMutation.rowCount===0;
+  }catch(error){
+   mutationRejected=error?.code==="42501"||error?.code==="55000";
+  }
+  assert.equal(mutationRejected,true,
    "the application database role must not be able to update immutable revision rows");
   const reloaded=await revisionStore.get({actorId:editorId,projectId,revisionId:saved.id});
   assert.equal(reloaded.checksum,saved.checksum);
