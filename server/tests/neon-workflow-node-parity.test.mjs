@@ -67,6 +67,7 @@ test("authenticated workflow preflight forwards every governed adapter readiness
 test("governed media and quality nodes become executable only when their own readiness gates pass",()=>{
   const blocked=getNeonWorkflowNodeCapabilities();
   const ready=getNeonWorkflowNodeCapabilities({mediaExecutionReady:true,qualityExecutionReady:true});
+  assert.equal(getNeonWorkflowNodeCapabilities({mediaExecutionReady:false,mediaExecutionBlocker:"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"}).nodes["media.convert"].reasonCode,"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY");
   for(const kind of [
     "video.replace-audio","utility.frame-extract","video.extract-frame","utility.audio-extract",
     "video.extract-audio","utility.convert","utility.compress","media.convert","media.compress",
