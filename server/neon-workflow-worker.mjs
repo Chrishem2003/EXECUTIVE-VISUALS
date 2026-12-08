@@ -403,7 +403,7 @@ export function createNeonWorkflowWorker({
       await assertLease();
       const finished=await finalizeRun({status:"completed",output:Object.fromEntries(outputs)});
       await requireMutation(finished,"Workflow completion could not be committed under the current lease.");
-      await finishQueueJob("succeeded",{workflowRunId:execution.run.id,status:"completed",outputs:Object.fromEntries(outputs)});
+      await finishQueueJob("succeeded",{workflowRunId:execution.run.id,status:"completed"});
       return Object.freeze({claimed:true,finished:true,status:"completed",runId:execution.run.id});
     }catch(error){
       if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
