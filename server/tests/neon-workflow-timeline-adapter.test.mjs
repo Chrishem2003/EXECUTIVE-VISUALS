@@ -133,6 +133,7 @@ test("timeline adapter requires private assets, storage, workspace context and s
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){}}}),/verified upload and object-integrity storage/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}}}),/Core PostgreSQL project timeline workspace resolver/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},settleTimelineRender(){},maxOutputBytes:250*1024*1024+1}),/limits are invalid/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},settleTimelineRender(){},maxAssetBytes:250*1024*1024+1}),/limits are invalid/);
 });
 
 test("timeline output publication is idempotent across a durable worker retry",async()=>{
