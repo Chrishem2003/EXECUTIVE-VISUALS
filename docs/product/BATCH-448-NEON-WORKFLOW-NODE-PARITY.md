@@ -24,3 +24,10 @@ These are not silently sent to SQLite. The Neon executor continues to return exp
 - No workflow dispatch or provider spend gate was opened.
 - No hosted migration, data copy, staging restart/redeploy or production change was performed.
 - The full #953 cutover remains open until every node family and lifecycle dependency is implemented, exact-head PostgreSQL acceptance passes, and the canonical staging acceptance is separately approved.
+## Conditional execution safety
+
+- The durable worker inspects each dependency edge against the branch node's recorded `selectedBranch` and the exact connected `true`/`false` output port.
+- A node connected to an unselected branch output is checkpointed as `skipped` without being claimed as running or invoking its adapter.
+- Skipped state propagates through downstream descendants, preventing provider/media work deeper in the inactive path.
+- A selected path still executes normally. Missing outputs from non-skipped dependencies remain a blocked workflow error; they are not treated as a branch skip.
+- Worker acceptance tests exercise both the inactive video/audio path and the selected path, including descendant propagation.
