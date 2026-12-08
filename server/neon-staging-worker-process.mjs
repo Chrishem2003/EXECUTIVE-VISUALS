@@ -32,7 +32,8 @@ export async function startNeonStagingWorkerProcess({
   createRuntime = createNeonStagingRuntime,
   authorizeAvatar = null,
   getGoogleAccessToken = null,
-  resolveGcsOutputUrl = null
+  resolveGcsOutputUrl = null,
+  createWorkflowTimelineAdapter = null
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
     throw new Error("Neon staging background worker is disabled; set NEON_STAGING_WORKER_PROCESS_ENABLED=true only on the isolated staging worker service.");
@@ -98,6 +99,7 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
+      createWorkflowTimelineAdapter,
       workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
       workflowDubbingWebhookWorkerId:workflowDubbingWebhookWorkerRequested?workerId+"-elevenlabs-dubbing":null,
       quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
