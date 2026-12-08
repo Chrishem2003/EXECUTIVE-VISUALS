@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonWorkflowMediaAdapter} from "../neon-workflow-media-adapter.mjs";
+import {createNeonWorkflowNodeExecutor,getNeonWorkflowNodeCapabilities} from "../neon-workflow-node-executor.mjs";
 
 const ownerId="11111111-1111-4111-8111-111111111111";
 const projectId="22222222-2222-4222-8222-222222222222";
@@ -43,4 +44,21 @@ test("media adapter rejects cross-tenant scopes and unsafe raw paths",async()=>{
 test("soundtrack replacement requires a second distinct private audio asset",async()=>{
   const adapter=createNeonWorkflowMediaAdapter({executeMediaJob:async()=>{throw new Error("must not run");},settleMediaJob:async()=>({})});
   await assert.rejects(adapter.execute({node:{id:"replace",kind:"video.replace-audio",config:{sourceAssetId}},job,run}),{code:"WORKFLOW_MEDIA_REPLACEMENT_ASSET_REQUIRED"});
+});
+
+test("Neon node executor exposes media capabilities only when the governed adapter is registered",()=>{
+  assert.equal(getNeonWorkflowNodeCapabilities().nodes["media.resize"].ready,false);
+  assert.equal(getNeonWorkflowNodeCapabilities({mediaExecutionReady:true}).nodes["media.resize"].ready,true);
+});
+
+test("Neon node executor routes media nodes through the governed adapter and checkpoints a settled asset",async()=>{
+  const adapter=createNeonWorkflowMediaAdapter({
+    executeMediaJob:async()=>({outputAsset:{id:outputAssetId,mediaType:"video/mp4",byteSize:1024,sha256:"b".repeat(64)}}),
+    settleMediaJob:async()=>({settled:true,actualAmount:0.01,currency:"USD",evidenceId:"receipt-2",evidenceReference:"ledger://media/receipt-2"})
+  });
+  const execute=createNeonWorkflowNodeExecutor({mediaAdapter:adapter});
+  const output=await execute({node,job,run,assertLease:async()=>true});
+  assert.equal(output.assetId,outputAssetId);
+  assert.equal(output.settled,true);
+  assert.equal(output.provider,"ffmpeg");
 });
