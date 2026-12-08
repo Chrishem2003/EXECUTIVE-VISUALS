@@ -2,7 +2,7 @@
 DO $$
 DECLARE
   v_owner uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  v_other_owner uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  v_other_owner uuid := 'abababab-abab-4bab-8bab-abababababab';
   v_workflow uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   v_project uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   v_run uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
