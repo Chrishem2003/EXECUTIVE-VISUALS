@@ -21,8 +21,8 @@ test("quality inspector exposes bounded minimum dimensions and persists validate
   assert.match(workspace,/minimumWidth<0\|\|minimumWidth>16384/);
   assert.match(workspace,/minimumHeight<0\|\|minimumHeight>16384/);
   assert.match(workspace,/Set either dimension to 0 to disable that constraint/);
-  assert.match(workspace,/ready private audio or video project asset/);
-  assert.match(workspace,/Image assets are not supported by FFprobe delivery inspection/);
+  assert.match(workspace,/Only audio\/video assets are supported/);
+  assert.match(workspace,/image assets are rejected by FFprobe delivery inspection/);
 });
 
 test("quality inspector explains technical-QC limits and has dedicated styling",()=>{
@@ -51,4 +51,15 @@ test("quality result styling distinguishes pass, review, failure and settlement 
   assert.match(styles,/\.wf-quality-result\[data-status="review"\]/);
   assert.match(styles,/\.wf-quality-result\[data-status="needs-attention"\]/);
   assert.match(styles,/\.wf-quality-result \.wf-quality-settlement/);
+});
+
+test("quality gate lets users choose a private project asset or use a connected media input",()=>{
+  assert.match(workspace,/name="qualitySourceAssetId"/);
+  assert.match(workspace,/state\.assets\.filter\(asset=>asset\.projectId===projectId/);
+  assert.match(workspace,/asset\.mediaType\.startsWith\("video\/"\)\|\|asset\.mediaType\.startsWith\("audio\/"\)/);
+  assert.match(workspace,/Use connected media input/);
+  assert.match(workspace,/connect an upstream node to the Media input/);
+  assert.match(workspace,/state\.assets\.find\(asset=>asset\.id===qualitySourceAssetId&&asset\.projectId===state\.graph\?\.projectId/);
+  assert.match(workspace,/Select a private project media asset or connect an upstream node to the Media input/);
+  assert.match(workspace,/config\.sourceAssetId=qualitySourceAssetId;else delete config\.sourceAssetId/);
 });
