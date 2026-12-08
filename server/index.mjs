@@ -453,8 +453,16 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
      privateStorageReady:workflow.privateStorageReady===true,
      workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
      audioExecutionReady:workflow.audioExecutionReady===true,
+     mediaExecutionReady:workflow.mediaExecutionReady===true,
+     mediaExecutionBlocker:workflow.mediaExecutionBlocker,
      videoExecutionReady:workflow.videoExecutionReady===true,
-     videoExecutionBlocker:workflow.videoExecutionBlocker
+     videoExecutionBlocker:workflow.videoExecutionBlocker,
+     videoTranslationExecutionReady:workflow.videoTranslationExecutionReady===true,
+     videoTranslationExecutionBlocker:workflow.videoTranslationExecutionBlocker,
+     imageExecutionReady:workflow.imageExecutionReady===true,
+     imageExecutionBlocker:workflow.imageExecutionBlocker,
+     qualityExecutionReady:workflow.qualityExecutionReady===true,
+     qualityExecutionBlocker:workflow.qualityExecutionBlocker
     });
    }
   })
