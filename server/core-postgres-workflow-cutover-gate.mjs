@@ -12,3 +12,13 @@ export function shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEna
 export function getLegacyQueueExcludedJobTypes({corePostgresProjectsEnabled=false}={}){
   return corePostgresProjectsEnabled===true?Object.freeze(["workflow.execute"]):Object.freeze([]);
 }
+\n
+const LEGACY_TIMELINE_ROUTES = Object.freeze([
+  /^\\/api\\/timelines$/,
+  /^\\/api\\/timelines\\/[0-9a-f-]+(?:\\/otio)?$/i
+]);
+
+export function shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled=false}={}){
+  if(corePostgresProjectsEnabled!==true||typeof path!=="string")return false;
+  return LEGACY_TIMELINE_ROUTES.some(pattern=>pattern.test(path));
+}
