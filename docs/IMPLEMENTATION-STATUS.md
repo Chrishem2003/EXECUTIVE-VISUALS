@@ -652,3 +652,13 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added regression coverage for object-shaped input arrays, null port entries, missing port types and malformed output collections.
 - Invalid graph plans remain fail-closed with empty execution lists.
 - No workflow execution, provider call, credit reservation, migration, staging mutation or production action was enabled. Exact-head CI remains required.
+
+
+## Batch 468 — efficient, durable OTIO revision history
+
+- Changed the season revision-history query to return compact metadata only; full OTIO snapshots are no longer transferred for every historical row.
+- Added an authenticated, tenant/project/series/season-scoped detail route to retrieve one immutable revision snapshot on demand.
+- Extended the Series Producer review panel with a durable history refresh action and per-revision OTIO download. History is loaded from PostgreSQL, not inferred from the current browser session.
+- Added API tests for lightweight history payloads, snapshot detail retrieval, unknown revisions and cross-series scope rejection. Updated the PostgreSQL acceptance test to fetch the full snapshot separately and verify its checksum.
+- No migration, hosted database mutation, provider submission, credit reservation, media rendering, publication or production deployment was performed.
+- Exact-head CI is required before the batch is accepted. Authenticated staging/browser acceptance remains a separate release gate.
