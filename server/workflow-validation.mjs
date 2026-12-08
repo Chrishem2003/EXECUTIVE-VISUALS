@@ -26,7 +26,7 @@ export function validateWorkflowGraph(graph){
   if(!input.multiple&&connected.has(key)){issues.push({code:"duplicate_input",nodeId:target.id,edgeId:edge.id,message:"Input accepts only one connection."});continue;}
   connected.add(key);outgoing.get(source.id).add(target.id);incoming.get(target.id).add(source.id);
  }
- for(const node of nodes.values())for(const input of node.inputs||[])if(input.required&&!connected.has(node.id+":"+input.id)&&!(node.config&&Object.hasOwn(node.config,input.id)))issues.push({code:"required_input_missing",nodeId:node.id,message:"Required input is not connected or configured: "+input.id});
+ for(const node of nodes.values())for(const input of (Array.isArray(node.inputs)?node.inputs:[]))if(input&&input.required&&!connected.has(node.id+":"+input.id)&&!(node.config&&typeof node.config==="object"&&Object.hasOwn(node.config,input.id)))issues.push({code:"required_input_missing",nodeId:node.id,message:"Required input is not connected or configured: "+input.id});
  const degree=new Map([...incoming].map(([id,parents])=>[id,parents.size]));
  const ready=[...nodes.keys()].filter(id=>degree.get(id)===0),executionOrder=[];
  while(ready.length){const id=ready.shift();executionOrder.push(id);for(const child of outgoing.get(id)||[]){const value=degree.get(child)-1;degree.set(child,value);if(value===0)ready.push(child);}}
