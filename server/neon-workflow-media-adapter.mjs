@@ -45,9 +45,10 @@ function safeOptions(config){
  * The injected settlement callback is mandatory: local processing is not
  * marked complete until its measured compute charge is durably reconciled.
  */
-export function createNeonWorkflowMediaAdapter({executeMediaJob,settleMediaJob}={}){
+export function createNeonWorkflowMediaAdapter({executeMediaJob,settleMediaJob,assets}={}){
   if(typeof executeMediaJob!=="function")throw new TypeError("Neon workflow media adapter requires the lease-aware cloud media executor.");
   if(typeof settleMediaJob!=="function")throw new TypeError("Neon workflow media adapter requires durable compute-cost settlement.");
+  if(!assets||typeof assets.get!=="function")throw new TypeError("Neon workflow media adapter requires the tenant-scoped PostgreSQL asset repository.");
   return Object.freeze({
     provider:"ffmpeg",
     supported:true,
@@ -60,11 +61,17 @@ export function createNeonWorkflowMediaAdapter({executeMediaJob,settleMediaJob}=
       const config=object(node.config)?node.config:{};
       const sourceAssetId=config.sourceAssetId??config.assetId??values.sourceAssetId??values.assetId??values.asset??values.media??values.video??values.audio??values.input;
       if(typeof sourceAssetId!=="string"||!UUID.test(sourceAssetId))throw blocked("Media operations require a saved private source asset ID.","WORKFLOW_MEDIA_SOURCE_ASSET_REQUIRED");
+      const sourceAsset=await assets.get({assetId:sourceAssetId,ownerId,projectId});
+      if(!sourceAsset||sourceAsset.ownerId!==ownerId||sourceAsset.projectId!==projectId||sourceAsset.state!=="ready")
+        throw blocked("Media source asset is not ready in the claimed owner/project scope.","WORKFLOW_MEDIA_SOURCE_ASSET_NOT_FOUND");
       const input={...safeOptions(config),sourceAssetId};
       if(jobType==="media.audio_replace"){
         const replacementAudioAssetId=config.replacementAudioAssetId??values.replacementAudioAssetId??values.replacementAudio;
         if(typeof replacementAudioAssetId!=="string"||!UUID.test(replacementAudioAssetId)||replacementAudioAssetId===sourceAssetId)
           throw blocked("Soundtrack replacement requires a distinct authorized private audio asset.","WORKFLOW_MEDIA_REPLACEMENT_ASSET_REQUIRED");
+        const replacementAsset=await assets.get({assetId:replacementAudioAssetId,ownerId,projectId});
+        if(!replacementAsset||replacementAsset.ownerId!==ownerId||replacementAsset.projectId!==projectId||replacementAsset.state!=="ready"||!String(replacementAsset.mediaType||"").startsWith("audio/"))
+          throw blocked("Replacement soundtrack must be a ready private audio asset in the same owner/project scope.","WORKFLOW_MEDIA_REPLACEMENT_ASSET_NOT_FOUND");
         input.replacementAudioAssetId=replacementAudioAssetId;
       }
       if(signal?.aborted)throw blocked("Media workflow was cancelled before processing.","WORKFLOW_CANCELLED");
