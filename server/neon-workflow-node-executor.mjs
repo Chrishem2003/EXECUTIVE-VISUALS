@@ -1,3 +1,7 @@
+import { searchProjectKnowledge, formatKnowledgeForWorkflow } from "./knowledge-search.mjs";
+import { assertIdentityUseAllowed } from "./identity-consent.mjs";
+import { buildShotContinuityPrompt, getShotContinuityReferenceIds } from "./shot-continuity.mjs";
+
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const blocked=(message,code="WORKFLOW_NODE_ADAPTER_NOT_READY")=>Object.assign(new Error(message),{code,blocked:true});
 const MAX_TEXT=30000;
@@ -50,6 +54,55 @@ function requiredEstimate(value){
   if(!object(value))throw blocked("Audio provider nodes require an approved, versioned cost estimate.","WORKFLOW_AUDIO_ESTIMATE_REQUIRED");
   return value;
 }
+async function readWorkspaceDocument(workspaceDocuments,ownerId,projectId,expectedRevision=null){
+  if(typeof workspaceDocuments?.getWorkspaceDocument!=="function"){
+    throw blocked("Durable Supabase workspace context is not configured for this Neon worker.","WORKFLOW_WORKSPACE_ADAPTER_NOT_READY");
+  }
+  let result;
+  try{result=await workspaceDocuments.getWorkspaceDocument({ownerId,projectId});}
+  catch{throw blocked("Durable workspace context could not be read or authorized.","WORKFLOW_WORKSPACE_READ_FAILED");}
+  if(!result||result.projectId!==projectId||!object(result.document)||
+     !Number.isInteger(result.revision)||result.revision<0){
+    throw blocked("Workspace context is missing, malformed or outside the claimed project scope.","WORKFLOW_WORKSPACE_SCOPE_INVALID");
+  }
+  if(expectedRevision!==null&&expectedRevision!==undefined&&
+     (!Number.isInteger(expectedRevision)||expectedRevision<0||result.revision!==expectedRevision)){
+    throw blocked("Project workspace changed after this immutable workflow run was created. Start a new run to use the current workspace revision.","WORKFLOW_WORKSPACE_REVISION_MISMATCH");
+  }
+  return result;
+}
+function authorizeWorkspaceIdentity(document,profileId,scope){
+  if(typeof profileId!=="string"||!profileId.trim())return null;
+  const matches=(Array.isArray(document.characters)?document.characters:[]).filter(item=>String(item?.id||"")===profileId);
+  if(matches.length!==1)throw blocked("The selected identity profile is missing or ambiguous in this project workspace.","IDENTITY_PERMISSION_REQUIRED");
+  return assertIdentityUseAllowed(matches[0],scope);
+}
+async function resolveContinuityReference({assets,storage,document,shotId,explicitReference,ownerId,projectId}){
+  let assetId=String(explicitReference||"").trim();
+  if(!assetId){
+    const candidates=getShotContinuityReferenceIds({document,shotId});
+    if(candidates.length>1)throw blocked("This shot has multiple saved reference images. Connect one explicit reference asset to choose the intended image.","SHOT_REFERENCE_AMBIGUOUS");
+    assetId=candidates[0]||"";
+  }
+  if(!assetId)return null;
+  if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
+    throw blocked("Shot continuity references require the durable Neon asset registry and private object storage.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
+  }
+  const asset=await assets.get({assetId,ownerId,projectId});
+  if(!asset||asset.mediaType!=="image/jpeg"&&asset.mediaType!=="image/png"&&asset.mediaType!=="image/webp"){
+    throw blocked("The saved shot reference is missing, inaccessible or not a supported private image asset.","SHOT_REFERENCE_NOT_ACCESSIBLE");
+  }
+  try{
+    await storage.verifyObject(asset.objectPath,{expectedSize:Number(asset.byteSize),expectedSha256:asset.sha256,contentType:asset.mediaType});
+  }catch(error){
+    const integrityCodes=new Set(["NEON_OBJECT_SIZE_MISMATCH","NEON_OBJECT_SHA256_MISMATCH","NEON_OBJECT_MEDIA_TYPE_MISMATCH"]);
+    if(integrityCodes.has(error?.code)&&typeof assets.quarantine==="function"){
+      await assets.quarantine({assetId:asset.id,ownerId,projectId,reason:error.code});
+    }
+    throw blocked("The saved shot reference failed private object integrity verification.","SHOT_REFERENCE_INTEGRITY_FAILED");
+  }
+  return asset;
+}
 
 /**
  * Safe Neon workflow adapter. Deterministic nodes and private asset references
@@ -58,7 +111,7 @@ function requiredEstimate(value){
  * customer-credit/provider-budget reservations, consent, private ingestion and
  * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,workspaceDocuments=null}={}){
   if(audioAdapter!==null&&(audioAdapter.provider!=="elevenlabs"||
     typeof audioAdapter.generateSpeech!=="function"||
     typeof audioAdapter.generateSoundEffect!=="function"||
@@ -82,6 +135,42 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(collected.length>1000)throw blocked("Merge/batch node exceeds the 1,000-value limit.","WORKFLOW_BATCH_TOO_LARGE");
       output=outputFor(node,collected);
       output.items=collected;
+    }else if(node.kind==="branch"){
+      const left=values[config.field||"input"]??values.input??config.value??false;
+      const right=config.compareTo;
+      const operator=String(config.operator||"truthy");
+      let condition=false;
+      if(operator==="equals")condition=String(left)===String(right);
+      else if(operator==="not-equals")condition=String(left)!==String(right);
+      else if(operator==="contains")condition=String(left??"").includes(String(right??""));
+      else if(operator==="greater-than")condition=Number(left)>Number(right);
+      else if(operator==="less-than")condition=Number(left)<Number(right);
+      else if(operator==="falsy")condition=!Boolean(left);
+      else if(operator==="truthy")condition=Boolean(left);
+      else throw blocked("Branch operator is not supported.","WORKFLOW_BRANCH_OPERATOR_INVALID");
+      const payload=values.input??left;
+      output=condition?{true:payload}:{false:payload};
+    }else if(node.kind==="knowledge.search"){
+      const {ownerId,projectId}=workflowScope(job,run);
+      const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId,run?.snapshot?.workspaceContext?.revision??null);
+      const query=String(values.query??values.text??values.input??config.query??"");
+      const result=searchProjectKnowledge(workspace.document,query,{limit:config.limit??10});
+      output=outputFor(node,result);
+      Object.assign(output,{document:result,records:result.records,sources:result.records.flatMap(record=>record.evidence),text:formatKnowledgeForWorkflow(result),workspaceRevision:workspace.revision});
+    }else if(node.kind==="shot.continuity"||node.kind==="shot.continuity.prompt"){
+      const {ownerId,projectId}=workflowScope(job,run);
+      const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId,run?.snapshot?.workspaceContext?.revision??null);
+      const shotId=requiredText(config.shotId??values.shotId,"Shot ID",80);
+      const prompt=requiredText(config.prompt??values.prompt??values.text??values.input,"Generation prompt",20000);
+      const identityScope=String(config.identityScope||"likeness");
+      const contextualPrompt=buildShotContinuityPrompt({document:workspace.document,shotId,prompt,
+        authorizeCharacter:profile=>assertIdentityUseAllowed(profile,identityScope)});
+      const explicitReference=config.referenceAssetId??values.referenceAssetId??values.reference??values.image??"";
+      const reference=await resolveContinuityReference({assets,storage,document:workspace.document,shotId,
+        explicitReference,ownerId,projectId});
+      output=outputFor(node,contextualPrompt);
+      Object.assign(output,{prompt:contextualPrompt,shotId,workspaceRevision:workspace.revision});
+      if(reference)Object.assign(output,{referenceAssetId:reference.id,reference:reference.id});
     }else if(node.kind==="upload"||node.kind==="reference"){
       if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
         throw blocked("Private workflow asset resolution is not configured in this runtime.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
@@ -113,6 +202,11 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
+      const identityProfileId=config.identityProfileId??values.identityProfileId;
+      if(identityProfileId!==undefined&&identityProfileId!==null&&String(identityProfileId).trim()){
+        const workspace=await readWorkspaceDocument(workspaceDocuments,ownerId,projectId,run?.snapshot?.workspaceContext?.revision??null);
+        authorizeWorkspaceIdentity(workspace.document,String(identityProfileId), "voice");
+      }
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
