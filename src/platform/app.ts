@@ -2908,6 +2908,7 @@ document.addEventListener("change",event=>{
    const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
    const season=series?.seasons.find(item=>item.id===seasonId);
    if(!series||!season)throw new Error("The selected series season is no longer available.");
+   if(state.corePostgresPilotEnabled&&!await publishSeriesToCloud())throw new Error("Save the authoritative series plan to PostgreSQL before importing an edited timeline.");
    const reviewProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
    if(typeof reviewProjectId!=="string"||!reviewProjectId.trim())throw new Error(state.corePostgresPilotEnabled?"Select or create a PostgreSQL project before reviewing an edited timeline.":"Select a private cloud project before reviewing an edited timeline.");
    const assembly=buildSeasonEditAssembly(series,season.id,reviewProjectId);
