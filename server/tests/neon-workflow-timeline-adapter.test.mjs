@@ -149,6 +149,15 @@ test("does not complete a timeline node without durable compute settlement",asyn
  assert.equal(f.calls.reconciliation.length,1,"an unverified compute receipt is held for manual reconciliation");
 });
 
+test("holds a render crash for manual compute reconciliation instead of automatic retry",async()=>{
+ const f=fixture({render:async()=>{throw new Error("FFmpeg process exited before a receipt was written");}});
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true}),
+  /FFmpeg process exited/);
+ assert.equal(f.calls.marked.length,1);
+ assert.equal(f.calls.reconciliation.length,1);
+ assert.equal(f.calls.settled.length,0);
+});
+
 test("timeline adapter requires private assets, storage, workspace context and settlement",()=>{
  assert.throws(()=>createNeonWorkflowTimelineAdapter({}),/asset repository/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}}}),/private signed-read/);
