@@ -63,3 +63,25 @@ test("quality gate lets users choose a private project asset or use a connected 
   assert.match(workspace,/Select a private project media asset or connect an upstream node to the Media input/);
   assert.match(workspace,/config\.sourceAssetId=qualitySourceAssetId;else delete config\.sourceAssetId/);
 });
+
+test("timeline render node lets users select and pin a saved project timeline revision",()=>{
+  assert.match(workspace,/timeline:{kind:"timeline",label:"Render Saved Timeline"/);
+  assert.match(workspace,/type WorkflowTimeline=\{id:string;projectId:string;name:string;revision:number/);
+  assert.match(workspace,/function renderTimelineNodeConfig\(selected:WorkflowNode\)/);
+  assert.match(workspace,/\/api\/core-postgres\/projects\//);
+  assert.match(workspace,/name="timelineId" required/);
+  assert.match(workspace,/config\.timelineId=timeline\.id;config\.timelineRevision=timeline\.revision/);
+  assert.match(workspace,/definition==="timeline"\?\{timelineId:"",timelineRevision:0\}/);
+  assert.match(workspace,/selected\.kind==="timeline"\?renderTimelineNodeConfig\(selected\)/);
+});
+
+test("timeline run history shows a bounded receipt only when private output and compute evidence are present",()=>{
+  assert.match(workspace,/function renderTimelineRunResult\(node:WorkflowRunNode\)/);
+  assert.match(workspace,/output\?\.operation!=="timeline\.render"/);
+  assert.match(workspace,/output\.settled===true&&Boolean\(output\.evidenceId\)&&Boolean\(output\.evidenceReference\)/);
+  assert.match(workspace,/OUTPUT AND COMPUTE VERIFIED/);
+  assert.match(workspace,/RECEIPT INCOMPLETE/);
+  assert.match(workspace,/Output SHA-256/);
+  assert.match(workspace,/C2PA preservation/);
+  assert.match(workspace,/renderTimelineRunResult\(n\)/);
+});
