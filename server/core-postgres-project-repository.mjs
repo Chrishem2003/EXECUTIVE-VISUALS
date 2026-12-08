@@ -166,6 +166,32 @@ export function createCorePostgresProjectRepository(pool) {
       });
     },
 
+    async addProjectMember(actorId, projectId, memberId, role) {
+      const project = requireText(projectId, "projectId", 256);
+      const member = requireText(memberId, "memberId", 256);
+      if (!["editor", "reviewer", "viewer"].includes(role)) {
+        throw new TypeError("Project member role must be editor, reviewer or viewer.");
+      }
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          `INSERT INTO executive_visuals_core.project_members (project_id, member_id, role, invited_by)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (project_id, member_id) DO UPDATE SET role = EXCLUDED.role
+           RETURNING project_id, member_id, role, invited_by, created_at`,
+          [project, member, role, actorId.trim()]
+        );
+        if (!result.rows[0]) throw new CorePostgresPermissionError("Project membership could not be created or updated.");
+        const row = result.rows[0];
+        return {
+          projectId: row.project_id,
+          memberId: row.member_id,
+          role: row.role,
+          invitedBy: row.invited_by,
+          createdAt: row.created_at
+        };
+      });
+    },
+
     async readWorkspaceDocument(actorId, projectId) {
       const id = requireText(projectId, "projectId", 256);
       return withCorePostgresActorTransaction(pool, actorId, async client => {
