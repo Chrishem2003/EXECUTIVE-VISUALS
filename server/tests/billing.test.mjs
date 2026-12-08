@@ -267,7 +267,7 @@ test("dynamic billing estimates reject overflow rather than silently underchargi
   saveBillingModelPrice(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",priceMicros:Number.MAX_SAFE_INTEGER,currency:"USD",
-    sourceUrl:"https://example.com/pricing",verifiedAt:new Date(Date.now()-24*60*60*1000).toISOString()
+    sourceUrl:"https://example.com/pricing",verifiedAt:new Date(Date.now()-86400000).toISOString()
   });
   assert.throws(()=>resolveBillingCreditCost(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
