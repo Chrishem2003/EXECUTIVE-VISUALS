@@ -118,7 +118,7 @@ test("worker process namespaces lifecycle events for workflow, translation and w
 });
 test("worker process rejects malformed event namespaces", () => {
   const worker = { async runCycle() {}, async recoverExpired() {} };
-  for (const eventPrefix of ["", "Workflow.worker", "workflow worker", "workflow/worker", "../worker"]) {
+  for (const eventPrefix of ["", "Workflow.worker", "workflow worker", "workflow/worker", "../worker", "a".repeat(81)]) {
     assert.throws(() => createCloudVideoWorkerProcess({ worker, eventPrefix }), /eventPrefix/);
   }
 });
