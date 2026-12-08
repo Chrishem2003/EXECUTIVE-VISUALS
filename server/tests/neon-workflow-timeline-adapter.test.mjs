@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createNeonWorkflowTimelineAdapter} from "../neon-workflow-timeline-adapter.mjs";
+
+const owner="123e4567-e89b-42d3-a456-426614174000";
+const project="223e4567-e89b-42d3-a456-426614174000";
+const otherProject="323e4567-e89b-42d3-a456-426614174000";
+const runId="423e4567-e89b-42d3-a456-426614174000";
+const jobId="523e4567-e89b-42d3-a456-426614174000";
+const timelineId="timeline-main";
+const sourceId="623e4567-e89b-42d3-a456-426614174000";
+const sourceBytes=Buffer.from("verified private source media");
+const sourceHash=createHash("sha256").update(sourceBytes).digest("hex");
+const timeline={id:timelineId,projectId,revision:7,name:"Campaign master",tracks:[{id:"video",clips:[{assetId:sourceId,enabled:true}]}],markers:[]};
+const job={id:jobId,owner_id:owner,project_id:project,lease_owner:"worker-1",lease_token:"lease-token"};
+const run={id:runId,ownerId:owner,projectId:project};
+
+function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,settle=async()=>({settled:true,actualAmount:0.012,currency:"USD",evidenceId:"compute-evidence-1",evidenceReference:"ledger:timeline:1"}),render=async({workDir})=>{const path=join(workDir,"master.mp4");await writeFile(path,"rendered master media");return{path,filename:"master.mp4",mediaType:"video/mp4"};}}={}){
+ const rootPromise=mkdtemp(join(tmpdir(),"ev-neon-timeline-test-"));
+ const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
+  originalName:"source.mp4",mediaType:"video/mp4",byteSize:sourceBytes.length,sha256:sourceSha,state:"ready",metadata:{}}]]);
+ const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],leases:0,cleaned:[]};
+ const storage={
+  async createSignedUrl(path){return"https://private.example/"+path;},
+  async uploadFile(path,filePath,mediaType){
+   const bytes=await readFile(filePath),sha256=createHash("sha256").update(bytes).digest("hex");
+   objects.set(path,{bytes,mediaType,sha256});
+   return{path,size:bytes.length,sha256,contentType:mediaType};
+  },
+  async verifyObject(path,{expectedSize,expectedSha256,contentType}={}){
+   const item=objects.get(path);
+   if(!item||item.bytes.length!==expectedSize||item.sha256!==expectedSha256||item.mediaType!==contentType)throw new Error("private object verification failed");
+   return{path,size:item.bytes.length,sha256:item.sha256,contentType};
+  },
+  async remove(path){objects.delete(path);return true;}
+ };
+ const assets={
+  async get({assetId,ownerId:actor,projectId:scope}){
+   const record=records.get(assetId);
+   if(!record||record.ownerId!==actor||record.projectId!==scope)return null;
+   return record;
+  },
+  async register(args){
+   await storage.verifyObject(args.objectPath,{expectedSize:args.byteSize,expectedSha256:args.sha256,contentType:args.mediaType});
+   records.set(args.assetId,{id:args.assetId,assetId:args.assetId,ownerId:args.ownerId,projectId:args.projectId,
+    objectPath:args.objectPath,originalName:args.originalName,mediaType:args.mediaType,byteSize:args.byteSize,
+    sha256:args.sha256,state:"ready",metadata:args.metadata});
+   calls.published.push(args);
+   return{assetId:args.assetId,replayed:false};
+  }
+ };
+ const workspaceContext=async({ownerId:actor,projectId:scope})=>{
+  calls.workspace.push({ownerId:actor,projectId:scope});
+  if(actor!==owner||scope!==projectId)return null;
+  return{projectId:scope,document:{timelineDocuments:{[timelineId]:timelineDoc}}};
+ };
+ const fetchImpl=async url=>{
+  assert.match(String(url),/^https:\/\/private\.example\//);
+  return new Response(sourceBytes,{status:200,headers:{"content-length":String(sourceBytes.length),"content-type":"video/mp4"}});
+ };
+ const adapter=createNeonWorkflowTimelineAdapter({
+  assets,storage,workspaceContext,settleTimelineRender:async args=>{calls.settled.push(args);return settle(args);},
+  renderTimeline:render,fetchImpl,tempRoot:tmpdir(),maxOutputBytes:1024*1024,
+  probeOutput:async()=>({format:{duration:"2",format_name:"mov,mp4,m4a,3gp,3g2,mj2"},streams:[{codec_type:"video",codec_name:"h264",width:1920,height:1080,avg_frame_rate:"30/1"}]}),
+  c2paPreserver:async()=>({status:"preserved",preserved:true,ingredientCount:1})
+ });
+ return{adapter,records,objects,calls,workspaceContext,assets,storage,rootPromise};
+}
+
+test("renders a revision-pinned Neon project timeline to a private settled asset",async()=>{
+ const f=fixture();
+ const result=await f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>{f.calls.leases++;return true;}});
+ assert.equal(result.provider,"ffmpeg");
+ assert.equal(result.operation,"timeline.render");
+ assert.equal(result.timelineId,timelineId);
+ assert.equal(result.timelineRevision,7);
+ assert.equal(result.settled,true);
+ assert.equal(result.actualAmount,0.012);
+ assert.equal(result.evidenceId,"compute-evidence-1");
+ assert.equal(result.c2paPreservation.status,"preserved");
+ assert.equal(result.mediaType,"video/mp4");
+ assert.ok(result.byteSize>0);
+ assert.equal(f.calls.workspace.length,1);
+ assert.equal(f.calls.materialized.length,0);
+ assert.equal(f.calls.published.length,1);
+ assert.equal(f.calls.settled.length,1);
+ assert.ok(f.calls.leases>=3);
+ const output=await f.assets.get({assetId:result.assetId,ownerId:owner,projectId:project});
+ assert.equal(output.state,"ready");
+ assert.equal(output.sha256,result.sha256);
+});
+
+test("rejects cross-tenant job/run scope before reading the project timeline",async()=>{
+ const f=fixture();let settled=false;
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},
+  job:{...job,project_id:otherProject},run,assertLease:async()=>true}),error=>error.code==="WORKFLOW_TENANT_SCOPE_MISMATCH");
+ assert.equal(f.calls.workspace.length,0);
+ assert.equal(f.calls.published.length,0);
+ assert.equal(settled,false);
+});
+
+test("rejects stale timeline revisions before downloading source assets",async()=>{
+ const f=fixture({timelineDoc:{...timeline,revision:8}});
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true}),
+  error=>error.code==="CLOUD_TIMELINE_REVISION_CHANGED");
+ assert.equal(f.calls.published.length,0);
+ assert.equal(f.calls.settled.length,0);
+});
+
+test("rejects private source bytes that do not match the registered checksum",async()=>{
+ const f=fixture({sourceSha:"a".repeat(64)});
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true}),
+  error=>error.code==="WORKFLOW_TIMELINE_SOURCE_INTEGRITY_MISMATCH");
+ assert.equal(f.calls.published.length,0);
+ assert.equal(f.calls.settled.length,0);
+});
+
+test("does not complete a timeline node without durable compute settlement",async()=>{
+ const f=fixture({settle:async()=>({settled:false,actualAmount:0.012,currency:"USD"})});
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true}),
+  error=>error.code==="WORKFLOW_TIMELINE_SETTLEMENT_UNVERIFIED");
+ assert.equal(f.calls.published.length,1);
+});
+
+test("timeline adapter requires private assets, storage, workspace context and settlement",()=>{
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({}),/asset repository/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}}}),/private signed-read/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},remove(){}}}),/workspace resolver/);
+});
