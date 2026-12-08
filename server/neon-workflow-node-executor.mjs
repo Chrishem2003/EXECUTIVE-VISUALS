@@ -5,8 +5,8 @@ const MAX_TEXT=30000;
 const MAX_OUTPUT_BYTES=256*1024;
 
 const nodeCapabilityRequirements=Object.freeze({
-  text:"always",prompt:"always",merge:"always",batch:"always",
-  upload:"privateAssets",reference:"privateAssets","knowledge.search":"workspace",
+  text:"always",prompt:"always",merge:"always",batch:"always",branch:"always",
+  upload:"privateAssets",reference:"privateAssets",export:"privateAssets","knowledge.search":"workspace",
   "video.generate":"video",
   "video.translate":"translation",
   "image.generate":"image",
@@ -16,19 +16,31 @@ const nodeCapabilityRequirements=Object.freeze({
 });
 const unsupportedNodeReasons=Object.freeze({
   "llm.prompt":"WORKFLOW_LLM_ADAPTER_NOT_REGISTERED",
+  "llm.analyze":"WORKFLOW_LLM_ADAPTER_NOT_REGISTERED",
   "voice.transcribe":"WORKFLOW_TRANSCRIPTION_ADAPTER_NOT_REGISTERED",
   "voice.translate":"WORKFLOW_TRANSLATION_ADAPTER_NOT_REGISTERED",
   "voice.caption":"WORKFLOW_CAPTION_ADAPTER_NOT_REGISTERED",
+  "voice.isolate":"WORKFLOW_AUDIO_ISOLATION_ADAPTER_NOT_REGISTERED",
+  "voice.dub":"WORKFLOW_DUBBING_ADAPTER_NOT_REGISTERED",
+  "video.replace-audio":"WORKFLOW_AUDIO_REPLACEMENT_ADAPTER_NOT_REGISTERED",
   "utility.frame-extract":"WORKFLOW_FRAME_EXTRACTION_ADAPTER_NOT_REGISTERED",
+  "video.extract-frame":"WORKFLOW_FRAME_EXTRACTION_ADAPTER_NOT_REGISTERED",
+  "utility.audio-extract":"WORKFLOW_AUDIO_EXTRACTION_ADAPTER_NOT_REGISTERED",
   "video.extract-audio":"WORKFLOW_AUDIO_EXTRACTION_ADAPTER_NOT_REGISTERED",
+  "utility.convert":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
+  "utility.compress":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
+  "media.convert":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
+  "media.compress":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
   "media.audio-clean":"WORKFLOW_AUDIO_CLEANUP_ADAPTER_NOT_REGISTERED",
   "media.audio-master":"WORKFLOW_AUDIO_MASTERING_ADAPTER_NOT_REGISTERED",
-  "video.replace-audio":"WORKFLOW_AUDIO_REPLACEMENT_ADAPTER_NOT_REGISTERED",
-  "utility.convert":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
-  timeline:"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED",
+  "media.denoise":"WORKFLOW_DENOISE_ADAPTER_NOT_REGISTERED",
+  "media.color":"WORKFLOW_COLOR_ADAPTER_NOT_REGISTERED",
+  "media.resize":"WORKFLOW_RESIZE_ADAPTER_NOT_REGISTERED",
+  "video.resize":"WORKFLOW_RESIZE_ADAPTER_NOT_REGISTERED",
+  "media.interpolate":"WORKFLOW_INTERPOLATION_ADAPTER_NOT_REGISTERED",
   "media.upscale":"WORKFLOW_UPSCALE_ADAPTER_NOT_REGISTERED",
   "quality-check":"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED",
-  export:"WORKFLOW_EXPORT_ADAPTER_NOT_REGISTERED"
+  timeline:"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED"
 });
 
 /**
@@ -159,6 +171,24 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(collected.length>1000)throw blocked("Merge/batch node exceeds the 1,000-value limit.","WORKFLOW_BATCH_TOO_LARGE");
       output=outputFor(node,collected);
       output.items=collected;
+    }else if(node.kind==="branch"){
+      const left=values[config.field||"input"]??values.input??config.value??false;
+      const right=config.compareTo;
+      const operator=String(config.operator||"truthy");
+      let condition=false;
+      if(operator==="equals")condition=String(left)===String(right);
+      else if(operator==="not-equals")condition=String(left)!==String(right);
+      else if(operator==="contains")condition=String(left??"").includes(String(right??""));
+      else if(operator==="greater-than")condition=Number(left)>Number(right);
+      else if(operator==="less-than")condition=Number(left)<Number(right);
+      else if(operator==="falsy")condition=!Boolean(left);
+      else if(operator==="truthy")condition=Boolean(left);
+      else throw blocked("Branch operator is not supported.","WORKFLOW_BRANCH_OPERATOR_INVALID");
+      const selected=condition?"true":"false";
+      const payload=values.input??left;
+      output=Object.fromEntries((node.outputs||[]).filter(port=>port?.id===selected).map(port=>[port.id,payload]));
+      if(!Object.hasOwn(output,selected))output[selected]=payload;
+      output.condition=condition;output.selectedBranch=selected;
     }else if(node.kind==="upload"||node.kind==="reference"){
       if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
         throw blocked("Private workflow asset resolution is not configured in this runtime.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
@@ -186,6 +216,31 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
+    }else if(node.kind==="export"){
+      if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
+        throw blocked("Private workflow export resolution is not configured in this runtime.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
+      }
+      const {ownerId,projectId}=workflowScope(job,run);
+      const candidate=config.assetId??config.sourceAssetId??values.assetId??values.asset??values.media??values.image??values.video??values.audio??values.input;
+      if(typeof candidate!=="string"||!candidate.trim()){
+        throw blocked("Export nodes require one explicit saved asset ID.","WORKFLOW_ASSET_ID_REQUIRED");
+      }
+      const asset=await assets.get({assetId:candidate,ownerId,projectId});
+      if(!asset)throw blocked("The exported private asset is not available in this owner and project scope.","WORKFLOW_ASSET_NOT_FOUND");
+      try{
+        await storage.verifyObject(asset.objectPath,{expectedSize:Number(asset.byteSize),expectedSha256:asset.sha256,contentType:asset.mediaType});
+      }catch(error){
+        const integrityCodes=new Set(["NEON_OBJECT_SIZE_MISMATCH","NEON_OBJECT_SHA256_MISMATCH","NEON_OBJECT_MEDIA_TYPE_MISMATCH"]);
+        if(integrityCodes.has(error?.code)&&typeof assets.quarantine==="function"){
+          await assets.quarantine({assetId:asset.id,ownerId,projectId,reason:error.code});
+          throw blocked("Private export asset integrity verification failed; the asset was quarantined.","WORKFLOW_ASSET_INTEGRITY_FAILED");
+        }
+        throw blocked("Private export asset could not be verified from object storage.","WORKFLOW_ASSET_VERIFICATION_FAILED");
+      }
+      output=outputFor(node,asset.id);
+      output.asset=asset.id;output.assetId=asset.id;output.media=asset.id;
+      output.mediaType=asset.mediaType;output.sha256=asset.sha256;output.byteSize=Number(asset.byteSize);
+      output.export={assetId:asset.id,fileName:String(config.fileName||asset.fileName||"").slice(0,240),mediaType:asset.mediaType};
     }else if(node.kind==="video.translate"){
       if(!translationAdapter)throw blocked("Governed HeyGen video translation is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
