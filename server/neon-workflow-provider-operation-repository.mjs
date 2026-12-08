@@ -66,12 +66,17 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
     to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') is not null as submission_ready,
     to_regprocedure('executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)') is not null as complete_ready,
     to_regprocedure('executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)') is not null as get_ready,
-    to_regprocedure('executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)') is not null as reconciliation_ready`);
+    to_regprocedure('executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)') is not null as reconciliation_ready,
+    coalesce((select pg_get_constraintdef(c.oid) like '%timeline_render%' from pg_constraint c where c.conname='workflow_provider_operations_operation_check' and c.conrelid=to_regclass('executive_visuals.workflow_provider_operations')),false) as timeline_operation_ready,
+    coalesce((select pg_get_constraintdef(c.oid) like '%render_second%' from pg_constraint c where c.conname='ev_workflow_provider_operation_rate_card_snapshot_check' and c.conrelid=to_regclass('executive_visuals.workflow_provider_operations')),false) as timeline_rate_card_ready,
+    coalesce(pg_get_functiondef(to_regprocedure('executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb)')) like '%timeline_render%',false) as timeline_begin_ready`);
    const row=result.rows?.[0]||{};
    const checks={table:row.table_ready===true,begin:row.begin_ready===true,markSubmitting:row.submitting_ready===true,
     recordSubmission:row.submission_ready===true,complete:row.complete_ready===true,get:row.get_ready===true,
-    reconciliation:row.reconciliation_ready===true};
-   return Object.freeze({ready:Object.values(checks).every(Boolean),checks:Object.freeze(checks)});
+    reconciliation:row.reconciliation_ready===true,
+    timelineRender:row.timeline_operation_ready===true&&row.timeline_rate_card_ready===true&&row.timeline_begin_ready===true};
+   const {timelineRender,...coreChecks}=checks;
+   return Object.freeze({ready:Object.values(coreChecks).every(Boolean),timelineRenderReady:timelineRender,checks:Object.freeze(checks)});
   },
   async beginOperation(input={}){
    const runId=id(input.runId,"Workflow run ID"),jobId=id(input.jobId,"Workflow job ID"),
