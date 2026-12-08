@@ -42,7 +42,7 @@ export function summarizeWorkflowRunHistory(runs) {
 export function filterWorkflowRunHistory(runs, filter = "all") {
   const normalized = normalizeWorkflowRunHistory(runs);
   if (filter === "all") return normalized;
-  if (!["active", "review", "completed", "failed", "cancelled"].includes(filter)) return normalized;
+  if (!["active", "review", "completed", "failed", "cancelled", "other"].includes(filter)) return normalized;
   return normalized.filter(run => bucket(run.status) === filter);
 }
 
