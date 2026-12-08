@@ -288,7 +288,10 @@ test("worker event logger emits only bounded operational fields and excludes sec
   });
   log({ type: "invalid event with spaces", secret: "ignored" });
   log({ type: "x".repeat(200), accessToken: "ignored" });
-  assert.equal(lines.length, 1);
+  log({ type: "workflow.worker.cycle_failed", code: "token:secret", status: "provider response contains private data" });
+  assert.equal(JSON.parse(lines[1]).code, undefined);
+  assert.equal(JSON.parse(lines[1]).status, undefined);
+  assert.equal(lines.length, 2);
 });
 
 test("worker event logger tolerates a failed log sink without disrupting worker control", () => {
