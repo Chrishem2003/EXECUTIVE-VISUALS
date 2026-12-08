@@ -134,6 +134,7 @@ export function createNeonWorkflowWorker({
     if(checkpoints.size!==includedIds.length||includedIds.some(nodeId=>!checkpoints.has(nodeId))){
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
+    const nodesById=new Map(execution.run.snapshot.nodes.map(node=>[node.id,node]));
     let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const hasPendingProviderSubmission=()=>ordered.some(node=>{
@@ -239,6 +240,24 @@ export function createNeonWorkflowWorker({
         const dependencies=incoming.get(node.id).map(edge=>({
           edge,sourceNodeId:edge.sourceNodeId,output:outputs.get(edge.sourceNodeId)||null
         }));
+        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
+        const unselectedBranch=dependencies.some(item=>{
+          const source=nodesById.get(item.sourceNodeId),selected=item.output?.selectedBranch;
+          return source?.kind==="branch"&&["true","false"].includes(item.edge.sourcePortId)&&
+            ["true","false"].includes(selected)&&item.edge.sourcePortId!==selected;
+        });
+        const skippedUpstream=dependencies.some(item=>checkpoints.get(item.sourceNodeId)?.status==="skipped"&&item.output===null);
+        if(unselectedBranch||skippedUpstream){
+          const error=unselectedBranch
+            ?{code:"WORKFLOW_BRANCH_NOT_SELECTED",message:"Node was skipped because its connected conditional branch was not selected."}
+            :{code:"WORKFLOW_UPSTREAM_SKIPPED",message:"Node was skipped because an upstream dependency was skipped."};
+          const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:checkpoint.status,status:"skipped",attempt:checkpoint.attempt||0,input:nodeInput,output:null,error});
+          await requireMutation(changed,"Could not persist skipped workflow checkpoint.");
+          checkpoints.set(node.id,{...checkpoint,status:"skipped",attempt:checkpoint.attempt||0,input:nodeInput,output:null,error});
+          outputs.delete(node.id);
+          continue;
+        }
         if(dependencies.some(item=>item.output===null)){
           const error={code:"WORKFLOW_DEPENDENCY_OUTPUT_MISSING",message:"A required upstream workflow node has no durable output."};
           const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
@@ -248,7 +267,6 @@ export function createNeonWorkflowWorker({
           await requireMutation(finished,"Could not finalize blocked workflow.");
           return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id});
         }
-        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
         const attempt=(checkpoint.attempt||0)+1;
         const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
           expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput,output:checkpoint.output||null});

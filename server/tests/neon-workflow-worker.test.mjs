@@ -49,6 +49,41 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.equal(f.calls.runStates.at(-1).status,"completed");
 });
 
+test("skips unselected conditional branches and all downstream descendants without executing them",async()=>{
+ const conditionalGraph={
+  nodes:[
+   {id:"input",kind:"prompt"},
+   {id:"branch",kind:"branch"},
+   {id:"unselected-video",kind:"video.generate"},
+   {id:"unselected-audio",kind:"audio.dubbing.create"},
+   {id:"selected-text",kind:"text"}
+  ],
+  edges:[
+   {sourceNodeId:"input",targetNodeId:"branch",sourcePortId:"text",targetPortId:"input"},
+   {sourceNodeId:"branch",targetNodeId:"unselected-video",sourcePortId:"true",targetPortId:"prompt"},
+   {sourceNodeId:"unselected-video",targetNodeId:"unselected-audio",sourcePortId:"video",targetPortId:"video"},
+   {sourceNodeId:"branch",targetNodeId:"selected-text",sourcePortId:"false",targetPortId:"input"}
+  ]
+ };
+ const executed=[];
+ const f=fixture({snapshot:conditionalGraph,executeNode:async({node})=>{
+  executed.push(node.id);
+  if(node.id==="branch")return {true:"true-path",false:"false-path",condition:false,selectedBranch:"false"};
+  return {nodeId:node.id,ok:true};
+ }});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(executed,["input","branch","selected-text"]);
+ assert.deepEqual(f.rows.map(row=>[row.nodeId,row.status]),[
+  ["input","completed"],["branch","completed"],["unselected-video","skipped"],
+  ["unselected-audio","skipped"],["selected-text","completed"]
+ ]);
+ assert.equal(f.rows.find(row=>row.nodeId==="unselected-video").error.code,"WORKFLOW_BRANCH_NOT_SELECTED");
+ assert.equal(f.rows.find(row=>row.nodeId==="unselected-audio").error.code,"WORKFLOW_UPSTREAM_SKIPPED");
+ assert.equal(f.calls.nodeStates.some(row=>row.nodeId==="unselected-video"&&row.status==="running"),false);
+ assert.equal(f.calls.nodeStates.some(row=>row.nodeId==="unselected-audio"&&row.status==="running"),false);
+});
+
 test("quarantines unauthorized tenant jobs before reading workflow state",async()=>{
  const f=fixture({authorized:false});
  const result=await f.worker.runCycle();
