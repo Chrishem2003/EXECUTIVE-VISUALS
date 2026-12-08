@@ -37,6 +37,18 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
 }
 
 
+test("quarantines quoted durable workflows before node execution when financial settlement is not configured",async()=>{
+ let executions=0;
+ const f=fixture({run:{quoteHash:"f".repeat(64)},executeNode:async()=>{executions++;return{ok:true};}});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"quarantined");
+ assert.equal(result.code,"WORKFLOW_FINANCIAL_SETTLEMENT_NOT_CONFIGURED");
+ assert.equal(executions,0,"billable workflow nodes must not execute without settlement");
+ assert.equal(f.calls.nodeStates.length,0,"no workflow node state may advance");
+ assert.equal(f.calls.runStates.length,0,"no terminal workflow state may be written without settlement");
+ assert.equal(f.calls.quarantines.length,1);
+});
+
 test("removes provider usage metadata from fresh and restored completed node outputs",async()=>{
  const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",totalTokens:12};
  const f=fixture({executeNode:async({node,dependencies})=>node.id==="a"
