@@ -98,8 +98,8 @@ test("lists durable workflow history only after project read authorization",asyn
 
 test("filters unqualified workflow history by authorization for each returned project",async()=>{
  const otherProject="723e4567-e89b-42d3-a456-426614174000";
- const visible={id:run,workflowId,ownerId:owner,projectId:project,status:"completed",snapshot:{nodes:[],edges:[]}};
- const hidden={id:"823e4567-e89b-42d3-a456-426614174000",workflowId,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const visible={id:run,workflow:workflow,ownerId:owner,projectId:project,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const hidden={id:"823e4567-e89b-42d3-a456-426614174000",workflow:workflow,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
  const f=fixture({listRuns:[visible,hidden],readPolicy:async({projectId:scope})=>scope===project});
  const result=await f.app.list({workflowId:workflow,actorId:owner});
  assert.equal(result.status,200);
@@ -108,7 +108,7 @@ test("filters unqualified workflow history by authorization for each returned pr
 });
 
 test("rejects malformed project scope in durable workflow history instead of returning it",async()=>{
- const malformed={id:run,workflowId,ownerId:owner,projectId:null,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const malformed={id:run,workflow:workflow,ownerId:owner,projectId:null,status:"completed",snapshot:{nodes:[],edges:[]}};
  const f=fixture({listRuns:[malformed]});
  const result=await f.app.list({workflowId:workflow,actorId:owner});
  assert.equal(result.status,503);
