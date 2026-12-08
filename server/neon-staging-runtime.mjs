@@ -482,11 +482,19 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowVideoNodeAdapter({ adapters: videoNodeAdapters, authorizeJob: videoNodeAuthorize, workerId: videoNodeWorkerId })
       : null;
     const workflowVideoAdapter = workflowVideoAdapterCandidate?.supported === true ? workflowVideoAdapterCandidate : null;
-    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady || workflowAudioAdapterReady) ? async ({
+    const defaultWorkflowProviderEvidenceResolver = (workflowVideoAdapter || workflowVideoCapabilityReady || workflowAudioAdapterReady || resolvedWorkflowTimelineAdapter) ? async ({
       run, reservation, outputs = {}, checkpoints = []
     } = {}) => {
       const checkpoint = checkpoints.find(item => item?.nodeId === reservation?.nodeId);
       let result = outputs[reservation?.nodeId] || checkpoint?.output || null;
+      if (reservation?.provider === "ffmpeg" && reservation?.model === "cloud-timeline-renderer" && run?.id) {
+        const journal = await workflowProviderOperations.getOperation({
+          runId:run.id,nodeId:reservation.nodeId,ownerId:run.ownerId||run.owner_id,
+          projectId:run.projectId||run.project_id,provider:"ffmpeg",operation:"timeline_render"
+        });
+        if (!journal || journal.state !== "completed" || !object(journal.result)) return null;
+        result = journal.result;
+      }
       if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && run?.id) {
         let task = null;
         if (workflowDubbingRepository) {
