@@ -441,6 +441,6 @@ test("serializes slow lease heartbeats and waits for the in-flight renewal befor
   }
  });
  const result=await f.worker.runCycle();
- assert.equal(result.status,"completed");
+ assert.equal(result.status,"completed",JSON.stringify(result));
  assert.equal(renewCalls,1);
 });
