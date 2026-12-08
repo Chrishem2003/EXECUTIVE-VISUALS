@@ -617,6 +617,9 @@ export async function createNeonStagingRuntime({
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
       throw new Error("Neon workflow worker requires an explicit node executor, project authorization contract and worker identity.");
     }
+    if (workflowWorkerRequested && typeof resolvedWorkflowSettlementResolver !== "function") {
+      throw new Error("Neon workflow worker requires an explicit financial settlement resolver before it can be composed.");
+    }
     const workflowWorker = workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({
           workerId, queue, repository: workflowExecutions, authorizeJob: workerAuthorizeJob,
