@@ -29,9 +29,10 @@ export function createNeonWorkflowTimelineComputeSettlement({
      !object(financial.quoteSnapshot)||!Array.isArray(financial.quoteSnapshot.providerLines))
    throw fail("WORKFLOW_TIMELINE_FINANCIAL_RESERVATION_REQUIRED","Timeline rendering requires an active immutable USD reservation and source-backed rate-card quote.");
   const reservation=financial.providerReservations.find(item=>item?.nodeId===node.id&&item.provider===PROVIDER&&item.model===MODEL);
+  if(!object(reservation))throw fail("WORKFLOW_TIMELINE_FINANCIAL_RESERVATION_REQUIRED","Timeline render has no owner-approved FFmpeg compute reservation.");
   const quoteLine=financial.quoteSnapshot.providerLines.find(item=>item?.nodeId===node.id&&item.provider===PROVIDER&&item.model===MODEL);
   const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
-  if(!object(reservation)||!object(quoteLine)||!object(rateCardSnapshot)||
+  if(!object(quoteLine)||!object(rateCardSnapshot)||
      reservation.currency!=="USD"||quoteLine.currency!=="USD"||reservation.requestHash!==quoteLine.requestHash||reservation.approvalId!==quoteLine.approvalId||
      String(reservation.reservedAmount)!==String(quoteLine.reservedAmount)||
      rateCardSnapshot.provider!==PROVIDER||rateCardSnapshot.model!==MODEL||
