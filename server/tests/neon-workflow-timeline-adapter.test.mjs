@@ -147,8 +147,8 @@ test("timeline output publication is idempotent across a durable worker retry",a
 
 test("settles measured timeline compute when cancellation arrives after private publication",async()=>{
  const f=fixture(),controller=new AbortController();
- const upload=f.storage.uploadFile.bind(f.storage);
- f.storage.uploadFile=async(...args)=>{const result=await upload(...args);controller.abort();return result;};
+ const get=f.assets.get.bind(f.assets);
+ f.assets.get=async args=>{const result=await get(args);if(args.assetId!==sourceId&&result)controller.abort();return result;};
  await assert.rejects(()=>f.adapter.execute({node:{id:"render-1",kind:"timeline",config:{timelineId,timelineRevision:7}},
   job,run,signal:controller.signal,assertLease:async()=>true}),
   error=>error.code==="WORKFLOW_CANCELLED");
