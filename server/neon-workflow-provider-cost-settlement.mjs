@@ -37,13 +37,29 @@ export function createNeonWorkflowProviderCostSettlementResolver({
     run.ownerId!==undefined&&run.ownerId!==job.owner_id||
     !object(financialContext)||financialContext.state!=="reserved"||
     financialContext.currency!=="USD"||!Number.isSafeInteger(financialContext.reservedCredits)||
-    financialContext.reservedCredits<1||financialContext.reservedCredits>100_000_000||
+    financialContext.reservedCredits<0||financialContext.reservedCredits>100_000_000||
     !HASH.test(String(financialContext.quoteHash||""))||
     !object(financialContext.quoteSnapshot)||!Array.isArray(financialContext.quoteSnapshot.providerLines)||
-    !Array.isArray(financialContext.providerReservations)||financialContext.providerReservations.length<1||
-    financialContext.providerReservations.length>500||
+    !Array.isArray(financialContext.providerReservations)||financialContext.providerReservations.length>500||
     !["completed","partial","failed","cancelled"].includes(status)||!object(outputs)||!Array.isArray(checkpoints)){
    fail("WORKFLOW_FINANCIAL_CONTEXT_INVALID","Provider settlement requires the exact reserved USD workflow context and terminal state.");
+  }
+  const noBillableReservation=financialContext.reservedCredits===0&&financialContext.providerReservations.length===0&&
+    financialContext.quoteSnapshot.providerLines.length===0&&financialContext.quoteSnapshot.totalProviderAmountMicros===0&&
+    financialContext.quoteSnapshot.totalProviderAmount==="0.000000"&&financialContext.quoteSnapshot.reservedCredits===0;
+  if(financialContext.providerReservations.length===0&&!noBillableReservation){
+    fail("WORKFLOW_FINANCIAL_CONTEXT_INVALID","An empty provider reservation set is valid only for an immutable zero-cost quote.");
+  }
+  if(noBillableReservation){
+    const hasProviderReceipt=(value,depth=0)=>{
+      if(depth>5||!object(value))return false;
+      if(["providerTaskId","providerOperationId","providerEvidence","providerSubmissionId","providerRequestId"].some(key=>value[key]!==undefined&&value[key]!==null))return true;
+      return Object.values(value).some(child=>object(child)&&hasProviderReceipt(child,depth+1));
+    };
+    if(hasProviderReceipt(outputs)||checkpoints.some(item=>hasProviderReceipt(item))){
+      fail("WORKFLOW_UNQUOTED_PROVIDER_OPERATION","A zero-cost workflow cannot contain provider submission or usage evidence.");
+    }
+    return Object.freeze({actualCredits:0,providerEvidence:Object.freeze([])});
   }
   const quoteLines=new Map(financialContext.quoteSnapshot.providerLines.map(line=>[line?.nodeId,line]));
   if(quoteLines.size!==financialContext.quoteSnapshot.providerLines.length)fail("WORKFLOW_FINANCIAL_CONTEXT_INVALID","Immutable quote contains duplicate provider node lines.");
