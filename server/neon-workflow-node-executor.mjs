@@ -102,6 +102,7 @@ function connectedValues(node,dependencies){
   return values;
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
 function workflowScope(job,run){
   const jobOwner=job?.owner_id,runOwner=run?.ownerId;
   const jobProject=job?.project_id,runProject=run?.projectId;
