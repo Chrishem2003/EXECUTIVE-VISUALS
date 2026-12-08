@@ -1,5 +1,44 @@
 # Public release gates
 
+**Current decision: NOT APPROVED for public users.**
+**Last reviewed:** 8 December 2026.
+**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
+**Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
+
+## Current verified checkpoint — 8 December 2026
+
+### Workflow cutover is not complete
+
+The mainline API workflow executor (`server/workflow-executor.mjs`) still imports synchronous SQLite-backed helpers from `server/db.mjs`. It reads and writes workflow runs, node runs, project workspace documents, asset authorization and model usage through that local database. The isolated Neon runtime/cloud worker code is not yet the API's single workflow source of truth. This is the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+
+### Open implementation stack — not merged
+
+- [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
+- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its prior run included cancelled checks and needs a fresh exact-head run plus live staging acceptance.
+- [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
+- [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
+- [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
+
+These branches are stacked. Review the exact base/head relationship and merge dependencies before any merge. PR #1341 exact-head CI at this review: 22 successful, 8 queued/in progress, 1 skipped, no reported failures. Because checks remain pending, this is not an exact-head pass.
+
+PR #1341 does not auto-enable media execution. A real staging factory must supply the tenant-scoped PostgreSQL asset repository, lease-aware cloud-media executor and durable compute-cost settlement implementation. Timeline rendering and quality-check nodes remain blocked.
+
+### Data recovery and deployment
+
+The Free staging filesystem is ephemeral, and no independently verified historical SQLite backup is available in the current evidence. Do not restart/redeploy the service to attempt a new export. Treat historical SQLite records as unavailable unless a pre-existing external backup or host-support recovery path is independently verified. Never fabricate a backup or silently declare a data migration complete.
+
+The latest production deployment was not re-verified during this review. The older deployment details below are historical evidence only and must not be described as current.
+
+### Productization and public launch
+
+[Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Customer-facing readiness requires the complete brief-to-delivery journey, live private storage and tenant isolation, durable workflow lifecycle, real billing/webhook acceptance, recovery drills, monitoring and truthful UI capability states. Keep paid generation, public customer uploads and live checkout fail-closed until their respective gates pass.
+
+No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure or production data change is authorized by this documentation update.
+
+---
+
+# Public release gates
+
 **Current decision: NOT APPROVED for public users.**  
 **Last reviewed:** 17 November 2026.  
 **Current main:** `563e2d0fe8642449ac4dc222cff666da8f5a4ab7` (bounded-memory incremental SHA-256 for resumable B2 uploads).  
