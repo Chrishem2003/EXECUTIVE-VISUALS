@@ -15,7 +15,8 @@ export function createCloudVideoWorkerProcess({
   maxErrorBackoffMs = 30_000,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = () => Date.now(),
-  onEvent = () => {}
+  onEvent = () => {},
+  eventPrefix = "video.worker"
 } = {}) {
   if (!worker || typeof worker.runCycle !== "function" || typeof worker.recoverExpired !== "function") {
     throw new Error("Video worker process requires runCycle and recoverExpired operations.");
@@ -32,7 +33,7 @@ export function createCloudVideoWorkerProcess({
       throw new Error("Video worker process " + name + " is outside its supported bounds.");
     }
   }
-  if (typeof sleep !== "function" || typeof now !== "function" || typeof onEvent !== "function") {
+  if (typeof eventPrefix !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\\.worker)?$/.test(eventPrefix)) {\n    throw new Error("Video worker process eventPrefix must be a bounded lowercase event namespace.");\n  }\n  if (typeof sleep !== "function" || typeof now !== "function" || typeof onEvent !== "function") {
     throw new Error("Video worker process clock, sleep and event handlers must be functions.");
   }
 
@@ -79,11 +80,11 @@ export function createCloudVideoWorkerProcess({
           lastRecoveryAt = new Date(now()).toISOString();
           lastErrorCode = null;
           nextRecoveryAt = now() + recoveryIntervalMs;
-          emit("video.worker.recovery_completed", { recovered: Number(recoveredCount) || 0 });
+          emit("recovery_completed", { recovered: Number(recoveredCount) || 0 });
         } catch (error) {
           failures += 1;
           lastErrorCode = typeof error?.code === "string" ? error.code.slice(0, 80) : "WORKER_RECOVERY_FAILED";
-          emit("video.worker.recovery_failed", { code: lastErrorCode, failures });
+          emit("recovery_failed", { code: lastErrorCode, failures });
           nextRecoveryAt = now() + Math.min(backoff, recoveryIntervalMs);
           await wait(backoff);
           backoff = Math.min(backoff * 2, maxErrorBackoffMs);
@@ -100,7 +101,7 @@ export function createCloudVideoWorkerProcess({
         failures = 0;
         lastErrorCode = null;
         backoff = initialErrorBackoffMs;
-        emit("video.worker.cycle_completed", {
+        emit("cycle_completed", {
           claimed: result?.claimed === true,
           finished: result?.finished === true,
           status: typeof result?.status === "string" ? result.status : null
@@ -109,7 +110,7 @@ export function createCloudVideoWorkerProcess({
       } catch (error) {
         failures += 1;
         lastErrorCode = typeof error?.code === "string" ? error.code.slice(0, 80) : "WORKER_CYCLE_FAILED";
-        emit("video.worker.cycle_failed", { code: lastErrorCode, failures });
+        emit("cycle_failed", { code: lastErrorCode, failures });
         await wait(backoff);
         backoff = Math.min(backoff * 2, maxErrorBackoffMs);
       }
@@ -122,7 +123,7 @@ export function createCloudVideoWorkerProcess({
     stopRequested = false;
     nextRecoveryAt = 0;
     loopPromise = run().finally(() => { running = false; loopPromise = null; });
-    emit("video.worker.started");
+    emit("started");
     return Object.freeze({ started: true });
   }
 
@@ -133,7 +134,7 @@ export function createCloudVideoWorkerProcess({
     if (wakeSleep) wakeSleep();
     const active = loopPromise;
     if (active) await active;
-    emit("video.worker.stopped", { cycles, failures, stopRequested });
+    emit("stopped", { cycles, failures, stopRequested });
     return Object.freeze({ stopped: true, cycles, failures });
   }
 
