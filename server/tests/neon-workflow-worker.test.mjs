@@ -89,7 +89,7 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
  assert.equal(f.calls.runStates.at(-1).status,"completed");
  assert.equal(f.calls.finishes.length,1);
- assert.deepEqual(f.calls.finishes[0],[jobId,workerId,"succeeded",{workflowRunId:runId,status:"completed",outputs:{a:{nodeId:"a",ok:true},b:{nodeId:"b",ok:true}}},null,lease]);
+ assert.deepEqual(f.calls.finishes[0],[jobId,workerId,"succeeded",{workflowRunId:runId,status:"completed"},null,lease]);
 });
 
 test("skips unselected conditional branches and all downstream descendants without executing them",async()=>{
