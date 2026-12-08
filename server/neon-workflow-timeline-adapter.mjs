@@ -44,15 +44,15 @@ function safeSignedUrl(value){
 export function createNeonWorkflowTimelineAdapter({
  assets,storage,timelineWorkspaceContext,settleTimelineRender,renderTimeline=renderCloudTimeline,
  probeOutput,c2paPreserver,fetchImpl=globalThis.fetch,tempRoot=tmpdir(),maxAssetBytes=250*1024*1024,
- maxOutputBytes=1024*1024*1024,timeoutMs=30000
+ maxOutputBytes=250*1024*1024,timeoutMs=30000
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.register!=="function")throw new TypeError("Neon timeline adapter requires the tenant-scoped PostgreSQL asset repository.");
- if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function")throw new TypeError("Neon timeline adapter requires private signed-read and durable file-upload storage.");
+ if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function"||typeof storage.verifyObject!=="function")throw new TypeError("Neon timeline adapter requires private signed-read, verified upload and object-integrity storage.");
  if(typeof timelineWorkspaceContext!=="function")throw new TypeError("Neon timeline adapter requires the read-only Core PostgreSQL project timeline workspace resolver.");
  if(typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires durable measured-compute settlement.");
  if(typeof renderTimeline!=="function"||typeof fetchImpl!=="function")throw new TypeError("Neon timeline adapter requires a renderer and fetch implementation.");
- if(!Number.isSafeInteger(maxAssetBytes)||maxAssetBytes<1||maxAssetBytes>1024*1024*1024||
-    !Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1||maxOutputBytes>5*1024*1024*1024||
+ if(!Number.isSafeInteger(maxAssetBytes)||maxAssetBytes<1||maxAssetBytes>250*1024*1024||
+    !Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1||maxOutputBytes>250*1024*1024||
     !Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw new TypeError("Neon timeline adapter limits are invalid.");
 
  async function materialize({ownerId,projectId,assetId,signal=null}){
