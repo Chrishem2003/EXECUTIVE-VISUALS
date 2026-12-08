@@ -406,6 +406,7 @@ test("workflow worker cannot start until the private object storage readiness pr
  const runtime=await createNeonStagingRuntime({
   env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
   pool,storage,includeStorage:true,workerId:"workflow-storage-gate-test",workerAuthorizeJob:async()=>true,
+  workflowSettlementResolver:async()=>({settled:true}),
   createWorkflowNodeExecutor:async()=>async()=>({ok:true})
  });
  const readiness=await runtime.checkReadiness();
