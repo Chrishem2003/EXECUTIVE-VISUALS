@@ -60,7 +60,8 @@ export function createNeonWorkflowTimelineAdapter({
   if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready"||
      !HASH.test(String(asset.sha256||""))||!Number.isSafeInteger(Number(asset.byteSize))||
      Number(asset.byteSize)<1||Number(asset.byteSize)>maxAssetBytes||
-     typeof asset.mediaType!=="string"||typeof asset.objectPath!=="string"){
+     typeof asset.mediaType!=="string"||typeof asset.objectPath!=="string"||
+     !asset.objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")){
    throw blocked("Timeline source asset is not a verified ready private asset in this project.","WORKFLOW_TIMELINE_SOURCE_ASSET_INVALID");
   }
   const signed=safeSignedUrl(await storage.createSignedUrl(asset.objectPath,300));
@@ -113,10 +114,8 @@ export function createNeonWorkflowTimelineAdapter({
     originalName:existing.originalName,metadata:existing.metadata||{},state:existing.state};
   }
   const objectPath=ownerId+"/"+projectId+"/"+assetId+"/timeline-render.mp4";
-  let uploaded=false;
   try{
    const stored=await storage.uploadFile(objectPath,path,mediaType,{signal});
-   uploaded=true;
    if(stored.sha256!==expectedSha||!Number.isSafeInteger(stored.size)||stored.size<1)throw blocked("Timeline output changed during private upload.","WORKFLOW_TIMELINE_OUTPUT_INTEGRITY_MISMATCH");
    await assertLease();
    if(signal?.aborted)throw blocked("Timeline render was cancelled before asset registration.","WORKFLOW_CANCELLED");
@@ -130,7 +129,9 @@ export function createNeonWorkflowTimelineAdapter({
     byteSize:Number(ready.byteSize),size:Number(ready.byteSize),sha256:ready.sha256,
     originalName:ready.originalName,metadata:ready.metadata||{},state:ready.state};
   }catch(error){
-   if(uploaded)await storage.remove(objectPath).catch(()=>{});
+   // Keep an uploaded object when registration/read-back is ambiguous. Removing it
+   // could leave a committed PostgreSQL asset pointing at missing bytes; the
+   // existing storage reconciliation path owns orphan cleanup.
    throw error;
   }
  }
