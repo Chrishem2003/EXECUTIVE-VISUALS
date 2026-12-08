@@ -70,7 +70,7 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
   probeOutput:async()=>({format:{duration:"2",format_name:"mov,mp4,m4a,3gp,3g2,mj2"},streams:[{codec_type:"video",codec_name:"h264",width:1920,height:1080,avg_frame_rate:"30/1"}]}),
   c2paPreserver:async()=>({status:"preserved",preserved:true,ingredientCount:1})
  });
- return{adapter,records,objects,calls,workspaceContext,assets,storage,rootPromise};
+ return{adapter,records,objects,calls,timelineWorkspaceContext,assets,storage,rootPromise};
 }
 
 test("renders a revision-pinned Neon project timeline to a private settled asset",async()=>{
