@@ -76,7 +76,7 @@ export function createNeonWorkflowAssetUploadService({
    if(!HASH.test(String(sha256||"")))fail("WORKFLOW_ASSET_CHECKSUM_INVALID","Asset SHA-256 must be a hexadecimal SHA-256 digest.");
    const path=objectPath(actorId,projectId,assetId,name);
    try{
-    await storage.verifyObject(path,{expectedSize:byteSize,expectedSha256:sha256.toLowerCase(),contentType:mediaType});
+    await storage.verifyObject(path,{expectedSize:byteSize,expectedSha256:sha256.toLowerCase(),contentType:mediaType,expectedMetadata:{ownerId:actorId,projectId,assetId,expectedSize:byteSize}});
    }catch(error){
     const integrityCodes=new Set(["NEON_OBJECT_SIZE_MISMATCH","NEON_OBJECT_SHA256_MISMATCH","NEON_OBJECT_MEDIA_TYPE_MISMATCH"]);
     if(integrityCodes.has(error?.code)){
