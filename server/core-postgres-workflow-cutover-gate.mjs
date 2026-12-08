@@ -14,8 +14,8 @@ export function getLegacyQueueExcludedJobTypes({corePostgresProjectsEnabled=fals
 }
 \n
 const LEGACY_TIMELINE_ROUTES = Object.freeze([
-  /^\\/api\\/timelines$/,
-  /^\\/api\\/timelines\\/[0-9a-f-]+(?:\\/otio)?$/i
+  /^\/api\/timelines$/,
+  /^\/api\/timelines\/[0-9a-f-]+(?:\/otio)?$/i
 ]);
 
 export function shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled=false}={}){
