@@ -5,6 +5,7 @@ import { createCorePostgresSeasonOtioConformExecutionApi } from "../core-postgre
 const ACTOR="actor-1",PROJECT="project-1",SERIES="series-1",SEASON="season-1";
 const applyPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/apply`;
 const revisionsPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/revisions`;
+const revisionPath=revisionsPath+"/revision-1";
 function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate:false},error=null}={}){
  const calls=[];
  const repository={
@@ -12,7 +13,7 @@ function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate
   async getProject(actor,id){calls.push(["project",actor,id]);return project?{id}:null;}
  };
  const service={async apply(input){calls.push(["apply",input]);if(error)throw error;return applyResult;}};
- const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1"}];}};
+ const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}};}};
  return {api:createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}),calls};
 }
 const req=(method,path,body)=>({method,path,user:{id:ACTOR,email:"actor@example.test"},readJson:async()=>body});
@@ -57,4 +58,23 @@ test("unrelated paths are ignored and unsupported methods are rejected",async()=
  assert.equal(await api.handle(req("GET","/api/other")),null);
  const result=await api.handle(req("DELETE",applyPath,{}));
  assert.equal(result.status,405);
+});
+
+
+test("revision history list returns metadata while individual retrieval returns the saved OTIO snapshot",async()=>{
+ const {api,calls}=fixture();
+ const history=await api.handle(req("GET",revisionsPath));
+ assert.equal(history.status,200);
+ assert.equal(history.body.revisions[0].checksum,"a".repeat(64));
+ assert.equal("otioSnapshot" in history.body.revisions[0],false);
+ const detail=await api.handle(req("GET",revisionPath));
+ assert.equal(detail.status,200);
+ assert.equal(detail.body.revision.otioSnapshot.OTIO_SCHEMA,"Timeline.1");
+ assert.deepEqual(calls.find(item=>item[0]==="get")[1],{actorId:ACTOR,projectId:PROJECT,revisionId:"revision-1"});
+});
+
+test("revision detail rejects cross-series or cross-season identifiers and unknown revisions",async()=>{
+ const {api}=fixture();
+ const other=await api.handle(req("GET",revisionsPath+"/unknown"));
+ assert.equal(other.status,404);
 });
