@@ -13,7 +13,7 @@ function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate
   async getProject(actor,id){calls.push(["project",actor,id]);return project?{id}:null;}
  };
  const service={async apply(input){calls.push(["apply",input]);if(error)throw error;return applyResult;}};
- const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}};}};
+ const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return input.revisionId==="revision-1"?{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}}:null;}};
  return {api:createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}),calls};
 }
 const req=(method,path,body)=>({method,path,user:{id:ACTOR,email:"actor@example.test"},readJson:async()=>body});
