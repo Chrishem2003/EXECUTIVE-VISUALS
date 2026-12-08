@@ -54,8 +54,8 @@ export function createCloudVideoWorkerProcess({
   let lastRecoveryAt = null;
   let lastErrorCode = null;
 
-  function emit(type, details = {}) {
-    try { onEvent(Object.freeze({ type, at: new Date(now()).toISOString(), ...details })); } catch {}
+  function emit(event, details = {}) {
+    try { onEvent(Object.freeze({ type: eventPrefix + "." + event, at: new Date(now()).toISOString(), ...details })); } catch {}
   }
 
   async function wait(ms) {
