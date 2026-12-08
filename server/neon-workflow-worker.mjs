@@ -88,7 +88,7 @@ function checkpointMap(nodes){
  */
 export function createNeonWorkflowWorker({
   workerId,queue,repository,authorizeJob,executeNode,resolveFinancialSettlement=null,
-  leaseSeconds=90,heartbeatIntervalMs=15000
+  leaseSeconds=90,heartbeatIntervalMs=15000,scheduleInterval=setInterval,cancelInterval=clearInterval
 }={}){
   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Neon workflow worker requires a bounded worker identity.");
   for(const [name,service,methods] of [
@@ -100,6 +100,7 @@ export function createNeonWorkflowWorker({
   if(resolveFinancialSettlement!==null&&(typeof repository.finalizeFinancials!=="function"||typeof repository.getFinancialSettlementContext!=="function"))throw new Error("Workflow financial settlement repository is required when a settlement resolver is configured.");
   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow worker lease duration is outside supported bounds.");
   if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)throw new Error("Workflow worker heartbeat interval must be shorter than its lease.");
+  if(typeof scheduleInterval!=="function"||typeof cancelInterval!=="function")throw new Error("Workflow worker heartbeat scheduler is invalid.");
 
   async function runCycle(){
     const job=await queue.claim(workerId,leaseSeconds,["workflow.execute"]);
@@ -191,17 +192,25 @@ export function createNeonWorkflowWorker({
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
-    const heartbeat=setInterval(async()=>{
-      try{
-        const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
-        if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
-        if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
-          cancellationObserved=true;
-          // An already-submitted provider task must be reconciled before cancellation
-          // can settle the parent workflow; keep its worker lease alive and resume polling.
-          if(!hasPendingProviderSubmission()&&!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
-        }
-      }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
+    let heartbeatInFlight=false,heartbeatPromise=Promise.resolve();
+    const heartbeat=scheduleInterval(()=>{
+      // Never overlap lease renewals: an older, slower renewal must not race a newer
+      // renewal and report a false lease loss or observe cancellation out of order.
+      if(heartbeatInFlight)return;
+      heartbeatInFlight=true;
+      heartbeatPromise=(async()=>{
+        try{
+          const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
+          if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
+          if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
+            cancellationObserved=true;
+            // An already-submitted provider task must be reconciled before cancellation
+            // can settle the parent workflow; keep its worker lease alive and resume polling.
+            if(!hasPendingProviderSubmission()&&!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
+          }
+        }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
+        finally{heartbeatInFlight=false;}
+      })();
     },heartbeatIntervalMs);
     heartbeat.unref?.();
     const requireMutation=async(changed,message)=>{
@@ -373,7 +382,7 @@ export function createNeonWorkflowWorker({
     }catch(error){
       if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
       throw error;
-    }finally{clearInterval(heartbeat);}
+    }finally{cancelInterval(heartbeat);await heartbeatPromise;}
   }
 
   return Object.freeze({
