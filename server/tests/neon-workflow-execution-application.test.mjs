@@ -200,6 +200,6 @@ test("project member cancellation preserves the execution owner's durable identi
  const result=await f.app.cancel({runId:run,actorId:actor,cancellationKey:"member-cancel-001"});
  assert.equal(result.status,202);
  assert.deepEqual(f.calls.find(item=>item[0]==="cancel")[1],{
-  runId,ownerId:owner,projectId,actorId:actor,cancellationKey:"member-cancel-001"
+  runId:run,ownerId:owner,projectId:project,actorId:actor,cancellationKey:"member-cancel-001"
  });
 });
