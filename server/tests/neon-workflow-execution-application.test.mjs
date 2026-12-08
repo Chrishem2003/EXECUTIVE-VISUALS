@@ -22,7 +22,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false,quoteHash:"d".repeat(64),creditReservationId:job,providerReservationCount:1,availableCredits:900};},
   async list(input){calls.push(["list",input]);return[];},
   async listForProject(input){calls.push(["listForProject",input]);return[];},
-  async getScope(input){calls.push(["getScope",input]);return {runId:run,workflowId:workflow,ownerId:owner,projectId:project,status:"awaiting_approval"};},
+  async getScope(input){calls.push(["getScope",input]);return {runId:run,workflowId:workflow,ownerId:execution?.run?.ownerId||owner,projectId:execution?.run?.projectId===undefined?project:execution.run.projectId,status:execution?.run?.status||"awaiting_approval"};},
   async getForProject(input){calls.push(["getForProject",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
@@ -193,4 +193,13 @@ test("project-scoped history returns all creators only after read authorization"
  const denied=fixture({read:false});
  assert.equal((await denied.app.list({workflowId:workflow,actorId:actor,projectId:project})).status,404);
  assert.equal(denied.calls.length,0);
+});
+
+test("project member cancellation preserves the execution owner's durable identity",async()=>{
+ const f=fixture();
+ const result=await f.app.cancel({runId:run,actorId:actor,cancellationKey:"member-cancel-001"});
+ assert.equal(result.status,202);
+ assert.deepEqual(f.calls.find(item=>item[0]==="cancel")[1],{
+  runId,ownerId:owner,projectId,actorId:actor,cancellationKey:"member-cancel-001"
+ });
 });
