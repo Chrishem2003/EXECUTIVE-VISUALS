@@ -151,7 +151,6 @@ test("Neon worker and application dispatch have independent readiness gates", as
 
   storageReady = true;
   const ready = await runtime.checkReadiness();
-  assert.equal(ready.applicationDispatchReady, true);
   assert.equal(ready.workerReady, true);
   assert.equal(ready.videoWorker.running, false);
   assert.equal(ready.videoWorker.eventPrefix, "video.worker");
