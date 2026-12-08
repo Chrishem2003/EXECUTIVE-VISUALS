@@ -14,7 +14,7 @@ The mainline API workflow executor (`server/workflow-executor.mjs`) still import
 ### Open implementation stack — not merged
 
 - [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
-- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its prior run included cancelled checks and needs a fresh exact-head run plus live staging acceptance.
+- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its latest exact-head CI run passed 33 checks with 1 skipped. An earlier attempt had 27 cancelled jobs, but those are not the latest run result. Live staging upload/read-back and tenant-isolation acceptance remain outstanding.
 - [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
 - [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
 - [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
