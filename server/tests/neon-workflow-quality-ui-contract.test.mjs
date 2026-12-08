@@ -20,7 +20,7 @@ test("quality inspector exposes bounded minimum dimensions and persists validate
   assert.match(workspace,/config\.minimumWidth=minimumWidth;config\.minimumHeight=minimumHeight/);
   assert.match(workspace,/minimumWidth<0\|\|minimumWidth>16384/);
   assert.match(workspace,/minimumHeight<0\|\|minimumHeight>16384/);
-  assert.match(workspace,/Set either value to 0 to disable that constraint/);
+  assert.match(workspace,/Set either dimension to 0 to disable that constraint/);
   assert.match(workspace,/ready private audio or video project asset/);
   assert.match(workspace,/Image assets are not supported by FFprobe delivery inspection/);
 });
