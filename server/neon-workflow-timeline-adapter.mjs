@@ -112,6 +112,8 @@ export function createNeonWorkflowTimelineAdapter({
       existing.mediaType!==mediaType||existing.metadata?.publicationKey!==publicationKey){
     throw blocked("A prior timeline publication with this idempotency key has different immutable output evidence.","WORKFLOW_TIMELINE_PUBLICATION_CONFLICT");
    }
+   await storage.verifyObject(existing.objectPath,{expectedSize:Number(existing.byteSize),expectedSha256:existing.sha256,
+    contentType:existing.mediaType,expectedMetadata:{ownerId,projectId,assetId,expectedSize:Number(existing.byteSize)}});
    return {id:existing.id,assetId:existing.id,ownerId,projectId,mediaType:existing.mediaType,
     byteSize:Number(existing.byteSize),size:Number(existing.byteSize),sha256:existing.sha256,
     originalName:existing.originalName,metadata:existing.metadata||{},state:existing.state};
