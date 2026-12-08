@@ -152,10 +152,10 @@ BEGIN
   v_changed:=executive_visuals.set_workflow_node_state_v1(v_job,'workflow-zero-cost-ci',v_token,v_run,'export-1','running','completed',1,NULL,'{"assetId":"private-asset-reference"}'::jsonb,NULL);
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'zero-cost export node completion rejected'; END IF;
 
-  SELECT executive_visuals.get_workflow_financial_settlement_context_v1(v_run,v_owner) INTO v_context;
+  SELECT executive_visuals.get_workflow_financial_settlement_context_v1(v_owner,'workflow-zero-cost-ci',v_token,v_run) INTO v_context;
   IF (v_context->>'reservedCredits')::bigint<>0
     OR jsonb_array_length(v_context->'providerReservations')<>0
-    OR jsonb_array_length(v_context->'quoteSnapshot'->'providerLines')<>0 THEN
+    OR jsonb_array_length(v_context->'quoteSnapshot'->'quoteSnapshot'->'providerLines')<>0 THEN
     RAISE EXCEPTION 'zero-cost financial context unexpectedly contains provider reservations';
   END IF;
 
