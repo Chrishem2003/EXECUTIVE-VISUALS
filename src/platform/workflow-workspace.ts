@@ -100,7 +100,7 @@ function renderTimelineRunResult(node:WorkflowRunNode){
  const sha256=typeof output.sha256==="string"&&/^[a-f0-9]{64}$/i.test(output.sha256)?output.sha256:"";
  const byteSize=Number.isSafeInteger(output.byteSize)&&Number(output.byteSize)>0?Number(output.byteSize):null;
  const assetId=String(output.assetId||output.asset||"");
- const verified=output.settled===true&&Boolean(output.evidenceId)&&Boolean(output.evidenceReference)&&Boolean(assetId)&&Boolean(sha256)&&byteSize!==null;
+ const verified=output.settled===true&&Boolean(output.providerTaskId)&&typeof output.processingMs==="number"&&Number.isSafeInteger(output.processingMs)&&output.processingMs>0&&Boolean(output.evidenceId)&&Boolean(output.evidenceReference)&&Boolean(assetId)&&Boolean(sha256)&&byteSize!==null;
  const amount=typeof output.actualAmount==="number"&&Number.isFinite(output.actualAmount)&&output.actualAmount>=0
   ?esc((output.currency||"USD")+" "+output.actualAmount.toFixed(6)):"Not reported";
  return '<section class="wf-quality-result" data-status="'+(verified?"passed":"unverified")+'"><div class="wf-quality-result-heading"><b>Timeline Render Receipt</b><strong>'+(verified?"OUTPUT AND COMPUTE VERIFIED":"RECEIPT INCOMPLETE")+'</strong></div>'+
