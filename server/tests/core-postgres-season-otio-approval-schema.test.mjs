@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const sql=readFileSync(new URL("../migrations/postgres/0003-season-otio-conform-approvals.sql",import.meta.url),"utf8");
+const sql=readFileSync(new URL("../migrations/postgres/0005-season-otio-conform-approvals.sql",import.meta.url),"utf8");
 
 test("OTIO conform approval migration is additive and tenant scoped",()=>{
  assert.match(sql,/BEGIN;[\s\S]*CREATE TABLE IF NOT EXISTS season_otio_conform_approvals/);
@@ -15,7 +15,7 @@ test("OTIO conform approval migration is additive and tenant scoped",()=>{
  assert.match(sql,/season_otio_approval_transition_guard/);
  assert.match(sql,/SEASON_OTIO_APPROVAL_IMMUTABLE/);
  assert.match(sql,/SEASON_OTIO_APPROVAL_TRANSITION_INVALID/);
- assert.match(sql,/0003_season_otio_conform_approvals/);
+ assert.match(sql,/0005_season_otio_conform_approvals/);
  assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM/i);
 });
 
