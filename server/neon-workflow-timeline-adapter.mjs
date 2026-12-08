@@ -42,14 +42,14 @@ function safeSignedUrl(value){
  * publication identity, then compute settlement is required before completion.
  */
 export function createNeonWorkflowTimelineAdapter({
- assets,storage,timelineWorkspaceContext,beginTimelineRender,settleTimelineRender,renderTimeline=renderCloudTimeline,
+ assets,storage,timelineWorkspaceContext,beginTimelineRender,markTimelineRenderSubmitting,settleTimelineRender,renderTimeline=renderCloudTimeline,
  probeOutput,c2paPreserver,fetchImpl=globalThis.fetch,tempRoot=tmpdir(),maxAssetBytes=250*1024*1024,
  maxOutputBytes=250*1024*1024,timeoutMs=30000
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.register!=="function")throw new TypeError("Neon timeline adapter requires the tenant-scoped PostgreSQL asset repository.");
  if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function"||typeof storage.verifyObject!=="function")throw new TypeError("Neon timeline adapter requires private signed-read, verified upload and object-integrity storage.");
  if(typeof timelineWorkspaceContext!=="function")throw new TypeError("Neon timeline adapter requires the read-only Core PostgreSQL project timeline workspace resolver.");
- if(typeof beginTimelineRender!=="function"||typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires a durable pre-render compute journal and measured-cost settlement.");
+ if(typeof beginTimelineRender!=="function"||typeof markTimelineRenderSubmitting!=="function"||typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires a durable pre-render compute journal and measured-cost settlement.");
  if(typeof renderTimeline!=="function"||typeof fetchImpl!=="function")throw new TypeError("Neon timeline adapter requires a renderer and fetch implementation.");
  if(!Number.isSafeInteger(maxAssetBytes)||maxAssetBytes<1||maxAssetBytes>250*1024*1024||
     !Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1||maxOutputBytes>250*1024*1024||
@@ -141,11 +141,11 @@ export function createNeonWorkflowTimelineAdapter({
   }
  }
 
- const createTimelineExecutor=(ownerId,projectId,signal)=>createCloudTimelineExecutor({
+ const createTimelineExecutor=(ownerId,projectId,signal,workspaceSnapshot=null)=>createCloudTimelineExecutor({
   timelines:Object.freeze({async get({ownerId:actorId,timelineId}={}){
    if(actorId!==ownerId||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
       typeof timelineId!=="string"||!timelineId.trim()||timelineId.length>256)return null;
-   const workspace=await timelineWorkspaceContext({ownerId,projectId});
+   const workspace=workspaceSnapshot||await timelineWorkspaceContext({ownerId,projectId});
    if(!workspace||workspace.projectId!==projectId)return null;
    const timeline=referencedTimeline(workspace,timelineId,projectId);
    return{id:timeline.id,projectId,revision:timeline.revision,timeline};
@@ -204,8 +204,14 @@ export function createNeonWorkflowTimelineAdapter({
      evidenceReference:saved.evidenceReference,evidenceType:"provider_task_receipt",providerTaskId:saved.providerTaskId,
      processingMs:Number(saved.processingMs),startedAt:saved.startedAt||null,completedAt:saved.completedAt||null});
    }
+   const workspace=await timelineWorkspaceContext({ownerId,projectId});
+   if(!workspace||workspace.projectId!==projectId)throw blocked("Authorized project timeline workspace is unavailable.","WORKFLOW_TIMELINE_NOT_FOUND");
+   const pinnedTimeline=referencedTimeline(workspace,timelineId,projectId);
+   if(pinnedTimeline.revision!==timelineRevision)throw blocked("The saved timeline revision changed after this workflow node was configured.","CLOUD_TIMELINE_REVISION_CHANGED");
+   const marked=await markTimelineRenderSubmitting({operationContext,assertLease});
+   if(!object(marked)||marked.started!==true)throw blocked("FFmpeg compute journal did not enter its in-flight state.","WORKFLOW_TIMELINE_COMPUTE_JOURNAL_NOT_STARTED");
    const startedAt=new Date().toISOString(),started=Date.now();
-   const executeTimeline=createTimelineExecutor(ownerId,projectId,signal);
+   const executeTimeline=createTimelineExecutor(ownerId,projectId,signal,workspace);
    const result=await executeTimeline({job:{id:job.id+":"+node.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
     lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
     signal,onProgress,assertLease});
