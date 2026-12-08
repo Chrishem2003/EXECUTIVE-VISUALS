@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {createNeonWorkflowFfmpegQuoteConfiguration} from "../neon-workflow-ffmpeg-rate-card.mjs";
 
 const base={
- NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"true",\n NEON_WORKFLOW_FFMPEG_RATE_CARD_ENABLED:"true",
+ NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"true",
+ NEON_WORKFLOW_FFMPEG_RATE_CARD_ENABLED:"true",
  NEON_WORKFLOW_FFMPEG_RATE_CARD_VERSION:"internal-2026-12-v1",
  NEON_WORKFLOW_FFMPEG_RATE_SOURCE_REFERENCE:"Owner-approved Render compute allocation",
  NEON_WORKFLOW_FFMPEG_RATE_SOURCE_FINGERPRINT:"a".repeat(64),
@@ -15,7 +16,8 @@ const base={
 
 test("keeps internal FFmpeg pricing disabled unless explicitly enabled",()=>{
  assert.equal(createNeonWorkflowFfmpegQuoteConfiguration({env:{}}),null);
- assert.equal(createNeonWorkflowFfmpegQuoteConfiguration({env:{...base,NEON_WORKFLOW_FFMPEG_RATE_CARD_ENABLED:"false"}}),null);\n assert.equal(createNeonWorkflowFfmpegQuoteConfiguration({env:{...base,NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"false"}}),null);
+ assert.equal(createNeonWorkflowFfmpegQuoteConfiguration({env:{...base,NEON_WORKFLOW_FFMPEG_RATE_CARD_ENABLED:"false"}}),null);
+ assert.equal(createNeonWorkflowFfmpegQuoteConfiguration({env:{...base,NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"false"}}),null);
 });
 
 test("builds a source-fingerprinted admin-attested render-second rate card",async()=>{
