@@ -12,7 +12,7 @@ import { createSeasonOtioConformRevisionStore } from "./season-otio-conform-revi
 import { createSeasonOtioConformExecutionService } from "./season-otio-conform-execution-service.mjs";
 import { createCorePostgresSeasonOtioDependencies } from "./core-postgres-season-otio-dependencies.mjs";
 import { createCorePostgresSeasonOtioConformExecutionApi } from "./core-postgres-season-otio-execution-api.mjs";
-import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle, shouldBlockLegacyTimelineLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
+import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyTimelineLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
 import { shouldBlockWorkflowLifecycleRequest, shouldHandleLegacyWorkflowCollectionRequest } from "./workflow-route-policy.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
