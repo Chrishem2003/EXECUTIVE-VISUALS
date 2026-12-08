@@ -33,7 +33,10 @@ export function createCloudVideoWorkerProcess({
       throw new Error("Video worker process " + name + " is outside its supported bounds.");
     }
   }
-  if (typeof eventPrefix !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\\.worker)?$/.test(eventPrefix)) {\n    throw new Error("Video worker process eventPrefix must be a bounded lowercase event namespace.");\n  }\n  if (typeof sleep !== "function" || typeof now !== "function" || typeof onEvent !== "function") {
+  if (typeof eventPrefix !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\.worker)?$/.test(eventPrefix)) {
+    throw new Error("Video worker process eventPrefix must be a bounded lowercase event namespace.");
+  }
+  if (typeof sleep !== "function" || typeof now !== "function" || typeof onEvent !== "function") {
     throw new Error("Video worker process clock, sleep and event handlers must be functions.");
   }
 
