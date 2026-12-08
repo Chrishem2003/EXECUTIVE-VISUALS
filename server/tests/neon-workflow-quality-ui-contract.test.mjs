@@ -52,3 +52,14 @@ test("quality result styling distinguishes pass, review, failure and settlement 
   assert.match(styles,/\.wf-quality-result\[data-status="needs-attention"\]/);
   assert.match(styles,/\.wf-quality-result \.wf-quality-settlement/);
 });
+
+test("quality gate lets users choose a private project asset or use a connected media input",()=>{
+  assert.match(workspace,/name="qualitySourceAssetId"/);
+  assert.match(workspace,/state\.assets\.filter\(asset=>asset\.projectId===projectId/);
+  assert.match(workspace,/asset\.mediaType\.startsWith\("video\/"\)\|\|asset\.mediaType\.startsWith\("audio\/"\)/);
+  assert.match(workspace,/Use connected media input/);
+  assert.match(workspace,/connect an upstream node to the Media input/);
+  assert.match(workspace,/state\.assets\.find\(asset=>asset\.id===qualitySourceAssetId&&asset\.projectId===state\.graph\?\.projectId/);
+  assert.match(workspace,/Select a private project media asset or connect an upstream node to the Media input/);
+  assert.match(workspace,/config\.sourceAssetId=qualitySourceAssetId;else delete config\.sourceAssetId/);
+});
