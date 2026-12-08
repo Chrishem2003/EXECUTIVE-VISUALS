@@ -430,7 +430,7 @@ test("serializes slow lease heartbeats and waits for the in-flight renewal befor
  let f;
  f=fixture({
   scheduleInterval(callback){tick=callback;return 1;},
-  cancelInterval(){},
+  cancelInterval(){tick();},
   executeNode:async({node})=>{
    if(node.id==="a"){
     f.queue.renew=async()=>{renewCalls++;await renewal;return true;};
