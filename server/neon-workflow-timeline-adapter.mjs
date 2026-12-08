@@ -43,7 +43,7 @@ function safeSignedUrl(value){
  */
 export function createNeonWorkflowTimelineAdapter({
  assets,storage,workspaceContext,settleTimelineRender,renderTimeline=renderCloudTimeline,
- fetchImpl=globalThis.fetch,tempRoot=tmpdir(),maxAssetBytes=250*1024*1024,
+ probeOutput,c2paPreserver,fetchImpl=globalThis.fetch,tempRoot=tmpdir(),maxAssetBytes=250*1024*1024,
  maxOutputBytes=1024*1024*1024,timeoutMs=30000
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.register!=="function")throw new TypeError("Neon timeline adapter requires the tenant-scoped PostgreSQL asset repository.");
@@ -147,7 +147,8 @@ export function createNeonWorkflowTimelineAdapter({
  });
  const createTimelineExecutor=projectId=>createCloudTimelineExecutor({timelines,
   mediaIO:Object.freeze({materialize:({ownerId,assetId})=>materialize({ownerId,projectId,assetId}),publish}),
-  renderTimeline,tempRoot,maxAssets:500,maxOutputBytes});
+  renderTimeline,...(typeof probeOutput==="function"?{probeOutput}:{}),...(typeof c2paPreserver==="function"?{c2paPreserver}:{}),
+  tempRoot,maxAssets:500,maxOutputBytes});
  return Object.freeze({
   provider:"ffmpeg",supported:true,supportedKinds:Object.freeze(["timeline"]),
   async execute({node,values={},job,run,signal,assertLease=async()=>true,onProgress=()=>{}}={}){
