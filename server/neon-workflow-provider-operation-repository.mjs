@@ -2,7 +2,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(message,code)=>Object.assign(new Error(message),{code});
-const OPERATIONS=new Set(["speech","sound_effect","dubbing"]);
+const OPERATIONS=new Set(["speech","sound_effect","dubbing","timeline_render"]);
 const USAGE_FIELDS=new Set(["inputTokens","outputTokens","imageCount","outputVideoSeconds","renderSeconds",
  "referenceVideoSeconds","inputVideoSeconds","audioSeconds","audioMinutes","characterCount","requestCount"]);
 
@@ -19,7 +19,7 @@ function usage(value){
 function rateCardSnapshot(value,provider,model){
  if(!object(value)||value.provider!==provider||value.model!==model||value.currency!=="USD"||
   typeof value.version!=="string"||!value.version.trim()||value.version.length>80||
-  !["character_block","minute"].includes(value.billingUnit)||
+  !(provider==="ffmpeg"&&model==="cloud-timeline-renderer"?["render_second"]:["character_block","minute"]).includes(value.billingUnit)||
   !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
   !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
   (value.sourceType==="provider_pricing"&&value.verificationStatus!=="source_linked")||
@@ -39,7 +39,7 @@ function rateCardSnapshot(value,provider,model){
  return value;
 }
 function result(value){
- if(!object(value)||value.submissionState!=="completed"||value.evidenceType!=="provider_task_receipt"||
+ if(!object(value)||value.submissionState!=="completed"||value.evidenceType!==(value.operation==="timeline_render"?"internal_compute_receipt":"provider_task_receipt")||
   value.currency!=="USD"||typeof value.provider!=="string"||!value.provider.trim()||
   typeof value.model!=="string"||!value.model.trim()||!OPERATIONS.has(value.operation)||
   typeof value.providerTaskId!=="string"||!value.providerTaskId.trim()||
