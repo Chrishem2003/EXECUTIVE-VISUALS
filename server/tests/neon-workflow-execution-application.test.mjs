@@ -16,7 +16,7 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
 const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"},{nodeId:"media",status:"pending"}];
 const quoteWorkflow=async({snapshotHash})=>({quote:{quoteHash:"d".repeat(64),snapshotHash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"},providerReservations:[{nodeId:"media",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"e".repeat(64),approvalId:job,reservedAmount:1.25}]});
-function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow}={}){
+function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow,readinessProbe=null}={}){
  const calls=[];
  const repository={
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false,quoteHash:"d".repeat(64),creditReservationId:job,providerReservationCount:1,availableCredits:900};},
@@ -30,7 +30,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
  const app=createNeonWorkflowExecutionApplication({repository,quoteWorkflow:quoteService,
   authorizeProjectWrite:async()=>write,authorizeProjectRead:async()=>read,
   authorizeProjectApproval:async()=>approve,audit:async(...args)=>audits.push(args),
-  isDispatchReady:async()=>ready,clock:()=>new Date("2026-11-30T12:00:00.000Z")});
+  isDispatchReady:readinessProbe||async()=>ready,clock:()=>new Date("2026-11-30T12:00:00.000Z")});
  return{app,calls,audits};
 }
 
@@ -158,4 +158,25 @@ test("workflow cancellation reports terminal runs without changing their durable
  const result=await f.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"});
  assert.equal(result.status,409);
  assert.equal(result.body.error.code,"WORKFLOW_CANCELLATION_NOT_AVAILABLE");
+});
+
+
+test("durable workflow creation fails closed with a structured 503 when readiness probing throws",async()=>{
+ const f=fixture({readinessProbe:async()=>{throw new Error("database readiness unavailable");}});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,
+  revision:1,snapshotHash,snapshot,nodes});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
+ assert.equal(f.calls.length,0);
+ assert.equal(f.audits.length,0);
+});
+
+test("approval resume fails closed with a structured 503 when readiness probing throws",async()=>{
+ const f=fixture({readinessProbe:async()=>{throw new Error("worker readiness unavailable");}});
+ const result=await f.app.approve({runId,actorId:actor,ownerId:owner,projectId:project,
+  nodeId:"approval",approvalKey:"approval-request-throw-001"});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
+ assert.equal(f.calls.length,0);
+ assert.equal(f.audits.length,0);
 });
