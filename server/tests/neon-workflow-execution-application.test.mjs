@@ -30,7 +30,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
  const app=createNeonWorkflowExecutionApplication({repository,quoteWorkflow:quoteService,
   authorizeProjectWrite:async()=>write,authorizeProjectRead:async()=>read,
   authorizeProjectApproval:async()=>approve,audit:async(...args)=>audits.push(args),
-  isDispatchReady:readinessProbe||async()=>ready,clock:()=>new Date("2026-11-30T12:00:00.000Z")});
+  isDispatchReady:readinessProbe||(async()=>ready),clock:()=>new Date("2026-11-30T12:00:00.000Z")});
  return{app,calls,audits};
 }
 
