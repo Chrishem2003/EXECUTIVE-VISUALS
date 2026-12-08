@@ -108,7 +108,7 @@ function renderTimelineRunResult(node:WorkflowRunNode){
   '<dl><div><dt>Private output asset</dt><dd>'+esc(assetId||"Not reported")+'</dd></div>'+
   '<div><dt>Media type</dt><dd>'+esc(output.mediaType||"Not reported")+'</dd></div>'+
   '<div><dt>Output size</dt><dd>'+(byteSize===null?"Not reported":esc(byteSize.toLocaleString("en-US")+" bytes"))+'</dd></div>'+
-  '<div><dt>Worker processing time</dt><dd>'+(Number.isSafeInteger(output.processingMs)&&output.processingMs>0?esc((output.processingMs/1000).toFixed(2)+" seconds"):"Not reported")+'</dd></div>'+
+  '<div><dt>Worker processing time</dt><dd>'+(typeof output.processingMs==="number"&&Number.isSafeInteger(output.processingMs)&&output.processingMs>0?esc((output.processingMs/1000).toFixed(2)+" seconds"):"Not reported")+'</dd></div>'+
   '<div><dt>Measured compute</dt><dd>'+amount+'</dd></div>'+
   '<div><dt>Compute task receipt</dt><dd>'+esc(output.providerTaskId||"Not reported")+'</dd></div>'+
   '<div><dt>C2PA preservation</dt><dd>'+esc(output.c2paPreservation?.status||"Not reported")+'</dd></div></dl>'+
