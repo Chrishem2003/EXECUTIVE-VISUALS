@@ -643,3 +643,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added regression tests for a missing selected node and a locked node with no saved output.
 - No worker dispatch, provider call, credit reservation, migration, staging mutation or production action was enabled.
 - Exact-head CI for Batch 466 must pass before the integration PR is review-ready.
+
+
+## Batch 467 — typed workflow port schema validation
+
+- Hardened workflow graph validation against malformed node input/output schemas. Port collections must be arrays of typed port records with non-empty IDs.
+- Guarded edge resolution and required-input traversal so malformed arrays, null port entries and object-shaped port collections produce validation diagnostics instead of runtime exceptions.
+- Added regression coverage for object-shaped input arrays, null port entries, missing port types and malformed output collections.
+- Invalid graph plans remain fail-closed with empty execution lists.
+- No workflow execution, provider call, credit reservation, migration, staging mutation or production action was enabled. Exact-head CI remains required.
