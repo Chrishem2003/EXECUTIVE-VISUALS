@@ -1,7 +1,7 @@
 const LEGACY_WORKFLOW_ROUTES = Object.freeze([
   /^\/api\/workflows$/,
   /^\/api\/workflows\/[^/]+(?:\/(?:run|runs))?$/,
-  /^\/api\/workflow-runs\/[^/]+(?:\/approve)?$/
+  /^\/api\/workflow-runs\/[^/]+(?:\/(?:approve|cancel))?$/
 ]);
 
 export function shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled=false}={}){
