@@ -55,7 +55,7 @@ export function createNeonWorkflowTimelineAdapter({
     !Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1||maxOutputBytes>5*1024*1024*1024||
     !Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw new TypeError("Neon timeline adapter limits are invalid.");
 
- async function materialize({ownerId,projectId,assetId}){
+ async function materialize({ownerId,projectId,assetId,signal=null}){
   const asset=await assets.get({assetId,ownerId,projectId});
   if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready"||
      !HASH.test(String(asset.sha256||""))||!Number.isSafeInteger(Number(asset.byteSize))||
@@ -70,8 +70,11 @@ export function createNeonWorkflowTimelineAdapter({
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   const digest=createHash("sha256");let size=0;
   try{
-   const response=await fetchImpl(signed,{method:"GET",redirect:"error",signal:controller.signal});
+   const downloadSignal=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
+   const response=await fetchImpl(signed,{method:"GET",redirect:"error",signal:downloadSignal});
    if(!response.ok||!response.body)throw blocked("Private timeline source download failed.","WORKFLOW_TIMELINE_SOURCE_DOWNLOAD_FAILED");
+   const responseType=String(response.headers?.get?.("content-type")||"").split(";")[0].trim().toLowerCase();
+   if(responseType&&responseType!==asset.mediaType.toLowerCase())throw blocked("Private timeline source media type does not match its registered asset.","WORKFLOW_TIMELINE_SOURCE_MEDIA_TYPE_MISMATCH");
    const declared=Number(response.headers?.get?.("content-length")||0);
    if(declared>maxAssetBytes)throw blocked("Timeline source exceeds the configured download limit.","WORKFLOW_TIMELINE_SOURCE_TOO_LARGE");
    const meter=new Transform({transform(chunk,encoding,callback){
@@ -79,7 +82,7 @@ export function createNeonWorkflowTimelineAdapter({
     if(size>maxAssetBytes){callback(blocked("Timeline source exceeds the configured download limit.","WORKFLOW_TIMELINE_SOURCE_TOO_LARGE"));return;}
     digest.update(chunk);callback(null,chunk);
    }});
-   await pipeline(response.body,meter,createWriteStream(path,{flags:"wx"}),{signal:controller.signal});
+   await pipeline(response.body,meter,createWriteStream(path,{flags:"wx"}),{signal:downloadSignal});
    const sha256=digest.digest("hex");
    if(size!==Number(asset.byteSize)||sha256!==asset.sha256.toLowerCase()){
     throw blocked("Timeline source bytes failed the registered size or SHA-256 check.","WORKFLOW_TIMELINE_SOURCE_INTEGRITY_MISMATCH");
@@ -136,7 +139,7 @@ export function createNeonWorkflowTimelineAdapter({
   }
  }
 
- const createTimelineExecutor=(ownerId,projectId)=>createCloudTimelineExecutor({
+ const createTimelineExecutor=(ownerId,projectId,signal)=>createCloudTimelineExecutor({
   timelines:Object.freeze({async get({ownerId:actorId,timelineId}={}){
    if(actorId!==ownerId||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
       typeof timelineId!=="string"||!timelineId.trim()||timelineId.length>256)return null;
@@ -145,7 +148,7 @@ export function createNeonWorkflowTimelineAdapter({
    const timeline=referencedTimeline(workspace,timelineId,projectId);
    return{id:timeline.id,projectId,revision:timeline.revision,timeline};
   }}),
-  mediaIO:Object.freeze({materialize:({ownerId:actorId,assetId})=>materialize({ownerId:actorId,projectId,assetId}),publish}),
+  mediaIO:Object.freeze({materialize:({ownerId:actorId,assetId})=>materialize({ownerId:actorId,projectId,assetId,signal}),publish}),
   renderTimeline,...(typeof probeOutput==="function"?{probeOutput}:{}),...(typeof c2paPreserver==="function"?{c2paPreserver}:{}),
   tempRoot,maxAssets:500,maxOutputBytes});
  return Object.freeze({
@@ -165,7 +168,7 @@ export function createNeonWorkflowTimelineAdapter({
    if(signal?.aborted)throw blocked("Timeline render was cancelled before execution.","WORKFLOW_CANCELLED");
    await assertLease();
    const startedAt=new Date().toISOString(),started=Date.now();
-   const executeTimeline=createTimelineExecutor(ownerId,projectId);
+   const executeTimeline=createTimelineExecutor(ownerId,projectId,signal);
    const result=await executeTimeline({job:{id:job.id+":"+node.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
     lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
     signal,onProgress,assertLease});
