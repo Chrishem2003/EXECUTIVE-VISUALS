@@ -45,5 +45,6 @@ test("OTIO and PostgreSQL routes are wired into the authenticated server", () =>
 
 test("the new workspace and review controls have responsive product styling", () => {
   assert.match(styles, /\.core-postgres-pilot\{/);
+  assert.match(styles, /\.core-postgres-pilot-members\{/);
   assert.match(styles, /\.season-otio-review\{/);
 });
