@@ -416,8 +416,9 @@ test("API dispatch readiness requires the explicit external worker release asser
  });
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
- assert.equal(status.workflowExecution.dispatchReady,true);
- assert.equal(status.workflowExecution.blocker,null);
+ assert.equal(status.workflowExecution.dispatchReady,false);
+ assert.equal(status.workflowExecution.blocker,"WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED");
+ assert.ok(status.workflowExecution.blockers.includes("WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED"));
  await runtime.close();
 });
 
