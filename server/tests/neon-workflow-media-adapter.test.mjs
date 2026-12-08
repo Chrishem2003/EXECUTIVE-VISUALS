@@ -10,15 +10,16 @@ const outputAssetId="44444444-4444-4444-8444-444444444444";
 const job={id:"job-1",owner_id:ownerId,project_id:projectId,lease_owner:"worker-1",lease_token:"lease-1"};
 const run={id:"run-1",ownerId,projectId};
 const node={id:"node-1",kind:"media.resize",config:{sourceAssetId,width:1920,height:1080}};
+const assets={get:async({assetId})=>({id:assetId,ownerId,projectId,state:"ready",mediaType:assetId===sourceAssetId?"video/mp4":"audio/mpeg"})};
 
 test("media adapter requires both the lease-aware executor and durable settlement",()=>{
   assert.throws(()=>createNeonWorkflowMediaAdapter(),/lease-aware cloud media executor/);
-  assert.throws(()=>createNeonWorkflowMediaAdapter({executeMediaJob:async()=>({})}),/durable compute-cost settlement/);
+  assert.throws(()=>createNeonWorkflowMediaAdapter({assets,executeMediaJob:async()=>({})}),/durable compute-cost settlement/);
 });
 
 test("media adapter maps workflow resize to the cloud executor and settles the private output",async()=>{
   let submitted,settled;
-  const adapter=createNeonWorkflowMediaAdapter({
+  const adapter=createNeonWorkflowMediaAdapter({assets,
     executeMediaJob:async input=>{
       submitted=input;
       return {outputAsset:{id:outputAssetId,mediaType:"video/mp4",byteSize:1024,sha256:"a".repeat(64)},processing:{method:"ffmpeg"},c2paPreservation:{status:"preserved"}};
@@ -36,7 +37,7 @@ test("media adapter maps workflow resize to the cloud executor and settles the p
 });
 
 test("media adapter rejects cross-tenant scopes and unsafe raw paths",async()=>{
-  const adapter=createNeonWorkflowMediaAdapter({executeMediaJob:async()=>{throw new Error("must not run");},settleMediaJob:async()=>({})});
+  const adapter=createNeonWorkflowMediaAdapter({assets,executeMediaJob:async()=>{throw new Error("must not run");},settleMediaJob:async()=>({})});
   await assert.rejects(adapter.execute({node,job,run:{...run,projectId:ownerId}}),{code:"WORKFLOW_TENANT_SCOPE_MISMATCH"});
   await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:"/tmp/secret.mp4"}},job,run}),{code:"WORKFLOW_MEDIA_SOURCE_ASSET_REQUIRED"});
 });
@@ -52,7 +53,7 @@ test("Neon node executor exposes media capabilities only when the governed adapt
 });
 
 test("Neon node executor routes media nodes through the governed adapter and checkpoints a settled asset",async()=>{
-  const adapter=createNeonWorkflowMediaAdapter({
+  const adapter=createNeonWorkflowMediaAdapter({assets,
     executeMediaJob:async()=>({outputAsset:{id:outputAssetId,mediaType:"video/mp4",byteSize:1024,sha256:"b".repeat(64)}}),
     settleMediaJob:async()=>({settled:true,actualAmount:0.01,currency:"USD",evidenceId:"receipt-2",evidenceReference:"ledger://media/receipt-2"})
   });
