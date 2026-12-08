@@ -80,6 +80,7 @@ test("quality adapter rejects incomplete FFprobe reports and unsettled compute",
 test("Neon workflow executor dispatches quality gates only when a verified adapter is registered",async()=>{
   assert.equal(getNeonWorkflowNodeCapabilities().nodes["quality-check"].ready,false);
   assert.equal(getNeonWorkflowNodeCapabilities({qualityExecutionReady:true}).nodes["quality-check"].ready,true);
+  assert.equal(getNeonWorkflowNodeCapabilities({qualityExecutionReady:false,qualityExecutionBlocker:"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"}).nodes["quality-check"].reasonCode,"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY");
   const adapter=createNeonWorkflowQualityAdapter({assets,
     executeMediaJob:async()=>({metadata:{qualityReport:report()}}),settleMediaJob:async()=>settlement});
   const execute=createNeonWorkflowNodeExecutor({qualityAdapter:adapter});
