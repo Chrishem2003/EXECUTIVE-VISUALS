@@ -1,9 +1,18 @@
 # Public release gates
 
-**Current decision: NOT APPROVED for public users.**  
-**Last reviewed:** 17 November 2026.  
-**Current main:** `563e2d0fe8642449ac4dc222cff666da8f5a4ab7` (bounded-memory incremental SHA-256 for resumable B2 uploads).  
-**Current production deployment:** `563e2d0fe8642449ac4dc222cff666da8f5a4ab7` (Render deployment `dep-dbua35fb9u1s73a9rmqg` is live; B2/GCS flags remain off).
+**Current decision: NOT APPROVED for public users.**
+**Last reviewed:** 8 December 2026.
+**Historical mainline baseline:** the detailed deployment notes below describe the 17 November 2026 checkpoint; they are not a current live-deployment assertion.
+**Current staging integration:** `feat/batch-451-governed-neon-quality-gates-2026-12-08` includes Batch 459 (squash merge `10a823cc763703bba173c0f31f22f05ba1610d4f`).
+
+## Staging integration delta — 8 December 2026
+
+- Batch 459 closes the code-level FFmpeg timeline compute-settlement gap: an opt-in admin-attested internal rate card, immutable quote snapshot, owner-approved reservation, durable provider-operation journal, measured worker-time receipt, and explicit reconciliation handling for interrupted renders.
+- Exact-head CI passed 30 checks with one skipped check. Neon workflow execution integration and disposable PostgreSQL financial integration passed. The Cloudflare production deployment step was skipped.
+- Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` is source-controlled only and has **not** been applied to hosted staging or production. The timeline-render flag and internal FFmpeg rate-card settings remain unset.
+- Activation requires the owner-reviewed worker cost allocation, real source reference and SHA-256 evidence fingerprint, explicit approval to apply migration 0030 to isolated staging, and authenticated staging acceptance. No default compute price was invented.
+- The new receipt is visible in timeline run history: measured worker processing time, actual compute amount, durable task identity, output hash and settlement evidence.
+- This batch does not resolve the broader public-release blockers: durable hosted storage and backup/restore, isolated identity/database, independent worker operations, provider credential/spend controls, merchant sandbox/webhook acceptance, monitoring/alerting and end-to-end customer acceptance.
 
 ## Mainline checkpoint — 17 November 2026
 
