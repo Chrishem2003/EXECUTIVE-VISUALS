@@ -654,6 +654,26 @@ async function createEpisodeTimeline(episodeId:string){
  }catch(error){state.cloudMessage=error instanceof Error?error.message:"Could not create the episode timeline.";state.tab="cloud";render();}
 }
 
+async function loadTransformationPlans(projectId:string){
+ if(!projectId){state.transformationDrafts=[];return;}
+ const result=await apiRequest<{plans:Array<{id:string;projectId:string;sourceAssetId:string;operation:string;prompt:string;durationSeconds:number;referenceAssetIds:string[];preservation:string[];status:"draft"|"approved"|"queued"|"running"|"succeeded"|"failed"|"cancelled";rightsConfirmed:boolean;subjectConsentConfirmed:boolean;createdAt:string}>}>("/api/cloud/transformations?projectId="+encodeURIComponent(projectId));
+ state.transformationDrafts=(result.plans||[]).map(plan=>({
+  id:plan.id,projectId:plan.projectId,sourceAssetId:plan.sourceAssetId,
+  sourceName:state.cloudAssets.find(asset=>asset.id===plan.sourceAssetId)?.name||"Private source video",
+  operation:plan.operation,targetDescription:plan.prompt,prompt:plan.prompt,
+  durationSeconds:plan.durationSeconds,referenceAssetIds:plan.referenceAssetIds||[],
+  preserve:plan.preservation||[],rightsConfirmed:true,subjectConsentConfirmed:plan.subjectConsentConfirmed,
+  createdAt:plan.createdAt,status:plan.status,
+  execution:{mode:"draft",submitted:false,requiresApproval:true}
+ }));
+}
+async function loadTransformationReadiness(projectId:string){
+ if(!projectId){state.transformationReadiness=null;return;}
+ try{
+  const result=await apiRequest<{readiness:TransformationReadiness}>("/api/cloud/transformations/readiness?projectId="+encodeURIComponent(projectId));
+  state.transformationReadiness=result.readiness;
+ }catch{state.transformationReadiness=null;}
+}
 async function loadCloudWorkspace(){
  state.cloudLoading=true;state.cloudAssets=[];cloudAssetUrls.clear();state.cloudMessage="Checking private cloud storage readiness…";state.cloudMediaReady=null;render();
  try{
