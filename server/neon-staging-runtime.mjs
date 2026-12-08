@@ -492,7 +492,11 @@ export async function createNeonStagingRuntime({
           runId:run.id,nodeId:reservation.nodeId,ownerId:run.ownerId||run.owner_id,
           projectId:run.projectId||run.project_id,provider:"ffmpeg",operation:"timeline_render"
         });
-        if (!journal || journal.state !== "completed" || !object(journal.result)) return null;
+        if (!journal || journal.state === "new") return null;
+        if (journal.state !== "completed" || !object(journal.result)) {
+          throw Object.assign(new Error("FFmpeg timeline compute is ambiguous and must be reconciled before financial finalization."),
+            {code:"WORKFLOW_TIMELINE_COMPUTE_RECONCILIATION_REQUIRED",blocked:true});
+        }
         result = journal.result;
       }
       if (reservation?.provider === "elevenlabs" && reservation?.model === "dubbing_v2" && run?.id) {
