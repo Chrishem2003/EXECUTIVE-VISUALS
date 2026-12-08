@@ -62,6 +62,7 @@ export async function createNeonStagingRuntime({
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
   workflowMediaAdapter = null,
+  createWorkflowMediaAdapter = null,
   workflowAudioAdapter = null,
   workflowTranslationAdapter = null,
   createWorkflowTranslationAdapter = null,
@@ -186,10 +187,14 @@ export async function createNeonStagingRuntime({
     if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
     if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
     if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
-    if (workflowMediaAdapter !== null && (workflowMediaAdapter.provider !== "ffmpeg" || workflowMediaAdapter.supported !== true || typeof workflowMediaAdapter.execute !== "function" || !Array.isArray(workflowMediaAdapter.supportedKinds))) throw new Error("Neon workflow media adapter must be a verified FFmpeg adapter with durable compute settlement.");
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
+    if (createWorkflowMediaAdapter !== null && typeof createWorkflowMediaAdapter !== "function") throw new Error("Workflow media adapter factory must be a function.");
+    if (workflowMediaAdapter !== null && createWorkflowMediaAdapter !== null) throw new Error("Configure either a prebuilt workflow media adapter or its staging factory, not both.");
+    const resolvedWorkflowMediaAdapter = workflowMediaAdapter || (typeof createWorkflowMediaAdapter === "function"
+      ? await createWorkflowMediaAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,authorizeJob:workerAuthorizeJob}) : null);
+    if (resolvedWorkflowMediaAdapter !== null && (resolvedWorkflowMediaAdapter.provider !== "ffmpeg" || resolvedWorkflowMediaAdapter.supported !== true || typeof resolvedWorkflowMediaAdapter.execute !== "function" || !Array.isArray(resolvedWorkflowMediaAdapter.supportedKinds))) throw new Error("Neon workflow media adapter must be a verified FFmpeg adapter with durable compute settlement.");
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = typeof workflowAudioAdapterOptions === "function"
         ? await workflowAudioAdapterOptions({ env, fetchImpl, storage, workflowAssets, workflowExecutions, workflowProviderOperations, workflowDubbingRepository, authorizeJob: workerAuthorizeJob })
@@ -548,7 +553,7 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: workflowMediaAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
@@ -747,7 +752,7 @@ export async function createNeonStagingRuntime({
       workflowAssetUploads,
       workflowDubbingRepository,
       workflowProviderOperations,
-      workflowMediaAdapter,
+      workflowMediaAdapter: resolvedWorkflowMediaAdapter,
       workflowTranslationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null,
       workflowTranslationRepository,
       workflowTranslationWorker,
