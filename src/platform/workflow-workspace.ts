@@ -199,7 +199,7 @@ function renderTimelineNodeConfig(selected:WorkflowNode){
  return '<fieldset class="wf-quality-policy"><legend>Saved timeline render</legend>'+
   '<label>Project timeline<select name="timelineId" required '+(timelines.length?"":"disabled")+'>'+options(timelineOptions,selectedTimeline?.id||"")+'</select></label>'+
   '<p>'+(selectedTimeline?"Pinned revision: "+esc(selectedTimeline.revision):"Create and save a timeline in Video Studio for this project first.")+'</p>'+
-  '<label>Estimated render time (seconds)<input name="timelineEstimatedRenderSeconds" type="number" min="1" max="21600" step="1" value="'+estimatedRenderSeconds+'" required></label>'+
+  '<label>Estimated worker processing time (seconds)<input name="timelineEstimatedRenderSeconds" type="number" min="1" max="21600" step="1" value="'+estimatedRenderSeconds+'" required></label>'+
   '<p>The estimate reserves an owner-approved internal FFmpeg budget. Actual worker processing time is measured and reconciled against the immutable rate-card snapshot; an over-budget render is held for reconciliation.</p>'+
   '<p>The render uses the selected immutable revision and only private assets already registered to this project. Editing the timeline later does not silently change this workflow run.</p>'+
   '</fieldset>';
