@@ -1,9 +1,19 @@
 # Executive Visuals — implementation status
 
-**Updated:** 20 November 2026  
-**Branch:** `main` (latest feature commit `9e3a2ffa104958930093518f64c1ef300237521e`; documentation follow-up `322ed8a8fc0d7db4cad342abdb3668aa735a5e4e`; PR #741 merged; latest production Render deploy `dep-dc02g03kmems73dsqie0` and isolated cloud-staging deploy `dep-dc02g06qo8tc73fgt3i0` both report `live`; all activation flags for the Neon Workflow Canvas bridge remain disabled)
-**Delivery posture:** current mainline is live on Render; public release remains not approved pending durable hosted storage, isolated identity configuration and authenticated staging acceptance, backup/restore evidence, and end-to-end customer-journey verification.
+**Updated:** 8 December 2026
+**Mainline historical checkpoint:** the detailed mainline/deployment ledger below is preserved from its 20 November review and must not be read as a current live-deployment assertion.
+**Staging integration branch:** `feat/batch-451-governed-neon-quality-gates-2026-12-08` at `10a823cc763703bba173c0f31f22f05ba1610d4f` (Batch 459 merged; Batch 458 quality policies are already included).
+**Delivery posture:** implementation continues on the isolated staging integration branch. Public release remains not approved; no production deployment, hosted migration, Render environment update or paid provider execution was performed by Batch 459.
 
+## Staging integration delta — 8 December 2026
+
+- **Batch 459 — governed FFmpeg timeline compute settlement — PR #1360 merged into the Batch 451 staging integration branch:** adds an opt-in, owner-attested internal FFmpeg render-second rate card, immutable quote snapshot, owner-approved budget reservation, durable provider-operation journal receipt, measured worker-time settlement and reconciliation-required handling for ambiguous attempts.
+- Timeline run history now exposes the measured worker processing time, actual compute amount, task receipt identity, output SHA-256 and settlement evidence.
+- Exact-head CI for `0e91ae06f0c02c8c211006a35c5b18543843e95e` passed 30 checks with one skipped check. Neon workflow execution integration, disposable PostgreSQL financial integration, billing, financial intelligence, build and product verification passed.
+- The Cloudflare production deployment step was skipped. Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` is source-controlled only; it has not been applied to hosted Neon staging or production.
+- The internal FFmpeg rate card and timeline-render feature flag remain unset. Activation requires owner review of the real worker cost allocation, an approved source reference/fingerprint and explicit staging migration approval. No default rate was invented.
+- Ambiguous or interrupted renders are held for reconciliation. They are not automatically rerendered, silently released or charged twice.
+- Batch 458 quality-policy controls are included in the Batch 451 integration branch; the duplicate Batch 459 PR was closed and the verified Batch 459 PR was squash-merged into the staging integration branch.
 
 ## Mainline delta — 20 November 2026
 
