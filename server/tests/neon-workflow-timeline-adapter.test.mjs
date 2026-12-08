@@ -23,10 +23,11 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
  const rootPromise=mkdtemp(join(tmpdir(),"ev-neon-timeline-test-"));
  const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
   originalName:"source.mp4",mediaType:"video/mp4",byteSize:sourceBytes.length,sha256:sourceSha,state:"ready",metadata:{}}]]);
- const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],leases:0,cleaned:[]};
+ const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],leases:0,cleaned:[],uploads:0};
  const storage={
   async createSignedUrl(path){return"https://private.example/"+path;},
   async uploadFile(path,filePath,mediaType){
+   calls.uploads++;
    const bytes=await readFile(filePath),sha256=createHash("sha256").update(bytes).digest("hex");
    objects.set(path,{bytes,mediaType,sha256});
    return{path,size:bytes.length,sha256,contentType:mediaType};
@@ -130,4 +131,16 @@ test("timeline adapter requires private assets, storage, workspace context and s
  assert.throws(()=>createNeonWorkflowTimelineAdapter({}),/asset repository/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}}}),/private signed-read/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},remove(){}}}),/workspace resolver/);
+});
+
+test("timeline output publication is idempotent across a durable worker retry",async()=>{
+ const f=fixture();
+ const input={node:{id:"render-1",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true};
+ const first=await f.adapter.execute(input);
+ const second=await f.adapter.execute(input);
+ assert.equal(first.assetId,second.assetId);
+ assert.equal(first.sha256,second.sha256);
+ assert.equal(f.calls.published.length,1,"the same immutable output asset is registered once");
+ assert.equal(f.calls.uploads,1,"the second delivery reuses the registered private output");
+ assert.equal(f.calls.settled.length,2,"the settlement resolver is replayed to recover the durable receipt");
 });
