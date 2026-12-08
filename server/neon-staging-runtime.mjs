@@ -136,6 +136,20 @@ export async function createNeonStagingRuntime({
       const workspaceContextReady = typeof workspaceDocuments?.getWorkspaceDocument === "function" &&
         workflowAssetStatus.ready === true && storageStatus?.ready === true &&
         typeof storage?.verifyObject === "function";
+      const workflowExecutionBlockers = workflowExecutionStatus.ready !== true
+        ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
+        : [
+            ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
+            ...(workflowExecutionStatus.usageLedgerReady === true ? [] : ["WORKFLOW_USAGE_LEDGER_NOT_READY"]),
+            ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
+            ...((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"
+              ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
+            ...(workspaceContextReady ? [] : ["SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED"]),
+            "WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
+            ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" ? [] : ["NEON_WORKFLOW_DISPATCH_DISABLED"])
+          ];
+      const workflowExecutionDispatchReady = env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
+        workflowExecutionBlockers.length === 0;
       return Object.freeze({
         backend: "neon-postgres",
         branch: stagingBranchName,
@@ -162,24 +176,10 @@ export async function createNeonStagingRuntime({
           workspaceContextReady,
           runtimeReady: workflowExecutionStatus.usageLedgerReady === true &&
             Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
-          dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
-            workflowExecutionStatus.usageLedgerReady === true && workspaceContextReady &&
-            Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
+          dispatchReady: workflowExecutionDispatchReady,
           roleKind: workflowExecutionStatus.roleKind,
-          blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
-             : workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"
-            : workflowExecutionStatus.usageLedgerReady !== true ? "WORKFLOW_USAGE_LEDGER_NOT_READY"
-            : !(workflowWorker && workflowWorkerProcess) && env.NEON_WORKFLOW_WORKER_RELEASE_READY !== "true" ? (env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED")
-            : env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "NEON_WORKFLOW_DISPATCH_DISABLED" : null,
-          blockers: Object.freeze(workflowExecutionStatus.ready !== true
-            ? [workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"]
-            : [...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
-              ...(workflowExecutionStatus.usageLedgerReady === true ? [] : ["WORKFLOW_USAGE_LEDGER_NOT_READY"]),
-              ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
-              ...((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true" ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
-              ...(workspaceContextReady ? [] : ["SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED"]),
-              "WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
-              ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?[]:["NEON_WORKFLOW_DISPATCH_DISABLED"])]),
+          blocker: workflowExecutionBlockers[0] || null,
+          blockers: Object.freeze(workflowExecutionBlockers),
           repository: workflowExecutionStatus,
           assets: workflowAssetStatus
         }),
