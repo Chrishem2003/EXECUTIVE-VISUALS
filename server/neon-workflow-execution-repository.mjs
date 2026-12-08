@@ -188,6 +188,40 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       }
       return Object.freeze({run:Object.freeze(value.run),nodes:Object.freeze(value.nodes.map(node=>Object.freeze(node)))});
     },
+    async getScope({runId}={}){
+      requiredId(runId,"Workflow run ID");
+      const result=await query("select executive_visuals.get_workflow_execution_scope_v1($1::uuid) as scope",[runId]);
+      const scope=result.rows?.[0]?.scope??null;
+      if(scope===null)return null;
+      if(!object(scope)||scope.id!==runId||!UUID.test(String(scope.workflowId||""))||
+        !UUID.test(String(scope.ownerId||""))||!UUID.test(String(scope.projectId||""))||
+        typeof scope.status!=="string"){
+        throw fail("Neon workflow scope lookup returned an invalid receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze({runId:scope.id,workflowId:scope.workflowId,ownerId:scope.ownerId,projectId:scope.projectId,status:scope.status});
+    },
+    async getForProject({runId,projectId}={}){
+      requiredId(runId,"Workflow run ID");requiredId(projectId,"Project ID");
+      const result=await query("select executive_visuals.get_workflow_execution_for_project_v1($1::uuid,$2::uuid) as execution",[runId,projectId]);
+      const value=result.rows?.[0]?.execution??null;
+      if(value===null)return null;
+      if(!object(value)||!object(value.run)||!Array.isArray(value.nodes)||value.run.id!==runId||
+        value.run.projectId!==projectId||!UUID.test(String(value.run.ownerId||""))){
+        throw fail("Neon project-scoped workflow read returned an invalid or mismatched execution.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze({run:Object.freeze(value.run),nodes:Object.freeze(value.nodes.map(node=>Object.freeze(node)))});
+    },
+    async listForProject({workflowId,projectId}={}){
+      requiredId(workflowId,"Workflow ID");requiredId(projectId,"Project ID");
+      const result=await query("select executive_visuals.list_workflow_executions_for_project_v1($1::uuid,$2::uuid) as executions",[workflowId,projectId]);
+      const value=result.rows?.[0]?.executions??[];
+      if(!Array.isArray(value)||value.length>50||value.some(item=>!object(item)||
+        !UUID.test(String(item.id||""))||item.workflowId!==workflowId||item.projectId!==projectId||
+        !UUID.test(String(item.ownerId||""))||!object(item.snapshot))){
+        throw fail("Neon project workflow list returned invalid or cross-project records.","NEON_WORKFLOW_INVALID_RECEIPT");
+      }
+      return Object.freeze(value.map(item=>Object.freeze(item)));
+    },
     async list({workflowId,ownerId}={}){
       requiredId(workflowId,"Workflow ID");requiredId(ownerId,"Owner ID");
       const result=await query("select executive_visuals.list_workflow_executions_v1($1::uuid,$2::uuid) as executions",[workflowId,ownerId]);
