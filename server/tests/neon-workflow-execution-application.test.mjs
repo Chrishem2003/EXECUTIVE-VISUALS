@@ -107,6 +107,35 @@ test("filters unqualified workflow history by authorization for each returned pr
  assert.deepEqual(f.calls[0],["list",{workflowId:workflow,ownerId:owner}]);
 });
 
+test("fails closed per project when read authorization throws during unqualified history listing",async()=>{
+ const otherProject="923e4567-e89b-42d3-a456-426614174000";
+ const visible={id:run,workflow:workflow,ownerId:owner,projectId:project,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const unavailable={id:"a23e4567-e89b-42d3-a456-426614174000",workflow:workflow,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const f=fixture({listRuns:[visible,unavailable],readPolicy:async({projectId:scope})=>{
+  if(scope===otherProject)throw new Error("membership service unavailable");
+  return true;
+ }});
+ const result=await f.app.list({workflowId:workflow,actorId:owner});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.runs,[visible]);
+});
+
+test("fails closed before querying explicitly scoped history when project authorization is unavailable",async()=>{
+ const f=fixture({readPolicy:async()=>{throw new Error("membership service unavailable");}});
+ const result=await f.app.list({workflowId:workflow,actorId:owner,projectId:project});
+ assert.equal(result.status,404);
+ assert.equal(f.calls.length,0);
+});
+
+test("rejects cross-project repository rows for explicitly scoped history",async()=>{
+ const otherProject="b23e4567-e89b-42d3-a456-426614174000";
+ const row={id:run,workflow:workflow,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const f=fixture({listRuns:[row]});
+ const result=await f.app.list({workflowId:workflow,actorId:owner,projectId:project});
+ assert.equal(result.status,404);
+ assert.deepEqual(f.calls[0],["list",{workflowId:workflow,ownerId:owner}]);
+});
+
 test("rejects malformed project scope in durable workflow history instead of returning it",async()=>{
  const malformed={id:run,workflow:workflow,ownerId:owner,projectId:null,status:"completed",snapshot:{nodes:[],edges:[]}};
  const f=fixture({listRuns:[malformed]});
