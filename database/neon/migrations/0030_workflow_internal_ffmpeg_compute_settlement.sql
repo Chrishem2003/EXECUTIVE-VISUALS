@@ -60,7 +60,7 @@ BEGIN
     OR NULLIF(btrim(p_rate_card_snapshot->>'version'),'') IS NULL
     OR NULLIF(btrim(p_rate_card_snapshot->>'billingUnit'),'') IS NULL
     OR p_rate_card_snapshot->>'billingUnit' NOT IN ('character_block','minute','render_second')
-    OR (p_operation='timeline_render' AND (p_provider<>'ffmpeg' OR p_model<>'cloud-timeline-renderer' OR p_rate_card_snapshot->>'billingUnit'<>'render_second' OR COALESCE(p_rate_card_snapshot->'rates'->>'renderSecondMinor','') !~ '^[1-9][0-9]{0,9}
+    OR (p_operation='timeline_render' AND (p_provider<>'ffmpeg' OR p_model<>'cloud-timeline-renderer' OR p_rate_card_snapshot->>'billingUnit'<>'render_second'))
     OR NULLIF(btrim(p_rate_card_snapshot->>'sourceType'),'') IS NULL
     OR p_rate_card_snapshot->>'sourceType' NOT IN ('provider_pricing','provider_contract','admin_verified')
     OR NULLIF(btrim(p_rate_card_snapshot->>'verificationStatus'),'') IS NULL
