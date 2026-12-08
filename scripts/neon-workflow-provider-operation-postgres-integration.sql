@@ -97,8 +97,8 @@ BEGIN
     OR position('rate_card_snapshot' in v_definition)=0
     OR position('timeline_render' in v_definition)=0
     OR position('render_second' in v_definition)=0
-    OR position('p_provider<>'ffmpeg'' in v_definition)=0
-    OR position('p_model<>'cloud-timeline-renderer'' in v_definition)=0 THEN
+    OR position($q$p_provider<>'ffmpeg'$q$ in v_definition)=0
+    OR position($q$p_model<>'cloud-timeline-renderer'$q$ in v_definition)=0 THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_APPROVAL_BINDING_MISSING';
   END IF;
 END;
