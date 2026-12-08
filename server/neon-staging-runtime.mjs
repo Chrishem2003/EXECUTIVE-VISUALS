@@ -145,6 +145,15 @@ export async function createNeonStagingRuntime({
             ...((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"
               ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
             ...(workspaceContextReady ? [] : ["SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED"]),
+            // The Neon worker and repositories are not yet the active API executor.
+            // Keep every still-SQLite lifecycle dependency visible until the
+            // coordinated cutover in issue #953 is complete; no flag may bypass it.
+            "SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED",
+            "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
+            "SQLITE_WORKFLOW_QUEUE_NOT_PORTED",
+            "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
+            "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
+            "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED",
             "WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
             ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" ? [] : ["NEON_WORKFLOW_DISPATCH_DISABLED"])
           ];
