@@ -164,7 +164,8 @@
     "verify:neon-workflow-node-parity": "node --test server/tests/neon-workflow-node-executor.test.mjs server/tests/neon-workflow-timeline-adapter.test.mjs server/tests/neon-workflow-node-parity.test.mjs server/tests/neon-workflow-media-adapter.test.mjs server/tests/neon-workflow-quality-adapter.test.mjs server/tests/neon-workflow-quality-ui-contract.test.mjs server/tests/neon-workflow-timeline-workspace-context.test.mjs",
     "verify:core-postgres-worker": "node --test server/tests/core-postgres-worker-migration.test.mjs server/tests/core-postgres-worker-queue.test.mjs server/tests/core-postgres-worker-process.test.mjs server/tests/core-postgres-worker-integration.test.mjs",
     "verify:cloud-storage-cleanup-admin": "node --test server/tests/cloud-storage-cleanup-admin-api.test.mjs server/tests/admin-storage-cleanup-ui-contract.test.mjs",
-    "verify:luma-keyframe-directing": "node --test server/tests/luma-keyframe-directing-ui-contract.test.mjs"
+    "verify:luma-keyframe-directing": "node --test server/tests/luma-keyframe-directing-ui-contract.test.mjs",
+    "verify:workflow-run-selection": "node --test server/tests/workflow-run-selection.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
