@@ -42,13 +42,13 @@ function safeSignedUrl(value){
  * publication identity, then compute settlement is required before completion.
  */
 export function createNeonWorkflowTimelineAdapter({
- assets,storage,workspaceContext,settleTimelineRender,renderTimeline=renderCloudTimeline,
+ assets,storage,timelineWorkspaceContext,settleTimelineRender,renderTimeline=renderCloudTimeline,
  probeOutput,c2paPreserver,fetchImpl=globalThis.fetch,tempRoot=tmpdir(),maxAssetBytes=250*1024*1024,
  maxOutputBytes=1024*1024*1024,timeoutMs=30000
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.register!=="function")throw new TypeError("Neon timeline adapter requires the tenant-scoped PostgreSQL asset repository.");
  if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function")throw new TypeError("Neon timeline adapter requires private signed-read and durable file-upload storage.");
- if(typeof workspaceContext!=="function")throw new TypeError("Neon timeline adapter requires the authorized Supabase project workspace resolver.");
+ if(typeof timelineWorkspaceContext!=="function")throw new TypeError("Neon timeline adapter requires the read-only Core PostgreSQL project timeline workspace resolver.");
  if(typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires durable measured-compute settlement.");
  if(typeof renderTimeline!=="function"||typeof fetchImpl!=="function")throw new TypeError("Neon timeline adapter requires a renderer and fetch implementation.");
  if(!Number.isSafeInteger(maxAssetBytes)||maxAssetBytes<1||maxAssetBytes>1024*1024*1024||
@@ -143,7 +143,7 @@ export function createNeonWorkflowTimelineAdapter({
   timelines:Object.freeze({async get({ownerId:actorId,timelineId}={}){
    if(actorId!==ownerId||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
       typeof timelineId!=="string"||!timelineId.trim()||timelineId.length>256)return null;
-   const workspace=await workspaceContext({ownerId,projectId});
+   const workspace=await timelineWorkspaceContext({ownerId,projectId});
    if(!workspace||workspace.projectId!==projectId)return null;
    const timeline=referencedTimeline(workspace,timelineId,projectId);
    return{id:timeline.id,projectId,revision:timeline.revision,timeline};
