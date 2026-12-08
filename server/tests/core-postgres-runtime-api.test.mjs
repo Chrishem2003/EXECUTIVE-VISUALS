@@ -11,7 +11,7 @@ test("runtime API lists and creates project workflows with verified actor",async
  const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated"});
  const listed=await api.handle({method:"GET",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({})});
  assert.equal(listed.status,200);assert.equal(listed.body.workflows.length,1);
- const created=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Campaign",graph:{nodes:[]}})});
+ const created=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Campaign",graph:{nodes:[],edges:[]}})});
  assert.equal(created.status,201);assert.equal(created.body.workflow.id,"generated");
 });
 test("runtime API fails closed before enqueue when the durable worker is not enabled",async()=>{
