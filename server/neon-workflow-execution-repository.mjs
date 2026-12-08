@@ -118,14 +118,26 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       if(!HASH.test(String(snapshotHash||"")))throw new Error("Workflow snapshot hash must be SHA-256.");
       boundedObject(snapshot,"Workflow snapshot");
       boundedObject(quote,"Workflow financial quote",256*1024);
+      const quoteSnapshot=quote.quoteSnapshot;
+      const nonBillableQuote=object(quoteSnapshot)&&Array.isArray(quoteSnapshot.providerLines)&&
+        quoteSnapshot.providerLines.length===0&&quoteSnapshot.totalProviderAmountMicros===0&&
+        quoteSnapshot.totalProviderAmount==="0.000000"&&quoteSnapshot.reservedCredits===0&&quote.reservedCredits===0;
       if(!HASH.test(String(quote.quoteHash||""))||quote.snapshotHash!==snapshotHash||
          !/^[A-Z]{3}$/.test(String(quote.currency||""))||
-         !Number.isSafeInteger(quote.reservedCredits)||quote.reservedCredits<1||quote.reservedCredits>100000000||
+         !Number.isSafeInteger(quote.reservedCredits)||quote.reservedCredits<0||quote.reservedCredits>100000000||
+         (!nonBillableQuote&&quote.reservedCredits<1)||
          typeof quote.expiresAt!=="string"||!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=Date.now()){
         throw new Error("Workflow financial quote is invalid, expired, or does not match the immutable snapshot.");
       }
-      if(!Array.isArray(providerReservations)||providerReservations.length<1||providerReservations.length>500){
-        throw new Error("Workflow requires 1–500 provider budget reservations.");
+      if(!Array.isArray(providerReservations)||providerReservations.length>500||
+         (nonBillableQuote?providerReservations.length!==0:providerReservations.length<1)){
+        throw new Error("Workflow requires 1–500 provider reservations, or a verified zero-cost quote with no reservations.");
+      }
+      if(!object(quoteSnapshot)||!Array.isArray(quoteSnapshot.providerLines)||
+         quoteSnapshot.providerLines.length!==providerReservations.length||
+         !Number.isSafeInteger(quoteSnapshot.totalProviderAmountMicros)||quoteSnapshot.totalProviderAmountMicros<0||
+         quoteSnapshot.reservedCredits!==quote.reservedCredits){
+        throw new Error("Workflow quote provider lines and financial reservation count do not match.");
       }
       const reservedNodes=new Set();
       const safeReservations=providerReservations.map(line=>{
@@ -168,14 +180,15 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
           JSON.stringify(safeNodes),JSON.stringify(safeQuote),JSON.stringify(safeReservations),maxAttempts]
       );
       const row=result.rows?.[0];
+      const creditReservationId=row?.credit_reservation_id??null;
       if(!row||row.run_id!==runId||!UUID.test(String(row.job_id||""))||typeof row.status!=="string"||
          typeof row.replayed!=="boolean"||row.quote_hash!==safeQuote.quoteHash||
-         !UUID.test(String(row.credit_reservation_id||""))||
+         (nonBillableQuote?creditReservationId!==null:!UUID.test(String(creditReservationId||"")))||
          Number(row.provider_reservation_count)!==safeReservations.length||!Number.isSafeInteger(Number(row.available_credits))){
         throw fail("Neon workflow financial admission returned an invalid durable receipt.","NEON_WORKFLOW_INVALID_RECEIPT");
       }
       return Object.freeze({runId:row.run_id,jobId:row.job_id,status:row.status,replayed:row.replayed,
-        quoteHash:row.quote_hash,creditReservationId:row.credit_reservation_id,
+        quoteHash:row.quote_hash,creditReservationId,
         providerReservationCount:Number(row.provider_reservation_count),availableCredits:Number(row.available_credits)});
     },
     async get({runId,ownerId}={}){
