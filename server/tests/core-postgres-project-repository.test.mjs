@@ -144,3 +144,34 @@ test("actor identity upsert is transaction-scoped and accepts only verified auth
     authSource: "untrusted"
   }), /authSource/);
 });
+
+
+test("project access-role lookup is actor-scoped and normalizes unknown roles to no access", async () => {
+  const calls = [];
+  let role = "editor";
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes("SELECT CASE")) return { rows: role ? [{ access_role: role }] : [] };
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: "RELEASE" }); }
+  };
+  const repository = createCorePostgresProjectRepository({ async connect() { return client; } });
+  assert.equal(await repository.getProjectAccessRole("actor-123", "project-456"), "editor");
+  assert.match(calls[2].sql, /LEFT JOIN executive_visuals_core\.project_members/);
+  assert.match(calls[2].sql, /p\.owner_id = \$1/);
+  assert.deepEqual(calls[2].values, ["actor-123", "project-456"]);
+  assert.equal(calls.at(-1).sql, "RELEASE");
+
+  calls.length = 0;
+  role = "owner";
+  assert.equal(await repository.getProjectAccessRole("actor-123", "project-456"), "owner");
+  calls.length = 0;
+  role = "unexpected";
+  assert.equal(await repository.getProjectAccessRole("actor-123", "project-456"), null);
+  calls.length = 0;
+  role = null;
+  assert.equal(await repository.getProjectAccessRole("actor-123", "project-456"), null);
+  await assert.rejects(repository.getProjectAccessRole(" ", "project-456"), /actorId/);
+});
