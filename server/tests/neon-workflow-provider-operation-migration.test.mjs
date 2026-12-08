@@ -96,8 +96,8 @@ test("disposable PostgreSQL integration verifies the FFmpeg operation and rate-c
  assert.match(integration,/WORKFLOW_INTERNAL_FFMPEG_COMPUTE_SCHEMA_NOT_APPLIED/);
  assert.match(integration,/timeline_render/);
  assert.match(integration,/render_second/);
- assert.match(integration,/p_provider<>\$q\$ffmpeg\$q\$/);
- assert.match(integration,/p_model<>\$q\$cloud-timeline-renderer\$q\$/);
+ assert.match(integration,/\$q\$p_provider<>\x27ffmpeg\x27\$q\$/);
+ assert.match(integration,/\$q\$p_model<>\x27cloud-timeline-renderer\x27\$q\$/);
 });
 
 test("Batch 459 PostgreSQL CI applies internal FFmpeg compute settlement after provider-operation reconciliation",()=>{
