@@ -167,7 +167,9 @@ test("timeline output publication is idempotent across a durable worker retry",a
  assert.equal(first.sha256,second.sha256);
  assert.equal(f.calls.published.length,1,"the same immutable output asset is registered once");
  assert.equal(f.calls.uploads,1,"the second delivery reuses the registered private output");
- assert.equal(f.calls.settled.length,1,"the durable compute receipt is not settled twice");\n assert.equal(f.calls.begun.length,2,"the retry reads the existing durable operation receipt");\n assert.equal(f.calls.marked.length,1,"the completed retry does not restart the render operation");
+ assert.equal(f.calls.settled.length,1,"the durable compute receipt is not settled twice");
+ assert.equal(f.calls.begun.length,2,"the retry reads the existing durable operation receipt");
+ assert.equal(f.calls.marked.length,1,"the completed retry does not restart the render operation");
  assert.equal(f.calls.verified.length,2,"the replay re-verifies private object bytes before reusing the asset");
 });
 
