@@ -556,6 +556,14 @@ async function action(actionName:string,actionElement?:HTMLElement){
 }
 document.addEventListener("click",event=>{
  const target=event.target as HTMLElement;
+ const runFilterButton=target.closest<HTMLElement>("[data-wf-run-filter]");
+ if(runFilterButton){
+  void applyWorkflowRunHistoryFilter(runFilterButton.dataset.wfRunFilter||"all").catch(error=>{
+   state.message=error instanceof Error?error.message:"Workflow history filter could not be applied.";
+   paint();
+  });
+  return;
+ }
  const actionButton=target.closest<HTMLElement>("[data-wf-action]");if(actionButton){
   void action(actionButton.dataset.wfAction||"",actionButton).catch(error=>{
    state.message=error instanceof Error?error.message:"The workflow action could not be completed. Refresh the workflow state before retrying.";
