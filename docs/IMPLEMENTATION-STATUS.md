@@ -690,3 +690,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Kept diagnostic result context in the heartbeat test to make future worker failures actionable.
 - These are test-contract corrections only; they do not relax revision immutability, worker lease fencing or authorization.
 - Exact-head CI for the resulting commit must pass before acceptance.
+
+
+## Batch 472 — shutdown fencing for queued worker heartbeats
+
+- Added an explicit heartbeat-stopped fence before cancelling the timer during workflow-cycle teardown.
+- Timer callbacks already queued by the event loop are now ignored after shutdown begins, preventing a late lease renewal from being started after the worker has captured and awaited its final in-flight heartbeat.
+- Extended the deterministic slow-renewal test so its injected timer cancellation deliberately invokes one final queued callback; the callback must be ignored and no second renewal may start.
+- This complements the serialized heartbeat introduced in Batch 470 and closes the teardown race without weakening lease fencing.
+- No database, provider, billing, staging or production resources were changed. Exact-head CI is required.
