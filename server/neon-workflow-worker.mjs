@@ -128,6 +128,15 @@ export function createNeonWorkflowWorker({
        digest(execution.run.snapshot)!==execution.run.snapshotHash){
       return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
     }
+    // Every newly admitted Neon workflow carries an immutable financial quote.
+    // Never execute a billable durable run if its settlement adapter is absent:
+    // otherwise terminal state could be written without settling or releasing
+    // the reserved customer credits and provider budgets.
+    if(execution.run.quoteHash!==undefined&&execution.run.quoteHash!==null&&
+       typeof resolveFinancialSettlement!=="function"){
+      return quarantine("WORKFLOW_FINANCIAL_SETTLEMENT_NOT_CONFIGURED",
+        "Durable workflow has a financial quote but no settlement resolver; execution was not started.");
+    }
     let ordered,incoming,includedIds,checkpoints;
     try{
       ({ordered,incoming,includedIds}=orderGraph(execution.run.snapshot));
