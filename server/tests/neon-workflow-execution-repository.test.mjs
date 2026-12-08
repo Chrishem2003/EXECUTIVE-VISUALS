@@ -11,7 +11,7 @@ const jobId="623e4567-e89b-42d3-a456-426614174000";
 const lease="523e4567-e89b-42d3-a456-426614174000";
 const hash="a".repeat(64);
 const snapshot={nodes:[{id:"prompt",kind:"prompt"}],edges:[]};
-const quote={quoteHash:"b".repeat(64),snapshotHash:hash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"};
+const quote={quoteHash:"b".repeat(64),snapshotHash:hash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z",quoteSnapshot:{currency:"USD",reservedCredits:100,totalProviderAmount:"1.250000",totalProviderAmountMicros:1250000,providerLines:[{nodeId:"prompt"}]}};
 const providerReservations=[{nodeId:"prompt",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"c".repeat(64),approvalId:projectId,reservedAmount:1.25}];
 
 test("resolves only exact, current, unconsumed provider budget approvals through the restricted database function",async()=>{
@@ -40,6 +40,26 @@ test("creates one durable Neon execution and validates the database receipt",asy
  {runId,jobId:id,status:"queued",replayed:false,quoteHash:quote.quoteHash,creditReservationId:projectId,providerReservationCount:1,availableCredits:400});
  assert.match(call.sql,/create_workflow_execution_financial_v1/);
  assert.deepEqual(call.values,[runId,workflowId,id,projectId,2,hash,JSON.stringify(snapshot),JSON.stringify([{nodeId:"prompt",status:"pending"}]),JSON.stringify(quote),JSON.stringify([{...providerReservations[0],reservedAmount:"1.250000"}]),3]);
+});
+
+test("admits a verified zero-cost deterministic run without a credit reservation",async()=>{
+ let call;
+ const zeroQuote={quoteHash:"d".repeat(64),snapshotHash:hash,currency:"USD",reservedCredits:0,
+  expiresAt:"2099-01-01T00:00:00.000Z",quoteSnapshot:{currency:"USD",reservedCredits:0,
+   totalProviderAmount:"0.000000",totalProviderAmountMicros:0,providerLines:[]}};
+ const zeroSnapshot={nodes:[{id:"branch",kind:"branch"},{id:"export",kind:"export"}],edges:[]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{
+  call={sql,values};return{rows:[{run_id:runId,job_id:id,status:"queued",replayed:false,quote_hash:zeroQuote.quoteHash,
+   credit_reservation_id:null,provider_reservation_count:0,available_credits:"400"}]};
+ }}});
+ const result=await repository.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot:zeroSnapshot,
+  nodes:[{nodeId:"branch"},{nodeId:"export"}],quote:zeroQuote,providerReservations:[]});
+ assert.deepEqual(result,{runId,jobId:id,status:"queued",replayed:false,quoteHash:zeroQuote.quoteHash,
+  creditReservationId:null,providerReservationCount:0,availableCredits:400});
+ assert.deepEqual(JSON.parse(call.values[9]),[]);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>{throw new Error("Invalid quote must not reach the database.");}}});
+ await assert.rejects(invalid.create({runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot:zeroSnapshot,
+  nodes:[{nodeId:"branch"},{nodeId:"export"}],quote:zeroQuote,providerReservations:[providerReservations[0]]}),/verified zero-cost quote/);
 });
 
 test("preserves verified provider rate-card evidence in the durable reservation JSON",async()=>{
