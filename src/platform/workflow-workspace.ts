@@ -100,7 +100,7 @@ function renderQualityGateConfig(selected:WorkflowNode){
  return '<fieldset class="wf-quality-policy"><legend>Automated delivery checks</legend>'+
   '<label>Minimum width (pixels)<input name="minimumWidth" type="number" min="0" max="16384" step="1" value="'+minimumWidth+'"></label>'+
   '<label>Minimum height (pixels)<input name="minimumHeight" type="number" min="0" max="16384" step="1" value="'+minimumHeight+'"></label>'+
-  '<p>Set either value to 0 to disable that constraint. The source must be a ready private project asset connected to Media.</p>'+
+  '<p>Set either value to 0 to disable that constraint. Connect a ready private audio or video project asset to Media. Image assets are not supported by FFprobe delivery inspection.</p>'+
   '<p>Automated inspection reports technical findings; it does not certify perceptual quality, rights, colour accuracy or editorial approval.</p>'+
   '</fieldset>';
 }
