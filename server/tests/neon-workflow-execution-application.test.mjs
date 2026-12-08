@@ -173,7 +173,7 @@ test("durable workflow creation fails closed with a structured 503 when readines
 
 test("approval resume fails closed with a structured 503 when readiness probing throws",async()=>{
  const f=fixture({readinessProbe:async()=>{throw new Error("worker readiness unavailable");}});
- const result=await f.app.approve({runId,actorId:actor,ownerId:owner,projectId:project,
+ const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,
   nodeId:"approval",approvalKey:"approval-request-throw-001"});
  assert.equal(result.status,503);
  assert.equal(result.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
