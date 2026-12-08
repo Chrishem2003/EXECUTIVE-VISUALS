@@ -127,13 +127,17 @@ test("quality adapter enforces professional stream, duration, frame-rate and cha
   assert.ok(codes.includes("MINIMUM_AUDIO_CHANNELS_NOT_MET"));
 });
 
-test("quality adapter rejects malformed or contradictory delivery policies",async()=>{
+test("quality adapter rejects malformed or contradictory delivery policies before paid inspection",async()=>{
+  let probes=0,settlements=0;
   const adapter=createNeonWorkflowQualityAdapter({assets,
-    executeMediaJob:async()=>({metadata:{qualityReport:report()}}),settleMediaJob:async()=>settlement});
+    executeMediaJob:async()=>{probes++;return{metadata:{qualityReport:report()}};},
+    settleMediaJob:async()=>{settlements++;return settlement;}});
   await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:assetId,minimumDurationSeconds:30,maximumDurationSeconds:10}},job,run}),
     {code:"WORKFLOW_QUALITY_POLICY_INVALID"});
   await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:assetId,minimumFrameRate:121}},job,run}),
     {code:"WORKFLOW_QUALITY_POLICY_INVALID"});
   await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:assetId,requireAudio:"yes"}},job,run}),
     {code:"WORKFLOW_QUALITY_POLICY_INVALID"});
+  assert.equal(probes,0);
+  assert.equal(settlements,0);
 });
