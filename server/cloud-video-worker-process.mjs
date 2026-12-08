@@ -33,7 +33,7 @@ export function createCloudVideoWorkerProcess({
       throw new Error("Video worker process " + name + " is outside its supported bounds.");
     }
   }
-  if (typeof eventPrefix !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\.worker)?$/.test(eventPrefix)) {
+  if (typeof eventPrefix !== "string" || eventPrefix.length > 80 || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\.worker)?$/.test(eventPrefix)) {
     throw new Error("Video worker process eventPrefix must be a bounded lowercase event namespace.");
   }
   if (typeof sleep !== "function" || typeof now !== "function" || typeof onEvent !== "function") {
