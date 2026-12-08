@@ -264,6 +264,7 @@ export function createNeonWorkflowWorker({
         if(checkpoint.status==="awaiting_approval"){
           const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
           await requireMutation(paused,"Approval pause lost its lease fence.");
+          await finishQueueJob("succeeded",{workflowRunId:execution.run.id,status:"awaiting_approval"});
           return Object.freeze({claimed:true,finished:true,status:"awaiting_approval",runId:execution.run.id,nodeId:node.id});
         }
         const dependencies=incoming.get(node.id).map(edge=>({
