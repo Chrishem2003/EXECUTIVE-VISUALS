@@ -38,7 +38,7 @@ const unsupportedNodeReasons=Object.freeze({
  * than the visual canvas palette: unsupported nodes must never be queued.
  */
 export function getNeonWorkflowNodeCapabilities({
-  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,mediaExecutionReady=false,videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",qualityExecutionReady=false,qualityExecutionBlocker="WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED"
+  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,mediaExecutionReady=false,mediaExecutionBlocker="WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED",videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",qualityExecutionReady=false,qualityExecutionBlocker="WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED"
 }={}){
   const nodes={};
   for(const [kind,requirement] of Object.entries(nodeCapabilityRequirements)){
@@ -55,7 +55,7 @@ export function getNeonWorkflowNodeCapabilities({
       ?(!assetRegistryReady?"NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY":"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY")
       :requirement==="workspace"?"SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"
       :requirement==="audio"?"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
-      :requirement==="media"?"WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED"
+      :requirement==="media"?String(mediaExecutionBlocker||"WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="video"?String(videoExecutionBlocker||"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="translation"?String(videoTranslationExecutionBlocker||"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="image"?String(imageExecutionBlocker||"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED").slice(0,100)
