@@ -61,6 +61,7 @@ export async function createNeonStagingRuntime({
   workerProcessOptions = {},
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
+  workflowMediaAdapter = null,
   workflowAudioAdapter = null,
   workflowTranslationAdapter = null,
   createWorkflowTranslationAdapter = null,
@@ -185,6 +186,7 @@ export async function createNeonStagingRuntime({
     if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
     if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
     if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
+    if (workflowMediaAdapter !== null && (workflowMediaAdapter.provider !== "ffmpeg" || workflowMediaAdapter.supported !== true || typeof workflowMediaAdapter.execute !== "function" || !Array.isArray(workflowMediaAdapter.supportedKinds))) throw new Error("Neon workflow media adapter must be a verified FFmpeg adapter with durable compute settlement.");
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
@@ -546,12 +548,12 @@ export async function createNeonStagingRuntime({
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
       resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({
-        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
+        assets: workflowAssets, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: workflowMediaAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter, workspaceContext: workflowWorkspaceContext
       });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
+        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: workflowMediaAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowProviderOperations, workflowDubbingRepository,
@@ -745,6 +747,7 @@ export async function createNeonStagingRuntime({
       workflowAssetUploads,
       workflowDubbingRepository,
       workflowProviderOperations,
+      workflowMediaAdapter,
       workflowTranslationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null,
       workflowTranslationRepository,
       workflowTranslationWorker,
