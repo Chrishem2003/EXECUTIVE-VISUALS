@@ -75,8 +75,8 @@ test("governed FFmpeg media run history exposes a bounded processing and settlem
   assert.match(workspace,/Output SHA-256/);
   assert.match(workspace,/Durable settlement evidence is not present in this result/);
   assert.match(workspace,/renderMediaRunResult\(n\)/);
-  assert.match(workspace,/esc\(output\.operation\)/);
-  assert.match(workspace,/esc\(output\.evidenceReference\)/);
+  assert.match(workspace,/esc\(output\.operation\.slice\(0,80\)\)/);
+  assert.match(workspace,/esc\(String\(output\.evidenceReference\)\.slice\(0,200\)\)/);
 });
 
 test("media receipt styling distinguishes verified and incomplete evidence",()=>{
