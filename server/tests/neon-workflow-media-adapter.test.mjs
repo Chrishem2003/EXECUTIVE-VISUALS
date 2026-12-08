@@ -40,6 +40,9 @@ test("media adapter rejects cross-tenant scopes and unsafe raw paths",async()=>{
   const adapter=createNeonWorkflowMediaAdapter({assets,executeMediaJob:async()=>{throw new Error("must not run");},settleMediaJob:async()=>({})});
   await assert.rejects(adapter.execute({node,job,run:{...run,projectId:ownerId}}),{code:"WORKFLOW_TENANT_SCOPE_MISMATCH"});
   await assert.rejects(adapter.execute({node:{...node,config:{sourceAssetId:"/tmp/secret.mp4"}},job,run}),{code:"WORKFLOW_MEDIA_SOURCE_ASSET_REQUIRED"});
+  const crossTenantAssets={get:async()=>({id:sourceAssetId,ownerId,projectId:ownerId,state:"ready",mediaType:"video/mp4"})};
+  const scoped=createNeonWorkflowMediaAdapter({assets:crossTenantAssets,executeMediaJob:async()=>{throw new Error("must not run");},settleMediaJob:async()=>({})});
+  await assert.rejects(scoped.execute({node,job,run}),{code:"WORKFLOW_MEDIA_SOURCE_ASSET_NOT_FOUND"});
 });
 
 test("soundtrack replacement requires a second distinct private audio asset",async()=>{
