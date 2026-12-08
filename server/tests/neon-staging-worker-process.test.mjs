@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { createSafeWorkerEventLogger, startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
 
 const baseEnv = {
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
@@ -254,4 +254,40 @@ test("registers the built-in FFmpeg timeline adapter only behind the explicit ti
  assert.deepEqual(adapter.supportedKinds,["timeline"]);
  assert.equal(started,1);
  await worker.close();
+});
+
+test("worker event logger emits only bounded operational fields and excludes secrets or payloads", () => {
+  const lines = [];
+  const log = createSafeWorkerEventLogger(line => lines.push(line));
+  log({
+    type: "workflow.worker.cycle_failed",
+    at: "2026-12-08T18:00:00.000Z",
+    code: "PROVIDER_TIMEOUT",
+    status: "failed",
+    failures: 2,
+    claimed: true,
+    finished: false,
+    accessToken: "must-not-appear",
+    providerRequest: { prompt: "private prompt" },
+    errorMessage: "private provider response"
+  });
+  assert.equal(lines.length, 1);
+  const record = JSON.parse(lines[0]);
+  assert.deepEqual(record, {
+    type: "workflow.worker.cycle_failed",
+    at: "2026-12-08T18:00:00.000Z",
+    code: "PROVIDER_TIMEOUT",
+    status: "failed",
+    failures: 2,
+    claimed: true,
+    finished: false
+  });
+  log({ type: "invalid event with spaces", secret: "ignored" });
+  log({ type: "x".repeat(200), accessToken: "ignored" });
+  assert.equal(lines.length, 1);
+});
+
+test("worker event logger tolerates a failed log sink without disrupting worker control", () => {
+  const log = createSafeWorkerEventLogger(() => { throw new Error("sink unavailable"); });
+  assert.doesNotThrow(() => log({ type: "workflow.worker.started", at: "2026-12-08T18:00:00.000Z" }));
 });
