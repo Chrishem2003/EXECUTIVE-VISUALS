@@ -175,4 +175,5 @@ test("migration 0030 limits render-second operation admission to the internal FF
  assert.match(migration,/billingUnit' NOT IN \('character_block','minute','render_second'\)/);
  assert.match(migration,/p_operation='timeline_render' AND \(p_provider<>'ffmpeg' OR p_model<>'cloud-timeline-renderer'/);
  assert.match(migration,/workflow_provider_operations_operation_check/);
+ assert.match(migration,/renderSecondMinor.*\^\[1-9\]/);
 });
