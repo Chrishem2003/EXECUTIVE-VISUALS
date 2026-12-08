@@ -144,3 +144,14 @@ test("timeline output publication is idempotent across a durable worker retry",a
  assert.equal(f.calls.uploads,1,"the second delivery reuses the registered private output");
  assert.equal(f.calls.settled.length,2,"the settlement resolver is replayed to recover the durable receipt");
 });
+
+test("settles measured timeline compute when cancellation arrives after private publication",async()=>{
+ const f=fixture(),controller=new AbortController();
+ const upload=f.storage.uploadFile.bind(f.storage);
+ f.storage.uploadFile=async(...args)=>{const result=await upload(...args);controller.abort();return result;};
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render-1",kind:"timeline",config:{timelineId,timelineRevision:7}},
+  job,run,signal:controller.signal,assertLease:async()=>true}),
+  error=>error.code==="WORKFLOW_CANCELLED");
+ assert.equal(f.calls.published.length,1);
+ assert.equal(f.calls.settled.length,1,"completed compute is reconciled even though the run exits as cancelled");
+});
