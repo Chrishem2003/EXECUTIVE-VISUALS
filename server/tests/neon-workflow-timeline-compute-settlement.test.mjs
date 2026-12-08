@@ -23,7 +23,7 @@ const financialContext={state:"reserved",runId,jobId,ownerId,projectId,
 const job={id:jobId,owner_id:ownerId,project_id:projectId,lease_owner:"worker-1",lease_token:"77777777-7777-4777-8777-777777777777"};
 const run={id:runId,ownerId,projectId};
 const node={id:nodeId,kind:"timeline"};
-const outputAsset={id:assetId,mediaType:"video/mp4",sha256:"d".repeat(64),byteSize:1234};
+const outputAsset={id:assetId,ownerId,projectId,mediaType:"video/mp4",sha256:"d".repeat(64),byteSize:1234};
 
 function fixture({financial=financialContext,begun={operationId,state:"new",result:null,replayed:false},actualAmount=0.03}={}){
  const calls={financial:[],begin:[],mark:[],record:[],complete:[],reconciliation:[]};
