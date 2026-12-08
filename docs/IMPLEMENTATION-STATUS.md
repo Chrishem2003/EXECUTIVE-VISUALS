@@ -735,7 +735,7 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 
 ## Batch 497 — customer-facing workflow run history filters
 
-- Added bounded, normalized run-history summaries for All, Active, Needs review, Completed, Failed and Cancelled states.
+- Added bounded, normalized run-history summaries for All, Active, Needs review, Completed, Failed, Cancelled and Other states.
 - Added customer-facing filter controls to the existing Video Studio workflow history panel. Filtering reuses the existing workflow run list and detail APIs; it does not introduce a parallel history store or endpoint.
 - Selecting a filter preserves the currently selected run when it matches; otherwise the UI loads the newest run in the selected category. Empty categories remain disabled, and an empty result is explicitly distinguished from a workflow with no execution history.
 - Added tests for status categorization, ordering, malformed entries, non-mutating filtering and the existing 50-run API normalization boundary. Added the tests to the product verification batch.
