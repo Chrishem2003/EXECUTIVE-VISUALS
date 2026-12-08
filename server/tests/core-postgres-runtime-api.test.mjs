@@ -119,3 +119,30 @@ test("workflow target planner fails closed when a locked node has no reusable ou
  assert.deepEqual(plan.runNodeIds,[]);
  assert.ok(plan.issues.some(issue=>issue.code==="locked_node_missing_output"));
 });
+
+
+test("workflow graph validation rejects non-array and malformed port schemas without throwing",()=>{
+ const malformed=[
+  {nodes:[{id:"n1",inputs:{id:"bad"},outputs:[]}],edges:[]},
+  {nodes:[{id:"n1",inputs:[null],outputs:[]}],edges:[]},
+  {nodes:[{id:"n1",inputs:[{id:"in"}],outputs:[]}],edges:[]}
+ ];
+ for(const graph of malformed){
+  const plan=planWorkflowTarget(graph,{kind:"all"});
+  assert.equal(plan.valid,false);
+  assert.deepEqual(plan.executionOrder,[]);
+  assert.deepEqual(plan.runNodeIds,[]);
+  assert.ok(plan.issues.some(issue=>issue.code==="invalid_node_ports"));
+ }
+});
+
+test("workflow graph validation safely rejects edges referencing malformed port arrays",()=>{
+ const graph={nodes:[
+  {id:"source",outputs:{id:"out",type:"image"},inputs:[]},
+  {id:"target",inputs:[{id:"in",type:"image"}],outputs:[]}
+ ],edges:[{id:"e1",sourceNodeId:"source",sourcePortId:"out",targetNodeId:"target",targetPortId:"in"}]};
+ const plan=planWorkflowTarget(graph,{kind:"all"});
+ assert.equal(plan.valid,false);
+ assert.deepEqual(plan.executionOrder,[]);
+ assert.ok(plan.issues.some(issue=>issue.code==="invalid_node_ports"));
+});
