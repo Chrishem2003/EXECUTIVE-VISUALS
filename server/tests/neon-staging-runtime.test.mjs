@@ -585,7 +585,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
  const guardedRuntime=await createNeonStagingRuntime({
   ...guardedRuntimeOptions,
   workflowSettlementResolver:async()=>({actualCredits:0,providerEvidence:[]})
- });;
+ });
  const snapshot={edges:[],nodes:[{id:"prompt"}]};
  const snapshotHash=createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
  const createResult=await guardedRuntime.workflowExecutionApplication.create({
