@@ -38,6 +38,17 @@ test("evaluates deterministic branch conditions and routes only the selected out
  assert.deepEqual(falseOutput,{false:"final cut",condition:false,selectedBranch:"false"});
 });
 
+test("rejects missing and non-finite numeric branch operands instead of silently choosing false",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ for(const config of [
+  {field:"score",operator:"greater-than",compareTo:7},
+  {field:"score",operator:"less-than",compareTo:"not-a-number"}
+ ]){
+  await assert.rejects(()=>execute({node:{id:"branch-invalid",kind:"branch",config},dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:"NaN"}}]}),
+   error=>error.code==="WORKFLOW_BRANCH_OPERAND_INVALID"&&error.blocked===true);
+ }
+});
+
 test("rejects unknown branch operators rather than silently selecting a path",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"branch-1",kind:"branch",config:{operator:"execute"}}}),
@@ -156,6 +167,7 @@ test("runs governed speech generation and persists only a settled private asset 
  assert.deepEqual(output,{audio:assetId,assetId,mediaType:"audio",provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",usage:{inputCharacters:11},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"evidence-1",evidenceReference:"elevenlabs:req_1234567890",evidenceType:"provider_task_receipt",settled:true});
  assert.equal(checkpoints[0].submissionState,"submitting");
  assert.equal(checkpoints[1].submissionState,"completed");
+ assert.equal(checkpoints.length,2,"submission and completion must each be persisted exactly once");
  assert.equal(checks,2);
 });
 
