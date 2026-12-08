@@ -12,7 +12,7 @@ const integer=(value,label,{min=0,max=1_000_000_000}={})=>{const n=Number(value)
  * until an operator explicitly provides a reviewed rate and evidence.
  */
 export function createNeonWorkflowFfmpegQuoteConfiguration({env=process.env}={}){
- if(env.NEON_WORKFLOW_FFMPEG_RATE_CARD_ENABLED!=="true")return null;
+ if(env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED!=="true"||env.NEON_WORKFLOW_FFMPEG_RATE_CARD_ENABLED!=="true")return null;
  const version=text(env.NEON_WORKFLOW_FFMPEG_RATE_CARD_VERSION,"FFmpeg rate-card version",80);
  const sourceReference=text(env.NEON_WORKFLOW_FFMPEG_RATE_SOURCE_REFERENCE,"FFmpeg rate-card source reference",240);
  const sourceFingerprint=String(env.NEON_WORKFLOW_FFMPEG_RATE_SOURCE_FINGERPRINT||"").trim().toLowerCase();
