@@ -717,3 +717,10 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - This complements the existing pre-execution lease-loss test and the serialized/shutdown-fenced heartbeat tests.
 - No runtime behavior, live database, staging service, provider, billing or production resource was changed in this test-only batch.
 - Exact-head CI is required before acceptance.
+
+
+## Batch 476 — approval readiness regression fixture correction
+
+- Corrected the new approval-resume readiness test to pass its required valid workflow UUID, so the test reaches the readiness-probe failure path rather than stopping at request validation.
+- This preserves the intended assertion: a thrown readiness probe returns structured 503 and causes no repository mutation or audit event.
+- Exact-head CI is required.
