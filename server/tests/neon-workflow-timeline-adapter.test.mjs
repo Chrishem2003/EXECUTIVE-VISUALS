@@ -23,7 +23,7 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
  const rootPromise=mkdtemp(join(tmpdir(),"ev-neon-timeline-test-"));
  const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId:owner,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
   originalName:"source.mp4",mediaType:"video/mp4",byteSize:sourceBytes.length,sha256:sourceSha,state:"ready",metadata:{}}]]);
- const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],leases:0,cleaned:[],uploads:0};
+ const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],verified:[],leases:0,cleaned:[],uploads:0};
  const storage={
   async createSignedUrl(path){return"https://private.example/"+path;},
   async uploadFile(path,filePath,mediaType){
@@ -33,6 +33,7 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
    return{path,size:bytes.length,sha256,contentType:mediaType};
   },
   async verifyObject(path,{expectedSize,expectedSha256,contentType}={}){
+   calls.verified.push({path,expectedSize,expectedSha256,contentType});
    const item=objects.get(path);
    if(!item||item.bytes.length!==expectedSize||item.sha256!==expectedSha256||item.mediaType!==contentType)throw new Error("private object verification failed");
    return{path,size:item.bytes.length,sha256:item.sha256,contentType};
@@ -146,6 +147,7 @@ test("timeline output publication is idempotent across a durable worker retry",a
  assert.equal(f.calls.published.length,1,"the same immutable output asset is registered once");
  assert.equal(f.calls.uploads,1,"the second delivery reuses the registered private output");
  assert.equal(f.calls.settled.length,2,"the settlement resolver is replayed to recover the durable receipt");
+ assert.equal(f.calls.verified.length,2,"the replay re-verifies private object bytes before reusing the asset");
 });
 
 test("settles measured timeline compute when cancellation arrives after private publication",async()=>{
@@ -157,4 +159,14 @@ test("settles measured timeline compute when cancellation arrives after private 
   error=>error.code==="WORKFLOW_CANCELLED");
  assert.equal(f.calls.published.length,1);
  assert.equal(f.calls.settled.length,1,"completed compute is reconciled even though the run exits as cancelled");
+});
+
+
+test("does not reuse an idempotent timeline asset when its private object is missing or corrupted",async()=>{
+ const f=fixture();
+ const first=await f.adapter.execute({node:{id:"render-1",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true});
+ const asset=await f.assets.get({assetId:first.assetId,ownerId:owner,projectId:project});
+ f.objects.delete(asset.objectPath);
+ await assert.rejects(()=>f.adapter.execute({node:{id:"render-1",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true}),/private object verification failed/);
+ assert.equal(f.calls.uploads,1,"the failed replay does not silently recreate or replace an existing published object");
 });
