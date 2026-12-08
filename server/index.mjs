@@ -4,6 +4,12 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
+import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
+import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
+import { createSeasonOtioConformRevisionStore } from "./season-otio-conform-revision-store.mjs";
+import { createSeasonOtioConformExecutionService } from "./season-otio-conform-execution-service.mjs";
+import { createCorePostgresSeasonOtioDependencies } from "./core-postgres-season-otio-dependencies.mjs";
+import { createCorePostgresSeasonOtioConformExecutionApi } from "./core-postgres-season-otio-execution-api.mjs";
 import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
@@ -147,6 +153,23 @@ if(corePostgresProjectsEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore))
 const corePostgresPool=corePostgresProjectsEnabled?await createNeonPostgresPool({applicationName:"executive-visuals-core-projects"}):null;
 const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
 const corePostgresRuntimeRepository=corePostgresPool?createCorePostgresRuntimeRepository(corePostgresPool):null;
+
+const corePostgresSeasonOtioApprovalStore=corePostgresPool?createSeasonOtioConformApprovalStore(corePostgresPool):null;
+const corePostgresSeasonOtioApprovalApi=createCorePostgresSeasonOtioApprovalApi({
+ store:corePostgresSeasonOtioApprovalStore,repository:corePostgresProjectRepository
+});
+const corePostgresSeasonOtioRevisionStore=corePostgresPool?createSeasonOtioConformRevisionStore(corePostgresPool):null;
+const corePostgresSeasonOtioExecutionDependencies=corePostgresProjectRepository
+ ?createCorePostgresSeasonOtioDependencies({repository:corePostgresProjectRepository}):null;
+const corePostgresSeasonOtioExecutionService=corePostgresSeasonOtioRevisionStore&&corePostgresSeasonOtioExecutionDependencies
+ ?createSeasonOtioConformExecutionService({
+  approvalStore:corePostgresSeasonOtioApprovalStore,revisionStore:corePostgresSeasonOtioRevisionStore,
+  ...corePostgresSeasonOtioExecutionDependencies
+ }):null;
+const corePostgresSeasonOtioExecutionApi=createCorePostgresSeasonOtioConformExecutionApi({
+ service:corePostgresSeasonOtioExecutionService,revisionStore:corePostgresSeasonOtioRevisionStore,
+ repository:corePostgresProjectRepository
+});
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
 if(googleGeminiFilesEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore||!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY)){
  throw new Error("Gemini Files uploads require verified Supabase sessions and server-side Supabase credentials.");
@@ -945,6 +968,19 @@ export function createAppServer() {
       });
       if(corePostgresRuntimeResponse){
         send(res,corePostgresRuntimeResponse.status,corePostgresRuntimeResponse.body,cors);return;
+      }
+
+      const corePostgresOtioExecutionResponse=await corePostgresSeasonOtioExecutionApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresOtioExecutionResponse){
+        send(res,corePostgresOtioExecutionResponse.status,corePostgresOtioExecutionResponse.body,cors);return;
+      }
+      const corePostgresOtioApprovalResponse=await corePostgresSeasonOtioApprovalApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresOtioApprovalResponse){
+        send(res,corePostgresOtioApprovalResponse.status,corePostgresOtioApprovalResponse.body,cors);return;
       }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
         if(!googleDriveOAuth||!googleDriveConnectionStore){fail(res,503,"GOOGLE_DRIVE_OAUTH_NOT_CONFIGURED","Google Drive connection is not enabled.");return;}
