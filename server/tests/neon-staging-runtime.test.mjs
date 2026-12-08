@@ -546,7 +546,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
   workspaceDocuments:{async getWorkspaceDocument(){return{
    projectId:"123e4567-e89b-42d3-a456-426614174000",revision:1,document:{}
   };}},
-  storage:{async checkReadiness(){return{ready:true};},async verifyObject(){}}
+  storage:{async checkReadiness(){return{ready:true};},async createSignedUploadUrl(){return"https://storage.example.test/upload";},async createSignedUrl(){return"https://storage.example.test/download";},async verifyObject(){},async remove(){}}
  });
  const status=await runtime.checkReadiness();
  const blockers=status.workflowExecution.blockers;
@@ -576,7 +576,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
   workspaceDocuments:{async getWorkspaceDocument(){return{
    projectId:"123e4567-e89b-42d3-a456-426614174000",revision:1,document:{}
   };}},
-  storage:{async checkReadiness(){return{ready:true};},async verifyObject(){}}
+  storage:{async checkReadiness(){return{ready:true};},async createSignedUploadUrl(){return"https://storage.example.test/upload";},async createSignedUrl(){return"https://storage.example.test/download";},async verifyObject(){},async remove(){}}
  });
  const snapshot={edges:[],nodes:[{id:"prompt"}]};
  const snapshotHash=createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
