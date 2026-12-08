@@ -662,3 +662,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added API tests for lightweight history payloads, snapshot detail retrieval, unknown revisions and cross-series scope rejection. Updated the PostgreSQL acceptance test to fetch the full snapshot separately and verify its checksum.
 - No migration, hosted database mutation, provider submission, credit reservation, media rendering, publication or production deployment was performed.
 - Exact-head CI is required before the batch is accepted. Authenticated staging/browser acceptance remains a separate release gate.
+
+
+## Batch 469 — PostgreSQL cutover cancellation fence
+
+- Extended the legacy workflow lifecycle cutover matcher to include `POST /api/workflow-runs/:runId/cancel`, alongside read, approval and run routes.
+- Added regression coverage proving cancellation is rejected by the legacy SQLite lifecycle gate whenever the Core PostgreSQL runtime is enabled, while remaining unchanged when the runtime is disabled.
+- This closes a lifecycle-path gap: the durable API already recognizes cancellation, but the legacy cutover fence previously matched only the approval suffix.
+- No feature flag was enabled, no workflow was dispatched, and no database, staging or production resource was changed.
+- Exact-head CI remains required before acceptance.
