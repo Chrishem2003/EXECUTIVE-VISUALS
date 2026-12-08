@@ -192,11 +192,12 @@ export function createNeonWorkflowWorker({
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
-    let heartbeatInFlight=false,heartbeatPromise=Promise.resolve();
+    let heartbeatStopped=false,heartbeatInFlight=false,heartbeatPromise=Promise.resolve();
     const heartbeat=scheduleInterval(()=>{
       // Never overlap lease renewals: an older, slower renewal must not race a newer
       // renewal and report a false lease loss or observe cancellation out of order.
-      if(heartbeatInFlight)return;
+      // Ignore timer callbacks already queued when the run cycle shuts down.
+      if(heartbeatStopped||heartbeatInFlight)return;
       heartbeatInFlight=true;
       heartbeatPromise=(async()=>{
         try{
@@ -382,7 +383,7 @@ export function createNeonWorkflowWorker({
     }catch(error){
       if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
       throw error;
-    }finally{cancelInterval(heartbeat);await heartbeatPromise;}
+    }finally{heartbeatStopped=true;cancelInterval(heartbeat);await heartbeatPromise;}
   }
 
   return Object.freeze({
