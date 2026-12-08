@@ -77,4 +77,6 @@ test("revision detail rejects cross-series or cross-season identifiers and unkno
  const {api}=fixture();
  const other=await api.handle(req("GET",revisionsPath+"/unknown"));
  assert.equal(other.status,404);
+ const wrongSeries=await api.handle(req("GET",revisionsPath.replace("/series/"+SERIES+"/","/series/other-series/")+"/revision-1"));
+ assert.equal(wrongSeries.status,404);
 });
