@@ -65,5 +65,6 @@ export function planWorkflowTarget(graph,target={kind:"all"}){
    else reusedNodeIds.push(id);
   }else runNodeIds.push(id);
  }
- return {valid:issues.length===0,target,includedNodeIds:executionOrder,executionOrder,runNodeIds,reusedNodeIds,issues};
+ if(issues.length)return {valid:false,target,includedNodeIds:[],executionOrder:[],runNodeIds:[],reusedNodeIds:[],issues};
+ return {valid:true,target,includedNodeIds:executionOrder,executionOrder,runNodeIds,reusedNodeIds,issues};
 }
