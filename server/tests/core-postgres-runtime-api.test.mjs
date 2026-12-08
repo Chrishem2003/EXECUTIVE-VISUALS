@@ -96,3 +96,26 @@ test("workflow target planner returns a structured invalid plan for malformed gr
  assert.deepEqual(plan.runNodeIds,[]);
  assert.ok(plan.issues.some(issue=>issue.code==="invalid_node_id"));
 });
+
+
+test("workflow target planner emits no executable nodes for a missing target",()=>{
+ const graph={nodes:[{id:"source",inputs:[],outputs:[]}],edges:[]};
+ const plan=planWorkflowTarget(graph,{kind:"node",nodeId:"missing"});
+ assert.equal(plan.valid,false);
+ assert.deepEqual(plan.includedNodeIds,[]);
+ assert.deepEqual(plan.executionOrder,[]);
+ assert.deepEqual(plan.runNodeIds,[]);
+ assert.ok(plan.issues.some(issue=>issue.code==="invalid_execution_target"));
+});
+
+test("workflow target planner fails closed when a locked node has no reusable output",()=>{
+ const graph={nodes:[
+  {id:"locked",locked:true,lockedOutputIds:[],inputs:[],outputs:[]},
+  {id:"next",inputs:[],outputs:[]}
+ ],edges:[]};
+ const plan=planWorkflowTarget(graph,{kind:"node",nodeId:"locked"});
+ assert.equal(plan.valid,false);
+ assert.deepEqual(plan.includedNodeIds,[]);
+ assert.deepEqual(plan.runNodeIds,[]);
+ assert.ok(plan.issues.some(issue=>issue.code==="locked_node_missing_output"));
+});
