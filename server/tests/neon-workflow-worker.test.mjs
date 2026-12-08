@@ -432,11 +432,13 @@ test("serializes slow lease heartbeats and waits for the in-flight renewal befor
   scheduleInterval(callback){tick=callback;return 1;},
   cancelInterval(){},
   executeNode:async({node})=>{
-   f.queue.renew=async()=>{renewCalls++;await renewal;return true;};
-   tick();tick();
-   await Promise.resolve();
-   assert.equal(renewCalls,1,"a second timer tick must not overlap the first lease renewal");
-   releaseRenewal();
+   if(node.id==="a"){
+    f.queue.renew=async()=>{renewCalls++;await renewal;return true;};
+    tick();tick();
+    await Promise.resolve();
+    assert.equal(renewCalls,1,"a second timer tick must not overlap the first lease renewal");
+    releaseRenewal();
+   }
    return {nodeId:node.id};
   }
  });
