@@ -419,6 +419,7 @@ let seasonOtioReview: {
  approvalStatus?:"approved"|"consumed"|"revoked";
  applyIdempotencyKey?:string;
  revision?:{id:string;revision:number;checksum:string};
+ revisionHistory?:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string}>;
  appliedTimeline?:unknown;
 }|null=null;
 
@@ -444,6 +445,7 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  const blockers=plan.blockers.length
   ?'<div class="notice error"><b>Approval blockers</b><ul>'+plan.blockers.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
   :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
+ const historyPanel=review.revisionHistory===undefined?'<p class="muted">Saved conform history has not been loaded.</p>':review.revisionHistory.length?'<div class="season-otio-revision-history">'+review.revisionHistory.map(item=>'<article class="shot-body"><div class="creative-plan-meta"><span class="status">Revision '+item.revision+'</span><span>'+esc(new Date(item.createdAt).toLocaleString())+'</span></div><small>SHA-256 '+esc(item.checksum.slice(0,16))+'… · '+(item.parentRevisionId?'Parent '+esc(item.parentRevisionId):'Initial revision')+'</small><button type="button" class="secondary" data-series-otio-download-revision="'+esc(item.id)+'">Download revision '+item.revision+' ↓</button></article>').join('')+'</div>':'<p class="muted">No saved conform revisions exist for this season yet.</p>';
  const approvalControls=!state.corePostgresPilotEnabled
   ?'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>'
   :review.revision
@@ -453,7 +455,7 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
     :approvalEligible&&plan.actionCount>0
      ?'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>'
      :'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>';
- return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+approvalControls+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">The imported OTIO remains unchanged. Applying a conform persists an approved, checksummed revision only; it does not import media, submit provider jobs, reserve credits or publish.</p></section>';
+ return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+approvalControls+'<section class="season-otio-history"><div class="section-title"><div><div class="eyebrow">DURABLE REVISION HISTORY</div><h4>Saved conform revisions</h4></div><button type="button" class="secondary" data-series-otio-history-refresh>Refresh history</button></div>'+historyPanel+'</section><button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">The imported OTIO remains unchanged. Applying a conform persists an approved, checksummed revision only; it does not import media, submit provider jobs, reserve credits or publish.</p></section>';
 }
 let seasonOtioActionBusy=false;
 async function approveSeasonOtioReview(){
@@ -515,6 +517,32 @@ async function revokeSeasonOtioReview(){
   review.approvalStatus=result.approval.status;review.approvalIdempotencyKey=undefined;
   seriesExportMessage="Approval revoked. This conform can no longer be applied; create a fresh review and approval if changes are still required.";
  }catch(error){seriesExportMessage="Could not revoke approval: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+async function loadSeasonOtioRevisionHistory(){
+ const review=seasonOtioReview;
+ if(!review||!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId||seasonOtioActionBusy)return;
+ seasonOtioActionBusy=true;seriesExportMessage="Loading saved PostgreSQL conform revision history…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform/revisions";
+  const result=await apiRequest<{revisions:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string}>}>(base);
+  review.revisionHistory=result.revisions;
+  seriesExportMessage="Loaded "+result.revisions.length+" saved conform revision(s).";
+ }catch(error){seriesExportMessage="Could not load saved conform history: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+async function downloadSeasonOtioRevision(revisionId:string){
+ const review=seasonOtioReview;
+ if(!review||!revisionId||seasonOtioActionBusy)return;
+ seasonOtioActionBusy=true;seriesExportMessage="Retrieving the selected immutable OTIO revision…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform/revisions/"+encodeURIComponent(revisionId);
+  const result=await apiRequest<{revision:{revision:number;otioSnapshot:unknown;checksum:string}}>(base);
+  const blob=new Blob([JSON.stringify(result.revision.otioSnapshot,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+result.revision.revision+".otio";
+  link.click();URL.revokeObjectURL(url);seriesExportMessage="Downloaded immutable conform revision "+result.revision.revision+".";
+ }catch(error){seriesExportMessage="Could not retrieve the selected revision: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
 function downloadAppliedSeasonOtio(){
@@ -2868,6 +2896,10 @@ const seasonOtioRevokeButton=t.closest<HTMLElement>("[data-series-otio-revoke]")
 if(seasonOtioRevokeButton){void revokeSeasonOtioReview();return;}
 const seasonOtioDownloadButton=t.closest<HTMLElement>("[data-series-otio-download-applied]");
 if(seasonOtioDownloadButton){downloadAppliedSeasonOtio();return;}
+const seasonOtioHistoryButton=t.closest<HTMLElement>("[data-series-otio-history-refresh]");
+if(seasonOtioHistoryButton){void loadSeasonOtioRevisionHistory();return;}
+const seasonOtioRevisionDownload=t.closest<HTMLElement>("[data-series-otio-download-revision]");
+if(seasonOtioRevisionDownload){void downloadSeasonOtioRevision(seasonOtioRevisionDownload.dataset.seriesOtioDownloadRevision||"");return;}
 const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
 if(seasonReviewExport&&seasonOtioReview){
  const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan,approvalId:seasonOtioReview.approvalId,approvalStatus:seasonOtioReview.approvalStatus,revision:seasonOtioReview.revision};
