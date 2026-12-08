@@ -57,6 +57,33 @@ function mapWorkspaceDocument(row) {
   };
 }
 
+function mapProjectMember(row) {
+  return {
+    projectId: row.project_id,
+    memberId: row.member_id,
+    role: row.role,
+    invitedBy: row.invited_by,
+    createdAt: row.created_at
+  };
+}
+
+function requireProjectRole(value) {
+  if (!["editor", "reviewer", "viewer"].includes(value)) {
+    throw new TypeError("Project member role must be editor, reviewer or viewer.");
+  }
+  return value;
+}
+
+async function recordProjectMembershipAudit(client, actorId, projectId, action, memberId, role) {
+  await client.query(
+    `INSERT INTO executive_visuals_core.audit_events
+       (owner_id, project_id, event_type, subject_type, subject_id, details_json)
+     VALUES ($1, $2, $3, 'project_member', $4, $5)`,
+    [actorId.trim(), projectId, "project.member." + action, memberId, serializeJson({ role }, "membership audit details")]
+  );
+}
+
+
 /**
  * Runs one actor-scoped unit of work. The actor setting is transaction-local
  * so pooled connections cannot carry an identity into the next request.
@@ -138,6 +165,17 @@ export function createCorePostgresProjectRepository(pool) {
       });
     },
 
+    async getProjectAccessRole(actorId, projectId) {
+      const id = requireText(projectId, "projectId", 256);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          "SELECT executive_visuals_core.project_access_role($1) AS role",
+          [id]
+        );
+        return result.rows[0]?.role ?? null;
+      });
+    },
+
     async createProject(actorId, input) {
       const id = requireText(input?.id, "project.id", 256);
       const name = requireText(input?.name, "project.name", 180);
@@ -166,29 +204,93 @@ export function createCorePostgresProjectRepository(pool) {
       });
     },
 
+    async listProjectMembers(actorId, projectId) {
+      const id = requireText(projectId, "projectId", 256);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const result = await client.query(
+          `SELECT project_id, member_id, role, invited_by, created_at
+           FROM executive_visuals_core.project_members
+           WHERE project_id = $1
+           ORDER BY created_at ASC, member_id ASC`,
+          [id]
+        );
+        return result.rows.map(mapProjectMember);
+      });
+    },
+
     async addProjectMember(actorId, projectId, memberId, role) {
       const project = requireText(projectId, "projectId", 256);
       const member = requireText(memberId, "memberId", 256);
-      if (!["editor", "reviewer", "viewer"].includes(role)) {
-        throw new TypeError("Project member role must be editor, reviewer or viewer.");
-      }
+      const accessRole = requireProjectRole(role);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        try {
+          const result = await client.query(
+            `INSERT INTO executive_visuals_core.project_members
+               (project_id, member_id, role, invited_by)
+             VALUES ($1, $2, $3, $4)
+             RETURNING project_id, member_id, role, invited_by, created_at`,
+            [project, member, accessRole, actorId.trim()]
+          );
+          if (!result.rows[0]) throw new CorePostgresPermissionError("Project membership creation was not permitted.");
+          await recordProjectMembershipAudit(client, actorId, project, "added", member, accessRole);
+          return mapProjectMember(result.rows[0]);
+        } catch (error) {
+          if (error?.code === "42501") throw new CorePostgresPermissionError(undefined, { cause: error });
+          throw error;
+        }
+      });
+    },
+
+    async updateProjectMember(actorId, projectId, memberId, role) {
+      const project = requireText(projectId, "projectId", 256);
+      const member = requireText(memberId, "memberId", 256);
+      const accessRole = requireProjectRole(role);
       return withCorePostgresActorTransaction(pool, actorId, async client => {
         const result = await client.query(
-          `INSERT INTO executive_visuals_core.project_members (project_id, member_id, role, invited_by)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (project_id, member_id) DO UPDATE SET role = EXCLUDED.role
+          `UPDATE executive_visuals_core.project_members
+           SET role = $3
+           WHERE project_id = $1 AND member_id = $2
            RETURNING project_id, member_id, role, invited_by, created_at`,
-          [project, member, role, actorId.trim()]
+          [project, member, accessRole]
         );
-        if (!result.rows[0]) throw new CorePostgresPermissionError("Project membership could not be created or updated.");
-        const row = result.rows[0];
-        return {
-          projectId: row.project_id,
-          memberId: row.member_id,
-          role: row.role,
-          invitedBy: row.invited_by,
-          createdAt: row.created_at
-        };
+        if (result.rows[0]) {
+          await recordProjectMembershipAudit(client, actorId, project, "role_changed", member, accessRole);
+          return mapProjectMember(result.rows[0]);
+        }
+        const access = await client.query(
+          "SELECT executive_visuals_core.project_access_role($1) AS role",
+          [project]
+        );
+        if (access.rows[0]?.role !== "owner") throw new CorePostgresPermissionError();
+        return null;
+      });
+    },
+
+    async removeProjectMember(actorId, projectId, memberId) {
+      const project = requireText(projectId, "projectId", 256);
+      const member = requireText(memberId, "memberId", 256);
+      return withCorePostgresActorTransaction(pool, actorId, async client => {
+        const prior = await client.query(
+          `SELECT role FROM executive_visuals_core.project_members
+           WHERE project_id = $1 AND member_id = $2
+           LIMIT 1`,
+          [project, member]
+        );
+        const result = await client.query(
+          `DELETE FROM executive_visuals_core.project_members
+           WHERE project_id = $1 AND member_id = $2`,
+          [project, member]
+        );
+        if (result.rowCount > 0) {
+          await recordProjectMembershipAudit(client, actorId, project, "removed", member, prior.rows[0]?.role ?? null);
+          return true;
+        }
+        const access = await client.query(
+          "SELECT executive_visuals_core.project_access_role($1) AS role",
+          [project]
+        );
+        if (access.rows[0]?.role !== "owner") throw new CorePostgresPermissionError();
+        return false;
       });
     },
 
