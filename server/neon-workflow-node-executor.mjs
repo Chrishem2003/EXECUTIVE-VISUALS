@@ -9,7 +9,14 @@ const nodeCapabilityRequirements=Object.freeze({
   upload:"privateAssets",reference:"privateAssets",export:"privateAssets","knowledge.search":"workspace",
   "video.generate":"video",
   "video.translate":"translation",
+  "video.replace-audio":"media",
+  "utility.frame-extract":"media","video.extract-frame":"media",
+  "utility.audio-extract":"media","video.extract-audio":"media",
+  "utility.convert":"media","utility.compress":"media","media.convert":"media","media.compress":"media",
+  "media.audio-clean":"media","media.audio-master":"media","media.denoise":"media","media.color":"media",
+  "media.resize":"media","video.resize":"media","media.interpolate":"media","media.upscale":"media",
   "image.generate":"image",
+  "quality-check":"quality",
   "voice.generate":"audio","audio.speech.generate":"audio",
   "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio",
   approval:"control"
@@ -22,24 +29,6 @@ const unsupportedNodeReasons=Object.freeze({
   "voice.caption":"WORKFLOW_CAPTION_ADAPTER_NOT_REGISTERED",
   "voice.isolate":"WORKFLOW_AUDIO_ISOLATION_ADAPTER_NOT_REGISTERED",
   "voice.dub":"WORKFLOW_DUBBING_ADAPTER_NOT_REGISTERED",
-  "video.replace-audio":"WORKFLOW_AUDIO_REPLACEMENT_ADAPTER_NOT_REGISTERED",
-  "utility.frame-extract":"WORKFLOW_FRAME_EXTRACTION_ADAPTER_NOT_REGISTERED",
-  "video.extract-frame":"WORKFLOW_FRAME_EXTRACTION_ADAPTER_NOT_REGISTERED",
-  "utility.audio-extract":"WORKFLOW_AUDIO_EXTRACTION_ADAPTER_NOT_REGISTERED",
-  "video.extract-audio":"WORKFLOW_AUDIO_EXTRACTION_ADAPTER_NOT_REGISTERED",
-  "utility.convert":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
-  "utility.compress":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
-  "media.convert":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
-  "media.compress":"WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED",
-  "media.audio-clean":"WORKFLOW_AUDIO_CLEANUP_ADAPTER_NOT_REGISTERED",
-  "media.audio-master":"WORKFLOW_AUDIO_MASTERING_ADAPTER_NOT_REGISTERED",
-  "media.denoise":"WORKFLOW_DENOISE_ADAPTER_NOT_REGISTERED",
-  "media.color":"WORKFLOW_COLOR_ADAPTER_NOT_REGISTERED",
-  "media.resize":"WORKFLOW_RESIZE_ADAPTER_NOT_REGISTERED",
-  "video.resize":"WORKFLOW_RESIZE_ADAPTER_NOT_REGISTERED",
-  "media.interpolate":"WORKFLOW_INTERPOLATION_ADAPTER_NOT_REGISTERED",
-  "media.upscale":"WORKFLOW_UPSCALE_ADAPTER_NOT_REGISTERED",
-  "quality-check":"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED",
   timeline:"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED"
 });
 
@@ -49,7 +38,7 @@ const unsupportedNodeReasons=Object.freeze({
  * than the visual canvas palette: unsupported nodes must never be queued.
  */
 export function getNeonWorkflowNodeCapabilities({
-  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"
+  assetRegistryReady=false,privateStorageReady=false,workspaceContextReady=false,audioExecutionReady=false,mediaExecutionReady=false,videoExecutionReady=false,videoExecutionBlocker="WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",videoTranslationExecutionReady=false,videoTranslationExecutionBlocker="WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",imageExecutionReady=false,imageExecutionBlocker="WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",qualityExecutionReady=false,qualityExecutionBlocker="WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED"
 }={}){
   const nodes={};
   for(const [kind,requirement] of Object.entries(nodeCapabilityRequirements)){
@@ -57,16 +46,20 @@ export function getNeonWorkflowNodeCapabilities({
       requirement==="privateAssets"&&assetRegistryReady===true&&privateStorageReady===true||
       requirement==="workspace"&&workspaceContextReady===true||
       requirement==="audio"&&audioExecutionReady===true||
+      requirement==="media"&&mediaExecutionReady===true||
       requirement==="video"&&videoExecutionReady===true||
       requirement==="translation"&&videoTranslationExecutionReady===true||
-      requirement==="image"&&imageExecutionReady===true;
+      requirement==="image"&&imageExecutionReady===true||
+      requirement==="quality"&&qualityExecutionReady===true;
     const reasonCode=ready?null:requirement==="privateAssets"
       ?(!assetRegistryReady?"NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY":"NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY")
       :requirement==="workspace"?"SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"
       :requirement==="audio"?"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
+      :requirement==="media"?"WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED"
       :requirement==="video"?String(videoExecutionBlocker||"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="translation"?String(videoTranslationExecutionBlocker||"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED").slice(0,100)
-      :requirement==="image"?String(imageExecutionBlocker||"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED").slice(0,100):null;
+      :requirement==="image"?String(imageExecutionBlocker||"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED").slice(0,100)
+      :requirement==="quality"?String(qualityExecutionBlocker||"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED").slice(0,100):null;
     nodes[kind]=Object.freeze({ready,requirement,reasonCode});
   }
   for(const [kind,reasonCode] of Object.entries(unsupportedNodeReasons)){
@@ -143,8 +136,10 @@ function requiredEstimate(value){
  * customer-credit/provider-budget reservations, consent, private ingestion and
  * actual-cost settlement. This adapter never calls a provider directly.
  */
-export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,videoAdapter=null,translationAdapter=null,imageAdapter=null,workspaceContext=null}={}){
+export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAdapter=null,mediaAdapter=null,qualityAdapter=null,videoAdapter=null,translationAdapter=null,imageAdapter=null,workspaceContext=null}={}){
   if(workspaceContext!==null&&typeof workspaceContext!=="function")throw new TypeError("Supabase workspace context must be a function.");
+  if(mediaAdapter!==null&&(mediaAdapter.provider!=="ffmpeg"||mediaAdapter.supported!==true||typeof mediaAdapter.execute!=="function"))throw new TypeError("Neon workflow media requires a governed FFmpeg adapter with durable compute settlement.");
+  if(qualityAdapter!==null&&(qualityAdapter.provider!=="ffmpeg"||qualityAdapter.supported!==true||typeof qualityAdapter.execute!=="function"||!qualityAdapter.supportedKinds?.includes("quality-check")))throw new TypeError("Neon workflow quality checks require a governed FFmpeg inspection and settlement adapter.");
   if(videoAdapter!==null&&(videoAdapter.supported!==true||typeof videoAdapter.execute!=="function"))throw new TypeError("Neon workflow video execution requires a verified provider adapter.");
   if(imageAdapter!==null&&(imageAdapter.supported!==true||typeof imageAdapter.execute!=="function"))throw new TypeError("Neon workflow image execution requires a verified governed provider adapter.");
   if(translationAdapter!==null&&(translationAdapter.supported!==true||translationAdapter.provider!=="heygen"||typeof translationAdapter.createTranslation!=="function"))throw new TypeError("Neon workflow video translation requires a verified HeyGen workflow adapter.");
@@ -379,6 +374,27 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           throw Object.assign(new Error("ElevenLabs dubbing is still processing; workflow execution will resume after provider completion."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
         }
       }
+    }else if(mediaAdapter&&mediaAdapter.supportedKinds?.includes(node.kind)){
+      const result=await mediaAdapter.execute({node,values,job,run,signal,assertLease,idempotencyKey,financialContext});
+      if(!object(result)||result.provider!=="ffmpeg"||!Array.isArray(result.assetIds)||result.assetIds.length!==1||
+        !UUID.test(String(result.assetIds[0]))||result.settled!==true||!Number.isFinite(result.actualAmount)||result.actualAmount<0||
+        result.currency!=="USD"||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||
+        typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()){
+        throw blocked("Media output was not privately published and durably compute-settled.","WORKFLOW_MEDIA_RESULT_UNVERIFIED");
+      }
+      output=outputFor(node,result.assetIds[0]);
+      Object.assign(output,{...result,asset:result.assetIds[0],assetId:result.assetIds[0],media:result.assetIds[0],mediaType:result.mediaType,sha256:result.sha256,byteSize:result.byteSize});
+    }else if(node.kind==="quality-check"){
+      if(!qualityAdapter)throw blocked("Governed media quality inspection is not registered in this worker. No media inspection was run.","WORKFLOW_QUALITY_GATE_ADAPTER_NOT_READY");
+      const result=await qualityAdapter.execute({node,values,job,run,signal,assertLease,idempotencyKey,financialContext});
+      if(!object(result)||result.provider!=="ffmpeg"||result.operation!=="media.probe"||result.settled!==true||
+        typeof result.passed!=="boolean"||!["passed","review","needs-attention"].includes(result.status)||
+        !object(result.report)||!Number.isFinite(result.actualAmount)||result.actualAmount<0||result.currency!=="USD"||
+        typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()){
+        throw blocked("Quality inspection was not verified and durably compute-settled.","WORKFLOW_QUALITY_RESULT_UNVERIFIED");
+      }
+      output=outputFor(node,result.passed);
+      Object.assign(output,{...result,qualityReport:result.report,passed:result.passed,status:result.status});
     }else if(node.kind==="approval"){
       throw blocked("Approval nodes are paused and resumed by the durable approval repository, not the node adapter.","WORKFLOW_APPROVAL_CONTROLLED");
     }else{
