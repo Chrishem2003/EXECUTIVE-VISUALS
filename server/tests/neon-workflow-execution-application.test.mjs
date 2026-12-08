@@ -145,7 +145,7 @@ test("workflow cancellation remains available as a safety path and requests a le
 });
 
 test("workflow cancellation rejects unauthorized actors, invalid keys and hidden runs before mutation",async()=>{
- const denied=fixture({write:false});
+ const denied=fixture({write:false,approve:false});
  assert.equal((await denied.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"})).status,404);
  assert.equal(denied.calls.some(item=>item[0]==="cancel"),false);
  const invalid=fixture();
@@ -154,6 +154,19 @@ test("workflow cancellation rejects unauthorized actors, invalid keys and hidden
  const missing=fixture({execution:{run:{id:run,ownerId:owner,projectId:null,status:"queued"},nodes:[]}});
  assert.equal((await missing.app.cancel({runId:run,actorId:owner,cancellationKey:"cancel-request-01"})).status,404);
  assert.equal(missing.calls.some(item=>item[0]==="cancel"),false);
+});
+
+test("reviewers can cancel a project workflow without workflow-definition write permission",async()=>{
+ const reviewer=fixture({write:false,approve:true});
+ const result=await reviewer.app.cancel({runId:run,actorId:actor,cancellationKey:"reviewer-cancel-001"});
+ assert.equal(result.status,202);
+ assert.equal(result.body.status,"cancellation_requested");
+ assert.deepEqual(reviewer.calls.find(item=>item[0]==="cancel")[1],{
+  runId:run,ownerId:owner,projectId:project,actorId:actor,cancellationKey:"reviewer-cancel-001"
+ });
+ const denied=fixture({write:false,approve:false});
+ assert.equal((await denied.app.cancel({runId:run,actorId:actor,cancellationKey:"reviewer-cancel-denied"})).status,404);
+ assert.equal(denied.calls.some(item=>item[0]==="cancel"),false);
 });
 
 test("workflow cancellation reports terminal runs without changing their durable state",async()=>{
