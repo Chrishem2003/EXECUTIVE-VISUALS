@@ -78,7 +78,7 @@ test("Batch 459 adds a narrowly scoped FFmpeg timeline operation and positive re
  assert.match(internalCompute,/billingUnit'='render_second'/);
  assert.match(internalCompute,/renderSecondMinor.*\^\[1-9\]/);
  assert.match(internalCompute,/sourceType'='admin_verified'/);
- assert.match(internalCompute,/verificationStatus'='admin_attested'/);
+ assert.match(internalCompute,/verificationStatus'<>\'admin_attested\'/);
  assert.match(internalCompute,/CREATE OR REPLACE FUNCTION executive_visuals\.begin_workflow_provider_operation_v1/);
 });
 
