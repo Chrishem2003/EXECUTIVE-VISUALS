@@ -727,6 +727,7 @@ export async function createNeonStagingRuntime({
         ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
         ...(workflowPrivateStorageReady ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
         ...((workflowAudioAdapterReady || resolvedWorkflowTimelineAdapter) && workflowProviderOperationStatus?.ready !== true ? ["NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY"] : []),
+        ...(env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED === "true" && !workflowTimelineExecutionReady ? [workflowTimelineExecutionBlocker || "WORKFLOW_TIMELINE_RENDER_NOT_READY"] : []),
         ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
         ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
         ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
