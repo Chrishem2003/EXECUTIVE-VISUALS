@@ -31,6 +31,7 @@ function rateCardSnapshot(value,provider,model){
   !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
   (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
   !HASH.test(String(value.sourceFingerprint||""))||!object(value.rates)||
+  (provider==="ffmpeg"&&model==="cloud-timeline-renderer"&&(!Number.isSafeInteger(value.rates.renderSecondMinor)||value.rates.renderSecondMinor<1))||
   Object.keys(value.rates).length<1||Object.keys(value.rates).length>80||
   Object.entries(value.rates).some(([key,amount])=>!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(key)||!Number.isSafeInteger(amount)||amount<0)||
   !Number.isFinite(Date.parse(value.verifiedAt))||Date.parse(value.verifiedAt)<Date.parse(value.sourceCheckedAt)||
