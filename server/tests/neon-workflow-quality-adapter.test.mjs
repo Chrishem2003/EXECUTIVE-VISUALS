@@ -95,3 +95,14 @@ test("Neon workflow executor fails closed if a quality adapter returns an unveri
   const execute=createNeonWorkflowNodeExecutor({qualityAdapter:{provider:"ffmpeg",supported:true,supportedKinds:["quality-check"],execute:async()=>({passed:true})}});
   await assert.rejects(execute({node,job,run}),{code:"WORKFLOW_QUALITY_RESULT_UNVERIFIED"});
 });
+
+test("quality adapter rejects image assets because FFprobe delivery QC is audio/video only",async()=>{
+  let probes=0;
+  const adapter=createNeonWorkflowQualityAdapter({
+    assets:{get:async()=>({id:assetId,ownerId,projectId,state:"ready",mediaType:"image/png"})},
+    executeMediaJob:async()=>{probes++;return{metadata:{qualityReport:report()}}},
+    settleMediaJob:async()=>settlement
+  });
+  await assert.rejects(adapter.execute({node,job,run}),{code:"WORKFLOW_QUALITY_SOURCE_MEDIA_UNSUPPORTED"});
+  assert.equal(probes,0);
+});
