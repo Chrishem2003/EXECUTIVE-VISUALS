@@ -246,7 +246,7 @@ export function createNeonWorkflowWorker({
           return source?.kind==="branch"&&["true","false"].includes(item.edge.sourcePortId)&&
             ["true","false"].includes(selected)&&item.edge.sourcePortId!==selected;
         });
-        const skippedUpstream=dependencies.some(item=>checkpoints.get(item.sourceNodeId)?.status==="skipped");
+        const skippedUpstream=dependencies.some(item=>checkpoints.get(item.sourceNodeId)?.status==="skipped"&&item.output===null);
         if(unselectedBranch||skippedUpstream){
           const error=unselectedBranch
             ?{code:"WORKFLOW_BRANCH_NOT_SELECTED",message:"Node was skipped because its connected conditional branch was not selected."}
