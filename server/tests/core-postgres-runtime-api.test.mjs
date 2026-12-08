@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCorePostgresRuntimeApi } from "../core-postgres-runtime-api.mjs";
+import { planWorkflowTarget } from "../workflow-validation.mjs";
 
 const user={id:"actor-1",email:"actor@example.invalid"};
 function fakeRepository(overrides={}){
@@ -57,4 +58,41 @@ test("runtime API rejects stale or missing workflow revision before update",asyn
  const response=await api.handle({method:"PUT",path:"/api/core-postgres/workflows/wf-1",user,readJson:async()=>({name:"Revised",graph:{nodes:[],edges:[]}})});
  assert.equal(response.status,400);assert.equal(response.body.error.code,"WORKFLOW_REVISION_REQUIRED");
  assert.equal(repo.calls.some(x=>x[0]==="updateWorkflow"),false);
+});
+
+
+test("workflow target planner includes only required ancestors in deterministic order",()=>{
+ const graph={nodes:[
+  {id:"source",outputs:[{id:"out",type:"image"}],inputs:[]},
+  {id:"transform",inputs:[{id:"in",type:"image"}],outputs:[{id:"out",type:"video"}]},
+  {id:"publish",inputs:[{id:"in",type:"video"}],outputs:[]},
+  {id:"unrelated",inputs:[],outputs:[]}
+ ],edges:[
+  {id:"e1",sourceNodeId:"source",sourcePortId:"out",targetNodeId:"transform",targetPortId:"in"},
+  {id:"e2",sourceNodeId:"transform",sourcePortId:"out",targetNodeId:"publish",targetPortId:"in"}
+ ]};
+ const plan=planWorkflowTarget(graph,{kind:"node",nodeId:"publish"});
+ assert.equal(plan.valid,true);
+ assert.deepEqual(plan.executionOrder,["source","transform","publish"]);
+ assert.deepEqual(plan.runNodeIds,["source","transform","publish"]);
+ assert.deepEqual(plan.includedNodeIds,plan.executionOrder);
+});
+
+test("workflow target planner reuses locked outputs without scheduling their ancestors",()=>{
+ const graph={nodes:[
+  {id:"locked",locked:true,lockedOutputIds:["asset-1"],outputs:[{id:"out",type:"image"}],inputs:[]},
+  {id:"next",inputs:[{id:"in",type:"image"}],outputs:[]}
+ ],edges:[{id:"e1",sourceNodeId:"locked",sourcePortId:"out",targetNodeId:"next",targetPortId:"in"}]};
+ const plan=planWorkflowTarget(graph,{kind:"node",nodeId:"next"});
+ assert.equal(plan.valid,true);
+ assert.deepEqual(plan.runNodeIds,["next"]);
+ assert.deepEqual(plan.reusedNodeIds,["locked"]);
+});
+
+test("workflow target planner returns a structured invalid plan for malformed graphs",()=>{
+ const plan=planWorkflowTarget({nodes:[null],edges:[]},{kind:"node",nodeId:"missing"});
+ assert.equal(plan.valid,false);
+ assert.deepEqual(plan.executionOrder,[]);
+ assert.deepEqual(plan.runNodeIds,[]);
+ assert.ok(plan.issues.some(issue=>issue.code==="invalid_node_id"));
 });
