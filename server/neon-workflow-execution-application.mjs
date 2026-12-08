@@ -122,7 +122,7 @@ export function createNeonWorkflowExecutionApplication({
       return {status:400,body:{error:{code:"WORKFLOW_APPROVAL_INPUT_INVALID",message:"Valid workflow, approver, owner, project, node and idempotency identifiers are required."}}};
     }
     if(!await allowed(authorizeProjectApproval,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
-    if(await isDispatchReady()!==true)return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
+    if(!await dispatchReady())return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
     try{
       const execution=await repository.get({runId,ownerId});
       if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
