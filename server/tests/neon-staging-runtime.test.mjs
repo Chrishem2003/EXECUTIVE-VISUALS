@@ -489,3 +489,28 @@ test("Neon runtime composes a governed quality adapter exactly once and rejects 
     createWorkflowQualityAdapter: async () => adapter
   }), /either a prebuilt workflow quality adapter or its staging factory/);
 });
+
+test("Neon runtime composes one governed timeline adapter and rejects ambiguous registration",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  throw new Error("Unexpected query");
+ },async end(){}};
+ let factoryCalls=0;
+ const adapter={provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(){}};
+ const workspaceContext=async()=>({projectId:"223e4567-e89b-42d3-a456-426614174000",document:{}});
+ const runtime=await createNeonStagingRuntime({env,pool,workflowWorkspaceContext:workspaceContext,
+  createWorkflowTimelineAdapter:async context=>{
+   factoryCalls++;
+   assert.equal(typeof context.assets.get,"function");
+   assert.equal(typeof context.executions.create,"function");
+   assert.equal(context.workspaceContext,workspaceContext);
+   return adapter;
+  }});
+ assert.equal(factoryCalls,1);
+ assert.equal(runtime.workflowTimelineAdapter,adapter);
+ await runtime.close();
+ await assert.rejects(()=>createNeonStagingRuntime({env,pool,workflowTimelineAdapter:adapter,
+  createWorkflowTimelineAdapter:async()=>adapter}),/either a prebuilt workflow timeline adapter or its staging factory/);
+});
