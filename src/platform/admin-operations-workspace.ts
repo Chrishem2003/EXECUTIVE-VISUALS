@@ -10,9 +10,10 @@ type ProviderRow={id:string;provider:string;status:string;enabled:boolean;config
 type ProviderSummary={total:number;ready:number;disabled:number;unverified:number;needsConfiguration:number;remoteOptInRequired:number;unavailable:number;models:number;qualityVerifiedModels:number};
 type GenerationReadiness={status:"ready"|"blocked";canSubmit:boolean;checks:Record<string,boolean>;blockers:Array<{check:string;message:string}>;videoProvider:{provider:string;model:string|null;status:string;remote:boolean}|null;appDataPersistence:string;appDataPersistenceWarning:string|null;policy:{requestsSubmitted:boolean;providerCredentialsExposed:boolean;chargesInitiated:boolean}};
 type AuditRow={id:number;ownerId:string;email:string;eventType:string;subjectType:string;subjectId:string;createdAt:string};
+type CleanupQuarantineRow={id:string;bucket:string;objectPath:string;reason:string;attempts:number;nextAttemptAt:string|null;lastError:string;createdAt:string|null;quarantinedAt:string|null;status:"quarantined"};
 type BillingOps={access:"ready"|"restricted"|"partial";provider:any;reconciliation:any;recovery:any;message:string;actionMessage:string};
 let refreshSequence=0;
-const state:{loading:boolean;error:string;overview:Overview|null;users:UserRow[];jobs:JobRow[];providers:ProviderRow[];providerSummary:ProviderSummary;generationReadiness:GenerationReadiness|null;audit:AuditRow[];userQuery:string;billingOps:BillingOps;updatedAt:string}={loading:false,error:"Checking administrator access…",overview:null,users:[],jobs:[],providers:[],providerSummary:{total:0,ready:0,disabled:0,unverified:0,needsConfiguration:0,remoteOptInRequired:0,unavailable:0,models:0,qualityVerifiedModels:0},generationReadiness:null,audit:[],userQuery:"",billingOps:{access:"restricted",provider:null,reconciliation:null,recovery:null,message:"Billing administrator role has not been checked.",actionMessage:""},updatedAt:""};
+const state:{loading:boolean;error:string;overview:Overview|null;users:UserRow[];jobs:JobRow[];providers:ProviderRow[];providerSummary:ProviderSummary;generationReadiness:GenerationReadiness|null;audit:AuditRow[];quarantineRecords:CleanupQuarantineRow[];quarantineNextCursor:string|null;quarantineStatus:string;quarantineLoading:boolean;quarantineFrom:string;quarantineTo:string;userQuery:string;billingOps:BillingOps;updatedAt:string}={loading:false,error:"Checking administrator access…",overview:null,users:[],jobs:[],providers:[],providerSummary:{total:0,ready:0,disabled:0,unverified:0,needsConfiguration:0,remoteOptInRequired:0,unavailable:0,models:0,qualityVerifiedModels:0},generationReadiness:null,audit:[],quarantineRecords:[],quarantineNextCursor:null,quarantineStatus:"Not loaded",quarantineLoading:false,quarantineFrom:"",quarantineTo:"",userQuery:"",billingOps:{access:"restricted",provider:null,reconciliation:null,recovery:null,message:"Billing administrator role has not been checked.",actionMessage:""},updatedAt:""};
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const date=(value:string|null|undefined)=>{if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString();};
 const duration=(value:number|null|undefined)=>{if(value===null||value===undefined||!Number.isFinite(value))return "—";const seconds=Math.max(0,Math.floor(value));if(seconds<60)return seconds+"s";const minutes=Math.floor(seconds/60);if(minutes<60)return minutes+"m";const hours=Math.floor(minutes/60);if(hours<24)return hours+"h "+(minutes%60)+"m";return Math.floor(hours/24)+"d "+(hours%24)+"h";};
@@ -24,6 +25,35 @@ function renderGenerationReadiness(){
  const checks=Object.entries(readiness.checks).map(([key,ok])=>'<span class="readiness-pill '+(ok?"good":"warn")+'">'+esc(key.replace(/([A-Z])/g," $1").replace(/^./,value=>value.toUpperCase()))+": "+(ok?"passed":"blocked")+'</span>').join("");
  const blockers=readiness.blockers.length?'<ul>'+readiness.blockers.map(item=>'<li>'+esc(item.message)+'</li>').join("")+'</ul>':'<p class="muted">Infrastructure gates are ready. Each generation still requires user authorization, a valid cost estimate and a recorded budget approval.</p>';
  return '<article class="admin-ops-provider admin-ops-generation-readiness"><div><b>Video generation execution gate</b><span class="readiness-pill '+(readiness.canSubmit?"good":"warn")+'">'+(readiness.canSubmit?"Ready for approved submissions":"Blocked · prerequisites missing")+'</span></div><p>'+esc(readiness.videoProvider?readiness.videoProvider.provider+" · "+(readiness.videoProvider.model||"model not selected")+" · "+readiness.videoProvider.status:"No ready video provider")+'</p><div class="admin-ops-tags">'+checks+'</div>'+blockers+(readiness.appDataPersistenceWarning?'<p class="notice warning">'+esc(readiness.appDataPersistenceWarning)+'</p>':'')+'<small>Diagnostic only · no provider request, generation job or charge was submitted.</small></article>';
+}
+function renderStorageCleanupQuarantine(){
+ const rows=state.quarantineRecords;
+ return '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">PRIVATE MEDIA · RECOVERY OPERATIONS</div><h2>Quarantined storage cleanup</h2><p class="muted">Unsafe cleanup records held for operator investigation. This panel is read-only.</p></div><button class="secondary" data-admin-cleanup-refresh '+(state.quarantineLoading?'disabled':'')+'>↻ '+(state.quarantineLoading?'Loading':'Refresh quarantine')+'</button></div>'+
+ '<div class="admin-ops-cleanup-filters"><label>From <input type="datetime-local" data-admin-cleanup-from value="'+esc(state.quarantineFrom)+'"></label><label>To <input type="datetime-local" data-admin-cleanup-to value="'+esc(state.quarantineTo)+'"></label><button class="secondary" data-admin-cleanup-apply '+(state.quarantineLoading?'disabled':'')+'>Apply date filter</button><button class="secondary" data-admin-cleanup-clear '+(state.quarantineLoading?'disabled':'')+'>Clear</button></div>'+
+ '<div class="notice '+(rows.length?'warning':'')+'">'+esc(state.quarantineStatus)+'</div>'+
+ (rows.length?'<div class="admin-ops-audit">'+rows.map(item=>'<article><div><b>'+esc(item.reason||item.lastError||"Quarantined record")+'</b><span class="readiness-pill warn">Quarantined</span></div><small>Record '+esc(item.id)+' · '+esc(item.bucket)+' · '+Number(item.attempts||0)+' attempts</small><code>'+esc(item.objectPath)+'</code><small>Last error: '+esc(item.lastError||"Not supplied")+'</small><time>Quarantined '+esc(date(item.quarantinedAt))+' · Created '+esc(date(item.createdAt))+'</time></article>').join("")+'</div>':'<div class="empty">No quarantined storage-cleanup records are currently visible.</div>')+
+ (state.quarantineNextCursor?'<button class="secondary" data-admin-cleanup-more '+(state.quarantineLoading?'disabled':'')+'>Load older quarantined records</button>':'')+
+ '<p class="muted">No retry, delete, completion or object-storage action is available here. Recovery requires a separately reviewed operator procedure.</p></section>';
+}
+async function loadQuarantinePage(append=false){
+ if(!isAdminOperationsAllowed()||state.quarantineLoading)return;
+ const cursor=append?state.quarantineNextCursor:null;
+ if(append&&!cursor)return;
+ state.quarantineLoading=true;state.quarantineStatus=append?"Loading older quarantine records…":"Refreshing quarantine records…";paint();
+ try{
+  const result=await apiRequest<{records:CleanupQuarantineRow[];nextCursor:string|null;hasMore:boolean}>(
+   "/api/admin/storage-cleanup/quarantine?"+new URLSearchParams({limit:"50",...(state.quarantineFrom?{from:new Date(state.quarantineFrom).toISOString()}:{}),...(state.quarantineTo?{to:new Date(state.quarantineTo).toISOString()}:{}),...(cursor?{cursor}:{})}).toString()
+  );
+  state.quarantineRecords=append?[...state.quarantineRecords,...result.records]:result.records;
+  state.quarantineNextCursor=result.nextCursor;
+  state.quarantineStatus=state.quarantineRecords.length
+   ?state.quarantineRecords.length+" quarantined record(s) loaded."
+   :"No quarantined storage-cleanup records found.";
+ }catch(error){
+  state.quarantineStatus=error instanceof Error
+   ?error.message+" The feature may be disabled or this account may not be on its separate administrator allowlist."
+   :"Quarantine history is not enabled or unavailable.";
+ }finally{state.quarantineLoading=false;paint();}
 }
 function statusClass(value:string){return ["ready","succeeded","completed","active"].includes(value)?"good":["failed","disabled","needs_configuration","remote_opt_in_required"].includes(value)?"warn":"neutral";}
 export function renderAdminOperationsWorkspace(){
@@ -50,6 +80,7 @@ export function renderAdminOperationsWorkspace(){
 
  '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">EXECUTION MONITOR</div><h2>Recent processing jobs</h2></div><span class="muted">'+state.jobs.length+' shown</span></div>'+
  (state.jobs.length?'<div class="admin-ops-table-wrap"><table class="admin-ops-table"><thead><tr><th>Job</th><th>Account</th><th>Type</th><th>Status</th><th>Progress</th><th>Attempts</th><th>Created</th></tr></thead><tbody>'+state.jobs.map(j=>'<tr><td><code>'+esc(j.id.slice(0,12))+'</code></td><td>'+esc(j.email)+'</td><td>'+esc(j.jobType)+'</td><td><span class="readiness-pill '+statusClass(j.status)+'">'+esc(j.status)+'</span>'+(j.status==="running"?'<small class="readiness-pill '+(j.leaseState==="active"?"good":"warn")+'">Lease: '+esc(j.leaseState||"unknown")+'</small>'+(j.leaseExpiresAt?'<small class="muted">Expires '+esc(date(j.leaseExpiresAt))+'</small>':''):'')+'</td><td>'+Math.max(0,Math.min(100,Number(j.progress)||0))+'%</td><td>'+j.attempts+'</td><td>'+esc(date(j.createdAt))+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No processing jobs found.</div>')+'</section>'+
+ renderStorageCleanupQuarantine()+
  '<section class="panel"><div class="admin-ops-section"><div><div class="eyebrow">GOVERNANCE</div><h2>Recent audit activity</h2></div><span class="muted">'+state.audit.length+' shown</span></div>'+
  (state.audit.length?'<div class="admin-ops-audit">'+state.audit.map(e=>'<article><b>'+esc(e.eventType.replaceAll("_"," "))+'</b><small>'+esc(e.email)+' · '+esc(e.subjectType)+' '+esc(e.subjectId)+'</small><time>'+esc(date(e.createdAt))+'</time></article>').join("")+'</div>':'<div class="empty">No audit activity recorded.</div>')+'</section>'+
  '<footer class="admin-ops-footer">Last fully successful refresh: '+esc(state.updatedAt||"Not yet")+'. Runtime: '+esc(o?.runtime.authMode||"unknown")+'. Storage: '+esc(o?.runtime.dataPersistence||"unknown")+'. '+(o?.runtime.persistentDataRequired?"Persistent storage is required by configuration.":"Persistent storage is not enforced by configuration.")+'</footer>'+
@@ -59,6 +90,7 @@ export async function loadAdminOperationsWorkspace(){
  if(!isAdminOperationsAllowed()){state.error="Administrator access is required to load operations data.";state.loading=false;paint();return;}
  const requestId=++refreshSequence;
  state.loading=true;state.error="";paint();
+ void loadQuarantinePage(false);
  try{
   const coreResults=await Promise.allSettled([
    apiRequest<{overview:Overview}>("/api/admin/operations/overview"),
@@ -103,7 +135,7 @@ export async function loadAdminOperationsWorkspace(){
 }
 function paint(){const view=document.querySelector<HTMLElement>("#view");if(view?.dataset.adminOperations==="true")view.innerHTML=renderAdminOperationsWorkspace();}
 export function initAdminOperationsWorkspace(){
- document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
+ document.addEventListener("click",event=>{const target=event.target as HTMLElement;if(target.closest("[data-admin-ops-refresh]"))void loadAdminOperationsWorkspace();if(target.closest("[data-admin-cleanup-refresh]"))void loadQuarantinePage(false);if(target.closest("[data-admin-cleanup-more]"))void loadQuarantinePage(true);if(target.closest("[data-admin-cleanup-apply]")){const from=document.querySelector<HTMLInputElement>("[data-admin-cleanup-from]")?.value||"",to=document.querySelector<HTMLInputElement>("[data-admin-cleanup-to]")?.value||"";if(from&&Number.isNaN(new Date(from).getTime())||to&&Number.isNaN(new Date(to).getTime())||from&&to&&new Date(from)>new Date(to)){state.quarantineStatus="Choose a valid date range with From no later than To.";paint();return;}state.quarantineFrom=from;state.quarantineTo=to;void loadQuarantinePage(false);}if(target.closest("[data-admin-cleanup-clear]")){state.quarantineFrom="";state.quarantineTo="";void loadQuarantinePage(false);}if(target.closest("[data-admin-user-clear]")){state.userQuery="";void loadAdminOperationsWorkspace();}});
  document.addEventListener("submit",event=>{
   const target=event.target as HTMLElement;
   const reconcileForm=target.closest<HTMLFormElement>("[data-admin-subscription-reconcile]");

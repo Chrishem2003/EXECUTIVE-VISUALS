@@ -1956,3 +1956,58 @@ body{
 .vector-storage-note{grid-column:1/-1}
 @media(max-width:1180px){.vector-editor-grid{grid-template-columns:190px minmax(0,1fr)}.vector-inspector{grid-column:1/-1}.vector-inspector-fields{grid-template-columns:repeat(4,minmax(0,1fr))}.vector-layer-actions{grid-column:1/-1}}
 @media(max-width:760px){.vector-studio-header{flex-direction:column;padding:17px}.vector-studio-status{width:100%}.vector-editor-grid{grid-template-columns:1fr}.vector-layers{order:2}.vector-canvas-panel{order:1}.vector-inspector{order:3;grid-column:auto}.vector-canvas-toolbar{grid-template-columns:1fr 1fr}.vector-canvas-toolbar label:last-child{grid-column:1/-1}.vector-artboard-wrap{min-height:300px;padding:12px}.vector-inspector-fields{grid-template-columns:1fr 1fr}.vector-bottom-panel{grid-template-columns:1fr}.vector-storage-note{grid-column:auto}}
+
+/* Quarantined storage cleanup date filters */
+.admin-ops-cleanup-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:12px 0}
+.admin-ops-cleanup-filters label{display:grid;gap:5px;min-width:210px;font-size:11px;color:var(--muted,#667085)}
+.admin-ops-cleanup-filters input{min-width:0;width:100%;padding:9px 10px;border:1px solid #394550;border-radius:8px;background:#0f151a;color:var(--text);color-scheme:dark}
+@media(max-width:620px){.admin-ops-cleanup-filters label{flex:1 1 100%}.admin-ops-cleanup-filters button{flex:1}}
+
+
+.core-postgres-pilot{margin:18px 0;border-color:rgba(116,94,220,.38);background:linear-gradient(145deg,rgba(124,92,252,.075),transparent 58%),var(--panel)}
+.core-postgres-pilot-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:14px}
+.core-postgres-pilot-heading h2{margin:5px 0;font:650 19px Manrope,sans-serif}
+.core-postgres-pilot-heading p{max-width:680px;margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.core-postgres-pilot-status{flex:0 0 auto;padding:7px 9px;border:1px solid rgba(116,94,220,.38);border-radius:7px;color:var(--muted);font-size:9px;font-weight:750;letter-spacing:.09em}
+.core-postgres-pilot-warning{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft,rgba(255,255,255,.025));color:var(--muted);font-size:11px;line-height:1.6}
+.core-postgres-pilot-warning b{color:var(--text)}
+.core-postgres-pilot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.core-postgres-pilot-grid form,.core-postgres-pilot-grid>div{display:grid;align-content:start;gap:9px;min-width:0}
+.core-postgres-pilot-grid label,.core-postgres-pilot form>label{font-size:11px;font-weight:700}
+.core-postgres-pilot input,.core-postgres-pilot select,.core-postgres-pilot textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--input,var(--panel));color:var(--text);font:inherit;font-size:12px}
+.core-postgres-pilot textarea{resize:vertical;line-height:1.55}
+.core-postgres-pilot-meta{display:grid;gap:4px;margin-top:8px;padding:11px;border:1px solid var(--line);border-radius:8px}
+.core-postgres-pilot-meta b{font-size:12px}
+.core-postgres-pilot-meta span{overflow-wrap:anywhere;color:var(--muted);font-size:9px}
+.core-postgres-pilot form#core-postgres-workspace-save{display:grid;gap:10px}
+.core-postgres-pilot #core-postgres-document{min-height:220px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;tab-size:2}
+.core-postgres-pilot-actions{display:flex;flex-wrap:wrap;gap:9px}
+@media(max-width:720px){.core-postgres-pilot-heading{flex-direction:column}.core-postgres-pilot-grid{grid-template-columns:1fr}.core-postgres-pilot-status{align-self:flex-start}}
+
+
+.season-otio-review{display:grid;gap:14px;margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel-soft,rgba(255,255,255,.025))}
+.season-otio-review>header,.season-otio-review .section-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.season-otio-review h3{margin:4px 0;font:650 16px Manrope,sans-serif}
+.season-otio-review .season-otio-action-list{display:grid;gap:6px;padding-left:24px;color:var(--muted);font-size:11px}
+.season-otio-review .season-otio-action-list li{padding-left:3px}
+.season-otio-review .season-otio-actions{display:flex;flex-wrap:wrap;gap:8px}
+.season-otio-review .season-otio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.season-otio-review .season-otio-metrics>div{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.season-otio-review .season-otio-metrics b{font-size:16px}
+.season-otio-review .season-otio-metrics small{color:var(--muted);font-size:9px}
+@media(max-width:720px){.season-otio-review>header,.season-otio-review .section-title{flex-direction:column}.season-otio-review .season-otio-actions button{flex:1 1 100%}}
+
+
+.core-postgres-pilot-members{display:grid;gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.core-postgres-pilot-members .section-title{margin:0}
+.core-postgres-pilot-members h3{margin:4px 0;font:650 15px Manrope,sans-serif}
+.core-postgres-pilot-members form#core-postgres-member-add{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.5fr) auto;align-items:end;gap:9px;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft,rgba(255,255,255,.02))}
+.core-postgres-pilot-members form#core-postgres-member-add label{grid-column:1/-1}
+.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:1/-1;color:var(--muted);font-size:9px;line-height:1.5}
+.core-postgres-pilot-member-list{display:grid;gap:7px}
+.core-postgres-member-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(110px,.4fr) auto auto;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.core-postgres-member-row>div{display:grid;gap:4px;min-width:0}
+.core-postgres-member-row>div b{overflow-wrap:anywhere;font-size:10px}
+.core-postgres-member-row>div small{color:var(--muted);font-size:9px;overflow-wrap:anywhere}
+.core-postgres-member-row select{min-width:0}
+@media(max-width:720px){.core-postgres-pilot-members form#core-postgres-member-add,.core-postgres-member-row{grid-template-columns:1fr}.core-postgres-pilot-members form#core-postgres-member-add label,.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:auto}}

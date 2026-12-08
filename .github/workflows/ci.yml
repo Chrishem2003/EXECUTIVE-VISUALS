@@ -47,6 +47,121 @@ jobs:
       - name: Verify campaign response-rate sensitivity scenarios
         run: npm run verify:campaign-sensitivity
 
+  core-postgres-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: executive_visuals_core_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d executive_visuals_core_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+      - name: Install locked JavaScript dependencies for repository integration test
+        run: npm ci
+      - name: Verify static core PostgreSQL schema contract
+        run: npm run verify:core-postgres-schema
+      - name: Apply core PostgreSQL schema to disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$container_id" ]]; then
+            echo "PostgreSQL 17 service container was not found." >&2
+            docker ps -a
+            exit 1
+          fi
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0001-core-application-schema.sql
+      - name: Verify live schema objects, indexes, foreign keys and migration receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-schema-live.sql
+      - name: Verify migration replay is idempotent
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0001-core-application-schema.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-schema-live.sql
+
+      - name: Apply core tenant RLS migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0002-core-application-rls.sql
+      - name: Verify tenant isolation and owner/editor/reviewer/viewer permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-rls.sql
+      - name: Verify tenant RLS migration replay is idempotent
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0002-core-application-rls.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-rls.sql
+
+      - name: Apply and replay core runtime persistence migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0003-core-runtime-persistence.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0003-core-runtime-persistence.sql
+
+      - name: Apply and replay fenced core worker lease migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0004-core-worker-leases.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0004-core-worker-leases.sql
+
+      - name: Verify runtime migration and durable asset/workflow/run repositories
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-runtime
+
+      - name: Verify fenced worker queue, retries, cancellation and lease recovery
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-worker
+
+      - name: Verify async project/workspace repository, tenant isolation and pool restart durability
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-project-repository
+
+      - name: Apply and replay approved OTIO conform approval and immutable revision migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0005-season-otio-conform-approvals.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0006-season-otio-conform-revisions.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0005-season-otio-conform-approvals.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0006-season-otio-conform-revisions.sql
+      - name: Verify PostgreSQL OTIO approvals, conform execution, tenant isolation and immutable revision acceptance
+        env:
+          CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+        run: npm run verify:core-postgres-season-otio
+
   asset-publication-postgres:
     runs-on: ubuntu-latest
     services:

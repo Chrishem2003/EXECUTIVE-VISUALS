@@ -345,6 +345,33 @@ function createHeyGenWorkflowRequest({values,config,projectId,requestId,model}){
  * Runway Model Router and Luma Ray 3.2 have dedicated governed quote/approval
  * adapters, private-source resolution, durable workers and task-level settlement.
  */
+function createReplicateWorkflowRequest({values,config,projectId,requestId,model}){
+ if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for Replicate workflow execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
+ if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for Replicate execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
+ const raw=config.providerInput;
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw fail("Replicate workflow requires a model-specific providerInput object.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ const prompt=firstString(values.prompt,values.text,values.input,config.prompt,raw.prompt);
+ if(!prompt||prompt.length>12000)throw fail("Replicate workflow requires a resolved prompt of at most 12,000 characters.","PROMPT_REQUIRED");
+ const durationSeconds=Number(config.durationSeconds??raw.durationSeconds);
+ const estimatedRuntimeSeconds=Number(config.estimatedRuntimeSeconds);
+ if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180)throw fail("Replicate workflow requires a bounded output duration.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ if(!Number.isFinite(estimatedRuntimeSeconds)||estimatedRuntimeSeconds<=0||estimatedRuntimeSeconds>1800)throw fail("Replicate workflow requires an explicit estimatedRuntimeSeconds between 1 and 1,800.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ const forbidden=new Set(["version","webhook","webhook_events_filter","webhook_url","callback_url","api_token","authorization","owner_id","project_id","request_id","image","video","start_image","reference_image","reference_images","image_url","video_url"]);
+ const inspect=(value,depth=0)=>{
+  if(depth>4)throw fail("Replicate providerInput nesting is too deep.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+  if(typeof value==="string"){if(value.length>12000||/^(?:https?:\/\/|data:)/i.test(value))throw fail("Replicate providerInput cannot contain remote URLs or raw data URLs.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");return;}
+  if(value===null||typeof value==="boolean")return;
+  if(typeof value==="number"){if(!Number.isFinite(value))throw fail("Replicate providerInput contains a non-finite number.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");return;}
+  if(Array.isArray(value)){if(value.length>32)throw fail("Replicate providerInput array is too large.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");for(const item of value)inspect(item,depth+1);return;}
+  if(value&&typeof value==="object"){for(const [key,item] of Object.entries(value)){if(!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key)||forbidden.has(key.toLowerCase()))throw fail("Replicate providerInput contains a reserved or invalid key.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");inspect(item,depth+1);}return;}
+  throw fail("Replicate providerInput contains an unsupported value.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ };
+ inspect(raw);
+ const providerInput={...raw,prompt};
+ if(Buffer.byteLength(JSON.stringify(providerInput),"utf8")>24000)throw fail("Replicate providerInput exceeds the 24 KiB limit.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ return deepFreeze({provider:"replicate",model,projectId,requestId,prompt,durationSeconds,estimatedRuntimeSeconds,providerInput});
+}
+
 export function createVideoWorkflowCloudRequest({
   node, values = {}, projectId, requestId
 } = {}) {
@@ -367,6 +394,9 @@ export function createVideoWorkflowCloudRequest({
     if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for HeyGen workflow execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
     if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
     return createHeyGenWorkflowRequest({values,config,projectId,requestId,model});
+  }
+  if(provider==="replicate"&&/^[a-z0-9][a-z0-9._/-]{1,180}$/i.test(model)&&!model.includes("..")){
+    return createReplicateWorkflowRequest({values,config,projectId,requestId,model});
   }
   if(provider==="luma"&&model==="ray-3.2"){
     if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for Luma cloud video execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
