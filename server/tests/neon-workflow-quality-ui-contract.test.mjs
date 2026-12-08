@@ -106,6 +106,7 @@ test("timeline render node lets users select and pin a saved project timeline re
   assert.match(workspace,/name="timelineId" required/);
   assert.match(workspace,/config\.timelineId=timeline\.id;config\.timelineRevision=timeline\.revision/);
   assert.match(workspace,/name="timelineEstimatedRenderSeconds" type="number" min="1" max="21600" step="1"/);
+  assert.match(workspace,/Estimated worker processing time \(seconds\)/);
   assert.match(workspace,/config\.estimatedRenderSeconds=estimatedRenderSeconds/);
   assert.match(workspace,/Enter a render-time budget estimate between 1 and 21600 seconds/);
   assert.match(workspace,/Actual worker processing time is measured and reconciled against the immutable rate-card snapshot/);
