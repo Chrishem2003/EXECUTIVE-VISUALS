@@ -390,3 +390,44 @@ test("video.translate returns completed private assets when all per-language tas
  assert.equal(output.settled,true);
  assert.equal(checkpoints.length,1);
 });
+
+test("timeline capability is unavailable until a verified renderer and settlement adapter is ready",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ assert.equal(unavailable.nodes.timeline.ready,false);
+ assert.equal(unavailable.nodes.timeline.reasonCode,"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED");
+ const ready=getNeonWorkflowNodeCapabilities({timelineExecutionReady:true});
+ assert.equal(ready.nodes.timeline.ready,true);
+ assert.ok(ready.supportedKinds.includes("timeline"));
+});
+
+test("dispatches timeline rendering only through the injected durable adapter and validates its receipt",async()=>{
+ const calls=[];
+ const timelineAdapter={provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(args){
+  calls.push(args);
+  return{provider:"ffmpeg",operation:"timeline.render",timelineId:"timeline-main",timelineRevision:7,
+   assetId,assetIds:[assetId],mediaType:"video/mp4",sha256:"b".repeat(64),byteSize:128,
+   settled:true,actualAmount:0.02,currency:"USD",evidenceId:"timeline-evidence",evidenceReference:"ledger:timeline:1"};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({timelineAdapter});
+ const output=await execute({node:{id:"render-1",kind:"timeline",config:{timelineId:"timeline-main",timelineRevision:7},outputs:[{id:"master"}]},
+  job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"},
+  idempotencyKey:"workflow:run-1:render-1"});
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].node.kind,"timeline");
+ assert.equal(output.master,assetId);
+ assert.equal(output.operation,"timeline.render");
+ assert.equal(output.settled,true);
+ assert.equal(output.evidenceReference,"ledger:timeline:1");
+});
+
+test("timeline rendering remains fail-closed when the adapter is absent or its receipt is incomplete",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"render-1",kind:"timeline",config:{timelineId:"timeline-main",timelineRevision:7}},
+  job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"}}),
+  error=>error.code==="WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_READY");
+ const invalid=createNeonWorkflowNodeExecutor({timelineAdapter:{provider:"ffmpeg",supported:true,supportedKinds:["timeline"],
+  async execute(){return{provider:"ffmpeg",operation:"timeline.render",settled:true,assetId,assetIds:[assetId]};}}});
+ await assert.rejects(()=>invalid({node:{id:"render-2",kind:"timeline",config:{timelineId:"timeline-main",timelineRevision:7}},
+  job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"}}),
+  error=>error.code==="WORKFLOW_TIMELINE_RESULT_UNVERIFIED");
+});
