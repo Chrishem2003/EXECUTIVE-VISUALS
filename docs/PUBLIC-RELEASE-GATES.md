@@ -2,10 +2,24 @@
 
 **Current decision: NOT APPROVED for public users.**
 **Last reviewed:** 8 December 2026.
-**Historical mainline baseline:** the detailed deployment notes below describe the 17 November 2026 checkpoint; they are not a current live-deployment assertion.
-**Current staging integration:** `feat/batch-451-governed-neon-quality-gates-2026-12-08` includes Batch 459 (squash merge `10a823cc763703bba173c0f31f22f05ba1610d4f`).
+**Current GitHub main:** `372859d28568a27721024b0ad7b071b3c461f475` (repository head at the time of this review).
+**Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
 
-## Staging integration delta — 8 December 2026
+## Current verified checkpoint — 8 December 2026
+
+### Workflow cutover is not complete
+
+The mainline API workflow executor (`server/workflow-executor.mjs`) still imports synchronous SQLite-backed helpers from `server/db.mjs`. It reads and writes workflow runs, node runs, project workspace documents, asset authorization and model usage through that local database. The isolated Neon runtime/cloud worker code is not yet the API's single workflow source of truth. This is the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+
+### Open implementation stack — not merged
+
+- [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276) — draft Batch 379 parent integration; exact-head automated checks passed, but it is not merged or staging accepted.
+- [PR #1361](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1361) — draft Batch 460 integration, consolidating the verified Batch 431–459 feature chain into the Batch 379 parent. Exact-head CI must be rerun after branch reconciliation.
+- Batches #1332, #1337, #1339, #1340 and #1341 were integrated into the feature branch chain, not merged to `main`. PR #1337 was superseded by #1356, which preserved its private storage upload implementation.
+- Batch 459 added opt-in FFmpeg timeline compute quoting, owner-approved reservation, durable operation journaling, measured settlement and run-history receipts. Its exact head passed 30 checks with 1 skipped; migration 0030 and all hosted execution gates remain disabled.
+
+### Feature-branch implementation delta — 8 December 2026
+
 
 - Batch 459 closes the code-level FFmpeg timeline compute-settlement gap: an opt-in admin-attested internal rate card, immutable quote snapshot, owner-approved reservation, durable provider-operation journal, measured worker-time receipt, and explicit reconciliation handling for interrupted renders.
 - Exact-head CI passed 30 checks with one skipped check. Neon workflow execution integration and disposable PostgreSQL financial integration passed. The Cloudflare production deployment step was skipped.
@@ -13,6 +27,27 @@
 - Activation requires the owner-reviewed worker cost allocation, real source reference and SHA-256 evidence fingerprint, explicit approval to apply migration 0030 to isolated staging, and authenticated staging acceptance. No default compute price was invented.
 - The new receipt is visible in timeline run history: measured worker processing time, actual compute amount, durable task identity, output hash and settlement evidence.
 - This batch does not resolve the broader public-release blockers: durable hosted storage and backup/restore, isolated identity/database, independent worker operations, provider credential/spend controls, merchant sandbox/webhook acceptance, monitoring/alerting and end-to-end customer acceptance.
+
+### Data recovery and deployment
+
+The Free staging filesystem is ephemeral, and no independently verified historical SQLite backup is available in the current evidence. Do not restart/redeploy the service to attempt a new export. Treat historical SQLite records as unavailable unless a pre-existing external backup or host-support recovery path is independently verified. Never fabricate a backup or silently declare a data migration complete.
+
+The latest production deployment was not re-verified during this review. The older deployment details below are historical evidence only and must not be described as current.
+
+### Productization and public launch
+
+[Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Customer-facing readiness requires the complete brief-to-delivery journey, live private storage and tenant isolation, durable workflow lifecycle, real billing/webhook acceptance, recovery drills, monitoring and truthful UI capability states. Keep paid generation, public customer uploads and live checkout fail-closed until their respective gates pass.
+
+No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure or production data change is authorized by this documentation update.
+
+---
+
+# Public release gates
+
+**Current decision: NOT APPROVED for public users.**  
+**Last reviewed:** 17 November 2026.  
+**Current main:** `563e2d0fe8642449ac4dc222cff666da8f5a4ab7` (bounded-memory incremental SHA-256 for resumable B2 uploads).  
+**Current production deployment:** `563e2d0fe8642449ac4dc222cff666da8f5a4ab7` (Render deployment `dep-dbua35fb9u1s73a9rmqg` is live; B2/GCS flags remain off).
 
 ## Mainline checkpoint — 17 November 2026
 

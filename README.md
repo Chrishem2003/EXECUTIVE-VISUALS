@@ -1,3 +1,39 @@
+# Current release status — 8 December 2026
+
+**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that feature-branch code is merged, deployed or accepted in live staging.
+
+**Current GitHub main:** `372859d28568a27721024b0ad7b071b3c461f475` (8 December documentation checkpoint). **Latest production deployment:** not re-verified; do not infer deployment from GitHub main.
+
+## Verified implementation status
+
+- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports SQLite-backed helpers from `server/db.mjs` for workflow runs, node runs, project workspace context, asset authorization and model usage. The Neon runtime and cloud worker are not yet the API's single workflow source of truth. This remains the central cutover blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The customer journey must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests work together.
+- [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276) is the open draft parent integration from Batch 379 to main. Its exact head `54329ad` passed the current Quality, build, PostgreSQL, Neon workflow, billing, financial and release checks, but the PR is not merged and is not live staging acceptance.
+- [PR #1361](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1361) is the draft Batch 460 integration from the Batch 451 feature chain back into the Batch 379 parent. It consolidates Batches 431–459: core PostgreSQL workspace/tenant isolation, Supabase-canonical workflow definitions, durable Neon execution, governed providers, private storage, Series Producer/OTIO, deterministic branch/export, FFmpeg media, quality gates, timeline rendering and measured compute settlement. Fresh exact-head CI and staging acceptance are required.
+- Constituent feature-branch verification is not production acceptance. Batch 459 recorded 30 successful checks and 1 skipped check; its hosted storage, database migration and runtime gates remain disabled. Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` has not been applied to hosted staging or production.
+- The Batch 444 storage work was integrated into the Batch 451 feature chain by PR #1356; PR #1337 was closed as superseded, not discarded. Batches #1339, #1340 and #1341 were likewise integrated into the feature chain, not merged to main.
+- The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. Do not restart/redeploy the service or use a new export endpoint as a recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or verified host-support recovery path.
+
+## Release blockers that remain
+
+1. One PostgreSQL source of truth for workflow runs, nodes, approvals, cancellation, recovery, workspace context, asset authorization, usage and cost accounting; no SQLite fallback or dual-write.
+2. Durable queue/worker lease, heartbeat, fencing, retries, cancellation, crash recovery and duplicate-delivery acceptance.
+3. Private object-storage upload/read-back, tenant isolation, revocation, publication and recovery acceptance on the canonical staging service.
+4. Exact provider quote → explicit approval → reservation → execution → actual-cost settlement/refund/release with idempotent ledger evidence.
+5. Complete customer journey: brief → editable storyboard → approved generation → private assets → timeline → finishing/QC → client review → delivery receipt.
+6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, tested backups/restore and operational alert delivery.
+7. Fresh exact-head CI and manual staging acceptance for every release-critical stack.
+
+## Safety and deployment boundary
+
+- Keep the existing production + canonical staging service architecture. Do not add services or paid infrastructure.
+- No production deploy, production schema change, shared database migration, staging restart, paid provider execution, public uploads or live checkout is authorized by this checkpoint.
+- Do not request or place secrets in chat or source control.
+- Mark each capability separately as **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
+
+Historical checkpoints below are retained for audit context; the dated status above supersedes their older "current" labels.
+---
+
 # Current release status — 18 November 2026
 
 GitHub `main` now includes the verified 17 November production-editor and media-reliability batch through PR #696, merge commit `f5131d1b6635cc995a2b6202a3c38db3659c575c`. Merged work includes: PR #691 bounded cleanup of abandoned B2 multipart sessions (worker disabled by default); PR #692 bounded browser part-upload retries with fresh signed URLs; PR #693 eight validated directional wipe/slide transitions in local/cloud FFmpeg rendering; PR #694 accurate browser preview composition for those transitions; PR #695 live storyboard-to-timeline attachment status; and PR #696 validated attachment of authorized, probed project videos to exact storyboard shots as editable clips with lineage and undo/history support.
