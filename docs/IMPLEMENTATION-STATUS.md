@@ -625,3 +625,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Runtime Console now renders the project member list and role badges from the authenticated members API.
 - Owner-only controls add an existing account by email and remove a project member. The UI explicitly states that the person must already have an account and that adding them does not send an email invitation.
 - Non-owners see the current role and a read-only membership list; the API continues to enforce owner-only membership changes.
+
+
+## Batch 465 — fail-closed workflow target planning
+
+- Hardened `planWorkflowTarget` to return a structured invalid plan immediately when graph validation fails, rather than attempting to traverse malformed nodes or edges.
+- The planner now emits empty execution, run and reuse lists with the original validation diagnostics when the graph is invalid. This prevents a malformed persisted graph from causing an exception or yielding a partial execution plan.
+- Added regression coverage for selected-node ancestor inclusion and deterministic order, reuse of locked nodes with saved outputs, and malformed-graph rejection.
+- No worker dispatch, provider call, credit reservation, migration, staging mutation or production action was enabled.
+- Verification: the preceding Batch 464 commit passed all six exact-head integration workflows. Batch 465 exact-head CI is pending; do not treat this slice as accepted until all required checks pass.
