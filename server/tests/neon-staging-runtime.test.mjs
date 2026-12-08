@@ -499,13 +499,13 @@ test("Neon runtime composes one governed timeline adapter and rejects ambiguous 
  },async end(){}};
  let factoryCalls=0;
  const adapter={provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(){}};
- const workspaceContext=async()=>({projectId:"223e4567-e89b-42d3-a456-426614174000",document:{}});
- const runtime=await createNeonStagingRuntime({env,pool,workflowWorkspaceContext:workspaceContext,
+ const timelineWorkspaceContext=async()=>({projectId:"223e4567-e89b-42d3-a456-426614174000",document:{}});
+ const runtime=await createNeonStagingRuntime({env,pool,workflowTimelineWorkspaceContext:timelineWorkspaceContext,
   createWorkflowTimelineAdapter:async context=>{
    factoryCalls++;
    assert.equal(typeof context.assets.get,"function");
    assert.equal(typeof context.executions.create,"function");
-   assert.equal(context.workspaceContext,workspaceContext);
+   assert.equal(context.timelineWorkspaceContext,timelineWorkspaceContext);
    return adapter;
   }});
  assert.equal(factoryCalls,1);
