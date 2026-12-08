@@ -150,7 +150,12 @@ export function createNeonWorkflowWorker({
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
+    let heartbeatInFlight=false;
     const heartbeat=setInterval(async()=>{
+      // A slow renewal must never overlap the next timer tick. Concurrent
+      // renewals can race with cancellation and lease fencing in the queue.
+      if(heartbeatInFlight)return;
+      heartbeatInFlight=true;
       try{
         const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
         if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
@@ -159,6 +164,7 @@ export function createNeonWorkflowWorker({
           if(!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
         }
       }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
+      finally{heartbeatInFlight=false;}
     },heartbeatIntervalMs);
     heartbeat.unref?.();
     const requireMutation=async(changed,message)=>{
