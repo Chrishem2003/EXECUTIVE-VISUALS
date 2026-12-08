@@ -134,7 +134,7 @@ export function createNeonWorkflowWorker({
     if(checkpoints.size!==includedIds.length||includedIds.some(nodeId=>!checkpoints.has(nodeId))){
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
-    const nodesById=new Map(ordered.map(node=>[node.id,node]));
+    const nodesById=new Map(execution.run.snapshot.nodes.map(node=>[node.id,node]));
     let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const hasPendingProviderSubmission=()=>ordered.some(node=>{
