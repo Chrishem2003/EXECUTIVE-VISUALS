@@ -32,7 +32,7 @@ export function createNeonWorkflowTimelineComputeSettlement({
   const quoteLine=financial.quoteSnapshot.providerLines.find(item=>item?.nodeId===node.id&&item.provider===PROVIDER&&item.model===MODEL);
   const rateCardSnapshot=quoteLine?.pricingEvidence?.rateCardSnapshot;
   if(!object(reservation)||!object(quoteLine)||!object(rateCardSnapshot)||
-     reservation.requestHash!==quoteLine.requestHash||reservation.approvalId!==quoteLine.approvalId||
+     reservation.currency!=="USD"||quoteLine.currency!=="USD"||reservation.requestHash!==quoteLine.requestHash||reservation.approvalId!==quoteLine.approvalId||
      String(reservation.reservedAmount)!==String(quoteLine.reservedAmount)||
      rateCardSnapshot.provider!==PROVIDER||rateCardSnapshot.model!==MODEL||
      rateCardSnapshot.billingUnit!=="render_second"||rateCardSnapshot.currency!=="USD"||
