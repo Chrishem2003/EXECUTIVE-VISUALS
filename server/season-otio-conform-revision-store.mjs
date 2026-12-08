@@ -8,6 +8,12 @@ const textValue=(value,label,max=256)=>{
 const parseJson=value=>typeof value==="string"?JSON.parse(value):value;
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":
   value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const mapRevisionSummary=row=>row?({
+  id:row.id,projectId:row.project_id,seriesId:row.series_id,seasonId:row.season_id,
+  revision:Number(row.revision),parentRevisionId:row.parent_revision_id,approvalId:row.approval_id,
+  sourceRevisionToken:row.source_revision_token,planFingerprint:row.plan_fingerprint,
+  checksum:row.checksum,appliedBy:row.applied_by,createdAt:row.created_at
+}):null;
 const mapRevision=row=>row?({
   id:row.id,projectId:row.project_id,seriesId:row.series_id,seasonId:row.season_id,
   revision:Number(row.revision),parentRevisionId:row.parent_revision_id,
@@ -156,12 +162,14 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
       const safeLimit=Number.isSafeInteger(limit)?Math.min(100,Math.max(1,limit)):50;
       return withCorePostgresActorTransaction(pool,actor,async client=>{
         const result=await client.query(
-          `SELECT * FROM executive_visuals_core.season_otio_conform_revisions
+          `SELECT id,project_id,series_id,season_id,revision,parent_revision_id,approval_id,
+                  source_revision_token,plan_fingerprint,checksum,applied_by,created_at
+           FROM executive_visuals_core.season_otio_conform_revisions
            WHERE project_id=$1 AND series_id=$2 AND season_id=$3
            ORDER BY revision DESC LIMIT $4`,
           [project,series,season,safeLimit]
         );
-        return result.rows.map(mapRevision);
+        return result.rows.map(mapRevisionSummary);
       });
     }
   });

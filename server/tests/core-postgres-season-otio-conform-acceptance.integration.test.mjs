@@ -88,7 +88,8 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
 
   const revisions=await revisionStore.list({actorId:editorId,projectId,seriesId,seasonId});
   assert.equal(revisions.length,1);
-  const saved=revisions[0];
+  assert.equal("otioSnapshot" in revisions[0],false,"revision history listing must not transfer full OTIO snapshots");
+  const saved=await revisionStore.get({actorId:editorId,projectId,revisionId:revisions[0].id});
   assert.equal(saved.revision,1);
   assert.equal(saved.parentRevisionId,null);
   assert.equal(saved.approvalId,editorApproval.approval.id);

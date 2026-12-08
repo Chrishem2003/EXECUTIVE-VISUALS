@@ -1,9 +1,21 @@
 # Executive Visuals — implementation status
 
-**Updated:** 20 November 2026  
-**Branch:** `main` (latest feature commit `9e3a2ffa104958930093518f64c1ef300237521e`; documentation follow-up `322ed8a8fc0d7db4cad342abdb3668aa735a5e4e`; PR #741 merged; latest production Render deploy `dep-dc02g03kmems73dsqie0` and isolated cloud-staging deploy `dep-dc02g06qo8tc73fgt3i0` both report `live`; all activation flags for the Neon Workflow Canvas bridge remain disabled)
-**Delivery posture:** current mainline is live on Render; public release remains not approved pending durable hosted storage, isolated identity configuration and authenticated staging acceptance, backup/restore evidence, and end-to-end customer-journey verification.
+**Updated:** 8 December 2026
+**Mainline historical checkpoint:** the detailed mainline/deployment ledger below is preserved from its 20 November review and must not be read as a current live-deployment assertion.
+**Staging integration:** `feat/batch-451-governed-neon-quality-gates-2026-12-08`; Batch 459 squash-merge commit `10a823cc763703bba173c0f31f22f05ba1610d4f` (Batch 458 quality policies are also included).
+**Delivery posture:** implementation continues on the isolated staging integration branch. Public release remains not approved; no production deployment, hosted migration, Render environment update or paid provider execution was performed by Batch 459.
 
+## Staging integration delta — 8 December 2026
+
+- **Batch 463 — core PostgreSQL workflow definition API hardening — PR #1361 draft:** adds authenticated workflow detail reads and optimistic-revision updates, and runs the shared workflow graph validator before create/update persistence. Invalid graphs are rejected before database writes. The core PostgreSQL run-admission flag remains disabled; this is not a claim that the canonical Supabase/Neon worker has been activated.
+
+- **Batch 459 — governed FFmpeg timeline compute settlement — PR #1360 merged into the Batch 451 staging integration branch:** adds an opt-in, owner-attested internal FFmpeg render-second rate card, immutable quote snapshot, owner-approved budget reservation, durable provider-operation journal receipt, measured worker-time settlement and reconciliation-required handling for ambiguous attempts.
+- Timeline run history now exposes the measured worker processing time, actual compute amount, task receipt identity, output SHA-256 and settlement evidence.
+- Exact-head CI for `0e91ae06f0c02c8c211006a35c5b18543843e95e` passed 30 checks with one skipped check. Neon workflow execution integration, disposable PostgreSQL financial integration, billing, financial intelligence, build and product verification passed.
+- The Cloudflare production deployment step was skipped. Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` is source-controlled only; it has not been applied to hosted Neon staging or production.
+- The internal FFmpeg rate card and timeline-render feature flag remain unset. Activation requires owner review of the real worker cost allocation, an approved source reference/fingerprint and explicit staging migration approval. No default rate was invented.
+- Ambiguous or interrupted renders are held for reconciliation. They are not automatically rerendered, silently released or charged twice.
+- Batch 458 quality-policy controls are included in the Batch 451 integration branch; the duplicate Batch 459 PR was closed and the verified Batch 459 PR was squash-merged into the staging integration branch.
 
 ## Mainline delta — 20 November 2026
 
@@ -613,3 +625,102 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Runtime Console now renders the project member list and role badges from the authenticated members API.
 - Owner-only controls add an existing account by email and remove a project member. The UI explicitly states that the person must already have an account and that adding them does not send an email invitation.
 - Non-owners see the current role and a read-only membership list; the API continues to enforce owner-only membership changes.
+
+
+## Batch 465 — fail-closed workflow target planning
+
+- Hardened `planWorkflowTarget` to return a structured invalid plan immediately when graph validation fails, rather than attempting to traverse malformed nodes or edges.
+- The planner now emits empty execution, run and reuse lists with the original validation diagnostics when the graph is invalid. This prevents a malformed persisted graph from causing an exception or yielding a partial execution plan.
+- Added regression coverage for selected-node ancestor inclusion and deterministic order, reuse of locked nodes with saved outputs, and malformed-graph rejection.
+- No worker dispatch, provider call, credit reservation, migration, staging mutation or production action was enabled.
+- Verification: the preceding Batch 464 commit passed all six exact-head integration workflows. Batch 465 exact-head CI is pending; do not treat this slice as accepted until all required checks pass.
+
+
+## Batch 466 — fail-closed workflow target selection
+
+- Closed a second fail-open path in `planWorkflowTarget`: malformed execution targets and locked nodes without reusable saved outputs now return an invalid plan with empty included, execution, run and reuse lists.
+- This prevents callers from accidentally dispatching a partial plan after validation reports a missing target or an unusable locked checkpoint.
+- Added regression tests for a missing selected node and a locked node with no saved output.
+- No worker dispatch, provider call, credit reservation, migration, staging mutation or production action was enabled.
+- Exact-head CI for Batch 466 must pass before the integration PR is review-ready.
+
+
+## Batch 467 — typed workflow port schema validation
+
+- Hardened workflow graph validation against malformed node input/output schemas. Port collections must be arrays of typed port records with non-empty IDs.
+- Guarded edge resolution and required-input traversal so malformed arrays, null port entries and object-shaped port collections produce validation diagnostics instead of runtime exceptions.
+- Added regression coverage for object-shaped input arrays, null port entries, missing port types and malformed output collections.
+- Invalid graph plans remain fail-closed with empty execution lists.
+- No workflow execution, provider call, credit reservation, migration, staging mutation or production action was enabled. Exact-head CI remains required.
+
+
+## Batch 468 — efficient, durable OTIO revision history
+
+- Changed the season revision-history query to return compact metadata only; full OTIO snapshots are no longer transferred for every historical row.
+- Added an authenticated, tenant/project/series/season-scoped detail route to retrieve one immutable revision snapshot on demand.
+- Extended the Series Producer review panel with a durable history refresh action and per-revision OTIO download. History is loaded from PostgreSQL, not inferred from the current browser session.
+- Added API tests for lightweight history payloads, snapshot detail retrieval, unknown revisions and cross-series scope rejection. Updated the PostgreSQL acceptance test to fetch the full snapshot separately and verify its checksum.
+- No migration, hosted database mutation, provider submission, credit reservation, media rendering, publication or production deployment was performed.
+- Exact-head CI is required before the batch is accepted. Authenticated staging/browser acceptance remains a separate release gate.
+
+
+## Batch 469 — PostgreSQL cutover cancellation fence
+
+- Extended the legacy workflow lifecycle cutover matcher to include `POST /api/workflow-runs/:runId/cancel`, alongside read, approval and run routes.
+- Added regression coverage proving cancellation is rejected by the legacy SQLite lifecycle gate whenever the Core PostgreSQL runtime is enabled, while remaining unchanged when the runtime is disabled.
+- This closes a lifecycle-path gap: the durable API already recognizes cancellation, but the legacy cutover fence previously matched only the approval suffix.
+- No feature flag was enabled, no workflow was dispatched, and no database, staging or production resource was changed.
+- Exact-head CI remains required before acceptance.
+
+
+## Batch 470 — serialized workflow worker lease heartbeats
+
+- Prevented overlapping lease-renewal callbacks in the durable Neon workflow worker. A slow renewal now suppresses subsequent timer ticks instead of allowing concurrent renewals and out-of-order cancellation polling.
+- The worker now awaits any in-flight heartbeat after stopping the scheduler and before completing the run cycle, so background lease work cannot outlive the claimed job cycle.
+- Added injectable heartbeat scheduling functions for deterministic testing without wall-clock sleeps.
+- Added a regression test that deliberately holds a lease renewal open, fires a second timer tick, verifies only one renewal starts, and confirms the worker waits for it before returning.
+- No migrations, live database operations, worker deployment, provider execution, credit movement, staging restart or production changes were performed.
+- Exact-head CI is required before accepting this batch.
+
+
+## Batch 471 — exact-head CI regression corrections
+
+- Updated the OTIO revision-history API fixture to assert the intended compact metadata contract: revision ID, revision number and checksum, with no full snapshot in list responses.
+- Corrected the heartbeat concurrency test so it drives two timer ticks during one deliberately slow node execution, then allows the workflow's second node to complete without accidentally re-running the test's one-shot assertion.
+- Kept diagnostic result context in the heartbeat test to make future worker failures actionable.
+- These are test-contract corrections only; they do not relax revision immutability, worker lease fencing or authorization.
+- Exact-head CI for the resulting commit must pass before acceptance.
+
+
+## Batch 472 — shutdown fencing for queued worker heartbeats
+
+- Added an explicit heartbeat-stopped fence before cancelling the timer during workflow-cycle teardown.
+- Timer callbacks already queued by the event loop are now ignored after shutdown begins, preventing a late lease renewal from being started after the worker has captured and awaited its final in-flight heartbeat.
+- Extended the deterministic slow-renewal test so its injected timer cancellation deliberately invokes one final queued callback; the callback must be ignored and no second renewal may start.
+- This complements the serialized heartbeat introduced in Batch 470 and closes the teardown race without weakening lease fencing.
+- No database, provider, billing, staging or production resources were changed. Exact-head CI is required.
+
+
+## Batch 473 — fail-closed durable dispatch readiness probes
+
+- Wrapped the durable workflow dispatch-readiness probe so exceptions are treated as not-ready rather than escaping the application handler.
+- Workflow creation and approval resume now return their existing structured `503 NEON_WORKFLOW_DISPATCH_NOT_READY` responses when readiness inspection throws.
+- Added regression tests for both creation and approval paths. They verify no workflow repository mutation or audit event occurs when the readiness source is unavailable.
+- This is a safety hardening only; it does not enable dispatch or claim the PostgreSQL executor cutover is complete.
+- No migrations, live database calls, staging restart, provider spend, credit movement or production deployment were performed. Exact-head CI is required.
+
+
+## Batch 475 — active-node worker lease-loss coverage
+
+- Added a deterministic worker regression test that loses the PostgreSQL job lease while a node executor is in flight.
+- The test drives a heartbeat renewal returning `false`, verifies the node's abort signal is raised, and proves the late executor result is not checkpointed as completed.
+- This complements the existing pre-execution lease-loss test and the serialized/shutdown-fenced heartbeat tests.
+- No runtime behavior, live database, staging service, provider, billing or production resource was changed in this test-only batch.
+- Exact-head CI is required before acceptance.
+
+
+## Batch 476 — approval readiness regression fixture correction
+
+- Corrected the new approval-resume readiness test to pass its required valid workflow UUID, so the test reaches the readiness-probe failure path rather than stopping at request validation.
+- This preserves the intended assertion: a thrown readiness probe returns structured 503 and causes no repository mutation or audit event.
+- Exact-head CI is required.

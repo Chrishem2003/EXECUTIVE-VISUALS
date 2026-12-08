@@ -2,7 +2,7 @@
 
 **Current decision: NOT APPROVED for public users.**
 **Last reviewed:** 8 December 2026.
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
+**Current GitHub main:** `372859d28568a27721024b0ad7b071b3c461f475` (repository head at the time of this review).
 **Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
 
 ## Current verified checkpoint — 8 December 2026
@@ -13,15 +13,20 @@ The mainline API workflow executor (`server/workflow-executor.mjs`) still import
 
 ### Open implementation stack — not merged
 
-- [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
-- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its latest exact-head CI run passed 33 checks with 1 skipped. An earlier attempt had 27 cancelled jobs, but those are not the latest run result. Live staging upload/read-back and tenant-isolation acceptance remain outstanding.
-- [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
-- [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
-- [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
+- [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276) — draft Batch 379 parent integration; exact-head automated checks passed, but it is not merged or staging accepted.
+- [PR #1361](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1361) — draft Batch 460 integration, consolidating the verified Batch 431–459 feature chain into the Batch 379 parent. Exact-head CI must be rerun after branch reconciliation.
+- Batches #1332, #1337, #1339, #1340 and #1341 were integrated into the feature branch chain, not merged to `main`. PR #1337 was superseded by #1356, which preserved its private storage upload implementation.
+- Batch 459 added opt-in FFmpeg timeline compute quoting, owner-approved reservation, durable operation journaling, measured settlement and run-history receipts. Its exact head passed 30 checks with 1 skipped; migration 0030 and all hosted execution gates remain disabled.
 
-These branches are stacked. Review the exact base/head relationship and merge dependencies before any merge. PR #1341 exact-head CI at this review: 22 successful, 8 queued/in progress, 1 skipped, no reported failures. Because checks remain pending, this is not an exact-head pass.
+### Feature-branch implementation delta — 8 December 2026
 
-PR #1341 does not auto-enable media execution. A real staging factory must supply the tenant-scoped PostgreSQL asset repository, lease-aware cloud-media executor and durable compute-cost settlement implementation. Timeline rendering and quality-check nodes remain blocked.
+
+- Batch 459 closes the code-level FFmpeg timeline compute-settlement gap: an opt-in admin-attested internal rate card, immutable quote snapshot, owner-approved reservation, durable provider-operation journal, measured worker-time receipt, and explicit reconciliation handling for interrupted renders.
+- Exact-head CI passed 30 checks with one skipped check. Neon workflow execution integration and disposable PostgreSQL financial integration passed. The Cloudflare production deployment step was skipped.
+- Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` is source-controlled only and has **not** been applied to hosted staging or production. The timeline-render flag and internal FFmpeg rate-card settings remain unset.
+- Activation requires the owner-reviewed worker cost allocation, real source reference and SHA-256 evidence fingerprint, explicit approval to apply migration 0030 to isolated staging, and authenticated staging acceptance. No default compute price was invented.
+- The new receipt is visible in timeline run history: measured worker processing time, actual compute amount, durable task identity, output hash and settlement evidence.
+- This batch does not resolve the broader public-release blockers: durable hosted storage and backup/restore, isolated identity/database, independent worker operations, provider credential/spend controls, merchant sandbox/webhook acceptance, monitoring/alerting and end-to-end customer acceptance.
 
 ### Data recovery and deployment
 

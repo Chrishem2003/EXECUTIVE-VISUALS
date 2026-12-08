@@ -205,3 +205,33 @@ test("rejects actual provider receipts without a supported billable usage dimens
   task:{usage:{requestId:"req-1"}},providerTaskId:"req-1",maxProviderCostUsd:1,
   rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot}),error=>error.code==="WORKFLOW_RATE_CARD_USAGE_EMPTY");
 });
+
+
+test("quotes and reconciles internal FFmpeg timeline render seconds against the exact admin-attested snapshot",async()=>{
+ const ffmpegCard={provider:"ffmpeg",model:"cloud-timeline-renderer",currency:"USD",rateCardVersion:"ffmpeg-internal-v1",
+  billingUnit:"render_second",effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,
+  sourceType:"admin_verified",sourceReference:"Owner-approved internal compute cost allocation",sourceUrl:"",
+  sourceCheckedAt:"2026-12-08T10:00:00.000Z",sourceFingerprint:createHash("sha256").update("approved ffmpeg rate source").digest("hex"),
+  verificationStatus:"admin_attested",pricingDimensions:{renderSecondMinor:2,minGenerationMinor:0}};
+ const clock=()=>new Date("2026-12-08T12:00:00.000Z");
+ const description={provider:"ffmpeg",model:"cloud-timeline-renderer",currency:"USD",
+  request:{timelineId:"campaign-master",timelineRevision:7,estimatedRenderSeconds:12.5},usage:{renderSeconds:12.5}};
+ const f=fixture({card:ffmpegCard,description,clock});
+ const quote=await f.estimator({nodeId:"timeline-render"});
+ assert.equal(quote.estimatedAmount,"0.250000");
+ assert.equal(quote.pricingEvidence.totalMinor,25);
+ assert.equal(quote.pricingEvidence.billingUnit,"render_second");
+ const resolveActualCost=createNeonWorkflowProviderActualCostResolver({now:()=>new Date("2026-12-20T00:00:00.000Z")});
+ const actual=await resolveActualCost({mode:"actual",provider:"ffmpeg",model:"cloud-timeline-renderer",
+  task:{usage:{renderSeconds:10.5},taskId:"worker-job:timeline-render"},input:{providerInput:{}},
+  providerTaskId:"worker-job:timeline-render",maxProviderCostUsd:0.25,
+  rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot});
+ assert.equal(actual.amount,0.21);
+ assert.equal(actual.currency,"USD");
+ assert.equal(actual.pricingVersion,"ffmpeg-internal-v1");
+ assert.match(actual.evidenceReference,/ffmpeg-internal-v1$/);
+ await assert.rejects(()=>resolveActualCost({mode:"actual",provider:"ffmpeg",model:"cloud-timeline-renderer",
+  task:{usage:{renderSeconds:20},taskId:"worker-job:timeline-render"},input:{providerInput:{}},
+  providerTaskId:"worker-job:timeline-render",maxProviderCostUsd:0.25,
+  rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot}),error=>error.code==="WORKFLOW_PROVIDER_COST_EXCEEDS_RESERVATION");
+});

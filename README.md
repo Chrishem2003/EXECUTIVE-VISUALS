@@ -1,17 +1,18 @@
 # Current release status — 8 December 2026
 
-**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
+**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that feature-branch code is merged, deployed or accepted in live staging.
 
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (latest repository read on 8 December 2026). **Latest production deployment:** not re-verified in this checkpoint; do not infer deployment from the current GitHub main SHA.
+**Current GitHub main:** `372859d28568a27721024b0ad7b071b3c461f475` (8 December documentation checkpoint). **Latest production deployment:** not re-verified; do not infer deployment from GitHub main.
 
 ## Verified implementation status
 
-- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports the SQLite-backed `db.mjs` helpers and performs synchronous SQLite reads/writes for workflow runs, node runs, project workspace context, asset authorization and model usage. The separate Neon runtime and cloud workers do not yet replace the API workflow dispatcher. See [workflow cutover blocker #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
-- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The public customer path must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests all work together.
-- The latest workflow implementation stack is still open and unmerged: [#1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332), [#1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337), [#1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339), [#1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) and [#1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341). Review stack order and exact base/head relationships before merging.
-- Batch 449 PR #1341 adds a gated FFmpeg-to-Neon workflow adapter. At the 8 December 2026 audit, its exact head had 22 successful checks, 8 queued/in progress, 1 skipped and no reported failures. This is **pending CI**, not a passing exact-head run. Its runtime adapter factory still requires a real staging composition with the tenant-scoped asset repository, cloud-media executor and durable compute-cost settlement callback.
-- PR #1337 latest exact-head CI now has a successful current run: 33 checks passed and 1 was skipped. A separate earlier attempt on the same head had 27 cancelled jobs; those cancellations are historical and are not the latest run result. Live private-storage upload/read-back and tenant-isolation acceptance are still outstanding. A green code build alone is not live storage acceptance.
-- The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. No redeploy/restart or new export endpoint is an acceptable recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or an independently verified host-support recovery path.
+- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports SQLite-backed helpers from `server/db.mjs` for workflow runs, node runs, project workspace context, asset authorization and model usage. The Neon runtime and cloud worker are not yet the API's single workflow source of truth. This remains the central cutover blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The customer journey must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests work together.
+- [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276) is the open draft parent integration from Batch 379 to main. Its exact head `54329ad` passed the current Quality, build, PostgreSQL, Neon workflow, billing, financial and release checks, but the PR is not merged and is not live staging acceptance.
+- [PR #1361](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1361) is the draft Batch 460 integration from the Batch 451 feature chain back into the Batch 379 parent. It consolidates Batches 431–459: core PostgreSQL workspace/tenant isolation, Supabase-canonical workflow definitions, durable Neon execution, governed providers, private storage, Series Producer/OTIO, deterministic branch/export, FFmpeg media, quality gates, timeline rendering and measured compute settlement. Fresh exact-head CI and staging acceptance are required.
+- Constituent feature-branch verification is not production acceptance. Batch 459 recorded 30 successful checks and 1 skipped check; its hosted storage, database migration and runtime gates remain disabled. Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` has not been applied to hosted staging or production.
+- The Batch 444 storage work was integrated into the Batch 451 feature chain by PR #1356; PR #1337 was closed as superseded, not discarded. Batches #1339, #1340 and #1341 were likewise integrated into the feature chain, not merged to main.
+- The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. Do not restart/redeploy the service or use a new export endpoint as a recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or verified host-support recovery path.
 
 ## Release blockers that remain
 
@@ -31,7 +32,6 @@
 - Mark each capability separately as **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
 
 Historical checkpoints below are retained for audit context; the dated status above supersedes their older "current" labels.
-
 ---
 
 # Current release status — 18 November 2026

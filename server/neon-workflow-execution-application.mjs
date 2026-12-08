@@ -46,6 +46,9 @@ export function createNeonWorkflowExecutionApplication({
   async function allowed(fn,args){
     try{return await fn(args)===true;}catch{return false;}
   }
+  async function dispatchReady(){
+    try{return await isDispatchReady()===true;}catch{return false;}
+  }
   async function create(input={}){
     const {runId,workflowId,actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts=3}=input;
     if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||!UUID.test(String(actorId||""))){
@@ -53,7 +56,7 @@ export function createNeonWorkflowExecutionApplication({
     }
     if(!UUID.test(String(projectId||"")))return {status:422,body:{error:{code:"WORKFLOW_PROJECT_REQUIRED",message:"Durable workflow execution requires a canonical project identity."}}};
     if(!await allowed(authorizeProjectWrite,{actorId,projectId}))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
-    if(await isDispatchReady()!==true){
+    if(!await dispatchReady()){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Durable workflow execution is stored in Neon, but the application executor and worker integration have not passed staging acceptance. No job was queued."}}};
     }
     if(typeof quoteWorkflow!=="function"){
@@ -119,7 +122,7 @@ export function createNeonWorkflowExecutionApplication({
       return {status:400,body:{error:{code:"WORKFLOW_APPROVAL_INPUT_INVALID",message:"Valid workflow, approver, owner, project, node and idempotency identifiers are required."}}};
     }
     if(!await allowed(authorizeProjectApproval,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
-    if(await isDispatchReady()!==true)return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
+    if(!await dispatchReady())return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
     try{
       const execution=await repository.get({runId,ownerId});
       if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};

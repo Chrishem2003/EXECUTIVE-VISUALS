@@ -88,7 +88,7 @@ function checkpointMap(nodes){
  */
 export function createNeonWorkflowWorker({
   workerId,queue,repository,authorizeJob,executeNode,resolveFinancialSettlement=null,
-  leaseSeconds=90,heartbeatIntervalMs=15000
+  leaseSeconds=90,heartbeatIntervalMs=15000,scheduleInterval=setInterval,cancelInterval=clearInterval
 }={}){
   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128)throw new Error("Neon workflow worker requires a bounded worker identity.");
   for(const [name,service,methods] of [
@@ -100,6 +100,7 @@ export function createNeonWorkflowWorker({
   if(resolveFinancialSettlement!==null&&(typeof repository.finalizeFinancials!=="function"||typeof repository.getFinancialSettlementContext!=="function"))throw new Error("Workflow financial settlement repository is required when a settlement resolver is configured.");
   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow worker lease duration is outside supported bounds.");
   if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)throw new Error("Workflow worker heartbeat interval must be shorter than its lease.");
+  if(typeof scheduleInterval!=="function"||typeof cancelInterval!=="function")throw new Error("Workflow worker heartbeat scheduler is invalid.");
 
   async function runCycle(){
     const job=await queue.claim(workerId,leaseSeconds,["workflow.execute"]);
@@ -134,6 +135,7 @@ export function createNeonWorkflowWorker({
     if(checkpoints.size!==includedIds.length||includedIds.some(nodeId=>!checkpoints.has(nodeId))){
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
+    const nodesById=new Map(execution.run.snapshot.nodes.map(node=>[node.id,node]));
     let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const hasPendingProviderSubmission=()=>ordered.some(node=>{
@@ -190,17 +192,26 @@ export function createNeonWorkflowWorker({
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
-    const heartbeat=setInterval(async()=>{
-      try{
-        const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
-        if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
-        if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
-          cancellationObserved=true;
-          // An already-submitted provider task must be reconciled before cancellation
-          // can settle the parent workflow; keep its worker lease alive and resume polling.
-          if(!hasPendingProviderSubmission()&&!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
-        }
-      }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
+    let heartbeatStopped=false,heartbeatInFlight=false,heartbeatPromise=Promise.resolve();
+    const heartbeat=scheduleInterval(()=>{
+      // Never overlap lease renewals: an older, slower renewal must not race a newer
+      // renewal and report a false lease loss or observe cancellation out of order.
+      // Ignore timer callbacks already queued when the run cycle shuts down.
+      if(heartbeatStopped||heartbeatInFlight)return;
+      heartbeatInFlight=true;
+      heartbeatPromise=(async()=>{
+        try{
+          const renewed=await queue.renew(jobId,workerId,leaseSeconds,leaseToken);
+          if(renewed!==true){leaseLost=true;abortController.abort(fail("Workflow worker lease was lost.","WORKFLOW_LEASE_LOST"));return;}
+          if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
+            cancellationObserved=true;
+            // An already-submitted provider task must be reconciled before cancellation
+            // can settle the parent workflow; keep its worker lease alive and resume polling.
+            if(!hasPendingProviderSubmission()&&!abortController.signal.aborted)abortController.abort(fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED"));
+          }
+        }catch(error){heartbeatError=error;leaseLost=true;abortController.abort(fail("Workflow worker could not renew its lease.","WORKFLOW_LEASE_LOST"));}
+        finally{heartbeatInFlight=false;}
+      })();
     },heartbeatIntervalMs);
     heartbeat.unref?.();
     const requireMutation=async(changed,message)=>{
@@ -239,6 +250,24 @@ export function createNeonWorkflowWorker({
         const dependencies=incoming.get(node.id).map(edge=>({
           edge,sourceNodeId:edge.sourceNodeId,output:outputs.get(edge.sourceNodeId)||null
         }));
+        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
+        const unselectedBranch=dependencies.some(item=>{
+          const source=nodesById.get(item.sourceNodeId),selected=item.output?.selectedBranch;
+          return source?.kind==="branch"&&["true","false"].includes(item.edge.sourcePortId)&&
+            ["true","false"].includes(selected)&&item.edge.sourcePortId!==selected;
+        });
+        const skippedUpstream=dependencies.some(item=>checkpoints.get(item.sourceNodeId)?.status==="skipped"&&item.output===null);
+        if(unselectedBranch||skippedUpstream){
+          const error=unselectedBranch
+            ?{code:"WORKFLOW_BRANCH_NOT_SELECTED",message:"Node was skipped because its connected conditional branch was not selected."}
+            :{code:"WORKFLOW_UPSTREAM_SKIPPED",message:"Node was skipped because an upstream dependency was skipped."};
+          const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:checkpoint.status,status:"skipped",attempt:checkpoint.attempt||0,input:nodeInput,output:null,error});
+          await requireMutation(changed,"Could not persist skipped workflow checkpoint.");
+          checkpoints.set(node.id,{...checkpoint,status:"skipped",attempt:checkpoint.attempt||0,input:nodeInput,output:null,error});
+          outputs.delete(node.id);
+          continue;
+        }
         if(dependencies.some(item=>item.output===null)){
           const error={code:"WORKFLOW_DEPENDENCY_OUTPUT_MISSING",message:"A required upstream workflow node has no durable output."};
           const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
@@ -248,7 +277,6 @@ export function createNeonWorkflowWorker({
           await requireMutation(finished,"Could not finalize blocked workflow.");
           return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id});
         }
-        const nodeInput={dependencies:dependencies.map(item=>({sourceNodeId:item.sourceNodeId,edge:item.edge,output:item.output}))};
         const attempt=(checkpoint.attempt||0)+1;
         const marked=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
           expectedStatus:checkpoint.status,status:"running",attempt,input:nodeInput,output:checkpoint.output||null});
@@ -355,7 +383,7 @@ export function createNeonWorkflowWorker({
     }catch(error){
       if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
       throw error;
-    }finally{clearInterval(heartbeat);}
+    }finally{heartbeatStopped=true;cancelInterval(heartbeat);await heartbeatPromise;}
   }
 
   return Object.freeze({

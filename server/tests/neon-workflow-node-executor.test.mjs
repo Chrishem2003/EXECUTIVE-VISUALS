@@ -26,6 +26,37 @@ test("maps dependency values by source and target ports for merge nodes",async()
  assert.deepEqual(output,{result:["asset-a","asset-b"],items:["asset-a","asset-b"]});
 });
 
+test("evaluates deterministic branch conditions and routes only the selected output port",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ const output=await execute({node:{id:"branch-1",kind:"branch",config:{field:"score",operator:"greater-than",compareTo:7},
+  inputs:[{id:"score"}],outputs:[{id:"true"},{id:"false"}]},
+  dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:9}}]});
+ assert.deepEqual(output,{true:9,condition:true,selectedBranch:"true"});
+ const falseOutput=await execute({node:{id:"branch-2",kind:"branch",config:{field:"label",operator:"contains",compareTo:"draft"},
+  inputs:[{id:"label"}],outputs:[{id:"true"},{id:"false"}]},
+  dependencies:[{edge:{sourcePortId:"label",targetPortId:"label"},output:{label:"final cut"}}]});
+ assert.deepEqual(falseOutput,{false:"final cut",condition:false,selectedBranch:"false"});
+});
+
+test("rejects missing and non-finite numeric branch operands instead of silently choosing false",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ const cases=[
+  {config:{field:"score",operator:"greater-than",compareTo:7},dependencies:[]},
+  {config:{field:"score",operator:"greater-than",compareTo:7},dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:"NaN"}}]},
+  {config:{field:"score",operator:"less-than",compareTo:"not-a-number"},dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:3}}]}
+ ];
+ for(const item of cases){
+  await assert.rejects(()=>execute({node:{id:"branch-invalid",kind:"branch",config:item.config},dependencies:item.dependencies}),
+   error=>error.code==="WORKFLOW_BRANCH_OPERAND_INVALID"&&error.blocked===true);
+ }
+});
+
+test("rejects unknown branch operators rather than silently selecting a path",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"branch-1",kind:"branch",config:{operator:"execute"}}}),
+  error=>error.code==="WORKFLOW_BRANCH_OPERATOR_INVALID"&&error.blocked===true);
+});
+
 test("blocks provider and media nodes before any remote side effect",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"generate-1",kind:"video.generate",config:{model:"premium"}}}),
@@ -55,6 +86,26 @@ test("resolves private assets with the claimed job/run scope and verifies their 
  assert.equal(verification.path,asset.objectPath);
  assert.equal(verification.options.expectedSha256,asset.sha256);
  assert.deepEqual(output,{image:assetId,asset:assetId,assetId,media:assetId,mediaType:"image/png",sha256:asset.sha256,byteSize:12});
+});
+
+test("exports only an owner/project-scoped private asset after checksum verification",async()=>{
+ let lookup,verification;
+ const execute=createNeonWorkflowNodeExecutor({
+  assets:{async get(input){lookup=input;return {...asset,fileName:"source.png"};}},
+  storage:{async verifyObject(path,options){verification={path,options};return{size:12,sha256:asset.sha256};}}
+ });
+ const output=await execute({node:{id:"export-1",kind:"export",config:{assetId,fileName:"approved-output.png"},outputs:[{id:"export"}]},job,run});
+ assert.deepEqual(lookup,{assetId,ownerId,projectId});
+ assert.equal(verification.path,asset.objectPath);
+ assert.equal(verification.options.expectedSha256,asset.sha256);
+ assert.deepEqual(output,{export:assetId,asset:assetId,assetId,media:assetId,mediaType:"image/png",sha256:asset.sha256,byteSize:12,
+  export:{assetId,fileName:"approved-output.png",mediaType:"image/png"}});
+});
+
+test("blocks private export when asset or object-storage adapters are missing",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"export-1",kind:"export",config:{assetId}},job,run}),
+  error=>error.code==="WORKFLOW_ASSET_ADAPTER_NOT_READY"&&error.blocked===true);
 });
 
 test("blocks mismatched tenant scope before private asset lookup",async()=>{
@@ -118,6 +169,7 @@ test("runs governed speech generation and persists only a settled private asset 
  assert.deepEqual(output,{audio:assetId,assetId,mediaType:"audio",provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",usage:{inputCharacters:11},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"evidence-1",evidenceReference:"elevenlabs:req_1234567890",evidenceType:"provider_task_receipt",settled:true});
  assert.equal(checkpoints[0].submissionState,"submitting");
  assert.equal(checkpoints[1].submissionState,"completed");
+ assert.equal(checkpoints.length,2,"submission and completion must each be persisted exactly once");
  assert.equal(checks,2);
 });
 
@@ -337,4 +389,45 @@ test("video.translate returns completed private assets when all per-language tas
  assert.deepEqual(output.evidenceIds,["evidence-1","evidence-2"]);
  assert.equal(output.settled,true);
  assert.equal(checkpoints.length,1);
+});
+
+test("timeline capability is unavailable until a verified renderer and settlement adapter is ready",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ assert.equal(unavailable.nodes.timeline.ready,false);
+ assert.equal(unavailable.nodes.timeline.reasonCode,"WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED");
+ const ready=getNeonWorkflowNodeCapabilities({timelineExecutionReady:true});
+ assert.equal(ready.nodes.timeline.ready,true);
+ assert.ok(ready.supportedKinds.includes("timeline"));
+});
+
+test("dispatches timeline rendering only through the injected durable adapter and validates its receipt",async()=>{
+ const calls=[];
+ const timelineAdapter={provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(args){
+  calls.push(args);
+  return{provider:"ffmpeg",operation:"timeline.render",timelineId:"timeline-main",timelineRevision:7,
+   assetId,assetIds:[assetId],mediaType:"video/mp4",sha256:"b".repeat(64),byteSize:128,
+   settled:true,actualAmount:0.02,currency:"USD",evidenceId:"timeline-evidence",evidenceReference:"ledger:timeline:1"};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({timelineAdapter});
+ const output=await execute({node:{id:"render-1",kind:"timeline",config:{timelineId:"timeline-main",timelineRevision:7},outputs:[{id:"master"}]},
+  job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"},
+  idempotencyKey:"workflow:run-1:render-1"});
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].node.kind,"timeline");
+ assert.equal(output.master,assetId);
+ assert.equal(output.operation,"timeline.render");
+ assert.equal(output.settled,true);
+ assert.equal(output.evidenceReference,"ledger:timeline:1");
+});
+
+test("timeline rendering remains fail-closed when the adapter is absent or its receipt is incomplete",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"render-1",kind:"timeline",config:{timelineId:"timeline-main",timelineRevision:7}},
+  job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"}}),
+  error=>error.code==="WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_READY");
+ const invalid=createNeonWorkflowNodeExecutor({timelineAdapter:{provider:"ffmpeg",supported:true,supportedKinds:["timeline"],
+  async execute(){return{provider:"ffmpeg",operation:"timeline.render",settled:true,assetId,assetIds:[assetId]};}}});
+ await assert.rejects(()=>invalid({node:{id:"render-2",kind:"timeline",config:{timelineId:"timeline-main",timelineRevision:7}},
+  job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"}}),
+  error=>error.code==="WORKFLOW_TIMELINE_RESULT_UNVERIFIED");
 });

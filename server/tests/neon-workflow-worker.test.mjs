@@ -13,7 +13,7 @@ const workerId="workflow-worker-test";
 const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"}]};
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 
-function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true})}={}){
+function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true}),scheduleInterval=setInterval,cancelInterval=clearInterval}={}){
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
  const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
  const rows=(checkpoints||snapshot.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
@@ -32,7 +32,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
   async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
  };
- const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode});
+ const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode,scheduleInterval,cancelInterval});
  return {worker,calls,execution,rows,job,queue,repository};
 }
 
@@ -47,6 +47,41 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.deepEqual(f.rows.map(x=>x.status),["completed","completed"]);
  assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
  assert.equal(f.calls.runStates.at(-1).status,"completed");
+});
+
+test("skips unselected conditional branches and all downstream descendants without executing them",async()=>{
+ const conditionalGraph={
+  nodes:[
+   {id:"input",kind:"prompt"},
+   {id:"branch",kind:"branch"},
+   {id:"unselected-video",kind:"video.generate"},
+   {id:"unselected-audio",kind:"audio.dubbing.create"},
+   {id:"selected-text",kind:"text"}
+  ],
+  edges:[
+   {sourceNodeId:"input",targetNodeId:"branch",sourcePortId:"text",targetPortId:"input"},
+   {sourceNodeId:"branch",targetNodeId:"unselected-video",sourcePortId:"true",targetPortId:"prompt"},
+   {sourceNodeId:"unselected-video",targetNodeId:"unselected-audio",sourcePortId:"video",targetPortId:"video"},
+   {sourceNodeId:"branch",targetNodeId:"selected-text",sourcePortId:"false",targetPortId:"input"}
+  ]
+ };
+ const executed=[];
+ const f=fixture({snapshot:conditionalGraph,executeNode:async({node})=>{
+  executed.push(node.id);
+  if(node.id==="branch")return {true:"true-path",false:"false-path",condition:false,selectedBranch:"false"};
+  return {nodeId:node.id,ok:true};
+ }});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(executed,["input","branch","selected-text"]);
+ assert.deepEqual(f.rows.map(row=>[row.nodeId,row.status]),[
+  ["input","completed"],["branch","completed"],["unselected-video","skipped"],
+  ["unselected-audio","skipped"],["selected-text","completed"]
+ ]);
+ assert.equal(f.rows.find(row=>row.nodeId==="unselected-video").error.code,"WORKFLOW_BRANCH_NOT_SELECTED");
+ assert.equal(f.rows.find(row=>row.nodeId==="unselected-audio").error.code,"WORKFLOW_UPSTREAM_SKIPPED");
+ assert.equal(f.calls.nodeStates.some(row=>row.nodeId==="unselected-video"&&row.status==="running"),false);
+ assert.equal(f.calls.nodeStates.some(row=>row.nodeId==="unselected-audio"&&row.status==="running"),false);
 });
 
 test("quarantines unauthorized tenant jobs before reading workflow state",async()=>{
@@ -92,6 +127,25 @@ test("does not persist outputs after the worker loses its fencing lease",async()
  const f=fixture({leaseValid:false});
  const result=await f.worker.runCycle().catch(error=>error);
  assert.equal(result.code,"WORKFLOW_LEASE_LOST");
+ assert.equal(f.calls.nodeStates.some(x=>x.status==="completed"),false);
+});
+
+test("aborts an in-flight node and discards its output when a heartbeat loses the worker lease",async()=>{
+ const f=fixture();
+ let tick,signal;
+ const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+  workerId,leaseSeconds:60,heartbeatIntervalMs:10000,
+  scheduleInterval(callback){tick=callback;return 1;},cancelInterval(){},
+  executeNode:async({signal:nodeSignal})=>{
+   signal=nodeSignal;
+   f.queue.renew=async()=>false;
+   tick();
+   await Promise.resolve();
+   return {generated:true};
+  }});
+ const result=await worker.runCycle().catch(error=>error);
+ assert.equal(result.code,"WORKFLOW_LEASE_LOST");
+ assert.equal(signal.aborted,true);
  assert.equal(f.calls.nodeStates.some(x=>x.status==="completed"),false);
 });
 
@@ -386,4 +440,28 @@ test("reconciles a submitted dubbing task before honoring workflow cancellation"
  assert.ok(f.calls.runStates.some(state=>state.status==="queued"));
  assert.equal(f.calls.runStates.some(state=>state.status==="cancelled"),false);
  assert.equal(deferred.length,1);
+});
+
+
+test("serializes slow lease heartbeats and waits for the in-flight renewal before releasing the cycle",async()=>{
+ let tick,renewCalls=0,releaseRenewal;
+ const renewal=new Promise(resolve=>{releaseRenewal=resolve;});
+ let f;
+ f=fixture({
+  scheduleInterval(callback){tick=callback;return 1;},
+  cancelInterval(){tick();},
+  executeNode:async({node})=>{
+   if(node.id==="a"){
+    f.queue.renew=async()=>{renewCalls++;await renewal;return true;};
+    tick();tick();
+    await Promise.resolve();
+    assert.equal(renewCalls,1,"a second timer tick must not overlap the first lease renewal");
+    releaseRenewal();
+   }
+   return {nodeId:node.id};
+  }
+ });
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed",JSON.stringify(result));
+ assert.equal(renewCalls,1);
 });

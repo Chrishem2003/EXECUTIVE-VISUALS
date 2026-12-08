@@ -12,7 +12,7 @@ import { createSeasonOtioConformRevisionStore } from "./season-otio-conform-revi
 import { createSeasonOtioConformExecutionService } from "./season-otio-conform-execution-service.mjs";
 import { createCorePostgresSeasonOtioDependencies } from "./core-postgres-season-otio-dependencies.mjs";
 import { createCorePostgresSeasonOtioConformExecutionApi } from "./core-postgres-season-otio-execution-api.mjs";
-import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
+import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle, shouldBlockLegacyTimelineLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -453,8 +453,18 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
      privateStorageReady:workflow.privateStorageReady===true,
      workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
      audioExecutionReady:workflow.audioExecutionReady===true,
+     mediaExecutionReady:workflow.mediaExecutionReady===true,
+     mediaExecutionBlocker:workflow.mediaExecutionBlocker,
      videoExecutionReady:workflow.videoExecutionReady===true,
-     videoExecutionBlocker:workflow.videoExecutionBlocker
+     videoExecutionBlocker:workflow.videoExecutionBlocker,
+     videoTranslationExecutionReady:workflow.videoTranslationExecutionReady===true,
+     videoTranslationExecutionBlocker:workflow.videoTranslationExecutionBlocker,
+     imageExecutionReady:workflow.imageExecutionReady===true,
+     imageExecutionBlocker:workflow.imageExecutionBlocker,
+     qualityExecutionReady:workflow.qualityExecutionReady===true,
+     qualityExecutionBlocker:workflow.qualityExecutionBlocker,
+     timelineExecutionReady:workflow.timelineExecutionReady===true,
+     timelineExecutionBlocker:workflow.timelineExecutionBlocker
     });
    }
   })
@@ -1906,6 +1916,10 @@ export function createAppServer() {
         audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
       }
 
+      if(shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled})){
+        fail(res,503,"CORE_POSTGRES_TIMELINE_PERSISTENCE_NOT_READY","The legacy SQLite timeline API is disabled while the PostgreSQL runtime is enabled. Project timeline UI integration and staging acceptance must pass before this route can be enabled.");
+        return;
+      }
       if(path==="/api/timelines"&&req.method==="GET"){
         const projectId=url.searchParams.get("projectId")||null,includeGraphData=Boolean(projectId&&url.searchParams.get("includeGraphData")==="true");
         if(projectId&&!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}

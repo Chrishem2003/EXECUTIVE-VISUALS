@@ -1,7 +1,7 @@
 const LEGACY_WORKFLOW_ROUTES = Object.freeze([
   /^\/api\/workflows$/,
   /^\/api\/workflows\/[^/]+(?:\/(?:run|runs))?$/,
-  /^\/api\/workflow-runs\/[^/]+(?:\/approve)?$/
+  /^\/api\/workflow-runs\/[^/]+(?:\/(?:approve|cancel))?$/
 ]);
 
 export function shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled=false}={}){
@@ -11,4 +11,14 @@ export function shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEna
 
 export function getLegacyQueueExcludedJobTypes({corePostgresProjectsEnabled=false}={}){
   return corePostgresProjectsEnabled===true?Object.freeze(["workflow.execute"]):Object.freeze([]);
+}
+
+const LEGACY_TIMELINE_ROUTES = Object.freeze([
+  /^\/api\/timelines$/,
+  /^\/api\/timelines\/[0-9a-f-]+(?:\/otio)?$/i
+]);
+
+export function shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled=false}={}){
+  if(corePostgresProjectsEnabled!==true||typeof path!=="string")return false;
+  return LEGACY_TIMELINE_ROUTES.some(pattern=>pattern.test(path));
 }

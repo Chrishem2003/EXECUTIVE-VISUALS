@@ -10,14 +10,14 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
  return Object.freeze({
   async handle({method,path,user,readJson}={}){
    const applyMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/apply$/):null;
-   const revisionsMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions$/):null;
+   const revisionsMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions(?:\/([^/]+))?$/):null;
    if(!applyMatch&&!revisionsMatch)return null;
    if(!service||!revisionStore||!repository)return errorResponse(503,"CORE_POSTGRES_OTIO_EXECUTION_DISABLED","Approved OTIO conform execution is not enabled.");
    if(typeof user?.id!=="string"||!user.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to access season conform revisions.");
-   let projectId,seriesId,seasonId;
+   let projectId,seriesId,seasonId,revisionId=null;
    try{
     const match=applyMatch||revisionsMatch;
-    projectId=decodeURIComponent(match[1]);seriesId=decodeURIComponent(match[2]);seasonId=decodeURIComponent(match[3]);
+    projectId=decodeURIComponent(match[1]);seriesId=decodeURIComponent(match[2]);seasonId=decodeURIComponent(match[3]);revisionId=match[4]?decodeURIComponent(match[4]):null;
     for(const [value,label] of [[projectId,"projectId"],[seriesId,"seriesId"],[seasonId,"seasonId"]]){
      if(!value||value.length>256)throw new TypeError(label+" is invalid.");
     }
@@ -26,6 +26,11 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
     await repository.ensureActorIdentity(user.id,{email:user.email||user.id+"@supabase.invalid",authSource:"supabase"});
     const project=await repository.getProject(user.id,projectId);
     if(!project)return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
+    if(revisionsMatch&&method==="GET"&&revisionId){
+     const revision=await revisionStore.get({actorId:user.id,projectId,revisionId});
+     if(!revision||revision.seriesId!==seriesId||revision.seasonId!==seasonId)return errorResponse(404,"OTIO_REVISION_NOT_FOUND","Conform revision not found.");
+     return response(200,{projectId,seriesId,seasonId,revision,backend:"postgres"});
+    }
     if(revisionsMatch&&method==="GET"){
      const revisions=await revisionStore.list({actorId:user.id,projectId,seriesId,seasonId,limit:50});
      return response(200,{projectId,seriesId,seasonId,revisions,backend:"postgres"});
@@ -44,7 +49,7 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
      });
      return response(result.duplicate?200:201,{...result,backend:"postgres"});
     }
-    return errorResponse(405,"METHOD_NOT_ALLOWED",revisionsMatch?"Use GET to list conform revisions.":"Use POST to apply an approved conform.");
+    return errorResponse(405,"METHOD_NOT_ALLOWED",revisionsMatch?"Use GET to list revisions or retrieve one revision.":"Use POST to apply an approved conform.");
    }catch(error){
     if(error?.code==="42501")return errorResponse(403,"PROJECT_PERMISSION_DENIED","Your project role does not permit this operation.");
     if(error instanceof TypeError)return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID",error.message);
