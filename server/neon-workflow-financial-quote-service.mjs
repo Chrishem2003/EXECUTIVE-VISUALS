@@ -12,6 +12,9 @@ function deepFreeze(value,seen=new WeakSet()){
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
+const NON_BILLABLE_NODE_KINDS=new Set([
+ "text","prompt","merge","batch","branch","upload","reference","knowledge.search","approval","export"
+]);
 
 function pricingEvidence(value,provider,model){
  if(value===undefined||value===null)return null;
@@ -127,7 +130,13 @@ export function createNeonWorkflowFinancialQuoteService({
   for(const nodeId of included){
    const node=graph.get(nodeId);
    const estimate=await quoteNode({node,nodeId,runId,workflowId,ownerId,projectId,revision,snapshotHash,snapshot});
-   if(estimate===null||estimate===undefined)continue;
+   if(estimate===null||estimate===undefined){
+    if(!NON_BILLABLE_NODE_KINDS.has(String(node.kind||"")))throw fail(
+     "Workflow node "+nodeId+" has no governed provider quote and is not an approved deterministic non-billable node.",
+     "WORKFLOW_FINANCIAL_QUOTE_NODE_UNPRICED"
+    );
+    continue;
+   }
    if(!object(estimate)||!object(estimate.request))throw fail("Provider quote adapter must return a JSON request object.","WORKFLOW_FINANCIAL_QUOTE_ADAPTER_INVALID");
    let requestSnapshot;
    try{
@@ -160,10 +169,11 @@ export function createNeonWorkflowFinancialQuoteService({
    });
    if(lines.length>500)throw fail("Workflow quote exceeds 500 provider reservations.","WORKFLOW_FINANCIAL_QUOTE_TOO_LARGE");
   }
-  if(lines.length<1||totalMicros<1)throw fail("Workflow contains no billable provider nodes to quote.","WORKFLOW_FINANCIAL_QUOTE_EMPTY");
-  const reservedCredits=await creditsForUsd({ownerId,projectId,currency:"USD",amountMicros:totalMicros});
-  if(!Number.isSafeInteger(reservedCredits)||reservedCredits<1||reservedCredits>100_000_000)throw fail("USD-to-credit policy returned an invalid reservation.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
-  const expiresAt=new Date(earliestExpiry).toISOString();
+   if(lines.length===0&&totalMicros!==0)throw fail("Non-billable workflow quote has an inconsistent provider total.","WORKFLOW_FINANCIAL_QUOTE_INVALID");
+   const reservedCredits=lines.length===0?0:await creditsForUsd({ownerId,projectId,currency:"USD",amountMicros:totalMicros});
+   if(!Number.isSafeInteger(reservedCredits)||reservedCredits<0||reservedCredits>100_000_000||
+      (lines.length>0&&reservedCredits<1)||(lines.length===0&&reservedCredits!==0))throw fail("USD-to-credit policy returned an invalid reservation.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
+const expiresAt=new Date(earliestExpiry).toISOString();
   const quoteSnapshot={
    version:1,runId,workflowId,ownerId,projectId,revision,snapshotHash:snapshotHash.toLowerCase(),
    currency:"USD",totalProviderAmount:decimalAmount(totalMicros),totalProviderAmountMicros:totalMicros,
