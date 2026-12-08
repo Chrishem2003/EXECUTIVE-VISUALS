@@ -8,6 +8,7 @@ const snapshotMigration=rateCardMigration;
 const reconciliation=await readFile(new URL("../../database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
 const internalCompute=await readFile(new URL("../../database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql",import.meta.url),"utf8");
 const workflow=await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml",import.meta.url),"utf8");
+const integration=await readFile(new URL("../../scripts/neon-workflow-provider-operation-postgres-integration.sql",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
  assert.match(migration,/CREATE TABLE executive_visuals\.workflow_provider_operations/);
@@ -89,6 +90,14 @@ test("ambiguous provider submissions have an explicit idempotent reconciliation 
  assert.match(reconciliation,/p_error_code !~ '\^\[A-Z0-9_\]\{1,100\}\$'/);
  assert.match(reconciliation,/REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(reconciliation,/GRANT EXECUTE ON FUNCTION[\s\S]*TO executive_visuals_worker_login/);
+});
+
+test("disposable PostgreSQL integration verifies the FFmpeg operation and rate-card constraints",()=>{
+ assert.match(integration,/WORKFLOW_INTERNAL_FFMPEG_COMPUTE_SCHEMA_NOT_APPLIED/);
+ assert.match(integration,/timeline_render/);
+ assert.match(integration,/render_second/);
+ assert.match(integration,/p_provider<>\$q\$ffmpeg\$q\$/);
+ assert.match(integration,/p_model<>\$q\$cloud-timeline-renderer\$q\$/);
 });
 
 test("Batch 459 PostgreSQL CI applies internal FFmpeg compute settlement after provider-operation reconciliation",()=>{
