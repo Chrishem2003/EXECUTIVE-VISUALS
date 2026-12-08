@@ -5,7 +5,7 @@ import { createCorePostgresRuntimeApi } from "../core-postgres-runtime-api.mjs";
 const user={id:"actor-1",email:"actor@example.invalid"};
 function fakeRepository(overrides={}){
  const calls=[];
- return {calls,async ensureActorIdentity(...args){calls.push(["identity",...args]);},async getProject(actor,id){calls.push(["project",actor,id]);return {id,ownerId:actor};},async listWorkflows(actor,id){calls.push(["list",actor,id]);return [{id:"wf-1"}];},async createWorkflow(actor,input){calls.push(["create",actor,input]);return input;},async getWorkflow(actor,id){calls.push(["getWorkflow",actor,id]);return {id,projectId:"p1"};},async enqueueWorkflowRun(actor,input){calls.push(["enqueue",actor,input]);return {job:{id:"j1"},run:{id:"r1",status:"queued"},replayed:false};},async getWorkflowRun(actor,id){calls.push(["getRun",actor,id]);return {id,status:"queued"};},...overrides};
+ return {calls,async ensureActorIdentity(...args){calls.push(["identity",...args]);},async getProject(actor,id){calls.push(["project",actor,id]);return {id,ownerId:actor};},async listWorkflows(actor,id){calls.push(["list",actor,id]);return [{id:"wf-1"}];},async createWorkflow(actor,input){calls.push(["create",actor,input]);return input;},async getWorkflow(actor,id){calls.push(["getWorkflow",actor,id]);return {id,projectId:"p1",revision:2};},async updateWorkflow(actor,id,input){calls.push(["updateWorkflow",actor,id,input]);return {id,...input,revision:input.expectedRevision+1};},async enqueueWorkflowRun(actor,input){calls.push(["enqueue",actor,input]);return {job:{id:"j1"},run:{id:"r1",status:"queued"},replayed:false};},async getWorkflowRun(actor,id){calls.push(["getRun",actor,id]);return {id,status:"queued"};},...overrides};
 }
 test("runtime API lists and creates project workflows with verified actor",async()=>{
  const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated"});
@@ -35,4 +35,26 @@ test("runtime API refuses missing project, unauthenticated and malformed run req
  assert.equal(unauth.status,401);
  const bad=await createCorePostgresRuntimeApi({repository:fakeRepository(),workflowExecutionEnabled:true}).handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({})});
  assert.equal(bad.status,400);
+});
+
+test("runtime API rejects structurally invalid workflow graphs before persistence",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo});
+ const response=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Broken",graph:{nodes:[{id:"a"}],edges:[]}})});
+ assert.equal(response.status,400);assert.equal(response.body.error.code,"WORKFLOW_GRAPH_INVALID");
+ assert.equal(repo.calls.some(x=>x[0]==="create"),false);
+});
+test("runtime API reads and revision-checks workflow updates in PostgreSQL",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo});
+ const read=await api.handle({method:"GET",path:"/api/core-postgres/workflows/wf-1",user,readJson:async()=>({})});
+ assert.equal(read.status,200);assert.equal(read.body.workflow.revision,2);
+ const graph={nodes:[],edges:[]};
+ const update=await api.handle({method:"PUT",path:"/api/core-postgres/workflows/wf-1",user,readJson:async()=>({name:"Revised",graph,expectedRevision:2})});
+ assert.equal(update.status,200);assert.equal(update.body.workflow.revision,3);
+ assert.deepEqual(repo.calls.find(x=>x[0]==="updateWorkflow")[3],{name:"Revised",graph,expectedRevision:2});
+});
+test("runtime API rejects stale or missing workflow revision before update",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo});
+ const response=await api.handle({method:"PUT",path:"/api/core-postgres/workflows/wf-1",user,readJson:async()=>({name:"Revised",graph:{nodes:[],edges:[]}})});
+ assert.equal(response.status,400);assert.equal(response.body.error.code,"WORKFLOW_REVISION_REQUIRED");
+ assert.equal(repo.calls.some(x=>x[0]==="updateWorkflow"),false);
 });
