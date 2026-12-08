@@ -23,7 +23,7 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
  const rootPromise=mkdtemp(join(tmpdir(),"ev-neon-timeline-test-"));
  const records=new Map([[sourceId,{id:sourceId,assetId:sourceId,ownerId:owner,projectId,objectPath:owner+"/"+project+"/"+sourceId+"/source.mp4",
   originalName:"source.mp4",mediaType:"video/mp4",byteSize:sourceBytes.length,sha256:sourceSha,state:"ready",metadata:{}}]]);
- const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],begun:[],marked:[],verified:[],leases:0,cleaned:[],uploads:0};\n let operationState="new",operationResult=null;
+ const objects=new Map(),calls={workspace:[],materialized:[],published:[],settled:[],begun:[],marked:[],reconciliation:[],verified:[],leases:0,cleaned:[],uploads:0};\n let operationState="new",operationResult=null;
  const storage={
   async createSignedUrl(path){return"https://private.example/"+path;},
   async uploadFile(path,filePath,mediaType){
@@ -66,6 +66,7 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
  };
  const beginTimelineRender=async args=>{calls.begun.push(args);return operationState==="completed"?{state:"completed",result:operationResult}:{state:"new",operationId:"operation-1"};};
  const markTimelineRenderSubmitting=async args=>{calls.marked.push(args);return{started:true};};
+ const markTimelineRenderReconciliationRequired=async args=>{calls.reconciliation.push(args);return{recorded:true};};
  const settleTimelineRender=async args=>{
   calls.settled.push(args);
   const outcome=await settle(args);
@@ -83,7 +84,7 @@ function fixture({projectId=project,timelineDoc=timeline,sourceSha=sourceHash,se
   return outcome;
  };
  const adapter=createNeonWorkflowTimelineAdapter({
-  assets,storage,timelineWorkspaceContext,beginTimelineRender,markTimelineRenderSubmitting,settleTimelineRender,
+  assets,storage,timelineWorkspaceContext,beginTimelineRender,markTimelineRenderSubmitting,markTimelineRenderReconciliationRequired,settleTimelineRender,
   renderTimeline:render,fetchImpl,tempRoot:tmpdir(),maxOutputBytes:1024*1024,
   probeOutput:async()=>({format:{duration:"2",format_name:"mov,mp4,m4a,3gp,3g2,mj2"},streams:[{codec_type:"video",codec_name:"h264",width:1920,height:1080,avg_frame_rate:"30/1"}]}),
   c2paPreserver:async()=>({status:"preserved",preserved:true,ingredientCount:1})
@@ -144,6 +145,7 @@ test("does not complete a timeline node without durable compute settlement",asyn
  await assert.rejects(()=>f.adapter.execute({node:{id:"render",kind:"timeline",config:{timelineId,timelineRevision:7}},job,run,assertLease:async()=>true}),
   error=>error.code==="WORKFLOW_TIMELINE_SETTLEMENT_UNVERIFIED");
  assert.equal(f.calls.published.length,1);
+ assert.equal(f.calls.reconciliation.length,1,"an unverified compute receipt is held for manual reconciliation");
 });
 
 test("timeline adapter requires private assets, storage, workspace context and settlement",()=>{
@@ -151,8 +153,8 @@ test("timeline adapter requires private assets, storage, workspace context and s
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}}}),/private signed-read/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){}}}),/verified upload and object-integrity storage/);
  assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}}}),/Core PostgreSQL project timeline workspace resolver/);
- assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},beginTimelineRender(){},markTimelineRenderSubmitting(){},settleTimelineRender(){},maxOutputBytes:250*1024*1024+1}),/limits are invalid/);
- assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},beginTimelineRender(){},markTimelineRenderSubmitting(){},settleTimelineRender(){},maxAssetBytes:250*1024*1024+1}),/limits are invalid/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},beginTimelineRender(){},markTimelineRenderSubmitting(){},markTimelineRenderReconciliationRequired(){},settleTimelineRender(){},maxOutputBytes:250*1024*1024+1}),/limits are invalid/);
+ assert.throws(()=>createNeonWorkflowTimelineAdapter({assets:{get(){},register(){}},storage:{createSignedUrl(){},uploadFile(){},verifyObject(){}},timelineWorkspaceContext(){},beginTimelineRender(){},markTimelineRenderSubmitting(){},markTimelineRenderReconciliationRequired(){},settleTimelineRender(){},maxAssetBytes:250*1024*1024+1}),/limits are invalid/);
 });
 
 test("timeline output publication is idempotent across a durable worker retry",async()=>{
