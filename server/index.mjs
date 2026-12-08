@@ -462,7 +462,9 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
      imageExecutionReady:workflow.imageExecutionReady===true,
      imageExecutionBlocker:workflow.imageExecutionBlocker,
      qualityExecutionReady:workflow.qualityExecutionReady===true,
-     qualityExecutionBlocker:workflow.qualityExecutionBlocker
+     qualityExecutionBlocker:workflow.qualityExecutionBlocker,
+     timelineExecutionReady:workflow.timelineExecutionReady===true,
+     timelineExecutionBlocker:workflow.timelineExecutionBlocker
     });
    }
   })
