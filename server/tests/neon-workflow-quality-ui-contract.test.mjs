@@ -77,7 +77,7 @@ test("quality gate lets users choose a private project asset or use a connected 
 });
 
 test("governed FFmpeg media run history exposes a bounded processing and settlement receipt",()=>{
-  assert.match(workspace,/operation\?:string;timelineId\?:string;timelineRevision\?:number;processingMs\?:number;c2paPreservation/);
+  assert.match(workspace,/operation\?:string;timelineId\?:string;timelineRevision\?:number;processingMs\?:number;providerTaskId\?:string;c2paPreservation/);
   assert.match(workspace,/sourceAssetId\?:string;mediaType\?:string;sha256\?:string;byteSize\?:number;evidenceReference\?:string/);
   assert.match(workspace,/function renderMediaRunResult\(node:WorkflowRunNode\)/);
   assert.match(workspace,/output\?\.provider!=="ffmpeg"/);
