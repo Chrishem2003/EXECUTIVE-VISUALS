@@ -178,6 +178,24 @@
 .wf-run-status{display:grid;gap:7px;margin-top:13px;padding-top:10px;border-top:1px solid var(--line,#d8dce5)}
 .wf-run-status>div{display:flex;align-items:center;gap:8px;font-size:9px;color:#d7c59f;flex-wrap:wrap}
 .wf-run-status span{display:block;font-size:8px;color:#b8c4d4;border:1px solid var(--line,#d8dce5);border-radius:4px;padding:6px}
+.wf-quality-result{display:grid;gap:7px;margin-top:9px;padding:11px;border:1px solid var(--line,#d8dce5);border-radius:7px;background:rgba(20,28,40,.72);color:#dbe4ef}
+.wf-quality-result-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.wf-quality-result-heading strong{font-size:8px;letter-spacing:.06em}
+.wf-quality-result[data-status="passed"] .wf-quality-result-heading strong{color:#70d6a0}
+.wf-quality-result[data-status="review"] .wf-quality-result-heading strong{color:#e8c46f}
+.wf-quality-result[data-status="needs-attention"] .wf-quality-result-heading strong,.wf-quality-result[data-status="unverified"] .wf-quality-result-heading strong{color:#f28b82}
+.wf-quality-result>p{margin:0;font-size:8px;line-height:1.55;color:var(--muted,#aab6c5)}
+.wf-quality-streams{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.wf-quality-streams ul,.wf-quality-result>ul{display:grid;gap:4px;margin:0;padding-left:17px}
+.wf-quality-streams li,.wf-quality-result li{font-size:8px;line-height:1.5;color:#c8d3e0}
+.wf-quality-result li.error{color:#ff9b91}
+.wf-quality-result li.warning{color:#e8c46f}
+.wf-quality-result .wf-quality-counts{font-weight:700;color:#dce6f2}
+.wf-quality-result .wf-quality-settlement{color:#82d7aa}
+.wf-quality-result details{font-size:8px}
+.wf-quality-result summary{cursor:pointer;color:#c8d3e0}
+.wf-quality-result .wf-quality-disclaimer{padding-top:6px;border-top:1px solid var(--line,#d8dce5);font-size:7px}
+
 .wf-run-status button{border:1px solid #6c5b40;background:#211a32;color:#e9d0a0;border-radius:4px;padding:5px 7px;font-size:8px}
 
 .editor-clip{cursor:pointer}
