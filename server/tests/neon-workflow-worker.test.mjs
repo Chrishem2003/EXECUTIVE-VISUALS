@@ -130,6 +130,25 @@ test("does not persist outputs after the worker loses its fencing lease",async()
  assert.equal(f.calls.nodeStates.some(x=>x.status==="completed"),false);
 });
 
+test("aborts an in-flight node and discards its output when a heartbeat loses the worker lease",async()=>{
+ const f=fixture();
+ let tick,signal;
+ const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+  workerId,leaseSeconds:60,heartbeatIntervalMs:10000,
+  scheduleInterval(callback){tick=callback;return 1;},cancelInterval(){},
+  executeNode:async({signal:nodeSignal})=>{
+   signal=nodeSignal;
+   f.queue.renew=async()=>false;
+   tick();
+   await Promise.resolve();
+   return {generated:true};
+  }});
+ const result=await worker.runCycle().catch(error=>error);
+ assert.equal(result.code,"WORKFLOW_LEASE_LOST");
+ assert.equal(signal.aborted,true);
+ assert.equal(f.calls.nodeStates.some(x=>x.status==="completed"),false);
+});
+
 test("rejects cyclic workflow graphs without executing a node",async()=>{
  const cyclic={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"},{sourceNodeId:"b",targetNodeId:"a"}]};
  const f=fixture();
