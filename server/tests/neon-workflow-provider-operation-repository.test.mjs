@@ -40,7 +40,8 @@ test("reports readiness only when the complete PostgreSQL provider-operation jou
  const repository=createNeonWorkflowProviderOperationRepository({pool});
  const readiness=await repository.checkReadiness();
  assert.equal(readiness.ready,true);
- assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true,true]);\n assert.equal(readiness.timelineRenderReady,true);
+ assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true,true]);
+ assert.equal(readiness.timelineRenderReady,true);
  assert.match(calls[0].sql,/workflow_provider_operations/);
 });
 
