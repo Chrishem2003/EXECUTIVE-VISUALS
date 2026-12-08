@@ -26,6 +26,7 @@ import { createNeonWorkflowHeyGenTranslationWorker } from "./neon-workflow-heyge
 import { createNeonWorkflowElevenLabsWebhookReceiver, createNeonWorkflowElevenLabsWebhookWorker } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createElevenLabsAudioGateway, createNeonWorkflowElevenLabsAdapter } from "./neon-workflow-elevenlabs-audio-adapter.mjs";
 import { createNeonWorkflowVideoQuoteConfiguration } from "./neon-workflow-video-quote-configuration.mjs";
+import { createNeonWorkflowFfmpegQuoteConfiguration } from "./neon-workflow-ffmpeg-rate-card.mjs";
 import { createNeonGoogleVeoWorkflowAdapter } from "./neon-google-veo-workflow-adapter.mjs";
 import { createNeonWorkflowVeoReferenceImageResolver } from "./neon-veo-reference-image-resolver.mjs";
 
@@ -408,10 +409,29 @@ export async function createNeonStagingRuntime({
       : null;
     let workflowVideoQuoteConfiguration = null;
     let workflowVideoQuoteConfigurationError = null;
+    let workflowFfmpegQuoteConfiguration = null;
+    let workflowFfmpegQuoteConfigurationError = null;
     try { workflowVideoQuoteConfiguration = createNeonWorkflowVideoQuoteConfiguration({ env }); }
     catch (error) { workflowVideoQuoteConfigurationError = String(error?.code || "WORKFLOW_RATE_CARD_CONFIG_INVALID"); }
-    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || workflowVideoQuoteConfiguration?.resolveRateCard || null;
-    const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || workflowVideoQuoteConfiguration?.describeNode || null;
+    try { workflowFfmpegQuoteConfiguration = createNeonWorkflowFfmpegQuoteConfiguration({ env }); }
+    catch (error) { workflowFfmpegQuoteConfigurationError = String(error?.code || "WORKFLOW_FFMPEG_RATE_CARD_CONFIG_INVALID"); }
+    const defaultQuoteConfigurations=[workflowVideoQuoteConfiguration,workflowFfmpegQuoteConfiguration].filter(Boolean);
+    const compositeRateCardResolver=defaultQuoteConfigurations.length?async input=>{
+      for(const configuration of defaultQuoteConfigurations){
+        const card=await configuration.resolveRateCard(input);
+        if(card)return card;
+      }
+      return null;
+    }:null;
+    const compositeNodeDescriptor=defaultQuoteConfigurations.length?async input=>{
+      for(const configuration of defaultQuoteConfigurations){
+        const estimate=await configuration.describeNode(input);
+        if(estimate)return estimate;
+      }
+      return null;
+    }:null;
+    const resolvedWorkflowProviderRateCardResolver = workflowProviderRateCardResolver || compositeRateCardResolver;
+    const resolvedWorkflowDescribeProviderNode = workflowDescribeProviderNode || compositeNodeDescriptor;
     const workflowProviderCostEstimator = resolvedWorkflowProviderRateCardResolver && resolvedWorkflowDescribeProviderNode
       ? createNeonWorkflowProviderCostEstimator({
           describeNode: resolvedWorkflowDescribeProviderNode,
