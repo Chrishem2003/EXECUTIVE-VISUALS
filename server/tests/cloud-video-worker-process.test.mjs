@@ -141,7 +141,7 @@ test("worker status exposes a bounded lifecycle snapshot and emits start before 
   await tick();
   const running = process.status();
   assert.equal(running.eventPrefix, "workflow.worker");
-  assert.equal(running.startedAt, "2026-12-08T18:00:00.001Z");
+  assert.equal(running.startedAt, "2026-12-08T18:00:00.000Z");
   assert.equal(running.stoppedAt, null);
   assert.equal(running.lastEventType, "workflow.worker.cycle_completed");
   assert.equal(running.lastEventAt !== null, true);
