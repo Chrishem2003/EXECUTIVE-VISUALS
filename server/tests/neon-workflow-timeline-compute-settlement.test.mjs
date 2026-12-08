@@ -26,13 +26,13 @@ const node={id:nodeId,kind:"timeline"};
 const outputAsset={id:assetId,mediaType:"video/mp4",sha256:"d".repeat(64),byteSize:1234};
 
 function fixture({financial=financialContext,begun={operationId,state:"new",result:null,replayed:false},actualAmount=0.03}={}){
- const calls={financial:[],begin:[],mark:[],record:[],complete:[]};
+ const calls={financial:[],begin:[],mark:[],record:[],complete:[],reconciliation:[]};
  const executions={async getFinancialSettlementContext(input){calls.financial.push(input);return financial;}};
  const providerOperations={
   async beginOperation(input){calls.begin.push(input);return begun;},
   async markSubmitting(input){calls.mark.push(input);return{recorded:true};},
   async recordSubmission(input){calls.record.push(input);return{recorded:true};},
-  async completeOperation(input){calls.complete.push(input);return{settled:true};}
+  async completeOperation(input){calls.complete.push(input);return{settled:true};},\n  async markReconciliationRequired(input){calls.reconciliation.push(input);return{recorded:true};}
  };
  const resolveActualCost=async input=>({currency:"USD",amount:actualAmount,pricingVersion:"ffmpeg-rate-v1",
   evidenceReference:"ffmpeg:cloud-timeline-renderer:"+input.providerTaskId+":ffmpeg-rate-v1"});
@@ -53,6 +53,13 @@ test("admits timeline compute only against the lease-scoped approved FFmpeg rese
  const marked=await f.markTimelineRenderSubmitting({operationContext:operation,assertLease:async()=>true});
  assert.equal(marked.started,true);
  assert.equal(f.calls.mark.length,1);
+});
+
+test("marks ambiguous prior timeline attempts for manual reconciliation instead of rerendering",async()=>{
+ const f=fixture({begun:{operationId,state:"reconciliation_required",result:null,replayed:true}});
+ await assert.rejects(()=>f.beginTimelineRender({job,run,node}),e=>e.code==="WORKFLOW_TIMELINE_COMPUTE_RECONCILIATION_REQUIRED");
+ assert.equal(f.calls.reconciliation.length,1);
+ assert.equal(f.calls.mark.length,0);
 });
 
 test("settles measured FFmpeg processing seconds into a durable task receipt",async()=>{
