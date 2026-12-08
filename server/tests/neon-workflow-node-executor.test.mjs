@@ -40,11 +40,13 @@ test("evaluates deterministic branch conditions and routes only the selected out
 
 test("rejects missing and non-finite numeric branch operands instead of silently choosing false",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
- for(const config of [
-  {field:"score",operator:"greater-than",compareTo:7},
-  {field:"score",operator:"less-than",compareTo:"not-a-number"}
- ]){
-  await assert.rejects(()=>execute({node:{id:"branch-invalid",kind:"branch",config},dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:"NaN"}}]}),
+ const cases=[
+  {config:{field:"score",operator:"greater-than",compareTo:7},dependencies:[]},
+  {config:{field:"score",operator:"greater-than",compareTo:7},dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:"NaN"}}]},
+  {config:{field:"score",operator:"less-than",compareTo:"not-a-number"},dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:3}}]}
+ ];
+ for(const item of cases){
+  await assert.rejects(()=>execute({node:{id:"branch-invalid",kind:"branch",config:item.config},dependencies:item.dependencies}),
    error=>error.code==="WORKFLOW_BRANCH_OPERAND_INVALID"&&error.blocked===true);
  }
 });
