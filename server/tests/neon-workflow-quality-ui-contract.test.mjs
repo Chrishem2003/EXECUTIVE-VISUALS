@@ -105,7 +105,11 @@ test("timeline render node lets users select and pin a saved project timeline re
   assert.match(workspace,/\/api\/core-postgres\/projects\//);
   assert.match(workspace,/name="timelineId" required/);
   assert.match(workspace,/config\.timelineId=timeline\.id;config\.timelineRevision=timeline\.revision/);
-  assert.match(workspace,/definition==="timeline"\?\{timelineId:"",timelineRevision:0\}/);
+  assert.match(workspace,/name="timelineEstimatedRenderSeconds" type="number" min="1" max="21600" step="1"/);
+  assert.match(workspace,/config\.estimatedRenderSeconds=estimatedRenderSeconds/);
+  assert.match(workspace,/Enter a render-time budget estimate between 1 and 21600 seconds/);
+  assert.match(workspace,/Actual worker processing time is measured and reconciled against the immutable rate-card snapshot/);
+  assert.match(workspace,/definition==="timeline"\?\{timelineId:"",timelineRevision:0,estimatedRenderSeconds:0\}/);
   assert.match(workspace,/selected\.kind==="timeline"\?renderTimelineNodeConfig\(selected\)/);
 });
 
