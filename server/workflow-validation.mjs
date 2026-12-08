@@ -34,6 +34,7 @@ export function validateWorkflowGraph(graph){
 
 export function planWorkflowTarget(graph,target={kind:"all"}){
  const validation=validateWorkflowGraph(graph);
+ if(!validation.valid)return {valid:false,target,includedNodeIds:[],executionOrder:[],runNodeIds:[],reusedNodeIds:[],issues:validation.issues};
  const issues=[...validation.issues];
  const nodes=new Map((graph?.nodes||[]).map(node=>[node.id,node]));
  let requested=[];
