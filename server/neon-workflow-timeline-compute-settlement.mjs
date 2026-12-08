@@ -83,10 +83,19 @@ export function createNeonWorkflowTimelineComputeSettlement({
   },
   async settleTimelineRender({job,run,node,outputAsset,result:renderResult,processingMs,operationContext,assertLease=async()=>true}={}){
    const operation=operationContext;
-   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!object(outputAsset)||!object(renderResult)||
-      !id(outputAsset.id??outputAsset.assetId)||!Number.isFinite(processingMs)||processingMs<1||processingMs>21_600_000)
+   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!object(outputAsset)||!object(renderResult))
     throw fail("WORKFLOW_TIMELINE_SETTLEMENT_INPUT_INVALID","Timeline compute settlement requires a completed render, private output asset and measured processing time.");
    const scope=operation.scope;
+   if(scope.jobId!==job?.id||scope.runId!==run?.id||scope.nodeId!==node?.id||scope.ownerId!==job?.owner_id||
+      scope.projectId!==job?.project_id||!id(outputAsset.id??outputAsset.assetId)||
+      outputAsset.ownerId!==scope.ownerId||outputAsset.projectId!==scope.projectId||
+      typeof outputAsset.mediaType!=="string"||!outputAsset.mediaType.startsWith("video/")||
+      typeof outputAsset.sha256!=="string"||!/^[a-f0-9]{64}$/i.test(outputAsset.sha256)||
+      !Number.isSafeInteger(Number(outputAsset.byteSize??outputAsset.size))||Number(outputAsset.byteSize??outputAsset.size)<1||
+      !Number.isSafeInteger(processingMs)||processingMs<1||processingMs>21_600_000||
+      typeof renderResult.timelineId!=="string"||!renderResult.timelineId.trim()||
+      !Number.isSafeInteger(renderResult.timelineRevision)||renderResult.timelineRevision<1)
+    throw fail("WORKFLOW_TIMELINE_SETTLEMENT_INPUT_INVALID","Timeline compute receipt scope, private asset integrity or measured processing time is invalid.");
    await assertLease();
    const renderSeconds=Number((processingMs/1000).toFixed(6));
    const usage=Object.freeze({renderSeconds});
@@ -98,7 +107,7 @@ export function createNeonWorkflowTimelineComputeSettlement({
     task:{usage,taskId:operation.taskId},providerTaskId:operation.taskId,
     maxProviderCostUsd:Number(scope.reservation.reservedAmount),rateCardSnapshot:scope.rateCardSnapshot
    });
-   if(!object(actual)||actual.currency!=="USD"||!Number.isFinite(actual.amount)||actual.amount<0||
+   if(!object(actual)||actual.currency!=="USD"||!Number.isFinite(actual.amount)||actual.amount<0||typeof actual.pricingVersion!=="string"||!actual.pricingVersion.trim()||
       actual.amount>Number(scope.reservation.reservedAmount))
     throw fail("WORKFLOW_TIMELINE_COMPUTE_COST_INVALID","Measured FFmpeg compute cost is missing or exceeds the immutable approved reservation.");
    const evidenceId="ffmpeg-"+createHash("sha256").update(scope.runId+":"+scope.nodeId+":"+operation.taskId+":"+actual.pricingVersion+":"+actual.amount).digest("hex");
