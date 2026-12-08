@@ -68,6 +68,14 @@ CREATE TRIGGER season_otio_revision_immutable
   BEFORE UPDATE OR DELETE ON executive_visuals_core.season_otio_conform_revisions
   FOR EACH ROW EXECUTE FUNCTION executive_visuals_core.prevent_season_otio_revision_mutation();
 
+DO $grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ev_core_app') THEN
+    GRANT SELECT, INSERT ON TABLE executive_visuals_core.season_otio_conform_revisions TO ev_core_app;
+  END IF;
+END
+$grant$;
+
 INSERT INTO executive_visuals_core.schema_migrations(version)
 VALUES ('0006_season_otio_conform_revisions')
 ON CONFLICT (version) DO NOTHING;
