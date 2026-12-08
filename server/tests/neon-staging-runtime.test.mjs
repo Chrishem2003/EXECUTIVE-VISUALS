@@ -148,6 +148,28 @@ test("Neon worker and application dispatch have independent readiness gates", as
   assert.equal(blocked.workerReady, false);
   await assert.rejects(runtime.startVideoWorker(), /worker, financial and private-storage readiness/);
   assert.equal(runtime.videoWorker !== null, true);
+
+  storageReady = true;
+  const ready = await runtime.checkReadiness();
+  assert.equal(ready.applicationDispatchReady, true);
+  assert.equal(ready.workerReady, true);
+  assert.equal(ready.videoWorker.running, false);
+  assert.equal(ready.videoWorker.eventPrefix, "video.worker");
+  assert.equal(ready.videoWorker.startedAt, null);
+
+  assert.deepEqual(await runtime.startVideoWorker(), { started: true });
+  const running = await runtime.checkReadiness();
+  assert.equal(running.videoWorker.running, true);
+  assert.equal(running.videoWorker.eventPrefix, "video.worker");
+  assert.equal(typeof running.videoWorker.startedAt, "string");
+  assert.equal(running.videoWorker.stoppedAt, null);
+  assert.equal(running.videoWorker.lastEventType, "video.worker.started");
+
+  assert.equal((await runtime.stopVideoWorker()).stopped, true);
+  const stopped = await runtime.checkReadiness();
+  assert.equal(stopped.videoWorker.running, false);
+  assert.equal(stopped.videoWorker.lastEventType, "video.worker.stopped");
+  assert.equal(stopped.videoWorker.nextRecoveryAt, null);
   await runtime.close();
   assert.equal(ended, 1);
 });
