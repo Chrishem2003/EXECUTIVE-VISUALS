@@ -519,7 +519,8 @@ test("Neon runtime composes one governed timeline adapter and rejects ambiguous 
 
 test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecycle dependency is ported",async()=>{
  const cutoverEnv={...env,CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
-  NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"};
+  NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
+  NEON_WORKFLOW_WORKER_ENABLED:"true"};
  const pool={
   async query(sql){
    if(sql.includes("workflow_runs"))return{rows:[{
@@ -571,6 +572,8 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
   env:cutoverEnv,pool,
   workflowAuthorizeProjectWrite:async()=>true,
   workflowQuoteService:quoteWorkflow,
+  workflowNodeExecutor:async()=>({ok:true}),
+  workerAuthorizeJob:async()=>true,workerId:"batch-489-worker",
   workspaceDocuments:{async getWorkspaceDocument(){return{
    projectId:"123e4567-e89b-42d3-a456-426614174000",revision:1,document:{}
   };}},
@@ -589,5 +592,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
  assert.equal(createResult.status,503);
  assert.equal(createResult.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
  assert.equal(quoteCalls,0,"blocked dispatch must not invoke financial quoting or reserve provider budgets");
+ assert.ok(guardedRuntime.workflowWorker,"the test must compose a real workflow worker before checking its readiness gate");
+ await assert.rejects(guardedRuntime.startWorkflowWorker(),/cannot start until durable tables, private object storage, quote admission, provider settlement and the dispatch gate are ready/);
  await guardedRuntime.close();
 });
