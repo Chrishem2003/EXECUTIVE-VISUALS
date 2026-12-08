@@ -95,6 +95,14 @@ CREATE TRIGGER season_otio_approval_transition_guard
   BEFORE UPDATE ON executive_visuals_core.season_otio_conform_approvals
   FOR EACH ROW EXECUTE FUNCTION executive_visuals_core.guard_season_otio_approval_transition();
 
+DO $grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ev_core_app') THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE executive_visuals_core.season_otio_conform_approvals TO ev_core_app;
+  END IF;
+END
+$grant$;
+
 INSERT INTO executive_visuals_core.schema_migrations(version)
 VALUES ('0005_season_otio_conform_approvals')
 ON CONFLICT (version) DO NOTHING;
