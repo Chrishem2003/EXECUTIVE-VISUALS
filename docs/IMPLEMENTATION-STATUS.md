@@ -740,3 +740,11 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Selecting a filter preserves the currently selected run when it matches; otherwise the UI loads the newest run in the selected category. Empty categories remain disabled, and an empty result is explicitly distinguished from a workflow with no execution history.
 - Added tests for status categorization, ordering, malformed entries, non-mutating filtering and the existing 50-run API normalization boundary. Added the tests to the product verification batch.
 - No database migration, queue change, provider call, billing mutation, staging restart, deployment or production change. Exact-head CI and browser acceptance are pending.
+
+
+### Batch 497 CI correction
+
+- The first exact-head build caught a missing TypeScript declaration export for the new history helper functions and a missing delegated click-listener binding for the filter buttons.
+- Added the helper declarations and wired the filter controls to the existing workspace event delegation.
+- Corrected head: `47a546a909b813dbd7fb6ac36c542a21853c27c4`. Fresh exact-head CI is pending.
+- The Cloudflare deployment workflow's production deployment and explanation steps were skipped in the initial PR run; the build step failed before deployment credentials were evaluated. No production deployment occurred.
