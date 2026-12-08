@@ -32,7 +32,7 @@ This branch does not set any rate or enable the feature. After the real Render/w
 - `NEON_WORKFLOW_FFMPEG_RENDER_SECOND_MINOR` (USD minor units per measured render second)
 - Optional `NEON_WORKFLOW_FFMPEG_MIN_GENERATION_MINOR`, `NEON_WORKFLOW_FFMPEG_RATE_EFFECTIVE_TO`, and HTTPS `NEON_WORKFLOW_FFMPEG_RATE_SOURCE_URL`
 
-The exact rate, evidence fingerprint and source reference must come from the owner's reviewed cost model. No sample value in tests is a production price.
+The `render_second` unit means measured worker processing wall-clock seconds (materialization, FFmpeg execution, probe/provenance work and private publication), not output-video duration. The exact rate, evidence fingerprint and source reference must come from the owner's reviewed cost model. No sample value in tests is a production price.
 
 ## Migration
 
@@ -45,5 +45,5 @@ It extends only the existing provider-operation journal for the FFmpeg timeline 
 - No remote video provider is called by this internal FFmpeg settlement path.
 - No hosted migration, Render environment change, staging restart, production deployment, paid infrastructure purchase or production data mutation is included.
 - Timeline rendering remains fail-closed until the approved rate card is configured, migration 0030 is applied through the approved staging process, and exact-head CI plus authenticated staging acceptance pass.
-- A render-time estimate is a reservation input, not the billable measurement. Actual worker processing time and the immutable rate-card snapshot determine settlement.
+- A worker-processing-time estimate is a reservation input, not the billable measurement. Actual measured worker processing time and the immutable rate-card snapshot determine settlement.
 - If measured cost exceeds the approved reservation or an attempt is ambiguous, the workflow is held for reconciliation; it does not silently overdraw credits or rerender.
