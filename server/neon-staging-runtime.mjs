@@ -664,7 +664,7 @@ export async function createNeonStagingRuntime({
         workflowTimelineQuoteReady && resolvedWorkflowQuoteService && resolvedWorkflowSettlementResolver && workflowRuntimeReady);
       const workflowTimelineExecutionBlocker = workflowTimelineExecutionReady ? null :
         !resolvedWorkflowTimelineAdapter ? "WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED" :
-        workflowFfmpegQuoteConfigurationError || null ||
+        workflowFfmpegQuoteConfigurationError ? workflowFfmpegQuoteConfigurationError :
         workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
         workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
         !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" :
