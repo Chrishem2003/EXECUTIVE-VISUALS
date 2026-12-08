@@ -191,6 +191,8 @@ export function createNeonWorkflowTimelineAdapter({
        existing.mediaType!==saved.mediaType||metadata.publicationKey!==job.id+":"+node.id+":output:v1"||
        metadata.timelineId!==timelineId||Number(metadata.timelineRevision)!==timelineRevision)
      throw blocked("Previously settled timeline output is no longer the same verified private project asset.","WORKFLOW_TIMELINE_COMPUTE_OUTPUT_MISMATCH");
+    await storage.verifyObject(existing.objectPath,{expectedSize:Number(existing.byteSize),expectedSha256:existing.sha256,
+     contentType:existing.mediaType,expectedMetadata:{ownerId,projectId,assetId:existing.id,expectedSize:Number(existing.byteSize)}});
     const outputAsset={id:existing.id,assetId:existing.id,ownerId,projectId,mediaType:existing.mediaType,
      byteSize:Number(existing.byteSize),size:Number(existing.byteSize),sha256:existing.sha256,
      originalName:existing.originalName,metadata,state:existing.state};
