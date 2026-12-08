@@ -634,3 +634,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added regression coverage for selected-node ancestor inclusion and deterministic order, reuse of locked nodes with saved outputs, and malformed-graph rejection.
 - No worker dispatch, provider call, credit reservation, migration, staging mutation or production action was enabled.
 - Verification: the preceding Batch 464 commit passed all six exact-head integration workflows. Batch 465 exact-head CI is pending; do not treat this slice as accepted until all required checks pass.
+
+
+## Batch 466 — fail-closed workflow target selection
+
+- Closed a second fail-open path in `planWorkflowTarget`: malformed execution targets and locked nodes without reusable saved outputs now return an invalid plan with empty included, execution, run and reuse lists.
+- This prevents callers from accidentally dispatching a partial plan after validation reports a missing target or an unusable locked checkpoint.
+- Added regression tests for a missing selected node and a locked node with no saved output.
+- No worker dispatch, provider call, credit reservation, migration, staging mutation or production action was enabled.
+- Exact-head CI for Batch 466 must pass before the integration PR is review-ready.
