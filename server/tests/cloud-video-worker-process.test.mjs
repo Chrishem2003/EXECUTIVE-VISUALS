@@ -93,3 +93,31 @@ test("worker process rejects unsafe polling and recovery bounds", () => {
   assert.throws(() => createCloudVideoWorkerProcess({ worker, recoveryLimit: 1001 }), /recoveryLimit/);
   assert.throws(() => createCloudVideoWorkerProcess({ worker, maxErrorBackoffMs: 5 }), /maxErrorBackoffMs/);
 });
+
+test("worker process namespaces lifecycle events for workflow, translation and webhook workers", async () => {
+  const events = [];
+  const process = createCloudVideoWorkerProcess({
+    worker: {
+      async recoverExpired() { return 2; },
+      async runCycle() { return { claimed: false, finished: false, status: "idle" }; }
+    },
+    eventPrefix: "workflow.worker",
+    recoveryIntervalMs: 1000,
+    sleep: () => new Promise(() => {}),
+    onEvent: event => events.push(event)
+  });
+  process.start();
+  await tick();
+  assert.ok(events.some(event => event.type === "workflow.worker.started"));
+  assert.ok(events.some(event => event.type === "workflow.worker.recovery_completed"));
+  assert.ok(events.some(event => event.type === "workflow.worker.cycle_completed"));
+  assert.equal(events.some(event => event.type.startsWith("video.worker.")), false);
+  await process.stop();
+});
+
+test("worker process rejects malformed event namespaces", () => {
+  const worker = { async runCycle() {}, async recoverExpired() {} };
+  for (const eventPrefix of ["", "Workflow.worker", "workflow worker", "workflow/worker", "../worker"]) {
+    assert.throws(() => createCloudVideoWorkerProcess({ worker, eventPrefix }), /eventPrefix/);
+  }
+});
