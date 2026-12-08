@@ -147,6 +147,7 @@ export function createCloudVideoWorkerProcess({
     if (wakeSleep) wakeSleep();
     const active = loopPromise;
     if (active) await active;
+    nextRecoveryAt = 0;
     stoppedAt = new Date(now()).toISOString();
     emit("stopped", { cycles, failures, stopRequested });
     return Object.freeze({ stopped: true, cycles, failures });
