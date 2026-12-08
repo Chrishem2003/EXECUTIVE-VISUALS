@@ -58,9 +58,17 @@ export function createNeonWorkflowTimelineComputeSettlement({
     return Object.freeze({state:"completed",result:begun.result,taskId,scope});
    }
    if(begun.state!=="new")throw fail("WORKFLOW_TIMELINE_COMPUTE_RECONCILIATION_REQUIRED","A prior FFmpeg render attempt is ambiguous; automatic rerender is blocked until its compute receipt is reconciled.");
-   const marked=await providerOperations.markSubmitting({operationId:begun.operationId,ownerId:scope.ownerId,projectId:scope.projectId,requestHash:scope.reservation.requestHash});
-   if(marked?.recorded!==true)throw fail("WORKFLOW_TIMELINE_COMPUTE_JOURNAL_NOT_STARTED","FFmpeg compute operation could not be durably marked before rendering.");
    return Object.freeze({state:"new",operationId:begun.operationId,taskId,scope});
+  },
+  async markTimelineRenderSubmitting({operationContext,assertLease=async()=>true}={}){
+   const operation=operationContext;
+   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!id(operation.operationId))
+    throw fail("WORKFLOW_TIMELINE_COMPUTE_JOURNAL_INVALID","FFmpeg compute journal admission is invalid.");
+   await assertLease();
+   const marked=await providerOperations.markSubmitting({operationId:operation.operationId,ownerId:operation.scope.ownerId,
+    projectId:operation.scope.projectId,requestHash:operation.scope.reservation.requestHash});
+   if(marked?.recorded!==true)throw fail("WORKFLOW_TIMELINE_COMPUTE_JOURNAL_NOT_STARTED","FFmpeg compute operation could not be durably marked before rendering.");
+   return Object.freeze({started:true,operationId:operation.operationId});
   },
   async settleTimelineRender({job,run,node,outputAsset,result:renderResult,processingMs,operationContext,assertLease=async()=>true}={}){
    const operation=operationContext;
