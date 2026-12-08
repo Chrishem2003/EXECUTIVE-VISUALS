@@ -339,3 +339,52 @@ test("cancellation between lease check and node claim prevents the next node fro
  assert.equal(f.rows[0].status,"skipped");
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
 });
+
+
+test("does not overlap asynchronous lease heartbeat renewals",async()=>{
+ const originalSetInterval=globalThis.setInterval;
+ const originalClearInterval=globalThis.clearInterval;
+ let tick;
+ globalThis.setInterval=callback=>{tick=callback;return{unref(){}};};
+ globalThis.clearInterval=()=>{};
+ const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return{promise,resolve};};
+ const nodeEntered=deferred(),finishNode=deferred(),renewEntered=deferred(),finishRenew=deferred();
+ let renewCalls=0,runPromise;
+ try{
+  const f=fixture({executeNode:async()=>{
+   nodeEntered.resolve();
+   await finishNode.promise;
+   return{ok:true};
+  }});
+  const queue={...f.queue,renew:async()=>{
+   renewCalls++;
+   renewEntered.resolve();
+   await finishRenew.promise;
+   return true;
+  }};
+  const worker=createNeonWorkflowWorker({workerId,queue,repository:f.repository,
+   authorizeJob:async()=>true,executeNode:async input=>{
+    nodeEntered.resolve();
+    await finishNode.promise;
+    return{ok:true};
+   }});
+  runPromise=worker.runCycle();
+  await nodeEntered.promise;
+  const first=tick();
+  const overlapping=tick();
+  await renewEntered.promise;
+  assert.equal(renewCalls,1,"a second timer tick must not start a concurrent renewal");
+  finishRenew.resolve();
+  await Promise.all([first,overlapping]);
+  finishNode.resolve();
+  const result=await runPromise;
+  assert.equal(result.status,"completed");
+  assert.equal(renewCalls,1);
+ }finally{
+  finishRenew.resolve();
+  finishNode.resolve();
+  if(runPromise)await runPromise.catch(()=>{});
+  globalThis.setInterval=originalSetInterval;
+  globalThis.clearInterval=originalClearInterval;
+ }
+});
