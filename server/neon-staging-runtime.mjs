@@ -207,7 +207,7 @@ export async function createNeonStagingRuntime({
     if (createWorkflowTimelineAdapter !== null && typeof createWorkflowTimelineAdapter !== "function") throw new Error("Workflow timeline adapter factory must be a function.");
     if (workflowTimelineAdapter !== null && createWorkflowTimelineAdapter !== null) throw new Error("Configure either a prebuilt workflow timeline adapter or its staging factory, not both.");
     const resolvedWorkflowTimelineAdapter = workflowTimelineAdapter || (typeof createWorkflowTimelineAdapter === "function"
-      ? await createWorkflowTimelineAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,workspaceContext:workflowWorkspaceContext,authorizeJob:workerAuthorizeJob}) : null);
+      ? await createWorkflowTimelineAdapter({env,assets:workflowAssets,storage,executions:workflowExecutions,providerOperations:workflowProviderOperations,customerCredits:financials,quoteCustomerCredits,workspaceContext:workflowWorkspaceContext,authorizeJob:workerAuthorizeJob}) : null);
     if (resolvedWorkflowTimelineAdapter !== null && (resolvedWorkflowTimelineAdapter.provider !== "ffmpeg" || resolvedWorkflowTimelineAdapter.supported !== true || typeof resolvedWorkflowTimelineAdapter.execute !== "function" || !resolvedWorkflowTimelineAdapter.supportedKinds?.includes("timeline"))) throw new Error("Neon workflow timeline adapter must be a verified FFmpeg renderer with durable compute settlement.");
     if (!resolvedWorkflowAudioAdapter && workflowAudioAdapterOptions && audioRemoteEnabled) {
       const audioOptions = typeof workflowAudioAdapterOptions === "function"
