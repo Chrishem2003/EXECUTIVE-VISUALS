@@ -17,8 +17,8 @@ const rateCardSnapshot={provider:"ffmpeg",model:"cloud-timeline-renderer",curren
  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-08T00:00:00.000Z",
  sourceFreshnessMaxDays:365,rates:{renderSecondMinor:2}};
 const financialContext={state:"reserved",runId,jobId,ownerId,projectId,
- providerReservations:[{nodeId,provider:"ffmpeg",model:"cloud-timeline-renderer",requestHash,approvalId:operationId,reservedAmount:"0.120000"}],
- quoteSnapshot:{providerLines:[{nodeId,provider:"ffmpeg",model:"cloud-timeline-renderer",requestHash,
+ providerReservations:[{nodeId,provider:"ffmpeg",model:"cloud-timeline-renderer",currency:"USD",requestHash,approvalId:operationId,reservedAmount:"0.120000"}],
+ quoteSnapshot:{providerLines:[{nodeId,provider:"ffmpeg",model:"cloud-timeline-renderer",currency:"USD",requestHash,
   approvalId:operationId,reservedAmount:"0.120000",pricingEvidence:{rateCardSnapshot}}]}};
 const job={id:jobId,owner_id:ownerId,project_id:projectId,lease_owner:"worker-1",lease_token:"77777777-7777-4777-8777-777777777777"};
 const run={id:runId,ownerId,projectId};
