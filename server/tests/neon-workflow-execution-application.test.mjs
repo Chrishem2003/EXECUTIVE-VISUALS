@@ -94,7 +94,7 @@ test("lists durable workflow history only after project read authorization",asyn
  const result=await f.app.list({workflowId:workflow,actorId:owner,projectId:project});
  assert.equal(result.status,200);
  assert.deepEqual(result.body.runs,[]);
- assert.deepEqual(f.calls[0],["list",{workflowId:workflow,ownerId:owner}]);
+ assert.deepEqual(f.calls[0],["listForProject",{workflowId:workflow,projectId:project}]);
  const denied=fixture({read:false});
  assert.equal((await denied.app.list({workflowId:workflow,actorId:owner,projectId:project})).status,404);
  assert.equal(denied.calls.length,0);
@@ -103,12 +103,12 @@ test("lists durable workflow history only after project read authorization",asyn
 test("project members read durable execution only after scope lookup and project authorization",async()=>{
  const f=fixture({read:false});
  assert.equal((await f.app.get({runId:run,actorId:actor})).status,404);
- assert.deepEqual(f.calls,[["getScope",{runId}]]);
+ assert.deepEqual(f.calls,[["getScope",{runId:run}]]);
  const allowed=fixture();
  const result=await allowed.app.get({runId:run,actorId:actor});
  assert.equal(result.status,200);
  assert.equal(result.body.backend,"neon-postgres");
- assert.deepEqual(allowed.calls.slice(0,2),[["getScope",{runId}],["getForProject",{runId,projectId:project}]]);
+ assert.deepEqual(allowed.calls.slice(0,2),[["getScope",{runId:run}],["getForProject",{runId:run,projectId:project}]]);
 });
 
 test("approval resume requires readiness, reviewer authorization, pending checkpoint and a stable key",async()=>{
