@@ -66,11 +66,11 @@ AS $function$
 $function$;
 
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_execution_scope_v1(uuid)
-  FROM PUBLIC,anon,authenticated,executive_visuals_worker_login,executive_visuals_api_login;
+  FROM PUBLIC,executive_visuals_worker_login,executive_visuals_api_login;
 REVOKE ALL ON FUNCTION executive_visuals.get_workflow_execution_for_project_v1(uuid,uuid)
-  FROM PUBLIC,anon,authenticated,executive_visuals_worker_login,executive_visuals_api_login;
+  FROM PUBLIC,executive_visuals_worker_login,executive_visuals_api_login;
 REVOKE ALL ON FUNCTION executive_visuals.list_workflow_executions_for_project_v1(uuid,uuid)
-  FROM PUBLIC,anon,authenticated,executive_visuals_worker_login,executive_visuals_api_login;
+  FROM PUBLIC,executive_visuals_worker_login,executive_visuals_api_login;
 
 GRANT EXECUTE ON FUNCTION executive_visuals.get_workflow_execution_scope_v1(uuid)
   TO executive_visuals_api_login;
