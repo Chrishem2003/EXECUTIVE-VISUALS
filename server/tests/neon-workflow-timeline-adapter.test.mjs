@@ -15,7 +15,7 @@ const timelineId="timeline-main";
 const sourceId="623e4567-e89b-42d3-a456-426614174000";
 const sourceBytes=Buffer.from("verified private source media");
 const sourceHash=createHash("sha256").update(sourceBytes).digest("hex");
-const timeline={id:timelineId,projectId,revision:7,name:"Campaign master",tracks:[{id:"video",clips:[{assetId:sourceId,enabled:true}]}],markers:[]};
+const timeline={id:timelineId,projectId:project,revision:7,name:"Campaign master",tracks:[{id:"video",clips:[{assetId:sourceId,enabled:true}]}],markers:[]};
 const job={id:jobId,owner_id:owner,project_id:project,lease_owner:"worker-1",lease_token:"lease-token"};
 const run={id:runId,ownerId:owner,projectId:project};
 
