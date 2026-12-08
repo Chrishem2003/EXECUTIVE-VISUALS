@@ -2,7 +2,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(message,code)=>Object.assign(new Error(message),{code});
-const OPERATIONS=new Set(["speech","sound_effect","dubbing"]);
+const OPERATIONS=new Set(["speech","sound_effect","dubbing","timeline_render"]);
 const USAGE_FIELDS=new Set(["inputTokens","outputTokens","imageCount","outputVideoSeconds","renderSeconds",
  "referenceVideoSeconds","inputVideoSeconds","audioSeconds","audioMinutes","characterCount","requestCount"]);
 
@@ -19,7 +19,7 @@ function usage(value){
 function rateCardSnapshot(value,provider,model){
  if(!object(value)||value.provider!==provider||value.model!==model||value.currency!=="USD"||
   typeof value.version!=="string"||!value.version.trim()||value.version.length>80||
-  !["character_block","minute"].includes(value.billingUnit)||
+  !(provider==="ffmpeg"&&model==="cloud-timeline-renderer"?["render_second"]:["character_block","minute"]).includes(value.billingUnit)||
   !["provider_pricing","provider_contract","admin_verified"].includes(value.sourceType)||
   !["source_linked","contract_attested","admin_attested"].includes(value.verificationStatus)||
   (value.sourceType==="provider_pricing"&&value.verificationStatus!=="source_linked")||
@@ -31,6 +31,7 @@ function rateCardSnapshot(value,provider,model){
   !Number.isFinite(Date.parse(value.sourceCheckedAt))||!Number.isFinite(Date.parse(value.effectiveFrom))||
   (value.effectiveTo!==null&&value.effectiveTo!==undefined&&!Number.isFinite(Date.parse(value.effectiveTo)))||
   !HASH.test(String(value.sourceFingerprint||""))||!object(value.rates)||
+  (provider==="ffmpeg"&&model==="cloud-timeline-renderer"&&(!Number.isSafeInteger(value.rates.renderSecondMinor)||value.rates.renderSecondMinor<1))||
   Object.keys(value.rates).length<1||Object.keys(value.rates).length>80||
   Object.entries(value.rates).some(([key,amount])=>!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(key)||!Number.isSafeInteger(amount)||amount<0)||
   !Number.isFinite(Date.parse(value.verifiedAt))||Date.parse(value.verifiedAt)<Date.parse(value.sourceCheckedAt)||
@@ -66,12 +67,17 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
     to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') is not null as submission_ready,
     to_regprocedure('executive_visuals.complete_workflow_provider_operation_v1(uuid,uuid,uuid,jsonb)') is not null as complete_ready,
     to_regprocedure('executive_visuals.get_workflow_provider_operation_v1(uuid,text,uuid,uuid,text,text)') is not null as get_ready,
-    to_regprocedure('executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)') is not null as reconciliation_ready`);
+    to_regprocedure('executive_visuals.mark_workflow_provider_operation_reconciliation_required_v1(uuid,uuid,uuid,text)') is not null as reconciliation_ready,
+    coalesce((select pg_get_constraintdef(c.oid) like '%timeline_render%' from pg_constraint c where c.conname='workflow_provider_operations_operation_check' and c.conrelid=to_regclass('executive_visuals.workflow_provider_operations')),false) as timeline_operation_ready,
+    coalesce((select pg_get_constraintdef(c.oid) like '%render_second%' from pg_constraint c where c.conname='ev_workflow_provider_operation_rate_card_snapshot_check' and c.conrelid=to_regclass('executive_visuals.workflow_provider_operations')),false) as timeline_rate_card_ready,
+    coalesce(pg_get_functiondef(to_regprocedure('executive_visuals.begin_workflow_provider_operation_v1(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb)')) like '%timeline_render%',false) as timeline_begin_ready`);
    const row=result.rows?.[0]||{};
    const checks={table:row.table_ready===true,begin:row.begin_ready===true,markSubmitting:row.submitting_ready===true,
     recordSubmission:row.submission_ready===true,complete:row.complete_ready===true,get:row.get_ready===true,
-    reconciliation:row.reconciliation_ready===true};
-   return Object.freeze({ready:Object.values(checks).every(Boolean),checks:Object.freeze(checks)});
+    reconciliation:row.reconciliation_ready===true,
+    timelineRender:row.timeline_operation_ready===true&&row.timeline_rate_card_ready===true&&row.timeline_begin_ready===true};
+   const {timelineRender,...coreChecks}=checks;
+   return Object.freeze({ready:Object.values(coreChecks).every(Boolean),timelineRenderReady:timelineRender,checks:Object.freeze(checks)});
   },
   async beginOperation(input={}){
    const runId=id(input.runId,"Workflow run ID"),jobId=id(input.jobId,"Workflow job ID"),
@@ -85,6 +91,10 @@ export function createNeonWorkflowProviderOperationRepository({pool}={}){
     !/^[a-z0-9][a-z0-9._-]{0,99}$/.test(provider)||!Number.isFinite(maximumUsd)||maximumUsd<=0||maximumUsd>1000000||
     Math.round(maximumUsd*1_000_000)!==maximumUsd*1_000_000)
     throw fail("Provider operation admission does not match its immutable quote and workflow identity.","WORKFLOW_PROVIDER_OPERATION_INPUT_INVALID");
+   if(operation==="timeline_render"
+      ?provider!=="ffmpeg"||model!=="cloud-timeline-renderer"||safeRateCardSnapshot.billingUnit!=="render_second"
+      :safeRateCardSnapshot.billingUnit==="render_second")
+    throw fail("Internal FFmpeg render-second pricing is valid only for the timeline_render operation.","WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
    const response=await query("select * from executive_visuals.begin_workflow_provider_operation_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8,$9,$10,$11::numeric,$12::jsonb)",
     [runId,jobId,ownerId,projectId,nodeId,provider,model,operation,idempotencyKey,requestHash,maximumUsd.toFixed(6),JSON.stringify(safeRateCardSnapshot)]);
    const row=response.rows?.[0];

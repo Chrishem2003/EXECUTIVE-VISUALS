@@ -5,6 +5,8 @@ import { createNeonStagingRuntime } from "./neon-staging-runtime.mjs";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
 import { createNeonWorkflowTimelineWorkspaceContext } from "./neon-workflow-timeline-workspace-context.mjs";
+import { createNeonWorkflowTimelineAdapter } from "./neon-workflow-timeline-adapter.mjs";
+import { createNeonWorkflowTimelineComputeSettlement } from "./neon-workflow-timeline-compute-settlement.mjs";
 import { createNeonWorkflowElevenLabsRuntimeOptionsFactory } from "./neon-workflow-elevenlabs-runtime-options.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
@@ -95,6 +97,14 @@ export async function startNeonStagingWorkerProcess({
   const workerAuthorizeJob=projectAccess
     ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
     :provider?.authorizeJob;
+  const resolvedCreateWorkflowTimelineAdapter=createWorkflowTimelineAdapter || (
+    workflowWorkerRequested && env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"
+      ?async({assets,storage,executions,providerOperations,workerId:activeWorkerId,timelineWorkspaceContext})=>{
+        const settlement=createNeonWorkflowTimelineComputeSettlement({executions,providerOperations,workerId:activeWorkerId});
+        return createNeonWorkflowTimelineAdapter({assets,storage,timelineWorkspaceContext,...settlement,fetchImpl});
+      }
+      :null
+  );
   let runtime = null;
   let timelinePool = null;
   let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
@@ -102,7 +112,7 @@ export async function startNeonStagingWorkerProcess({
   let shutdownPromise = null;
   const listeners = [];
   try {
-    if(createWorkflowTimelineAdapter&&!resolvedTimelineWorkspaceContext){
+    if(resolvedCreateWorkflowTimelineAdapter&&!resolvedTimelineWorkspaceContext){
       if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
         throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
       }
@@ -113,7 +123,7 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
-      createWorkflowTimelineAdapter,
+      createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
       workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
       workflowDubbingWebhookWorkerId:workflowDubbingWebhookWorkerRequested?workerId+"-elevenlabs-dubbing":null,
@@ -144,7 +154,8 @@ export async function startNeonStagingWorkerProcess({
     }
     if(workflowWorkerRequested&&(readiness?.workflowExecution?.runtimeReady!==true||
       readiness?.workflowExecution?.storageReady!==true||readiness?.workflowExecution?.assetRegistryReady!==true||
-      readiness?.workflowExecution?.privateStorageReady!==true||readiness?.workflowExecution?.dispatchReady!==true)){
+      readiness?.workflowExecution?.privateStorageReady!==true||readiness?.workflowExecution?.dispatchReady!==true||
+      (env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"&&readiness?.workflowExecution?.timelineExecutionReady!==true))){
       throw new Error("Neon workflow worker startup blocked: canonical Supabase definitions, project authorization, private asset registry and object storage, quote admission and financial settlement must all be ready.");
     }
     const starts=[];

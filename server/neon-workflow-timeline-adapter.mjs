@@ -42,14 +42,14 @@ function safeSignedUrl(value){
  * publication identity, then compute settlement is required before completion.
  */
 export function createNeonWorkflowTimelineAdapter({
- assets,storage,timelineWorkspaceContext,settleTimelineRender,renderTimeline=renderCloudTimeline,
+ assets,storage,timelineWorkspaceContext,beginTimelineRender,markTimelineRenderSubmitting,markTimelineRenderReconciliationRequired,settleTimelineRender,renderTimeline=renderCloudTimeline,
  probeOutput,c2paPreserver,fetchImpl=globalThis.fetch,tempRoot=tmpdir(),maxAssetBytes=250*1024*1024,
  maxOutputBytes=250*1024*1024,timeoutMs=30000
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.register!=="function")throw new TypeError("Neon timeline adapter requires the tenant-scoped PostgreSQL asset repository.");
  if(!storage||typeof storage.createSignedUrl!=="function"||typeof storage.uploadFile!=="function"||typeof storage.verifyObject!=="function")throw new TypeError("Neon timeline adapter requires private signed-read, verified upload and object-integrity storage.");
  if(typeof timelineWorkspaceContext!=="function")throw new TypeError("Neon timeline adapter requires the read-only Core PostgreSQL project timeline workspace resolver.");
- if(typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires durable measured-compute settlement.");
+ if(typeof beginTimelineRender!=="function"||typeof markTimelineRenderSubmitting!=="function"||typeof markTimelineRenderReconciliationRequired!=="function"||typeof settleTimelineRender!=="function")throw new TypeError("Neon timeline adapter requires a durable pre-render compute journal and measured-cost settlement.");
  if(typeof renderTimeline!=="function"||typeof fetchImpl!=="function")throw new TypeError("Neon timeline adapter requires a renderer and fetch implementation.");
  if(!Number.isSafeInteger(maxAssetBytes)||maxAssetBytes<1||maxAssetBytes>250*1024*1024||
     !Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1||maxOutputBytes>250*1024*1024||
@@ -141,11 +141,11 @@ export function createNeonWorkflowTimelineAdapter({
   }
  }
 
- const createTimelineExecutor=(ownerId,projectId,signal)=>createCloudTimelineExecutor({
+ const createTimelineExecutor=(ownerId,projectId,signal,workspaceSnapshot=null)=>createCloudTimelineExecutor({
   timelines:Object.freeze({async get({ownerId:actorId,timelineId}={}){
    if(actorId!==ownerId||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
       typeof timelineId!=="string"||!timelineId.trim()||timelineId.length>256)return null;
-   const workspace=await timelineWorkspaceContext({ownerId,projectId});
+   const workspace=workspaceSnapshot||await timelineWorkspaceContext({ownerId,projectId});
    if(!workspace||workspace.projectId!==projectId)return null;
    const timeline=referencedTimeline(workspace,timelineId,projectId);
    return{id:timeline.id,projectId,revision:timeline.revision,timeline};
@@ -169,20 +169,71 @@ export function createNeonWorkflowTimelineAdapter({
       !Number.isSafeInteger(timelineRevision)||timelineRevision<1)throw blocked("Timeline node requires a saved timeline ID and positive revision.","WORKFLOW_TIMELINE_REVISION_REQUIRED");
    if(signal?.aborted)throw blocked("Timeline render was cancelled before execution.","WORKFLOW_CANCELLED");
    await assertLease();
+   const operationContext=await beginTimelineRender({job,run,node,assertLease});
+   if(!object(operationContext)||!["new","completed"].includes(operationContext.state))
+    throw blocked("Timeline compute operation could not be admitted by the durable provider-operation journal.","WORKFLOW_TIMELINE_COMPUTE_JOURNAL_INVALID");
+   if(operationContext.state==="completed"){
+    const saved=operationContext.result;
+    if(!object(saved)||saved.provider!=="ffmpeg"||saved.model!=="cloud-timeline-renderer"||saved.operation!=="timeline_render"||
+       saved.timelineId!==timelineId||Number(saved.timelineRevision)!==timelineRevision||
+       !UUID.test(String(saved.assetId||""))||!HASH.test(String(saved.sha256||""))||
+       !Number.isSafeInteger(Number(saved.byteSize))||Number(saved.byteSize)<1||
+       !Number.isFinite(Number(saved.processingMs))||!Number.isFinite(Number(saved.actualAmount))||
+       saved.currency!=="USD"||saved.evidenceType!=="provider_task_receipt"||
+       typeof saved.providerTaskId!=="string"||!saved.providerTaskId.trim()||
+       typeof saved.evidenceId!=="string"||!saved.evidenceId.trim()||
+       typeof saved.evidenceReference!=="string"||!saved.evidenceReference.trim())
+     throw blocked("Previously completed timeline compute receipt is invalid or does not match the pinned timeline revision.","WORKFLOW_TIMELINE_COMPUTE_RECEIPT_INVALID");
+    const existing=await assets.get({assetId:saved.assetId,ownerId,projectId});
+    const metadata=existing?.metadata||{};
+    if(!existing||existing.ownerId!==ownerId||existing.projectId!==projectId||existing.state!=="ready"||
+       existing.sha256!==saved.sha256||Number(existing.byteSize)!==Number(saved.byteSize)||
+       existing.mediaType!==saved.mediaType||metadata.publicationKey!==job.id+":"+node.id+":output:v1"||
+       metadata.timelineId!==timelineId||Number(metadata.timelineRevision)!==timelineRevision)
+     throw blocked("Previously settled timeline output is no longer the same verified private project asset.","WORKFLOW_TIMELINE_COMPUTE_OUTPUT_MISMATCH");
+    await storage.verifyObject(existing.objectPath,{expectedSize:Number(existing.byteSize),expectedSha256:existing.sha256,
+     contentType:existing.mediaType,expectedMetadata:{ownerId,projectId,assetId:existing.id,expectedSize:Number(existing.byteSize)}});
+    const outputAsset={id:existing.id,assetId:existing.id,ownerId,projectId,mediaType:existing.mediaType,
+     byteSize:Number(existing.byteSize),size:Number(existing.byteSize),sha256:existing.sha256,
+     originalName:existing.originalName,metadata,state:existing.state};
+    await assertLease();
+    if(signal?.aborted)throw blocked("Timeline render was cancelled after its previously settled output was recovered.","WORKFLOW_CANCELLED");
+    return Object.freeze({provider:"ffmpeg",model:"cloud-timeline-renderer",operation:"timeline.render",
+     timelineId,timelineRevision,assetId:existing.id,assetIds:Object.freeze([existing.id]),mediaType:existing.mediaType,
+     sha256:existing.sha256,byteSize:Number(existing.byteSize),render:saved.render||metadata.render||{},
+     probeValidation:saved.probeValidation||metadata.probeValidation,c2paPreservation:saved.c2paPreservation||metadata.c2paPreservation,
+     settled:true,actualAmount:Number(saved.actualAmount),currency:"USD",evidenceId:saved.evidenceId,
+     evidenceReference:saved.evidenceReference,evidenceType:"provider_task_receipt",providerTaskId:saved.providerTaskId,
+     processingMs:Number(saved.processingMs),startedAt:saved.startedAt||null,completedAt:saved.completedAt||null});
+   }
+   const workspace=await timelineWorkspaceContext({ownerId,projectId});
+   if(!workspace||workspace.projectId!==projectId)throw blocked("Authorized project timeline workspace is unavailable.","WORKFLOW_TIMELINE_NOT_FOUND");
+   const pinnedTimeline=referencedTimeline(workspace,timelineId,projectId);
+   if(pinnedTimeline.revision!==timelineRevision)throw blocked("The saved timeline revision changed after this workflow node was configured.","CLOUD_TIMELINE_REVISION_CHANGED");
+   const marked=await markTimelineRenderSubmitting({operationContext,assertLease});
+   if(!object(marked)||marked.started!==true)throw blocked("FFmpeg compute journal did not enter its in-flight state.","WORKFLOW_TIMELINE_COMPUTE_JOURNAL_NOT_STARTED");
    const startedAt=new Date().toISOString(),started=Date.now();
-   const executeTimeline=createTimelineExecutor(ownerId,projectId,signal);
-   const result=await executeTimeline({job:{id:job.id+":"+node.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
-    lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
-    signal,onProgress,assertLease});
-   await assertLease();
-   // Once the private output exists, reconcile its measured compute even if a
-   // cancellation arrived during publication; never leave completed work unbilled.
-   const completedAt=new Date().toISOString(),processingMs=Math.max(0,Date.now()-started);
-   const settlement=await settleTimelineRender({job,run,node,outputAsset:result.outputAsset,result,processingMs,startedAt,completedAt,signal,assertLease});
-   if(!object(settlement)||settlement.settled!==true||!Number.isFinite(settlement.actualAmount)||settlement.actualAmount<0||
-      settlement.currency!=="USD"||typeof settlement.evidenceId!=="string"||!settlement.evidenceId.trim()||
-      typeof settlement.evidenceReference!=="string"||!settlement.evidenceReference.trim()){
-    throw blocked("Timeline output was privately published but its measured compute cost was not durably settled.","WORKFLOW_TIMELINE_SETTLEMENT_UNVERIFIED");
+   const executeTimeline=createTimelineExecutor(ownerId,projectId,signal,workspace);
+   let result,settlement,completedAt,processingMs;
+   try{
+    result=await executeTimeline({job:{id:job.id+":"+node.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
+     lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
+     signal,onProgress,assertLease});
+    await assertLease();
+    // Once the private output exists, reconcile its measured compute even if a
+    // cancellation arrived during publication; never leave completed work unbilled.
+    completedAt=new Date().toISOString();
+    processingMs=Math.max(1,Date.now()-started);
+    settlement=await settleTimelineRender({job,run,node,outputAsset:result.outputAsset,result,processingMs,startedAt,completedAt,signal,assertLease,operationContext});
+    if(!object(settlement)||settlement.settled!==true||!Number.isFinite(settlement.actualAmount)||settlement.actualAmount<0||
+       settlement.currency!=="USD"||typeof settlement.evidenceId!=="string"||!settlement.evidenceId.trim()||
+       typeof settlement.evidenceReference!=="string"||!settlement.evidenceReference.trim()||
+       typeof settlement.providerTaskId!=="string"||!settlement.providerTaskId.trim()){
+     throw blocked("Timeline output was privately published but its measured compute cost was not durably settled.","WORKFLOW_TIMELINE_SETTLEMENT_UNVERIFIED");
+    }
+   }catch(error){
+    await markTimelineRenderReconciliationRequired({operationContext,errorCode:error?.code||"FFMPEG_TIMELINE_RENDER_AMBIGUOUS"}).catch(()=>{});
+    throw error;
    }
    await assertLease();
    if(signal?.aborted)throw blocked("Timeline render was cancelled after its measured compute was settled.","WORKFLOW_CANCELLED");
@@ -192,7 +243,7 @@ export function createNeonWorkflowTimelineAdapter({
     mediaType:result.outputAsset.mediaType,sha256:result.sha256,byteSize:result.byteSize,
     render:result.render,probeValidation:result.probeValidation,c2paPreservation:result.c2paPreservation,
     settled:true,actualAmount:settlement.actualAmount,currency:"USD",evidenceId:settlement.evidenceId,
-    evidenceReference:settlement.evidenceReference,evidenceType:"timeline_render_compute_receipt",
+    evidenceReference:settlement.evidenceReference,evidenceType:"provider_task_receipt",providerTaskId:settlement.providerTaskId,
     processingMs,startedAt,completedAt});
   }
  });

@@ -19,6 +19,20 @@ BEGIN
     AND table_name='workflow_provider_operations' AND column_name='rate_card_snapshot') THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_RATE_CARD_SNAPSHOT_COLUMN_MISSING';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    WHERE c.conname='workflow_provider_operations_operation_check'
+      AND c.conrelid='executive_visuals.workflow_provider_operations'::regclass
+      AND pg_get_constraintdef(c.oid) LIKE '%timeline_render%'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    WHERE c.conname='ev_workflow_provider_operation_rate_card_snapshot_check'
+      AND c.conrelid='executive_visuals.workflow_provider_operations'::regclass
+      AND pg_get_constraintdef(c.oid) LIKE '%render_second%'
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_INTERNAL_FFMPEG_COMPUTE_SCHEMA_NOT_APPLIED';
+  END IF;
+
   IF v_begin IS NULL
     OR to_regprocedure('executive_visuals.mark_workflow_provider_operation_submitting_v1(uuid,uuid,uuid,text)') IS NULL
     OR to_regprocedure('executive_visuals.record_workflow_provider_operation_submission_v1(uuid,uuid,uuid,text,jsonb)') IS NULL
@@ -80,7 +94,11 @@ BEGIN
     OR position('workflow_provider_budget_approvals' in v_definition)=0
     OR position('request_hash' in v_definition)=0
     OR position('expires_at' in v_definition)=0
-    OR position('rate_card_snapshot' in v_definition)=0 THEN
+    OR position('rate_card_snapshot' in v_definition)=0
+    OR position('timeline_render' in v_definition)=0
+    OR position('render_second' in v_definition)=0
+    OR position($q$p_provider<>'ffmpeg'$q$ in v_definition)=0
+    OR position($q$p_model<>'cloud-timeline-renderer'$q$ in v_definition)=0 THEN
     RAISE EXCEPTION 'WORKFLOW_PROVIDER_OPERATION_APPROVAL_BINDING_MISSING';
   END IF;
 END;

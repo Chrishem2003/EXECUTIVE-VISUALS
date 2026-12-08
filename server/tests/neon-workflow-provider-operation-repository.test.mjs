@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createNeonWorkflowProviderOperationRepository} from "../neon-workflow-provider-operation-repository.mjs";
 
 const runId="11111111-1111-4111-8111-111111111111";
@@ -23,7 +24,7 @@ function makePool(responses={}){
  const calls=[];
  return{calls,pool:{async query(sql,values=[]){
   calls.push({sql,values});
-  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true,reconciliation_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true,reconciliation_ready:true,timeline_operation_ready:true,timeline_rate_card_ready:true,timeline_begin_ready:true}]};
   if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
   if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
@@ -39,8 +40,22 @@ test("reports readiness only when the complete PostgreSQL provider-operation jou
  const repository=createNeonWorkflowProviderOperationRepository({pool});
  const readiness=await repository.checkReadiness();
  assert.equal(readiness.ready,true);
- assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true]);
+ assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true,true]);
+ assert.equal(readiness.timelineRenderReady,true);
  assert.match(calls[0].sql,/workflow_provider_operations/);
+});
+
+test("keeps core provider operations ready but blocks timeline rendering until migration 0030 is present",async()=>{
+ const {pool}=makePool();
+ const original=pool.query.bind(pool);
+ pool.query=async(sql,values)=>{
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,
+   complete_ready:true,get_ready:true,reconciliation_ready:true,timeline_operation_ready:false,timeline_rate_card_ready:false,timeline_begin_ready:false}]};
+  return original(sql,values);
+ };
+ const readiness=await createNeonWorkflowProviderOperationRepository({pool}).checkReadiness();
+ assert.equal(readiness.ready,true);
+ assert.equal(readiness.timelineRenderReady,false);
 });
 
 test("begins an operation only against the immutable workflow identity and exact approved request hash",async()=>{
@@ -109,4 +124,57 @@ test("loads only an owner/project-scoped operation record",async()=>{
  const found=await repository.getOperation({runId,nodeId,ownerId,projectId,provider,operation});
  assert.equal(found.id,operationId);
  assert.deepEqual(calls[0].values,[runId,nodeId,ownerId,projectId,provider,operation]);
+});
+
+
+test("journals internal FFmpeg timeline render compute with a verified render-second rate card",async()=>{
+ const {pool,calls}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const ffmpegModel="cloud-timeline-renderer";
+ const ffmpegCard={provider:"ffmpeg",model:ffmpegModel,currency:"USD",version:"ffmpeg-rate-v1",billingUnit:"render_second",
+  sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"owner-approved internal compute allocation",
+  sourceUrl:"",sourceCheckedAt:"2026-12-08T00:00:00.000Z",sourceFingerprint:"c".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-08T00:00:00.000Z",
+  sourceFreshnessMaxDays:365,rates:{renderSecondMinor:2}};
+ const begun=await repository.beginOperation({runId,jobId,ownerId,projectId,nodeId,provider:"ffmpeg",model:ffmpegModel,
+  operation:"timeline_render",idempotencyKey,requestHash,maximumUsd:0.12,rateCardSnapshot:ffmpegCard});
+ assert.equal(begun.state,"new");
+ assert.deepEqual(JSON.parse(calls[0].values[11]),ffmpegCard);
+ const marked=await repository.markSubmitting({operationId,ownerId,projectId,requestHash});
+ const recorded=await repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:jobId+":"+nodeId,usage:{renderSeconds:12.5}});
+ const result={provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
+  mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
+  evidenceType:"provider_task_receipt",evidenceId:"ffmpeg-receipt-123",evidenceReference:"ffmpeg:cloud-timeline-renderer:"+jobId+":"+nodeId+":ffmpeg-rate-v1",
+  actualAmount:0.00025,currency:"USD"};
+ const completed=await repository.completeOperation({operationId,ownerId,projectId,result});
+ assert.equal(marked.recorded,true);assert.equal(recorded.recorded,true);assert.equal(completed.settled,true);
+ assert.equal(calls.length,4);
+});
+
+test("rejects internal compute receipts with the wrong operation or evidence type",async()=>{
+ const {pool}=makePool();const repository=createNeonWorkflowProviderOperationRepository({pool});
+ const ffmpegModel="cloud-timeline-renderer";
+ const ffmpegCard={provider:"ffmpeg",model:ffmpegModel,currency:"USD",version:"ffmpeg-rate-v1",billingUnit:"render_second",
+  sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"owner-approved internal compute allocation",
+  sourceUrl:"",sourceCheckedAt:"2026-12-08T00:00:00.000Z",sourceFingerprint:"c".repeat(64),
+  effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-08T00:00:00.000Z",
+  sourceFreshnessMaxDays:365,rates:{renderSecondMinor:2}};
+ const input={runId,jobId,ownerId,projectId,nodeId,provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",idempotencyKey,requestHash,maximumUsd:0.12,rateCardSnapshot:ffmpegCard};
+ await assert.rejects(()=>repository.beginOperation({...input,operation:"speech"}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
+ await assert.rejects(()=>repository.beginOperation({...input,rateCardSnapshot:{...ffmpegCard,rates:{renderSecondMinor:0}}}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
+ await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{
+  provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
+  mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
+  evidenceType:"internal_compute_receipt",evidenceId:"bad",evidenceReference:"bad",actualAmount:0.00025,currency:"USD"
+ }}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+});
+
+
+test("migration 0030 limits render-second operation admission to the internal FFmpeg timeline contract",()=>{
+ const migration=readFileSync(new URL("../../database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql",import.meta.url),"utf8");
+ assert.match(migration,/operation IN \('speech','sound_effect','dubbing','timeline_render'\)/);
+ assert.match(migration,/p_operation NOT IN \('speech','sound_effect','dubbing','timeline_render'\)/);
+ assert.match(migration,/billingUnit' NOT IN \('character_block','minute','render_second'\)/);
+ assert.match(migration,/p_operation='timeline_render' AND \(p_provider<>'ffmpeg' OR p_model<>'cloud-timeline-renderer'/);
+ assert.match(migration,/workflow_provider_operations_operation_check/);
+ assert.match(migration,/renderSecondMinor.*\^\[1-9\]/);
 });

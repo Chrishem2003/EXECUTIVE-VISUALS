@@ -77,7 +77,7 @@ test("quality gate lets users choose a private project asset or use a connected 
 });
 
 test("governed FFmpeg media run history exposes a bounded processing and settlement receipt",()=>{
-  assert.match(workspace,/operation\?:string;timelineId\?:string;timelineRevision\?:number;processingMs\?:number;c2paPreservation/);
+  assert.match(workspace,/operation\?:string;timelineId\?:string;timelineRevision\?:number;processingMs\?:number;providerTaskId\?:string;c2paPreservation/);
   assert.match(workspace,/sourceAssetId\?:string;mediaType\?:string;sha256\?:string;byteSize\?:number;evidenceReference\?:string/);
   assert.match(workspace,/function renderMediaRunResult\(node:WorkflowRunNode\)/);
   assert.match(workspace,/output\?\.provider!=="ffmpeg"/);
@@ -98,6 +98,20 @@ test("media receipt styling distinguishes verified and incomplete evidence",()=>
   assert.match(styles,/\.wf-media-result \.wf-media-evidence/);
 });
 
+test("timeline render history exposes the measured compute receipt and durable task identity",()=>{
+  assert.match(workspace,/providerTaskId\?:string/);
+  assert.match(workspace,/function renderTimelineRunResult\(node:WorkflowRunNode\)/);
+  assert.match(workspace,/output\?\.operation!=="timeline\.render"/);
+  assert.match(workspace,/Timeline Render Receipt/);
+  assert.match(workspace,/OUTPUT AND COMPUTE VERIFIED/);
+  assert.match(workspace,/Worker processing time/);
+  assert.match(workspace,/output\.processingMs\/1000/);
+  assert.match(workspace,/Compute task receipt/);
+  assert.match(workspace,/output\.providerTaskId/);
+  assert.match(workspace,/Boolean\(output\.providerTaskId\)&&typeof output\.processingMs==="number"/);
+  assert.match(workspace,/renderTimelineRunResult\(n\)/);
+});
+
 test("timeline render node lets users select and pin a saved project timeline revision",()=>{
   assert.match(workspace,/timeline:{kind:"timeline",label:"Render Saved Timeline"/);
   assert.match(workspace,/type WorkflowTimeline=\{id:string;projectId:string;name:string;revision:number/);
@@ -105,7 +119,12 @@ test("timeline render node lets users select and pin a saved project timeline re
   assert.match(workspace,/\/api\/core-postgres\/projects\//);
   assert.match(workspace,/name="timelineId" required/);
   assert.match(workspace,/config\.timelineId=timeline\.id;config\.timelineRevision=timeline\.revision/);
-  assert.match(workspace,/definition==="timeline"\?\{timelineId:"",timelineRevision:0\}/);
+  assert.match(workspace,/name="timelineEstimatedRenderSeconds" type="number" min="1" max="21600" step="1"/);
+  assert.match(workspace,/Estimated worker processing time \(seconds\)/);
+  assert.match(workspace,/config\.estimatedRenderSeconds=estimatedRenderSeconds/);
+  assert.match(workspace,/Enter a render-time budget estimate between 1 and 21600 seconds/);
+  assert.match(workspace,/Actual worker processing time is measured and reconciled against the immutable rate-card snapshot/);
+  assert.match(workspace,/definition==="timeline"\?\{timelineId:"",timelineRevision:0,estimatedRenderSeconds:0\}/);
   assert.match(workspace,/selected\.kind==="timeline"\?renderTimelineNodeConfig\(selected\)/);
 });
 
