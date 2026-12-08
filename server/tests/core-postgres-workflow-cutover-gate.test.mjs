@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle, shouldBlockLegacyTimelineLifecycle } from "../core-postgres-workflow-cutover-gate.mjs";
 
 test("legacy workflow lifecycle routes are blocked only when the PostgreSQL runtime is enabled",()=>{
- for(const path of ["/api/workflows","/api/workflows/wf-1","/api/workflows/wf-1/run","/api/workflows/wf-1/runs","/api/workflow-runs/run-1","/api/workflow-runs/run-1/approve"]){
+ for(const path of ["/api/workflows","/api/workflows/wf-1","/api/workflows/wf-1/run","/api/workflows/wf-1/runs","/api/workflow-runs/run-1","/api/workflow-runs/run-1/approve","/api/workflow-runs/run-1/cancel"]){
   assert.equal(shouldBlockLegacyWorkflowLifecycle(path),false);
   assert.equal(shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled:true}),true);
  }
