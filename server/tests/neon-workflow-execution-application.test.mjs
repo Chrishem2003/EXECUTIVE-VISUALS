@@ -21,8 +21,12 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
  const repository={
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false,quoteHash:"d".repeat(64),creditReservationId:job,providerReservationCount:1,availableCredits:900};},
   async list(input){calls.push(["list",input]);return[];},
-  async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
+  async listForProject(input){calls.push(["listForProject",input]);return[];},
+  async getScope(input){calls.push(["getScope",input]);return {runId:run,workflowId:workflow,ownerId:owner,projectId:project,status:"awaiting_approval"};},
+  async getForProject(input){calls.push(["getForProject",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
+  async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
+    nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};}
   async resumeAfterApproval(input){calls.push(["resume",input]);return{jobId:job,status:"queued",replayed:false};},
   async cancel(input){calls.push(["cancel",input]);return cancelResult||{runId:run,jobId:job,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
  };
@@ -96,15 +100,15 @@ test("lists durable workflow history only after project read authorization",asyn
  assert.equal(denied.calls.length,0);
 });
 
-test("reads durable execution only after project read authorization and owner scoping",async()=>{
+test("project members read durable execution only after scope lookup and project authorization",async()=>{
  const f=fixture({read:false});
- assert.equal((await f.app.get({runId:run,actorId:owner,projectId:project})).status,404);
- assert.equal(f.calls.length,0);
+ assert.equal((await f.app.get({runId:run,actorId:actor})).status,404);
+ assert.deepEqual(f.calls,[["getScope",{runId}]]);
  const allowed=fixture();
- const result=await allowed.app.get({runId:run,actorId:owner,projectId:project});
+ const result=await allowed.app.get({runId:run,actorId:actor});
  assert.equal(result.status,200);
  assert.equal(result.body.backend,"neon-postgres");
- assert.deepEqual(allowed.calls[0],["get",{runId:run,ownerId:owner}]);
+ assert.deepEqual(allowed.calls.slice(0,2),[["getScope",{runId}],["getForProject",{runId,projectId:project}]]);
 });
 
 test("approval resume requires readiness, reviewer authorization, pending checkpoint and a stable key",async()=>{
@@ -179,4 +183,14 @@ test("approval resume fails closed with a structured 503 when readiness probing 
  assert.equal(result.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
  assert.equal(f.calls.length,0);
  assert.equal(f.audits.length,0);
+});
+
+test("project-scoped history returns all creators only after read authorization",async()=>{
+ const f=fixture();
+ const result=await f.app.list({workflowId:workflow,actorId:actor,projectId:project});
+ assert.equal(result.status,200);
+ assert.deepEqual(f.calls,[["listForProject",{workflowId:workflow,projectId:project}]]);
+ const denied=fixture({read:false});
+ assert.equal((await denied.app.list({workflowId:workflow,actorId:actor,projectId:project})).status,404);
+ assert.equal(denied.calls.length,0);
 });
