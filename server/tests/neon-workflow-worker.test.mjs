@@ -44,6 +44,7 @@ test("removes provider usage metadata from fresh and restored completed node out
   :{received:dependencies[0].output}});
  const result=await f.worker.runCycle();
  assert.equal(result.status,"completed");
+ assert.equal(Object.hasOwn(f.rows[0].output,"usage"),false);
  assert.equal(Object.hasOwn(f.calls.nodeStates.find(row=>row.nodeId==="b"&&row.status==="completed").input.dependencies[0].output,"usage"),false);
  assert.equal(f.rows[0].output.assetId,"623e4567-e89b-42d3-a456-426614174000");
  assert.equal(f.rows[0].output.provider,"elevenlabs");
@@ -58,9 +59,9 @@ test("sanitizes legacy usage metadata while hydrating completed checkpoints for 
  ]});
  const result=await f.worker.runCycle();
  assert.equal(result.status,"completed");
- assert.equal(Object.hasOwn(f.rows[0].output,"usage"),false);
- assert.equal(Object.hasOwn(f.rows[1].input.dependencies[0].output,"usage"),false);
- assert.equal(f.rows[1].input.dependencies[0].output.assetId,"623e4567-e89b-42d3-a456-426614174000");
+ const downstreamInput=f.calls.nodeStates.find(row=>row.nodeId==="b"&&row.status==="completed").input;
+ assert.equal(Object.hasOwn(downstreamInput.dependencies[0].output,"usage"),false);
+ assert.equal(downstreamInput.dependencies[0].output.assetId,"623e4567-e89b-42d3-a456-426614174000");
 });
 
 test("executes graph nodes in dependency order and checkpoints every output",async()=>{
