@@ -62,9 +62,9 @@ export function createNeonWorkflowTimelineComputeSettlement({
    if(marked?.recorded!==true)throw fail("WORKFLOW_TIMELINE_COMPUTE_JOURNAL_NOT_STARTED","FFmpeg compute operation could not be durably marked before rendering.");
    return Object.freeze({state:"new",operationId:begun.operationId,taskId,scope});
   },
-  async settleTimelineRender({job,run,node,outputAsset,processingMs,operationContext,assertLease=async()=>true}={}){
+  async settleTimelineRender({job,run,node,outputAsset,result:renderResult,processingMs,operationContext,assertLease=async()=>true}={}){
    const operation=operationContext;
-   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!object(outputAsset)||
+   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!object(outputAsset)||!object(renderResult)||
       !id(outputAsset.id??outputAsset.assetId)||!Number.isFinite(processingMs)||processingMs<1||processingMs>21_600_000)
     throw fail("WORKFLOW_TIMELINE_SETTLEMENT_INPUT_INVALID","Timeline compute settlement requires a completed render, private output asset and measured processing time.");
    const scope=operation.scope;
@@ -89,7 +89,8 @@ export function createNeonWorkflowTimelineComputeSettlement({
     mediaType:outputAsset.mediaType,sha256:outputAsset.sha256||null,byteSize:Number(outputAsset.byteSize??outputAsset.size??0),
     usage,submissionState:"completed",providerTaskId:operation.taskId,evidenceType:"provider_task_receipt",
     evidenceId,evidenceReference,actualAmount:Number(actual.amount).toFixed(6),currency:"USD",
-    processingMs,runId:scope.runId,nodeId:scope.nodeId
+    processingMs,runId:scope.runId,nodeId:scope.nodeId,timelineId:renderResult.timelineId,timelineRevision:renderResult.timelineRevision,
+    render:renderResult.render||{},probeValidation:renderResult.probeValidation||null,c2paPreservation:renderResult.c2paPreservation||null
    };
    await assertLease();
    const completed=await providerOperations.completeOperation({operationId:operation.operationId,ownerId:scope.ownerId,
