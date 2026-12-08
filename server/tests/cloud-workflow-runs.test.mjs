@@ -127,7 +127,7 @@ test("workflow run reads return the durable snapshot and node history after proj
     error: null, startedAt: "2026-12-08T10:00:01.000Z",
     completedAt: "2026-12-08T10:00:02.000Z"
   }]);
-  assert.deepEqual(requests[0].authorization, { ownerId: ids.ownerId, projectId: ids.projectId, action: "read" });
+  assert.deepEqual(requests[1].authorization, { ownerId: ids.ownerId, projectId: ids.projectId, action: "read" });
   assert.equal(requests.filter(item => item.url).length, 2);
 });
 
