@@ -45,6 +45,7 @@ import { createCloudVideoGenerationRepositories } from "./cloud-video-generation
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { listNeonWorkflowRuns, getNeonWorkflowRun, approveNeonWorkflowRun, cancelNeonWorkflowRun } from "./neon-workflow-execution-http.mjs";
+import { authorizeNeonWorkflowLockedOutputs } from "./neon-workflow-locked-output-authorization.mjs";
 import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
 import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
@@ -2263,10 +2264,23 @@ export function createAppServer() {
         if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
         const body=await readJson(req),target=body.target||{kind:"all"},plan=planWorkflowTarget(graph,target);
         if(!plan.valid){send(res,422,{error:{code:"WORKFLOW_TARGET_INVALID",message:"Workflow run target failed validation.",issues:plan.issues}},cors);return;}
-        for(const nodeId of plan.reusedNodeIds){
-          const node=graph.nodes.find(item=>item.id===nodeId);
-          for(const assetId of node?.lockedOutputIds||[]){
-            if(!getAccessibleAsset(db,user.id,String(assetId),false)){fail(res,422,"LOCKED_OUTPUT_MISSING","A locked node references an output asset that is not accessible.");return;}
+        if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"){
+          const authorization=await authorizeNeonWorkflowLockedOutputs({
+            graph,reusedNodeIds:plan.reusedNodeIds,ownerId:user.id,projectId:workflow.project_id,
+            assets:neonStagingApprovalRuntime.runtime?.workflowAssets
+          });
+          if(authorization.ready!==true){
+            fail(res,503,"NEON_WORKFLOW_ASSET_AUTHORIZATION_NOT_READY","Durable workflow output authorization is unavailable. No SQLite asset lookup or fallback was attempted.");return;
+          }
+          if(authorization.authorized!==true){
+            fail(res,422,"LOCKED_OUTPUT_MISSING","A locked node references an output asset that is not accessible in this project.");return;
+          }
+        }else{
+          for(const nodeId of plan.reusedNodeIds){
+            const node=graph.nodes.find(item=>item.id===nodeId);
+            for(const assetId of node?.lockedOutputIds||[]){
+              if(!getAccessibleAsset(db,user.id,String(assetId),false)){fail(res,422,"LOCKED_OUTPUT_MISSING","A locked node references an output asset that is not accessible.");return;}
+            }
           }
         }
         const runId=randomUUID(),jobId=randomUUID();
