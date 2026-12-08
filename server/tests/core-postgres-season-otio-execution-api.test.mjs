@@ -32,7 +32,7 @@ test("exact replay returns 200 and revision history is project-scoped",async()=>
  const result=await replay.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-1"}));
  assert.equal(result.status,200);assert.equal(result.body.duplicate,true);
  const history=await replay.api.handle(req("GET",revisionsPath));
- assert.equal(history.status,200);assert.deepEqual(history.body.revisions,[{id:"revision-1"}]);
+ assert.equal(history.status,200);assert.deepEqual(history.body.revisions,[{id:"revision-1",revision:1,checksum:"a".repeat(64)}]);
  assert.deepEqual(replay.calls.find(item=>item[0]==="list")[1],{actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,limit:50});
 });
 
