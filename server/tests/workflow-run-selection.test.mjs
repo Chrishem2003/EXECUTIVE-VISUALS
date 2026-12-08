@@ -80,6 +80,7 @@ test("filters preserve newest-first ordering and never mutate source history", (
   assert.deepEqual(filterWorkflowRunHistory(runs, "review").map(run => run.id), ["approval"]);
   assert.deepEqual(filterWorkflowRunHistory(runs, "active").map(run => run.id), ["queued"]);
   assert.deepEqual(filterWorkflowRunHistory(runs, "completed").map(run => run.id), ["completed"]);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "other").map(run => run.id), []);
   assert.deepEqual(filterWorkflowRunHistory(runs, "all").map(run => run.id), runs.map(run => run.id));
   assert.deepEqual(runs, original);
 });
@@ -101,4 +102,12 @@ test("history summaries and filters honor the same 50-run normalization boundary
   assert.equal(summary.completed, 25);
   assert.equal(summary.failed, 25);
   assert.equal(filterWorkflowRunHistory(runs, "completed").length, 25);
+});
+
+test("groups unknown future run states into the explicit Other filter", () => {
+  const runs = [
+    { id: "future", status: "future_worker_state" },
+    { id: "known", status: "running" }
+  ];
+  assert.deepEqual(filterWorkflowRunHistory(runs, "other").map(run => run.id), ["future"]);
 });
