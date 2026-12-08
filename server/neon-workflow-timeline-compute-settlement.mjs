@@ -57,8 +57,19 @@ export function createNeonWorkflowTimelineComputeSettlement({
      throw fail("WORKFLOW_TIMELINE_COMPUTE_RECEIPT_INVALID","Previously completed FFmpeg operation has invalid durable evidence.");
     return Object.freeze({state:"completed",result:begun.result,taskId,scope});
    }
-   if(begun.state!=="new")throw fail("WORKFLOW_TIMELINE_COMPUTE_RECONCILIATION_REQUIRED","A prior FFmpeg render attempt is ambiguous; automatic rerender is blocked until its compute receipt is reconciled.");
+   if(begun.state!=="new"){
+    await providerOperations.markReconciliationRequired({operationId:begun.operationId,ownerId:scope.ownerId,projectId:scope.projectId,errorCode:"FFMPEG_TIMELINE_RENDER_AMBIGUOUS"});
+    throw fail("WORKFLOW_TIMELINE_COMPUTE_RECONCILIATION_REQUIRED","A prior FFmpeg render attempt is ambiguous; automatic rerender is blocked until its compute receipt is reconciled.");
+   }
    return Object.freeze({state:"new",operationId:begun.operationId,taskId,scope});
+  },
+  async markTimelineRenderReconciliationRequired({operationContext,errorCode="FFMPEG_TIMELINE_RENDER_AMBIGUOUS"}={}){
+   const operation=operationContext;
+   if(!object(operation)||operation.state!=="new"||!object(operation.scope)||!id(operation.operationId))return Object.freeze({recorded:false});
+   const safeCode=typeof errorCode==="string"&&/^[A-Z0-9_]{1,100}$/.test(errorCode)?errorCode:"FFMPEG_TIMELINE_RENDER_AMBIGUOUS";
+   const result=await providerOperations.markReconciliationRequired({operationId:operation.operationId,ownerId:operation.scope.ownerId,
+    projectId:operation.scope.projectId,errorCode:safeCode});
+   return Object.freeze({recorded:result?.recorded===true});
   },
   async markTimelineRenderSubmitting({operationContext,assertLease=async()=>true}={}){
    const operation=operationContext;
