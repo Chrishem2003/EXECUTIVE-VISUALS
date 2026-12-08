@@ -26,6 +26,24 @@ test("maps dependency values by source and target ports for merge nodes",async()
  assert.deepEqual(output,{result:["asset-a","asset-b"],items:["asset-a","asset-b"]});
 });
 
+test("evaluates deterministic branch conditions and routes only the selected output port",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ const output=await execute({node:{id:"branch-1",kind:"branch",config:{field:"score",operator:"greater-than",compareTo:7},
+  inputs:[{id:"score"}],outputs:[{id:"true"},{id:"false"}]},
+  dependencies:[{edge:{sourcePortId:"score",targetPortId:"score"},output:{score:9}}]});
+ assert.deepEqual(output,{true:9,condition:true,selectedBranch:"true"});
+ const falseOutput=await execute({node:{id:"branch-2",kind:"branch",config:{field:"label",operator:"contains",compareTo:"draft"},
+  inputs:[{id:"label"}],outputs:[{id:"true"},{id:"false"}]},
+  dependencies:[{edge:{sourcePortId:"label",targetPortId:"label"},output:{label:"final cut"}}]});
+ assert.deepEqual(falseOutput,{false:"final cut",condition:false,selectedBranch:"false"});
+});
+
+test("rejects unknown branch operators rather than silently selecting a path",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"branch-1",kind:"branch",config:{operator:"execute"}}}),
+  error=>error.code==="WORKFLOW_BRANCH_OPERATOR_INVALID"&&error.blocked===true);
+});
+
 test("blocks provider and media nodes before any remote side effect",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"generate-1",kind:"video.generate",config:{model:"premium"}}}),
@@ -55,6 +73,26 @@ test("resolves private assets with the claimed job/run scope and verifies their 
  assert.equal(verification.path,asset.objectPath);
  assert.equal(verification.options.expectedSha256,asset.sha256);
  assert.deepEqual(output,{image:assetId,asset:assetId,assetId,media:assetId,mediaType:"image/png",sha256:asset.sha256,byteSize:12});
+});
+
+test("exports only an owner/project-scoped private asset after checksum verification",async()=>{
+ let lookup,verification;
+ const execute=createNeonWorkflowNodeExecutor({
+  assets:{async get(input){lookup=input;return {...asset,fileName:"source.png"};}},
+  storage:{async verifyObject(path,options){verification={path,options};return{size:12,sha256:asset.sha256};}}
+ });
+ const output=await execute({node:{id:"export-1",kind:"export",config:{assetId,fileName:"approved-output.png"},outputs:[{id:"export"}]},job,run});
+ assert.deepEqual(lookup,{assetId,ownerId,projectId});
+ assert.equal(verification.path,asset.objectPath);
+ assert.equal(verification.options.expectedSha256,asset.sha256);
+ assert.deepEqual(output,{export:assetId,asset:assetId,assetId,media:assetId,mediaType:"image/png",sha256:asset.sha256,byteSize:12,
+  export:{assetId,fileName:"approved-output.png",mediaType:"image/png"}});
+});
+
+test("blocks private export when asset or object-storage adapters are missing",async()=>{
+ const execute=createNeonWorkflowNodeExecutor();
+ await assert.rejects(()=>execute({node:{id:"export-1",kind:"export",config:{assetId}},job,run}),
+  error=>error.code==="WORKFLOW_ASSET_ADAPTER_NOT_READY"&&error.blocked===true);
 });
 
 test("blocks mismatched tenant scope before private asset lookup",async()=>{
