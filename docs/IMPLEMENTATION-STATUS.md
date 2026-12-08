@@ -2,7 +2,7 @@
 
 **Updated:** 8 December 2026
 **Mainline historical checkpoint:** the detailed mainline/deployment ledger below is preserved from its 20 November review and must not be read as a current live-deployment assertion.
-**Staging integration branch:** `feat/batch-451-governed-neon-quality-gates-2026-12-08` at `10a823cc763703bba173c0f31f22f05ba1610d4f` (Batch 459 merged; Batch 458 quality policies are already included).
+**Staging integration:** `feat/batch-451-governed-neon-quality-gates-2026-12-08`; Batch 459 squash-merge commit `10a823cc763703bba173c0f31f22f05ba1610d4f` (Batch 458 quality policies are also included).
 **Delivery posture:** implementation continues on the isolated staging integration branch. Public release remains not approved; no production deployment, hosted migration, Render environment update or paid provider execution was performed by Batch 459.
 
 ## Staging integration delta — 8 December 2026
