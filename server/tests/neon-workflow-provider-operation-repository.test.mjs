@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createNeonWorkflowProviderOperationRepository} from "../neon-workflow-provider-operation-repository.mjs";
 
 const runId="11111111-1111-4111-8111-111111111111";
@@ -163,4 +164,14 @@ test("rejects internal compute receipts with the wrong operation or evidence typ
   mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
   evidenceType:"internal_compute_receipt",evidenceId:"bad",evidenceReference:"bad",actualAmount:0.00025,currency:"USD"
  }}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
+});
+
+
+test("migration 0030 limits render-second operation admission to the internal FFmpeg timeline contract",()=>{
+ const migration=readFileSync(new URL("../../database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql",import.meta.url),"utf8");
+ assert.match(migration,/operation IN \('speech','sound_effect','dubbing','timeline_render'\)/);
+ assert.match(migration,/p_operation NOT IN \('speech','sound_effect','dubbing','timeline_render'\)/);
+ assert.match(migration,/billingUnit' NOT IN \('character_block','minute','render_second'\)/);
+ assert.match(migration,/p_operation='timeline_render' AND \(p_provider<>'ffmpeg' OR p_model<>'cloud-timeline-renderer'/);
+ assert.match(migration,/workflow_provider_operations_operation_check/);
 });
