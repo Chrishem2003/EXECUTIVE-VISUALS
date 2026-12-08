@@ -598,6 +598,13 @@ export async function createNeonStagingRuntime({
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
       const workflowPrivateStorageReady = Boolean(storage && typeof storage.checkReadiness === "function" && storageStatus?.ready === true);
+      const workflowMediaExecutionReady = Boolean(resolvedWorkflowMediaAdapter && workflowExecutionStatus.ready === true &&
+        workflowAssetStatus.ready === true && workflowPrivateStorageReady && workflowRuntimeReady);
+      const workflowMediaExecutionBlocker = workflowMediaExecutionReady ? null :
+        !resolvedWorkflowMediaAdapter ? "WORKFLOW_MEDIA_ADAPTER_NOT_REGISTERED" :
+        workflowExecutionStatus.ready !== true ? "NEON_WORKFLOW_MIGRATION_NOT_READY" :
+        workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY" :
+        !workflowPrivateStorageReady ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowAudioExecutionReady = workflowAudioAdapterReady && workflowProviderOperationStatus?.ready === true &&
         workflowAssetStatus.ready === true && workflowPrivateStorageReady;
       const workflowAudioExecutionBlocker = !workflowAudioAdapterReady ? "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED"
@@ -687,6 +694,8 @@ export async function createNeonStagingRuntime({
           privateStorageReady: workflowPrivateStorageReady,
           audioExecutionReady: workflowAudioExecutionReady,
           audioExecutionBlocker: workflowAudioExecutionBlocker,
+          mediaExecutionReady: workflowMediaExecutionReady,
+          mediaExecutionBlocker: workflowMediaExecutionBlocker,
           providerOperationJournalReady: workflowProviderOperationStatus?.ready === true,
           providerOperationJournalBlocker: workflowProviderOperationStatus?.ready === true ? null : "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY",
           dubbingLifecycleReady: Boolean(workflowDubbingStatus?.ready === true && workflowProviderOperationStatus?.ready === true &&
