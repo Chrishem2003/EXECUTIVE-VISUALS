@@ -179,8 +179,14 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(operator==="equals")condition=String(left)===String(right);
       else if(operator==="not-equals")condition=String(left)!==String(right);
       else if(operator==="contains")condition=String(left??"").includes(String(right??""));
-      else if(operator==="greater-than")condition=Number(left)>Number(right);
-      else if(operator==="less-than")condition=Number(left)<Number(right);
+      else if(operator==="greater-than"||operator==="less-than"){
+        const leftNumber=Number(left),rightNumber=Number(right);
+        if(left===null||left===undefined||String(left).trim()===""||right===null||right===undefined||String(right).trim()===""||
+          !Number.isFinite(leftNumber)||!Number.isFinite(rightNumber)){
+          throw blocked("Numeric branch comparisons require two finite numeric operands.","WORKFLOW_BRANCH_OPERAND_INVALID");
+        }
+        condition=operator==="greater-than"?leftNumber>rightNumber:leftNumber<rightNumber;
+      }
       else if(operator==="falsy")condition=!Boolean(left);
       else if(operator==="truthy")condition=Boolean(left);
       else throw blocked("Branch operator is not supported.","WORKFLOW_BRANCH_OPERATOR_INVALID");
@@ -340,7 +346,6 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         }
         output=outputFor(node,result.assetId);
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
-        if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
         if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
       }else if(node.kind==="audio.sound_effect.generate"){
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
