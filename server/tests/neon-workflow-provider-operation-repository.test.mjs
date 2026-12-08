@@ -23,7 +23,7 @@ function makePool(responses={}){
  const calls=[];
  return{calls,pool:{async query(sql,values=[]){
   calls.push({sql,values});
-  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true,reconciliation_ready:true}]};
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,complete_ready:true,get_ready:true,reconciliation_ready:true,timeline_operation_ready:true,timeline_rate_card_ready:true,timeline_begin_ready:true}]};
   if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
   if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
   if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
@@ -39,8 +39,21 @@ test("reports readiness only when the complete PostgreSQL provider-operation jou
  const repository=createNeonWorkflowProviderOperationRepository({pool});
  const readiness=await repository.checkReadiness();
  assert.equal(readiness.ready,true);
- assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true]);
+ assert.deepEqual(Object.values(readiness.checks),[true,true,true,true,true,true,true,true]);\n assert.equal(readiness.timelineRenderReady,true);
  assert.match(calls[0].sql,/workflow_provider_operations/);
+});
+
+test("keeps core provider operations ready but blocks timeline rendering until migration 0030 is present",async()=>{
+ const {pool}=makePool();
+ const original=pool.query.bind(pool);
+ pool.query=async(sql,values)=>{
+  if(sql.includes("to_regclass"))return{rows:[{table_ready:true,begin_ready:true,submitting_ready:true,submission_ready:true,
+   complete_ready:true,get_ready:true,reconciliation_ready:true,timeline_operation_ready:false,timeline_rate_card_ready:false,timeline_begin_ready:false}]};
+  return original(sql,values);
+ };
+ const readiness=await createNeonWorkflowProviderOperationRepository({pool}).checkReadiness();
+ assert.equal(readiness.ready,true);
+ assert.equal(readiness.timelineRenderReady,false);
 });
 
 test("begins an operation only against the immutable workflow identity and exact approved request hash",async()=>{
