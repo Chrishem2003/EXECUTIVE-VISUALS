@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const sanitizeNodeOutput=value=>{const safe={...value};delete safe.usage;return safe;};
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
@@ -133,7 +134,7 @@ export function createNeonWorkflowWorker({
       return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable node checkpoints do not match the immutable workflow graph.");
     }
     const outputs=new Map();
-    for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
+    for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,sanitizeNodeOutput(row.output));
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
     const finalizeCancellation=async()=>{
