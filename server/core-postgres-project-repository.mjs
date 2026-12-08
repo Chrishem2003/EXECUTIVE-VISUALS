@@ -192,6 +192,28 @@ export function createCorePostgresProjectRepository(pool) {
       });
     },
 
+    async getProjectAccessRole(actorId, projectId) {
+      const actor = requireText(actorId, "actorId", 256);
+      const id = requireText(projectId, "projectId", 256);
+      return withCorePostgresActorTransaction(pool, actor, async client => {
+        const result = await client.query(
+          `SELECT CASE
+             WHEN p.owner_id = $1 THEN 'owner'
+             ELSE pm.role
+           END AS access_role
+           FROM executive_visuals_core.projects p
+           LEFT JOIN executive_visuals_core.project_members pm
+             ON pm.project_id = p.id AND pm.member_id = $1
+           WHERE p.id = $2
+             AND p.archived_at IS NULL
+           LIMIT 1`,
+          [actor, id]
+        );
+        const role = result.rows[0]?.access_role ?? null;
+        return ["owner", "editor", "reviewer", "viewer"].includes(role) ? role : null;
+      });
+    },
+
     async readWorkspaceDocument(actorId, projectId) {
       const id = requireText(projectId, "projectId", 256);
       return withCorePostgresActorTransaction(pool, actorId, async client => {
