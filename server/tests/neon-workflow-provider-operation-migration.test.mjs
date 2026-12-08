@@ -6,6 +6,7 @@ const migration=await readFile(new URL("../../database/neon/migrations/0026_work
 const rateCardMigration=await readFile(new URL("../../database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql",import.meta.url),"utf8");
 const snapshotMigration=rateCardMigration;
 const reconciliation=await readFile(new URL("../../database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
+const internalCompute=await readFile(new URL("../../database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql",import.meta.url),"utf8");
 const workflow=await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
@@ -69,6 +70,17 @@ test("provider operation rate-card migration preserves the original approved sna
  assert.match(rateCardMigration,/GRANT EXECUTE ON FUNCTION executive_visuals\.begin_workflow_provider_operation_v1\(uuid,uuid,uuid,uuid,text,text,text,text,text,text,numeric,jsonb\)/);
 });
 
+test("Batch 459 adds a narrowly scoped FFmpeg timeline operation and positive render-second rate contract",()=>{
+ assert.match(internalCompute,/operation IN \('speech','sound_effect','dubbing','timeline_render'\)/);
+ assert.match(internalCompute,/p_operation NOT IN \('speech','sound_effect','dubbing','timeline_render'\)/);
+ assert.match(internalCompute,/p_operation='timeline_render' AND \(p_provider<>'ffmpeg' OR p_model<>'cloud-timeline-renderer'/);
+ assert.match(internalCompute,/billingUnit'='render_second'/);
+ assert.match(internalCompute,/renderSecondMinor.*\^\[1-9\]/);
+ assert.match(internalCompute,/sourceType'='admin_verified'/);
+ assert.match(internalCompute,/verificationStatus'='admin_attested'/);
+ assert.match(internalCompute,/CREATE OR REPLACE FUNCTION executive_visuals\.begin_workflow_provider_operation_v1/);
+});
+
 test("ambiguous provider submissions have an explicit idempotent reconciliation transition",()=>{
  assert.match(reconciliation,/mark_workflow_provider_operation_reconciliation_required_v1/);
  assert.match(reconciliation,/state IN \('submitting','submitted','reconciliation_required'\)/);
@@ -79,12 +91,13 @@ test("ambiguous provider submissions have an explicit idempotent reconciliation 
  assert.match(reconciliation,/GRANT EXECUTE ON FUNCTION[\s\S]*TO executive_visuals_worker_login/);
 });
 
-test("Batch 408 PostgreSQL CI applies dubbing evidence, rate-card snapshot and reconciliation migrations in order",()=>{
+test("Batch 459 PostgreSQL CI applies internal FFmpeg compute settlement after provider-operation reconciliation",()=>{
  const positions=[
   workflow.indexOf("0027_workflow_dubbing_financial_evidence.sql"),
   workflow.indexOf("0028_workflow_provider_operation_rate_card_snapshot.sql"),
-  workflow.indexOf("0029_workflow_provider_operation_reconciliation.sql")
+  workflow.indexOf("0029_workflow_provider_operation_reconciliation.sql"),
+  workflow.indexOf("0030_workflow_internal_ffmpeg_compute_settlement.sql")
  ];
- assert.ok(positions.every(position=>position>=0),"all Batch 408 migrations must be applied by PostgreSQL CI");
- assert.ok(positions[0]<positions[1]&&positions[1]<positions[2],"Batch 408 migrations must run in dependency order");
+ assert.ok(positions.every(position=>position>=0),"all Batch 459 migrations must be applied by PostgreSQL CI");
+ assert.ok(positions.every((position,index)=>index===0||positions[index-1]<position),"Batch 459 migrations must run in dependency order");
 });
