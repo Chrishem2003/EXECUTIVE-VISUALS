@@ -117,7 +117,7 @@ test("quality adapter enforces professional stream, duration, frame-rate and cha
   assert.equal(passed.passed,true);
   assert.equal(passed.status,"passed");
   const strict=await adapter.execute({node:{...policy,config:{...policy.config,minimumWidth:3840,
-    minimumDurationSeconds:20,minimumFrameRate:60,minimumAudioChannels:6}},job,run});
+    minimumDurationSeconds:20,maximumDurationSeconds:30,minimumFrameRate:60,minimumAudioChannels:6}},job,run});
   assert.equal(strict.passed,false);
   assert.equal(strict.status,"needs-attention");
   const codes=strict.report.findings.map(item=>item.code);
