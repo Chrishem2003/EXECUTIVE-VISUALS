@@ -128,13 +128,13 @@ function renderMediaRunResult(node:WorkflowRunNode){
  const amount=typeof output.actualAmount==="number"&&Number.isFinite(output.actualAmount)&&output.actualAmount>=0
   ?esc((output.currency||"USD")+" "+output.actualAmount.toFixed(6)):"Not reported";
  return '<section class="wf-media-result" data-status="'+status+'"><div class="wf-media-result-heading"><b>Media Processing Receipt</b><strong>'+statusLabel+'</strong></div>'+
-  '<p>'+esc(output.operation)+' · '+esc(output.mediaType||"media type unavailable")+'</p>'+
-  '<dl><div><dt>Source asset</dt><dd>'+esc(output.sourceAssetId||"Not reported")+'</dd></div>'+
-  '<div><dt>Output asset</dt><dd>'+esc(assetId||"Not reported")+'</dd></div>'+
+  '<p>'+esc(output.operation.slice(0,80))+' · '+esc(String(output.mediaType||"media type unavailable").slice(0,120))+'</p>'+
+  '<dl><div><dt>Source asset</dt><dd>'+esc(String(output.sourceAssetId||"Not reported").slice(0,128))+'</dd></div>'+
+  '<div><dt>Output asset</dt><dd>'+esc(assetId.slice(0,128)||"Not reported")+'</dd></div>'+
   '<div><dt>Output size</dt><dd>'+(byteSize===null?"Not reported":esc(byteSize.toLocaleString("en-US")+" bytes"))+'</dd></div>'+
   '<div><dt>Measured compute</dt><dd>'+amount+'</dd></div></dl>'+
   (sha256?'<details><summary>Output SHA-256</summary><code>'+esc(sha256)+'</code></details>':'')+
-  (output.evidenceId?'<p class="wf-media-evidence">Settlement evidence · '+esc(output.evidenceId)+(output.evidenceReference?' · '+esc(output.evidenceReference):"")+'</p>':'<p class="wf-media-evidence">Durable settlement evidence is not present in this result.</p>')+
+  (output.evidenceId?'<p class="wf-media-evidence">Settlement evidence · '+esc(String(output.evidenceId).slice(0,128))+(output.evidenceReference?' · '+esc(String(output.evidenceReference).slice(0,200)):"")+'</p>':'<p class="wf-media-evidence">Durable settlement evidence is not present in this result.</p>')+
   '<p class="wf-media-disclaimer">The receipt records the worker-reported media operation and compute settlement. It does not certify perceptual quality or editorial approval.</p></section>';
 }
 function renderQualityGateConfig(selected:WorkflowNode){
