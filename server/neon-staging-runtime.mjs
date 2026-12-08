@@ -235,8 +235,12 @@ export async function createNeonStagingRuntime({
         if (closed) throw new Error("Neon staging runtime is closed.");
         if (!workflowWorker || !workflowWorkerProcess) throw new Error("Neon workflow worker is not configured with a registered node executor.");
         const readiness = await checkReadiness();
-        if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true || readiness.workflowExecution?.assetRegistryReady !== true || readiness.workflowExecution?.usageLedgerReady !== true) {
-          throw new Error("Neon workflow worker cannot start until durable workflow tables, usage metering, private assets and the node executor are ready.");
+        if (readiness.workflowExecution?.dispatchReady !== true ||
+            readiness.workflowExecution?.runtimeReady !== true ||
+            readiness.workflowExecution?.storageReady !== true ||
+            readiness.workflowExecution?.assetRegistryReady !== true ||
+            readiness.workflowExecution?.usageLedgerReady !== true) {
+          throw new Error("Neon workflow worker cannot start until the complete workflow dispatch contract, PostgreSQL lifecycle cutover, usage metering, private assets and node executor are ready.");
         }
         return workflowWorkerProcess.start();
       },
