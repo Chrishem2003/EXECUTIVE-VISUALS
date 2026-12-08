@@ -173,7 +173,8 @@ export function createNeonWorkflowTimelineAdapter({
     lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
     signal,onProgress,assertLease});
    await assertLease();
-   if(signal?.aborted)throw blocked("Timeline render was cancelled before compute settlement.","WORKFLOW_CANCELLED");
+   // Once the private output exists, reconcile its measured compute even if a
+   // cancellation arrived during publication; never leave completed work unbilled.
    const completedAt=new Date().toISOString(),processingMs=Math.max(0,Date.now()-started);
    const settlement=await settleTimelineRender({job,run,node,outputAsset:result.outputAsset,result,processingMs,startedAt,completedAt,signal,assertLease});
    if(!object(settlement)||settlement.settled!==true||!Number.isFinite(settlement.actualAmount)||settlement.actualAmount<0||
@@ -182,6 +183,7 @@ export function createNeonWorkflowTimelineAdapter({
     throw blocked("Timeline output was privately published but its measured compute cost was not durably settled.","WORKFLOW_TIMELINE_SETTLEMENT_UNVERIFIED");
    }
    await assertLease();
+   if(signal?.aborted)throw blocked("Timeline render was cancelled after its measured compute was settled.","WORKFLOW_CANCELLED");
    return Object.freeze({provider:"ffmpeg",model:"cloud-timeline-renderer",operation:"timeline.render",
     timelineId:result.timelineId,timelineRevision:result.timelineRevision,
     assetId:result.outputAsset.id??result.outputAsset.assetId,assetIds:Object.freeze([result.outputAsset.id??result.outputAsset.assetId]),
