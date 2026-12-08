@@ -170,8 +170,8 @@ test("worker status returns a snapshot that cannot mutate internal lifecycle sta
   process.start();
   await tick();
   const snapshot = process.status();
-  snapshot.cycles = 999;
-  snapshot.eventPrefix = "video.worker";
+  assert.throws(() => { snapshot.cycles = 999; }, TypeError);
+  assert.throws(() => { snapshot.eventPrefix = "video.worker"; }, TypeError);
   const current = process.status();
   assert.notEqual(current.cycles, 999);
   assert.equal(current.eventPrefix, "workflow.worker");
