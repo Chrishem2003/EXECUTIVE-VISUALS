@@ -7,6 +7,8 @@
 
 ## Staging integration delta — 8 December 2026
 
+- **Batch 463 — core PostgreSQL workflow definition API hardening — PR #1361 draft:** adds authenticated workflow detail reads and optimistic-revision updates, and runs the shared workflow graph validator before create/update persistence. Invalid graphs are rejected before database writes. The core PostgreSQL run-admission flag remains disabled; this is not a claim that the canonical Supabase/Neon worker has been activated.
+
 - **Batch 459 — governed FFmpeg timeline compute settlement — PR #1360 merged into the Batch 451 staging integration branch:** adds an opt-in, owner-attested internal FFmpeg render-second rate card, immutable quote snapshot, owner-approved budget reservation, durable provider-operation journal receipt, measured worker-time settlement and reconciliation-required handling for ambiguous attempts.
 - Timeline run history now exposes the measured worker processing time, actual compute amount, task receipt identity, output SHA-256 and settlement evidence.
 - Exact-head CI for `0e91ae06f0c02c8c211006a35c5b18543843e95e` passed 30 checks with one skipped check. Neon workflow execution integration, disposable PostgreSQL financial integration, billing, financial intelligence, build and product verification passed.
