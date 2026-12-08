@@ -29,7 +29,7 @@ test("legacy SQLite timeline lifecycle routes fail closed in core PostgreSQL mod
  }
 });
 test("timeline cutover gate ignores unrelated and malformed routes",()=>{
- for(const path of ["/api/timelines/abc","/api/timelines/123/otio","/api/core-postgres/projects/p1/timelines","/api/workflows","/api/projects"]){
+ for(const path of ["/api/timelines/not-valid!","/api/timelines/123/unknown","/api/core-postgres/projects/p1/timelines","/api/workflows","/api/projects"]){
   assert.equal(shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled:true}),false);
  }
 });
