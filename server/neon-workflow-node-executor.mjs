@@ -59,7 +59,7 @@ export function getNeonWorkflowNodeCapabilities({
       :requirement==="video"?String(videoExecutionBlocker||"WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="translation"?String(videoTranslationExecutionBlocker||"WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED").slice(0,100)
       :requirement==="image"?String(imageExecutionBlocker||"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED").slice(0,100)
-      :requirement==="quality"?"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED":null;
+      :requirement==="quality"?String(qualityExecutionBlocker||"WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED").slice(0,100):null;
     nodes[kind]=Object.freeze({ready,requirement,reasonCode});
   }
   for(const [kind,reasonCode] of Object.entries(unsupportedNodeReasons)){
