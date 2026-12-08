@@ -39,7 +39,7 @@ test("runtime API refuses missing project, unauthenticated and malformed run req
 
 test("runtime API rejects structurally invalid workflow graphs before persistence",async()=>{
  const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo});
- const response=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Broken",graph:{nodes:[{id:"a"}],edges:[]}})});
+ const response=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Broken",graph:{nodes:[],edges:[{id:"edge"}]}})});
  assert.equal(response.status,400);assert.equal(response.body.error.code,"WORKFLOW_GRAPH_INVALID");
  assert.equal(repo.calls.some(x=>x[0]==="create"),false);
 });
