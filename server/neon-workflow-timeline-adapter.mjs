@@ -135,18 +135,16 @@ export function createNeonWorkflowTimelineAdapter({
   }
  }
 
- const timelines=Object.freeze({
-  async get({ownerId,projectId,timelineId}={}){
-   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
+ const createTimelineExecutor=(ownerId,projectId)=>createCloudTimelineExecutor({
+  timelines:Object.freeze({async get({ownerId:actorId,timelineId}={}){
+   if(actorId!==ownerId||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
       typeof timelineId!=="string"||!timelineId.trim()||timelineId.length>256)return null;
    const workspace=await workspaceContext({ownerId,projectId});
    if(!workspace||workspace.projectId!==projectId)return null;
    const timeline=referencedTimeline(workspace,timelineId,projectId);
-   return {id:timeline.id,projectId,revision:timeline.revision,timeline};
-  }
- });
- const createTimelineExecutor=projectId=>createCloudTimelineExecutor({timelines,
-  mediaIO:Object.freeze({materialize:({ownerId,assetId})=>materialize({ownerId,projectId,assetId}),publish}),
+   return{id:timeline.id,projectId,revision:timeline.revision,timeline};
+  }}),
+  mediaIO:Object.freeze({materialize:({ownerId:actorId,assetId})=>materialize({ownerId:actorId,projectId,assetId}),publish}),
   renderTimeline,...(typeof probeOutput==="function"?{probeOutput}:{}),...(typeof c2paPreserver==="function"?{c2paPreserver}:{}),
   tempRoot,maxAssets:500,maxOutputBytes});
  return Object.freeze({
@@ -166,8 +164,8 @@ export function createNeonWorkflowTimelineAdapter({
    if(signal?.aborted)throw blocked("Timeline render was cancelled before execution.","WORKFLOW_CANCELLED");
    await assertLease();
    const startedAt=new Date().toISOString(),started=Date.now();
-   const executeTimeline=createTimelineExecutor(projectId);
-   const result=await executeTimeline({job:{id:job.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
+   const executeTimeline=createTimelineExecutor(ownerId,projectId);
+   const result=await executeTimeline({job:{id:job.id+":"+node.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
     lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
     signal,onProgress,assertLease});
    await assertLease();
