@@ -168,7 +168,7 @@ test("project members can inspect and approve another creator's durable run with
   headers:{"idempotency-key":"member-approval-001"},readJson:async()=>({nodeId:"approval"})});
  assert.equal(approved.status,202);
  assert.deepEqual(f.calls.find(item=>item[0]==="approve")[1],{
-  runId,actorId:projectMember,ownerId:runOwner,projectId,nodeId:"approval",approvalKey:"member-approval-001"
+  runId,actorId:projectMember,ownerId:runOwner,projectId:project,nodeId:"approval",approvalKey:"member-approval-001"
  });
  const cancelled=await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/cancel",user:{id:projectMember},
   readJson:async()=>({idempotencyKey:"member-cancel-001"})});
