@@ -39,7 +39,7 @@ function rateCardSnapshot(value,provider,model){
  return value;
 }
 function result(value){
- if(!object(value)||value.submissionState!=="completed"||value.evidenceType!==(value.operation==="timeline_render"?"internal_compute_receipt":"provider_task_receipt")||
+ if(!object(value)||value.submissionState!=="completed"||value.evidenceType!=="provider_task_receipt"||
   value.currency!=="USD"||typeof value.provider!=="string"||!value.provider.trim()||
   typeof value.model!=="string"||!value.model.trim()||!OPERATIONS.has(value.operation)||
   typeof value.providerTaskId!=="string"||!value.providerTaskId.trim()||
