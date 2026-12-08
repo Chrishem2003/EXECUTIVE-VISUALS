@@ -88,6 +88,8 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.deepEqual(f.rows.map(x=>x.status),["completed","completed"]);
  assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
  assert.equal(f.calls.runStates.at(-1).status,"completed");
+ assert.equal(f.calls.finishes.length,1);
+ assert.deepEqual(f.calls.finishes[0],[jobId,workerId,"succeeded",{workflowRunId:runId,status:"completed",outputs:{a:{nodeId:"a",ok:true},b:{nodeId:"b",ok:true}}},null,lease]);
 });
 
 test("skips unselected conditional branches and all downstream descendants without executing them",async()=>{
@@ -162,6 +164,8 @@ test("pauses durably at approval nodes and never executes downstream nodes",asyn
  assert.equal(executions,0);
  assert.equal(f.calls.nodeStates.at(-1).status,"awaiting_approval");
  assert.equal(f.calls.runStates.at(-1).status,"awaiting_approval");
+ assert.equal(f.calls.finishes.at(-1)[2],"succeeded");
+ assert.deepEqual(f.calls.finishes.at(-1)[3],{workflowRunId:runId,status:"awaiting_approval"});
 });
 
 test("does not persist outputs after the worker loses its fencing lease",async()=>{
@@ -242,6 +246,7 @@ test("persists cancellation and exits without executing any node",async()=>{
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
  assert.ok(f.calls.nodeStates.length>0);
  assert.ok(f.calls.nodeStates.every(input=>input.status==="skipped"));
+ assert.equal(f.calls.finishes.at(-1)[2],"cancelled");
 });
 
 test("restores reused skipped-node outputs outside the selected execution order",async()=>{
@@ -323,6 +328,7 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  assert.equal(result.status,"blocked");
  assert.equal(f.rows[0].status,"blocked");
  assert.equal(f.rows[0].error.code,"WORKFLOW_VIDEO_ADAPTER_NOT_READY");
+ assert.equal(f.calls.finishes.at(-1)[2],"failed");
 });
 
 test("executes a tenant-scoped private reference through the worker and checkpoints only its internal asset ID",async()=>{
@@ -402,6 +408,13 @@ test("routes successful terminal execution through lease-fenced financial settle
  assert.equal(f.calls.runStates.at(-1).status,"running");
 });
 
+test("does not report workflow completion when the queue lease-fenced finish is rejected",async()=>{
+ const f=fixture({finishResult:false});
+ await assert.rejects(f.worker.runCycle(),error=>error.code==="WORKFLOW_LEASE_LOST");
+ assert.equal(f.execution.run.status,"completed","the run may have committed, but the queue lease fence must not be reported as completed");
+ assert.equal(f.calls.finishes.length,1);
+});
+
 test("rejects an incomplete financial settlement resolver before terminal state mutation",async()=>{
  const f=fixture();
  f.repository.finalizeFinancials=async()=>{throw new Error("must not be called");};
@@ -429,6 +442,7 @@ test("defers a running workflow node without losing its provider submission chec
  assert.equal(deferred.length,1);
  assert.equal(deferred[0][0],jobId);
  assert.equal(deferred[0][3],15);
+ assert.equal(f.calls.finishes.length,0,"deferred jobs must retain their lease transition via defer, not terminal finish");
 });
 
 
