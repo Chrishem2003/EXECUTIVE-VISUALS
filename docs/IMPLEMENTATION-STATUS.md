@@ -699,3 +699,12 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Extended the deterministic slow-renewal test so its injected timer cancellation deliberately invokes one final queued callback; the callback must be ignored and no second renewal may start.
 - This complements the serialized heartbeat introduced in Batch 470 and closes the teardown race without weakening lease fencing.
 - No database, provider, billing, staging or production resources were changed. Exact-head CI is required.
+
+
+## Batch 473 — fail-closed durable dispatch readiness probes
+
+- Wrapped the durable workflow dispatch-readiness probe so exceptions are treated as not-ready rather than escaping the application handler.
+- Workflow creation and approval resume now return their existing structured `503 NEON_WORKFLOW_DISPATCH_NOT_READY` responses when readiness inspection throws.
+- Added regression tests for both creation and approval paths. They verify no workflow repository mutation or audit event occurs when the readiness source is unavailable.
+- This is a safety hardening only; it does not enable dispatch or claim the PostgreSQL executor cutover is complete.
+- No migrations, live database calls, staging restart, provider spend, credit movement or production deployment were performed. Exact-head CI is required.
