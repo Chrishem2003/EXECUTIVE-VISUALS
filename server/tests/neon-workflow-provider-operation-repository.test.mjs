@@ -160,6 +160,7 @@ test("rejects internal compute receipts with the wrong operation or evidence typ
   sourceFreshnessMaxDays:365,rates:{renderSecondMinor:2}};
  const input={runId,jobId,ownerId,projectId,nodeId,provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",idempotencyKey,requestHash,maximumUsd:0.12,rateCardSnapshot:ffmpegCard};
  await assert.rejects(()=>repository.beginOperation({...input,operation:"speech"}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
+ await assert.rejects(()=>repository.beginOperation({...input,rateCardSnapshot:{...ffmpegCard,rates:{renderSecondMinor:0}}}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RATE_CARD_INVALID");
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{
   provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
   mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
