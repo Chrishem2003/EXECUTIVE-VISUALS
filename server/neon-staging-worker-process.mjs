@@ -170,7 +170,7 @@ export async function startNeonStagingWorkerProcess({
         recoveryIntervalMs: boundedInteger(env.NEON_WORKER_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKER_RECOVERY_INTERVAL_MS"),
         recoveryLimit: boundedInteger(env.NEON_WORKER_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKER_RECOVERY_LIMIT"),
         onEvent: createSafeWorkerEventLogger(line => {
-          try { processRef?.stdout?.write?.("Neon staging worker event: " + line + "\\n"); } catch {}
+          try { processRef?.stdout?.write?.("Neon staging worker event: " + line + "\n"); } catch {}
         })
       }
     });
