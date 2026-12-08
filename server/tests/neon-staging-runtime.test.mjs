@@ -519,8 +519,7 @@ test("Neon runtime composes one governed timeline adapter and rejects ambiguous 
 
 test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecycle dependency is ported",async()=>{
  const cutoverEnv={...env,CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
-  NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
-  NEON_WORKFLOW_WORKER_ENABLED:"true"};
+  NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"};
  const pool={
   async query(sql){
    if(sql.includes("workflow_runs"))return{rows:[{
@@ -569,7 +568,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
  const apiRuntime=runtime;
  await apiRuntime.close();
  const guardedRuntime=await createNeonStagingRuntime({
-  env:cutoverEnv,pool,
+  env:{...cutoverEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},pool,
   workflowAuthorizeProjectWrite:async()=>true,
   workflowQuoteService:quoteWorkflow,
   workflowNodeExecutor:async()=>({ok:true}),
