@@ -105,11 +105,32 @@ test("rejects expired approvals and mismatched snapshot hashes",async()=>{
  await assert.rejects(()=>fixture().service({...input,snapshotHash:"f".repeat(64)}),error=>error.code==="WORKFLOW_SNAPSHOT_HASH_MISMATCH");
 });
 
-test("requires every run-plan node exactly once and at least one billable quote",async()=>{
+test("requires every run-plan node exactly once and rejects unpriced provider nodes",async()=>{
  const f=fixture();
  await assert.rejects(()=>f.service({...input,nodes:nodes.slice(1)}),error=>error.code==="WORKFLOW_FINANCIAL_QUOTE_NODES_INVALID");
- const empty=fixture({quoteNode:async()=>null});
- await assert.rejects(()=>empty.service(input),error=>error.code==="WORKFLOW_FINANCIAL_QUOTE_EMPTY");
+ const unsupportedSnapshot={nodes:[{id:"transcribe",kind:"voice.transcribe"}],edges:[],
+  runPlan:{includedNodeIds:["transcribe"],executionOrder:["transcribe"]}};
+ const unsupportedHash=createHash("sha256").update(stable(unsupportedSnapshot)).digest("hex");
+ const unsupported=fixture({quoteNode:async()=>null});
+ await assert.rejects(()=>unsupported.service({ ...input,snapshot:unsupportedSnapshot,snapshotHash:unsupportedHash,
+  nodes:[{nodeId:"transcribe",status:"pending"}]}),error=>error.code==="WORKFLOW_FINANCIAL_QUOTE_NODE_UNPRICED");
+});
+
+test("quotes approved deterministic workflows at zero credits without inventing provider reservations",async()=>{
+ const zeroSnapshot={nodes:[{id:"branch",kind:"branch"},{id:"export",kind:"export"}],edges:[],
+  runPlan:{includedNodeIds:["branch","export"],executionOrder:["branch","export"]}};
+ const zeroHash=createHash("sha256").update(stable(zeroSnapshot)).digest("hex");
+ let creditCalls=0;
+ const f=fixture({quoteNode:async()=>null,creditsForUsd:async()=>{creditCalls++;return 1;}});
+ const result=await f.service({...input,snapshot:zeroSnapshot,snapshotHash:zeroHash,
+  nodes:[{nodeId:"branch",status:"pending"},{nodeId:"export",status:"pending"}]});
+ assert.equal(result.quote.reservedCredits,0);
+ assert.equal(result.providerReservations.length,0);
+ assert.equal(result.quote.quoteSnapshot.totalProviderAmount,"0.000000");
+ assert.equal(result.quote.quoteSnapshot.totalProviderAmountMicros,0);
+ assert.equal(result.quote.quoteSnapshot.reservedCredits,0);
+ assert.deepEqual(result.quote.quoteSnapshot.providerLines,[]);
+ assert.equal(creditCalls,0);
 });
 
 test("rejects invalid credit policy output and malformed provider estimates",async()=>{
