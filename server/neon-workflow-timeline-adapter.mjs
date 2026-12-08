@@ -103,9 +103,8 @@ export function createNeonWorkflowTimelineAdapter({
   const assetId=deterministicAssetId("neon-timeline:"+publicationKey);
   const existing=await assets.get({assetId,ownerId,projectId});
   const expectedSha=String(metadata.sha256||"").toLowerCase();
-  const expectedSize=Number(metadata.byteSize);
   if(existing){
-   if(existing.sha256!==expectedSha||Number(existing.byteSize)!==expectedSize||
+   if(existing.sha256!==expectedSha||!Number.isSafeInteger(Number(existing.byteSize))||Number(existing.byteSize)<1||
       existing.mediaType!==mediaType||existing.metadata?.publicationKey!==publicationKey){
     throw blocked("A prior timeline publication with this idempotency key has different immutable output evidence.","WORKFLOW_TIMELINE_PUBLICATION_CONFLICT");
    }
@@ -118,13 +117,13 @@ export function createNeonWorkflowTimelineAdapter({
   try{
    const stored=await storage.uploadFile(objectPath,path,mediaType,{signal});
    uploaded=true;
-   if(stored.sha256!==expectedSha||stored.size!==expectedSize)throw blocked("Timeline output changed during private upload.","WORKFLOW_TIMELINE_OUTPUT_INTEGRITY_MISMATCH");
+   if(stored.sha256!==expectedSha||!Number.isSafeInteger(stored.size)||stored.size<1)throw blocked("Timeline output changed during private upload.","WORKFLOW_TIMELINE_OUTPUT_INTEGRITY_MISMATCH");
    await assertLease();
    if(signal?.aborted)throw blocked("Timeline render was cancelled before asset registration.","WORKFLOW_CANCELLED");
    await assets.register({assetId,ownerId,projectId,objectPath,mediaType,byteSize:stored.size,sha256:stored.sha256,
-    originalName:filename,metadata:{...metadata,publicationKey,workflowJobId:metadata.workflowJobId,workflowRunId:metadata.workflowRunId}});
+    originalName:filename,metadata:{...metadata,byteSize:stored.size,publicationKey,workflowJobId:metadata.workflowJobId,workflowRunId:metadata.workflowRunId}});
    const ready=await assets.get({assetId,ownerId,projectId});
-   if(!ready||ready.state!=="ready"||ready.sha256!==expectedSha||Number(ready.byteSize)!==expectedSize){
+   if(!ready||ready.state!=="ready"||ready.sha256!==expectedSha||Number(ready.byteSize)!==stored.size){
     throw blocked("Timeline output registration did not return a verified private asset.","WORKFLOW_TIMELINE_OUTPUT_REGISTRATION_FAILED");
    }
    return {id:ready.id,assetId:ready.id,ownerId,projectId,mediaType:ready.mediaType,
@@ -146,12 +145,9 @@ export function createNeonWorkflowTimelineAdapter({
    return {id:timeline.id,projectId,revision:timeline.revision,timeline};
   }
  });
- const mediaIO=Object.freeze({
-  materialize:({ownerId,assetId})=>materialize({ownerId,projectId:currentProjectId,assetId}),
-  publish
- });
- let currentProjectId=null;
- const executeTimeline=createCloudTimelineExecutor({timelines,mediaIO,renderTimeline,tempRoot,maxAssets:500,maxOutputBytes});
+ const createTimelineExecutor=projectId=>createCloudTimelineExecutor({timelines,
+  mediaIO:Object.freeze({materialize:({ownerId,assetId})=>materialize({ownerId,projectId,assetId}),publish}),
+  renderTimeline,tempRoot,maxAssets:500,maxOutputBytes});
  return Object.freeze({
   provider:"ffmpeg",supported:true,supportedKinds:Object.freeze(["timeline"]),
   async execute({node,values={},job,run,signal,assertLease=async()=>true,onProgress=()=>{}}={}){
@@ -168,14 +164,11 @@ export function createNeonWorkflowTimelineAdapter({
       !Number.isSafeInteger(timelineRevision)||timelineRevision<1)throw blocked("Timeline node requires a saved timeline ID and positive revision.","WORKFLOW_TIMELINE_REVISION_REQUIRED");
    if(signal?.aborted)throw blocked("Timeline render was cancelled before execution.","WORKFLOW_CANCELLED");
    await assertLease();
-   currentProjectId=projectId;
    const startedAt=new Date().toISOString(),started=Date.now();
-   let result;
-   try{
-    result=await executeTimeline({job:{id:job.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
-      lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
-      signal,onProgress,assertLease});
-   }finally{currentProjectId=null;}
+   const executeTimeline=createTimelineExecutor(projectId);
+   const result=await executeTimeline({job:{id:job.id,owner_id:ownerId,project_id:projectId,job_type:"timeline.render",
+    lease_owner:job.lease_owner,lease_token:job.lease_token,input:{timelineId,timelineRevision}},
+    signal,onProgress,assertLease});
    await assertLease();
    if(signal?.aborted)throw blocked("Timeline render was cancelled before compute settlement.","WORKFLOW_CANCELLED");
    const completedAt=new Date().toISOString(),processingMs=Math.max(0,Date.now()-started);
