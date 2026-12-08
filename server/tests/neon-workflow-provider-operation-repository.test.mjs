@@ -128,7 +128,7 @@ test("journals internal FFmpeg timeline render compute with a verified render-se
  const recorded=await repository.recordSubmission({operationId,ownerId,projectId,providerRequestId:jobId+":"+nodeId,usage:{renderSeconds:12.5}});
  const result={provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
   mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
-  evidenceType:"internal_compute_receipt",evidenceId:"ffmpeg-receipt-123",evidenceReference:"ffmpeg:cloud-timeline-renderer:"+jobId+":"+nodeId+":ffmpeg-rate-v1",
+  evidenceType:"provider_task_receipt",evidenceId:"ffmpeg-receipt-123",evidenceReference:"ffmpeg:cloud-timeline-renderer:"+jobId+":"+nodeId+":ffmpeg-rate-v1",
   actualAmount:0.00025,currency:"USD"};
  const completed=await repository.completeOperation({operationId,ownerId,projectId,result});
  assert.equal(marked.recorded,true);assert.equal(recorded.recorded,true);assert.equal(completed.settled,true);
@@ -148,6 +148,6 @@ test("rejects internal compute receipts with the wrong operation or evidence typ
  await assert.rejects(()=>repository.completeOperation({operationId,ownerId,projectId,result:{
   provider:"ffmpeg",model:ffmpegModel,operation:"timeline_render",assetId:"66666666-6666-4666-8666-666666666666",
   mediaType:"video/mp4",usage:{renderSeconds:12.5},submissionState:"completed",providerTaskId:jobId+":"+nodeId,
-  evidenceType:"provider_task_receipt",evidenceId:"bad",evidenceReference:"bad",actualAmount:0.00025,currency:"USD"
+  evidenceType:"internal_compute_receipt",evidenceId:"bad",evidenceReference:"bad",actualAmount:0.00025,currency:"USD"
  }}),e=>e.code==="WORKFLOW_PROVIDER_OPERATION_RESULT_INVALID");
 });
