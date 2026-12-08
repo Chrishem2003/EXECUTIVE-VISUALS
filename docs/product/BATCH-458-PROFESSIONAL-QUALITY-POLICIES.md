@@ -26,3 +26,10 @@ Make the existing durable FFmpeg quality-check node configurable for real delive
 ## Verification
 
 Run `npm run verify:neon-workflow-execution`, `npm run typecheck` and the exact-head CI matrix. This feature remains on the Batch 458 branch until exact-head checks and the upstream staging acceptance gates are reviewed.
+
+## Integration record — 8 December 2026
+
+- Exact-head CI passed on feature commit `b8893d57f2ed325d2db8be80f9a344217a33b851`: 29 successful checks and 1 skipped.
+- Neon workflow integration, financial intelligence, billing self-service, Cloudflare workflow verification and all 25 Quality checks passed.
+- PR #1358 was merged into the Batch 457 feature branch only; merge commit `36617fad51e6bcfb38b76130163571184674f46b`.
+- This is not a merge to `main`, a hosted staging acceptance, a database migration, a provider execution or a production release.
