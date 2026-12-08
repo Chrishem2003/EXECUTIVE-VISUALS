@@ -155,6 +155,7 @@ test("worker status exposes a bounded lifecycle snapshot and emits start before 
   assert.equal(final.running, false);
   assert.equal(final.stoppedAt !== null, true);
   assert.equal(final.lastEventType, "workflow.worker.stopped");
+  assert.equal(final.nextRecoveryAt, null);
 });
 
 test("worker status returns a snapshot that cannot mutate internal lifecycle state", async () => {
