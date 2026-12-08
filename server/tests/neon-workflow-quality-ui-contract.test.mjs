@@ -98,6 +98,19 @@ test("media receipt styling distinguishes verified and incomplete evidence",()=>
   assert.match(styles,/\.wf-media-result \.wf-media-evidence/);
 });
 
+test("timeline render history exposes the measured compute receipt and durable task identity",()=>{
+  assert.match(workspace,/providerTaskId\?:string/);
+  assert.match(workspace,/function renderTimelineRunResult\(node:WorkflowRunNode\)/);
+  assert.match(workspace,/output\?\.operation!=="timeline\.render"/);
+  assert.match(workspace,/Timeline Render Receipt/);
+  assert.match(workspace,/OUTPUT AND COMPUTE VERIFIED/);
+  assert.match(workspace,/Worker processing time/);
+  assert.match(workspace,/output\.processingMs\/1000/);
+  assert.match(workspace,/Compute task receipt/);
+  assert.match(workspace,/output\.providerTaskId/);
+  assert.match(workspace,/renderTimelineRunResult\(n\)/);
+});
+
 test("timeline render node lets users select and pin a saved project timeline revision",()=>{
   assert.match(workspace,/timeline:{kind:"timeline",label:"Render Saved Timeline"/);
   assert.match(workspace,/type WorkflowTimeline=\{id:string;projectId:string;name:string;revision:number/);
