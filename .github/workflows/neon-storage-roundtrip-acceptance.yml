@@ -3,12 +3,17 @@ name: Neon private storage round-trip acceptance
 on:
   workflow_dispatch:
 
+concurrency:
+  group: neon-storage-roundtrip-staging
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 jobs:
   neon-storage-roundtrip:
     name: Verify isolated Neon private storage
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: staging
@@ -18,9 +23,12 @@ jobs:
       NEON_STORAGE_ACCESS_KEY_ID: ${{ secrets.NEON_STORAGE_ACCESS_KEY_ID }}
       NEON_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
       NEON_STORAGE_BUCKET: ${{ vars.NEON_STORAGE_BUCKET }}
+      NEON_STORAGE_ACCEPTANCE_SCOPE: staging-only
     steps:
       - name: Check out selected staging branch
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
