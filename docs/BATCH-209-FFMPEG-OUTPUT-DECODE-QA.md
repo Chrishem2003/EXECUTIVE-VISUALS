@@ -38,4 +38,4 @@ No provider requests, private object writes, live database changes, migrations, 
 
 ## Worker-entrypoint composition gate
 
-The dedicated Neon worker consumes the provider registry's default `transformationDependencies` bundle. Before creating the runtime or starting any queue worker, it requires the full adapter preflight and actual-cost methods, private input/output/cleanup methods, visual QA, and separate job/submission authorization callbacks. Aliased authorization callbacks and incomplete bundles fail startup closed.
+The dedicated Neon worker consumes the provider registry's default `transformationDependencies` bundle. Before creating the runtime or starting any queue worker, it executes bounded `ffprobe -version` and `ffmpeg -version` checks, then requires the full adapter preflight and actual-cost methods, private input/output/cleanup methods, visual QA, and separate job/submission authorization callbacks. Missing media executables, aliased authorization callbacks and incomplete bundles fail startup closed.
