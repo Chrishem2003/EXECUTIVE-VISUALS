@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
+import { buildMediaQualityReport } from "./media-quality.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -136,9 +137,9 @@ export async function createNeonAleph2TransformationDependencies({
     assetId:object.assetId,ownerId,projectId,objectPath:workflowObjectPath,mediaType:asset.mediaType,
     byteSize:asset.size,sha256:asset.sha256,originalName:asset.name,
     metadata:{source:"video-transformation",provider:"runway",model:"aleph2",sourceAssetId,
-     idempotencyKey,transformationPlanId:metadata.transformationPlanId,taskId:metadata.taskId,
+     idempotencyKey,jobId:metadata.jobId,transformationPlanId:metadata.transformationPlanId,taskId:metadata.taskId,
      providerTaskId:metadata.providerTaskId,requestHash:metadata.requestHash,qaEvidenceId:metadata.qaEvidenceId,
-     costEvidenceId:metadata.costEvidenceId}
+     qaEvidence:metadata.qaEvidence,costEvidenceId:metadata.costEvidenceId}
    });
    const saved=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
    if(!registration||registration.assetId!==object.assetId||!saved||saved.state!=="ready"||
@@ -179,11 +180,25 @@ export async function createNeonAleph2TransformationDependencies({
        !Number.isSafeInteger(frameCount)||frameCount<1||!Number.isFinite(fps)||fps<=0||fps>120)
      throw fail("Aleph 2.0 output failed required video stream, duration, dimensions, frame count or frame-rate checks.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
     await runFile(execFileImpl,ffmpegPath,["-v","error","-xerror","-i",file,"-map","0","-f","null","-"],Math.min(timeoutMs*4,120000));
-    const evidence={version:"aleph2-technical-media-qa-v1",ownerId,projectId,sourceAssetId:source?.id||null,
+    const qualityReport=buildMediaQualityReport({
+     ...probe,signalAnalysis:{unavailable:[
+      {check:"black-frame-detection",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
+      {check:"silence-detection",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
+      {check:"freeze-detection",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
+      {check:"audio-metrics",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
+      {check:"temporal-luma-analysis",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
+      {check:"temporal-color-analysis",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"}
+     ]}
+    },{requireVideo:true,requireAudio:request?.preservation?.includes("source_audio")===true});
+    if(qualityReport.status==="needs-attention"||qualityReport.counts?.errors>0)
+     throw fail("Aleph 2.0 output failed the existing media-quality hard-fail report.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
+    const evidence={version:"aleph2-technical-media-qa-v2",ownerId,projectId,sourceAssetId:source?.id||null,
      outputAssetId:asset.id,sha256:asset.sha256,byteSize:asset.size,mediaType:asset.mediaType,
-     durationSeconds:duration,width,height,frameCount,fps,audioStreamCount:audioStreams.length,fullDecode:true};
+     durationSeconds:duration,width,height,frameCount,fps,audioStreamCount:audioStreams.length,fullDecode:true,
+     qualityReport,reviewRequired:qualityReport.status==="review"};
     const evidenceId="aleph2-qa:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
-    return Object.freeze({passed:true,evidenceId,evidence});
+    return Object.freeze({passed:true,status:qualityReport.status,evidenceId,evidence,
+     warnings:Object.freeze(qualityReport.findings.filter(item=>item.severity==="warning"))});
    }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
   }
  });
