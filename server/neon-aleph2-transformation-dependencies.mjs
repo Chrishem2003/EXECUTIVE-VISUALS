@@ -197,7 +197,7 @@ export async function createNeonAleph2TransformationDependencies({
    throw fail("Neon customer-credit settlement returned no durable idempotent receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
   return Object.freeze({settled:true,ledgerEntryId:"customer-credit-settlement:"+jobId,replayed:settled.replayed,balance:settled.balance});
  };
- const authorizeJob=async context=>provider.authorizeJob(context)===true;
+ const authorizeJob=async context=>await provider.authorizeJob(context)===true;
  const authorizeSubmit=async context=>{
   if(env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||env.RUNWAY_ALEPH2_ENABLED!=="true"||
      env.RUNWAY_ALEPH2_ALLOW_REMOTE!=="true")return false;
