@@ -20,10 +20,6 @@ on:
       - "server/elevenlabs-dubbing-worker.mjs"
       - "server/tests/elevenlabs-dubbing-worker.test.mjs"
       - "scripts/elevenlabs-dubbing-webhook-postgres-integration.sql"
-      - "server/neon-elevenlabs-dubbing-event-repository.mjs"
-      - "server/tests/neon-elevenlabs-dubbing-event-repository.test.mjs"
-      - "server/elevenlabs-dubbing-worker.mjs"
-      - "server/tests/elevenlabs-dubbing-worker.test.mjs"
       - "server/neon-staging-application-dispatch.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/tests/neon-staging-application-dispatch.test.mjs"
@@ -50,6 +46,11 @@ on:
       - "server/tests/neon-staging-runtime.test.mjs"
       - "server/neon-staging-runtime.mjs"
       - "server/neon-staging-identity.mjs"
+      - "server/neon-elevenlabs-dubbing-event-repository.mjs"
+      - "server/tests/neon-elevenlabs-dubbing-event-repository.test.mjs"
+      - "server/elevenlabs-dubbing-worker.mjs"
+      - "server/tests/elevenlabs-dubbing-worker.test.mjs"
+      - "scripts/elevenlabs-dubbing-webhook-postgres-integration.sql"
       - ".github/workflows/neon-clean-staging-migrations.yml"
   workflow_dispatch:
 permissions:
