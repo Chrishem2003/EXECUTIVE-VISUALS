@@ -14,6 +14,10 @@ export function createNeonWorkflowTimelineWorkspaceContext({repository}={}){
   if(!project||project.id!==projectId)return null;
   const workspace=await repository.readWorkspaceDocument(ownerId,projectId);
   if(!workspace||workspace.projectId!==projectId||!workspace.document||typeof workspace.document!=="object"||Array.isArray(workspace.document))return null;
-  return Object.freeze({projectId,revision:Number.isSafeInteger(workspace.revision)?workspace.revision:0,document:workspace.document});
+  // Revision is the optimistic-concurrency fence for downstream timeline writes.
+  // Never invent revision 0 when the canonical workspace omits or corrupts it:
+  // callers must stop rather than accidentally treating an unknown version as current.
+  if(!Number.isSafeInteger(workspace.revision)||workspace.revision<0)return null;
+  return Object.freeze({projectId,revision:workspace.revision,document:workspace.document});
  };
 }
