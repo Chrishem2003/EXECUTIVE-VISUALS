@@ -194,6 +194,11 @@ test("composes direct Runway Aleph 2.0 transformation dependencies with private 
     "runway:aleph2"
   ]);
   assert.equal(result.transformationDependencies.adapters[0].id, "runway:aleph2");
+  assert.equal(typeof result.transformationDependencies.authorizeJob, "function");
+  assert.equal(typeof result.transformationDependencies.authorizeSubmit, "function");
+  assert.notEqual(result.transformationDependencies.authorizeJob, result.transformationDependencies.authorizeSubmit);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "poll", adapterId: "runway:aleph2" }), false);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "submit", adapterId: "runway:other" }), false);
   assert.equal(typeof result.transformationDependencies.mediaIO.prepareInput, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.publish, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.discardUnpublished, "function");
