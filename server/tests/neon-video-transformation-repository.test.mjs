@@ -64,7 +64,7 @@ test("reserves one durable task against the active job lease and replays its per
   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
- assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null});
+ assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null,providerSubmittedAt:null});
  assert.match(calls[0].sql,/reserve_video_transformation_task_v1/);assert.match(calls[1].sql,/get_video_transformation_task_v1/);
  assert.deepEqual(calls[0].values,[job,"worker-a",lease,plan,owner,project,hash]);
 });
@@ -80,6 +80,26 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  assert.match(calls[3].sql,/transition_video_transformation_task_v1/);
  assert.deepEqual(calls[3].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
+});
+
+test("provider submission receipt persists the exact accepted timestamp under the active lease",async()=>{
+ let state="reserved",submittedAt=null;const calls=[];
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state,providerSubmittedAt:submittedAt}}]};
+  state=values[5];
+  if(state==="submitted")submittedAt=values[11];
+  return{rows:[{changed:true}]};
+ }}});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(await repository.tasks.markSubmitting(task,worker),true);
+ const acceptedAt="2026-12-09T18:45:12.345Z";
+ assert.equal(await repository.tasks.markSubmitted(task,{providerTaskId:"provider-task-1",provider:"runway",model:"aleph2",providerSubmittedAt:acceptedAt},worker),true);
+ const call=calls.at(-1);
+ assert.match(call.sql,/transition_video_transformation_task_v1\([^)]*\$12::timestamptz/);
+ assert.equal(call.values[11],acceptedAt);
+ assert.equal((await repository.tasks.get(task)).providerSubmittedAt,acceptedAt);
 });
 
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
@@ -115,7 +135,7 @@ test("rejects task state mutation without the exact lease context",async()=>{
 test("readiness requires the durable plan and task tables plus all lifecycle RPCs",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
-  transition_task_ready:true,succeed_task_ready:true,get_task_ready:true
+  transition_task_ready:true,provider_submission_timestamp_ready:true,succeed_task_ready:true,get_task_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
