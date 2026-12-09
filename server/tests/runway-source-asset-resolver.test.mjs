@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
@@ -7,10 +8,10 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
-    size: bytes.length, storageBucket: "executive-visuals-media",
+    size: bytes.length, sha256, storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
   const calls = [];
