@@ -113,6 +113,9 @@ export function createCloudVideoTransformationExecutor({
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
+  if(providerTaskId&&task.state!=="reserved"&&
+     (typeof task.providerSubmittedAt!=="string"||!Number.isFinite(Date.parse(task.providerSubmittedAt))))
+   throw fail("Existing provider task has no durable submission timestamp; reconcile it before polling, ingestion or settlement.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
@@ -156,6 +159,7 @@ export function createCloudVideoTransformationExecutor({
    if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,
     model:adapter.model||approval.capability,providerSubmittedAt:new Date(providerSubmittedAt).toISOString()},lease)!==true)
     throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   task.providerSubmittedAt=new Date(providerSubmittedAt).toISOString();
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
