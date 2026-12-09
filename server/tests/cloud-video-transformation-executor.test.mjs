@@ -150,3 +150,30 @@ test("cleans up an unpublished output after private publication fails",async()=>
  assert.equal(discardIndex>=0,true);
  assert.equal(calls[discardIndex][1],"publication_failed");
 });
+
+test("requires a confirmed deletion or durable cleanup receipt after QA failure",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.mediaIO.discardUnpublished=async()=>({deleted:false,storageRemoved:false,cleanupPending:false});
+ dependencies.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED"});
+ assert.equal(calls.includes("publish"),false);
+ assert.equal(calls.some(call=>Array.isArray(call)&&call[0]==="succeeded"),false);
+});
+
+test("accepts a durable cleanup-outbox receipt but keeps failed QA terminal",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.mediaIO.discardUnpublished=async()=>({deleted:false,storageRemoved:false,cleanupPending:true});
+ dependencies.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_VISUAL_QA_FAILED"});
+ assert.equal(calls.includes("publish"),false);
+ assert.equal(calls.some(call=>Array.isArray(call)&&call[0]==="succeeded"),false);
+});
+
+test("rechecks the worker lease after private-output cleanup",async()=>{
+ let leaseChecks=0;
+ const {execute,calls,dependencies}=fixture({assertLease:async()=>++leaseChecks<8});
+ dependencies.mediaIO.discardUnpublished=async()=>({deleted:true,storageRemoved:true,cleanupPending:false});
+ dependencies.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED"});
+ assert.equal(calls.includes("publish"),false);
+});
