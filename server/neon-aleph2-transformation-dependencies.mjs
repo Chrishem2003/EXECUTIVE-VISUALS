@@ -149,6 +149,8 @@ export async function createNeonAleph2TransformationDependencies({
    const objects=output?.privateObjects;
    if(!Array.isArray(objects)||objects.length!==1)throw fail("Aleph 2.0 QA requires one private output object.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
    const object=objects[0];
+   if(object?.private!==true||object.ownerId!==ownerId||object.projectId!==projectId)
+    throw fail("Aleph 2.0 QA rejected an output outside the exact private owner/project scope.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
    const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
    const directory=await mkdtemp(join(tmpdir(),"ev-aleph2-qa-"));
