@@ -120,6 +120,8 @@ test("issues deterministic ffprobe technical QA evidence and rejects changed out
  assert.equal(result.qaType,"technical-media-integrity");
  assert.equal(result.metadata.checks.outputReadable,true);
  assert.equal(result.metadata.decode.stderrSha256,"b".repeat(64));
+ assert.deepEqual(result.metadata.decode.warnings,[]);
+ assert.deepEqual(result.metadata.unknownChecks,[]);
  assert.equal(calls.some(call=>call[0]==="decode"&&call[1]===outputId),true);
 });
 test("fails technical QA when the output no longer preserves the source dimensions",async()=>{
@@ -199,4 +201,14 @@ test("technical QA fails closed when full-stream FFmpeg decoding detects corrupt
  assert.equal(result.metadata.checks.outputReadable,false);
  assert.equal(result.metadata.decode.code,"FFMPEG_DECODE_FAILED");
  assert.equal(result.metadata.decode.stderrSha256,"c".repeat(64));
+});
+
+
+test("technical QA records unknown stream metadata and never treats it as a passing audio check",async()=>{
+ const {deps}=fixture({qaAudioCount:null});
+ const result=await deps.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
+ assert.equal(result.passed,false);
+ assert.equal(result.metadata.checks.audioPreserved,false);
+ assert.ok(result.metadata.unknownChecks.includes("sourceAudioStreamCount"));
 });
