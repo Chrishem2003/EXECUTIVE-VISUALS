@@ -23,7 +23,7 @@ function requireProviderReservationContext(context,{job,run,node}={}){
  }
  const reservation=reservations[0],quoteLine=quoteLines[0];
  const amount=String(reservation.reservedAmount??"");
- const validAmount=/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,6})?$/.test(amount)&&Number.isFinite(Number(amount))&&Number(amount)>0&&Number(amount)<=1_000_000&&Number(amount)*1_000_000===Math.round(Number(amount)*1_000_000);
+ const validAmount=/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$/.test(amount)&&Number.isFinite(Number(amount))&&Number(amount)>0&&Number(amount)<=1_000_000&&Number(amount)*1_000_000===Math.round(Number(amount)*1_000_000);
  if(!validAmount||!UUID.test(String(reservation.approvalId||""))||!HASH.test(String(reservation.requestHash||""))||
     typeof reservation.provider!=="string"||!reservation.provider.trim()||
     typeof reservation.model!=="string"||!reservation.model.trim()||reservation.currency!=="USD"||
