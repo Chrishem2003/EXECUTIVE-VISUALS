@@ -9,7 +9,7 @@ FFprobe metadata checks do not prove that a complete generated file can be decod
 - Re-resolves the output by private asset ID under the claimed owner and project.
 - Reuses the existing private storage origin allowlist, bounded streaming download and byte ceiling.
 - Runs FFmpeg with `-xerror` and `-err_detect explode`, mapping the required video stream and any audio streams to a null sink.
-- Applies a hard timeout and bounded diagnostic buffer; temporary media files are removed in a finally block.
+- Applies a hard timeout and bounded diagnostic buffer; temporary media files are removed in a finally block. Cleanup failure itself fails QA closed rather than silently accepting a potentially retained private file.
 - Treats missing decoder capability or any decode error as a failed QA check. It never fabricates a pass.
 - Retains a bounded set of sanitized warning lines, warning count and stderr SHA-256 in the deterministic QA evidence. Private temporary paths are redacted.
 - Records unknown metadata checks explicitly. Unknown source audio-stream count is not treated as proof that audio preservation passed.
