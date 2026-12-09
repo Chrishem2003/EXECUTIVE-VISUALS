@@ -119,9 +119,32 @@ export function createNeonVideoTransformationWorker({
     await assertQueueLease();
     const authorized=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,jobType:job.job_type,operation:"execute"});
     if(authorized!==true)throw fail("Owner/project authorization failed; transformation execution is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+    const assertApprovedPlanAtDispatch=async adapterId=>{
+     const planId=job.input?.planId;
+     if(!UUID.test(String(planId||"")))throw fail("Transformation dispatch is missing its durable approved plan identity.","TRANSFORMATION_APPROVAL_INVALID");
+     const currentPlan=await plans.get(planId,{ownerId:job.owner_id,projectId:job.project_id});
+     const approval=currentPlan?.approval||{};
+     const quote=job.input?.preflightQuote||{};
+     const quoteExpiry=Date.parse(quote.expiresAt||"");
+     const requestHash=String(currentPlan?.requestHash||"");
+     if(!currentPlan||currentPlan.id!==planId||currentPlan.ownerId!==job.owner_id||currentPlan.projectId!==job.project_id||
+        !["approved","awaiting_execution","queued","running"].includes(currentPlan.status)||
+        !approval.approvedAt||approval.adapterId!==adapterId||
+        !Number.isSafeInteger(approval.estimatedCostMicros)||approval.estimatedCostMicros<0||
+        !Number.isSafeInteger(approval.approvedBudgetMicros)||approval.approvedBudgetMicros<approval.estimatedCostMicros||
+        !/^[A-Z]{3}$/.test(String(approval.currency||""))||
+        !/^[a-f0-9]{64}$/i.test(requestHash)||
+        quote.verified!==true||quote.adapterId!==adapterId||quote.model!==(adapters[adapterId]?.model||approval.capability)||
+        quote.estimatedCostMicros!==approval.estimatedCostMicros||quote.currency!==approval.currency||
+        quote.requestHash!==requestHash||!Number.isFinite(quoteExpiry)||quoteExpiry<=Date.now()||
+        typeof quote.evidenceId!=="string"||!quote.evidenceId.trim()){
+      throw fail("The approved transformation plan or its verified quote changed or expired before provider dispatch.","TRANSFORMATION_APPROVAL_INVALID");
+     }
+     return {planId,requestHash};
+    };
     const guardedAdapters=Object.fromEntries(Object.entries(adapters).map(([adapterId,adapter])=>[adapterId,Object.freeze({
      provider:adapter.provider,model:adapter.model,capabilities:adapter.capabilities,
-     async submit(args){await assertQueueLease();if(await authorizeSubmit({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Separate adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit({...args,job});},
+     async submit(args){await assertQueueLease();const dispatchApproval=await assertApprovedPlanAtDispatch(adapterId);if(await authorizeSubmit({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,...dispatchApproval,adapterId,operation:"submit"})!==true)throw fail("Separate adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,...dispatchApproval,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit({...args,job});},
      async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll({...args,job});},
      async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download({...args,job});}
     })]));
