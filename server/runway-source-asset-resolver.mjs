@@ -34,13 +34,14 @@ export function createRunwaySourceAssetResolver({
   ffprobePath = process.env.FFPROBE_PATH || "ffprobe",
   ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg",
   execFileImpl = execFile,
+  rmImpl = rm,
   maxBytes = 200 * 1024 * 1024,
   timeoutMs = 30000
 } = {}) {
   if (!assets || typeof assets.get !== "function" || typeof assets.createSignedUrl !== "function") {
     throw new Error("Runway source resolver requires the authorized private cloud asset repository.");
   }
-  if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function") throw new Error("Runway source resolver requires fetch and media-probe execution.");
+  if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function" || typeof rmImpl !== "function") throw new Error("Runway source resolver requires fetch, media-probe execution and temporary-file cleanup.");
   if (typeof ffprobePath !== "string" || !ffprobePath.trim() || typeof ffmpegPath !== "string" || !ffmpegPath.trim()) throw new Error("Runway source resolver requires configured ffprobe and ffmpeg executables.");
   if (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 500 * 1024 * 1024 ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway source resolver limits are invalid.");
@@ -244,7 +245,13 @@ export function createRunwaySourceAssetResolver({
         code: String(error?.code || "FFMPEG_DECODE_FAILED").slice(0, 80),
         warningCount: lines.length, warnings: Object.freeze(lines.slice(0, 10).map(line => line.slice(0, 240))),
         stderrSha256: createHash("sha256").update(diagnostic).digest("hex") });
-    } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+    } finally {
+      try { await rmImpl(dir, { recursive: true, force: true }); }
+      catch {
+        throw fail("Private media decoder temporary files could not be removed; output QA must fail closed.",
+          "FFMPEG_TEMP_CLEANUP_FAILED");
+      }
+    }
   }
 
   async function checkMediaToolchain() {
