@@ -200,7 +200,9 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
   assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
   const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.equal(submitted.taskId,id);
+  assert.equal(submitted.status,"queued");
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
