@@ -7,11 +7,13 @@ const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
 const asset={id:assetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+assetId+"/source.png",
  mediaType:"image/png",byteSize:12,sha256:"a".repeat(64),state:"ready"};
-const job={owner_id:ownerId,project_id:projectId};
-const run={ownerId,projectId};
+const job={id:"423e4567-e89b-42d3-a456-426614174000",owner_id:ownerId,project_id:projectId};
+const run={id:"523e4567-e89b-42d3-a456-426614174000",ownerId,projectId,snapshotHash:"c".repeat(64)};
 const reservationContext=(nodeId,provider,model,requestHash)=>({
- providerReservations:[{nodeId,provider,model,requestHash}],
- quoteSnapshot:{providerLines:[{nodeId,provider,model,requestHash}]}
+ state:"reserved",runId:run.id,jobId:job.id,ownerId,projectId,snapshotHash:run.snapshotHash,
+ quoteHash:"f".repeat(64),currency:"USD",reservedCredits:10,providerBudgetReservations:[],
+ providerReservations:[{nodeId,provider,model,requestHash,approvalId:"623e4567-e89b-42d3-a456-426614174000",currency:"USD",reservedAmount:"0.020000"}],
+ quoteSnapshot:{providerLines:[{nodeId,provider,model,requestHash,approvalId:"623e4567-e89b-42d3-a456-426614174000",currency:"USD",reservedAmount:"0.020000"}]}
 });
 
 test("evaluates prompt and text nodes without touching legacy SQLite",async()=>{
@@ -204,6 +206,44 @@ test("blocks provider execution when the actual request hash, model or provider 
    scenario.name);
   assert.equal(providerCalls,0,scenario.name+" provider must not be invoked after rejected preflight");
   assert.equal(checkpointCalls,0,scenario.name+" invalid submission must not be persisted");
+ }
+});
+
+test("binds provider submission checkpoints to exact job, tenant, snapshot, approval and reserved amount",async()=>{
+ const nodeId="speech-reservation";
+ const detail={model:"eleven_multilingual_v2",operation:"speech.generate",requestHash:"a".repeat(64)};
+ const base=reservationContext(nodeId,"elevenlabs","eleven_multilingual_v2",detail.requestHash);
+ const scenarios=[
+  {name:"reservation no longer active",patch:{state:"released"}},
+  {name:"wrong job",patch:{jobId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong run",patch:{runId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong owner",patch:{ownerId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong project",patch:{projectId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong workflow snapshot",patch:{snapshotHash:"b".repeat(64)}},
+  {name:"malformed quote identity",patch:{quoteHash:"not-a-hash"}},
+  {name:"approval mismatch",patch:{providerReservations:[{...base.providerReservations[0],approvalId:"823e4567-e89b-42d3-a456-426614174000"}]}},
+  {name:"reserved amount mismatch",patch:{providerReservations:[{...base.providerReservations[0],reservedAmount:"0.030000"}]}},
+  {name:"currency mismatch",patch:{providerReservations:[{...base.providerReservations[0],currency:"EUR"}]}},
+  {name:"duplicate reservation",patch:{providerReservations:[...base.providerReservations,...base.providerReservations]}}
+ ];
+ for(const scenario of scenarios){
+  let remoteCalls=0,checkpointCalls=0;
+  const context={...base,...scenario.patch};
+  const audioAdapter={provider:"elevenlabs",async generateSpeech(input){
+   await input.onSubmitting(detail);
+   remoteCalls++;
+   return {provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,
+    submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",
+    evidenceId:"evidence-1",evidenceReference:"elevenlabs:req_1234567890",settlement:{settled:true}};
+  },async generateSoundEffect(){},async createDubbing(){}};
+  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+  await assert.rejects(()=>execute({node:{id:nodeId,kind:"audio.speech.generate",
+   config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,financialContext:context,
+   persistCheckpoint:async()=>{checkpointCalls++;}}),
+   error=>error.code==="WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"||error.code==="WORKFLOW_PROVIDER_RESERVATION_REQUIRED",
+   scenario.name);
+  assert.equal(remoteCalls,0,scenario.name+" must block remote submission");
+  assert.equal(checkpointCalls,0,scenario.name+" must not persist an invalid submission checkpoint");
  }
 });
 
