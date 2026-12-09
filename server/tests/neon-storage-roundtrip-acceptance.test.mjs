@@ -58,7 +58,7 @@ test("reports the exact temporary object path when cleanup cannot be confirmed",
   const f=storageFixture({removeResult:false});
   await assert.rejects(runNeonStorageRoundTrip(f.storage),error=>{
     assert.match(error.message,/cleanup was not confirmed/);
-    assert.match(error.message,/[0-9a-f-]{36}\\/acceptance\\/[0-9a-f-]{36}\\.txt/);
+    assert.match(error.message,/[0-9a-f-]{36}\/acceptance\/[0-9a-f-]{36}\.txt/);
     return true;
   });
 });
