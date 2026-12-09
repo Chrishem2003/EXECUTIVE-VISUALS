@@ -170,7 +170,7 @@ const transformationDependencies = {
     async submit() {}, async poll() {}, async download() {}, async preflight() { return { verified: true }; },
     async resolveActualCost() { return { actualCostMicros: 1, currency: "USD", evidenceId: "cost-evidence" }; }
   }],
-  mediaIO: { async prepareInput() {}, async publish() {} },
+  mediaIO: { async prepareInput() {}, async publish() {}, async discardUnpublished() { return { deleted: true }; } },
   visualQa: { async inspect() { return { passed: true, evidenceId: "qa-evidence" }; } },
   resolveActualCost: async () => ({ actualCostMicros: 1, currency: "USD", evidenceId: "cost-evidence" }),
   authorizeJob: async () => true,
