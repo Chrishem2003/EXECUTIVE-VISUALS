@@ -672,3 +672,20 @@ test("duplicate project identity profile IDs are rejected as ambiguous before pr
  assert.equal(workspaceCalls,1);
  assert.equal(providerCalls,0);
 });
+
+
+test("malformed consent evidence metadata blocks executor before image provider invocation",async()=>{
+ let providerCalls=0;
+ const imageAdapter={supported:true,async execute(){providerCalls++;return{
+  provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
+  evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter,workspaceContext:async()=>({
+  document:{characters:[{id:"character-invalid-consent",consent:{
+   kind:"authorized",scopes:["likeness"],evidenceReference:{toString:()=>"forged-reference"},
+   expiresAt:"2099-01-01"}}]}
+ })});
+ await assert.rejects(()=>execute({node:{id:"image-invalid-consent-record",kind:"image.generate",
+  config:{identityProfileId:"character-invalid-consent"}},job,run}),
+  error=>error.code==="IDENTITY_CONSENT_INVALID"&&error.blocked===true);
+ assert.equal(providerCalls,0);
+});
