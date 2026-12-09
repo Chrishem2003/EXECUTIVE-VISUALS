@@ -36,7 +36,8 @@ export function createNeonAleph2TransformationDependencies({
  assets,sourceResolver,storage,adapter,authorizeJob,authorizeSubmit,capabilities=null
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.softDelete!=="function"||typeof storage?.verifyObject!=="function"||
-    typeof sourceResolver?.prepare!=="function"||typeof sourceResolver?.resolveMetadata!=="function"){
+    typeof sourceResolver?.prepare!=="function"||typeof sourceResolver?.resolveMetadata!=="function"||
+    typeof sourceResolver?.verifyReadable!=="function"||typeof sourceResolver?.checkReadiness!=="function"){
   throw new Error("Aleph 2.0 composition requires the authorized private asset repository and probed source resolver.");
  }
  if(!adapter||adapter.id!=="runway:aleph2"||typeof adapter.submit!=="function"||
@@ -231,8 +232,14 @@ export function createNeonAleph2TransformationDependencies({
   if(typeof selected?.preflight!=="function")throw fail("Aleph 2.0 pricing preflight is unavailable.","VIDEO_TRANSFORM_PREFLIGHT_REJECTED");
   return selected.preflight({...context,adapterId});
  };
+ const checkReadiness=async()=>{
+  const result=await sourceResolver.checkReadiness();
+  if(result?.ready!==true||result.ffprobe!==true||result.ffmpeg!==true)
+   throw fail("Aleph 2.0 requires working FFprobe and FFmpeg executables before worker startup.","VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE");
+  return Object.freeze({ready:true,ffprobe:true,ffmpeg:true});
+ };
  return Object.freeze({adapters:Object.freeze(Object.values(registry)),mediaIO,visualQa,
-  resolveActualCost,preflight,authorizeJob,authorizeSubmit,workerId:null,
+  resolveActualCost,preflight,authorizeJob,authorizeSubmit,checkReadiness,workerId:null,
   readiness:Object.freeze({provider:"runway",model:"aleph2",source:"owner-scoped-private-assets",
    output:"private-asset-registration",qa:"ffprobe-plus-ffmpeg-full-decode",billing:"terminal-task-cost"})});
 }
