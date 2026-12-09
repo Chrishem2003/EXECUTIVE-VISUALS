@@ -108,13 +108,18 @@ test("converts normalized keyframe positions to probed source timestamps before 
   {assetId:"99999999-9999-4999-8999-999999999999",at:0},
   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:1}
  ];
- dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4"},
-  sourceMetadata:{durationSeconds:8},keyframes:[
-   {assetId:"99999999-9999-4999-8999-999999999999",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame0"),filename:"frame0.png",mimeType:"image/png",at:0},
-   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame1"),filename:"frame1.png",mimeType:"image/png",at:8}
+ dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",mediaType:"video/mp4",
+  sha256:"b".repeat(64),byteSize:6,objectPath:project+"/"+sourceId+"/original.mp4",privateObjectVerified:true},
+  sourceVideo:{buffer:Buffer.from("source")},sourceMetadata:{durationSeconds:8,frameRate:24},keyframes:[
+   {assetId:"99999999-9999-4999-8999-999999999999",ownerId:owner,projectId:project,mediaType:"image/png",
+    buffer:Buffer.from("frame0"),byteSize:6,sha256:"c".repeat(64),objectPath:project+"/99999999-9999-4999-8999-999999999999/original.png",
+    privateObjectVerified:true,filename:"frame0.png",mimeType:"image/png",at:0},
+   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",
+    buffer:Buffer.from("frame1"),byteSize:6,sha256:"d".repeat(64),objectPath:project+"/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/original.png",
+    privateObjectVerified:true,filename:"frame1.png",mimeType:"image/png",at:8}
   ]});
  let submittedRequest;
- dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes"};};
+ dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes",submittedAt:"2026-12-01T00:00:00.000Z"};};
  const result=await execute({job});
  assert.equal(result.providerTaskId,"provider-task-keyframes");
  assert.deepEqual(submittedRequest.keyframes,[
