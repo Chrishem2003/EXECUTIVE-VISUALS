@@ -541,3 +541,34 @@ test("resolves a blank configured identity profile from the connected identity i
   idempotencyKey:"workflow:run-1:video-connected-profile",persistCheckpoint:async()=>{},assertLease:async()=>{}});
  assert.deepEqual(calls,["video"]);
 });
+
+
+test("audio dubbing requires voice consent before the ElevenLabs dubbing adapter is invoked",async()=>{
+ let calls=0;
+ const profile={id:"character-1",consent:{kind:"authorized",scopes:["likeness"],
+  evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
+  async createDubbing(){calls++;return{provider:"elevenlabs",projectId:"dub-project",languageId:"en",
+   status:"queued"};}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter,
+  workspaceContext:async()=>({document:{characters:[profile]}})});
+ await assert.rejects(()=>execute({node:{id:"dubbing-consent",kind:"audio.dubbing.create",
+  config:{identityProfileId:"character-1",sourceAssetId:assetId,targetLanguage:"en",estimate:{maximumUsd:1}}},
+  job,run,persistCheckpoint:async()=>{}}),
+  error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
+});
+
+test("video translation requires face-animation and voice consent before HeyGen submission",async()=>{
+ let calls=0;
+ const profile={id:"character-1",consent:{kind:"authorized",scopes:["voice"],
+  evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
+ const translationAdapter={supported:true,provider:"heygen",async createTranslation(){calls++;return{};}};
+ const execute=createNeonWorkflowNodeExecutor({translationAdapter,
+  workspaceContext:async()=>({document:{characters:[profile]}})});
+ await assert.rejects(()=>execute({node:{id:"translation-consent",kind:"video.translate",
+  config:{identityProfileId:"character-1",sourceAssetId:assetId,targetLanguages:["fr"],estimate:{maximumUsd:1}}},
+  job,run,persistCheckpoint:async()=>{}}),
+  error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
+});
