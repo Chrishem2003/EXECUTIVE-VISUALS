@@ -53,6 +53,16 @@ test("service errors map to safe HTTP statuses and malformed inputs fail closed"
  assert.equal(invalid.status,400);assert.equal(bad.calls.some(item=>item[0]==="apply"),false);
 });
 
+test("revision and approval idempotency conflicts map to HTTP 409 without leaking internal details",async()=>{
+ for(const code of ["OTIO_REVISION_IDEMPOTENCY_CONFLICT","OTIO_APPROVAL_IDEMPOTENCY_CONFLICT"]){
+  const {api}=fixture({error:Object.assign(new Error("This key was already used for a different conform payload."),{code})});
+  const result=await api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{OTIO_SCHEMA:"Timeline.1"},idempotencyKey:"apply-conflict"}));
+  assert.equal(result.status,409,code);
+  assert.equal(result.body.error.code,code);
+  assert.equal(result.body.error.message,"This key was already used for a different conform payload.");
+ }
+});
+
 test("unrelated paths are ignored and unsupported methods are rejected",async()=>{
  const {api}=fixture();
  assert.equal(await api.handle(req("GET","/api/other")),null);
