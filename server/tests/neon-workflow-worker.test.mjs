@@ -66,6 +66,17 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
 }
 
 
+function installProviderReservation(f,nodeId,{provider="runway",model="model-router"}={}){
+ const reservation={nodeId,provider,model,currency:"USD",requestHash:"d".repeat(64),
+  approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+ const context={state:"reserved",runId:f.execution.run.id,jobId:f.job.id,ownerId:f.job.owner_id,
+  projectId:f.job.project_id,snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),
+  reservedCredits:10,currency:"USD",providerBudgetReservations:[],providerReservations:[reservation],
+  quoteSnapshot:{providerLines:[{...reservation}]}};
+ f.repository.getFinancialSettlementContext=async()=>context;
+ return context;
+}
+
 test("worker construction requires explicit financial settlement and lease-fenced repository methods",()=>{
  const f=fixture();
  assert.throws(()=>createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,
@@ -412,6 +423,7 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  const f=fixture({run:{snapshot:providerGraph,snapshotHash:createHash("sha256").update(stableJson(providerGraph)).digest("hex")},
   checkpoints:[{nodeId:"video",status:"pending",attempt:0}],executeNode:createNeonWorkflowNodeExecutor()});
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ installProviderReservation(f,"video");
  const result=await f.worker.runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(f.rows[0].status,"blocked");
@@ -550,6 +562,7 @@ test("rejects an incomplete financial settlement resolver before terminal state 
 test("defers a running workflow node without losing its provider submission checkpoint",async()=>{
  const f=fixture({executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
  f.rows[0].output={submissionState:"submitted",providerTaskId:"runway-task-1"};
+ installProviderReservation(f,"video");
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
@@ -571,6 +584,7 @@ test("reconciles an already-submitted video task before honoring workflow cancel
   checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,
    output:{submissionState:"submitted",providerTaskId:"runway-task-1"}}],
   executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
+ installProviderReservation(f,"dub",{provider:"elevenlabs",model:"dubbing_v2"});
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
@@ -590,6 +604,7 @@ test("blocks cancellation with an ambiguous provider submission while retaining 
  const f=fixture({snapshot:videoGraph,cancelled:true,
   checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,output:receipt}],
   executeNode:async()=>{throw Object.assign(new Error("provider submission needs reconciliation"),{code:"WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION",blocked:true});}});
+ installProviderReservation(f,"video");
  const result=await f.worker.runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(f.execution.run.status,"blocked");
