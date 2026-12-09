@@ -128,7 +128,10 @@ export async function createNeonAleph2TransformationDependencies({
       !UUID.test(String(providerTaskId||""))||idempotencyKey!==taskId||!HASH.test(String(requestHash||""))||
       typeof qaEvidenceId!=="string"||qaEvidence?.evidenceId!==qaEvidenceId||
       qaEvidence?.evidence?.ownerId!==ownerId||qaEvidence?.evidence?.projectId!==projectId||
-      qaEvidence?.evidence?.sourceAssetId!==sourceAssetId||typeof costEvidenceId!=="string"||
+      qaEvidence?.evidence?.jobId!==jobId||qaEvidence?.evidence?.planId!==planId||
+      qaEvidence?.evidence?.taskId!==taskId||qaEvidence?.evidence?.providerTaskId!==providerTaskId||
+      qaEvidence?.evidence?.requestHash!==requestHash||qaEvidence?.evidence?.sourceAssetId!==sourceAssetId||
+      typeof costEvidenceId!=="string"||
       !new RegExp("^runway-workspace-task-usage:"+providerTaskId+":\\d+net-credits:[a-f0-9]{64}$").test(costEvidenceId))
     throw fail("Aleph 2.0 publication provenance is incomplete or not bound to its durable job, plan, task and evidence.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const objects=output?.privateObjects;
@@ -167,7 +170,10 @@ export async function createNeonAleph2TransformationDependencies({
   }
  });
  const visualQa=Object.freeze({
-  async inspect({source,request,output,ownerId,projectId}={}){
+  async inspect({source,request,output,ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash}={}){
+   if(!UUID.test(String(jobId||""))||!UUID.test(String(planId||""))||!UUID.test(String(taskId||""))||
+      !UUID.test(String(providerTaskId||""))||!HASH.test(String(requestHash||"")))
+    throw fail("Aleph 2.0 QA requires exact job, plan, task, provider task and request provenance.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
    const objects=output?.privateObjects;
    if(!Array.isArray(objects)||objects.length!==1)throw fail("Aleph 2.0 QA requires one private output object.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
    const object=objects[0];
@@ -209,7 +215,7 @@ export async function createNeonAleph2TransformationDependencies({
     },{requireVideo:true,requireAudio:request?.preservation?.includes("source_audio")===true});
     if(qualityReport.status==="needs-attention"||qualityReport.counts?.errors>0)
      throw fail("Aleph 2.0 output failed the existing media-quality hard-fail report.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-    const evidence={version:"aleph2-technical-media-qa-v2",ownerId,projectId,sourceAssetId:source?.id||null,
+    const evidence={version:"aleph2-technical-media-qa-v2",ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash,sourceAssetId:source?.id||null,
      outputAssetId:asset.id,sha256:asset.sha256,byteSize:asset.size,mediaType:asset.mediaType,
      durationSeconds:duration,width,height,frameCount,fps,audioStreamCount:audioStreams.length,fullDecode:true,
      qualityReport,reviewRequired:qualityReport.status==="review"};
