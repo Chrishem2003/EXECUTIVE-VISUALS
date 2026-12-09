@@ -123,6 +123,7 @@ test("quarantines non-zero failed provider costs while preserving the customer-c
 
 test("revalidates the approved plan immediately before provider submission",async()=>{
  const {calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
  const originalGet=deps.plans.get;
  let reads=0,providerSubmissions=0;
  deps.plans.get=async(...args)=>{
@@ -141,6 +142,7 @@ test("revalidates the approved plan immediately before provider submission",asyn
 
 test("binds provider-submit authorization to the current plan and request hash",async()=>{
  const {deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
  let submitAuthorization=null;
  deps.authorizeSubmit=async context=>{submitAuthorization=context;return true;};
  const result=await createNeonVideoTransformationWorker(deps).runCycle();
