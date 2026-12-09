@@ -700,6 +700,8 @@ test("image identity consent is durably checkpointed before provider invocation 
   assert.deepEqual(input.identityConsent,expected);
   assert.deepEqual(checkpoints[0].identityConsent,expected);
   assert.equal(checkpoints[0].identityConsentState,"verified");
+  await input.persistCheckpoint({submissionState:"submitting",provider:"gemini"});
+  await input.persistCheckpoint({providerTaskId:"gemini-task-522"});
   return{provider:"gemini",model:"image-model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
    evidenceReference:"image-receipt",evidenceId:"image-evidence"};
  }};
@@ -712,6 +714,10 @@ test("image identity consent is durably checkpointed before provider invocation 
  assert.equal(providerCalls,1);
  assert.deepEqual(output.identityConsent,expected);
  assert.equal(checkpoints.at(-1).identityConsentState,"verified");
+ assert.equal(checkpoints[2].submissionState,"submitting");
+ assert.equal(checkpoints[2].provider,"gemini");
+ assert.equal(checkpoints[3].submissionState,"submitting","incremental checkpoints must preserve prior submission state");
+ assert.equal(checkpoints[3].providerTaskId,"gemini-task-522");
 });
 
 test("identity-based image generation blocks before provider submission when consent audit cannot be checkpointed",async()=>{
