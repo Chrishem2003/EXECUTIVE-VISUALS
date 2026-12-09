@@ -108,7 +108,11 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(keyframes.length&&(!Array.isArray(providerPrepared.keyframes)||providerPrepared.keyframes.length!==keyframes.length||
       providerPrepared.keyframes.some((frame,index)=>typeof frame?.uri!=="string"||!frame.uri.startsWith("runway://")||frame.at!==keyframes[index].at)))
     throw fail("Runway Aleph2 keyframe uploads did not preserve the approved timestamps.","VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED");
-   return runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   const submitted=await runwayAdapter.submit(providerPrepared,{job,signal,idempotencyKey});
+   const submittedAt=submitted?.metadata?.submittedAt||submitted?.submittedAt;
+   if(typeof submittedAt!=="string"||!Number.isFinite(Date.parse(submittedAt)))
+    throw fail("Runway accepted the task without a usable submission timestamp receipt.","RUNWAY_SUBMISSION_TIMESTAMP_MISSING");
+   return Object.freeze({...submitted,submittedAt:new Date(submittedAt).toISOString()});
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
