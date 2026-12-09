@@ -41,6 +41,13 @@ test("workflow lifecycle facade exposes the complete asynchronous execution and 
   }
 });
 
+test("workflow lifecycle facade retains native repository and queue method names for drop-in composition",()=>{
+  const {repository}=fixture();
+  for(const name of [...Object.values(executionNames),...Object.values(queueNames)]){
+    assert.equal(typeof repository[name],"function",name+" must remain available to existing application and worker coordinators");
+  }
+});
+
 test("workflow lifecycle facade delegates without rewriting arguments or results",async()=>{
   const {repository,calls}=fixture();
   const input={runId:"run-1",ownerId:"owner-1",leaseToken:"lease-1"};
