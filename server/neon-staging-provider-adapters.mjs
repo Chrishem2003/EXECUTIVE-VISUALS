@@ -158,13 +158,14 @@ export function createNeonStagingProviderAdapters({
     }
   };
 
-  const authorizeTransformationSubmit = async ({ ownerId, projectId, planId, adapterId, operation } = {}) => {
+  const authorizeTransformationSubmit = async ({ ownerId, projectId, jobId, planId, adapterId, operation } = {}) => {
     if (operation !== "submit" ||
-        typeof ownerId !== "string" || typeof projectId !== "string" ||
+        typeof ownerId !== "string" || typeof projectId !== "string" || typeof jobId !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId) ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId) ||
         planId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(planId)) ||
-        adapterId !== undefined && adapterId !== "runway:aleph2") return false;
+        adapterId !== "runway:aleph2") return false;
     try {
       return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
     } catch {
