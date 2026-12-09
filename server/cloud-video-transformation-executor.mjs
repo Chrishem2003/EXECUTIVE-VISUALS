@@ -212,7 +212,8 @@ export function createCloudVideoTransformationExecutor({
   }
   await ensureLease(lease,signal);
   const published=await mediaIO.publish({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,
-   idempotencyKey:task.id,output,metadata:{transformationPlanId:plan.id,taskId:task.id,requestHash,providerTaskId,qaEvidenceId:qa.evidenceId,costEvidenceId:cost.evidenceId}});
+   idempotencyKey:task.id,output,metadata:{jobId:job.id,transformationPlanId:plan.id,taskId:task.id,requestHash,
+    providerTaskId,qaEvidenceId:qa.evidenceId,qaEvidence:qa.evidence,costEvidenceId:cost.evidenceId}});
   if(!published||typeof published.id!=="string"||published.ownerId!==job.owner_id||published.projectId!==job.project_id||published.private!==true)
    throw fail("Private transformation output publication returned an invalid owner-scoped receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
   await ensureLease(lease,signal);
