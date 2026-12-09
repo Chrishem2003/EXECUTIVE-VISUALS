@@ -8,9 +8,9 @@ BEGIN
      OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL THEN
     RAISE EXCEPTION 'BATCH_190_TRANSFORMATION_TABLES_MISSING';
   END IF;
-  IF NOT EXISTS(SELECT 1 FROM information_schema.columns
-    WHERE table_schema='executive_visuals' AND table_name='video_transformation_tasks'
-      AND column_name='provider_submitted_at') THEN
+  IF NOT EXISTS(SELECT 1 FROM pg_attribute
+    WHERE attrelid=to_regclass('executive_visuals.video_transformation_tasks')
+      AND attname='provider_submitted_at' AND NOT attisdropped) THEN
     RAISE EXCEPTION 'BATCH_214_PROVIDER_SUBMISSION_TIMESTAMP_MISSING';
   END IF;
 
