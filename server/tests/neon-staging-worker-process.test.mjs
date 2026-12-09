@@ -145,7 +145,16 @@ test("workflow-only worker uses the Core PostgreSQL workspace resolver instead o
   NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
   CORE_POSTGRES_PROJECTS_ENABLED:"true",NEON_DATABASE_URL:"postgresql://user:password@ep-example-pooler.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
   AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
- class PoolStub{constructor(options){this.options=options;}async query(){return{rows:[]};}async connect(){return{async query(){return{rows:[]};},release(){}};}async end(){closed++;}}
+ class PoolStub{
+  constructor(options){this.options=options;}
+  async query(){return{rows:[]};}
+  async connect(){return{async query(sql){
+   if(sql.includes("FROM executive_visuals_core.projects"))return{rows:[{id:"22222222-2222-4222-8222-222222222222",owner_id:"11111111-1111-4111-8111-111111111111",name:"Workspace",description:"",settings_json:"{}",revision:1,created_at:"2026-01-01",updated_at:"2026-01-01",archived_at:null}]};
+   if(sql.includes("FROM executive_visuals_core.project_workspace_documents"))return{rows:[{project_id:"22222222-2222-4222-8222-222222222222",revision:7,document_json:"{\"timeline\":{\"tracks\":[]}}",updated_at:"2026-01-01"}]};
+   return{rows:[]};
+  },release(){}};}
+  async end(){closed++;}
+ }
  const worker=await startNeonStagingWorkerProcess({env,processRef:proc,Pool:PoolStub,workerId:"core-workspace-worker",
   fetchImpl:async()=>{throw new Error("No network access is expected during startup.");},
   async createRuntime(args){received=args;return{
@@ -155,6 +164,9 @@ test("workflow-only worker uses the Core PostgreSQL workspace resolver instead o
  });
  assert.equal(typeof received.workflowWorkspaceContext,"function");
  assert.equal(received.workflowWorkspaceContext,received.workflowTimelineWorkspaceContext);
+ const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
+ const resolved=await received.workflowWorkspaceContext({ownerId,projectId});
+ assert.deepEqual(resolved,{projectId,revision:7,document:{timeline:{tracks:[]}}});
  await worker.close();
  assert.equal(closed,1,"Core PostgreSQL workspace pool must close with the worker");
 });
