@@ -197,7 +197,7 @@ test("authorizes and lease-fences unpublished private output cleanup after visua
  deps.authorizeJob=async context=>{operations.push(context.operation);return true;};
  deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
  const result=await worker.runCycle();
- assert.equal(result.status,"failed");
+ assert.equal(result.status,"blocked");
  assert.equal(calls.some(call=>Array.isArray(call)&&call[0]==="discard"&&call[1]==="qa_failed"),true);
  assert.equal(operations.includes("discard_unpublished_private_output"),true);
  assert.equal(operations.includes("visual_qa"),true);
