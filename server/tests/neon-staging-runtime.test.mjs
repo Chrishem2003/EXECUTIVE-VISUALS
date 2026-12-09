@@ -66,6 +66,45 @@ test("composes Neon queue, submission and financial adapters without network act
   await assert.rejects(() => runtime.checkReadiness(), /closed/);
 });
 
+test("Core PostgreSQL workspace context overrides Supabase document reads in the staging runtime",async()=>{
+ const ownerId="11111111-1111-4111-8111-111111111111";
+ const projectId="22222222-2222-4222-8222-222222222222";
+ const workspaceReads=[];
+ let timelineWorkspaceContext=null;
+ const pool={
+  async query(){return{rows:[]};},
+  async connect(){return{async query(sql,values=[]){
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return{rows:[]};
+   if(sql.includes("set_config('app.current_user_id'"))return{rows:[{set_config:ownerId}]};
+   if(sql.includes("FROM executive_visuals_core.projects")){
+    return{rows:[{id:projectId,owner_id:ownerId,name:"Staging project",description:"",settings_json:"{}",revision:1,created_at:"2026-01-01",updated_at:"2026-01-01",archived_at:null}]};
+   }
+   if(sql.includes("FROM executive_visuals_core.project_workspace_documents")){
+    workspaceReads.push({sql,values});
+    return{rows:[{project_id:projectId,revision:9,document_json:"{\"timeline\":{\"tracks\":[]}}",updated_at:"2026-01-01"}]};
+   }
+   throw new Error("Unexpected Core PostgreSQL query: "+sql);
+  },release(){}};},
+  async end(){}
+ };
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,CORE_POSTGRES_PROJECTS_ENABLED:"true"},pool,
+  workflowWorkspaceContext:async()=>{throw new Error("Supabase workspace document source must not be called.");},
+  createWorkflowTimelineAdapter:async args=>{
+   timelineWorkspaceContext=args.timelineWorkspaceContext;
+   return{provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(){}};
+  }
+ });
+ assert.equal(typeof timelineWorkspaceContext,"function");
+ const workspace=await timelineWorkspaceContext({ownerId,projectId});
+ assert.deepEqual(workspace,{projectId,revision:9,document:{timeline:{tracks:[]}}});
+ assert.equal(workspaceReads.length,1);
+ const denied=await timelineWorkspaceContext({ownerId:"33333333-3333-4333-8333-333333333333",projectId});
+ assert.equal(denied,null,"a project owned by another tenant must not be exposed through the workspace resolver");
+ assert.equal(workspaceReads.length,1,"the document read must not run after the owner check fails");
+ await runtime.close();
+});
+
 test("readiness includes private storage when an adapter is explicitly supplied", async () => {
   const pool = {
     async query(sql) {
