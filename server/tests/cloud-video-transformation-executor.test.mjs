@@ -37,7 +37,7 @@ function fixture(overrides={}){
  const dependencies={
   plans:{get:async()=>plan},tasks,
   mediaIO:{
-   prepareInput:async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",sha256:"b".repeat(64)}}),
+   prepareInput:async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",mediaType:"video/mp4",sha256:"b".repeat(64),byteSize:6,objectPath:project+"/"+sourceId+"/original.mp4",privateObjectVerified:true},sourceVideo:{buffer:Buffer.from("source")},sourceMetadata:{durationSeconds:5,frameRate:24}}),
    publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};}
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
