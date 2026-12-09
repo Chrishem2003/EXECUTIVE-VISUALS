@@ -22,6 +22,7 @@ function parseRate(value) {
 
 export function createRunwaySourceAssetResolver({
   assets,
+  storage = null,
   fetchImpl = globalThis.fetch,
   supabaseUrl = process.env.SUPABASE_URL,
   storageProvider = process.env.CLOUD_MEDIA_STORAGE_PROVIDER || "supabase",
@@ -83,6 +84,14 @@ export function createRunwaySourceAssetResolver({
     }
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
+    if (requireChecksum) {
+      if (typeof storage?.verifyObject !== "function") {
+        throw fail("Aleph 2.0 source and keyframe assets require canonical private-object readiness verification.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      await storage.verifyObject(asset.objectPath, {
+        expectedSize: asset.size, expectedSha256: String(asset.sha256).toLowerCase(), contentType: asset.mediaType
+      });
+    }
     const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
     if (!signed?.asset || signed.asset.id !== assetId || requireChecksum && signed.asset.ownerId !== ownerId ||
         (signed.asset.projectId || null) !== (asset.projectId || null) ||
@@ -390,7 +399,7 @@ export function createRunwaySourceAssetResolver({
           sourceVideo: { buffer: resolved.bytes, filename: resolved.asset.name, mimeType: resolved.asset.mediaType },
           ...(requireChecksum ? { sourceAsset: {
             id: resolved.asset.id, ownerId, projectId, mediaType: resolved.asset.mediaType,
-            sha256: resolved.asset.sha256, byteSize: resolved.asset.size
+            sha256: resolved.asset.sha256, byteSize: resolved.asset.size, objectPath: resolved.asset.objectPath, privateObjectVerified: true
           } } : {}),
           ...(sourceMetadata ? { sourceMetadata } : {})
         };
@@ -409,7 +418,7 @@ export function createRunwaySourceAssetResolver({
             prepared.keyframes.push({
               ...(requireChecksum ? {
                 assetId: image.asset.id, ownerId, projectId, mediaType: image.asset.mediaType,
-                sha256: image.asset.sha256, byteSize: image.asset.size
+                sha256: image.asset.sha256, byteSize: image.asset.size, objectPath: image.asset.objectPath, privateObjectVerified: true
               } : {}),
               buffer: image.bytes, filename: image.asset.name,
               mimeType: image.asset.mediaType, at: frame.at
